@@ -14,7 +14,7 @@ import { KEYS, fmt, TYPE_COLORS } from "./flowUtil";
 
 const H = 250;
 
-export default function HourChart({ hours, loading, nowHour = null, t }) {
+export default function HourChart({ hours, loading, nowHour = null, t, subtitle = null }) {
   const th = useChartTheme();
   const rows = (hours ?? []).filter((x) => KEYS.some((k) => x.counts?.[k]));
   const keys = KEYS.filter((k) => rows.some((x) => x.counts?.[k]));
@@ -56,7 +56,7 @@ export default function HourChart({ hours, loading, nowHour = null, t }) {
   const series = keys.map((k) => ({ name: t(`production.cont.${k}`), data: rows.map((x) => x.counts?.[k] ?? 0) }));
   return (
     <section className="rounded-xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-      <SectionHead icon={BarChart3} title={t("containers.chartTitle")} subtitle={t("containers.chartSub")}
+      <SectionHead icon={BarChart3} title={t("containers.chartTitle")} subtitle={subtitle ?? t("containers.chartSub")}
         right={!loading && peak.h != null ? (
           <span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
             {t("containers.chartPeak").replace("{h}", `${hourLabel(peak.h)}:00`).replace("{n}", fmt(peak.n))}

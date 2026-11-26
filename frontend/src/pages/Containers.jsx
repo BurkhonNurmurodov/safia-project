@@ -38,11 +38,14 @@ import api from "../utils/api";
 // re-reads every minute, so a TV left on it needs nobody.
 const KEYS = ["yellow", "round", "grey", "bucket", "box"];
 const REFRESH_MS = 60_000;
+const BRING = 1;              // hours a figure is shown before the hour it is used in (2026-11-26)
 const DAY_START_MIN = 8 * 60;
 const fmt = (v) => (v == null ? "—" : Number(v).toLocaleString("ru-RU"));
 const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (n / max)).toFixed(3)})` : "transparent");
 const toDMY = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y}`; };
-const liveDay = (now) => (now.min < DAY_START_MIN ? prevISO(now.iso) : now.iso);
+// The board turns to the new production day when its first figure is to be
+// BROUGHT — 07:00, an hour before 08:00 (`BRING`, 2026-11-26).
+const liveDay = (now) => (now.min + BRING * 60 < DAY_START_MIN ? prevISO(now.iso) : now.iso);
 
 function useMinuteTick(ms = 30_000) {
   const [, tick] = useState(0);
@@ -227,11 +230,15 @@ function Board({ day, params, isLive, tv, t }) {
       ) : (
         <>
           {/* the whole day's hours as a picture, right under the day's totals (2026-11-15, the operator) */}
-          {!tv && <HourChart hours={hourlyQ.data?.hours} loading={hourlyQ.isLoading} t={t} nowHour={nowHourOf(day)} />}
+          {/* every hour shown one hour BEFORE it is used (2026-11-26, the operator:
+              «the amount of containers at 22–23 should appear at 21–22») — the
+              chart, the cards and the table read the hour they are brought */}
+          {!tv && <HourChart hours={hourlyQ.data?.hours?.map((x) => ({ ...x, h: x.h - BRING }))} loading={hourlyQ.isLoading}
+            t={t} nowHour={nowHourOf(day)} subtitle={t("containers.chartSubBring")} />}
           {isLive && <HourStrip q={hourlyQ} day={day} params={params} refetch={refetch} t={t} tv={tv} />}
           {/* the hour-by-hour table before «Keyingi soat — brigadirlar bo'yicha» (2026-11-15, the operator) */}
           <section className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl px-4 pb-4 pt-1">
-            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch} askLead={2}
+            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch} askLead={2} bring={BRING}
               around={tv ? { before: 1, after: 6 } : null} size={tv ? "lg" : "md"} />
             <Coverage totals={data} hourly={hourlyQ.data} t={t} />
           </section>
@@ -277,11 +284,13 @@ const nextISO = (iso) => {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
 
-// The brigadirs' hour now and AXO's — two hours ahead, asked NOW (gold)
-// (2026-11-26, the operator: «for 8–9 AXO should see the containers at 6»;
-// a logistics card for the hour between was shown the same day and removed on
-// his word: «remove the logistics from here, just put 2 hours before»). From
-// 06:00 the day running is still yesterday's while AXO's hour is the new
+// What to bring NOW — the next hour's use, shown an hour before it (`BRING`) —
+// and AXO's hour: two hours before its use, asked NOW (gold), so brought in
+// the hour after this one (2026-11-26, the operator: «for 8–9 AXO should see
+// the containers at 6»; «remove the logistics from here, just put 2 hours
+// before»; «the amount of containers at 22–23 should appear at 21–22»). Each
+// card names the hour it is brought in and, under it, the hour it is for.
+// From 06:00 the day running is still yesterday's while AXO's hour is the new
 // day's 08:00 / 09:00 — read off the next production day, the figure AXO
 // asks for.
 function HourStrip({ q, day, params, refetch, t, tv }) {
@@ -304,13 +313,15 @@ function HourStrip({ q, day, params, refetch, t, tv }) {
   const span = (x) => `${hourLabel(x)}:00–${hourLabel(x + 1)}:00`;
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <HourCard title={t("containers.stage.brig")} span={span(h)} counts={at(h)} loading={busy(h)} t={t} tv={tv} icon={Clock} />
-      <HourCard title={t("containers.stage.axo")} span={span(h + 2)} counts={at(h + 2)} loading={busy(h + 2)} t={t} tv={tv} icon={ClipboardList} next />
+      <HourCard title={t("containers.stage.bringNow")} span={span(h)} note={t("containers.stage.forUse").replace("{span}", span(h + 1))}
+        counts={at(h + 1)} loading={busy(h + 1)} t={t} tv={tv} icon={Clock} />
+      <HourCard title={t("containers.stage.axo")} span={span(h + 1)} note={t("containers.stage.forUse").replace("{span}", span(h + 2))}
+        counts={at(h + 2)} loading={busy(h + 2)} t={t} tv={tv} icon={ClipboardList} next />
     </div>
   );
 }
 
-function HourCard({ title, span, counts, loading, t, tv, icon: Icon, next = false }) {
+function HourCard({ title, span, note = null, counts, loading, t, tv, icon: Icon, next = false }) {
   const keys = KEYS.filter((k) => counts?.[k]);
   const sum = keys.reduce((s, k) => s + counts[k], 0);
   return (
@@ -322,7 +333,10 @@ function HourCard({ title, span, counts, loading, t, tv, icon: Icon, next = fals
       <div className="flex items-center gap-2">
         <Icon size={16} style={{ color: next ? "var(--brand-text)" : "var(--text-3)" }} />
         <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: next ? "var(--brand-text)" : "var(--text-2)" }}>{title}</span>
-        <span className="ml-auto text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{span}</span>
+        <span className="ml-auto text-right leading-tight">
+          <span className="block text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{span}</span>
+          {note && <span className="block text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{note}</span>}
+        </span>
       </div>
       {loading ? (
         <SkeletonBlock className="h-16 w-full mt-3" />

@@ -93,7 +93,12 @@ const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (
 // is AXO's hour, `askLead` ahead («AXO», asked now), and the head says «14:00 da
 // tayyorlang — 16:00–17:00 uchun kerak». Without it: «Hozir» and «Tayyorlang»
 // one hour ahead, as before.
-export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md", askLead = null }) {
+// `bring` (hours, the board's 1 — 2026-11-26, the operator: «put the numbers
+// one hour before, the amount of containers at 22–23 should appear at 21–22»):
+// every hour's numbers move that many columns LEFT — a column is the hour the
+// containers are BROUGHT, not the hour they are used — and the shift windows
+// and the shift line move with them, so no hour falls out of the day.
+export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md", askLead = null, bring = 0 }) {
   const big = size === "lg";
   const { data, isLoading, isError } = useQuery({
     queryKey: ["shift-daily-containers-hourly", day, params],
@@ -111,7 +116,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
   const nowMin = day === now.iso ? now.min : day === prevISO(now.iso) ? now.min + DAY : null;
   const nowHour = nowMin == null ? null : Math.floor(nowMin / 60);
   const prepHour = nowHour == null ? null : nowHour + 1;
-  const askHour = askLead != null && nowHour != null ? nowHour + askLead : null;
+  const askHour = askLead != null && nowHour != null ? nowHour + askLead - bring : null;
   const goldHour = askHour ?? prepHour;          // the hour somebody acts on NOW
   const markPrep = askHour == null;              // the one-hour «Tayyorlang» mark
 
@@ -137,17 +142,24 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
       {prepHour != null ? (
         <span className="text-[12px] font-medium px-2 py-0.5 rounded-md"
           style={{ color: "var(--brand-text)", background: "rgba(200,151,63,0.14)", border: "1px solid rgba(200,151,63,0.35)" }}>
-          {t("production.hourly.prepNow").replace("{at}", clock((goldHour - (askLead ?? 1)) * 60))
-            .replace("{span}", `${clock(goldHour * 60)}–${clock((goldHour + 1) * 60)}`)}
+          {bring && askHour != null
+            ? t("production.hourly.askBring").replace("{at}", clock(nowHour * 60))
+              .replace("{bring}", `${clock(askHour * 60)}–${clock((askHour + 1) * 60)}`)
+              .replace("{use}", `${clock((askHour + bring) * 60)}–${clock((askHour + bring + 1) * 60)}`)
+            : t("production.hourly.prepNow").replace("{at}", clock((goldHour - (askLead ?? 1)) * 60))
+              .replace("{span}", `${clock(goldHour * 60)}–${clock((goldHour + 1) * 60)}`)}
         </span>
       ) : (
         <span className="text-[12px]" style={{ color: "var(--text-3)" }}>{t("production.contTotals.notToday")}</span>
+      )}
+      {bring > 0 && (
+        <span className="w-full text-[11px]" style={{ color: "var(--text-3)" }}>{t("production.hourly.bringNote")}</span>
       )}
     </div>
   );
   if (isError) return <>{head}<div className="text-sm" style={{ color: "var(--text-3)" }}>{t("production.contTotals.failed")}</div></>;
   if (isLoading || !data) return <>{head}<SkeletonBlock className="h-40 w-full" /></>;
-  const hours = data.hours ?? [];
+  const hours = (data.hours ?? []).map((x) => (bring ? { ...x, h: x.h - bring } : x));
   const untimed = data.untimed ?? {};
   const keys = (data.keys ?? KEYS).filter((k) => hours.some((x) => x.counts?.[k]) || untimed[k]);
   if (!hours.length || !keys.length) {
@@ -161,7 +173,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
     const st = toMin(x.start);
     let en = toMin(x.end);
     if (st != null && en != null && en <= st) en += DAY;
-    return { n: x.shift, st, en };
+    return { n: x.shift, st: st == null ? st : st - bring * 60, en: en == null ? en : en - bring * 60 };
   }).filter((x) => x.st != null && x.en != null);
   const pick = shifts.find((x) => x.n === Number(params?.shift));
   const s1 = shifts.find((x) => x.n === 1);

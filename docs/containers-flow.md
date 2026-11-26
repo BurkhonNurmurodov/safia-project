@@ -1392,6 +1392,23 @@ should receive it». For the hour H:
   «Hozir» and a gold «AXO» under «14:00 da tayyorlang — 16:00–17:00 uchun
   kerak». Elsewhere (the totals card, «Soatlik» on «Zagruzka fayli», «Smena
   kunligi») the brigadirs' one-hour «tayyorlang» is unchanged.
+- **…and every figure on the board an hour BEFORE its use** (2026-11-26, the
+  same evening; the operator, with a video of the board on the floor's screen:
+  «put the numbers one hour before — the amount of containers at 22–23 should
+  appear at 21–22»; asked, he confirmed «shift one hour left» and «board
+  only»). On «Konteynerlar» a column, a bar and a card name the hour the
+  containers are BROUGHT; the figure is the next hour's use (`BRING` = 1 in
+  `pages/Containers.jsx`, `HourlyTable bring`): the chart (its subtitle says
+  so), the table — numbers, shift windows and the shift line all move one hour
+  left, a permanent line under its head explains the columns, and its gold
+  «AXO» is the column right after «HOZIR» (AXO's hour, two before its use, is
+  brought in the next hour), under «22:00 da so'rang — 23:00–00:00 da olib
+  kelinadi, 00:00–01:00 uchun» — and two cards: «Hozir olib kelinadi» (this
+  hour, the next hour's use) and «AXO — hozir so'raydi» (the next hour, the use
+  two ahead), each with «… uchun» under its hour. The board turns to the new
+  production day at 07:00, when the day's first containers are brought. AXO's
+  «Konteyner berish», the requests and every deadline stay in USE hours (a
+  request «08:00–09:00» is the 08:00 use, brought 07:00–08:00).
 - Copy that stated the old rule says the new one: the request form's hour
   hints and «Muddat» hint.
 
