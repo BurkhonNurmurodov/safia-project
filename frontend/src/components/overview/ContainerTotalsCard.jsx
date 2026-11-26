@@ -89,16 +89,14 @@ const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (
 // one to `after` beyond it — a TV cannot be scrolled — while the «Jami»
 // column still counts the whole day; `size="lg"` sets it in reading-distance
 // type. Both apply only where they are passed («Smena kunligi» is unchanged).
-// `askLead` (hours, the «Konteynerlar» board's 2 — 2026-11-26): the gold column
-// is AXO's hour, `askLead` ahead («AXO», asked now), and the head says «14:00 da
-// tayyorlang — 16:00–17:00 uchun kerak». Without it: «Hozir» and «Tayyorlang»
-// one hour ahead, as before.
-// `bring` (hours, the board's 1 — 2026-11-26, the operator: «put the numbers
-// one hour before, the amount of containers at 22–23 should appear at 21–22»):
-// every hour's numbers move that many columns LEFT — a column is the hour the
-// containers are BROUGHT, not the hour they are used — and the shift windows
-// and the shift line move with them, so no hour falls out of the day.
-export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md", askLead = null, bring = 0 }) {
+// `bring` (hours, the «Konteynerlar» board's 2 — 2026-11-26, the operator:
+// «hozir should be 20–21 for 22–23 … put for all hours»): every hour's numbers
+// move that many columns LEFT — a column is the hour the containers are
+// PREPARED in, not the hour they are used — and the shift windows and the
+// shift line move with them, so no hour falls out of the day. «HOZIR» is then
+// the hour to act on (gold), under «20:00 da tayyorlang — 22:00–23:00 uchun
+// kerak». Without it: «Hozir» and a gold «Tayyorlang» one hour ahead, as before.
+export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md", bring = 0 }) {
   const big = size === "lg";
   const { data, isLoading, isError } = useQuery({
     queryKey: ["shift-daily-containers-hourly", day, params],
@@ -116,9 +114,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
   const nowMin = day === now.iso ? now.min : day === prevISO(now.iso) ? now.min + DAY : null;
   const nowHour = nowMin == null ? null : Math.floor(nowMin / 60);
   const prepHour = nowHour == null ? null : nowHour + 1;
-  const askHour = askLead != null && nowHour != null ? nowHour + askLead - bring : null;
-  const goldHour = askHour ?? prepHour;          // the hour somebody acts on NOW
-  const markPrep = askHour == null;              // the one-hour «Tayyorlang» mark
+  const goldHour = bring ? nowHour : prepHour;    // the hour somebody acts on NOW
 
   // Bring the current hour into view once the table is there: the sticky
   // first column covers the left edge, so the current hour lands just right
@@ -142,12 +138,8 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
       {prepHour != null ? (
         <span className="text-[12px] font-medium px-2 py-0.5 rounded-md"
           style={{ color: "var(--brand-text)", background: "rgba(200,151,63,0.14)", border: "1px solid rgba(200,151,63,0.35)" }}>
-          {bring && askHour != null
-            ? t("production.hourly.askBring").replace("{at}", clock(nowHour * 60))
-              .replace("{bring}", `${clock(askHour * 60)}–${clock((askHour + 1) * 60)}`)
-              .replace("{use}", `${clock((askHour + bring) * 60)}–${clock((askHour + bring + 1) * 60)}`)
-            : t("production.hourly.prepNow").replace("{at}", clock((goldHour - (askLead ?? 1)) * 60))
-              .replace("{span}", `${clock(goldHour * 60)}–${clock((goldHour + 1) * 60)}`)}
+          {t("production.hourly.prepNow").replace("{at}", clock(nowHour * 60))
+            .replace("{span}", `${clock((nowHour + (bring || 1)) * 60)}–${clock((nowHour + (bring || 1) + 1) * 60)}`)}
         </span>
       ) : (
         <span className="text-[12px]" style={{ color: "var(--text-3)" }}>{t("production.contTotals.notToday")}</span>
@@ -271,13 +263,13 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
               {shown.map((h) => (
                 <th key={h} ref={h === nowHour || (nowHour != null && nowHour < lo && h === lo) ? nowRef : undefined}
                   className={`${big ? "px-3 py-2" : "px-2 py-1.5"} font-medium text-center whitespace-nowrap align-bottom`}
-                  title={h === goldHour ? t(markPrep ? "production.hourly.prepHint" : "containers.stage.axo")
+                  title={h === goldHour ? t("production.hourly.prepHint")
                     : h === nowHour ? t("production.contTotals.nowHint") : undefined}
                   style={{ borderLeft: "1px solid var(--border)", ...divL(h), ...ring(h, true, false),
                     background: h === goldHour ? "var(--brand)" : "transparent",
                     color: h === goldHour ? "var(--on-brand)" : h === nowHour ? "var(--brand-text)" : past(h) ? "var(--text-4)" : "var(--text-2)",
                     fontWeight: h === goldHour || h === nowHour ? 700 : 500 }}>
-                  {h === goldHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t(markPrep ? "production.hourly.prep" : "containers.stage.axoShort")}</div>}
+                  {h === goldHour && h !== nowHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t("production.hourly.prep")}</div>}
                   {h === nowHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t("production.contTotals.now")}</div>}
                   {hourLabel(h)}–{hourLabel(h + 1)}
                 </th>

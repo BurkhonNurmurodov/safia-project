@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Layers, Package, Tv, X, Radio, Users, Clock, ArrowRight, AlertTriangle, ClipboardList } from "lucide-react";
+import { Layers, Package, Tv, X, Radio, Users, Clock, ArrowRight, AlertTriangle } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import DayStepper from "../components/ui/DayStepper";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -38,7 +38,12 @@ import api from "../utils/api";
 // re-reads every minute, so a TV left on it needs nobody.
 const KEYS = ["yellow", "round", "grey", "bucket", "box"];
 const REFRESH_MS = 60_000;
-const BRING = 1;              // hours a figure is shown before the hour it is used in (2026-11-26)
+// Hours a figure is shown BEFORE the hour it is used in (2026-11-26): the hour
+// it is prepared in — «HOZIR 20–21» shows what 22–23 uses (the operator, the
+// same evening: «hozir should be 20–21 for 22–23 … put for all hours»; an
+// hour's shift shipped first). AXO asks two hours ahead (docs/containers-flow.md
+// «The hour's three clocks»), so «HOZIR» is AXO's hour too.
+const BRING = 2;
 const DAY_START_MIN = 8 * 60;
 const fmt = (v) => (v == null ? "—" : Number(v).toLocaleString("ru-RU"));
 const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (n / max)).toFixed(3)})` : "transparent");
@@ -230,15 +235,14 @@ function Board({ day, params, isLive, tv, t }) {
       ) : (
         <>
           {/* the whole day's hours as a picture, right under the day's totals (2026-11-15, the operator) */}
-          {/* every hour shown one hour BEFORE it is used (2026-11-26, the operator:
-              «the amount of containers at 22–23 should appear at 21–22») — the
-              chart, the cards and the table read the hour they are brought */}
+          {/* every hour shown BRING hours before it is used — the hour it is
+              prepared in (2026-11-26): the chart, the cards and the table */}
           {!tv && <HourChart hours={hourlyQ.data?.hours?.map((x) => ({ ...x, h: x.h - BRING }))} loading={hourlyQ.isLoading}
             t={t} nowHour={nowHourOf(day)} subtitle={t("containers.chartSubBring")} />}
           {isLive && <HourStrip q={hourlyQ} day={day} params={params} refetch={refetch} t={t} tv={tv} />}
           {/* the hour-by-hour table before «Keyingi soat — brigadirlar bo'yicha» (2026-11-15, the operator) */}
           <section className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl px-4 pb-4 pt-1">
-            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch} askLead={2} bring={BRING}
+            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch} bring={BRING}
               around={tv ? { before: 1, after: 6 } : null} size={tv ? "lg" : "md"} />
             <Coverage totals={data} hourly={hourlyQ.data} t={t} />
           </section>
@@ -284,20 +288,16 @@ const nextISO = (iso) => {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
 
-// What to bring NOW — the next hour's use, shown an hour before it (`BRING`) —
-// and AXO's hour: two hours before its use, asked NOW (gold), so brought in
-// the hour after this one (2026-11-26, the operator: «for 8–9 AXO should see
-// the containers at 6»; «remove the logistics from here, just put 2 hours
-// before»; «the amount of containers at 22–23 should appear at 21–22»). Each
-// card names the hour it is brought in and, under it, the hour it is for.
-// From 06:00 the day running is still yesterday's while AXO's hour is the new
-// day's 08:00 / 09:00 — read off the next production day, the figure AXO
-// asks for.
+// What to prepare NOW — the use `BRING` hours ahead (gold) — and the hour
+// after it (2026-11-26, the operator: «hozir should be 20–21 for 22–23»).
+// Each card names the hour it is prepared in and, under it, the hour it is
+// for. Near the day's end those use hours are the new day's 08:00 / 09:00 —
+// read off the next production day, the figure AXO asks for.
 function HourStrip({ q, day, params, refetch, t, tv }) {
   const now = tashkentNow();
   const nowMin = day === now.iso ? now.min : day === prevISO(now.iso) ? now.min + DAY : null;
   const h = nowMin == null ? null : Math.floor(nowMin / 60);
-  const crosses = h != null && h + 2 >= 32;
+  const crosses = h != null && h + BRING + 1 >= 32;
   const nextQ = useQuery({
     queryKey: ["shift-daily-containers-hourly", nextISO(day), params],
     queryFn: () => api.get("/api/shift-report/containers-hourly", { params: { ...params, day: nextISO(day) } }).then((r) => r.data),
@@ -313,10 +313,10 @@ function HourStrip({ q, day, params, refetch, t, tv }) {
   const span = (x) => `${hourLabel(x)}:00–${hourLabel(x + 1)}:00`;
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <HourCard title={t("containers.stage.bringNow")} span={span(h)} note={t("containers.stage.forUse").replace("{span}", span(h + 1))}
-        counts={at(h + 1)} loading={busy(h + 1)} t={t} tv={tv} icon={Clock} />
-      <HourCard title={t("containers.stage.axo")} span={span(h + 1)} note={t("containers.stage.forUse").replace("{span}", span(h + 2))}
-        counts={at(h + 2)} loading={busy(h + 2)} t={t} tv={tv} icon={ClipboardList} next />
+      <HourCard title={t("containers.stage.prepNow")} span={span(h)} note={t("containers.stage.forUse").replace("{span}", span(h + BRING))}
+        counts={at(h + BRING)} loading={busy(h + BRING)} t={t} tv={tv} icon={Clock} next />
+      <HourCard title={t("containers.nextTotal")} span={span(h + 1)} note={t("containers.stage.forUse").replace("{span}", span(h + BRING + 1))}
+        counts={at(h + BRING + 1)} loading={busy(h + BRING + 1)} t={t} tv={tv} icon={ArrowRight} />
     </div>
   );
 }
@@ -428,10 +428,10 @@ function UnitTable({ data, loading, t, tv }) {
   );
 }
 
-// Who needs the NEXT hour's containers — the hour to prepare for, split by
-// brigadir (each unit's own «Soatlik» timeline, `by_unit` of
-// /containers-hourly), the most first, with what the current hour already
-// takes beside it. Units with nothing in either hour are left out.
+// What each brigadir needs prepared NOW — the use `BRING` hours ahead
+// (2026-11-26; it was the next hour), split by brigadir (each unit's own
+// «Soatlik» timeline, `by_unit` of /containers-hourly), the most first, with
+// the hour after it beside it. Units with nothing in either hour are left out.
 function NextByUnit({ q, day, t, tv }) {
   const { tl } = useTranslit();
   const now = tashkentNow();
@@ -441,13 +441,14 @@ function NextByUnit({ q, day, t, tv }) {
   const units = q.data?.by_unit ?? [];
   const at = (u, hr) => (u.hours ?? []).find((x) => x.h === hr)?.counts ?? {};
   const rows = units.map((u) => {
-    const next = at(u, h + 1), cur = at(u, h);
+    const next = at(u, h + BRING), cur = at(u, h + BRING + 1);
     const sum = (c) => KEYS.reduce((s, k) => s + (c[k] ?? 0), 0);
     return { ...u, next, nextSum: sum(next), curSum: sum(cur) };
   }).filter((u) => u.nextSum || u.curSum).sort((a, b) => b.nextSum - a.nextSum || b.curSum - a.curSum);
   const keys = KEYS.filter((k) => rows.some((u) => u.next[k]));
   const colMax = Object.fromEntries(keys.map((k) => [k, Math.max(0, ...rows.map((u) => u.next[k] ?? 0))]));
-  const span = `${hourLabel(h + 1)}:00–${hourLabel(h + 2)}:00`;
+  const span = `${hourLabel(h)}:00–${hourLabel(h + 1)}:00 · ${t("containers.stage.forUse")
+    .replace("{span}", `${hourLabel(h + BRING)}:00–${hourLabel(h + BRING + 1)}:00`)}`;
   const rowCls = tv ? "text-lg [&>td]:py-3" : "text-sm";
   return (
     <TableCard icon={ArrowRight} title={t("containers.nextByUnit")} subtitle={t("containers.nextByUnitSub")} headSize="lg"
@@ -458,8 +459,8 @@ function NextByUnit({ q, day, t, tv }) {
           <Th label={t("containers.brigadir")} />
           <Th label={t("filter.shift")} align="center" />
           {keys.map((k) => <Th key={k} label={t(`production.cont.${k}`)} align="right" />)}
-          <Th label={t("containers.nextTotal")} align="right" />
           <Th label={t("containers.nowTotal")} align="right" />
+          <Th label={t("containers.nextTotal")} align="right" />
         </tr>
       </thead>
       <tbody>
