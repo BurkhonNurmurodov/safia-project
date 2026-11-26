@@ -1095,6 +1095,15 @@ through the headcount helper `startup._shift1_people_copy(flag, src, dst)`
 24 → 25: per work centre, only where the 26th has no people pin and plans the
 centre; ШТАТКА never. Report «1-smena odam soni · 25.11 → 26.11».
 
+**…and 26 → 27 Nov, both at once** (`startup.shift1_copy_nov26`, flags
+`oneshot:plan_copy_nov26_to_nov27_shift1` and
+`oneshot:people_copy_nov26_to_nov27_shift1`, 2026-11-26 evening). The operator:
+«can you do it for tomorrow too, and the plan and the people». One step calls
+the two helpers in order — the plan FIRST, so the 27th already plans the
+centres the headcount needs (a centre the 27th does not plan gets no people,
+the «Odam soni» form's rule). Two admin reports, «1-smena reja · 26.11 →
+27.11» and «1-smena odam soni · 26.11 → 27.11».
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md

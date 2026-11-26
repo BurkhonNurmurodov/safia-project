@@ -404,6 +404,8 @@ async def lifespan(app: FastAPI):
     later(plan_copy_nov25)                      # 25 Nov: the first shift's ПЛАН onto 26 Nov (once)
     from app.startup import people_copy_nov25
     later(people_copy_nov25)                    # 25 Nov: and its «Odam soni» (once)
+    from app.startup import shift1_copy_nov26
+    later(shift1_copy_nov26)                    # 26 Nov: the first shift's ПЛАН, then «Odam soni», onto 27 Nov (once)
     from app.startup import umarbek_containers_all
     later(umarbek_containers_all)               # 25 Nov: every container page for Umarbek Karimov (once)
     from app.startup import play_reviewer_profile

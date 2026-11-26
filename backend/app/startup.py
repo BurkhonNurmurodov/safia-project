@@ -13290,6 +13290,19 @@ def people_copy_nov25() -> None:
     _shift1_people_copy(PEOPLE_COPY_NOV25_FLAG, date(2026, 11, 25), date(2026, 11, 26))
 
 
+# 26 Nov, late: «can you do it for tomorrow too, and the plan and the people»
+# — the first shift's 26 Nov ПЛАН and «Odam soni» into 27 Nov. The plan goes
+# FIRST, in the same call: the headcount lands only on a centre the 27th plans.
+PLAN_COPY_NOV26_FLAG = "oneshot:plan_copy_nov26_to_nov27_shift1"
+PEOPLE_COPY_NOV26_FLAG = "oneshot:people_copy_nov26_to_nov27_shift1"
+
+
+def shift1_copy_nov26() -> None:
+    src, dst = date(2026, 11, 26), date(2026, 11, 27)
+    _shift1_plan_copy(PLAN_COPY_NOV26_FLAG, src, dst)
+    _shift1_people_copy(PEOPLE_COPY_NOV26_FLAG, src, dst)
+
+
 # ── 25 Nov: Umarbek Karimov (shift manager) → every page of «Konteynerlar» ──
 # The operator, 2026-11-25: «open container app for Umarbek Karimov shift
 # manager all page which has in container app», and — told that the split
