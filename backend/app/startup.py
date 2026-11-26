@@ -13303,6 +13303,128 @@ def shift1_copy_nov26() -> None:
     _shift1_people_copy(PEOPLE_COPY_NOV26_FLAG, src, dst)
 
 
+# 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
+# from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
+# for their units: a 27 Nov row the copy's own transaction stamped (its
+# `updated_at` within UNDO_WINDOW before that step's flag) and still holding
+# 26 Nov's value — a ПЛАН (with the «Navbat» the copy brought), a people pin.
+# Anything the supervisor typed before or after the copy stays. A row left with
+# nothing in it is deleted. Once — a new flag for a second look.
+UNDO_NOV27_FLAG = "oneshot:undo_copy_nov27_five"
+UNDO_NOV27_WHO = (
+    ("Artikova Masuda", ("artikova", "ortikova"), ("masuda",)),
+    ("Suvonov Elshod", ("suvonov", "suvanov"), ("elshod", "elshad")),
+    ("Talipova Mamura", ("talipova",), ("mamura",)),
+    ("Aripova Manzura", ("aripova",), ("manzura",)),
+    ("Niyozov Izzatulla", ("niyozov", "niyazov"), ("izzatull",)),
+)
+UNDO_WINDOW_MIN = 10
+
+
+def undo_copy_nov27_five() -> None:
+    from datetime import timedelta
+
+    from app.models import PPLineDaily, PPWorkCenterDaily
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    src, dst = date(2026, 11, 26), date(2026, 11, 27)
+    title = "27.11 rejasi va odam soni olib tashlandi · 5 brigadir"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": PLAN_CARRY_LOCK})
+        if db.query(AppSetting).filter_by(key=UNDO_NOV27_FLAG).first():
+            db.rollback()
+            return
+
+        def stamp(key):
+            row = db.query(AppSetting).filter_by(key=key).first()
+            try:
+                return datetime.fromisoformat(row.value) if row else None
+            except ValueError:
+                return None                      # «skipped …»: the copy wrote nothing
+
+        plan_at, people_at = stamp(PLAN_COPY_NOV26_FLAG), stamp(PEOPLE_COPY_NOV26_FLAG)
+
+        def copied(r, at):
+            u = r.updated_at
+            return (at is not None and u is not None
+                    and at - timedelta(minutes=UNDO_WINDOW_MIN) <= u <= at + timedelta(seconds=5))
+
+        units = db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.id).all()
+        rows, missing = [], []
+        for label, sur, given in UNDO_NOV27_WHO:
+            def hit(m):
+                ts = fold_name(m.name).split()
+                return (any(t.startswith(x) for t in ts for x in sur)
+                        and any(t.startswith(g) for t in ts for g in given))
+            found = [m for m in units if hit(m)]
+            if not found:
+                missing.append(label)
+                continue
+            for m in found:
+                pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+                src_plan = {(r.qty_key, r.work_center, r.line_key): r for r in db.query(PPLineDaily).filter(
+                    PPLineDaily.manager_id == m.id, PPLineDaily.date == src)}
+                plans = kept_p = 0
+                for r in db.query(PPLineDaily).filter(PPLineDaily.manager_id == m.id,
+                                                      PPLineDaily.date == dst,
+                                                      PPLineDaily.plan_override.isnot(None)):
+                    s_ = src_plan.get((r.qty_key, r.work_center, r.line_key))
+                    if not (copied(r, plan_at) and s_ is not None and s_.plan_override == r.plan_override):
+                        kept_p += 1
+                        continue
+                    r.plan_override = None
+                    if r.priority is not None and r.priority == s_.priority:
+                        r.priority = None
+                    plans += 1
+                    if (r.actual_override is None and r.container_cap is None
+                            and r.priority is None):
+                        db.delete(r)
+                src_ppl = {(r.work_center, r.wc_group or ""): r.people for r in db.query(PPWorkCenterDaily).filter(
+                    PPWorkCenterDaily.manager_id == m.id, PPWorkCenterDaily.date == src)}
+                ppl, kept_n = [], 0
+                for r in db.query(PPWorkCenterDaily).filter(PPWorkCenterDaily.manager_id == m.id,
+                                                            PPWorkCenterDaily.date == dst,
+                                                            PPWorkCenterDaily.people.isnot(None)):
+                    if not (copied(r, people_at)
+                            and src_ppl.get((r.work_center, r.wc_group or "")) == r.people):
+                        kept_n += 1
+                        continue
+                    ppl.append(f"{r.work_center}{' · ' + r.wc_group if r.wc_group else ''}: {r.people}")
+                    r.people = None
+                    if r.shtatka is None:
+                        db.delete(r)
+                db.flush()
+                parts = [f"smena {m.shift or '—'}",
+                         f"reja: {plans} ta pozitsiya olib tashlandi" if plans else "reja: ko'chirilgan reja yo'q",
+                         ("odam soni olib tashlandi: " + ", ".join(ppl)) if ppl else "odam soni: ko'chirilgani yo'q"]
+                if kept_p or kept_n:
+                    parts.append(f"o'zi kiritgani qoldi: {kept_p} reja, {kept_n} odam soni")
+                rows.append(("👷", f"{m.name} (#{m.id})", parts))
+                if plans or ppl:
+                    action_log.record_system(
+                        "shopfloor", "production.override_set", target_kind="override",
+                        target_id=f"{m.id}:{dst}", target_name=m.name, unit_id=m.id, day=dst,
+                        details=[("date", str(dst)), ("plan_lines", plans), ("people", len(ppl))],
+                        reason="26→27.11 nusxasi olib tashlandi (one-shot 2026-11-26)")
+                print(f"[startup] undo 27 Nov copy: unit {m.id} {m.name} → plan {plans}, people {ppl}, "
+                      f"kept {kept_p}/{kept_n}")
+        if missing:
+            rows.append(("🔎", "Bo'linma topilmadi", missing))
+        db.add(AppSetting(key=UNDO_NOV27_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat 26→27.11 nusxasi olib tashlandi", rows=rows,
+                   notes=[("ℹ️", "Brigadir o'zi kiritgan reja va odam soni o'zgarmadi.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] undo 27 Nov copy failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── 25 Nov: Umarbek Karimov (shift manager) → every page of «Konteynerlar» ──
 # The operator, 2026-11-25: «open container app for Umarbek Karimov shift
 # manager all page which has in container app», and — told that the split

@@ -378,6 +378,8 @@ try:
     people_copy_nov25()
     from app.startup import shift1_copy_nov26
     shift1_copy_nov26()
+    from app.startup import undo_copy_nov27_five
+    undo_copy_nov27_five()
     from app.startup import umarbek_containers_all
     umarbek_containers_all()
     from app.startup import play_reviewer_profile

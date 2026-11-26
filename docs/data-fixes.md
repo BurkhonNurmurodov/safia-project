@@ -1104,6 +1104,19 @@ centres the headcount needs (a centre the 27th does not plan gets no people,
 the «Odam soni» form's rule). Two admin reports, «1-smena reja · 26.11 →
 27.11» and «1-smena odam soni · 26.11 → 27.11».
 
+**…taken back for five supervisors** (`startup.undo_copy_nov27_five`, flag
+`oneshot:undo_copy_nov27_five`, 2026-11-26 23:00, minutes after the copy). The
+operator listed Artikova Masuda, Suvonov Elshod, Talipova Mamura, Aripova
+Manzura, Niyozov Izzatulla: «remove the plan and odam soni from them». Every
+active unit whose name holds the surname and the given name (folded to Latin,
+`fold_name`; «Abdutalipova» is not Talipova). On the 27th only, and ONLY what
+the copy wrote: a row is the copy's when its `updated_at` falls in the copy
+step's own transaction (within 10 minutes before that step's flag stamp) AND it
+still holds the 26th's value — a ПЛАН (and the «Navbat» it brought), a people
+pin. A line or count the supervisor typed before the copy, or changed after it,
+stays. A row left empty is deleted. The admins' report names, per unit, the
+lines and counts removed, what was kept as typed, and any name no unit matched.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md
