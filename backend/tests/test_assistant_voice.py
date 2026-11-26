@@ -88,6 +88,20 @@ class SpeakTest(unittest.TestCase):
         self.assertIn("speech", ai_features.NAMES_UZ)
 
 
+class StopwatchTest(unittest.TestCase):
+    def test_only_the_stopwatchs_own_marks_are_kept(self):
+        from app.routers.assistant import clean_timing
+        self.assertEqual(
+            clean_timing({"stt": 1840.6, "first_sound": 9e9, "run": -5, "auto": True, "spoken": "yes",
+                          "tts": float("inf"), "listen": True, "evil": "x", "filler": False}),
+            {"stt": 1840, "first_sound": 3_600_000, "run": 0, "auto": True, "filler": False})
+
+    def test_every_calls_seconds_are_kept_in_order(self):
+        from app.services import assistant as engine
+        u = engine._usage_add(engine._usage_add({}, {}, 4.26), {}, 1.31)
+        self.assertEqual((u["calls"], u["call_s"], u["model_s"]), (2, [4.3, 1.3], 5.6))
+
+
 class SpeechTextTest(unittest.TestCase):
     def test_one_line_and_capped(self):
         self.assertEqual(assistant_ai.speech_text("  Bugun \n\n 5 ta  vazifa "), "Bugun 5 ta vazifa")

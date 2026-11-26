@@ -77,8 +77,9 @@ export default function useSpeaker() {
   useEffect(() => stop, [stop]);
 
   /** Play a WAV (ArrayBuffer). Resolves when it ends or is stopped; rejects
-   *  when this device will not play it (never unlocked, or put to sleep). */
-  const play = useCallback(async (bytes) => {
+   *  when this device will not play it (never unlocked, or put to sleep).
+   *  `onStart` is called the instant the sound begins — the orb's stopwatch. */
+  const play = useCallback(async (bytes, onStart) => {
     stop();
     if (!ctx) throw new Error("locked");
     // resume() outside a gesture can stay pending for ever on iOS.
@@ -108,6 +109,7 @@ export default function useSpeaker() {
       ref.current = r;
       setSpeaking(true);
       src.start(0);
+      onStart?.();
       r.raf = requestAnimationFrame(tick);
     });
   }, [stop]);

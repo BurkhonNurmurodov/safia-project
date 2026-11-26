@@ -117,6 +117,19 @@ function Orb() {
   // opened), but its answer is announced the usual way, not hushed for an orb
   // that is no longer there.
   const gone = useRef(false);
+  // The stopwatch of the answer in hand (routers/assistant.py «the orb's
+  // stopwatch» names every mark): t0 is the instant the question ENDED, and
+  // the marks go to the run once, when the answer is heard — or shown, where
+  // it is not said.
+  const clock = useRef(null);
+  const recAt = useRef(0);          // when the microphone opened
+  const since = (from) => Math.round(performance.now() - from);
+  const postClock = () => {
+    const c = clock.current;
+    if (!c?.runId || c.sent) return;
+    c.sent = true;
+    api.post(`/api/assistant/runs/${c.runId}/timing`, { marks: c.m }).catch(() => {});
+  };
   // «Hozir qarayman»: its timer, the sound while it plays, and whose turn it is.
   const fillerTimer = useRef(0);
   const fillerPlaying = useRef(null);
@@ -142,27 +155,43 @@ function Orb() {
     const my = ++seq.current;
     dropFiller();
     setCaption({ text, tone: "answer", more });
-    if (!canSpeak) { setPhase("idle"); return; }
+    const c = clock.current;
+    if (c) c.m.text = since(c.t0);
+    if (!canSpeak) { if (c) c.m.spoken = false; postClock(); setPhase("idle"); return; }
     // «Speaking» from here on, the second or two the voice takes to arrive
     // included: the answer is on screen, so the orb is no longer thinking —
     // and its shoulder button is the mute, not a Stop that would wipe it.
     setPhase("speaking");
     try {
+      const asked = performance.now();
       const r = await api.post("/api/assistant/speak", { text: aloud || text, lang }, { responseType: "arraybuffer" });
+      if (c) {
+        c.m.tts = since(asked);
+        c.m.tts_model = Number(r.headers?.["x-model-ms"]) || 0;
+        c.m.down_kb = Math.round(r.data.byteLength / 1024);
+      }
       await fillerPlaying.current;        // «Hozir qarayman» is let finish, never cut mid-word
       // Dropped when something newer happened — or the orb itself is gone:
       // a sound started now would have nothing left to stop it.
       if (my !== seq.current || gone.current) return;
-      await voice.play(r.data);
+      await voice.play(r.data, () => {
+        if (c) { c.m.first_sound = since(c.t0); c.m.spoken = true; }
+        postClock();
+      });
     } catch { /* the caption already answers; a voice that failed is not a second message */ }
+    if (c && c === clock.current && !c.sent) { c.m.spoken = false; postClock(); }   // the voice failed
     if (my === seq.current) setPhase("idle");
   };
 
-  const finish = async () => {
+  const finish = async (auto = false) => {
+    const ended = performance.now();      // the question ends HERE: packing the recording is part of the wait
     const out = rec.stop();
     if (!out) { fail("assistant.voice.tooShort"); return; }
     if (!muted) chime(false);
     const my = ++seq.current;
+    const c = { t0: ended, runId: null, sent: false,
+                m: { listen: Math.round(ended - recAt.current), auto, up_kb: Math.round(out.blob.size / 1024) } };
+    clock.current = c;
     setPhase("thinking");
     setCaption(null);
     let said;
@@ -170,7 +199,10 @@ function Orb() {
       const fd = new FormData();
       fd.append("audio", out.blob, "voice.wav");
       fd.append("lang", lang);
-      said = ((await api.post("/api/assistant/transcribe", fd)).data?.text || "").trim();
+      const heard = (await api.post("/api/assistant/transcribe", fd)).data || {};
+      c.m.stt = since(c.t0);
+      c.m.stt_model = Number(heard.ms) || 0;
+      said = (heard.text || "").trim();
     } catch (e) {
       if (my === seq.current) {
         fail(e?.response?.data?.detail === "no_key" ? "assistant.voice.noKey" : "assistant.voice.failed");
@@ -182,7 +214,11 @@ function Orb() {
     setCaption({ text: said, tone: "heard" });
     try {
       // `orb` is what makes the server answer on the fast model, in words to be heard.
+      const sending = performance.now();
       const d = await A.send({ text: said, voice: { seconds: out.seconds, orb: true }, pages });
+      c.m.send = since(sending);
+      c.runId = d.run_id;
+      c.runAt = performance.now();
       if (gone.current) return;
       if (my !== seq.current) { A.cancel(d.run_id).catch(() => {}); return; }   // stopped while it was being sent
       A.hush(d.run_id);
@@ -198,7 +234,10 @@ function Orb() {
         sound.then((b) => { bytes = b; });
         fillerTimer.current = setTimeout(() => {
           if (my !== seq.current || gone.current || !bytes) return;
-          fillerPlaying.current = voice.play(bytes.slice(0)).catch(() => {});
+          fillerPlaying.current = voice.play(bytes.slice(0), () => {
+            c.m.filler = true;
+            c.m.filler_at = since(c.t0);
+          }).catch(() => {});
         }, FILLER_AFTER_MS);
       }
     } catch (e) {
@@ -235,12 +274,13 @@ function Orb() {
     if (!recording) return undefined;
     const gate = quietGate();
     const from = performance.now();
+    recAt.current = from;
     const id = setInterval(() => {
       const now = performance.now();
       if (now - from < GRACE_MS) return;
       const verdict = now - from >= MAX_SECONDS * 1000 ? "send" : gate(live.current.level, now);
       if (verdict) clearInterval(id);      // one verdict per recording — never a second send
-      if (verdict === "send") live.current.finish();
+      if (verdict === "send") live.current.finish(true);
       else if (verdict === "nothing") {
         seq.current += 1;
         live.current.cancel();
@@ -264,6 +304,7 @@ function Orb() {
   useEffect(() => {
     if (!job || !run || run.id !== job.runId || ACTIVE.includes(run.status)) return;
     setJob(null);
+    if (clock.current?.runId === run.id) clock.current.m.run = since(clock.current.runAt);
     if (run.status === "cancelled") { dropFiller(); setPhase("idle"); setCaption(null); return; }
     // A change waits for a tap on its plan card in the chat — never for a spoken «yes».
     if (run.status === "awaiting_confirm") { say(t("assistant.orb.plan"), true); return; }

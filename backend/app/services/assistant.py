@@ -759,6 +759,9 @@ def _usage_add(acc: dict, u: dict, secs: float = 0.0) -> dict:
     # told from a slow model afterwards (the settings card, the run row).
     acc["model_s"] = round(acc.get("model_s", 0) + secs, 1)
     acc["model_max_s"] = round(max(acc.get("model_max_s", 0), secs), 1)
+    # … and each call's own seconds, in order: «eight calls, 40 s» does not
+    # say whether one call was slow or all of them (the first, uncached, is).
+    acc["call_s"] = (list(acc.get("call_s") or []) + [round(secs, 1)])[-MAX_STEPS:]
     for k_src, k_dst in (("promptTokenCount", "prompt"), ("candidatesTokenCount", "output"),
                          ("thoughtsTokenCount", "thoughts"), ("cachedContentTokenCount", "cached")):
         acc[k_dst] = acc.get(k_dst, 0) + int(u.get(k_src) or 0)
@@ -950,6 +953,7 @@ async def _drive(run_id: int, ctx: Ctx, started: float) -> None:
         responses: list[dict] = []
         extra: list[dict] = []
         plan_call = None
+        t1 = time.monotonic()
         for call in reply.calls:
             if call.get("name") == "propose_changes" and plan_call is None:
                 plan_call = call
@@ -957,6 +961,9 @@ async def _drive(run_id: int, ctx: Ctx, started: float) -> None:
             res, more = await _dispatch(run_id, ctx, call)
             responses.append(_fresp(call, res))
             extra.extend(more)
+        # What the tools themselves took (the platform's own endpoints, the
+        # rule book, compute) — the part of a run that is NOT the model.
+        usage["tool_s"] = round(usage.get("tool_s", 0) + (time.monotonic() - t1), 1)
         if plan_call is not None:
             verdict = await _db(_validate_plan, run_id, ctx, plan_call.get("args") or {})
             if verdict.get("error"):

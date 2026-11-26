@@ -398,6 +398,33 @@ russians».
 - **It sits 5.5rem above the bottom edge**: a page's bottom-docked bar (the
   appeal chat's composer and send button, a save bar) lives in that strip and
   nothing may cover it.
+- **Every spoken answer is TIMED, stage by stage** (2026-11-27, after a speed
+  audit that could not rank its own recommendations — transcription and
+  speech times were recorded nowhere, and the 6–10 Nov figures were typed
+  chat on another model). Two halves, both on the run's `usage`:
+  - **what the engine measures, for every run**: `call_s` — each model
+    call's seconds, in order (beside `calls`, `model_s`, `model_max_s`) — and
+    `tool_s`, the seconds the tools themselves took (the platform's own
+    endpoints, the rule book, compute): the part of a run that is NOT the
+    model;
+  - **what the person waited for, measured in the browser** — `usage.orb`,
+    posted once by the orb (`POST /api/assistant/runs/{id}/timing`,
+    `clean_timing`: the stopwatch's own names only, whole numbers within an
+    hour). Milliseconds from the instant the question ENDED: `listen` (the
+    recording), `stt` and `stt_model` (the `/transcribe` round trip and the
+    model's share — the rest is the upload; `/transcribe` answers `ms`),
+    `send`, `run` (to the orb SEEING it finished), `text` (the answer on
+    screen), `tts` and `tts_model` (`/speak`'s round trip and the model's
+    share, from its `X-Model-Ms` header), `filler_at`, `first_sound` (the
+    answer HEARD), `up_kb` / `down_kb`, and the flags `auto` (sent by the
+    silence watch, not a tap), `spoken`, `filler`.
+  Read it through the report door:
+  `SELECT id, model, created_at, usage FROM assistant_runs WHERE usage ? 'orb'
+  ORDER BY id DESC LIMIT 20` (`--out` a file — the answer is taken once).
+  **The number that decides what to build next is `calls` per spoken
+  answer**: four or more — cut the lookups first (answer from figures fetched
+  while the question is still being spoken); one or two — the edges dominate
+  and streaming (or Gemini's live speech API) is what pays.
 - Checked by `backend/tests/test_assistant_voice.py` and
   `node frontend/tools/voice/check.mjs` (the two pure rules). **Not yet heard
   on a device**: the request shape is the provider's documented one and could

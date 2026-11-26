@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import time
 from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import quote
@@ -418,11 +420,14 @@ async def transcribe(request: Request, audio: UploadFile = File(...), lang: str 
     mime = (audio.content_type or "audio/wav").split(";")[0]
     if not mime.startswith("audio/"):
         raise HTTPException(status_code=415, detail="unsupported")
+    t0 = time.monotonic()
     try:
         text = await ai.transcribe(data, mime, lang)
     except ai.AssistantAIError as exc:
         raise HTTPException(status_code=409 if exc.code == "no_key" else 502, detail=exc.code)
-    return {"text": text}
+    # `ms` — the model's share of this request, for the orb's stopwatch: what
+    # is left of the browser's own round trip is the upload.
+    return {"text": text, "ms": int((time.monotonic() - t0) * 1000)}
 
 
 class SpeakIn(BaseModel):
@@ -439,11 +444,69 @@ def speak(body: SpeakIn, request: Request, db: Session = Depends(get_db),
     text = ai.speech_text(body.text, body.lang)
     if not text:
         raise HTTPException(status_code=400, detail="empty")
+    t0 = time.monotonic()
     try:
         audio = anyio.from_thread.run(ai.speak, text)
     except ai.AssistantAIError as exc:
         raise HTTPException(status_code=409 if exc.code == "no_key" else 502, detail=exc.code)
-    return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    return Response(content=audio, media_type="audio/wav",
+                    headers={"Cache-Control": "no-store",
+                             "X-Model-Ms": str(int((time.monotonic() - t0) * 1000))})
+
+
+# ── the orb's stopwatch ──────────────────────────────────────────────────────
+# What ONE spoken answer cost the person who asked, stage by stage, measured
+# where each stage is felt — in the browser — and kept on the run beside what
+# the engine measured itself (`usage.calls`, `call_s`, `tool_s`). Added
+# 2026-11-26 after a speed audit that could not rank its own recommendations:
+# transcription and speech times were recorded nowhere. Milliseconds from the
+# moment the question ENDED unless a name says otherwise:
+#   listen       the recording's length (speech + the wait for silence)
+#   stt          the /transcribe round trip · stt_model — the model's share of it
+#   send         the /messages round trip
+#   run          from the run's start to the orb SEEING it finished
+#   text         the answer's text on screen
+#   tts          the /speak round trip · tts_model — the model's share of it
+#   filler_at    «Hozir qarayman» started
+#   first_sound  the answer started to be HEARD
+#   up_kb, down_kb   the recording sent, the sound received
+#   auto         sent by the silence watch (False — by a tap)
+#   spoken       the answer was said (False — muted, speech off or it failed)
+#   filler       «Hozir qarayman» was said
+TIMING_MS = ("listen", "stt", "stt_model", "send", "run", "text", "tts", "tts_model",
+             "filler_at", "first_sound", "up_kb", "down_kb")
+TIMING_FLAGS = ("auto", "spoken", "filler")
+
+
+def clean_timing(marks: dict) -> dict:
+    """Only the stopwatch's own names, whole numbers within an hour, real
+    booleans — whatever a browser sends, this is all a run row will hold."""
+    out: dict = {}
+    for k in TIMING_MS:
+        v = marks.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            out[k] = max(0, min(int(v), 3_600_000))
+    for k in TIMING_FLAGS:
+        if isinstance(marks.get(k), bool):
+            out[k] = marks[k]
+    return out
+
+
+class TimingIn(BaseModel):
+    marks: dict = Field(default_factory=dict)
+
+
+@router.post("/runs/{rid}/timing")
+def run_timing(rid: int, body: TimingIn, request: Request, db: Session = Depends(get_db),
+               payload: dict = Depends(require_auth)):
+    """The voice orb's stopwatch for one spoken answer → `usage.orb` on its run."""
+    owner, opened_by = _gate(request, db, payload)
+    r = _own_run(db, rid, owner, opened_by)
+    if not (r.context or {}).get("_orb"):
+        raise HTTPException(status_code=404, detail="not_found")
+    r.usage = {**(r.usage or {}), "orb": clean_timing(body.marks)}
+    db.commit()
+    return {"ok": True}
 
 
 # ── settings (admins) ────────────────────────────────────────────────────────
