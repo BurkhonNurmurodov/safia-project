@@ -371,7 +371,8 @@ def role_can_access(role: str | None, pages: list[str], access: dict,
     pass several pages and keep OR semantics: denying one of them still leaves
     the endpoint reachable through another the caller holds."""
     if role == "admin":
-        return True
+        # an admin is denied only the pages an owner switched off for them
+        return not pages or any(p not in (denied_pages or ()) for p in pages)
     live = [p for p in pages if p not in (denied_pages or ())]
     if not live:
         return False

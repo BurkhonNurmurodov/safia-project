@@ -48,14 +48,51 @@ web-login action through `_web_guard`, bulk logins, photo set / delete),
 (registration fan-out, `/pending`, the approve button). Tests:
 `tests/test_admin_guard.py`.
 
+## Blocks — rights switched off for regular admins (2026-11-27)
+
+The operator: «Super admins should be able to block the permissions of the
+regular admins» and «admins should be able to give permissions (that they
+have only)». Settled: per admin AND for every regular admin at once (`*`,
+admins made later included); anything grantable can be switched off.
+
+- **Where**: a third view of the Permissions tab, «Adminlar», offered only
+  when `/api/my-capabilities` says `owner: true` (sent to owners alone).
+  `pages/admin/AdminRights.jsx`: the target («Barcha adminlar» or one admin —
+  owners are never listed), then the whole catalog as a tree; a tick = off; on
+  one admin what is off for everyone shows ticked and locked. Saving replaces
+  that target's set (`PUT /api/admin/rights`, `routers/admin_rights.py`; both
+  routes answer **404** to anyone but an owner). The «API» page is offered as
+  `page.view.api` though it is no grant.
+- **How a block bites** (`admin_guard.blocked_caps`, cached 30 s; `admin_blocks`):
+  `capabilities.caller_caps` hands an admin the catalog LESS their blocks, so
+  `has_cap`, `require_cap`/`require_tab`, `is_admin_or`, `page_admin`,
+  `leaders_admin`, `capability_tabs` all follow; `caller_denied_pages` returns
+  an admin's blocked `page.view.*` pages and `role_can_access` now denies an
+  admin those (only those). The browser follows the same answers:
+  `canAccessPage` applies `deniedPages` to admins, `adminAllows`, the
+  sidebar's admin rows, `RequireTab`, `RequireProfilesManage` and the
+  launcher read an admin's `capTabs` (everything not blocked; empty only while
+  loading). A blocked page or tab simply is not there — no message names a block.
+- **Never on an owner**, `*` included; a «log in as» session is the impersonated
+  admin's, blocks and all.
+- **Grant only what you hold**: `PUT /admin/capabilities` refuses any grant,
+  revoke or deny of a right switched off for the caller («Only rights you hold
+  can be granted»); `POST /admin/capabilities/copy` leaves those rights out of
+  the mirror (the targets' own stay as they were); `PUT /admin/page-access`
+  keeps the role ticks of a blocked page as they were.
+- **Hidden**: writes are `owner.rights` in «Jurnal» (hidden from non-owners by
+  action); the capability audit never sees blocks (own table).
+- **Still open**: ~75 direct `role === "admin"` checks in the browser and ~95
+  in the server short-cut individual buttons and handler branches; a blocked
+  admin may still SEE such a button on a page they can open, and the server
+  refuses it only where the endpoint goes through the guards above (every
+  page and admin-panel door does). «Backup» is not blocked by default — the
+  operator decides (a dump carries `super_admins` / `admin_blocks`, a restore
+  overwrites them).
+
 ## Still to come
 
-1. **The «API» page** — tabs and endpoints per profile, tokens copyable by
-   their owner, «Profillar» for admins (see the operator's brief in the
-   session of 2026-11-27).
-2. **Blocks**: an owner switches off any grantable right for one admin or
-   for every regular admin (later ones included); admins grant only what they
-   hold. «Backup» should be blocked for regular admins on day one — a dump
-   carries `super_admins` and a restore overwrites it.
+1. ~~The «API» page~~ — built in v4.685.0 (docs/ext-api.md, «Access per profile and per API»).
+2. ~~Blocks~~ — built (above).
 3. The UI still offers the refused buttons on another admin's row; hiding
    them needs a per-row flag from the server.

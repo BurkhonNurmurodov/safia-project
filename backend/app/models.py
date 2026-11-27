@@ -308,6 +308,19 @@ class SuperAdmin(Base):
     added_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class AdminBlock(Base):
+    """A right an OWNER switched off for a regular admin (2026-11-27,
+    services/admin_guard.py): `target` is that admin's account id as text, or
+    "*" for every regular admin, later ones included; `capability` a catalog
+    key (`page.view.<page>` for any page). Never applies to an owner."""
+    __tablename__ = "admin_blocks"
+
+    target     = Column(String, primary_key=True)
+    capability = Column(String, primary_key=True)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class RegistrationNotice(Base):
     """One row per admin notification message sent for a pending registration.
     The stored text + message_id let the panel edit every admin's message with

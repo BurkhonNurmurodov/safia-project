@@ -70,6 +70,50 @@ class AdminGuard(unittest.TestCase):
             self.g.guard_make_admin(self.db, self.who(3))
         self.g.guard_make_admin(self.db, self.who(2))
 
+    def test_blocks_switch_rights_off_for_regular_admins_only(self):
+        from unittest import mock
+        from app.capabilities import caller_caps, caller_denied_pages, is_admin_or
+        from app.models import AdminBlock
+        from app.permissions import role_can_access
+        from app.routers import admin_rights
+        db, g = self.db, self.g
+        try:
+            db.add_all([AdminBlock(target="*", capability="admin.tab.dbdump"),
+                        AdminBlock(target="3", capability="page.view.zagruzka")])
+            db.commit()
+            g.forget()
+            self.assertEqual(g.blocked_caps(db, self.who(3)), {"admin.tab.dbdump", "page.view.zagruzka"})
+            self.assertEqual(g.blocked_caps(db, self.who(4)), {"admin.tab.dbdump"})
+            self.assertEqual(g.blocked_caps(db, self.who(1)), frozenset())        # an owner, even under "*"
+            self.assertEqual(g.blocked_caps(db, self.who(3, imp={"by": "x"})),   # a «log in as» is the admin's
+                             {"admin.tab.dbdump", "page.view.zagruzka"})
+            caps = caller_caps(db, self.who(3))
+            self.assertNotIn("admin.tab.dbdump", caps)
+            self.assertIn("admin.tab.logs", caps)
+            self.assertEqual(caller_denied_pages(db, self.who(3)), ["zagruzka"])
+            self.assertFalse(role_can_access("admin", ["zagruzka"], {}, [], ["zagruzka"]))
+            self.assertTrue(role_can_access("admin", ["zagruzka", "staff"], {}, [], ["zagruzka"]))
+            self.assertFalse(is_admin_or(db, self.who(3), "admin.tab.dbdump"))
+            self.assertTrue(is_admin_or(db, self.who(3), "admin.tab.logs"))
+            self.assertIn("admin.tab.dbdump", caller_caps(db, self.who(2)))
+
+            # the owners' screen does not exist for anyone else
+            with mock.patch.object(admin_rights, "_decode", return_value=self.who(3)):
+                with self.assertRaises(HTTPException) as e:
+                    admin_rights._owner("t", db)
+            self.assertEqual(e.exception.status_code, 404)
+            with mock.patch.object(admin_rights.action_log, "enrich"):
+                out = admin_rights.set_rights(admin_rights.BlocksIn(target="4", caps=["page.view.staff", "nope"]),
+                                              db=db, payload=self.who(1))
+            self.assertEqual(out["blocks"]["4"], ["page.view.staff"])
+            self.assertNotIn("1", {a["tid"] for a in out["admins"]})              # owners are never listed
+            with self.assertRaises(HTTPException):
+                admin_rights.set_rights(admin_rights.BlocksIn(target="2", caps=[]), db=db, payload=self.who(1))
+        finally:
+            db.query(AdminBlock).delete()
+            db.commit()
+            g.forget()
+
 
 if __name__ == "__main__":
     unittest.main()

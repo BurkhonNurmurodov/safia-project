@@ -444,8 +444,12 @@ def caller_denied_pages(db: Session, payload: dict) -> list[str]:
     hatch for one person in a position that is otherwise blocked. Admins are
     never denied; they are the baseline the whole system imitates and locking
     one out of a page would leave nobody able to lift it."""
-    if not payload or payload.get("role") == "admin":
+    if not payload:
         return []
+    if payload.get("role") == "admin":
+        # the pages an owner switched off for this admin (admin_guard)
+        from app.services import admin_guard
+        return sorted(admin_guard.blocked_pages(db, payload))
     try:
         telegram_id = int(payload.get("sub"))
     except (TypeError, ValueError):
@@ -491,7 +495,10 @@ def caller_caps(db: Session, payload: dict,
     if not payload:
         return {}
     if payload.get("role") == "admin":
-        return {k: "all" for k in CAPABILITY_KEYS}
+        # every right, less any an owner switched off for this admin (admin_guard)
+        from app.services import admin_guard
+        off = admin_guard.blocked_caps(db, payload)
+        return {k: "all" for k in CAPABILITY_KEYS if k not in off}
     try:
         telegram_id = int(payload.get("sub"))
     except (TypeError, ValueError):
@@ -630,8 +637,6 @@ def leaders_admin(db: Session, payload: Optional[dict]) -> bool:
     Permissions tab (rule 5)."""
     if not payload:
         return False
-    if payload.get("role") == "admin":
-        return True
     return CAP_LEADERS_ADMIN in caller_caps(db, payload)
 
 
@@ -642,9 +647,9 @@ def is_admin_or(db: Session, payload: Optional[dict], *capabilities: str) -> boo
     how a grant silently stops reaching one door."""
     if not payload:
         return False
-    if payload.get("role") == "admin":
-        return True
     held = caller_caps(db, payload)
+    if payload.get("role") == "admin" and not capabilities:
+        return True
     return any(c in held for c in capabilities)
 
 
@@ -1075,10 +1080,10 @@ def require_cap(*capabilities: str):
         db: Session = Depends(get_db),
     ):
         payload = _decode(token)
-        if payload.get("role") == "admin":
-            return payload
+        # an admin passes unless an owner switched every one of these off
+        # (caller_caps leaves blocked rights out for admins too)
         held = caller_caps(db, payload)
-        if not any(c in held for c in wanted):
+        if not any(c in held for c in wanted) and not (payload.get("role") == "admin" and not wanted):
             raise HTTPException(status_code=403, detail="Admin access required")
         return payload
 

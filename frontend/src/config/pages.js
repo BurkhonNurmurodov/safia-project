@@ -214,9 +214,9 @@ export const DEFAULT_PAGE_ACCESS = {
 // (OR, like the backend's require_page): «Konteyner berish» is AXO's page
 // AND Logistics' page.
 export function canAccessPage(role, pageKey, access, capPages, deniedPages) {
-  if (role === "admin") return true;
   if (Array.isArray(pageKey)) return pageKey.some((k) => canAccessPage(role, k, access, capPages, deniedPages));
   if ((deniedPages ?? []).includes(pageKey)) return false;
+  if (role === "admin") return true;
   const allowed = access?.[pageKey] ?? DEFAULT_PAGE_ACCESS[pageKey] ?? [];
   return allowed.includes(role) || (capPages ?? []).includes(pageKey);
 }

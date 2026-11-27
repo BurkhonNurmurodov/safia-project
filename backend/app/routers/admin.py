@@ -1008,9 +1008,12 @@ class PageAccessPayload(BaseModel):
 def admin_update_page_access(
     payload: PageAccessPayload,
     db: Session = Depends(get_db),
-    _: dict = Depends(require_tab("orgchart")),
+    _caller: dict = Depends(require_tab("orgchart")),
 ):
     before = get_page_access(db)
+    # role ticks on a page switched off for this admin stay as they were (admin_guard)
+    for page in admin_guard.blocked_pages(db, _caller):
+        payload.pages[page] = before.get(page, [])
     pages = set_page_access(db, payload.pages)
     # A CELL is one (page, role) tick, so the count the register shows is the
     # number of ticks that actually moved — not the number of pages sent.
@@ -1189,6 +1192,10 @@ def admin_set_capabilities(
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
     _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
+    # an admin hands out only rights they hold themselves (admin_guard)
+    off = admin_guard.blocked_caps(db, admin_payload)
+    if any(k in off for k in list(payload.grants) + payload.revokes + payload.denies):
+        raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
 
     unknown = [k for k in list(payload.grants) + payload.revokes + payload.denies
                if k not in CAPABILITY_KEYS]
@@ -1325,6 +1332,12 @@ def admin_copy_capabilities(
         else:
             grants[r.capability] = r.scope if r.scope in SCOPES else "own"
     revokes = [k for k in CAPABILITY_KEYS if k not in grants and k not in denies]
+    # an admin copies only rights they hold; the targets' others stay as they are
+    off = admin_guard.blocked_caps(db, admin_payload)
+    if off:
+        grants = {k: v for k, v in grants.items() if k not in off}
+        denies = [k for k in denies if k not in off]
+        revokes = [k for k in revokes if k not in off]
 
     # The source is never its own destination — ticking the role it sits in
     # would mirror it onto itself, and "nothing changed" would be counted back

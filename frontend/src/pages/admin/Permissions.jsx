@@ -17,6 +17,8 @@ import Button from "../../components/ui/Button";
 import SearchInput from "../../components/ui/SearchInput";
 import StyledSelect from "../../components/ui/StyledSelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
+import { useCapabilities } from "../../hooks/useCapabilities";
+import AdminRights from "./AdminRights";
 import CheckboxTree, { collectLeafKeys } from "../../components/ui/CheckboxTree";
 import EmptyState from "../../components/ui/EmptyState";
 import { SectionHead, Th } from "../../components/ui/DataTable";
@@ -180,7 +182,9 @@ export default function Permissions() {
   // null = clear back to inherit. Anything untouched stays absent and is left
   // alone on save — that's what makes multi-select safe.
   const [draft, setDraft]       = useState({});
-  const [view, setView]         = usePersistentState("perms_view", "grants"); // grants | audit
+  const [viewPick, setView]     = usePersistentState("perms_view", "grants"); // grants | audit | admins
+  const { owner } = useCapabilities();
+  const view = viewPick === "admins" && !owner ? "grants" : viewPick;
   const [saving, setSaving]     = useState(false);
   const [pendingSel, setPendingSel] = useState(null);  // selection awaiting a discard confirm
   const [confirmSave, setConfirmSave] = useState(false);
@@ -441,12 +445,13 @@ export default function Permissions() {
             options={[
               { value: "grants", label: <span className="inline-flex items-center gap-1.5"><KeyRound size={14} /> {t("admin.perms.tabGrants")}</span> },
               { value: "audit",  label: <span className="inline-flex items-center gap-1.5"><History size={14} /> {t("admin.perms.tabAudit")}</span> },
+              ...(owner ? [{ value: "admins", label: <span className="inline-flex items-center gap-1.5"><Shield size={14} /> {t("admin.rights.tab")}</span> }] : []),
             ]}
           />
         </div>
       </div>
 
-      {view === "audit" ? (
+      {view === "admins" ? <AdminRights /> : view === "audit" ? (
         <div className="rounded-xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <SectionHead
             icon={History}

@@ -1583,6 +1583,8 @@ app.include_router(ovens.collector_router)
 # The external read API (/api/ext/v1): another system, its own key.
 app.include_router(ext_api.router)
 app.include_router(api_tokens.router)
+from app.routers import admin_rights as admin_rights_router
+app.include_router(admin_rights_router.router)
 app.include_router(ovens.router)
 app.include_router(ovens.admin_router)
 # «Notion vazifalari» (/notion-tasks): the Notion task list (page key

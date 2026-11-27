@@ -24,7 +24,7 @@ from typing import Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models import Admin, SuperAdmin
+from app.models import Admin, AdminBlock, SuperAdmin
 
 # The first owners, by Telegram account — seeded once (startup.seed_owners):
 # Burxon Nurmurodov (admin profile 17) and Abbos Mustafakulov (14), as
@@ -50,8 +50,48 @@ def owners(db: Session) -> frozenset[int]:
 
 
 def forget() -> None:
-    """Drop the cache (after a write to `super_admins`)."""
+    """Drop the caches (after a write to `super_admins` or `admin_blocks`)."""
     _cache["at"] = 0.0
+    _blocks["at"] = 0.0
+
+
+# ── blocks: rights an owner switched off for a regular admin ─────────────────
+
+ALL = "*"     # the target meaning every regular admin, later ones included
+_blocks: dict = {"at": 0.0, "rows": {}}
+
+
+def blocks(db: Session) -> dict[str, frozenset]:
+    """{target: caps} — read at most every `_TTL` seconds (asked on every
+    request an admin makes through a guard)."""
+    now = time.monotonic()
+    if now - _blocks["at"] > _TTL:
+        rows: dict[str, set] = {}
+        for b in db.query(AdminBlock).all():
+            rows.setdefault(b.target, set()).add(b.capability)
+        _blocks["rows"] = {k: frozenset(v) for k, v in rows.items()}
+        _blocks["at"] = now
+    return _blocks["rows"]
+
+
+def blocked_caps(db: Session, payload: Optional[dict]) -> frozenset:
+    """The rights switched off for this admin session — none for a non-admin
+    and none for an owner's own session. An impersonated session is the
+    impersonated admin's, blocks included."""
+    if not payload or payload.get("role") != "admin":
+        return frozenset()
+    tid = _tid(payload)
+    if tid is None or (tid in owners(db) and not payload.get("imp")):
+        return frozenset()
+    rows = blocks(db)
+    if not rows:
+        return frozenset()
+    return rows.get(ALL, frozenset()) | rows.get(str(tid), frozenset())
+
+
+def blocked_pages(db: Session, payload: Optional[dict]) -> set[str]:
+    """The pages whose `page.view.<page>` is switched off for this admin."""
+    return {c[len("page.view."):] for c in blocked_caps(db, payload) if c.startswith("page.view.")}
 
 
 def _tid(payload: Optional[dict]) -> Optional[int]:

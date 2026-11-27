@@ -29,7 +29,12 @@ export function useLauncher() {
   const { capPages, capTabs, deniedPages, can: capCan, isLoading: capsLoading } = useCapabilities();
 
   const may = useCallback((l) => {
-    if (isAdmin) return true;
+    if (isAdmin) {
+      // every screen, less any switched off for this admin
+      if (l.tab) return !capTabs.length || capTabs.includes(l.capKey ?? l.tab);
+      if (l.page && !l.adminOnly) return canAccessPage(role, l.page, access, capPages, deniedPages);
+      return true;
+    }
     if (l.adminOnly) return !!l.cap && capCan(l.cap);
     // An admin-app page (`tab`), in whichever app the layout seats it.
     if (l.tab) return capTabs.includes(l.capKey ?? l.tab);

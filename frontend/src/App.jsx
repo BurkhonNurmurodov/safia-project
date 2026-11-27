@@ -428,7 +428,7 @@ function RequireRoles({ roles, cap, children }) {
 function RequireTab({ tab, children }) {
   const { auth } = useAuth();
   const { capTabs, isLoading } = useCapabilities();
-  if (auth?.role === "admin") return children;
+  if (auth?.role === "admin" && (isLoading || !capTabs.length)) return children;
   if (isLoading) return <PageLoader where="caps" />;
   if (capTabs.includes(tab)) return children;
   return <Navigate to="/" replace />;
@@ -437,7 +437,7 @@ function RequireTab({ tab, children }) {
 function RequireProfilesManage({ children }) {
   const { auth } = useAuth();
   const { capTabs, isLoading } = useCapabilities();
-  if (auth?.role === "admin") return children;
+  if (auth?.role === "admin" && (isLoading || !capTabs.length)) return children;
   if (isLoading) return <PageLoader where="caps" />;
   if (capTabs.includes("profiles")) return children;
   return <Navigate to="/profile" replace />;

@@ -15,7 +15,10 @@ export const adminPage = (id) => `${ADMIN_HOME}/${id}`;
 
 // May this viewer open this page? Admins open every page; anybody else only
 // the pages their capability grants name (capability_tabs on the server).
-export const adminAllows = (n, isAdmin, capTabs = []) => isAdmin || capTabs.includes(n.capKey ?? n.id);
+// An admin's `capTabs` is every admin page less any switched off for them
+// (the server's capability_tabs) — empty only while it loads, when nothing is hidden.
+export const adminAllows = (n, isAdmin, capTabs = []) =>
+  (isAdmin && !capTabs.length) || capTabs.includes(n.capKey ?? n.id);
 
 // The first page a viewer may open, in register order — null when none.
 export const firstAdminPage = (isAdmin, capTabs = []) => ADMIN_NAV.find((n) => adminAllows(n, isAdmin, capTabs)) ?? null;

@@ -226,13 +226,17 @@ def page_access_payload(db: Session) -> dict:
 
 def capabilities_payload(db: Session, caller: dict) -> dict:
     """THE answer of GET /api/my-capabilities for `caller` (a decoded app JWT)."""
-    return {
+    out = {
         "caps":         caller_caps(db, caller),
         "pages":        capability_pages(db, caller),
         "tabs":         capability_tabs(db, caller),
         "page_scopes":  page_scopes(db, caller),
         "denied_pages": caller_denied_pages(db, caller),
     }
+    from app.services import admin_guard
+    if admin_guard.is_owner(db, caller):
+        out["owner"] = True          # only an owner is ever told (docs/plan-owners.md)
+    return out
 
 
 def boot_extras(db: Session, caller: dict) -> dict | None:
