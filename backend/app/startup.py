@@ -13966,6 +13966,92 @@ def reject_drafts_on_closed_days() -> None:
         db.close()
 
 
+# ── 27 Nov: Thursday's S2 days reopened until 21:00, their «System» rejections back to drafts (docs/data-fixes.md) ──
+# The operator, Friday 2026-11-27, after the 19:00 automatic close rejected the
+# documents second-shift brigadirs filed for 26.11 minutes before it: «On
+# Fridays for 2nd shift units the day should be closed at 9PM … change their
+# status to pending and resend the notification as brand new. also open their
+# days until 9pm.» v4.690.0 moves the clock (`close_window.AUTO_AT_FRI_S2`);
+# this takes back what the old 19:00 clock did to 26.11: every S2 unit-day the
+# «System» closed is reopened WITHOUT the once-only marker (so 21:00 closes it
+# again), and every document the «System» rejected there is a draft again with
+# a fresh card and notice. A document a PERSON rejected is left alone.
+# Called from `staff_live.auto_close_due` — the copy holding the jobs lock, so
+# an old worker on the 19:00 clock can never re-close behind it — and a no-op
+# from 21:00 on.
+S2_REOPEN_NOV26_FLAG = "oneshot:reopen_s2_nov26_until_21"
+_S2_REOPEN_DAY = date(2026, 11, 26)
+_s2_reopen_failed = False
+
+
+def reopen_s2_nov26() -> None:
+    global _s2_reopen_failed
+    from app.models import LiveDayClose, LiveDayNotice, LiveDocument
+    from app.routers import staff_live
+    from app.services import action_log, close_window, live_projection
+
+    d = _S2_REOPEN_DAY
+    until = close_window.auto_at(2, d)
+    if datetime.now(until.tzinfo) >= until:
+        return
+    title = "26.11 · 2-smena kunlari 21:00 gacha ochildi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=S2_REOPEN_NOV26_FLAG).first():
+            return
+        s2 = [m for (m,) in db.query(Manager.id).filter(Manager.shift == 2)]
+        closes = (db.query(LiveDayClose)
+                  .filter(LiveDayClose.day == d, LiveDayClose.closed_by_name == "System",
+                          LiveDayClose.manager_id.in_(s2))
+                  .order_by(LiveDayClose.manager_id).all()) if s2 else []
+        mids = [c.manager_id for c in closes]
+        # documents before the day — the lock order of every decision on one
+        docs = (db.query(LiveDocument)
+                .filter(LiveDocument.manager_id.in_(mids), LiveDocument.day == d,
+                        LiveDocument.status == "rejected", LiveDocument.approved_by_name == "System")
+                .order_by(LiveDocument.id).with_for_update(of=LiveDocument).all()) if mids else []
+        for doc in docs:
+            doc.status = "draft"
+            doc.approved_by_telegram_id = doc.approved_by_name = doc.approved_at = None
+            staff_live._history(db, doc, "created", staff_live._SYSTEM, {"reopened": "rejected_at_close"})
+        removed = {}
+        for c in closes:
+            db.delete(c)
+            db.query(LiveDayNotice).filter_by(kind="auto_close", manager_id=c.manager_id, day=d).delete()
+            removed[c.manager_id] = live_projection.unproject(db, c.manager_id, d)
+        db.add(AppSetting(key=S2_REOPEN_NOV26_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        names = {m: staff_live._unit_name(db, m) or f"#{m}" for m in mids}
+        for mid in mids:
+            action_log.record_system("attendance", "lab.live_day_reopened", db, target_kind="day",
+                                     target_id=f"{mid}:{d}", unit_id=mid, unit_name=names[mid], day=d,
+                                     details=[("date", str(d)), ("closed_by", "System"),
+                                              ("rows_removed", removed[mid])],
+                                     changes=[("status", "closed", "open")],
+                                     reason="Juma: 2-smena kuni 21:00 da yopiladi (one-shot 2026-11-27)")
+            staff_live._notify(db, "live_day_reopened", {"reopener_name": "System", "date": d},
+                               units=(mid,), supervisors=(mid,), actor=0,
+                               subject=("live_day", f"{mid}:{d.isoformat()}"), ntype="warning")
+        for doc in docs:
+            action_log.record_system("documents", "lab.live_document_created", db,
+                                     **staff_live._log_doc(doc, [("status", "rejected", "draft")]))
+            staff_live._notify_doc(db, doc, "created", doc.created_by_telegram_id or 0)
+        print(f"[startup] S2 26.11 reopened until 21:00: {len(mids)} days, {len(docs)} documents re-sent")
+        _dm_report("ok", title,
+                   status=f"{len(mids)} ta kun ochildi, {len(docs)} ta hujjat qayta yuborildi",
+                   rows=[("🔓", "Ochilgan kunlar (21:00 da yana yopiladi)", [names[m] for m in mids]),
+                         ("📄", "Qayta kutilmoqda", [f"#{x.id} · {x.supervisor_name or x.manager_id}"
+                                                     for x in docs])])
+    except Exception as exc:  # noqa: BLE001 — the next minute tries again
+        db.rollback()
+        print(f"[startup] S2 26.11 reopen failed: {exc}")
+        if not _s2_reopen_failed:
+            _s2_reopen_failed = True
+            _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── 26 Nov: the Almaty plant's top-manager sees the Almaty plant only (docs/cells-and-org.md) ──
 # The operator, 2026-11-26, having created the account of the Almaty plant's
 # top-manager (Almaz Khusainov) and given it several screens: «All screens

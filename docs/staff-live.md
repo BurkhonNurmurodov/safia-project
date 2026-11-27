@@ -673,6 +673,15 @@ at 10:00, S2 of 21.11 at 19:00.» **Shift-day D closes on D+1: S1 at 10:00, S2 a
 one exception to «A day closes BY HAND only» above; the manual close and its
 12:00 / 23:00 lock (`close_window.lock`) are unchanged.
 
+- **On a Friday an S2 day closes at 21:00** (the operator, Friday 2026-11-27:
+  «On Fridays for 2nd shift units the day should be closed at 9PM not 7PM …
+  today Thursday's day will be automatically closed. That Thursday should be
+  closed at 9pm on Friday»). Judged by the CLOSING date: S2 shift-day D with
+  D+1 a Friday closes at D+1 21:00 (`close_window.AUTO_AT_FRI_S2`,
+  `close_window.auto_at` is THE moment). S1, and S2 on every other day, keep
+  10:00 / 19:00. That same evening the 19:00 close of 26.11 was taken back for
+  S2 (`startup.reopen_s2_nov26`, docs/data-fixes.md).
+
 - **One job, no new schedule.** `staff_live.auto_close_due` runs at the end of
   the minute pass (`verifix_live._pass`). It looks at the last 3 days (a stopped
   job catches up), skips units a brigadir already closed, and judges each

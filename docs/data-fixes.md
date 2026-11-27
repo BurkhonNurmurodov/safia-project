@@ -1159,3 +1159,25 @@ one profile's plant.
 - A plant an admin already picked is left alone. Undo: the profile page →
   «Zavod» → «Barcha zavodlar»; the step never runs again, so a reboot does not
   re-pin him.
+
+## 26.11's second-shift days reopened until 21:00, their «System» rejections back to drafts (`startup.reopen_s2_nov26`, 2026-11-27)
+
+The operator, Friday 2026-11-27, after the 19:00 automatic close of 26.11
+rejected the documents second-shift brigadirs had filed minutes before it
+(Kamolova Nargiza, Murodali Ochilov, Ibragimova Sayyora, …): «if today any of
+the 2nd shift's documents are rejected, change their status to pending and
+resend the notification as brand new. also open their days until 9pm.»
+
+- **What it does, once:** every S2 unit-day of 26.11 the «System» closed is
+  reopened like «Qayta ochish» (the close and its copy go, a Jurnal row, the
+  `live_day_reopened` notice) — but its once-only `auto_close` marker is
+  DELETED, so the 21:00 Friday clock (`close_window.AUTO_AT_FRI_S2`) closes it
+  again. Every document on those days with status `rejected` decided by
+  «System» is a `draft` again (decision fields cleared, a «created» history row
+  by System) and goes out as at filing: the fresh one-tap card and
+  `live_exchange_created` / `live_role_change_new`.
+- **Left alone:** a day a person closed, a document a person rejected, S1.
+- **Where it runs:** from `staff_live.auto_close_due`, i.e. the copy holding
+  the jobs lock — a `later` step could run while the old worker (19:00 clock)
+  still passes and re-closes the days. A no-op from 21:00 on 27.11, flag
+  `oneshot:reopen_s2_nov26_until_21`; the admins get a DM with the list.

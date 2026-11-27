@@ -102,6 +102,16 @@ class CloseWindowTest(unittest.TestCase):
         self.assertFalse(close_window.auto_due(1, date(2026, 11, 20), at(nxt, "23:00")))  # before AUTO_FROM
         self.assertFalse(close_window.auto_due(1, d, at(d, "23:00")))                     # same day: never
 
+    def test_auto_close_on_friday_s2_is_21(self):
+        # the operator, 2026-11-27: Thursday's S2 day closes on Friday at 21:00
+        thu, fri = date(2026, 11, 26), date(2026, 11, 27)
+        self.assertFalse(close_window.auto_due(2, thu, at(fri, "20:59")))
+        self.assertTrue(close_window.auto_due(2, thu, at(fri, "21:00")))
+        self.assertTrue(close_window.auto_due(1, thu, at(fri, "10:00")))                  # S1 unchanged
+        self.assertTrue(close_window.auto_due(2, date(2026, 11, 25), at(thu, "19:00")))   # other days unchanged
+        self.assertFalse(close_window.auto_due(2, fri, at(date(2026, 11, 28), "18:59")))
+        self.assertTrue(close_window.auto_due(2, fri, at(date(2026, 11, 28), "19:00")))
+
 
 if __name__ == "__main__":
     unittest.main()

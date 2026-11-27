@@ -2411,12 +2411,14 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
 
 
 def auto_close_due(db: Session, units: dict, with_cells: set) -> int:
-    """The platform's own close (`close_window.AUTO_AT`): shift-day D closes at
-    D+1 10:00 (S1) / 19:00 (S2) for every unit nobody closed by hand, from the
-    shift-day `AUTO_FROM`. The last 3 days are looked at, so a stopped job
-    catches up; each unit-day is judged ONCE (`live_day_notices` kind
-    «auto_close»), so a day an admin reopens stays open."""
+    """The platform's own close (`close_window.auto_at`): shift-day D closes at
+    D+1 10:00 (S1) / 19:00 (S2) — 21:00 for S2 when D+1 is a Friday — for every
+    unit nobody closed by hand, from the shift-day `AUTO_FROM`. The last 3 days
+    are looked at, so a stopped job catches up; each unit-day is judged ONCE
+    (`live_day_notices` kind «auto_close»), so a day an admin reopens stays open."""
     from app.models import LiveDayNotice
+    from app.startup import reopen_s2_nov26
+    reopen_s2_nov26()     # 27 Nov only, until 21:00 — in the jobs-lock holder, never an old worker
     now = datetime.now(verifix_live.TZ)
     n = 0
     for back in (1, 2, 3):
