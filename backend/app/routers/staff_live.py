@@ -2356,6 +2356,15 @@ def close_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict = 
             "read_at": out["read_at"]}
 
 
+def _mark_auto_judged(db: Session, mid: int, d: date) -> None:
+    """Record that the platform's own close has had its one turn at this
+    unit-day (`live_day_notices` kind «auto_close»), uncommitted — the caller's
+    transaction carries it. Idempotent."""
+    from app.models import LiveDayNotice
+    if not db.query(LiveDayNotice.id).filter_by(kind="auto_close", manager_id=mid, day=d).first():
+        db.add(LiveDayNotice(kind="auto_close", manager_id=mid, day=d))
+
+
 def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
     """Close one unit-day on the platform's clock, whatever it still waits on
     (the operator, 2026-11-21 — «close it anyway and warn»). Reads the stored
@@ -2374,6 +2383,9 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
         return 0
     rejected = _reject_drafts_at_close(db, mid, d, _SYSTEM)
     db.add(LiveDayClose(manager_id=mid, day=d, closed_by_name="System"))
+    # The once-only marker rides in the close's own transaction: without it a
+    # day an admin reopened was closed again by the next minute's pass.
+    _mark_auto_judged(db, mid, d)
     try:
         copied = live_projection.close(db, mid, ctx, None, "System")
         db.commit()
@@ -2446,6 +2458,9 @@ def reopen_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict =
         closer = row.closed_by_name if row else appr.approved_by_name
         if row:
             db.delete(row)
+        # A reopened day stays open: the automatic close never takes it again
+        # (days it closed before its own marker existed included).
+        _mark_auto_judged(db, body.manager_id, d)
         removed = None
         if live_day.is_live(d):
             # The copy goes with the close (ruling 1); the next close copies again.

@@ -677,7 +677,10 @@ one exception to «A day closes BY HAND only» above; the manual close and its
   the minute pass (`verifix_live._pass`). It looks at the last 3 days (a stopped
   job catches up), skips units a brigadir already closed, and judges each
   unit-day ONCE (`live_day_notices` kind `auto_close`) — so a day an admin
-  REOPENS stays open. `AUTO_FROM` / `AUTO_AT` are ONE pair of constants in
+  REOPENS stays open. **The marker is written IN the close itself and by every
+  reopen** (2026-11-27 — until then a successful automatic close wrote none, so
+  a reopened day was closed again by the next minute's pass: Raximova Kamola's
+  26.11). `AUTO_FROM` / `AUTO_AT` are ONE pair of constants in
   `services/close_window.py`, no setting and no browser twin.
 - **It closes anyway** (the operator's ruling: «close it anyway and warn»):
   somebody still inside, a missing check-out answer, a worker with no cell do
