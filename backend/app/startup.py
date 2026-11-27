@@ -4970,6 +4970,33 @@ def seed_setup_times() -> None:
         db.close()
 
 
+def seed_owners() -> None:
+    """The platform's owners among the admins (services/admin_guard.py), by
+    account — written once, flag-guarded, so a later edit of the table is
+    never undone by a restart."""
+    from app.models import SuperAdmin
+    from app.services import admin_guard
+
+    FLAG = "owners_seeded"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=FLAG).first() or not admin_guard.SEED:
+            return
+        have = {t for (t,) in db.query(SuperAdmin.telegram_id).all()}
+        for tid in admin_guard.SEED:
+            if tid not in have:
+                db.add(SuperAdmin(telegram_id=tid))
+        db.add(AppSetting(key=FLAG, value="1"))
+        db.commit()
+        admin_guard.forget()
+        print(f"[startup] owners seeded: {len(admin_guard.SEED)}")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] owners seed skipped: {exc}")
+    finally:
+        db.close()
+
+
 def seed_equipment() -> None:
     """Seed the «Uskunalar» register from the bundled workbook extract
     (data/equipment_seed.json). Flag-guarded so it runs exactly once — after

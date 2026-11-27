@@ -346,6 +346,8 @@ try:
     containers_who_sees_what()
     from app.startup import seed_bolims
     seed_bolims()
+    from app.startup import seed_owners
+    seed_owners()
     from app.startup import container_watch_shift_managers_off
     container_watch_shift_managers_off()
     from app.startup import container_accept_step_on

@@ -36,7 +36,7 @@ from app.models import (
     EditRequest, HrDocument, DayApproval, DailySubmission, LeaderSyncMeta,
     VerifixSyncItem,
 )
-from app.services import action_log, leader_ai
+from app.services import action_log, admin_guard, leader_ai
 from app.services.verifix_parser import parse_verifix_file
 from app.services.sheets_sync import sync_leaders_sheet, sync_quality_sheet
 from app.permissions import (
@@ -620,6 +620,9 @@ def update_user_role(
     ).first()
     if not role_row:
         raise HTTPException(status_code=404, detail="Role not found")
+    if "admin" in (role_row.role, payload.role):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_account(db, caller, user.telegram_id)
 
     old = {"role": role_row.role, "role_id": role_row.role_id, "status": role_row.status}
     # Snapshots for the register — both rows expire on the commit below.
@@ -714,6 +717,8 @@ def add_user_role(
 
     if payload.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail="Invalid role")
+    if payload.role == "admin":
+        admin_guard.guard_make_admin(db, caller)
 
     # Derive role_id + role-scoped display name from the pre-created profile,
     # exactly like the bot does on self-registration.
@@ -894,6 +899,11 @@ def delete_user_role(
     ).first()
     if not role_row:
         raise HTTPException(status_code=404, detail="Role not found")
+    if role_row.role == "admin" and not (
+            caller.get("role") == "admin" and not caller.get("imp")
+            and str(caller.get("sub")) == str(user.telegram_id)):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_account(db, caller, user.telegram_id)
 
     # Snapshots for the grant-use warning — both rows may be gone after commit.
     alert_details = [("user", user.full_name or user.tg_name or f"#{user.telegram_id}"),
@@ -956,6 +966,7 @@ def delete_user(
     # VALID_ROLES has no "admin", so no user-role endpoint can mint one.
     if caller.get("role") != "admin" and db.query(Admin).filter_by(telegram_id=telegram_id).first():
         raise HTTPException(status_code=403, detail="Only an admin can remove an admin account")
+    admin_guard.guard_admin_account(db, caller, telegram_id)
     user_label = user.full_name or user.tg_name or f"#{telegram_id}"
     alert_details = [("user", user.full_name or user.tg_name or f"#{telegram_id}"),
                      ("account", telegram_id)]
@@ -1177,6 +1188,7 @@ def admin_set_capabilities(
 
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
+    _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
 
     unknown = [k for k in list(payload.grants) + payload.revokes + payload.denies
                if k not in CAPABILITY_KEYS]
@@ -1230,6 +1242,17 @@ def admin_set_capabilities(
     return {"status": "ok", "caps": caps, "profiles": profile_caps}
 
 
+def _guard_admin_targets(db: Session, caller: dict, tids, keys) -> None:
+    """Another admin's grants are never a regular admin's to write
+    (services/admin_guard.py) — by account or by their admin profile."""
+    from app.identity import parse_profile_key
+    for tid in tids:
+        admin_guard.guard_admin_account(db, caller, tid)
+    for key in keys:
+        role, ref = parse_profile_key(key)
+        admin_guard.guard_admin_profile(db, caller, role, ref)
+
+
 class CopyCapabilitiesPayload(BaseModel):
     source_key:     Optional[int] = None   # telegram id to copy FROM
     source_profile: Optional[str] = None   # profile key ("supervisor:42") to copy FROM
@@ -1270,6 +1293,7 @@ def admin_copy_capabilities(
         raise HTTPException(status_code=400, detail="Pick exactly one source")
     if not payload.keys and not payload.profiles:
         raise HTTPException(status_code=400, detail="No targets selected")
+    _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
     if any(":" not in key for key in payload.profiles):

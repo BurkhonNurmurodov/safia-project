@@ -57,7 +57,7 @@ from app.identity import (
     profile_holders, profile_key, viewer_profile_key,
 )
 from app.permissions import require_page
-from app.services import factory_scope
+from app.services import admin_guard, factory_scope
 from app.services import (
     action_log, cell_hours, cell_links, cell_register, hr_contact, kept_answer, leader_kind,
     leader_shift, profile_photo, supervisor_kind, wc_group,
@@ -754,6 +754,8 @@ class CreateProfilePayload(BaseModel):
 def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(get_db),
                          caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, payload.role)
+    if payload.role == "admin":
+        admin_guard.guard_make_admin(db, caller)
     role = payload.role
     name = (payload.name or "").strip()
     if role not in PROFILE_TYPES:
@@ -2226,6 +2228,7 @@ def admin_update_profile(ptype: str, pid: int, payload: UpdateProfilePayload,
                          db: Session = Depends(get_db),
                          caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, ptype)
+    admin_guard.guard_admin_profile(db, caller, ptype, pid)
     if ptype not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile type")
 
@@ -2491,6 +2494,9 @@ def admin_switch_role(payload: SwitchRolePayload, db: Session = Depends(get_db),
     # Both ends: a grantee may neither demote an admin nor promote anyone into
     # one — the latter is the self-promotion path this guard exists to close.
     _deny_admin_profile(caller, ptype, new_role)
+    if "admin" in (ptype, new_role):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_profile(db, caller, ptype, payload.pid)
     if ptype == new_role:
         raise HTTPException(status_code=400, detail="Profile already has this role")
 
@@ -2725,6 +2731,7 @@ def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
     ...counts} and the caller re-sends it with ?confirm=1, so an admin is told
     what the button costs BEFORE it costs it instead of after."""
     _deny_admin_profile(caller, ptype)
+    admin_guard.guard_admin_profile(db, caller, ptype, pid)
     if ptype not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile type")
 
@@ -2852,6 +2859,7 @@ class UnassignPayload(BaseModel):
 def admin_unassign_profile(payload: UnassignPayload, db: Session = Depends(get_db),
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, payload.ptype)
+    admin_guard.guard_admin_profile(db, caller, payload.ptype, payload.pid)
     if payload.ptype == "admin":
         holder = db.query(Admin).filter_by(telegram_id=payload.telegram_id,
                                            profile_id=payload.pid).first()
@@ -2914,7 +2922,7 @@ class WebLoginBulkPayload(BaseModel):
     profile_keys: list[str]
 
 
-def _web_guard(caller: dict, key: str) -> tuple[str, int]:
+def _web_guard(caller: dict, key: str, db: Optional[Session] = None) -> tuple[str, int]:
     """Resolve + authorize one profile key for web-login management.
 
     Reuses the escalation stop: someone running this tab through a grant may
@@ -2925,6 +2933,10 @@ def _web_guard(caller: dict, key: str) -> tuple[str, int]:
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    if db is not None:
+        # another admin's login — reveal, reset, impersonate, disable — is never
+        # a regular admin's to touch (services/admin_guard.py)
+        admin_guard.guard_admin_profile(db, caller, role, ref)
     return role, ref
 
 
@@ -2955,7 +2967,7 @@ def admin_set_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
     """Create a browser login for a profile, or reset the password of an
     existing one. Either way the credential is DM'd to every holder."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
 
     name = profile_display_name(db, key)
     if not name:
@@ -3032,7 +3044,7 @@ def admin_reveal_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
     reset, which is the honest state. It never guesses.
     """
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     if caller.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin_only")
     cred = _web_row(db, key)
@@ -3075,7 +3087,7 @@ def admin_impersonate_web_login(payload: WebLoginPayload, db: Session = Depends(
     shortcut past that decision.
     """
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     if caller.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin_only")
     cred = _web_row(db, key)
@@ -3114,6 +3126,8 @@ def admin_bulk_web_login(payload: WebLoginBulkPayload, db: Session = Depends(get
     for key in payload.profile_keys:
         role, ref = parse_profile_key(key)
         if not role or not ref or role not in PROFILE_TYPES:
+            continue
+        if role == "admin" and not admin_guard.may_touch_admin_profile(db, caller, ref):
             continue
         if role == "admin" and caller.get("role") != "admin":
             continue
@@ -3156,7 +3170,7 @@ def admin_rename_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     """Change the username without touching the password."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
 
     username = web_auth.normalize_username(payload.username or "")
@@ -3191,7 +3205,7 @@ def admin_toggle_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
     """Enable/disable browser access without destroying the credential — the
     reversible half of «this person should not be logging in from home»."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     cred.enabled = not cred.enabled
     if not cred.enabled:
@@ -3217,7 +3231,7 @@ def admin_revoke_web_sessions(payload: WebLoginPayload, db: Session = Depends(ge
     """Sign out every browser holding this login, keeping the password valid —
     the answer to a laptop left logged in somewhere."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     cred.token_version = (cred.token_version or 1) + 1
     db.commit()
@@ -3234,7 +3248,7 @@ def admin_revoke_web_sessions(payload: WebLoginPayload, db: Session = Depends(ge
 def admin_delete_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     username = cred.username
     pname = profile_display_name(db, key) or ""
@@ -3335,6 +3349,7 @@ def admin_set_photo(profile_key: str = Form(...), file: UploadFile = File(...),
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    admin_guard.guard_admin_profile(db, caller, role, ref)
     name = profile_display_name(db, profile_key)
     if not name:
         raise HTTPException(status_code=404, detail="Profile not found")
@@ -3392,6 +3407,7 @@ def admin_delete_photo(payload: PhotoDeletePayload, db: Session = Depends(get_db
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    admin_guard.guard_admin_profile(db, caller, role, ref)
     row = db.query(ProfilePhoto).filter_by(profile_key=payload.profile_key).first()
     if not row:
         raise HTTPException(status_code=404, detail="No photo")

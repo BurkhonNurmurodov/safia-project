@@ -315,6 +315,9 @@ async def lifespan(app: FastAPI):
     later(dilafruz_container_flow)
     from app.startup import seed_equipment
     later(seed_equipment)
+    # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
+    from app.startup import seed_owners
+    later(seed_owners)
     # The bo'lims of the «Ichki logistika» floor plans and their cells (once,
     # 2026-11-23, mirrored in passenger_wsgi.py).
     from app.startup import seed_bolims

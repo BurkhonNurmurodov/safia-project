@@ -297,6 +297,17 @@ class Admin(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class SuperAdmin(Base):
+    """The platform's OWNERS among the admins, by account (2026-11-27,
+    services/admin_guard.py). Never named to a regular admin: no screen lists
+    this table and no response to a non-owner carries it. Seeded once
+    (startup.seed_owners); a change is a deliberate edit, never a screen."""
+    __tablename__ = "super_admins"
+
+    telegram_id = Column(BigInteger, primary_key=True)
+    added_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class RegistrationNotice(Base):
     """One row per admin notification message sent for a pending registration.
     The stored text + message_id let the panel edit every admin's message with

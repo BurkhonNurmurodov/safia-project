@@ -782,7 +782,12 @@ def _notify_admins_of_registration(db, target_id: int, text: str, role_ref: int 
     swallowed — one unreachable admin must not block the others."""
     sent_any = False
     kb = _registration_kb(role_ref, target_id) if role_ref else _admin_panel_kb()
-    for admin_id in sorted(_admin_ids()):
+    recipients = _admin_ids()
+    if role_ref and _is_admin_request(db, role_ref):
+        # becoming an admin is decided by the owners alone (services/admin_guard.py)
+        from app.services import admin_guard
+        recipients = recipients & set(admin_guard.owners(db))
+    for admin_id in sorted(recipients):
         try:
             sent = bot.send_message(admin_id, text, reply_markup=kb)
         except Exception:
@@ -798,6 +803,11 @@ def _notify_admins_of_registration(db, target_id: int, text: str, role_ref: int 
         sent_any = True
     db.commit()
     return sent_any
+
+
+def _is_admin_request(db, role_ref) -> bool:
+    row = db.get(TelegramUserRole, int(role_ref)) if role_ref else None
+    return bool(row and row.role == "admin")
 
 
 def _get_lang(tid: int) -> str:
@@ -2063,6 +2073,12 @@ def _approval_callback(call: types.CallbackQuery):
             return
     status = "approved" if act == "a" else "rejected"
 
+    if code == "reg" and status == "approved":
+        from app.services import admin_guard
+        with SessionLocal() as db:
+            if _is_admin_request(db, ref) and call.from_user.id not in admin_guard.owners(db):
+                bot.answer_callback_query(call.id, "⛔️ Ruxsat yo'q", show_alert=True)
+                return
     if code == "reg":
         try:
             who = _caller_name(call)
@@ -2134,6 +2150,12 @@ def _pending_list(tid: int):
             _send_burst(tid, "✅ Kutilayotgan so'rovlar yo'q.")
             return
 
+        from app.services import admin_guard
+        if tid not in admin_guard.owners(db):
+            rows = [(r, u) for r, u in rows if r.role != "admin"]
+            if not rows:
+                _send_burst(tid, "✅ Kutilayotgan so'rovlar yo'q.")
+                return
         _send_burst(tid, f"⏳ {len(rows)} ta kutilayotgan so'rov:")
         sent_n, last_err = 0, None
         for role_row, user in rows:
