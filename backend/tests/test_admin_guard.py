@@ -90,7 +90,8 @@ class AdminGuard(unittest.TestCase):
             caps = caller_caps(db, self.who(3))
             self.assertNotIn("admin.tab.dbdump", caps)
             self.assertIn("admin.tab.logs", caps)
-            self.assertEqual(caller_denied_pages(db, self.who(3)), ["zagruzka"])
+            # «API» is the owners' page — a regular admin has it only if given on «Profillar»
+            self.assertEqual(caller_denied_pages(db, self.who(3)), ["api", "zagruzka"])
             self.assertFalse(role_can_access("admin", ["zagruzka"], {}, [], ["zagruzka"]))
             self.assertTrue(role_can_access("admin", ["zagruzka", "staff"], {}, [], ["zagruzka"]))
             self.assertFalse(is_admin_or(db, self.who(3), "admin.tab.dbdump"))

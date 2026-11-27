@@ -90,6 +90,27 @@ admins made later included); anything grantable can be switched off.
   operator decides (a dump carries `super_admins` / `admin_blocks`, a restore
   overwrites them).
 
+## The «API» page is the owners' (2026-11-27, evening)
+
+The operator: «I've changed my mind. The API page is only for super admins and
+only they can grant this access to anyone.»
+
+- `api_tokens.manages` = `admin_guard.is_owner`: only an owner sees every
+  token, runs «Profillar», makes tokens for others. `page.admin.api` left the
+  catalog (no grant reaches it).
+- A REGULAR admin no longer has the page: `caller_denied_pages` adds `api` for
+  an admin who is no owner unless their admin profile has a tab on «Profillar»
+  — an owner may give one, like to anybody (`_target_profile` refuses only an
+  owner's own profile; the picker lists regular admins' profiles).
+- Tokens: an owner's admin profile has every API; a regular admin's has the
+  tabs given to it; a token from before profile keys is alive only while its
+  account is an owner's (`api_tokens._legacy_tabs`).
+- Every owner action on the page is `owner.api` in «Jurnal» (hidden from
+  other admins). The «API» row left the owners' blocking screen — nothing to
+  block once the page is the owners' by default.
+- The topic file (docs/ext-api.md) says «a closed list of managers», never
+  owners — «Yordamchi» reads it.
+
 ## Still to come
 
 1. ~~The «API» page~~ — built in v4.685.0 (docs/ext-api.md, «Access per profile and per API»).

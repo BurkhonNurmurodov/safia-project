@@ -1,7 +1,7 @@
 """«API» (/tokens): tokens for the external read API, per profile and per API
 (2026-11-27), and each API's manual as a PDF or a Markdown file.
 
-Whoever MANAGES the page (an admin, or a holder of `page.admin.api`) sees every
+Whoever MANAGES the page (the owners alone, `api_tokens.manages`) sees every
 token, gives profiles their API tabs on «Profillar» and makes tokens for them;
 a profile with tabs sees its own tokens, makes new ones for itself within its
 tabs, copies them again at any time and revokes them.
@@ -32,6 +32,12 @@ def _refuse(status: int, code: str, message: str):
 
 def _mine(db: Session, payload: dict):
     return int(payload["sub"]), identity.viewer_profile_key(db, payload)
+
+
+def _owner_act(db: Session, payload: dict):
+    """What an owner does here is an `owner.*` row in «Jurnal» — hidden from
+    every other admin (routers/logs._owners_hidden); anyone else's stays plain."""
+    return "owner.api" if api_tokens.manages(db, payload) else None
 
 
 def _manager(db: Session, payload: dict) -> None:
@@ -117,19 +123,19 @@ def create_token(body: TokenIn, payload: dict = Depends(require_page(api_tokens.
         api_tokens.set_access(db, key, set(tabs) | set(api_tokens.tabs_for_key(db, key)),
                               payload.get("full_name"))
     token, row = api_tokens.mint(db, payload, name, body.days, endpoints)
-    action_log.enrich(target_kind="apitoken", target_id=str(row.id), target_name=name,
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apitoken", target_id=str(row.id), target_name=name,
                       details=[("endpoints", ", ".join(endpoints))])
     return {"token": token, **_row(row, tid, key, bool(payload.get("imp")))}
 
 
 def _target_profile(db: Session, key: str) -> str:
-    """A profile a manager may give API access to: any existing non-admin one
-    (admins have every API already). Its display name."""
+    """A profile a manager may give API access to: any existing one — a regular
+    admin's included — but a profile that already has every API. Its name."""
     role, ref = parse_profile_key(key)
     if not role or not ref:
         raise _refuse(400, "bad_profile", f"Unknown profile: {key}")
-    if role == "admin":
-        raise _refuse(400, "admin_profile", "Admins already have every API.")
+    if role == "admin" and admin_guard.holders_of_admin_profile(db, ref) & admin_guard.owners(db):
+        raise _refuse(400, "admin_profile", "This profile already has every API.")
     name = identity.profile_display_name(db, key)
     if not name:
         raise _refuse(400, "bad_profile", f"Unknown profile: {key}")
@@ -157,7 +163,7 @@ def _create_for_others(db: Session, payload: dict, body: TokenIn, name: str) -> 
         _token, row = api_tokens.mint(db, payload, name, body.days, endpoints,
                                       owner_key=k, owner_name=names[k])
         made.append({"id": row.id, "profile": k, "owner": names[k]})
-    action_log.enrich(target_kind="apitoken", target_id=",".join(str(m["id"]) for m in made),
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apitoken", target_id=",".join(str(m["id"]) for m in made),
                       target_name=name,
                       details=[("profiles", ", ".join(names[k] for k in keys)),
                                ("endpoints", ", ".join(endpoints))])
@@ -178,7 +184,7 @@ def reveal_token(token_id: int, payload: dict = Depends(require_page(api_tokens.
     token = api_tokens.reveal(row)
     if not token:
         raise _refuse(409, "not_sealed", "This token was made before it could be shown again — make a new one.")
-    action_log.enrich(target_kind="apitoken", target_id=str(row.id), target_name=row.name)
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apitoken", target_id=str(row.id), target_name=row.name)
     return {"token": token}
 
 
@@ -195,7 +201,7 @@ def revoke_token(token_id: int, payload: dict = Depends(require_page(api_tokens.
         admin_guard.guard_admin_profile(db, payload, role, ref)
     row.revoked_at = api_tokens._now()
     db.commit()
-    action_log.enrich(target_kind="apitoken", target_id=str(row.id), target_name=row.name)
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apitoken", target_id=str(row.id), target_name=row.name)
     return {"ok": True}
 
 
@@ -240,7 +246,7 @@ def put_access(body: AccessIn, payload: dict = Depends(require_page(api_tokens.P
     for k in keys:
         now = set(tabs) | (set(api_tokens.tabs_for_key(db, k)) if body.mode == "add" else set())
         api_tokens.set_access(db, k, now, by)
-    action_log.enrich(target_kind="apiaccess", target_id=",".join(keys),
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apiaccess", target_id=",".join(keys),
                       target_name=", ".join(names.values()),
                       details=[("tabs", ", ".join(tabs) or "—"), ("mode", body.mode)])
     return {"profiles": _access_list(db)}
@@ -254,23 +260,25 @@ def remove_access(key: str, payload: dict = Depends(require_page(api_tokens.PAGE
     _manager(db, payload)
     name = identity.profile_display_name(db, key) or key
     api_tokens.set_access(db, key, (), payload.get("full_name"))
-    action_log.enrich(target_kind="apiaccess", target_id=key, target_name=name)
+    action_log.enrich(action=_owner_act(db, payload), target_kind="apiaccess", target_id=key, target_name=name)
     return {"profiles": _access_list(db)}
 
 
 @router.get("/profiles")
 def profile_tree(payload: dict = Depends(require_page(api_tokens.PAGE)), db: Session = Depends(get_db)):
     """The role → profile tree the pickers list (the broadcast picker's, with
-    the PROFILE as the leaf and no admin profiles — admins have every API)."""
+    the PROFILE as the leaf; the owners' own admin profiles are left out)."""
     _manager(db, payload)
     from app.routers.broadcast import _profile_holders
+    own = set(admin_guard.owners(db))
     return {"tree": [{
         "role": b["role"],
         "profiles": [{"key": p["key"], "name": p["name"], "shift": p.get("shift"),
                       "unit": p.get("unit"), "unit_id": p.get("unit_id"),
                       "users": [{"telegram_id": t} for t in p["user_ids"]]}
-                     for p in b["profiles"]],
-    } for b in _profile_holders(db) if b["role"] != "admin"]}
+                     for p in b["profiles"]
+                     if not (b["role"] == "admin" and own & set(p["user_ids"]))],
+    } for b in _profile_holders(db)]}
 
 
 @router.get("/manual")

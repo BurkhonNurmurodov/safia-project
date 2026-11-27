@@ -10,8 +10,8 @@ endpoints at once and giving it back brings them back.
 
 A token is kept as a SHA-256 digest (what a call is checked against) AND
 sealed with the server's key (`web_auth.seal_password`), so its owner can copy
-it again at any time — only its owner, never another admin. Admins see every
-token and revoke any. See docs/ext-api.md.
+it again at any time — only its owner, never a manager. The managers (the
+owners alone, `manages`) see every token and revoke any. See docs/ext-api.md.
 """
 from __future__ import annotations
 
@@ -119,20 +119,23 @@ def is_admin_key(key: Optional[str]) -> bool:
 
 
 def tabs_for_key(db: Session, key: Optional[str]) -> tuple[str, ...]:
-    """The APIs a PROFILE may use: an admin profile every one while an account
-    still holds it; any other profile the tabs «Profillar» gives it."""
+    """The APIs a PROFILE may use: an owner's admin profile every one; any
+    other profile — a regular admin's included — the tabs «Profillar» gives it."""
     if not key:
         return ()
     if is_admin_key(key):
-        return tuple(APIS) if identity.profile_holders(db, key) else ()
+        from app.services import admin_guard
+        if set(identity.profile_holders(db, key)) & set(admin_guard.owners(db)):
+            return tuple(APIS)
     return access_rows(db).get(key, ())
 
 
 def manages(db: Session, payload: Optional[dict]) -> bool:
     """May this viewer run «Profillar», see every token and make tokens for
-    others? An admin, or a holder of `page.admin.api`."""
-    from app.capabilities import page_admin
-    return page_admin(db, payload, PAGE)
+    others? The owners alone (the operator, 2026-11-27 — docs/plan-owners.md):
+    regular admins open the page only if an owner gives them a tab."""
+    from app.services import admin_guard
+    return admin_guard.is_owner(db, payload)
 
 
 def tabs_for(db: Session, payload: Optional[dict]) -> tuple[str, ...]:
@@ -148,10 +151,19 @@ def owner_ok(db: Session, row: ApiToken) -> bool:
     before profile keys (admin only) while its account is still an admin; any
     other while its owner profile has at least one tab."""
     if row.owner_key is None:
-        p = row.payload or {}
-        return p.get("role") == "admin" and \
-            db.query(Admin).filter_by(telegram_id=row.owner_tid).first() is not None
+        return bool(_legacy_tabs(db, row))
     return bool(tabs_for_key(db, row.owner_key))
+
+
+def _legacy_tabs(db: Session, row: ApiToken) -> tuple[str, ...]:
+    """A token from before profile keys was an admin's: every API while that
+    account is an owner's, none otherwise."""
+    from app.services import admin_guard
+    p = row.payload or {}
+    if p.get("role") == "admin" and row.owner_tid in admin_guard.owners(db) \
+            and db.query(Admin).filter_by(telegram_id=row.owner_tid).first() is not None:
+        return tuple(APIS)
+    return ()
 
 
 def reaches(db: Session, row: ApiToken, endpoint: str) -> bool:
@@ -160,7 +172,7 @@ def reaches(db: Session, row: ApiToken, endpoint: str) -> bool:
     api = ENDPOINT_API.get(endpoint)
     if api is None or endpoint not in endpoints_of(row):
         return False
-    tabs = tuple(APIS) if row.owner_key is None else tabs_for_key(db, row.owner_key)
+    tabs = _legacy_tabs(db, row) if row.owner_key is None else tabs_for_key(db, row.owner_key)
     return api in tabs
 
 

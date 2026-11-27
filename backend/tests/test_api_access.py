@@ -15,16 +15,20 @@ from tests import pg_scratch
 class ApiAccessFlow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app.models import Admin, RoleProfile, TelegramUserRole
-        from app.services import api_tokens
+        from app.models import Admin, RoleProfile, SuperAdmin, TelegramUserRole
+        from app.services import admin_guard, api_tokens
         cls.at = api_tokens
         cls.pg = pg_scratch.ScratchDB()
         cls.db = cls.pg.Session()
         admin_p = RoleProfile(role="admin", name="Admin One")
+        reg_p = RoleProfile(role="admin", name="Admin Two")
         tm = RoleProfile(role="top-manager", name="Azizxon Yoqutxonov")
-        cls.db.add_all([admin_p, tm])
+        cls.db.add_all([admin_p, reg_p, tm])
         cls.db.flush()
-        cls.db.add(Admin(telegram_id=100, profile_id=admin_p.id))
+        cls.db.add(Admin(telegram_id=100, profile_id=admin_p.id))       # an owner
+        cls.db.add(Admin(telegram_id=300, profile_id=reg_p.id))         # a regular admin
+        cls.db.add(SuperAdmin(telegram_id=100))
+        cls.owner_key, cls.reg_key = f"admin:{admin_p.id}", f"admin:{reg_p.id}"
         cls.db.add(TelegramUserRole(telegram_id=200, role="top-manager", role_id=tm.id,
                                     status="approved", full_name="Azizxon Yoqutxonov",
                                     profile_key=f"top-manager:{tm.id}"))
@@ -32,7 +36,9 @@ class ApiAccessFlow(unittest.TestCase):
         cls.tm_key = f"top-manager:{tm.id}"
         cls.admin = {"sub": "100", "role": "admin", "full_name": "Admin One"}
         cls.tm = {"sub": "200", "role": "top-manager", "role_id": tm.id, "full_name": "Azizxon Yoqutxonov"}
+        cls.reg = {"sub": "300", "role": "admin", "full_name": "Admin Two"}
         api_tokens.forget_access()
+        admin_guard.forget()
 
     @classmethod
     def tearDownClass(cls):
@@ -87,9 +93,18 @@ class ApiAccessFlow(unittest.TestCase):
             r.remove_access(self.tm_key, payload=self.admin, db=db)
             self.assertFalse(at.owner_ok(db, row))
 
-            # admins are never given tabs — they have every API
+            # an owner already has every API; a regular admin has none until an owner gives one
             with self.assertRaises(HTTPException):
-                r.put_access(r.AccessIn(profiles=["admin:1"], tabs=["production"]), payload=self.admin, db=db)
+                r.put_access(r.AccessIn(profiles=[self.owner_key], tabs=["production"]), payload=self.admin, db=db)
+            from app.capabilities import caller_denied_pages
+            self.assertFalse(at.manages(db, self.reg))
+            self.assertIn("api", caller_denied_pages(db, self.reg))
+            self.assertNotIn("api", caller_denied_pages(db, self.admin))
+            with self.assertRaises(HTTPException):
+                r.list_access(payload=self.reg, db=db)
+            r.put_access(r.AccessIn(profiles=[self.reg_key], tabs=["equipment"]), payload=self.admin, db=db)
+            self.assertNotIn("api", caller_denied_pages(db, self.reg))
+            self.assertEqual(at.tabs_for(db, self.reg), ("equipment",))
 
 
 if __name__ == "__main__":

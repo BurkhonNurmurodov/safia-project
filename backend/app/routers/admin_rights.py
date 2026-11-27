@@ -22,11 +22,9 @@ from app.services import action_log, admin_guard
 
 router = APIRouter(prefix="/api/admin/rights", tags=["admin"])
 
-# The «API» page is no page-view grant (it opens per profile), but an admin's
-# sight of it can still be switched off — so it is offered here as one.
-EXTRA = [{"key": "page.view.api", "group": "pages", "pages": ["api"], "tab": None,
-          "scoped": False, "page": "api"}]
-KEYS = set(CAPABILITY_KEYS) | {c["key"] for c in EXTRA}
+# («API» is not here: it is the owners' page, opened to anyone only on its own
+# «Profillar» tab.)
+KEYS = set(CAPABILITY_KEYS)
 
 
 def _owner(token: Annotated[str, Depends(_oauth2)], db: Session = Depends(get_db)) -> dict:
@@ -50,7 +48,7 @@ def _state(db: Session) -> dict:
     admin_guard.forget()
     rows = admin_guard.blocks(db)
     return {"admins": _admins(db),
-            "capabilities": CAPABILITIES + EXTRA,
+            "capabilities": CAPABILITIES,
             "groups": CAPABILITY_GROUPS,
             "blocks": {k: sorted(v) for k, v in rows.items()}}
 

@@ -108,8 +108,11 @@ class ExtApiTest(unittest.TestCase):
         from app.services import api_tokens as at
         legacy = SimpleNamespace(owner_key=None, endpoints=None)
         self.assertEqual(at.endpoints_of(legacy), at.LEGACY_ENDPOINTS)
-        self.assertTrue(at.reaches(None, legacy, "production"))
-        self.assertFalse(at.reaches(None, legacy, "equipment"))
+        with mock.patch.object(at, "_legacy_tabs", return_value=tuple(at.APIS)):   # an owner's
+            self.assertTrue(at.reaches(None, legacy, "production"))
+            self.assertFalse(at.reaches(None, legacy, "equipment"))
+        with mock.patch.object(at, "_legacy_tabs", return_value=()):               # anyone else's
+            self.assertFalse(at.reaches(None, legacy, "production"))
         row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "equipment"])
         with mock.patch.object(at, "tabs_for_key", return_value=("production",)):
             self.assertTrue(at.reaches(None, row, "cells"))

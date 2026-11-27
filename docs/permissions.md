@@ -37,8 +37,9 @@ THE name of a capability, wherever one is printed), so they need no
   endpoints), shift-daily (the status-band editor), production, trudoyomkost
   (the call forecast's autocall), cells (⊇ `admin.cells.manage`, plus the
   «KPI hisoblanadi» switch), concerns, tasks, setup, idle-cell, arc, live,
-  ontime, kelish, leaders-kpi, education, assessment, people, api,
-  container-flow, idle-solutions. A row that would grant nothing is not
+  ontime, kelish, leaders-kpi, education, assessment, people,
+  container-flow, idle-solutions. («API» left the list on 2026-11-27: it is
+  run by a closed list of managers, docs/ext-api.md.) A row that would grant nothing is not
   listed. The «Yordamchi» configure button follows `admin.tab.aikeys` — it
   opens that admin page.
 - `PUT /admin/settings` holds every app setting, integration secrets

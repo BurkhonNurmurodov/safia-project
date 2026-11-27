@@ -208,7 +208,7 @@ ADMIN_PAGES = (
     "zagruzka", "downtime", "staff", "shift-daily", "production", "trudoyomkost",
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
-    "education", "assessment", "people", "api",
+    "education", "assessment", "people",
     "container-flow", "idle-solutions",
 )
 
@@ -448,8 +448,15 @@ def caller_denied_pages(db: Session, payload: dict) -> list[str]:
         return []
     if payload.get("role") == "admin":
         # the pages an owner switched off for this admin (admin_guard)
-        from app.services import admin_guard
-        return sorted(admin_guard.blocked_pages(db, payload))
+        from app.services import admin_guard, api_tokens
+        denied = admin_guard.blocked_pages(db, payload)
+        # «API» is the owners' page, and whoever they give it on «Profillar»
+        if not admin_guard.is_owner(db, payload):
+            rows = api_tokens.access_rows(db)
+            if not any(k.startswith("admin:") for k in rows) \
+                    or not rows.get(viewer_profile_key(db, payload)):
+                denied.add("api")
+        return sorted(denied)
     try:
         telegram_id = int(payload.get("sub"))
     except (TypeError, ValueError):
