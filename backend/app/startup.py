@@ -7177,6 +7177,9 @@ UNPRICED_XLSX_FLAG = "unpriced_ojidaniya_xlsx_2026_09_09_v1"
 # site is how a report ends up in nobody's chat.
 REPORT_CHAT_BURKHON = 6302307151       # Burkhon — the operator's own Telegram id
 REPORT_CHAT_ABBOS = 811884943          # Abbos
+# Nozimjon — a report-door approver only (2026-11-27, on the operator's word);
+# no report is sent to him by itself.
+REPORT_CHAT_NOZIMJON = 5977586797
 # The historical name, kept because 40 call sites write it and every one of
 # them means Burkhon. A NEW report names a person instead.
 UNPRICED_DM_CHAT = REPORT_CHAT_BURKHON

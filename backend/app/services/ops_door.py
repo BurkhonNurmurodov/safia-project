@@ -129,10 +129,13 @@ def _hhmm(dt: Optional[datetime]) -> str:
 # ── who may be asked ──────────────────────────────────────────────────────────
 
 def approvers() -> dict[str, int]:
-    """The two people a question may be put to — `startup.REPORT_CHAT_*`, the
-    one definition of who reads production's answers. Never both."""
-    from app.startup import REPORT_CHAT_ABBOS, REPORT_CHAT_BURKHON
-    return {"burkhon": REPORT_CHAT_BURKHON, "abbos": REPORT_CHAT_ABBOS}
+    """The people a question may be put to — `startup.REPORT_CHAT_*`, the
+    one definition of who reads production's answers. One per question, never
+    two. Nozimjon joined Burkhon and Abbos on 2026-11-27."""
+    from app.startup import (REPORT_CHAT_ABBOS, REPORT_CHAT_BURKHON,
+                             REPORT_CHAT_NOZIMJON)
+    return {"burkhon": REPORT_CHAT_BURKHON, "abbos": REPORT_CHAT_ABBOS,
+            "nozimjon": REPORT_CHAT_NOZIMJON}
 
 
 def approver_ids() -> set[int]:

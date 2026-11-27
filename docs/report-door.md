@@ -24,7 +24,9 @@ person's half.
   resume. Exit codes: 0 answered · 1 ran and failed · 2 refused / denied /
   expired · 3 still waiting · 4 network.
 - **Ask WHO every time, never both** — the standing rule above; `--to` is
-  `burkhon` or `abbos` (`startup.REPORT_CHAT_*`), and only the person the card
+  `burkhon`, `abbos` or — from 2026-11-27, on the operator's word —
+  `nozimjon` (`startup.REPORT_CHAT_*`, `ops_door.approvers` is the one list),
+  and only the person the card
   went to can answer it (checked against the ROW, never the chat).
 - **The ask key asks and nothing else.** `~/.safia/ops.key` on the computer it
   was made on (mode 600, never in git), sent as `X-Ops-Key` or

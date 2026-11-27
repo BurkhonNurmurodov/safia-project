@@ -82,7 +82,7 @@ class AskIn(BaseModel):
     sql: Optional[str] = None
     path: Optional[str] = None
     params: Optional[dict[str, Any]] = None
-    to: str                            # burkhon · abbos
+    to: str                            # burkhon · abbos · nozimjon
     why: Optional[str] = None
     asker: Optional[str] = None        # «laptop» · «cloud» · a short session note
     as_app: bool = False               # SQL as the app's user (pg_stat_activity reads)
@@ -109,7 +109,7 @@ def ask(body: AskIn, request: Request, db: Session = Depends(get_db)):
     who = (body.to or "").strip().lower()
     people = ops_door.approvers()
     if who not in people:
-        raise _refuse("bad_approver", "to must be «burkhon» or «abbos».", 400)
+        raise _refuse("bad_approver", "to must be one of: " + ", ".join(sorted(people)) + ".", 400)
     approver_tg = people[who]
 
     params = None
