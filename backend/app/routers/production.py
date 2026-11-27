@@ -574,7 +574,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
                      wc_scope: Optional[set[str]] = None,
                      payload: Optional[dict] = None,
                      group_scope: Optional[set] = None,
-                     totals_only: bool = False) -> dict:
+                     totals_only: bool = False,
+                     rows_only: bool = False) -> dict:
     """The unit's dashboard for one day, optionally narrowed to ``wc_scope`` —
     the work centers of a leader's own cells.
 
@@ -603,6 +604,12 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
     the cells registry, team clocks, the day lock, the catalog's edit day) only
     dress the page (2026-11-14 speed audit: ~409k builds on production). Nothing
     after the engine touches the totals — the group cut leaves them whole.
+
+    `rows_only` answers ``{"rows": …}`` the same way, after the group cut: the
+    external API's /production reads the rows alone (2026-11-27 speed audit:
+    ~540 → ~200 queries and 0.5–0.8 s → 0.2 s per all-cells call, answers
+    byte-identical). Nothing after the cut touches a row field it sends —
+    only `op` is added to a row below, and it does not send that.
     """
     if group_scope is None and wc_scope is not None and payload is not None and not totals_only:
         group_scope = _leader_group_scope(db, payload, day, manager_id)
@@ -776,6 +783,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         for w in result["work_centers"]:
             w["groups"] = [g for g in (w.get("groups") or []) if wc_group.in_scope(
                 group_scope, w["work_center"], g["group"])]
+    if rows_only:
+        return {"rows": result["rows"]}
 
     # SKUs present in the SAP snapshot but absent from the catalog. A code-less
     # line's key is synthetic (see daily_key) and can never come out of the SAP

@@ -44,6 +44,17 @@ workers' clock-in/out for a date — «the date also could be today».
   line's plan, the figure the page and «Konteynerlar — jami» show, `null`
   without a plan. `{}` = no capacity entered. A `shared` line's count is the
   whole line's, like its `plan`.
+- **`/production` builds each unit's page LEAN** (2026-11-27 speed audit, the
+  operator's «Yes, apply it»): `_build_dashboard(…, rows_only=True)` stops
+  right after the engine and the leader group cut, like `totals_only` does for
+  the shift report — the day lock, Verifix staffing, team clocks, unknown /
+  archived SKUs and фаза ops only dress the page. Measured on the 25 Nov copy
+  (20 units): an all-cells call went 480–780 ms / ~540 queries → ~210 ms /
+  ~200, one cell 40–58 ms → ~21 ms; the answers were byte-identical over three
+  days. **A field added to a SKU from something computed AFTER the cut** (as
+  `op` is) needs that work moved above the `rows_only` return. Still per unit:
+  the catalog and cell reads (≈10 queries a unit) — batching them is the next
+  step if a system ever polls hard.
 - **`GET /attendance`** → per cell `{code, workers: [{employee_id, name, job,
   clock_in, clock_out}]}`, times as `2026-11-09T07:53+05:00`. A unit whose day
   is CLOSED answers from the closed copy (`attendance`: exchanges applied,

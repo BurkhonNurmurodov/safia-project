@@ -135,15 +135,16 @@ def production(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
     minutes carry an even share of it, so they are not the sum of its SKUs."""
     from app.routers.production import _build_dashboard
     day = _day(date)
-    picked = _cells(db, day, cell)
     # `cell_labor` splits a work centre between ALL its cells — never hand it
-    # the picked one alone.
-    every = picked if not cell else _cells(db, day, None)
+    # the picked one alone. One read of the day's cells serves both.
+    every = _cells(db, day, None)
+    picked = [x for x in every if not cell or x[0].verifix_code == cell]
     mids = sorted({mid for _c, mid, _l in picked})
     labor = zagruzka_source.cell_labor(
         [c for c, mid, _l in every if mid in mids],
         zagruzka_source.wc_group_labor(db, mids, day, day)) if mids else {}
-    rows_of = {mid: _build_dashboard(db, mid, day).get("rows") or [] for mid in mids}
+    # rows_only: the page's dressing (day lock, staffing, clocks …) is ~60% of a build
+    rows_of = {mid: _build_dashboard(db, mid, day, rows_only=True).get("rows") or [] for mid in mids}
     iso = day.isoformat()
     out = []
     for c, mid, _leader in picked:
