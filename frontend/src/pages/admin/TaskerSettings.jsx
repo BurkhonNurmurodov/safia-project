@@ -37,11 +37,11 @@ const toneOf = (v) => (v === "ok" ? "#22c55e" : v === "partial" || v === "no_dep
   : v === "no_token" ? "#94a3b8" : "#ef4444");
 const pct = (v) => (v == null ? "—" : `${Number(v).toFixed(2).replace(/\.?0+$/, "")}%`);
 
-function StepRow({ s, t, tx }) {
+function StepRow({ s, t, tx, matched }) {
   // A step's own wording for its error, then a generic line.
   const pick = (...keys) => keys.map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1];
   let figures = "";
-  if (s.ok && s.key === "departments") figures = fill(t("tasker.f.departments"), { total: s.total, matched: s.matched });
+  if (s.ok && s.key === "departments") figures = fill(t("tasker.f.departments"), { total: s.total, matched: matched ?? s.matched });
   if (s.ok && s.key === "daily") {
     figures = fill(t("tasker.f.daily"), { n: s.with_value, rev: s.revisions, avg: pct(s.avg), min: pct(s.min) });
   }
@@ -268,7 +268,8 @@ export default function TaskerSettings() {
                 </div>
               </div>
             </div>
-            {steps.length > 0 && <ul className="pb-1">{steps.map((s) => <StepRow key={s.key} s={s} t={t} tx={tx} />)}</ul>}
+            {steps.length > 0 && <ul className="pb-1">{steps.map((s) => <StepRow key={s.key} s={s} t={t} tx={tx}
+              matched={tested.filter((d) => stored[d.id]?.cells?.length).length} />)}</ul>}
           </>
         )}
         {!shown && !test.isPending && configured && !dirty && (

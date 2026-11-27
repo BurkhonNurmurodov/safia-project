@@ -45,8 +45,10 @@ Tasker yet.**
   `Retry-After` / 503). 70 s budget, inside Cloudflare's 100 s.
 - **A department's cell is a SUGGESTION**, by the audit KPI's rule
   (`tech_audit.division_key` against `turnover.cell_map`: the leading code,
-  else the four digits the name ends with). It is listed on the card for a
-  person to confirm and nothing scores by it. Expect wrong or missing ones:
+  else the four digits the name ends with). The test still computes it (each
+  department's `cell` in the stored test), but from 27 Nov the card shows the
+  STORED cells instead (below), and the departments step counts the tested
+  departments that have stored cells. Expect wrong or missing guesses:
   Tasker's names mix verifix codes («8121 холодный цех»), SAP work centres
   with a Cyrillic or Latin letter («А2704», «A2743» — the trailing digits can
   hit an unrelated cell), duplicate codes («А2733», «2.21» twice), two codes
