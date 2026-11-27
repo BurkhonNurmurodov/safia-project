@@ -13,7 +13,8 @@ query can answer: a module, two deploys and a cache flush per question.
 Five bounds, each one decided rather than defaulted:
 
 - **The ask key** asks and nothing else. Its SHA-256 is all this file holds
-  (`KEY_SHA256` and the build Mac's `KEY_SHA256_MAC`, the APK publish key's
+  (`KEY_SHA256`, the build Mac's `KEY_SHA256_MAC` and Nozimjon's Mac's
+  `KEY_SHA256_NOZIMJON_MAC`, the APK publish key's
   pattern); a key lives outside git (~/.safia/ops.key on the computer it was
   made on, a credential in a cloud environment).
   A leak costs a stream of cards the approver denies, never data.
@@ -71,6 +72,9 @@ KEY_SHA256 = "154d4aff01dfef80205114665561dfeb9c3712c539bd5c9924fa3527a59215e9"
 # attempt to carry the first pasted its DIGEST into the Mac's key file. To cut
 # a computer off, blank its digest: `key_ok` takes only a 64-character one.
 KEY_SHA256_MAC = "fc1e01056320b41069a2d359f4f80a36415e0913eaedf3943bb54fd2438c3a6d"
+# Nozimjon's Mac (2026-11-27, the operator: «Yes, make a key») — its own key,
+# made there and never carried; the same rule as the two above.
+KEY_SHA256_NOZIMJON_MAC = "bc7e1917354edb2b8281a6275e97c014b436cec5e2a39d430add837b3448c019"
 KEY_HEADER = "x-ops-key"
 
 ASK_TTL = timedelta(minutes=15)      # an unanswered card dies
@@ -199,7 +203,7 @@ def key_ok(presented: str) -> bool:
     digest = hashlib.sha256(presented.strip().encode()).hexdigest()
     # Read at call time, and every digest compared whichever one matched.
     return any([len(k) == 64 and hmac.compare_digest(digest, k)
-                for k in (KEY_SHA256, KEY_SHA256_MAC)])
+                for k in (KEY_SHA256, KEY_SHA256_MAC, KEY_SHA256_NOZIMJON_MAC)])
 
 
 # A wrong key is answered 401; ten in ten minutes from one address and that

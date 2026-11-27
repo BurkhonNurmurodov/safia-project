@@ -46,6 +46,8 @@ person's half.
   there are the fingerprint, never a key.) To replace a key: make one, put its
   SHA-256 in its constant, deploy, then save the key where it is used (never
   in chat, never in git); a blanked digest cuts that computer off.
+  **A third key, Nozimjon's Mac (2026-11-27, «Yes, make a key»)**: made
+  there in `~/.safia/ops.key`, its digest `ops_door.KEY_SHA256_NOZIMJON_MAC`.
   **A refused key says WHICH refusal** (the same day): «No ask key arrived»
   — the environment's credential is not being added to the request — or «An
   ask key arrived, but it is not the door's: N characters, SHA-256 starting
