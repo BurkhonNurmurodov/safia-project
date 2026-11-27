@@ -423,6 +423,9 @@ export default function LeaderTasksAdmin() {
 
   const tasksRaw = data?.tasks ?? [];
   const managers = data?.managers ?? [];
+  // The clock a unit's rules are written in — its shift, or its plant's own
+  // (Almaty: 3, leader_ai.PLANT_CLOCK). Every hour on this page reads it.
+  const clockOf = (m) => Number(m?.clock ?? m?.shift) || 0;
   const settings = data?.settings ?? {};
   const leaders = data?.leaders ?? [];
   const leaderSettings = data?.leader_settings ?? {};
@@ -432,7 +435,7 @@ export default function LeaderTasksAdmin() {
   const exLead = data?.example_lead ?? {};
   const pending = data?.pending ?? [];
   const nextDates = data?.next_dates ?? {};
-  const nextForShift = (shift) => nextDates[String(shift === 2 ? 2 : 1)] || "";
+  const nextForShift = (shift) => nextDates[String(shift)] || nextDates["1"] || "";
   // The day happening RIGHT NOW on each shift — `leader_tasks.effective_date`,
   // which is the ONE thing `is_active` compares a catalog floor against. Sent
   // rather than computed here, and NEVER `new Date()`: a night belongs to the
@@ -520,7 +523,7 @@ export default function LeaderTasksAdmin() {
   // other, and one shared list would report the wrong 100% for half the plant.
   const liveByShift = useMemo(() => {
     const out = {};
-    for (const s of [1, 2]) {
+    for (const s of Object.keys(data?.shift_windows ?? { 1: 0, 2: 0 }).map(Number)) {
       out[s] = tasks.filter((x) => !isArchived(x, s) && !isPending(x, s));
     }
     return out;
@@ -534,7 +537,7 @@ export default function LeaderTasksAdmin() {
   }, [leaders]);
   const mgrById = useMemo(() => new Map(managers.map((m) => [m.id, m])), [managers]);
   const leaderById = useMemo(() => new Map(leaders.map((p) => [p.id, p])), [leaders]);
-  const unitsOf = (shift) => managers.filter((m) => Number(m.shift) === Number(shift));
+  const unitsOf = (shift) => managers.filter((m) => clockOf(m) === Number(shift));
   const shifts = useMemo(() => {
     const s = new Set(managers.map((m) => Number(m.shift)).filter((x) => x === 1 || x === 2));
     return [...s].sort();
@@ -551,10 +554,10 @@ export default function LeaderTasksAdmin() {
   const level = useMemo(() => {
     if (pickL && leaderById.has(pickL)) {
       const p = leaderById.get(pickL);
-      return { kind: "leader", id: pickL, mid: p.manager_id, shift: Number(mgrById.get(p.manager_id)?.shift) || 1 };
+      return { kind: "leader", id: pickL, mid: p.manager_id, shift: clockOf(mgrById.get(p.manager_id)) || 1 };
     }
     if (pickU && mgrById.has(pickU)) {
-      return { kind: "unit", id: pickU, mid: pickU, shift: Number(mgrById.get(pickU)?.shift) || 1 };
+      return { kind: "unit", id: pickU, mid: pickU, shift: clockOf(mgrById.get(pickU)) || 1 };
     }
     // `mid` stays NULL for a shift, exactly as it always has: every consumer
     // that needs a sample unit at this level resolves it itself
@@ -851,7 +854,7 @@ export default function LeaderTasksAdmin() {
       }
     }
     for (const m of managers) {
-      const s = Number(m.shift) || 0;
+      const s = clockOf(m);
       const lvlU = { kind: "unit", id: m.id, mid: m.id, shift: s };
       for (const td of tasks) {
         const g = gv(td.id);
@@ -907,7 +910,7 @@ export default function LeaderTasksAdmin() {
     for (const p of leaders) {
       const byTask = ownLeadMap[String(p.id)] || {};
       const m = mgrById.get(p.manager_id);
-      const s = Number(m?.shift) || 0;
+      const s = clockOf(m);
       for (const tidStr of Object.keys(byTask)) {
         const tid = Number(tidStr);
         if (!taskById.has(tid)) continue;
@@ -943,7 +946,7 @@ export default function LeaderTasksAdmin() {
       for (const p of leaders) {
         if (!procOn(p.id, tid) || getOv(p.id, tid)?.criteria) continue;
         const m = mgrById.get(p.manager_id);
-        const s = Number(m?.shift) || 0;
+        const s = clockOf(m);
         rows.push({
           key: `op${p.id}-${tid}-crit`, lvl: "leader", shift: s, lid: p.id, mid: p.manager_id,
           tid, f: "crit", who: tl(p.name),
@@ -1893,7 +1896,7 @@ export default function LeaderTasksAdmin() {
 
   // The chain, spelled out: every level in force, narrowest LAST and bold.
   const chain = [t("admin.ltasks.lvlStd")];
-  if (level.shift) chain.push(t("admin.ltasks.lvlShift").replace("{n}", level.shift));
+  if (level.shift === 1 || level.shift === 2) chain.push(t("admin.ltasks.lvlShift").replace("{n}", level.shift));
   if (pickUv) chain.push(mgrLabel(pickUv));
   if (pickLv) chain.push(leadLabel(pickLv));
 

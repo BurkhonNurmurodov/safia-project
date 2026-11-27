@@ -196,7 +196,7 @@ function Tile({ icon: Icon, label, value, sub, className = "" }) {
   );
 }
 
-function TaskCard({ task, lang, T, total, shift, filingTo, filingOvernight, perTask, onZoom, flash, leaderPhone = false }) {
+function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOvernight, perTask, onZoom, flash, leaderPhone = false }) {
   // Answered by the PLATFORM, not by this leader. Read once: five things on
   // this card change meaning for such a task, and a re-test at each is a
   // re-test one of them would eventually be missing.
@@ -224,10 +224,10 @@ function TaskCard({ task, lang, T, total, shift, filingTo, filingOvernight, perT
   const dayOn = dateOn && task.day_check !== false;
   const timeOn = dateOn && task.time_check !== false;
   const share = total > 0 ? Math.round((task.weight / total) * 100) : 0;
-  // A clock before the shift's start on an overnight day is tomorrow morning —
-  // "02:00" on a 17:00→09:00 day. Said, so the leader does not read it as
-  // two in the afternoon.
-  const morning = (t) => shift === 2 && t && t < "17:00" ? ` (${T.nextMorning})` : "";
+  // A clock before the day's start on an overnight day is tomorrow morning —
+  // "02:00" on a 17:00→09:00 day (or Almaty's 12:00→04:00). Said, so the
+  // leader does not read it as two in the afternoon.
+  const morning = (t) => filingOvernight && filingFrom && t && t < filingFrom ? ` (${T.nextMorning})` : "";
   const dueOwn = task.deadline;
   const autoAt = perTask ? task.closes_at : null;
   return (
@@ -505,7 +505,7 @@ export default function TaskRequirements({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {tasks.map((task) => (
             <TaskCard key={task.id} task={task} lang={lang} T={T} total={total}
-              shift={shift} filingTo={filingTo} filingOvernight={!!filing.overnight}
+              shift={shift} filingFrom={filing.from || ""} filingTo={filingTo} filingOvernight={!!filing.overnight}
               perTask={perTask} leaderPhone={leaderPhone && isLeader}
               onZoom={setZoom} flash={flash === task.id} />
           ))}

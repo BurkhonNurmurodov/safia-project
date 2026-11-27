@@ -626,8 +626,7 @@ def _one(db: Session, d: LeaderAiDispute, card: dict, ctx: _Lookups,
     if kind != "auto":
         def _examples():
             ex_mid = mid
-            if lid and leader_shift.moved(db, lid) and leader_shift.shifted(
-                    db, lid, date, leader_shift.unit_shift(db, mid)):
+            if leader_shift.foreign(db, lid, date, mid):
                 ex_mid = None
             ex_ids = leader_ai.example_ids_map(db, manager_id=ex_mid, leader_id=lid).get(task_id, [])
             out = []

@@ -100,13 +100,16 @@ def late_until(shift: int | None, date: str | None) -> datetime | None:
     except ValueError:
         return None
     nxt = d + timedelta(days=1)
-    hh = 12 if shift == 2 else 0
+    from app.services import leader_ai
+    hh = (leader_ai.NIGHT_CLOCK.get(shift) or {}).get("late_until", 0)
     return datetime(nxt.year, nxt.month, nxt.day, hh, 0, tzinfo=leader_proof.TASHKENT)
 
 
 def late_until_label(shift: int | None) -> str:
     """The cut-off as people say it — «24:00», or «12:00» for a night."""
-    return "12:00" if shift == 2 else "24:00"
+    from app.services import leader_ai
+    night = leader_ai.NIGHT_CLOCK.get(shift)
+    return f"{night['late_until']:02d}:00" if night else "24:00"
 
 
 def checklist_shift(db: Session, prof: RoleProfile, date: str) -> int:

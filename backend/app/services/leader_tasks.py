@@ -563,8 +563,10 @@ def effective_settings(db: Session, manager_id: int, day=_NOW) -> dict[int, dict
         # The unit's OWN shift decides which day is happening now — a night
         # shift's day turns at 17:00, not at midnight. One extra column read,
         # and only on the path that did not state a day.
+        from app.services import leader_shift
         shift = db.query(Manager.shift).filter_by(id=manager_id).scalar()
-        day = effective_date(shift if shift in (1, 2) else None)
+        shift = leader_shift.unit_clock(db, manager_id, shift) if shift in (1, 2) else None
+        day = effective_date(shift)
     defs = active_defs(db, day=day)
     rows = {
         s.task_id: s
@@ -888,7 +890,8 @@ def _resolved_window(resolved: dict, shift: int | None) -> tuple[str, str]:
 
 
 def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
-                     one_process_leaders: set[int] | frozenset = frozenset()) -> dict:
+                     one_process_leaders: set[int] | frozenset = frozenset(),
+                     clocks: dict | None = None) -> dict:
     """The three DERIVED maps the admin config payload carries: `own`,
     `own_leader` and `problems`.
 
@@ -919,7 +922,9 @@ def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
     # (manager_id, task_id) → the unit's resolved values: the leaders' parent,
     # and the window the fit test is run against.
     unit_res: dict[tuple[int, int], dict] = {}
-    shift_of = {m.id: m.shift for m in managers}
+    # A unit's rules are written in its plant's clock where it has one
+    # (`leader_shift.unit_clock`, handed in by the caller), else its shift.
+    shift_of = {m.id: (clocks or {}).get(m.id, m.shift) for m in managers}
 
     for m in managers:
         by_task = settings.get(m.id) or {}
@@ -930,8 +935,8 @@ def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
             fields = own_fields(raw, parent)
             if fields:
                 own.setdefault(str(m.id), {})[str(tid)] = fields
-            win = _resolved_window(res, m.shift)
-            if not leader_ai.window_fits_shift(m.shift, win):
+            win = _resolved_window(res, shift_of[m.id])
+            if not leader_ai.window_fits_shift(shift_of[m.id], win):
                 problems.append({
                     "kind": "window_outside_shift",
                     "level": "unit",
@@ -939,8 +944,8 @@ def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
                     "leader_id": None,
                     "task_id": tid,
                     "win": [win[0], win[1]],
-                    "shift": m.shift,
-                    "hours": list(leader_ai.shift_window(m.shift)),
+                    "shift": shift_of[m.id],
+                    "hours": list(leader_ai.shift_window(shift_of[m.id])),
                     # Carried so the banner can say whether anybody is being
                     # judged by these hours today — a disabled task's window is
                     # wrong the day it is switched on, not before.
@@ -1243,7 +1248,8 @@ def requirements_for(db: Session, *, prof=None, manager=None,
         db,
         # On a day the leader's checklist runs on the other shift, the unit's
         # examples describe the unit's shift and are not theirs.
-        manager_id=(manager.id if manager is not None and not shifted_day
+        manager_id=(manager.id if manager is not None and not (
+            shifted_day and shifted_day != leader_shift.unit_clock(db, manager.id, manager.shift))
                     else None),
         leader_id=prof.id if prof is not None else None,
     )
@@ -1291,7 +1297,15 @@ def requirements_for(db: Session, *, prof=None, manager=None,
     # The day's filing window — the deadline a task without one of its own
     # falls back to. Imported lazily: routers.leaders imports this module.
     from app.routers.leaders import WINDOW
-    opens, closes, overnight = WINDOW[shift]
+    if shift in WINDOW:
+        opens, closes, overnight = WINDOW[shift]
+    else:
+        # A plant's own clock (leader_ai.PLANT_CLOCK) has no form-era window:
+        # its day is filed from its opening to its filing deadline.
+        lo, hi = leader_ai.shift_window(shift)[0], deadline_hhmm(shift)
+        opens = datetime.strptime(lo, "%H:%M").time()
+        closes = datetime.strptime(hi, "%H:%M").time()
+        overnight = hi <= lo
     return {
         "level": level,
         "shift": shift,
@@ -1453,20 +1467,24 @@ def target_shifts(db: Session, *, manager_id: int | None = None,
             out = {leader_shift.current(db, p)[0] for p in moved}
             rest = [w for w in want if w not in {p.id for p in moved}]
             if rest:
-                out |= {sh for (sh,) in db.query(Manager.shift).filter(Manager.id.in_(
-                    [m for (m,) in db.query(RoleProfile.manager_id)
-                     .filter(RoleProfile.id.in_(rest)).all() if m])).all()}
+                out |= {leader_shift.unit_clock(db, mid, sh) for mid, sh in
+                        db.query(Manager.id, Manager.shift).filter(Manager.id.in_(
+                            [m for (m,) in db.query(RoleProfile.manager_id)
+                             .filter(RoleProfile.id.in_(rest)).all() if m])).all()}
             return out
         ids = [m for (m,) in db.query(RoleProfile.manager_id)
                .filter(RoleProfile.id.in_(want)).all() if m]
     elif manager_ids or manager_id is not None:
         ids = list(manager_ids or []) + ([manager_id] if manager_id is not None else [])
+    # A unit's rules land on its plant's clock where it has one
+    # (`leader_shift.unit_clock`), else on its shift.
+    from app.services import leader_shift
     if ids:
-        return {sh for (sh,) in db.query(Manager.shift)
-                .filter(Manager.id.in_(ids)).all()}
-    # Global: every shift that has somebody on it.
-    return {sh for (sh,) in db.query(Manager.shift)
-            .filter(Manager.archived.is_(False)).distinct().all()}
+        return {leader_shift.unit_clock(db, mid, sh) for mid, sh in
+                db.query(Manager.id, Manager.shift).filter(Manager.id.in_(ids)).all()}
+    # Global: every shift (and plant clock) that has somebody on it.
+    return {leader_shift.unit_clock(db, mid, sh) for mid, sh in
+            db.query(Manager.id, Manager.shift).filter(Manager.archived.is_(False)).all()}
 
 
 def window_shift_problems(db: Session, lo: str | None, hi: str | None,
@@ -1915,7 +1933,8 @@ def day_of(when: datetime, shift: int | None) -> str:
     time, which on the VPS is UTC — five hours off, i.e. every submission
     between 21:00 and 02:00 attributed to the wrong day.
     """
-    if shift == 2 and when.hour < SHIFT2_START_HOUR:
+    night = leader_ai.NIGHT_CLOCK.get(shift)       # shift 2: SHIFT2_START_HOUR
+    if night and when.hour < night["starts"]:
         when -= timedelta(days=1)
     return when.strftime("%Y-%m-%d")
 
@@ -2003,7 +2022,8 @@ def filed_date(sheet_date: str, shift: int | None,
 def deadline_hhmm(shift: int | None) -> str:
     """The clock time a day's checklist stops accepting entries. 24-hour, and
     it stays 24-hour in every language the reason is rendered in."""
-    return "09:00" if shift == 2 else "23:59"
+    night = leader_ai.NIGHT_CLOCK.get(shift)
+    return night["files_until"] if night else "23:59"
 
 
 def expired_through(shift: int | None = None, now: datetime | None = None) -> str:
@@ -2015,8 +2035,10 @@ def expired_through(shift: int | None = None, now: datetime | None = None) -> st
     compare. Shift 1's day D is filed until the end of D itself.
     """
     now = (now or datetime.now(timezone.utc)).astimezone(_TASHKENT)
-    if shift == 2:
-        now -= timedelta(hours=9)
+    night = leader_ai.NIGHT_CLOCK.get(shift)
+    if night:                       # shift 2: 9 h — filed until 09:00 next day
+        h, m = night["files_until"].split(":")
+        now -= timedelta(hours=int(h), minutes=int(m))
     return (now.date() - timedelta(days=1)).strftime("%Y-%m-%d")
 
 
@@ -2378,14 +2400,15 @@ def _target(kind: str, payload: dict) -> tuple[int | None, int | None, int | Non
 def _shift_for(db: Session, kind: str, payload: dict) -> int | None:
     """Which day boundary a change flips at: the target unit's shift (1/2), or
     None for a shift-agnostic global_task edit (cosmetic / rarely-governing)."""
+    from app.services import leader_shift
     if kind == "supervisor":
         m = db.query(Manager).filter_by(id=int(payload["manager_id"])).first()
-        return m.shift if (m and m.shift in (1, 2)) else 1
+        return leader_shift.unit_clock(db, m.id, m.shift) if (m and m.shift in (1, 2)) else 1
     if kind == "leader":
         p = db.query(RoleProfile).filter_by(id=int(payload["leader_id"])).first()
         if p and p.manager_id:
             m = db.query(Manager).filter_by(id=p.manager_id).first()
-            return m.shift if (m and m.shift in (1, 2)) else 1
+            return leader_shift.unit_clock(db, m.id, m.shift) if (m and m.shift in (1, 2)) else 1
         return 1
     return None  # global_task
 
@@ -2426,7 +2449,7 @@ def next_effective_date(shift: int | None) -> str:
     """The checklist date AFTER the current one for this shift — i.e. what
     "apply from next day" resolves to. Global (shift None) uses the calendar
     next day."""
-    cur = effective_date(shift if shift in (1, 2) else 1)
+    cur = effective_date(shift if shift in leader_ai.SHIFT_WINDOW else 1)
     nxt = datetime.strptime(cur, "%Y-%m-%d") + timedelta(days=1)
     return nxt.strftime("%Y-%m-%d")
 

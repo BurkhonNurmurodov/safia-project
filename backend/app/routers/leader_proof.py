@@ -30,7 +30,7 @@ from app.models import (
 from app.security import require_auth
 from app.routers.admin import _TG_API, _tg_file_meta
 from app.services import (
-    action_log, leader_cells, leader_close, leader_late_proof, leader_proof,
+    action_log, leader_ai, leader_cells, leader_close, leader_late_proof, leader_proof,
     leader_tasks, tg_later,
 )
 from app.services.leader_tasks import (
@@ -483,8 +483,9 @@ def _day_floor(db: Session, prof: RoleProfile) -> datetime | None:
             tzinfo=leader_proof.TASHKENT)
     except ValueError:
         return None
-    if shift == 2:
-        start = start.replace(hour=17)
+    night = leader_ai.NIGHT_CLOCK.get(shift)       # shift 2: 17:00
+    if night:
+        start = start.replace(hour=night["starts"])
     return start.astimezone(timezone.utc)
 
 

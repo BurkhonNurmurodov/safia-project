@@ -272,8 +272,7 @@ def collect(db: Session) -> tuple[dict, list[dict], list[tuple[str, bytes]]]:
         # chain `review_one` walks, the same shifted-day carve-out.
         try:
             ex_mid = rev.manager_id
-            if rev.leader_id and leader_shift.moved(db, rev.leader_id) and leader_shift.shifted(
-                    db, rev.leader_id, rev.date, leader_shift.unit_shift(db, rev.manager_id)):
+            if leader_shift.foreign(db, rev.leader_id, rev.date, rev.manager_id):
                 ex_mid = None
             ids = leader_ai.example_ids_map(db, manager_id=ex_mid,
                                             leader_id=rev.leader_id).get(rev.task_id, [])

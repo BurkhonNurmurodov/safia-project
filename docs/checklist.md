@@ -44,6 +44,54 @@ from 2026-10-06.
 - A switch to the NIGHT shift leaves a gap (00:00–17:00 of its first date)
   where no day is open; `current` then answers the shift-2 date before it.
 
+## A plant's OWN checklist clock — Almaty 12:00 → 04:00 (`leader_ai.PLANT_CLOCK`, 2026-11-27)
+
+The operator, with Almaty's checklist («Almata Leaders' checklist.docx», 11
+tasks, photo windows 12:00–19:00 … 01:00–04:00): Almaty «keeps Shift 1, but
+their shift-1 is not same as our shift-1» — «set Almaty's shift window properly
+based on the tasks' times»; the task hours are not to change. Verifix agrees:
+its crew clocks in at 17:00 and out around 02:00–04:00.
+
+Shift 1's checklist date was the calendar day (07:00–20:00, filed until
+23:59), so every task after midnight landed on the NEXT date's checklist, and a
+17:00–04:00 window was refused on save («window_outside_shift»).
+
+- **Clock 3 = 12:00 → 04:00**, the span of the plant's own task hours (Siryo
+  opens at 12:00, the night's last tasks close at 04:00). It is a clock, not a
+  shift: the unit stays shift 1 for every scope and filter (/staff, загрузка,
+  the shift pickers — untouched). `leader_ai.SHIFT_WINDOW[3]`.
+- **The night clocks are a table, never `shift == 2`**: `leader_ai.NIGHT_CLOCK`
+  states, per clock, the hour a checklist date STARTS (`leader_tasks.day_of`:
+  before it, a moment belongs to the date before — 17 for shift 2, 12 for
+  Almaty), the hour it stops accepting work (`deadline_hhmm`, `expired_through`:
+  09:00 / 04:00) and the hour its late door shuts the next day
+  (`leader_late_proof.late_until`: 12:00 both). Stated, not derived from the
+  window, because shift 1's day runs past its window. So a 02:35 proof belongs
+  to the night before, and an unfiled night closes after 04:00
+  (`AUTOCLOSE_SHIFTS = (2, 3)`); its flags cost points (`AUTO_SHIFTS`).
+- **Who is on it**: every leader of a live unit on a plant in `PLANT_CLOCK` —
+  by their profile's unit or by a live cell of it they lead — carries a dated
+  timeline nobody typed, clock 3 from `PLANT_CLOCK_FROM` (`leader_shift
+  ._overrides`). Everything «A leader's CHECKLIST may run on the other shift»
+  says then holds for them, with two differences: the «shift's standard» of a
+  plant clock is the plant's OWN units (`leader_shift.standard` — so the unit's
+  settings stay in force, and the two shifts' standards leave those units out),
+  and the unit's example photos stay theirs (`leader_shift.foreign`). Days
+  before the start date keep shift 1.
+- **«Chek-list sozlamalari»**: a unit's rules are checked and filled in its
+  clock (`leader_shift.unit_clock`; `target_shifts`, `config_ownership(clocks=)`,
+  the payload's per-unit `clock`), so the Almaty unit takes its 11 windows as
+  written, its blank windows show 12:00 / 04:00, and «Smena 1» edits do not fan
+  out onto it (`unitsOf` reads the clock).
+- **Tests**: `tests/test_plant_clock.py` — the Almaty cases, and a snapshot
+  (`shift_clock_golden.txt`, 654 lines) proving shifts 1 and 2 answer
+  byte for byte what they did before.
+- **Not touched**: `/staff`, the загрузка day, the register row's shift, the
+  Google-form filing (`filed_date`, shifts 1 / 2 only), admin reports that
+  hard-code shift 2's hours (`auto_check_report._day_end`). Another plant's own
+  hours = one `PLANT_CLOCK` entry, one `SHIFT_WINDOW` row, one `NIGHT_CLOCK`
+  row if it crosses midnight, and `leader_shift.CLOCKS`.
+
 ## The checklist config page (`/panel/ltasks`)
 
 From **2026-09-07** the destination is «Chek-list sozlamalari» and it is TWO

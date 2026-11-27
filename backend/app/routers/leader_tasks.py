@@ -177,8 +177,11 @@ def get_config(db: Session = Depends(get_db), _: dict = Depends(_LEADERS_ADMIN))
     # their task-3 AI text is the one-process one unless their own row says
     # otherwise, and the sheet has to show what the reviewer actually reads.
     proc_leaders = one_process.leader_ids(db)
+    # A unit on a plant with its own checklist clock (leader_ai.PLANT_CLOCK)
+    # has its rules judged — and its blank windows filled — in that clock.
+    clocks = leader_shift.plant_units(db)
     derived = config_ownership(defs, managers, leaders, sup_settings, overrides,
-                               one_process_leaders=proc_leaders)
+                               one_process_leaders=proc_leaders, clocks=clocks)
     per_task = per_task_units(db)
     bot_from = unit_bot_from_map(db)
     cell_from = leader_cells.floors(db)
@@ -281,6 +284,9 @@ def get_config(db: Session = Depends(get_db), _: dict = Depends(_LEADERS_ADMIN))
             for td in defs
         ],
         "managers": [{"id": m.id, "name": m.name, "shift": m.shift,
+                      # The clock its checklist rules are written in — its
+                      # shift, or its plant's own (Almaty: 3).
+                      "clock": clocks.get(m.id, m.shift),
                       "per_task_close": m.id in per_task,
                       # "" = no rehearsal window; before it the unit's bot days
                       # are practice and its sheet row is what the register shows.
@@ -334,7 +340,7 @@ def get_config(db: Session = Depends(get_db), _: dict = Depends(_LEADERS_ADMIN))
         # Staging: what's queued for a future day + the dates "next day"
         # resolves to per shift (so the UI can label "applies from …").
         "pending": pending_list(db),
-        "next_dates": {"1": next_effective_date(1), "2": next_effective_date(2)},
+        "next_dates": {str(s): next_effective_date(s) for s in leader_ai.SHIFT_WINDOW},
         # The day each shift is living RIGHT NOW — what `active_from` and
         # `archived_from` are compared against (`leader_tasks.is_active`), so
         # the sheet can say «asked» / «not yet» / «archived» off the SERVER's
@@ -343,7 +349,7 @@ def get_config(db: Session = Depends(get_db), _: dict = Depends(_LEADERS_ADMIN))
         # different dates and neither of them is necessarily today. Deriving
         # this in the page is how the 26-Aug class of bug gets in — the reader
         # would be shown a floor judged by a calendar the platform does not use.
-        "effective_dates": {"1": effective_date(1), "2": effective_date(2)},
+        "effective_dates": {str(s): effective_date(s) for s in leader_ai.SHIFT_WINDOW},
         # The floor every catalog write lands on (create, archive, and the
         # activation a restore is raised to), so the UI states one date and the
         # endpoint enforces the same one.
