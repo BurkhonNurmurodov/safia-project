@@ -93,8 +93,8 @@ class StopwatchTest(unittest.TestCase):
         from app.routers.assistant import clean_timing
         self.assertEqual(
             clean_timing({"stt": 1840.6, "first_sound": 9e9, "run": -5, "auto": True, "spoken": "yes",
-                          "tts": float("inf"), "listen": True, "evil": "x", "filler": False}),
-            {"stt": 1840, "first_sound": 3_600_000, "run": 0, "auto": True, "filler": False})
+                          "tts": float("inf"), "listen": True, "evil": "x", "filler": False, "mic": 12}),
+            {"mic": 12, "stt": 1840, "first_sound": 3_600_000, "run": 0, "auto": True, "filler": False})
 
     def test_every_calls_seconds_are_kept_in_order(self):
         from app.services import assistant as engine
@@ -135,13 +135,38 @@ class FastTest(unittest.TestCase):
     """A question spoken to the orb is answered on the voice feature's model,
     asked to think less, in words to be heard, in fewer steps."""
 
-    def test_the_fast_assignment_is_the_voice_features(self):
-        with mock.patch.object(ai_features, "resolve", side_effect=_assign):
+    def test_the_fast_assignment_is_the_orbs_own_row_then_the_voice_row(self):
+        def having(*on):
+            return lambda f: _assign(f, "k" if f in on else "")
+        with mock.patch.object(ai_features, "resolve", side_effect=having("assistant", "voice", "orb")):
             self.assertEqual(assistant_ai.current().feature, "assistant")
-            self.assertEqual(assistant_ai.current(True).feature, "voice")
-        off = lambda f: _assign(f, "" if f == "voice" else "k")          # noqa: E731
-        with mock.patch.object(ai_features, "resolve", side_effect=off):
-            self.assertEqual(assistant_ai.current(True).feature, "assistant")   # voice is off: the chat's own
+            self.assertEqual(assistant_ai.current(True).feature, "orb")
+        with mock.patch.object(ai_features, "resolve", side_effect=having("assistant", "voice")):
+            self.assertEqual(assistant_ai.current(True).feature, "voice")       # its own row is off
+        with mock.patch.object(ai_features, "resolve", side_effect=having("assistant")):
+            self.assertEqual(assistant_ai.current(True).feature, "assistant")   # … and voice too: the chat's own
+
+    def test_the_orb_is_heard_on_its_fast_row_and_a_chat_voice_message_on_the_voice_row(self):
+        heard = mock.AsyncMock(return_value="savol")
+        with mock.patch.object(ai_features, "resolve", side_effect=_assign), \
+             mock.patch.object(assistant_ai.gemini_t, "transcribe", heard), \
+             mock.patch.object(assistant_ai, "_record", mock.AsyncMock()):
+            asyncio.run(assistant_ai.transcribe(b"x", "audio/wav", "uz", fast=True))
+            self.assertEqual((heard.call_args.kwargs["model"], heard.call_args.kwargs["fast"]), ("orb-model", True))
+            asyncio.run(assistant_ai.transcribe(b"x", "audio/wav", "uz"))
+            self.assertEqual((heard.call_args.kwargs["model"], heard.call_args.kwargs["fast"]), ("voice-model", False))
+
+    def test_a_fast_transcription_thinks_less_too(self):
+        self.addCleanup(setattr, assistant_gemini, "_think_less", True)
+        post = mock.AsyncMock(return_value={"candidates": [{"content": {"parts": [
+            {"text": "o'ylayapman", "thought": True}, {"text": "Bugungi yuklama qancha?"}]}}]})
+        with mock.patch.object(assistant_gemini, "_post", post):
+            text = asyncio.run(assistant_gemini.transcribe(b"x", "audio/wav", model="m", key="k", fast=True))
+            self.assertEqual(text, "Bugungi yuklama qancha?")
+            self.assertEqual(post.call_args.args[1]["generationConfig"],
+                             {"temperature": 0, "thinkingConfig": {"thinkingLevel": "low"}})
+            asyncio.run(assistant_gemini.transcribe(b"x", "audio/wav", model="m", key="k"))
+            self.assertEqual(post.call_args.args[1]["generationConfig"], {"temperature": 0})
 
     def _generate(self, post, fast):
         with mock.patch.object(assistant_gemini, "_post", post):
@@ -351,6 +376,14 @@ class TopManagersTest(unittest.TestCase):
             rows(voice=None, speech=None)        # no voice key: nothing to take
             startup.speech_on_voice_key()
             self.assertEqual(rows()["speech"], (None, None))
+            # the orb's own row: the voice feature's KEY, a fast model — and the voice row untouched
+            rows(voice="env")
+            startup.orb_on_voice_key()
+            self.assertEqual(rows()["orb"], ("env", "gemini-flash-latest"))
+            self.assertEqual(rows()["voice"], ("env", "m"))
+            rows(orb=None)
+            startup.orb_on_voice_key()           # once: an admin's later «off» sticks
+            self.assertEqual(rows()["orb"], (None, None))
 
 
 if __name__ == "__main__":

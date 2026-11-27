@@ -14030,3 +14030,52 @@ def almaty_top_manager_plant() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 27 Nov: the voice orb gets a fast model of its own ───────────────────────
+# The orb heard and answered on the VOICE feature's row, taken to be a fast
+# one — and production's stopwatch (the first real numbers, 27 Nov) showed
+# that row on Gemini Pro: 8.4 s of model time to write down a 7-second
+# question, 4.6–8 s to answer it, the first sound 20 s after the speaker
+# stopped. The orb's own row («orb») takes the voice feature's KEY — the same
+# account — and the fast model, once, under a flag; the voice row is left
+# exactly as its admin set it (chat voice messages keep their careful
+# transcription). A row somebody already set, and a voice feature that is
+# itself off, are left alone.
+ORB_ON_FLAG = "oneshot:orb_on_voice_key_nov27"
+
+
+def orb_on_voice_key() -> None:
+    from app.models import AiFeature
+    from app.services import ai_features
+
+    title = "«Yordamchi» · ovozli yordamchi tez modelga o'tdi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ORB_ON_FLAG).first():
+            return
+        voice = db.get(AiFeature, "voice")
+        row = db.get(AiFeature, "orb")
+        if row is None:
+            row = AiFeature(feature="orb")
+            db.add(row)
+        model = ai_features.BY_ID["orb"].defaults["gemini"]
+        took = bool(voice is not None and voice.key_ref and not row.key_ref)
+        if took:
+            row.key_ref, row.model = voice.key_ref, model
+            row.updated_at = datetime.now(timezone.utc)
+            row.updated_by = "took the voice feature's key"
+        db.add(AppSetting(key=ORB_ON_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        ai_features.invalidate()
+        print(f"[startup] orb on the voice key: {'on' if took else 'left as it was'}")
+        _dm_report("ok", title,
+                   status=("Yoqildi — ovozli xabar kalitida" if took
+                           else "O'zgarmadi (allaqachon sozlangan yoki ovozli xabar kaliti yo'q)"),
+                   rows=[("⚡", "Model", model)] if took else [])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] orb on the voice key failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

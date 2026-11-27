@@ -148,6 +148,23 @@ _THINK_LESS = {"thinkingConfig": {"thinkingLevel": "low"}}
 _think_less = True
 
 
+async def _post_fast(mdl: str, body: dict, key: str, on_retry=None) -> dict:
+    """`_post` with the thinking turned down (see `_THINK_LESS`)."""
+    global _think_less
+    if not _think_less:
+        return await _post(mdl, body, key, on_retry)
+    lean = {**body, "generationConfig": {**(body.get("generationConfig") or {}), **_THINK_LESS}}
+    try:
+        return await _post(mdl, lean, key, on_retry)
+    except AssistantAIError as exc:
+        if not exc.message.startswith("Gemini 400") or "thinking" not in exc.message.lower():
+            raise
+        log.warning("assistant: %s does not take a thinking level — not sent again (%s)",
+                    mdl, exc.message[:200])
+        _think_less = False
+        return await _post(mdl, body, key, on_retry)
+
+
 async def generate(*, system: str, contents: list[dict], tools: list[dict] | None,
                    mode: str = "AUTO", model: str, key: str, on_retry=None,
                    fast: bool = False) -> Reply:
@@ -155,7 +172,6 @@ async def generate(*, system: str, contents: list[dict], tools: list[dict] | Non
     (user / model turns, function responses as user parts); the model content
     that comes back is returned VERBATIM so the caller can append it — Gemini 3
     function calls carry thought signatures it validates on the next call."""
-    global _think_less
     if not key:
         raise AssistantAIError("no_key", "No Gemini API key is configured")
     mdl = (model or "gemini-pro-latest").strip()
@@ -169,19 +185,7 @@ async def generate(*, system: str, contents: list[dict], tools: list[dict] | Non
         body["tools"] = [{"functionDeclarations": tools}]
         body["toolConfig"] = {"functionCallingConfig": {"mode": mode}}
 
-    if fast and _think_less:
-        body["generationConfig"] = dict(_THINK_LESS)
-    try:
-        payload = await _post(mdl, body, key, on_retry)
-    except AssistantAIError as exc:
-        if ("generationConfig" not in body or not exc.message.startswith("Gemini 400")
-                or "thinking" not in exc.message.lower()):
-            raise
-        log.warning("assistant: %s does not take a thinking level — not sent again (%s)",
-                    mdl, exc.message[:200])
-        _think_less = False
-        payload = await _post(mdl, {k: v for k, v in body.items() if k != "generationConfig"},
-                              key, on_retry)
+    payload = await (_post_fast if fast else _post)(mdl, body, key, on_retry)
     cands = payload.get("candidates") or []
     usage = payload.get("usageMetadata") or {}
     if not cands:
@@ -211,9 +215,10 @@ _VOICE_PROMPT = (
 
 
 async def transcribe(audio: bytes, mime: str, lang: str = "uz", *, model: str,
-                     key: str, usage: dict | None = None) -> str:
+                     key: str, usage: dict | None = None, fast: bool = False) -> str:
     """Voice → text. Raises AssistantAIError. ``usage`` receives Gemini's
-    `usageMetadata`."""
+    `usageMetadata`. ``fast`` — the voice orb's question: writing down what
+    was said needs no deliberation, and the speaker is waiting."""
     if not key:
         raise AssistantAIError("no_key", "No Gemini API key is configured")
     script = "Cyrillic" if lang == "uz_cyrl" else "Latin"
@@ -225,14 +230,14 @@ async def transcribe(audio: bytes, mime: str, lang: str = "uz", *, model: str,
         ]}],
         "generationConfig": {"temperature": 0},
     }
-    payload = await _post((model or "gemini-flash-latest").strip(), body, key)
+    payload = await (_post_fast if fast else _post)((model or "gemini-flash-latest").strip(), body, key)
     if usage is not None:
         usage.update(payload.get("usageMetadata") or {})
     try:
         parts = ((payload.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     except (IndexError, AttributeError):
         parts = []
-    return "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    return "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
 
 
 def _wav(pcm: bytes, rate: int = 24000) -> bytes:

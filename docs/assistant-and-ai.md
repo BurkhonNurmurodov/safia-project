@@ -425,6 +425,51 @@ russians».
   answer**: four or more — cut the lookups first (answer from figures fetched
   while the question is still being spoken); one or two — the edges dominate
   and streaming (or Gemini's live speech API) is what pays.
+- **THE FIRST REAL NUMBERS, and what they changed (2026-11-27).** The
+  operator, in a desktop browser: «If you start talking immediately after
+  pressing the button, it's not listening. It's starting to listen almost 2-3
+  seconds after. Also it's still taking time to analyze the speech and to
+  respond». The stopwatch's first run (production, run 50, a 7-second
+  question): heard in **10.3 s** (the model 8.4 s of it), answered in 6.0 s
+  (ONE model call, 4.6 s), spoken in 3.4 s (the model 2.6 s) — the first
+  sound **20.1 s** after the question ended. Spoken answers take 1 call
+  (six of nine) to 3; the prompt is ~14,900 tokens and was NOT served from
+  the cache on a run's first call (`cached: 0`), only on its later ones.
+  - **The cause of the wait was the model, not the pipeline's shape**: the
+    «voice» row the orb heard and answered on was set to **Gemini Pro** in
+    production (the code had taken it to be Flash). So the orb has **a row of
+    its own, the seventh feature `orb`** (`ai_features`, Gemini only, default
+    `gemini-flash-latest`): `assistant_ai._fast` is the orb's row, else the
+    voice row; `/transcribe` takes `orb=1` and hears on it with the thinking
+    turned down (`_post_fast` — the same guarded «think less» the answer
+    uses); a spoken run answers on it. Switched ON by itself on the voice
+    feature's KEY (`startup.orb_on_voice_key`, once); **the voice row is left
+    exactly as its admin set it** — a chat voice message keeps its careful
+    transcription. Whether Flash hears Uzbek as well as Pro is NOT known: if
+    it mishears, set the orb's row to a stronger model on «AI kalitlari»
+    (slower, their call).
+  - **The microphone is opened ONCE and kept warm** (`useVoiceRecorder` — one
+    microphone for the tab, the composer's too): 45 s after a recording a
+    follow-up is heard from the instant it is asked; it is opened AHEAD of
+    the tap when the pointer reaches the orb (`warmMic`, only where the
+    microphone is already allowed — a hover never raises the permission
+    prompt — and let go after 5 s if no question follows); echo cancellation
+    is OFF (nothing plays while it records; the system's echo canceller is
+    the slowest piece to start). The price: the browser's «microphone in use»
+    mark stays on up to 45 s after a question.
+  - **The orb no longer pretends to listen.** Asked to listen with the
+    microphone still opening it draws an arc («starting»), not bars; the two
+    notes sound when the microphone is LIVE — they mean «speak now». The
+    stopwatch gained `mic`: tap → live.
+  - **«Hozir qarayman» comes 1.5 s after the question ENDS**, not 2 s after
+    the run starts (which was ~12 s in): its sound is asked for when the
+    listening begins, in the interface's language (the transcript does not
+    exist yet).
+  - **Still to do, in the order the numbers give**: one call per answer means
+    the edges dominate — hear and answer in ONE model call (the audio as the
+    question), stream the voice instead of waiting for the whole clip
+    (2.6 s), send the recording compressed (211 KB took ~1.8 s to upload).
+    Read the next runs before choosing.
 - Checked by `backend/tests/test_assistant_voice.py` and
   `node frontend/tools/voice/check.mjs` (the two pure rules). **Not yet heard
   on a device**: the request shape is the provider's documented one and could
@@ -480,7 +525,8 @@ tab, and so does the choice of key + model for every feature that calls an AI.
   write answers with the whole tab (`ai_features.overview`), so the page never
   re-derives a rule.
 - **THE FIVE FEATURES** — six from 2026-11-26, with `speech` («Yordamchi»'s
-  spoken answer, Gemini only; see «The voice orb») (`ai_features.FEATURES`, one row each in
+  spoken answer, Gemini only; see «The voice orb»), seven from 2026-11-27 with
+  `orb` (the voice orb's own fast model for hearing and answering) (`ai_features.FEATURES`, one row each in
   `ai_features`): `review` (the checklist proof checker, Lider nazorati → AI
   tekshiruvi), `assistant` («Yordamchi», the chat), `voice` (a voice message
   turned into text), `deck_ojidaniya` and `deck_concerns` (the two weekly

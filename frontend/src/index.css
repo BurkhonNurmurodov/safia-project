@@ -1766,7 +1766,7 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
 }
 /* thinking: the ring becomes an arc that turns */
 @keyframes orbSpin { to { transform: rotate(360deg); } }
-.orb[data-phase="thinking"] .orb-halo:not(.orb-halo-2) {
+.orb:is([data-phase="thinking"], [data-phase="starting"]) .orb-halo:not(.orb-halo-2) {
   opacity: 1; border-color: transparent; border-top-color: var(--orb-hue); border-right-color: var(--orb-hue);
   animation: orbSpin 1s linear infinite;
 }
@@ -1801,6 +1801,6 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
   .orb .orb-halo, .orb-bar { animation: none !important; transition: none !important; }
   .orb:is([data-phase="listening"], [data-phase="speaking"]) .orb-halo { transform: none; opacity: .85; }
   .orb:is([data-phase="listening"], [data-phase="speaking"]) .orb-halo-2 { opacity: 0; }
-  .orb[data-phase="thinking"] .orb-halo:not(.orb-halo-2) { border-color: var(--orb-hue); }
+  .orb:is([data-phase="thinking"], [data-phase="starting"]) .orb-halo:not(.orb-halo-2) { border-color: var(--orb-hue); }
   .orb-bar { transform: scaleY(.5); }
 }

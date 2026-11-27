@@ -11,7 +11,7 @@ import { hasOpenDialog } from "../ui/dialogLayers";
 import Button from "../ui/Button";
 import useAT from "./useAT";
 import useAssistantPages from "./useAssistantPages";
-import useVoiceRecorder, { MAX_SECONDS, voiceSupported } from "./useVoiceRecorder";
+import useVoiceRecorder, { MAX_SECONDS, voiceSupported, warmMic } from "./useVoiceRecorder";
 import useSpeaker, { chime, unlockAudio } from "./useSpeaker";
 import { quietGate, spokenLine } from "./voiceUtil";
 
@@ -30,6 +30,8 @@ import { quietGate, spokenLine } from "./voiceUtil";
  *
  * Four states, told apart by shape first and the halo's hue second:
  *   idle       a microphone          tap → listen
+ *   (starting  an arc: the microphone is opening — a moment on a cold one,
+ *              nothing on a warm one; two notes say when to speak)
  *   listening  bars moving with YOU   tap → send (it also sends by itself
  *                                     once you stop talking — `quietGate`)
  *   thinking   a turning arc          tap → open the chat
@@ -44,7 +46,8 @@ import { quietGate, spokenLine } from "./voiceUtil";
  * seconds on — a short spoken «Hozir qarayman» (`FILLERS`), once a question.
  * Both follow the mute.
  */
-const HUE = { listening: CATEGORY_COLORS[2], thinking: CATEGORY_COLORS[5], speaking: CATEGORY_COLORS[6] };
+const HUE = { starting: CATEGORY_COLORS[2], listening: CATEGORY_COLORS[2], thinking: CATEGORY_COLORS[5],
+  speaking: CATEGORY_COLORS[6] };
 const BARS = [0.5, 0.8, 1, 0.75, 0.45];
 const MUTE_KEY = "assistant_orb_muted";
 // What it says while it looks something up — SPOKEN, never shown, in the
@@ -55,19 +58,14 @@ const FILLERS = {
   ru: ["Сейчас посмотрю.", "Одну минуту."],
   en: ["One moment.", "Let me check."],
 };
-const FILLER_AFTER_MS = 2000;
+const FILLER_AFTER_MS = 1500;
 // The microphone hears the opening chime's tail: the end-of-speech watch
 // starts once it is over, or the chime would count as a voice.
 const GRACE_MS = 400;
 
-/** The language a question was asked in, from its transcript: Cyrillic is
- *  Russian unless it carries Uzbek's own letters (or the reader writes Uzbek
- *  in Cyrillic and nothing says Russian). */
-function spokenLang(said, lang) {
-  if (!/[а-яё]/i.test(said)) return lang === "en" ? "en" : "uz";
-  if (/[ўқғҳ]/i.test(said)) return "uz";
-  return lang === "uz_cyrl" && !/[ыщ]/i.test(said) ? "uz" : "ru";
-}
+/** The filler is said BEFORE the question has been turned into text, so its
+ *  language is the interface's: Uzbek for both Uzbek scripts. */
+const fillerSet = (lang) => FILLERS[lang === "ru" || lang === "en" ? lang : "uz"];
 
 // A filler's sound, fetched once a session per phrase (a WAV, kept as bytes:
 // decoding consumes the buffer it is given, so each play gets a copy).
@@ -107,7 +105,14 @@ function Orb() {
   // (a transcript, a spoken line still downloading) is dropped.
   const seq = useRef(0);
 
+  // «Hozir qarayman»: its timer, the sound while it plays, and whose turn it is.
+  const fillerTimer = useRef(0);
+  const fillerPlaying = useRef(null);
+  const fillerTurn = useRef(0);
+  const dropFiller = () => { clearTimeout(fillerTimer.current); fillerTimer.current = 0; };
+
   const fail = (key, more = false) => {
+    dropFiller();
     setPhase("idle");
     setCaption({ text: t(key), tone: "error", more });
   };
@@ -123,6 +128,8 @@ function Orb() {
   // it is not said.
   const clock = useRef(null);
   const recAt = useRef(0);          // when the microphone opened
+  const tapAt = useRef(0);          // … and the tap that asked for it
+  const micMs = useRef(0);          // how long that took: a warm microphone is ~0
   const since = (from) => Math.round(performance.now() - from);
   const postClock = () => {
     const c = clock.current;
@@ -130,11 +137,6 @@ function Orb() {
     c.sent = true;
     api.post(`/api/assistant/runs/${c.runId}/timing`, { marks: c.m }).catch(() => {});
   };
-  // «Hozir qarayman»: its timer, the sound while it plays, and whose turn it is.
-  const fillerTimer = useRef(0);
-  const fillerPlaying = useRef(null);
-  const fillerTurn = useRef(0);
-  const dropFiller = () => { clearTimeout(fillerTimer.current); fillerTimer.current = 0; };
   useEffect(() => {
     gone.current = false;
     return () => { gone.current = true; clearTimeout(fillerTimer.current); A.hush(null); };
@@ -190,15 +192,35 @@ function Orb() {
     if (!muted) chime(false);
     const my = ++seq.current;
     const c = { t0: ended, runId: null, sent: false,
-                m: { listen: Math.round(ended - recAt.current), auto, up_kb: Math.round(out.blob.size / 1024) } };
+                m: { mic: micMs.current, listen: Math.round(ended - recAt.current), auto,
+                     up_kb: Math.round(out.blob.size / 1024) } };
     clock.current = c;
     setPhase("thinking");
     setCaption(null);
+    if (canSpeak) {
+      // Nothing to hear a second and a half after the question ended: say so,
+      // once — the wait is the hearing, the answering and the voice, and
+      // production's first stopwatch put the first sound 20 s out. The sound
+      // was asked for when the listening began (`onOrb`); one that is still
+      // not here is skipped rather than said late, over the answer.
+      const set = fillerSet(lang);
+      fillerTurn.current += 1;
+      let bytes = null;
+      fillerSound(set[fillerTurn.current % set.length], lang).then((b) => { bytes = b; });
+      fillerTimer.current = setTimeout(() => {
+        if (my !== seq.current || gone.current || !bytes) return;
+        fillerPlaying.current = voice.play(bytes.slice(0), () => {
+          c.m.filler = true;
+          c.m.filler_at = since(c.t0);
+        }).catch(() => {});
+      }, FILLER_AFTER_MS);
+    }
     let said;
     try {
       const fd = new FormData();
       fd.append("audio", out.blob, "voice.wav");
       fd.append("lang", lang);
+      fd.append("orb", "1");            // heard on the orb's fast row, not the chat's careful one
       const heard = (await api.post("/api/assistant/transcribe", fd)).data || {};
       c.m.stt = since(c.t0);
       c.m.stt_model = Number(heard.ms) || 0;
@@ -223,23 +245,6 @@ function Orb() {
       if (my !== seq.current) { A.cancel(d.run_id).catch(() => {}); return; }   // stopped while it was being sent
       A.hush(d.run_id);
       setJob({ tid: d.thread_id, runId: d.run_id });
-      if (canSpeak) {
-        // Still working two seconds on: say so, once. The sound is asked for
-        // NOW so it is there by then; one that is not ready in time is skipped
-        // rather than said late, over the answer.
-        const set = FILLERS[spokenLang(said, lang)];
-        fillerTurn.current += 1;
-        const sound = fillerSound(set[fillerTurn.current % set.length], lang);
-        let bytes = null;
-        sound.then((b) => { bytes = b; });
-        fillerTimer.current = setTimeout(() => {
-          if (my !== seq.current || gone.current || !bytes) return;
-          fillerPlaying.current = voice.play(bytes.slice(0), () => {
-            c.m.filler = true;
-            c.m.filler_at = since(c.t0);
-          }).catch(() => {});
-        }, FILLER_AFTER_MS);
-      }
     } catch (e) {
       if (my !== seq.current) return;
       const code = e?.response?.data?.detail;
@@ -263,7 +268,7 @@ function Orb() {
   // What the timers below read: this render's level and handlers.
   const live = useRef({});
   useEffect(() => {
-    live.current = { level: rec.level, finish, fail, cancel: rec.cancel, stopAll };
+    live.current = { level: rec.level, finish, fail, cancel: rec.cancel, stopAll, muted };
   });
   // A microphone that opens AFTER the listening was called off (the browser's
   // permission prompt answered late) is closed again at once.
@@ -275,6 +280,11 @@ function Orb() {
     const gate = quietGate();
     const from = performance.now();
     recAt.current = from;
+    micMs.current = Math.round(from - tapAt.current);
+    // The two notes mean «speak now»: they sound when the microphone is LIVE,
+    // not at the tap — a cold one takes a moment to open, and words spoken
+    // into it before that are words nobody heard.
+    if (!live.current.muted) chime(true);
     const id = setInterval(() => {
       const now = performance.now();
       if (now - from < GRACE_MS) return;
@@ -322,11 +332,15 @@ function Orb() {
     seq.current += 1;
     dropFiller();
     voice.stop();
-    if (!muted) chime(true);
+    tapAt.current = performance.now();
     setCaption(null);
     setPhase("listening");
     rec.start();
+    // The «one moment» this question may need, asked for now so it is ready.
+    if (canSpeak) fillerSound(fillerSet(lang)[(fillerTurn.current + 1) % 2], lang);
   };
+  // The pointer has reached the orb: open the microphone before the tap lands.
+  const warm = () => { if (phase === "idle" || phase === "speaking") warmMic(); };
 
   const toggleMute = () => {
     const next = !muted;
@@ -352,9 +366,12 @@ function Orb() {
 
   const level = phase === "listening" ? Math.min(1, rec.level * 2.2)
     : phase === "speaking" ? Math.min(1, voice.level * 1.6) : 0;
-  const bars = phase === "listening" || phase === "speaking";
+  // Asked to listen, microphone not live yet: an arc, not the bars — bars
+  // that do not move while somebody talks say «I am deaf».
+  const shown = phase === "listening" && !recording ? "starting" : phase;
+  const bars = shown === "listening" || shown === "speaking";
   const busy = phase === "listening" || phase === "thinking";
-  const label = t(`assistant.orb.${phase}`);
+  const label = t(shown === "starting" ? "assistant.voice.asking" : `assistant.orb.${phase}`);
   const stopLabel = t(phase === "listening" ? "assistant.voice.cancel" : "assistant.stop");
   const muteLabel = t(muted ? "assistant.orb.unmute" : "assistant.orb.mute");
 
@@ -388,8 +405,9 @@ function Orb() {
         )}
       </div>
       <div className="relative flex-shrink-0">
-        <button type="button" onClick={onOrb} className="orb" data-phase={phase}
-          style={{ "--orb-hue": HUE[phase], "--orb-live": level }}
+        <button type="button" onClick={onOrb} onPointerEnter={warm} onPointerDown={warm}
+          className="orb" data-phase={shown}
+          style={{ "--orb-hue": HUE[shown], "--orb-live": level }}
           aria-label={label} title={label}>
           <span className="orb-halo" aria-hidden="true" />
           <span className="orb-halo orb-halo-2" aria-hidden="true" />

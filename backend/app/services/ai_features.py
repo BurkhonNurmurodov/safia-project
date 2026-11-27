@@ -2,11 +2,13 @@
 picked PER FEATURE on the admin «AI kalitlari» tab (from 2026-10-19, the
 operator: «we'll decide which feature uses which key and which model»).
 
-Six features call an AI today, each its own row (`FEATURES`):
+Seven features call an AI today, each its own row (`FEATURES`):
   review          the checklist proof checker (Lider nazorati → AI tekshiruvi)
   assistant       «Yordamchi», the chat
   voice           «Yordamchi», a voice message turned into text
   speech          «Yordamchi», an answer spoken aloud (the voice orb)
+  orb             «Yordamchi», a question SPOKEN to the voice orb — heard and
+                  answered on a fast model of its own
   deck_ojidaniya  the Ojidaniya weekly PowerPoint's prose
   deck_concerns   the Concerns weekly PowerPoint's prose
 Every one may run on any provider it can speak (`Feature.providers`): Gemini
@@ -57,6 +59,7 @@ FEATURES = (
             {"gemini": "gemini-pro-latest", "claude": "claude-sonnet-5-5"}),
     Feature("voice", ("gemini",), {"gemini": "gemini-flash-latest"}),
     Feature("speech", ("gemini",), {"gemini": "gemini-3.8-flash-lite-tts"}),
+    Feature("orb", ("gemini",), {"gemini": "gemini-flash-latest"}),
     Feature("deck_ojidaniya", ("gemini", "claude"),
             {"gemini": "gemini-pro-latest", "claude": "claude-sonnet-5-5"}),
     Feature("deck_concerns", ("gemini", "claude"),
@@ -71,6 +74,7 @@ NAMES_UZ = {
     "assistant": "Yordamchi — suhbat",
     "voice": "Yordamchi — ovozli xabarni matnga aylantirish",
     "speech": "Yordamchi — javobni ovoz chiqarib aytish",
+    "orb": "Yordamchi — ovozli yordamchi (tez javob)",
     "deck_ojidaniya": "Ojidaniya haftalik hisoboti (matn)",
     "deck_concerns": "Xavotirlar haftalik hisoboti (matn)",
 }

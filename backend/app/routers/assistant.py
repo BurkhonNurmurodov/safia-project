@@ -410,6 +410,7 @@ def send_to_telegram(fid: int, request: Request, db: Session = Depends(get_db),
 
 @router.post("/transcribe")
 async def transcribe(request: Request, audio: UploadFile = File(...), lang: str = Form("uz"),
+                     orb: str = Form(""),
                      db: Session = Depends(get_db), payload: dict = Depends(require_auth)):
     _gate(request, db, payload)
     data = await audio.read(MAX_AUDIO + 1)
@@ -422,7 +423,7 @@ async def transcribe(request: Request, audio: UploadFile = File(...), lang: str 
         raise HTTPException(status_code=415, detail="unsupported")
     t0 = time.monotonic()
     try:
-        text = await ai.transcribe(data, mime, lang)
+        text = await ai.transcribe(data, mime, lang, fast=bool(orb))      # the voice orb: its fast row
     except ai.AssistantAIError as exc:
         raise HTTPException(status_code=409 if exc.code == "no_key" else 502, detail=exc.code)
     # `ms` — the model's share of this request, for the orb's stopwatch: what
@@ -461,6 +462,7 @@ def speak(body: SpeakIn, request: Request, db: Session = Depends(get_db),
 # 2026-11-26 after a speed audit that could not rank its own recommendations:
 # transcription and speech times were recorded nowhere. Milliseconds from the
 # moment the question ENDED unless a name says otherwise:
+#   mic          from the tap to the microphone being LIVE (a warm one: ~0)
 #   listen       the recording's length (speech + the wait for silence)
 #   stt          the /transcribe round trip · stt_model — the model's share of it
 #   send         the /messages round trip
@@ -473,7 +475,7 @@ def speak(body: SpeakIn, request: Request, db: Session = Depends(get_db),
 #   auto         sent by the silence watch (False — by a tap)
 #   spoken       the answer was said (False — muted, speech off or it failed)
 #   filler       «Hozir qarayman» was said
-TIMING_MS = ("listen", "stt", "stt_model", "send", "run", "text", "tts", "tts_model",
+TIMING_MS = ("mic", "listen", "stt", "stt_model", "send", "run", "text", "tts", "tts_model",
              "filler_at", "first_sound", "up_kb", "down_kb")
 TIMING_FLAGS = ("auto", "spoken", "filler")
 

@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 FEATURE = "assistant"
 VOICE = "voice"
 SPEECH = "speech"
+ORB = "orb"
 MAX_SPEECH = 600
 # No one model step — the provider's own retries included — outlasts this.
 # A step that sends nothing for this long is not going to answer well either;
@@ -42,20 +43,29 @@ _KIND = {"quota": "quota", "unavailable": "unavailable", "key": "key", "model": 
          "thinking_binding": "other", "slow": "slow"}
 
 
+def _fast() -> ai_features.Assign | None:
+    """The voice orb's assignment: its OWN row (feature «orb» — a fast model,
+    Flash by default), else the voice feature's. The orb had the voice row
+    alone until 2026-11-27, when production's stopwatch showed that row on
+    Gemini Pro: 8.4 s to write down a 7-second question and 4.6–8 s to answer
+    it. A row somebody tuned for careful transcription of chat voice messages
+    is the wrong brain for somebody waiting to HEAR an answer."""
+    for feature in (ORB, VOICE):
+        a = ai_features.resolve(feature)
+        if a.key:
+            return a
+    return None
+
+
 def current(fast: bool = False) -> ai_features.Assign:
     """The chat's assignment now (cached 30 s by `ai_features`). Synchronous —
     an async caller runs it in a thread on a cache miss.
 
-    ``fast`` — a question SPOKEN to the voice orb. It is answered on the VOICE
-    feature's key and model (a fast one — Flash by default), not the chat's:
-    somebody who asked aloud is waiting with nothing to read, and the chat's
-    best-and-slowest model took a minute over what a spoken answer needs in
-    seconds. The chat's own model answers it where voice is switched off."""
-    if fast:
-        a = ai_features.resolve(VOICE)
-        if a.key:
-            return a
-    return ai_features.resolve(FEATURE)
+    ``fast`` — a question SPOKEN to the voice orb: answered on the orb's fast
+    model (`_fast`), not the chat's — somebody who asked aloud is waiting
+    with nothing to read. The chat's own model answers it where neither the
+    orb's row nor the voice row has a key."""
+    return (_fast() if fast else None) or ai_features.resolve(FEATURE)
 
 
 def available() -> bool:
@@ -120,19 +130,22 @@ async def _call(a, system, contents, tools, mode, on_retry=None) -> Reply:
                                      mode=mode, model=a.model, key=a.key)
     return await gemini_t.generate(system=system, contents=contents, tools=tools,
                                    mode=mode, model=a.model, key=a.key, on_retry=on_retry,
-                                   fast=a.feature == VOICE)      # `current(fast=True)`
+                                   fast=a.feature in (ORB, VOICE))      # `current(fast=True)`
 
 
-async def transcribe(audio: bytes, mime: str, lang: str = "uz") -> str:
-    """Voice → text on the voice feature's key and model. Raises AssistantAIError."""
-    a = await asyncio.to_thread(ai_features.resolve, VOICE)
+async def transcribe(audio: bytes, mime: str, lang: str = "uz", fast: bool = False) -> str:
+    """Voice → text on the voice feature's key and model — or, for the voice
+    orb (``fast``), on its own fast row. Raises AssistantAIError."""
+    a = (await asyncio.to_thread(_fast) if fast else None) \
+        or await asyncio.to_thread(ai_features.resolve, VOICE)
     if not a.key:
         raise AssistantAIError("no_key", "No AI key is chosen for voice messages")
     if a.provider != "gemini":
         raise AssistantAIError("rejected", "Voice messages need a Gemini key")
     usage: dict = {}
     try:
-        text = await gemini_t.transcribe(audio, mime, lang, model=a.model, key=a.key, usage=usage)
+        text = await gemini_t.transcribe(audio, mime, lang, model=a.model, key=a.key, usage=usage,
+                                         fast=fast)
     except AssistantAIError as exc:
         await _record(a, ok=False, err=exc)
         raise
