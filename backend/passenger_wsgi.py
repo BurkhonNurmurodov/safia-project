@@ -357,6 +357,8 @@ try:
     container_watch_shift_managers_off()
     from app.startup import container_accept_step_on
     container_accept_step_on()          # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import tasker_cells_seed
+    tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import container_cols_three_brigadirs
     container_cols_three_brigadirs()
     from app.startup import container_cols_aripova

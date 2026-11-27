@@ -14165,3 +14165,49 @@ def orb_on_voice_key() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── Tasker: each department's cells, stored (2026-11-27) ──────────────────────
+TASKER_CELLS_SEED_FLAG = "oneshot:tasker_cells_seed_nov27"
+
+
+def tasker_cells_seed() -> None:
+    """Store the first Tasker department → cells map ONCE (the operator, 27 Nov:
+    «Yes, store it»): the 123 cells that owe task 4, each under one department
+    (`services/tasker_cells_seed.py`). A map somebody already saved is left alone."""
+    import json
+    from app.models import Cell
+    from app.services import tasker
+    from app.services.tasker_cells_seed import SEED
+
+    title = "Tasker · bo'limlar va yacheykalar saqlandi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=TASKER_CELLS_SEED_FLAG).first():
+            return
+        db.add(AppSetting(key=TASKER_CELLS_SEED_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        if tasker.cells_map(db):
+            db.commit()
+            print("[startup] tasker cells seed: a map is already stored — left alone")
+            return
+        live = dict(db.query(Cell.verifix_code, Cell.id).filter(Cell.archived_at.is_(None)).all())
+        out, missing = {}, []
+        for bid, name, codes in SEED:
+            ids = sorted(live[c] for c in codes if c in live)
+            missing += [c for c in codes if c not in live]
+            if ids:
+                out[bid] = {"name": name, "cells": ids}
+        db.add(AppSetting(key=tasker.K_CELLS, value=json.dumps(out, ensure_ascii=False)))
+        db.commit()
+        n = sum(len(d["cells"]) for d in out.values())
+        print(f"[startup] tasker cells seed: {len(out)} departments, {n} cells; missing {missing or 'none'}")
+        _dm_report("ok", title, status=f"{len(out)} ta bo'lim, {n} ta yacheyka",
+                   rows=[("🔎", "Topilmagan yacheykalar", missing or ["yo'q"])],
+                   notes=[("ℹ️", "Tahrirlash: «Tasker» kartasi → «Bo'limlar va yacheykalar» → ⋮. "
+                                 "Bu ro'yxatdan hali hech narsa hisoblanmaydi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] tasker cells seed failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

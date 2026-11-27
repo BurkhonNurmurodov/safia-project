@@ -44,6 +44,10 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 K_BASE = "tasker_base"
 K_TOKEN = "tasker_token"            # SEALED — web_auth.seal_password
 K_LAST_TEST = "tasker_last_test"    # JSON: counts and department names only
+# JSON {branch_id: {"name": …, "cells": [cells.id, …]}} — each department's cells
+# as a person set them (2026-11-27). Kept apart from the test: a token change
+# clears the test, never this.
+K_CELLS = "tasker_cells"
 
 # What a copy from a chat, a doc or a code block brings along that is no part of
 # any token: zero-width characters and soft hyphens, a typographic dash where
@@ -177,6 +181,84 @@ def last_test(db: Session) -> Optional[dict]:
         return json.loads(raw) if raw else None
     except ValueError:
         return None
+
+
+# ── each department's cells (stored, 2026-11-27) ────────────────────────────
+# A department holds several cells; a cell sits in ONE department. Nothing is
+# scored from this yet — it is the map phase 2 would read a score through.
+
+def cells_map(db: Session) -> dict[str, dict]:
+    raw = _get(db, K_CELLS)
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def cells_problem(cur: dict, branch_id: str, ids: list[int], codes: dict[int, str],
+                  active: set[int]) -> Optional[str]:
+    """Why `ids` can't be `branch_id`'s cells — None when they can. A cell
+    ADDED must be a live one; one already stored stays even if archived since."""
+    had = set((cur.get(branch_id) or {}).get("cells") or [])
+    for i in ids:
+        if i not in had and i not in active:
+            return f"cell #{i} is not a live cell"
+    for bid, d in cur.items():
+        if bid == branch_id:
+            continue
+        taken = sorted(set(d.get("cells") or []) & set(ids))
+        if taken:
+            return f"«{codes.get(taken[0], taken[0])}» is already in «{d.get('name') or bid}»"
+    return None
+
+
+def cell_codes(db: Session) -> dict[int, str]:
+    from app.models import Cell
+    return dict(db.query(Cell.id, Cell.verifix_code).all())
+
+
+def cell_options(db: Session) -> list[dict]:
+    """Every live cell for the card's picker: its code and its leader."""
+    from app.models import Cell, RoleProfile
+    rows = (db.query(Cell.id, Cell.verifix_code, RoleProfile.name)
+            .outerjoin(RoleProfile, RoleProfile.id == Cell.leader_id)
+            .filter(Cell.archived_at.is_(None)).order_by(Cell.verifix_code).all())
+    return [{"id": i, "code": c, "leader": n} for i, c, n in rows]
+
+
+def cells_view(db: Session) -> list[dict]:
+    """The stored map as the card shows it — every cell with its code."""
+    codes = cell_codes(db)
+    return [{"id": bid, "name": d.get("name") or bid,
+             "cells": [{"id": i, "code": codes.get(i, f"#{i}")} for i in d.get("cells") or []]}
+            for bid, d in cells_map(db).items()]
+
+
+def set_cells(db: Session, branch_id: str, name: str, ids: list[int]) -> tuple[list[int], list[int]]:
+    """Replace one department's cells; an empty list takes it off the map.
+    Returns (old, new) for the action register. ValueError says why not."""
+    from app.models import AppSetting, Cell
+
+    branch_id, name = clean(branch_id), clean(name)
+    if not branch_id:
+        raise ValueError("no department")
+    ids = sorted({int(i) for i in ids})
+    # Lock the row so two saves at once cannot drop each other's department.
+    db.query(AppSetting).filter_by(key=K_CELLS).with_for_update().first()
+    cur = cells_map(db)
+    active = {i for (i,) in db.query(Cell.id).filter(Cell.archived_at.is_(None)).all()}
+    problem = cells_problem(cur, branch_id, ids, cell_codes(db), active)
+    if problem:
+        raise ValueError(problem)
+    old = sorted((cur.get(branch_id) or {}).get("cells") or [])
+    if ids:
+        cur[branch_id] = {"name": name or (cur.get(branch_id) or {}).get("name") or branch_id, "cells": ids}
+    else:
+        cur.pop(branch_id, None)
+    _put(db, K_CELLS, json.dumps(cur, ensure_ascii=False))
+    db.commit()
+    return old, ids
 
 
 # ── the HTTP client ───────────────────────────────────────────────────────────
