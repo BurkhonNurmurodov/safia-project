@@ -34,7 +34,8 @@ class ExtApiTest(unittest.TestCase):
             for _ in range(ops_door.BAD_LIMIT):
                 ops_door.note_bad(ip)
             with mock.patch.object(ext_api.api_tokens, "use",
-                                   side_effect=lambda db, v: live if v == "sfx_good" else None):
+                                   side_effect=lambda db, v: live if v == "sfx_good" else None), \
+                    mock.patch.object(ext_api.api_tokens, "reaches", return_value=True):
                 self.assertEqual(ext_api._client(req("sfx_good"), tokens_exist), "Logistika · logistics")
                 with self.assertRaises(HTTPException) as e:
                     ext_api._client(req("sfx_wrong"), tokens_exist)
@@ -86,8 +87,7 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(ext_api._stored_clock(d, None), (None, None))
         self.assertEqual(ext_api._ts(datetime(2026, 11, 7, 7, 59)), "2026-11-07T07:59+05:00")
 
-    def test_equipment_needs_the_page_and_says_what_the_manual_says(self):
-        from unittest import mock
+    def test_equipment_says_what_the_manual_says(self):
         from app.services import ext_api_manual as m
         # the manual documents exactly the columns the door sends, in its order
         self.assertEqual([f for f, _t, _k in m._FIELDS["equipment"]], list(ext_api.EQUIPMENT_FIELDS))
@@ -95,15 +95,40 @@ class ExtApiTest(unittest.TestCase):
         row.id, row.name_doc, row.status = 7, "Food Mixer", "c"
         out = ext_api._equipment(row)
         self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
-        # no token row (the first key) or an owner without «Uskunalar» → 403, before any read
-        for state, allowed in ((SimpleNamespace(), True), (SimpleNamespace(ext_token=object()), False)):
-            with mock.patch.object(ext_api.api_tokens, "owner_ok", return_value=allowed) as ok:
-                with self.assertRaises(HTTPException) as e:
-                    ext_api.equipment(SimpleNamespace(state=state), None)
-                self.assertEqual(e.exception.status_code, 403)
-                if hasattr(state, "ext_token"):
-                    ok.assert_called_once_with(None, state.ext_token, "equipment")
 
+    def test_every_ext_route_is_in_the_registry(self):
+        from app.services import api_tokens
+        ends = {r.path.rsplit("/", 1)[-1] for r in ext_api.router.routes}
+        self.assertEqual(ends, set(api_tokens.ENDPOINT_API))
+        self.assertEqual(set(api_tokens.APIS), set(__import__("app.services.ext_api_manual",
+                                                               fromlist=["PARTS"]).PARTS))
+
+    def test_a_token_reaches_only_its_endpoints_under_its_owners_tabs(self):
+        from unittest import mock
+        from app.services import api_tokens as at
+        legacy = SimpleNamespace(owner_key=None, endpoints=None)
+        self.assertEqual(at.endpoints_of(legacy), at.LEGACY_ENDPOINTS)
+        self.assertTrue(at.reaches(None, legacy, "production"))
+        self.assertFalse(at.reaches(None, legacy, "equipment"))
+        row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "equipment"])
+        with mock.patch.object(at, "tabs_for_key", return_value=("production",)):
+            self.assertTrue(at.reaches(None, row, "cells"))
+            self.assertFalse(at.reaches(None, row, "production"))    # not chosen
+            self.assertFalse(at.reaches(None, row, "equipment"))     # tab taken away
+            self.assertFalse(at.reaches(None, row, "nope"))
+        self.assertEqual(at.clean_endpoints(["equipment", "cells", "x"], ["production"]), ["cells"])
+
+    def test_the_door_refuses_an_endpoint_the_token_does_not_open(self):
+        from unittest import mock
+        req = SimpleNamespace(headers={"x-api-key": "sfx_good"}, client=None,
+                              url=SimpleNamespace(path="/api/ext/v1/equipment"))
+        live = SimpleNamespace(owner_name="3D", owner_tid=1, name="factory")
+        with mock.patch.object(ext_api.api_tokens, "use", return_value=live), \
+                mock.patch.object(ext_api.api_tokens, "reaches", return_value=False):
+            with self.assertRaises(HTTPException) as e:
+                ext_api._client(req, None)
+        self.assertEqual(e.exception.status_code, 403)
+        self.assertEqual(e.exception.detail["code"], "no_endpoint")
 
 if __name__ == "__main__":
     unittest.main()

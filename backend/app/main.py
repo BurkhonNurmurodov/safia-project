@@ -285,6 +285,8 @@ async def lifespan(app: FastAPI):
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)
+    from app.startup import add_api_token_scope_columns
+    run(add_api_token_scope_columns)
     run(migrate_cells_leaders_columns)
     # The proof reviewer's single sealed Gemini key becomes a row of the
     # saved-key store (services/ai_review), once.
@@ -318,6 +320,9 @@ async def lifespan(app: FastAPI):
     # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
     from app.startup import seed_owners
     later(seed_owners)
+    # «Profillar» starts with the profiles that held a token (once, 2026-11-27).
+    from app.startup import api_access_from_tokens
+    later(api_access_from_tokens)
     # The bo'lims of the «Ichki logistika» floor plans and their cells (once,
     # 2026-11-23, mirrored in passenger_wsgi.py).
     from app.startup import seed_bolims

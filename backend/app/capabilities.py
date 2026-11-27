@@ -298,7 +298,9 @@ CAPABILITIES = [
     # accessible page" fallback use, so the Permissions tab reads like the menu.
     {"key": page_cap(p), "group": "pages", "pages": [p], "tab": None,
      "scoped": p in SCOPED_PAGES, "page": p}
-    for p in PAGE_KEYS
+    # «API» opens per profile on its own «Profillar» tab (2026-11-27), never by
+    # a page-view grant: two doors would let one show what the other hides.
+    for p in PAGE_KEYS if p != "api"
 ] + [
     # `admin_tab` / `admin_page` name what the Permissions tab labels the row
     # by — the admin page's or the page's own nav label, no caps.* strings.
@@ -595,6 +597,12 @@ def capability_pages(db: Session, payload: dict) -> list[str]:
     for c in CAPABILITIES:
         if c["key"] in held:
             pages += [p for p in c["pages"] if p not in pages]
+    if "api" not in pages and payload and payload.get("role") != "admin":
+        # a profile «Profillar» gives a tab opens the «API» page (api_tokens)
+        from app.services import api_tokens
+        rows = api_tokens.access_rows(db)
+        if rows and rows.get(viewer_profile_key(db, payload)):
+            pages.append("api")
     return pages
 
 

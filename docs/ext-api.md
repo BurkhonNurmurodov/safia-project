@@ -155,3 +155,55 @@ documentation as MD file in their selected languages».
   a test holds the four to one set of keys.
 - Still open: no address restriction (a token works from anywhere), and a
   token reads every cell, not its owner's unit.
+
+## Access per profile and per API — «Profillar» (2026-11-27)
+
+The operator's brief, the same day: when an admin makes a token, ask whether
+it is for themselves or someone else; for someone else pick profile(s) from
+the tree (as on «Xabarnoma»), then the tabs they will have on the page and the
+endpoints the token opens; a «Profillar» tab lists who has the page and which
+tabs, with an Add button; those profiles make tokens for themselves; a token
+holds its endpoints and its expiry. Settled with the operator: a token's owner
+can copy it again at any time (only the owner), view-and-revoke for owners,
+a lost tab stops that tab's endpoints at once, every admin runs the page.
+
+- **THE registry is `api_tokens.APIS`** — API → endpoints:
+  `production` = cells · production · attendance, `equipment` = equipment.
+  The page's tabs, the manual's parts (`ext_api_manual.PARTS`) and the door's
+  check all read it; `tests/test_ext_api.py` holds every ext route to it. A
+  new endpoint is one entry there (and its manual rows).
+- **«Profillar»** (`api_access`: profile key → tabs; `GET/PUT /api/api-tokens/access`,
+  `DELETE /access/{key}`) — admins and holders of `page.admin.api` only. Add =
+  the picked tabs JOIN the profile's; «API'larni o'zgartirish» sets them;
+  removing a profile closes its page and stops its tokens (they come back if
+  it is added again before they expire). Admin profiles are never listed:
+  admins have every API.
+- **The page opens to a profile only through «Profillar»**: `page.view.api` is
+  no longer a grant (`capabilities.CAPABILITIES` skips it), role ticks on
+  «API» are ignored (`permissions.PER_PROFILE_PAGES`), and
+  `capabilities.capability_pages` adds `api` for a profile with tabs (cached
+  30 s, `api_tokens.access_rows`). The profile sees «Tokenlar» (its own) and
+  its API tabs only.
+- **A token** carries `endpoints` (chosen when made, within the maker's tabs —
+  or, made for others, the tabs given with it), `sealed` (the token sealed with
+  `web_auth.seal_password`, so its OWNER copies it again —
+  `POST /api/api-tokens/{id}/reveal`, refused inside a «log in as» session)
+  and `made_by` (the admin who made it for that profile). It belongs to its
+  owner PROFILE: whoever holds the profile sees, copies and revokes it.
+- **The door** (`ext_api._client`): a live token reaches an endpoint only if it
+  was chosen AND its owner profile still has that endpoint's tab
+  (`api_tokens.reaches`); else **403 `no_endpoint`**. This replaced the
+  «owner must also open «Uskunalar»» gate of v4.680.0.
+- **Before 2026-11-27** a token had no endpoints: it reads the production ones
+  (`LEGACY_ENDPOINTS`) and cannot be copied again. `startup.api_access_from_tokens`
+  (once) gave every profile holding a live token the «Ishlab chiqarish» tab —
+  on production that is «3D FACTORY», Azizxon Yoqutxonov's top-manager
+  profile, which until then held the page through nothing at all.
+- **The make dialog**: managers choose «O'zim uchun» / «Boshqa profillar
+  uchun»; for others the profile tree (`ProfilePicker`, the broadcast tree with
+  the profile as the leaf, `GET /api/api-tokens/profiles`) and the endpoints,
+  each API's chips in its own hue (`components/api/apiMeta.js`: Ishlab
+  chiqarish blue, Uskunalar orange); the tabs given are the APIs of the chosen
+  endpoints. One token per profile; the admin never sees their text.
+- Not done: the «Ilovalar» editor still offers role ticks on «API» (they do
+  not stick), and the org chart does not list «API» for profiles with tabs.

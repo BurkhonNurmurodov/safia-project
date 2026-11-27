@@ -12659,6 +12659,60 @@ def mark_sent_home_doc_nov20() -> None:
     _lost_workers_once(LOST_WORKERS_DOC_FLAG, _mark_sent_home_doc, "lost-workers document 4027")
 
 
+def add_api_token_scope_columns() -> None:
+    """2026-11-27: ``api_tokens.endpoints`` (the /api/ext/v1 endpoints a token
+    opens; NULL = the production ones), ``sealed`` (the token sealed with the
+    server key, so its owner can copy it again; NULL = made before) and
+    ``made_by`` (the admin who made it for another profile). Pure DDL,
+    idempotent; an old worker inserting without them leaves them NULL."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS endpoints JSONB"))
+        db.execute(text("ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS sealed TEXT"))
+        db.execute(text("ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS made_by VARCHAR"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] api token scope columns skipped: {exc}")
+    finally:
+        db.close()
+
+
+def api_access_from_tokens() -> None:
+    """2026-11-27, once: «Profillar» starts with every profile that already
+    held a live token or the old `page.view.api` grant — each gets the
+    «Ishlab chiqarish» tab, what those tokens read — so no system using one
+    is cut off by the redesign (production: «3D FACTORY», top-manager:5)."""
+    from app.models import ApiAccess, ApiToken, ProfileCapability
+    from app.services import api_tokens
+
+    FLAG = "api_access_from_tokens"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=FLAG).first():
+            return
+        keys = {r.owner_key for r in db.query(ApiToken).filter(ApiToken.revoked_at.is_(None))
+                if r.owner_key and not api_tokens.is_admin_key(r.owner_key)}
+        keys |= {r.profile_key for r in db.query(ProfileCapability).filter(
+            ProfileCapability.capability == "page.view.api")
+            if r.profile_key and not api_tokens.is_admin_key(r.profile_key)}
+        for key in sorted(keys):
+            row = db.get(ApiAccess, key)
+            if row is None:
+                db.add(ApiAccess(profile_key=key, tabs=["production"], granted_by="System"))
+            elif "production" not in (row.tabs or []):
+                row.tabs = list(row.tabs or []) + ["production"]
+        db.add(AppSetting(key=FLAG, value="1"))
+        db.commit()
+        api_tokens.forget_access()
+        print(f"[startup] api access from tokens: {len(keys)} profile(s)")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] api access from tokens skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_equipment_responsible_column() -> None:
     """2026-11-19: ``equipment.responsible`` — «Mas'ul shaxs», a free-text
     column of the «Uskunalar» register. Blank on every existing row.

@@ -268,6 +268,8 @@ try:
     add_cell_bolim_column()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
+    from app.startup import add_api_token_scope_columns
+    add_api_token_scope_columns()
     migrate_cells_leaders_columns()
     # Every feature that calls an AI gets the key + model it ran on before the
     # per-feature «AI kalitlari» tab (once; services/ai_features.seed).
@@ -348,6 +350,8 @@ try:
     seed_bolims()
     from app.startup import seed_owners
     seed_owners()
+    from app.startup import api_access_from_tokens
+    api_access_from_tokens()
     from app.startup import container_watch_shift_managers_off
     container_watch_shift_managers_off()
     from app.startup import container_accept_step_on

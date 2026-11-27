@@ -6097,6 +6097,26 @@ class ApiToken(Base):
     expires_at   = Column(DateTime(timezone=True), nullable=False)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at   = Column(DateTime(timezone=True), nullable=True)
+    # 2026-11-27: the /api/ext/v1 endpoints it opens (NULL = made before they
+    # were chosen → the production ones, `api_tokens.LEGACY_ENDPOINTS`), the
+    # token sealed with the server key so its OWNER can copy it again (NULL =
+    # made before), and the admin who made it FOR this profile (NULL = its own).
+    endpoints    = Column(JSONB, nullable=True)
+    sealed       = Column(Text, nullable=True)
+    made_by      = Column(String, nullable=True)
+
+
+class ApiAccess(Base):
+    """Which API tabs a PROFILE has on the «API» page (2026-11-27), given on its
+    «Profillar» tab: the page opens to whoever holds the profile with those
+    tabs alone, and the profile's tokens reach only their endpoints
+    (services/api_tokens.py). No row = no page (admins excepted)."""
+    __tablename__ = "api_access"
+
+    profile_key = Column(String, primary_key=True)
+    tabs        = Column(JSONB, nullable=False, default=list)
+    granted_by  = Column(String, nullable=True)
+    granted_at  = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class KitchenHistory(Base):

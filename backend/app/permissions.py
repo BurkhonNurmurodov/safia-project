@@ -319,8 +319,13 @@ def get_page_access(db: Session) -> dict:
         roles = [r for r in roles if r in TOGGLEABLE_ROLES]
         roles += [r for r in new_roles
                   if r in DEFAULT_PAGE_ACCESS.get(page, []) and r not in roles]
-        result[page] = roles
+        result[page] = [] if page in PER_PROFILE_PAGES else roles
     return result
+
+
+# Pages no role opens: they open per PROFILE on a list of their own (the «API»
+# page — its «Profillar» tab, services/api_tokens.py, 2026-11-27).
+PER_PROFILE_PAGES = frozenset({"api"})
 
 
 def set_page_access(db: Session, matrix: dict) -> dict:

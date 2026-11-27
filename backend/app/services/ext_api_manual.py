@@ -12,7 +12,9 @@ BASE_URL = "https://production.safiacorporate.uz/api/ext/v1"
 EXAMPLE = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/production?date=2026-11-09&cell=9422"'
 EXAMPLE_EQUIPMENT = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/equipment"'
 # The «API» page's tabs, one manual each: /cells · /production · /attendance, and /equipment.
-PARTS = ("production", "equipment")
+from app.services.api_tokens import APIS
+
+PARTS = tuple(APIS)   # one manual per tab of the «API» page
 
 # section → [(field, type, key of its meaning in _S)]
 _FIELDS = {
@@ -50,9 +52,9 @@ _S = {
                 "equipment register. Nothing can "
                 "be changed through this API. Answers are JSON.",
         "h_token": "Getting a token",
-        "token": ["Open the «API» page in Safia IMS.",
-                  "Press «Create token», name it after the system that will use it and pick how long it lives.",
-                  "Copy the token at once: it is shown only once and cannot be read again.",
+        "token": ["Open the «API» page in Safia IMS. It opens once an admin gives your profile an API.",
+                  "Press «Create token», name it after the system that will use it, pick the endpoints it opens and how long it lives.",
+                  "Copy the token. You can copy it again later on the same page.",
                   "Keep it like a password. If it leaks, revoke it on the same page and make a new one."],
         "h_call": "Making a request",
         "base": f"Base address: {BASE_URL}",
@@ -94,8 +96,8 @@ _S = {
         "f_job": "Job title.",
         "f_in": "Clock-in. null = did not come (yet).",
         "f_out": "Clock-out. null = still inside, or no check-out recorded.",
-        "equipment": "The «Uskunalar» equipment register, every row, as kept on that page. Works only "
-                     "for a token whose owner may also open «Uskunalar»; otherwise 403. It takes no parameters.",
+        "equipment": "The «Uskunalar» equipment register, every row, as kept on that page. "
+                     "It takes no parameters.",
         "f_eq_id": "The row's number in the register — the stable key (serial and INV code are often blank).",
         "f_eq_real": "The name the floor uses. At least one of the two names is present.",
         "f_eq_doc": "The name on the documents.",
@@ -115,17 +117,16 @@ _S = {
                            "be changed through this API. Answers are JSON.",
         "what_equipment": "One read-only request returns the «Uskunalar» equipment register as it is kept on "
                           "that page. Nothing can be changed through this API. Answers are JSON.",
-        "rule_equipment": "/equipment answers only while the token's owner may also open «Uskunalar». The register "
-                          "changes whenever it is edited on that page: ask again for fresh data.",
+        "rule_equipment": "The equipment register changes whenever it is edited on its page: ask again for fresh data.",
         "h_errors": "Errors",
         "cols_e": ["Status", "Code", "What to do"],
         "e_400": "Write the date as YYYY-MM-DD.",
         "e_401": "The token is missing, wrong, expired or revoked. Make a new one on the «API» page.",
-        "e_403": "The token's owner may not open the page this data comes from («Uskunalar»). Ask an admin for access.",
+        "e_403": "The token does not open this endpoint: it was not chosen when the token was made, or the owner's profile no longer has this API. Ask an admin.",
         "e_429": "Too many wrong tokens from your address. Wait ten minutes.",
         "h_rules": "Rules",
         "rules": ["A token lives 30, 90 or 365 days, or never expires if made so; an expired one is replaced by a new one.",
-                  "A token stops working the moment its owner loses access to the «API» page.",
+                  "A token opens only the endpoints chosen when it was made, and only while its owner's profile has their API on the «API» page.",
                   "Today's data changes during the day: plans are typed in, people clock in and out. Ask again for fresh figures.",
                   "A closed day answers from the brigadir's closed record; an open day answers live from Verifix.",
                   "Passport and personal identification numbers are never returned."],
@@ -139,9 +140,9 @@ _S = {
                 "Через этот API ничего "
                 "нельзя изменить. Ответы приходят в формате JSON.",
         "h_token": "Как получить токен",
-        "token": ["Откройте страницу «API» в Safia IMS.",
-                  "Нажмите «Создать токен», назовите его по системе, которая будет им пользоваться, и выберите срок действия.",
-                  "Сразу скопируйте токен: он показывается один раз, прочитать его снова нельзя.",
+        "token": ["Откройте страницу «API» в Safia IMS. Она открывается, когда администратор даёт вашему профилю API.",
+                  "Нажмите «Создать токен», назовите его по системе, которая будет им пользоваться, выберите эндпоинты, которые он открывает, и срок действия.",
+                  "Скопируйте токен. Позже его можно скопировать снова на той же странице.",
                   "Храните его как пароль. Если он утёк, отзовите его на той же странице и создайте новый."],
         "h_call": "Как отправить запрос",
         "base": f"Базовый адрес: {BASE_URL}",
@@ -183,8 +184,8 @@ _S = {
         "f_job": "Должность.",
         "f_in": "Приход. null = не пришёл (пока).",
         "f_out": "Уход. null = ещё на месте или уход не отмечен.",
-        "equipment": "Реестр оборудования «Uskunalar», все строки, как они ведутся на той странице. Работает "
-                     "только с токеном, владелец которого может открыть и «Uskunalar»; иначе 403. Параметров не принимает.",
+        "equipment": "Реестр оборудования «Uskunalar», все строки, как они ведутся на той странице. "
+                     "Параметров не принимает.",
         "f_eq_id": "Номер строки в реестре — постоянный ключ (серийный номер и код INV часто пусты).",
         "f_eq_real": "Название, которым пользуются в цеху. Хотя бы одно из двух названий есть всегда.",
         "f_eq_doc": "Название по документам.",
@@ -205,17 +206,16 @@ _S = {
         "what_equipment": "Один запрос только для чтения возвращает реестр оборудования «Uskunalar» в том виде, "
                           "в каком он ведётся на этой странице. Через этот API ничего нельзя изменить. Ответы "
                           "приходят в формате JSON.",
-        "rule_equipment": "/equipment отвечает, только пока владелец токена может открыть и «Uskunalar». Реестр "
-                          "меняется при каждой правке на той странице: запрашивайте снова, чтобы получить свежие данные.",
+        "rule_equipment": "Реестр оборудования меняется при каждой правке на его странице: запрашивайте снова, чтобы получить свежие данные.",
         "h_errors": "Ошибки",
         "cols_e": ["Статус", "Код", "Что делать"],
         "e_400": "Пишите дату в виде ГГГГ-ММ-ДД.",
         "e_401": "Токен не указан, неверен, истёк или отозван. Создайте новый на странице «API».",
-        "e_403": "Владелец токена не может открыть страницу, откуда эти данные («Uskunalar»). Попросите доступ у администратора.",
+        "e_403": "Токен не открывает этот эндпоинт: он не был выбран при создании токена, или у профиля владельца больше нет этого API. Обратитесь к администратору.",
         "e_429": "Слишком много неверных токенов с вашего адреса. Подождите десять минут.",
         "h_rules": "Правила",
         "rules": ["Токен действует 30, 90 или 365 дней либо бессрочно, если так выбрано при создании; вместо истёкшего создайте новый.",
-                  "Токен перестаёт работать в тот момент, когда его владелец теряет доступ к странице «API».",
+                  "Токен открывает только эндпоинты, выбранные при его создании, и только пока у профиля владельца есть их API на странице «API».",
                   "Данные за сегодня меняются в течение дня: планы вносятся, люди приходят и уходят. Запрашивайте снова, чтобы получить свежие цифры.",
                   "Закрытый день отвечает из закрытой записи бригадира; открытый день — вживую из Verifix.",
                   "Паспортные данные и ПИНФЛ не возвращаются никогда."],
@@ -229,9 +229,9 @@ _S = {
                 "ketish vaqtlarini hamda uskunalar reyestrini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                 "Javoblar JSON formatida keladi.",
         "h_token": "Tokenni qanday olish",
-        "token": ["Safia IMS'da «API» sahifasini oching.",
-                  "«Token yaratish» tugmasini bosing, uni ishlatadigan tizim nomi bilan nomlang va amal qilish muddatini tanlang.",
-                  "Tokenni darhol nusxalab oling: u faqat bir marta ko'rsatiladi, qayta o'qib bo'lmaydi.",
+        "token": ["Safia IMS'da «API» sahifasini oching. U administrator profilingizga API bergandan keyin ochiladi.",
+                  "«Token yaratish» tugmasini bosing, uni ishlatadigan tizim nomi bilan nomlang, u ochadigan endpointlarni va amal qilish muddatini tanlang.",
+                  "Tokenni nusxalab oling. Keyinroq uni shu sahifada yana nusxalash mumkin.",
                   "Uni parol kabi saqlang. Agar u oshkor bo'lsa, shu sahifada bekor qiling va yangisini yarating."],
         "h_call": "So'rovni qanday yuborish",
         "base": f"Asosiy manzil: {BASE_URL}",
@@ -273,8 +273,8 @@ _S = {
         "f_job": "Lavozimi.",
         "f_in": "Kelgan vaqti. null = (hali) kelmagan.",
         "f_out": "Ketgan vaqti. null = hali ichkarida yoki ketishi qayd etilmagan.",
-        "equipment": "«Uskunalar» uskunalar reyestri, o'sha sahifada qanday yuritilsa, barcha qatorlari. Faqat "
-                     "egasi «Uskunalar»ni ham ocha oladigan token bilan ishlaydi; aks holda 403. Parametr qabul qilmaydi.",
+        "equipment": "«Uskunalar» uskunalar reyestri, o'sha sahifada qanday yuritilsa, barcha qatorlari. "
+                     "Parametr qabul qilmaydi.",
         "f_eq_id": "Reyestrdagi qator raqami — o'zgarmas kalit (seriya raqami va INV kodi ko'pincha bo'sh).",
         "f_eq_real": "Sexda ishlatiladigan nomi. Ikki nomdan kamida bittasi doim bor.",
         "f_eq_doc": "Hujjatlardagi nomi.",
@@ -296,17 +296,16 @@ _S = {
         "what_equipment": "Faqat o'qish uchun bitta so'rov «Uskunalar» uskunalar reyestrini o'sha sahifada qanday "
                           "yuritilsa, shunday qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                           "Javoblar JSON formatida keladi.",
-        "rule_equipment": "/equipment faqat token egasi «Uskunalar»ni ham ocha olsa javob beradi. Reyestr o'sha "
-                          "sahifada har tahrirlanganda o'zgaradi: yangi ma'lumot uchun qayta so'rang.",
+        "rule_equipment": "Uskunalar reyestri o'z sahifasida har tahrirlanganda o'zgaradi: yangi ma'lumot uchun qayta so'rang.",
         "h_errors": "Xatolar",
         "cols_e": ["Holat", "Kod", "Nima qilish kerak"],
         "e_400": "Sanani YYYY-MM-DD ko'rinishida yozing.",
         "e_401": "Token ko'rsatilmagan, noto'g'ri, muddati o'tgan yoki bekor qilingan. «API» sahifasida yangisini yarating.",
-        "e_403": "Token egasi bu ma'lumot olinadigan sahifani («Uskunalar») ocha olmaydi. Administratordan ruxsat so'rang.",
+        "e_403": "Token bu endpointni ochmaydi: u token yaratilganda tanlanmagan yoki egasining profilida endi bu API yo'q. Administratorga murojaat qiling.",
         "e_429": "Manzilingizdan juda ko'p noto'g'ri token yuborildi. O'n daqiqa kuting.",
         "h_rules": "Qoidalar",
         "rules": ["Token 30, 90 yoki 365 kun amal qiladi yoki yaratishda shunday tanlansa muddatsiz bo'ladi; muddati o'tganining o'rniga yangisini yarating.",
-                  "Token egasi «API» sahifasiga kirish huquqini yo'qotgan zahoti token ishlamay qoladi.",
+                  "Token faqat yaratilganda tanlangan endpointlarni ochadi va faqat egasining profilida «API» sahifasida ularning API'si bor ekan.",
                   "Bugungi ma'lumotlar kun davomida o'zgaradi: rejalar kiritiladi, odamlar kelib-ketadi. Yangi raqamlar uchun qayta so'rang.",
                   "Yopilgan kun brigadirning yopilgan yozuvidan javob beradi; ochiq kun Verifix'dan jonli javob beradi.",
                   "Pasport ma'lumotlari va JShShIR hech qachon qaytarilmaydi."],
@@ -320,9 +319,9 @@ _S = {
                 "вақтларини ҳамда ускуналар реестрини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                 "Жавоблар JSON форматида келади.",
         "h_token": "Токенни қандай олиш",
-        "token": ["Safia IMS'да «API» саҳифасини очинг.",
-                  "«Токен яратиш» тугмасини босинг, уни ишлатадиган тизим номи билан номланг ва амал қилиш муддатини танланг.",
-                  "Токенни дарҳол нусхалаб олинг: у фақат бир марта кўрсатилади, қайта ўқиб бўлмайди.",
+        "token": ["Safia IMS'да «API» саҳифасини очинг. У администратор профилингизга API бергандан кейин очилади.",
+                  "«Токен яратиш» тугмасини босинг, уни ишлатадиган тизим номи билан номланг, у очадиган эндпоинтларни ва амал қилиш муддатини танланг.",
+                  "Токенни нусхалаб олинг. Кейинроқ уни шу саҳифада яна нусхалаш мумкин.",
                   "Уни парол каби сақланг. Агар у ошкор бўлса, шу саҳифада бекор қилинг ва янгисини яратинг."],
         "h_call": "Сўровни қандай юбориш",
         "base": f"Асосий манзил: {BASE_URL}",
@@ -364,8 +363,8 @@ _S = {
         "f_job": "Лавозими.",
         "f_in": "Келган вақти. null = (ҳали) келмаган.",
         "f_out": "Кетган вақти. null = ҳали ичкарида ёки кетиши қайд этилмаган.",
-        "equipment": "«Uskunalar» ускуналар реестри, ўша саҳифада қандай юритилса, барча қаторлари. Фақат "
-                     "эгаси «Uskunalar»ни ҳам оча оладиган токен билан ишлайди; акс ҳолда 403. Параметр қабул қилмайди.",
+        "equipment": "«Uskunalar» ускуналар реестри, ўша саҳифада қандай юритилса, барча қаторлари. "
+                     "Параметр қабул қилмайди.",
         "f_eq_id": "Реестрдаги қатор рақами — ўзгармас калит (серия рақами ва INV коди кўпинча бўш).",
         "f_eq_real": "Цехда ишлатиладиган номи. Икки номдан камида биттаси доим бор.",
         "f_eq_doc": "Ҳужжатлардаги номи.",
@@ -387,17 +386,16 @@ _S = {
         "what_equipment": "Фақат ўқиш учун битта сўров «Uskunalar» ускуналар реестрини ўша саҳифада қандай "
                           "юритилса, шундай қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                           "Жавоблар JSON форматида келади.",
-        "rule_equipment": "/equipment фақат токен эгаси «Uskunalar»ни ҳам оча олса жавоб беради. Реестр ўша "
-                          "саҳифада ҳар таҳрирланганда ўзгаради: янги маълумот учун қайта сўранг.",
+        "rule_equipment": "Ускуналар реестри ўз саҳифасида ҳар таҳрирланганда ўзгаради: янги маълумот учун қайта сўранг.",
         "h_errors": "Хатолар",
         "cols_e": ["Ҳолат", "Код", "Нима қилиш керак"],
         "e_400": "Санани YYYY-MM-DD кўринишида ёзинг.",
         "e_401": "Токен кўрсатилмаган, нотўғри, муддати ўтган ёки бекор қилинган. «API» саҳифасида янгисини яратинг.",
-        "e_403": "Токен эгаси бу маълумот олинадиган саҳифани («Uskunalar») оча олмайди. Администратордан рухсат сўранг.",
+        "e_403": "Токен бу эндпоинтни очмайди: у токен яратилганда танланмаган ёки эгасининг профилида энди бу API йўқ. Администраторга мурожаат қилинг.",
         "e_429": "Манзилингиздан жуда кўп нотўғри токен юборилди. Ўн дақиқа кутинг.",
         "h_rules": "Қоидалар",
         "rules": ["Токен 30, 90 ёки 365 кун амал қилади ёки яратишда шундай танланса муддатсиз бўлади; муддати ўтганининг ўрнига янгисини яратинг.",
-                  "Токен эгаси «API» саҳифасига кириш ҳуқуқини йўқотган заҳоти токен ишламай қолади.",
+                  "Токен фақат яратилганда танланган эндпоинтларни очади ва фақат эгасининг профилида «API» саҳифасида уларнинг API'си бор экан.",
                   "Бугунги маълумотлар кун давомида ўзгаради: режалар киритилади, одамлар келиб-кетади. Янги рақамлар учун қайта сўранг.",
                   "Ёпилган кун бригадирнинг ёпилган ёзувидан жавоб беради; очиқ кун Verifix'дан жонли жавоб беради.",
                   "Паспорт маълумотлари ва ЖШШИР ҳеч қачон қайтарилмайди."],
@@ -445,7 +443,7 @@ def manual(lang: str, part: str | None = None) -> dict:
     if eq:
         blocks += [h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment")]
     errors = ([["400", "bad_date", s["e_400"]]] if prod else []) + [["401", "bad_token", s["e_401"]]] \
-        + ([["403", "no_page", s["e_403"]]] if eq else []) + [["429", "throttled", s["e_429"]]]
+        + [["403", "no_endpoint", s["e_403"]], ["429", "throttled", s["e_429"]]]
     # the first two rules are the token's; the rest speak of dated cell data
     rules = (s["rules"] if prod else s["rules"][:2]) + ([s["rule_equipment"]] if eq else [])
     blocks += [

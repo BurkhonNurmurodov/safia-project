@@ -1,0 +1,96 @@
+"""«API» access per profile and per API (routers/api_tokens.py,
+services/api_tokens.py): an admin gives a profile tabs and makes it a token;
+the token reaches only its endpoints under those tabs; only its owner copies it."""
+from __future__ import annotations
+
+import unittest
+from unittest import mock
+
+from fastapi import HTTPException
+
+from tests import pg_scratch
+
+
+@unittest.skipUnless(pg_scratch.SERVER, "SAFIA_TEST_PG not set")
+class ApiAccessFlow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from app.models import Admin, RoleProfile, TelegramUserRole
+        from app.services import api_tokens
+        cls.at = api_tokens
+        cls.pg = pg_scratch.ScratchDB()
+        cls.db = cls.pg.Session()
+        admin_p = RoleProfile(role="admin", name="Admin One")
+        tm = RoleProfile(role="top-manager", name="Azizxon Yoqutxonov")
+        cls.db.add_all([admin_p, tm])
+        cls.db.flush()
+        cls.db.add(Admin(telegram_id=100, profile_id=admin_p.id))
+        cls.db.add(TelegramUserRole(telegram_id=200, role="top-manager", role_id=tm.id,
+                                    status="approved", full_name="Azizxon Yoqutxonov",
+                                    profile_key=f"top-manager:{tm.id}"))
+        cls.db.commit()
+        cls.tm_key = f"top-manager:{tm.id}"
+        cls.admin = {"sub": "100", "role": "admin", "full_name": "Admin One"}
+        cls.tm = {"sub": "200", "role": "top-manager", "role_id": tm.id, "full_name": "Azizxon Yoqutxonov"}
+        api_tokens.forget_access()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.db.close()
+        cls.pg.drop()
+        cls.at.forget_access()
+
+    def test_flow(self):
+        from app.routers import api_tokens as r
+        db, at = self.db, self.at
+        with mock.patch.object(r.action_log, "enrich"):
+            # an admin gives the profile «Ishlab chiqarish» and makes it a token for /cells only
+            made = r.create_token(r.TokenIn(name="3D", days=0, endpoints=["cells", "equipment"],
+                                            profiles=[self.tm_key], tabs=["production"]),
+                                  payload=self.admin, db=db)
+            self.assertEqual(len(made["made"]), 1)
+            self.assertEqual(at.tabs_for_key(db, self.tm_key), ("production",))
+            row = db.get(r.ApiToken, made["made"][0]["id"])
+            self.assertEqual(at.endpoints_of(row), ("cells",))        # equipment is not under its tabs
+            self.assertTrue(at.owner_ok(db, row))
+            self.assertTrue(at.reaches(db, row, "cells"))
+            self.assertFalse(at.reaches(db, row, "production"))
+
+            # the profile sees its own token and copies it; the admin cannot copy it
+            mine = r.list_tokens(payload=self.tm, db=db)
+            self.assertEqual([t["id"] for t in mine["tokens"]], [row.id])
+            self.assertTrue(mine["tokens"][0]["copyable"])
+            self.assertEqual(mine["tabs"], ["production"])
+            self.assertTrue(r.reveal_token(row.id, payload=self.tm, db=db)["token"].startswith("sfx_"))
+            with self.assertRaises(HTTPException):
+                r.reveal_token(row.id, payload=self.admin, db=db)
+            with self.assertRaises(HTTPException):
+                r.reveal_token(row.id, payload={**self.tm, "imp": {"by": "x"}}, db=db)
+
+            # the profile makes its own token, but only within its tabs
+            own = r.create_token(r.TokenIn(name="mine", days=30, endpoints=["equipment", "attendance"]),
+                                 payload=self.tm, db=db)
+            self.assertEqual(own["endpoints"], ["attendance"])
+            with self.assertRaises(HTTPException):
+                r.list_access(payload=self.tm, db=db)                 # «Profillar» is the admins'
+
+            # «Profillar»: the tab taken away stops the endpoints; given back, they return
+            r.put_access(r.AccessIn(profiles=[self.tm_key], tabs=["equipment"], mode="set"),
+                         payload=self.admin, db=db)
+            self.assertFalse(at.reaches(db, row, "cells"))
+            r.put_access(r.AccessIn(profiles=[self.tm_key], tabs=["production"], mode="add"),
+                         payload=self.admin, db=db)
+            self.assertTrue(at.reaches(db, row, "cells"))
+            listed = r.list_access(payload=self.admin, db=db)["profiles"]
+            self.assertEqual(listed[0]["tabs"], ["production", "equipment"])
+            self.assertEqual(listed[0]["tokens"], 2)
+            r.remove_access(self.tm_key, payload=self.admin, db=db)
+            self.assertFalse(at.owner_ok(db, row))
+
+            # admins are never given tabs — they have every API
+            with self.assertRaises(HTTPException):
+                r.put_access(r.AccessIn(profiles=["admin:1"], tabs=["production"]), payload=self.admin, db=db)
+
+
+if __name__ == "__main__":
+    unittest.main()

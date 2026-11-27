@@ -48,17 +48,23 @@ def _client(request: Request, db: Session = Depends(get_db)) -> str:
     scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
     v = token.strip() if scheme.lower() == "bearer" else ""
     v = v or (request.headers.get("x-api-key") or "").strip()
+    endpoint = request.url.path.rstrip("/").rsplit("/", 1)[-1]
     if v:
         row = api_tokens.use(db, v)
         if row is not None:
-            if hasattr(request, "state"):
-                request.state.ext_token = row      # /equipment asks its owner about one more page
             who = f"{row.owner_name or row.owner_tid} · {row.name}"
+            # A token opens the endpoints chosen when it was made, while its
+            # owner still has their tab (services/api_tokens.py).
+            if not api_tokens.reaches(db, row, endpoint):
+                log.info("[EXT] %s refused for %s (not this token's)", request.url.path, who)
+                raise _refuse("no_endpoint", "This token does not open this endpoint.", 403)
             log.info("[EXT] %s by %s", request.url.path, who)
             return who
         if db.query(ApiToken.id).first() is None:
             for known, name in KEYS.items():
                 if hmac.compare_digest(api_tokens.digest_of(v), known):
+                    if endpoint not in api_tokens.LEGACY_ENDPOINTS:
+                        raise _refuse("no_endpoint", "This token does not open this endpoint.", 403)
                     return name
     # The throttle meets wrong and missing tokens only. A live token (32 random
     # bytes) cannot be guessed, so it must not be refused for somebody else's
@@ -250,11 +256,8 @@ def _equipment(e) -> dict:
 
 
 @router.get("/equipment")
-def equipment(request: Request, db: Session = Depends(get_db)):
-    """The «Uskunalar» register, every row (docs/equipment.md). The register is
-    admin-only by default, so the token's owner must ALSO be allowed the page
-    itself — «API» alone does not open it; the first key (no owner) never does."""
-    row = getattr(request.state, "ext_token", None)
-    if row is None or not api_tokens.owner_ok(db, row, "equipment"):
-        raise _refuse("no_page", "This token's owner may not open «Uskunalar».", 403)
+def equipment(db: Session = Depends(get_db)):
+    """The «Uskunalar» register, every row (docs/equipment.md). Only a token
+    made for this endpoint by a profile with the «Uskunalar» tab reaches it
+    (`_client`)."""
     return {"equipment": [_equipment(e) for e in db.query(Equipment).order_by(Equipment.id).all()]}
