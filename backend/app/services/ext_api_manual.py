@@ -57,7 +57,7 @@ _S = {
         "h_params": "Parameters",
         "cols_p": ["Parameter", "Value", "Meaning"],
         "p_date": "The day. Left out = today (Tashkent time). A night shift belongs to the day it started.",
-        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells or /equipment, which also take no date.",
+        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells or /equipment; /equipment takes no date either.",
         "cols_f": ["Field", "Type", "Meaning"],
         "cells": "The cells standing on that day that carry a SAP code.",
         "production": "Each cell's plan for the day and its SKUs. Only SKUs with a plan or a fact that day are listed.",
