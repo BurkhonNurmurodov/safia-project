@@ -360,6 +360,8 @@ try:
     container_cols_almaty()
     from app.startup import container_cols_close_five
     container_cols_close_five()
+    from app.startup import almaty_checklist_nov27
+    almaty_checklist_nov27()
     from app.startup import container_cols_artikova
     container_cols_artikova()
     from app.startup import container_cols_ochilov

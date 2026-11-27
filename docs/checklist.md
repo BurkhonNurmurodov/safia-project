@@ -92,6 +92,40 @@ Shift 1's checklist date was the calendar day (07:00–20:00, filed until
   hours = one `PLANT_CLOCK` entry, one `SHIFT_WINDOW` row, one `NIGHT_CLOCK`
   row if it crosses midnight, and `leader_shift.CLOCKS`.
 
+## Almaty's eleven tasks, and its trial day (`services/almaty_checklist.py`, 2026-11-27)
+
+The operator, with the file above: «Yes, set them up. For today do not set
+time limits. Check everything only when task is closed or the shift has ended,
+only for today. And show the results until 28th November's shift starts, then
+just do not count today's results. I mean show them, but they shouldn't affect
+their selected period's avg.»
+
+- **The tasks** (`apply`, startup `almaty_checklist_nov27`, flag
+  `oneshot:almaty_checklist_nov27`, `later`, both entrypoints), on the plant's
+  one unit: the platform's №1 · 2 · 3 · 5 · 7 · 8 · 11 · 12 (their texts are
+  the file's word for word, so they inherit; №5 is named «Siryo to'liq
+  kelganini tekshirish» and №8 «Xavotir kiritish» on the unit), three NEW
+  tasks made for Almaty alone (OFF everywhere else, `create_task(manager_ids=)`;
+  global proof kind stays «screenshot» so no other unit becomes a camera unit) —
+  «Sex tozaligi va bo'sh korobkalarni chiqarish» (15 %, camera, 2 photos),
+  «Sales Portalda nakladnoylarni to'g'ri kiritish» (15 %, screenshot) and
+  «Morozilnik tartibi va tozaligi» (15 %, camera, 2 photos), with the file's
+  description and AI text — and №4 · 6 · 9 · 10 · 13 off. 100 % in all.
+  Submitted task by task (`per_task_close`), like every unit.
+- **27 November is the trial day.** No windows were written for it, so every
+  task is open the whole Almaty day (12:00 → 04:00), is judged when it is
+  closed, else at 04:00 (the day's filing deadline), and the three automatic
+  tasks are asked at 04:00.
+- **12:00 on 28 November** (`switch`, a 5-minute tick armed at boot until it
+  has run — flag `oneshot:almaty_checklist_switch_nov28`): the file's windows
+  on the unit, counting from 28 November (`set_window(from_day=)`), and
+  27 November EXCLUDED for the unit's leaders (`leader_exclusions` — visible
+  with its reason, out of every average; the platform tells whoever was DMed a
+  score). 27 November keeps no windows even read later: a plant clock's
+  «standard» row carries its one unit's id, so `leader_rule_eras.levels`
+  undoes the unit's dated hour changes as on any unit's row.
+- Tests: `tests/test_almaty_checklist.py`.
+
 ## The checklist config page (`/panel/ltasks`)
 
 From **2026-09-07** the destination is «Chek-list sozlamalari» and it is TWO

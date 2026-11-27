@@ -386,6 +386,11 @@ def standard(db: Session, shift: int) -> dict[int, SimpleNamespace]:
                  .order_by(Manager.id).all()) if mid not in plant]
     defs = db.query(LeaderTaskDef).all()
     out: dict[int, SimpleNamespace] = {}
+    # A plant clock with ONE unit: its standard IS that unit's row, so it is
+    # handed back as the unit's — `leader_rule_eras.levels` then undoes the
+    # unit's dated hour changes for a day before them, as on any unit's row.
+    # shortcut: a plant with several units keeps the shared (undated) answer.
+    own_unit = units[0][0] if (shift in plant.values() and len(units) == 1) else None
     if units:
         raws = [leader_tasks.effective_settings(db, mid, day=None) for (mid,) in units]
         for td in defs:
@@ -401,7 +406,7 @@ def standard(db: Session, shift: int) -> dict[int, SimpleNamespace]:
                 pick[f] = json.loads(best)
             names = pick.pop("names", None) or {}
             out[td.id] = SimpleNamespace(
-                task_id=td.id, manager_id=None, standard_shift=shift,
+                task_id=td.id, manager_id=own_unit, standard_shift=shift,
                 **{f"name_{l}": names.get(l) for l in _NAME_LANGS}, **pick)
     _TPL[shift] = (now, out)
     return out

@@ -11730,6 +11730,123 @@ def add_almaty_cells() -> None:
 NURIDDIN_CAT_E_FLAG = "oneshot:idle_owner_nuriddin_cat_e_nov18"
 
 
+# ── Almaty's leader checklist (2026-11-27) ───────────────────────────────────
+# The operator's «Almata Leaders' checklist.docx» on the plant's one unit
+# (`services/almaty_checklist.py`): the eleven tasks at once with NO windows —
+# 27 November is a trial day, every task open the whole Almaty day and judged
+# when closed or at 04:00 — then, from 12:00 on 28 November, the file's windows
+# and 27 November out of every average. ONCE each; the switch is a 5-minute
+# tick from boot that waits for its hour, so a deploy at that moment (a worker
+# swap pauses the timers) cannot make it miss. Record: docs/checklist.md.
+ALMATY_CHECKLIST_FLAG = "oneshot:almaty_checklist_nov27"
+ALMATY_SWITCH_FLAG = "oneshot:almaty_checklist_switch_nov28"
+_ALMATY_SWITCH_JOB = "almaty-checklist-switch"
+
+
+def almaty_checklist_nov27() -> None:
+    from app.services import almaty_checklist, almaty_plant, leader_shift
+
+    title = "Almaty · chek-list"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": almaty_plant.LOCK_KEY})
+        if not db.query(AppSetting).filter_by(key=ALMATY_CHECKLIST_FLAG).first():
+            try:
+                res = almaty_checklist.apply(db)
+            except almaty_plant.Refused as why:
+                db.rollback()
+                db.add(AppSetting(key=ALMATY_CHECKLIST_FLAG, value=f"refused: {why}"[:250]))
+                db.commit()
+                _dm_report("warn", title, status="Chek-list qo'yilmadi",
+                           rows=[("🔎", "Sabab", str(why))])
+                return
+            db.add(AppSetting(key=ALMATY_CHECKLIST_FLAG,
+                              value=datetime.now(timezone.utc).isoformat()))
+            db.commit()
+            leader_shift.forget()
+            print(f"[startup] Almaty checklist: unit {res['unit_id']} — tasks {res['on']}, "
+                  f"off {res['off']}, new {res['made']}, weight {res['weight']}")
+            _dm_report("ok", title, status="11 ta vazifa qo'yildi",
+                       rows=[("👤", "Bo'linma", f"{res['unit_name']} · №{res['unit_id']}"),
+                             ("✅", "Vazifalar", ", ".join(f"№{t}" for t in res["on"])),
+                             ("➕", "Yangi", ", ".join(f"№{t}" for t in res["made"]) or "—"),
+                             ("⏸", "O'chirildi", ", ".join(f"№{t}" for t in res["off"])),
+                             ("⚖️", "Jami vazn", f"{res['weight']}%")],
+                       notes=[("ℹ️", "27.11: vaqt cheklovisiz — vazifa yopilganda yoki 04:00 da "
+                                    "tekshiriladi. 28.11 12:00 dan: fayldagi vaqtlar, 27.11 "
+                                    "o'rtachaga kirmaydi.")],
+                       open=("Chek-list sozlamalari", "/panel/ltasks"))
+        else:
+            db.rollback()
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Almaty checklist failed: {exc}")
+        _dm_report("fail", title, error=exc)
+        return
+    finally:
+        db.close()
+    _arm_almaty_switch()
+
+
+def _arm_almaty_switch() -> None:
+    try:
+        db = SessionLocal()
+        try:
+            if db.query(AppSetting).filter_by(key=ALMATY_SWITCH_FLAG).first():
+                return
+        finally:
+            db.close()
+        from app.scheduler import get_scheduler
+        get_scheduler().add_job(_almaty_switch_tick, "interval", minutes=5,
+                                id=_ALMATY_SWITCH_JOB, replace_existing=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[startup] Almaty checklist switch could not be armed: {exc}")
+
+
+def _almaty_switch_tick() -> None:
+    from app.services import almaty_checklist, almaty_plant, leader_shift
+
+    if datetime.now(timezone.utc) < almaty_checklist.SWITCH_AT:
+        return
+    title = "Almaty · chek-list 28.11"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": almaty_plant.LOCK_KEY})
+        if db.query(AppSetting).filter_by(key=ALMATY_SWITCH_FLAG).first():
+            db.rollback()
+        else:
+            try:
+                res = almaty_checklist.switch(db)
+            except almaty_plant.Refused as why:
+                db.rollback()
+                res = None
+                _dm_report("warn", title, status="Vaqtlar qo'yilmadi",
+                           rows=[("🔎", "Sabab", str(why))])
+            db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": almaty_plant.LOCK_KEY})
+            db.add(AppSetting(key=ALMATY_SWITCH_FLAG,
+                              value=datetime.now(timezone.utc).isoformat()))
+            db.commit()
+            leader_shift.forget()
+            if res:
+                print(f"[startup] Almaty checklist switch: {res}")
+                _dm_report("ok", title, status="Fayldagi vaqtlar qo'yildi",
+                           rows=[("🕒", "Vaqtlar", f"{res['windows']} ta, 28.11 dan"),
+                                 ("🚫", "27.11 hisobga olinmaydi",
+                                  ", ".join(res["excluded"]) or "—")],
+                           open=("Chek-list sozlamalari", "/panel/ltasks"))
+        try:
+            from app.scheduler import get_scheduler
+            get_scheduler().remove_job(_ALMATY_SWITCH_JOB)
+        except Exception:  # noqa: BLE001 — already gone
+            pass
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Almaty checklist switch failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 def nuriddin_cat_e() -> None:
     from app.services import idle_scope
 

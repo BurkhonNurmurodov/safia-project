@@ -388,6 +388,8 @@ async def lifespan(app: FastAPI):
     later(container_cols_almaty)                # 22 Nov, later again: and the Almaty unit
     from app.startup import container_cols_close_five
     later(container_cols_close_five)            # 22 Nov, last: closed again for all five
+    from app.startup import almaty_checklist_nov27
+    later(almaty_checklist_nov27)               # 27 Nov: Almaty's 11 tasks; arms the 28 Nov switch
     from app.startup import container_cols_artikova
     later(container_cols_artikova)              # 23 Nov: Artikova Masuda sees them
     from app.startup import container_cols_ochilov
