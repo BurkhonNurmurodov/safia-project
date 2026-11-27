@@ -1,7 +1,8 @@
 """The external read API (`/api/ext/v1`, 2026-11-11) — another system asks for
-the cells, a day's plan and SKUs per cell, and a day's clock-in/out per cell.
+the cells, a day's plan and SKUs per cell, a day's clock-in/out per cell, and
+(2026-11-27) the «Uskunalar» equipment register.
 
-Read-only, three GETs, no session: the caller presents a personal TOKEN
+Read-only, four GETs, no session: the caller presents a personal TOKEN
 (``Authorization: Bearer`` or ``X-Api-Key``) its owner made on the «API» page
 (services/api_tokens.py) — kept as a digest, named, expiring, and dead the
 moment its owner loses the page.
@@ -24,7 +25,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import ApiToken, Attendance, Manager
+from app.models import ApiToken, Attendance, Equipment, Manager
 from app.routers.ovens import _ip, _refuse
 from app.services import (api_tokens, cell_lookup, live_day, live_staff, ops_door, pp_containers,
                           verifix_live, wc_group, zagruzka_source)
@@ -50,6 +51,8 @@ def _client(request: Request, db: Session = Depends(get_db)) -> str:
     if v:
         row = api_tokens.use(db, v)
         if row is not None:
+            if hasattr(request, "state"):
+                request.state.ext_token = row      # /equipment asks its owner about one more page
             who = f"{row.owner_name or row.owner_tid} · {row.name}"
             log.info("[EXT] %s by %s", request.url.path, who)
             return who
@@ -232,3 +235,25 @@ def attendance(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
                   for code, ws in sorted(by_cell.items(), key=lambda kv: str(kv[0]))
                   if not cell or code == cell],
     }
+
+
+# The register's columns as this door names them — the manual's `_FIELDS["equipment"]`
+# lists the same, in this order (a test holds the two together).
+EQUIPMENT_FIELDS = ("id", "name_real", "name_doc", "serial", "status", "inv_code", "department",
+                    "brigadir", "leader", "cell_code", "responsible", "responsible_id")
+
+
+def _equipment(e) -> dict:
+    """One register row; a blank column is null, as everywhere on this API."""
+    return {k: getattr(e, k) or None for k in EQUIPMENT_FIELDS}
+
+
+@router.get("/equipment")
+def equipment(request: Request, db: Session = Depends(get_db)):
+    """The «Uskunalar» register, every row (docs/equipment.md). The register is
+    admin-only by default, so the token's owner must ALSO be allowed the page
+    itself — «API» alone does not open it; the first key (no owner) never does."""
+    row = getattr(request.state, "ext_token", None)
+    if row is None or not api_tokens.owner_ok(db, row, "equipment"):
+        raise _refuse("no_page", "This token's owner may not open «Uskunalar».", 403)
+    return {"equipment": [_equipment(e) for e in db.query(Equipment).order_by(Equipment.id).all()]}

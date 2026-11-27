@@ -80,6 +80,24 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(ext_api._stored_clock(d, None), (None, None))
         self.assertEqual(ext_api._ts(datetime(2026, 11, 7, 7, 59)), "2026-11-07T07:59+05:00")
 
+    def test_equipment_needs_the_page_and_says_what_the_manual_says(self):
+        from unittest import mock
+        from app.services import ext_api_manual as m
+        # the manual documents exactly the columns the door sends, in its order
+        self.assertEqual([f for f, _t, _k in m._FIELDS["equipment"]], list(ext_api.EQUIPMENT_FIELDS))
+        row = SimpleNamespace(**{k: "" for k in ext_api.EQUIPMENT_FIELDS})
+        row.id, row.name_doc, row.status = 7, "Food Mixer", "c"
+        out = ext_api._equipment(row)
+        self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
+        # no token row (the first key) or an owner without «Uskunalar» → 403, before any read
+        for state, allowed in ((SimpleNamespace(), True), (SimpleNamespace(ext_token=object()), False)):
+            with mock.patch.object(ext_api.api_tokens, "owner_ok", return_value=allowed) as ok:
+                with self.assertRaises(HTTPException) as e:
+                    ext_api.equipment(SimpleNamespace(state=state), None)
+                self.assertEqual(e.exception.status_code, 403)
+                if hasattr(state, "ext_token"):
+                    ok.assert_called_once_with(None, state.ext_token, "equipment")
+
 
 if __name__ == "__main__":
     unittest.main()

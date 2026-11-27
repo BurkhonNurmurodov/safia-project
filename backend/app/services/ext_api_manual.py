@@ -28,15 +28,23 @@ _FIELDS = {
                    ("employee_id", "string | null", "f_emp"), ("name", "string", "f_name"),
                    ("job", "string | null", "f_job"), ("clock_in", "string | null", "f_in"),
                    ("clock_out", "string | null", "f_out")],
+    "equipment": [("id", "integer", "f_eq_id"), ("name_real", "string | null", "f_eq_real"),
+                  ("name_doc", "string | null", "f_eq_doc"), ("serial", "string | null", "f_eq_serial"),
+                  ("status", "a | b | c | null", "f_eq_status"), ("inv_code", "string | null", "f_eq_inv"),
+                  ("department", "string | null", "f_eq_dept"), ("brigadir", "string | null", "f_eq_brigadir"),
+                  ("leader", "string | null", "f_eq_leader"), ("cell_code", "string | null", "f_eq_cell"),
+                  ("responsible", "string | null", "f_eq_resp"),
+                  ("responsible_id", "string | null", "f_eq_resp_id")],
 }
 
 _S = {
     "en": {
         "title": "Safia IMS — external API manual",
-        "subtitle": "Read-only access to cells, plans, SKUs and attendance",
+        "subtitle": "Read-only access to cells, plans, SKUs, attendance and equipment",
         "h_what": "What it is",
-        "what": "Three read-only requests return the production cells, each cell's plan and SKUs "
-                "for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
+        "what": "Four read-only requests return the production cells, each cell's plan and SKUs "
+                "for a date, the workers' clock-in and clock-out times for a date, and the "
+                "equipment register. Nothing can "
                 "be changed through this API. Answers are JSON.",
         "h_token": "Getting a token",
         "token": ["Open the «API» page in Safia IMS.",
@@ -49,7 +57,7 @@ _S = {
         "h_params": "Parameters",
         "cols_p": ["Parameter", "Value", "Meaning"],
         "p_date": "The day. Left out = today (Tashkent time). A night shift belongs to the day it started.",
-        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells.",
+        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells or /equipment, which also take no date.",
         "cols_f": ["Field", "Type", "Meaning"],
         "cells": "The cells standing on that day that carry a SAP code.",
         "production": "Each cell's plan for the day and its SKUs. Only SKUs with a plan or a fact that day are listed.",
@@ -83,10 +91,25 @@ _S = {
         "f_job": "Job title.",
         "f_in": "Clock-in. null = did not come (yet).",
         "f_out": "Clock-out. null = still inside, or no check-out recorded.",
+        "equipment": "The «Uskunalar» equipment register, every row, as kept on that page. Works only "
+                     "for a token whose owner may also open «Uskunalar»; otherwise 403.",
+        "f_eq_id": "The row's number in the register — the stable key (serial and INV code are often blank).",
+        "f_eq_real": "The name the floor uses. At least one of the two names is present.",
+        "f_eq_doc": "The name on the documents.",
+        "f_eq_serial": "Serial number, as written on the machine.",
+        "f_eq_status": "Condition grade letter, as on the «Uskunalar» page.",
+        "f_eq_inv": "Inventory (INV) code.",
+        "f_eq_dept": "Department where it stands.",
+        "f_eq_brigadir": "Responsible brigadir.",
+        "f_eq_leader": "Responsible leader.",
+        "f_eq_cell": "Responsible cell's Verifix code.",
+        "f_eq_resp": "Responsible person's full name.",
+        "f_eq_resp_id": "That person's Verifix id; null when the name was typed by hand or nobody is set.",
         "h_errors": "Errors",
         "cols_e": ["Status", "Code", "What to do"],
         "e_400": "Write the date as YYYY-MM-DD.",
         "e_401": "The token is missing, wrong, expired or revoked. Make a new one on the «API» page.",
+        "e_403": "The token's owner may not open the page this data comes from («Uskunalar»). Ask an admin for access.",
         "e_429": "Too many wrong tokens from your address. Wait ten minutes.",
         "h_rules": "Rules",
         "rules": ["A token lives 30, 90 or 365 days, or never expires if made so; an expired one is replaced by a new one.",
@@ -97,10 +120,11 @@ _S = {
     },
     "ru": {
         "title": "Safia IMS — руководство по внешнему API",
-        "subtitle": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
+        "subtitle": "Доступ только для чтения: ячейки, планы, SKU, посещаемость и оборудование",
         "h_what": "Что это",
-        "what": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
-                "ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
+        "what": "Четыре запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
+                "ячейки на дату, время прихода и ухода сотрудников на дату и реестр оборудования. "
+                "Через этот API ничего "
                 "нельзя изменить. Ответы приходят в формате JSON.",
         "h_token": "Как получить токен",
         "token": ["Откройте страницу «API» в Safia IMS.",
@@ -113,7 +137,7 @@ _S = {
         "h_params": "Параметры",
         "cols_p": ["Параметр", "Значение", "Смысл"],
         "p_date": "День. Не указан = сегодня (время Ташкента). Ночная смена относится ко дню, в который она началась.",
-        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. В /cells не принимается.",
+        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. Не принимается в /cells и /equipment; /equipment не принимает и дату.",
         "cols_f": ["Поле", "Тип", "Смысл"],
         "cells": "Ячейки, действующие в этот день и имеющие код SAP.",
         "production": "План каждой ячейки на день и её SKU. В списке только SKU, у которых в этот день есть план или факт.",
@@ -147,10 +171,25 @@ _S = {
         "f_job": "Должность.",
         "f_in": "Приход. null = не пришёл (пока).",
         "f_out": "Уход. null = ещё на месте или уход не отмечен.",
+        "equipment": "Реестр оборудования «Uskunalar», все строки, как они ведутся на той странице. Работает "
+                     "только с токеном, владелец которого может открыть и «Uskunalar»; иначе 403.",
+        "f_eq_id": "Номер строки в реестре — постоянный ключ (серийный номер и код INV часто пусты).",
+        "f_eq_real": "Название, которым пользуются в цеху. Хотя бы одно из двух названий есть всегда.",
+        "f_eq_doc": "Название по документам.",
+        "f_eq_serial": "Серийный номер, как он написан на оборудовании.",
+        "f_eq_status": "Буква категории состояния, как на странице «Uskunalar».",
+        "f_eq_inv": "Инвентарный код (INV).",
+        "f_eq_dept": "Отдел, где оно стоит.",
+        "f_eq_brigadir": "Ответственный бригадир.",
+        "f_eq_leader": "Ответственный лидер.",
+        "f_eq_cell": "Код Verifix ответственной ячейки.",
+        "f_eq_resp": "ФИО ответственного лица.",
+        "f_eq_resp_id": "ID этого человека в Verifix; null, если имя введено вручную или никто не указан.",
         "h_errors": "Ошибки",
         "cols_e": ["Статус", "Код", "Что делать"],
         "e_400": "Пишите дату в виде ГГГГ-ММ-ДД.",
         "e_401": "Токен не указан, неверен, истёк или отозван. Создайте новый на странице «API».",
+        "e_403": "Владелец токена не может открыть страницу, откуда эти данные («Uskunalar»). Попросите доступ у администратора.",
         "e_429": "Слишком много неверных токенов с вашего адреса. Подождите десять минут.",
         "h_rules": "Правила",
         "rules": ["Токен действует 30, 90 или 365 дней либо бессрочно, если так выбрано при создании; вместо истёкшего создайте новый.",
@@ -161,11 +200,11 @@ _S = {
     },
     "uz": {
         "title": "Safia IMS — tashqi API qo'llanmasi",
-        "subtitle": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
+        "subtitle": "Faqat o'qish uchun: yacheykalar, rejalar, SKU, davomat va uskunalar",
         "h_what": "Bu nima",
-        "what": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
-                "sana bo'yicha rejasi va SKU ro'yxatini hamda xodimlarning sana bo'yicha kelish va "
-                "ketish vaqtlarini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+        "what": "Faqat o'qish uchun to'rtta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+                "sana bo'yicha rejasi va SKU ro'yxatini, xodimlarning sana bo'yicha kelish va "
+                "ketish vaqtlarini hamda uskunalar reyestrini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                 "Javoblar JSON formatida keladi.",
         "h_token": "Tokenni qanday olish",
         "token": ["Safia IMS'da «API» sahifasini oching.",
@@ -178,7 +217,7 @@ _S = {
         "h_params": "Parametrlar",
         "cols_p": ["Parametr", "Qiymat", "Ma'nosi"],
         "p_date": "Kun. Ko'rsatilmasa = bugun (Toshkent vaqti). Tungi smena o'zi boshlangan kunga tegishli.",
-        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells uni qabul qilmaydi.",
+        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells va /equipment uni qabul qilmaydi; /equipment sanani ham qabul qilmaydi.",
         "cols_f": ["Maydon", "Turi", "Ma'nosi"],
         "cells": "Shu kuni amalda bo'lgan va SAP kodi bor yacheykalar.",
         "production": "Har bir yacheykaning shu kungi rejasi va SKU ro'yxati. Ro'yxatda faqat shu kuni rejasi yoki fakti bor SKU bo'ladi.",
@@ -212,10 +251,25 @@ _S = {
         "f_job": "Lavozimi.",
         "f_in": "Kelgan vaqti. null = (hali) kelmagan.",
         "f_out": "Ketgan vaqti. null = hali ichkarida yoki ketishi qayd etilmagan.",
+        "equipment": "«Uskunalar» uskunalar reyestri, o'sha sahifada qanday yuritilsa, barcha qatorlari. Faqat "
+                     "egasi «Uskunalar»ni ham ocha oladigan token bilan ishlaydi; aks holda 403.",
+        "f_eq_id": "Reyestrdagi qator raqami — o'zgarmas kalit (seriya raqami va INV kodi ko'pincha bo'sh).",
+        "f_eq_real": "Sexda ishlatiladigan nomi. Ikki nomdan kamida bittasi doim bor.",
+        "f_eq_doc": "Hujjatlardagi nomi.",
+        "f_eq_serial": "Seriya raqami, uskunada qanday yozilgan bo'lsa.",
+        "f_eq_status": "Holat toifasining harfi, «Uskunalar» sahifasidagi kabi.",
+        "f_eq_inv": "Inventar (INV) kodi.",
+        "f_eq_dept": "Turgan bo'limi (otdel).",
+        "f_eq_brigadir": "Mas'ul brigadir.",
+        "f_eq_leader": "Mas'ul lider.",
+        "f_eq_cell": "Mas'ul yacheykaning Verifix kodi.",
+        "f_eq_resp": "Mas'ul shaxsning to'liq ismi.",
+        "f_eq_resp_id": "O'sha odamning Verifix ID raqami; ism qo'lda yozilgan yoki hech kim belgilanmagan bo'lsa null.",
         "h_errors": "Xatolar",
         "cols_e": ["Holat", "Kod", "Nima qilish kerak"],
         "e_400": "Sanani YYYY-MM-DD ko'rinishida yozing.",
         "e_401": "Token ko'rsatilmagan, noto'g'ri, muddati o'tgan yoki bekor qilingan. «API» sahifasida yangisini yarating.",
+        "e_403": "Token egasi bu ma'lumot olinadigan sahifani («Uskunalar») ocha olmaydi. Administratordan ruxsat so'rang.",
         "e_429": "Manzilingizdan juda ko'p noto'g'ri token yuborildi. O'n daqiqa kuting.",
         "h_rules": "Qoidalar",
         "rules": ["Token 30, 90 yoki 365 kun amal qiladi yoki yaratishda shunday tanlansa muddatsiz bo'ladi; muddati o'tganining o'rniga yangisini yarating.",
@@ -226,11 +280,11 @@ _S = {
     },
     "uz_cyrl": {
         "title": "Safia IMS — ташқи API қўлланмаси",
-        "subtitle": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
+        "subtitle": "Фақат ўқиш учун: ячейкалар, режалар, SKU, давомат ва ускуналар",
         "h_what": "Бу нима",
-        "what": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
-                "бўйича режаси ва SKU рўйхатини ҳамда ходимларнинг сана бўйича келиш ва кетиш "
-                "вақтларини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+        "what": "Фақат ўқиш учун тўртта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+                "бўйича режаси ва SKU рўйхатини, ходимларнинг сана бўйича келиш ва кетиш "
+                "вақтларини ҳамда ускуналар реестрини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                 "Жавоблар JSON форматида келади.",
         "h_token": "Токенни қандай олиш",
         "token": ["Safia IMS'да «API» саҳифасини очинг.",
@@ -243,7 +297,7 @@ _S = {
         "h_params": "Параметрлар",
         "cols_p": ["Параметр", "Қиймат", "Маъноси"],
         "p_date": "Кун. Кўрсатилмаса = бугун (Тошкент вақти). Тунги смена ўзи бошланган кунга тегишли.",
-        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells уни қабул қилмайди.",
+        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells ва /equipment уни қабул қилмайди; /equipment санани ҳам қабул қилмайди.",
         "cols_f": ["Майдон", "Тури", "Маъноси"],
         "cells": "Шу куни амалда бўлган ва SAP коди бор ячейкалар.",
         "production": "Ҳар бир ячейканинг шу кунги режаси ва SKU рўйхати. Рўйхатда фақат шу куни режаси ёки факти бор SKU бўлади.",
@@ -277,10 +331,25 @@ _S = {
         "f_job": "Лавозими.",
         "f_in": "Келган вақти. null = (ҳали) келмаган.",
         "f_out": "Кетган вақти. null = ҳали ичкарида ёки кетиши қайд этилмаган.",
+        "equipment": "«Uskunalar» ускуналар реестри, ўша саҳифада қандай юритилса, барча қаторлари. Фақат "
+                     "эгаси «Uskunalar»ни ҳам оча оладиган токен билан ишлайди; акс ҳолда 403.",
+        "f_eq_id": "Реестрдаги қатор рақами — ўзгармас калит (серия рақами ва INV коди кўпинча бўш).",
+        "f_eq_real": "Цехда ишлатиладиган номи. Икки номдан камида биттаси доим бор.",
+        "f_eq_doc": "Ҳужжатлардаги номи.",
+        "f_eq_serial": "Серия рақами, ускунада қандай ёзилган бўлса.",
+        "f_eq_status": "Ҳолат тоифасининг ҳарфи, «Uskunalar» саҳифасидаги каби.",
+        "f_eq_inv": "Инвентар (INV) коди.",
+        "f_eq_dept": "Турган бўлими (отдел).",
+        "f_eq_brigadir": "Масъул бригадир.",
+        "f_eq_leader": "Масъул лидер.",
+        "f_eq_cell": "Масъул ячейканинг Verifix коди.",
+        "f_eq_resp": "Масъул шахснинг тўлиқ исми.",
+        "f_eq_resp_id": "Ўша одамнинг Verifix ID рақами; исм қўлда ёзилган ёки ҳеч ким белгиланмаган бўлса null.",
         "h_errors": "Хатолар",
         "cols_e": ["Ҳолат", "Код", "Нима қилиш керак"],
         "e_400": "Санани YYYY-MM-DD кўринишида ёзинг.",
         "e_401": "Токен кўрсатилмаган, нотўғри, муддати ўтган ёки бекор қилинган. «API» саҳифасида янгисини яратинг.",
+        "e_403": "Токен эгаси бу маълумот олинадиган саҳифани («Uskunalar») оча олмайди. Администратордан рухсат сўранг.",
         "e_429": "Манзилингиздан жуда кўп нотўғри токен юборилди. Ўн дақиқа кутинг.",
         "h_rules": "Қоидалар",
         "rules": ["Токен 30, 90 ёки 365 кун амал қилади ёки яратишда шундай танланса муддатсиз бўлади; муддати ўтганининг ўрнига янгисини яратинг.",
@@ -319,9 +388,10 @@ def manual(lang: str) -> dict:
         h("GET /production"), {"type": "paragraph", "text": s["production"]},
         fields("production"), fields("sku", s["sku_cap"]),
         h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
+        h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment"),
         h(s["h_errors"]),
         {"type": "table", "columns": s["cols_e"],
          "rows": [["400", "bad_date", s["e_400"]], ["401", "bad_token", s["e_401"]],
-                  ["429", "throttled", s["e_429"]]]},
+                  ["403", "no_page", s["e_403"]], ["429", "throttled", s["e_429"]]]},
         h(s["h_rules"]), {"type": "bullets", "items": s["rules"]},
     ]}

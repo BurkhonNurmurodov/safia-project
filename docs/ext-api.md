@@ -53,6 +53,30 @@ workers' clock-in/out for a date — «the date also could be today».
   `clock_out: null` = still inside or no check-out. `live_read_at` is the
   oldest live read answered from. Passport / PINFL never leave.
 
+## The equipment register on the API (`GET /equipment`, 2026-11-27)
+
+The operator: «We need to make an API for this table» — the «Uskunalar»
+register (`docs/equipment.md`). A fourth GET on the same router, same token.
+
+- **`GET /equipment`** → `{equipment: [{id, name_real, name_doc, serial,
+  status, inv_code, department, brigadir, leader, cell_code, responsible,
+  responsible_id}]}`, every row in register order (`Equipment.id`). No `date`,
+  no `cell`: the register is not dated. **A blank column is `null`**, as
+  everywhere on this API (the table stores `""`); `id` is the stable key —
+  serial and INV code are blank on many rows. `status` is the grade letter
+  a · b · c, meaning unstated (as on the page).
+- **The owner must ALSO be allowed «Uskunalar»** (`api_tokens.owner_ok(db,
+  row, "equipment")`) — the register is admin-only by default, and «API» alone
+  would have opened it to everybody holding the API page. Otherwise
+  **`403 no_page`**; the first key (`KEYS`, no owner) never reads it. `_client`
+  hands the token row on as `request.state.ext_token`.
+- **The columns are listed ONCE, `ext_api.EQUIPMENT_FIELDS`** — never the
+  page's form (`routers/equipment.FIELDS`), so a column added to the page does
+  not leave through this door undocumented. The manual's `_FIELDS["equipment"]`
+  names the same, in the same order (`tests/test_ext_api.py` holds them).
+- Read-only, like the rest: adding or changing equipment from outside was not
+  asked for.
+
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
 The operator, the same day: «Can we use auth token just like GitHub? The users

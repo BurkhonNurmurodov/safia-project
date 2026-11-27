@@ -48,9 +48,10 @@ def never(row: ApiToken) -> bool:
     return row.expires_at - row.created_at > timedelta(days=NEVER_DAYS // 2)
 
 
-def owner_ok(db: Session, row: ApiToken) -> bool:
+def owner_ok(db: Session, row: ApiToken, page: str = PAGE) -> bool:
     """Does the owner still hold the profile the token was made under, and may
-    that profile still open the page?"""
+    that profile still open the page (`page`: «API» itself, or a page whose
+    data an endpoint serves — /ext/v1/equipment asks `equipment`)?"""
     from app.capabilities import capability_pages, caller_denied_pages
     from app.permissions import get_page_access, role_can_access
     p = row.payload or {}
@@ -59,7 +60,7 @@ def owner_ok(db: Session, row: ApiToken) -> bool:
             return False
     elif p.get("role") != "admin" or not db.query(Admin).filter_by(telegram_id=row.owner_tid).first():
         return False                     # an identity nothing can re-check
-    return role_can_access(p.get("role"), [PAGE], get_page_access(db),
+    return role_can_access(p.get("role"), [page], get_page_access(db),
                            capability_pages(db, p), caller_denied_pages(db, p))
 
 

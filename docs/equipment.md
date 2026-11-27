@@ -52,3 +52,11 @@ admins plus whoever is granted it on the Access tab; `RequirePage` on the route,
   page (admins + personal grants) — the operator asked for the Verifix picker
   here; it shows no more than the dropdown prints, and the card a name opens
   still applies its own reach (`docs/laboratory.md`).
+
+## Read from outside (`GET /api/ext/v1/equipment`, 2026-11-27)
+
+The register is on the external read API — every row, blank columns as
+`null`, for a personal token whose owner may also open this page (else 403).
+The record is in `docs/ext-api.md`, «The equipment register on the API». A
+column added here reaches the API only once it is added to
+`ext_api.EQUIPMENT_FIELDS` and the manual.
