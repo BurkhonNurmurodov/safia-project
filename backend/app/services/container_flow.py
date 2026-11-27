@@ -87,6 +87,18 @@ _NOTIFY_UNACCEPTED_KEY = "container_flow.notify_unaccepted"
 # the reminder, only once the step is open.
 _NOTIFY_ACCEPTED_KEY = "container_flow.notify_accepted"
 ACCEPT_REMIND_MIN = 30
+# AXO's own reminder, two hours before an hour (2026-11-26, the operator: «add
+# the telegram reminder to AXO two hours before»): at H−2 (`ASK_FROM_MIN`) the
+# AXO people (`axo_people`) hear what the hour still needs — what
+# «Tayyor so'rovlar» lists for it — with a button opening «Yangi so'rov» on that
+# hour. ON unless switched off (the operator asked for it). Once per hour: the
+# last hour reminded is kept in `_ASK_LAST_KEY` («YYYY-MM-DD|HH», claimed by a
+# compare-and-swap, so two workers never send it twice), and only inside
+# ASK_WINDOW_MIN of H−2 — a clock that was down never reminds about an hour
+# whose asking time is long gone.
+_NOTIFY_ASK_KEY = "container_flow.notify_axo_ask"
+_ASK_LAST_KEY = "container_flow.axo_ask_last"
+ASK_WINDOW_MIN = 30
 
 
 class FlowError(ValueError):
@@ -124,7 +136,7 @@ def settings(db: Session) -> dict:
     rows = {r.key: r.value for r in db.query(AppSetting).filter(
         AppSetting.key.in_([_NOTIFY_KEY, _NOTIFY_BRIG_KEY, _NOTIFY_AXO_KEY, _NOTIFY_SM_KEY,
                             _NOTIFY_EXTRA_KEY, _ACCEPT_KEY, _NOTIFY_UNACCEPTED_KEY,
-                            _NOTIFY_ACCEPTED_KEY])).all()}
+                            _NOTIFY_ACCEPTED_KEY, _NOTIFY_ASK_KEY])).all()}
     return {"notify": rows.get(_NOTIFY_KEY) == "1",
             "notify_brigadirs": rows.get(_NOTIFY_BRIG_KEY) == "1",
             "notify_axo": rows.get(_NOTIFY_AXO_KEY, "1") == "1",
@@ -132,14 +144,15 @@ def settings(db: Session) -> dict:
             "notify_extra": rows.get(_NOTIFY_EXTRA_KEY, "1") == "1",
             "accept_step": rows.get(_ACCEPT_KEY) == "1",
             "notify_unaccepted": rows.get(_NOTIFY_UNACCEPTED_KEY, "1") == "1",
-            "notify_accepted": rows.get(_NOTIFY_ACCEPTED_KEY, "1") == "1"}
+            "notify_accepted": rows.get(_NOTIFY_ACCEPTED_KEY, "1") == "1",
+            "notify_axo_ask": rows.get(_NOTIFY_ASK_KEY, "1") == "1"}
 
 
 def save_settings(db: Session, notify: Optional[bool] = None,
                   notify_brigadirs: Optional[bool] = None, notify_axo: Optional[bool] = None,
                   notify_managers: Optional[bool] = None, notify_extra: Optional[bool] = None,
                   accept_step: Optional[bool] = None, notify_unaccepted: Optional[bool] = None,
-                  notify_accepted: Optional[bool] = None) -> dict:
+                  notify_accepted: Optional[bool] = None, notify_axo_ask: Optional[bool] = None) -> dict:
     """A switch given as None stays as it is (a tab on an older bundle saves
     without it)."""
     vals = {}
@@ -159,6 +172,8 @@ def save_settings(db: Session, notify: Optional[bool] = None,
         vals[_NOTIFY_UNACCEPTED_KEY] = "1" if notify_unaccepted else "0"
     if notify_accepted is not None:
         vals[_NOTIFY_ACCEPTED_KEY] = "1" if notify_accepted else "0"
+    if notify_axo_ask is not None:
+        vals[_NOTIFY_ASK_KEY] = "1" if notify_axo_ask else "0"
     for k, v in vals.items():
         row = db.get(AppSetting, k)
         if row is None:
@@ -182,14 +197,15 @@ def _due(hs: datetime, at: datetime) -> datetime:
 
 def tick() -> None:
     """The clock's pass (every TICK_MIN minutes): the brigadirs' reminder, the
-    overdue alert, the escalation and the «still not accepted» reminder — each
-    on its own, so one failing never stops the rest. Never raises."""
+    overdue alert, the escalation, the «still not accepted» reminder and AXO's
+    «time to ask» — each on its own, so one failing never stops the rest.
+    Never raises."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:
         for name, fn in (("reminder", remind_unconfirmed),
                          ("overdue alert", alert_overdue), ("escalation", escalate_unconfirmed),
-                         ("accept reminder", remind_unaccepted)):
+                         ("accept reminder", remind_unaccepted), ("axo ask reminder", remind_axo_ask)):
             try:
                 n = fn(db)
                 if n:
@@ -1738,6 +1754,105 @@ def prepared(db: Session, day: date, at: Optional[datetime] = None) -> list:
                     # late = past AXO's own deadline for the hour (H−1)
                     "due_at": _iso(_due(hs, at)), "late": at > hs - timedelta(minutes=DRAFT_MIN)})
     return out
+
+
+# ── AXO: «time to ask» two hours before the hour (2026-11-26) ───────────────
+_TG_ASK = {
+    "uz": {"title": "⏰ Konteyner so'rash vaqti — {hour}", "by": "Logistikaga <b>{due}</b> gacha yuboring.",
+           "btn": "📦 So'rov yuborish"},
+    "uz_cyrl": {"title": "⏰ Контейнер сўраш вақти — {hour}", "by": "Логистикага <b>{due}</b> гача юборинг.",
+                "btn": "📦 Сўров юбориш"},
+    "ru": {"title": "⏰ Пора заявить контейнеры — {hour}", "by": "Отправьте логистике до <b>{due}</b>.",
+           "btn": "📦 Отправить заявку"},
+    "en": {"title": "⏰ Time to ask for containers — {hour}", "by": "Send it to logistics by <b>{due}</b>.",
+           "btn": "📦 Send the request"},
+}
+
+
+def ask_slot(at: datetime) -> tuple:
+    """(production day, hour, its start) AXO asks for at `at`: the clock hour
+    ASK_FROM_MIN ahead, on the production day it belongs to (hours 24–31 are
+    the night after it)."""
+    t0 = (at.astimezone(TZ) + timedelta(minutes=ASK_FROM_MIN)).replace(minute=0, second=0, microsecond=0)
+    d = production_day(t0)
+    return d, t0.hour + (24 if t0.date() != d else 0), t0
+
+
+def _claim_ask(db: Session, slot: str) -> bool:
+    """Take `slot` («YYYY-MM-DD|HH») as the last hour reminded — only if it is
+    later than the one stored. Committed; False when somebody had it."""
+    from sqlalchemy import update as _update
+    from sqlalchemy.exc import IntegrityError
+    for _attempt in (0, 1):
+        n = db.execute(_update(AppSetting).where(AppSetting.key == _ASK_LAST_KEY, AppSetting.value < slot)
+                       .values(value=slot)).rowcount
+        if n:
+            db.commit()
+            return True
+        if db.get(AppSetting, _ASK_LAST_KEY) is not None:
+            db.rollback()
+            return False
+        try:
+            db.add(AppSetting(key=_ASK_LAST_KEY, value=slot))
+            db.commit()
+            return True
+        except IntegrityError:
+            db.rollback()
+    return False
+
+
+def _ask_body(lang: str, hour: int, counts: dict, due: str) -> str:
+    from html import escape as _esc
+    t = _TG_ASK.get(lang) or _TG_ASK["uz"]
+    return "\n".join([f"<b>{_esc(t['title'].format(hour=hour_span(hour)), quote=False)}</b>", "",
+                      _esc(counts_text(counts, lang), quote=False), "", t["by"].format(due=_esc(due))])
+
+
+def _ask_markup(page: str):
+    def markup(lang: str):
+        from telebot import types
+        from app.config import settings as cfg
+        t = _TG_ASK.get(lang) or _TG_ASK["uz"]
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton(
+            t["btn"], web_app=types.WebAppInfo(url=f"{cfg.webapp_url.rstrip('/')}{page}")))
+        return kb
+    return markup
+
+
+def remind_axo_ask(db: Session, at: Optional[datetime] = None) -> int:
+    """AXO hears, two hours before an hour (ASK_FROM_MIN), what it still needs
+    — the brigadirs' and the dispatch areas' figure less what was already asked
+    (`prepared`) — and by when it must be with logistics (H − DRAFT_MIN). Only
+    inside ASK_WINDOW_MIN of that moment, once per hour, behind its own switch;
+    an hour fully asked for already is not mentioned. The button opens
+    «Yangi so'rov» on that hour (`?ask=<day>.<hour>`). Returns how many AXO
+    people were told."""
+    at = at or now()
+    if not settings(db)["notify_axo_ask"]:
+        return 0
+    day, hour, hs = ask_slot(at)
+    if at >= hs - timedelta(minutes=ASK_FROM_MIN - ASK_WINDOW_MIN):
+        return 0                                        # its asking time is past
+    item = next((x for x in prepared(db, day, at) if x["hour"] == hour), None)
+    keys = axo_people(db)
+    if item is None or not keys:
+        return 0
+    if not _claim_ask(db, f"{day.isoformat()}|{hour:02d}"):
+        return 0
+    from app.routers.staff import notify_profile
+    counts = item["counts"]
+    due = f"{(hs - timedelta(minutes=DRAFT_MIN)).astimezone(TZ):%H:%M}"
+    page = f"{NOTIFY_PAGE}?ask={day.isoformat()}.{hour}"
+    done: set = set()
+    for key in keys:
+        done |= notify_profile(
+            db, key, "container_ask_due",
+            {"hour": hour_span(hour), "counts": counts_text(counts), "due": due},
+            type="info", html_fn=lambda lang: _ask_body(lang, hour, counts, due),
+            markup_fn=_ask_markup(page), subject=("page", NOTIFY_PAGE), skip_accounts=done) or set()
+    db.commit()
+    return len(keys)
 
 
 def create_requests(db: Session, day: date, logistics_key: str, items: list, note, actor,

@@ -565,6 +565,12 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "ru": ("Бригадиру пришло меньше: {hour}", "{name} | Пришло: {counts}"),
         "en": ("A brigadir received fewer: {hour}", "{name} | Arrived: {counts}"),
     },
+    "container_ask_due": {
+        "uz": ("Konteyner so'rash vaqti: {hour}", "{counts} | Logistikaga {due} gacha"),
+        "uz_cyrl": ("Контейнер сўраш вақти: {hour}", "{counts} | Логистикага {due} гача"),
+        "ru": ("Пора заявить контейнеры: {hour}", "{counts} | Логистике до {due}"),
+        "en": ("Time to ask for containers: {hour}", "{counts} | To logistics by {due}"),
+    },
     "container_request_overdue": {
         "uz": ("So'rov muddati o'tdi: {hour}", "{counts} | Logistika: {by}"),
         "uz_cyrl": ("Сўров муддати ўтди: {hour}", "{counts} | Логистика: {by}"),

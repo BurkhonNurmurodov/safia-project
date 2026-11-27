@@ -198,6 +198,63 @@ class FlowTest(unittest.TestCase):
         got = {x["hour"]: x["late"] for x in flow.prepared(self.db, DAY, self.at(7, 5))}
         self.assertEqual(got, {8: True, 9: False})
 
+    def test_axo_is_told_two_hours_before_what_the_hour_still_needs(self):
+        """26 Nov (the operator: «add the telegram reminder to AXO two hours
+        before»): at H−2 the AXO people hear what «Tayyor so'rovlar» still
+        lists for H and that logistics needs it by H−1, with a button opening
+        «Yangi so'rov» on that hour — once per hour, only inside half an hour of
+        H−2, never for an hour fully asked for, never with its switch off."""
+        from app.models import ProfilePermission
+        from app.routers import staff
+        self._logistics()                                    # a clean slate of requests and grants
+        self.db.add(ProfilePermission(profile_key="guest:77", capability="page.view.container-flow",
+                                      mode="grant", scope="all"))
+        self.db.commit()
+        self.assertEqual(flow.axo_people(self.db), ["guest:77"])
+        self.assertTrue(flow.settings(self.db)["notify_axo_ask"])          # ON unless switched off
+        self.hours = {1: {8: {"yellow": 10, "grey": 3}, 9: {"yellow": 4}, 10: {"yellow": 6},
+                          11: {"yellow": 2}, 12: {"yellow": 5}}}
+        flow._hours_cache.clear()
+        # the slot: two hours ahead, on the production day it belongs to
+        self.assertEqual(flow.ask_slot(self.at(6))[:2], (DAY, 8))
+        self.assertEqual(flow.ask_slot(self.at(22, 40))[:2], (DAY, 24))
+        self.assertEqual(flow.ask_slot(self.at(29, 59))[:2], (DAY, 31))   # 05:59 the next morning
+        self.assertEqual(flow.ask_slot(self.at(30))[:2], (DAY + timedelta(days=1), 8))
+        sent = []
+
+        def capture(db, key, nkey, params, **kw):
+            kb = kw["markup_fn"]("uz").to_dict()["inline_keyboard"]
+            sent.append((key, nkey, params, kw["html_fn"]("uz"), kb[0][0]["web_app"]["url"]))
+            return {len(sent)}
+        with mock.patch.object(staff, "notify_profile", side_effect=capture):
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(5, 59)), 0)   # 07:00 is the night's hour 31: nothing
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(6)), 1)
+            key, nkey, params, body, url = sent[-1]
+            self.assertEqual((key, nkey), ("guest:77", "container_ask_due"))
+            self.assertEqual((params["hour"], params["due"]), ("08:00–09:00", "07:00"))
+            self.assertEqual(params["counts"], flow.counts_text({"yellow": 10, "grey": 3}))
+            self.assertIn("08:00–09:00", body)
+            self.assertIn("<b>07:00</b>", body)
+            self.assertTrue(url.endswith(f"/containers/flow?ask={DAY.isoformat()}.8"))
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(6, 5)), 0)     # once
+            # part of 09:00 already asked: only what is left
+            flow.create_request(self.db, DAY, 9, flow.ALL_KEY, {"yellow": 1}, "", "axo", "guest:77")
+            self.db.commit()
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(7, 2)), 1)
+            self.assertEqual(sent[-1][2]["counts"], flow.counts_text({"yellow": 3}))
+            # 10:00 asked in full: no reminder
+            flow.create_request(self.db, DAY, 10, flow.ALL_KEY, {"yellow": 6}, "", "axo", "guest:77")
+            self.db.commit()
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(8)), 0)
+            # half an hour past H−2 its time is gone; inside it, it goes
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(9, 31)), 0)
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(9, 29)), 1)
+            self.assertEqual(sent[-1][2]["hour"], "11:00–12:00")
+            # switched off on «Sozlamalar»: nobody
+            flow.save_settings(self.db, notify_axo_ask=False)
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(10)), 0)
+        self.assertEqual(len(sent), 3)
+
     def test_accept_step_oneshot_opens_it_once(self):
         """24 Nov (the operator: logistics «have to accept when AXO gives them
         the containers»): `accept_step` goes ON once; an admin's later «off»

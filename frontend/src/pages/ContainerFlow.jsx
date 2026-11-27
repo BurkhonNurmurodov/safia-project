@@ -72,6 +72,10 @@ export default function ContainerFlow({ side = "flow" }) {
   // «Qabul» on that request's card (`flow._brig_markup`)
   const [tabParam, tabDone] = useOpenParam("tab");
   const [rcv, rcvDone] = useOpenParam("rcv");
+  // AXO's «time to ask» card (2026-11-26, `flow.remind_axo_ask`):
+  // ?ask=<day>.<hour> opens «Yangi so'rov» on that hour of that day — ONE
+  // param, so the link is read and cleared in one step
+  const [askParam, askDone] = useOpenParam("ask");
   useEffect(() => { if (tabParam) { setTab(tabParam); tabDone(); } }, [tabParam, setTab, tabDone]);
   const roleAdmin = useAuth()?.auth?.role === "admin";
   const [picked, setPicked] = useState(null);
@@ -120,6 +124,21 @@ export default function ContainerFlow({ side = "flow" }) {
   const lead = logiSide ? SPLIT_LEAD_MIN : tab === "requests" ? ASK_LEAD_MIN : 0;
   const live = liveDay(tashkentNow(), lead);
   const day = picked ?? live;
+  // the «time to ask» link: once the viewer's roles are known, AXO lands on
+  // «So'rovlar» of that day with «Yangi so'rov» open on the hour; anybody else
+  // just has the param cleared
+  useEffect(() => {
+    if (!askParam || !settings.data) return;
+    const m = /^(\d{4}-\d{2}-\d{2})\.(\d{1,2})$/.exec(askParam);
+    if (m && roles.axo) {
+      setTab("requests");
+      // a link read once from the URL (an external event), then cleared
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPicked(m[1] === liveDay(tashkentNow(), ASK_LEAD_MIN) ? null : m[1]);
+      setNewOpen({ hour: Number(m[2]) });
+    }
+    askDone();
+  }, [askParam, settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // The «So'rovlar» tab counts the requests its viewer has not opened yet
   // (the same query the tab reads — fetched once).
   const reqs = useQuery({

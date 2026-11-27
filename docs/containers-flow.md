@@ -1414,6 +1414,41 @@ should receive it». For the hour H:
   hours ahead from 06:00 (`ASK_LEAD_MIN`), and a request «22:00–23:00» is the
   board's «HOZIR 20–21».
 
+### AXO's «time to ask» — a Telegram reminder two hours before the hour (2026-11-26)
+
+The operator: «add the telegram reminder to AXO two hours before, and give the
+logistics too after the requests». `container_flow.remind_axo_ask`, on the
+clock's pass (`tick`, every 5 minutes):
+
+- **When**: at H−2 (`ASK_FROM_MIN`) — `ask_slot(at)` is the clock hour two
+  ahead on the production day it belongs to (05:00 → the night's hour 31,
+  06:00 → the new day's 08:00) — and only inside `ASK_WINDOW_MIN` (30) of that
+  moment, so a clock that was down never reminds about an hour whose asking
+  time is gone.
+- **What**: exactly what «Tayyor so'rovlar» still lists for H (`prepared` —
+  the brigadirs' figure and the dispatch areas', less every request already
+  made for it, extras aside). An hour asked for in full is not mentioned; a
+  part asked is reminded with what is left. The card: «⏰ Konteyner so'rash
+  vaqti — 08:00–09:00», the counts, «Logistikaga 07:00 gacha yuboring» (H−1,
+  `DRAFT_MIN` — the on-time line), and a «📦 So'rov yuborish» button to
+  `/containers/flow?ask=<day>.<hour>`: the page (`useOpenParam("ask")`, one
+  param so the link is read and cleared in one step) opens «So'rovlar» of that
+  day with «Yangi so'rov» on that hour — for AXO; anyone else just loses the
+  param. Bell key `container_ask_due` (category «other»).
+- **Who**: `axo_people` — every profile holding AXO's page
+  (`page.view.container-flow`) personally: Fozilova Dilafruz.
+- **Once per hour**: the last hour reminded is ONE `app_settings` row,
+  `container_flow.axo_ask_last` = «YYYY-MM-DD|HH», taken by a compare-and-swap
+  (`_claim_ask`: only a LATER slot replaces it) and committed before the card
+  goes out — two workers never send it twice.
+- **Switch**: «Sozlamalar» → «AXOga so'rash vaqti» (`notify_axo_ask`), ON
+  unless switched off — the operator asked for it.
+- **«…and give the logistics too after the requests»** was already so, and
+  nothing was added: AXO's request reaches EVERY logistics person in Telegram
+  the moment it is sent (`notify_request(…, "new")`, switch `notify`, ON since
+  15 Nov), and while nobody has accepted it the card comes again every 30
+  minutes (`remind_unaccepted`, «Qabul qilish» ON since 24 Nov).
+
 ### Not built (the plan's remaining parts — ask first)
 
 - A leader's own card.

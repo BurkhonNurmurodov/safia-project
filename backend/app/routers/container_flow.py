@@ -147,6 +147,7 @@ class SettingsBody(BaseModel):
     accept_step: Optional[bool] = None          # «Qabul qilish» open to logistics (2026-11-23)
     notify_unaccepted: Optional[bool] = None    # its 30-minute reminder
     notify_accepted: Optional[bool] = None      # the word to the colleagues on an accept
+    notify_axo_ask: Optional[bool] = None       # AXO's «time to ask», two hours ahead (2026-11-26)
 
 
 @router.put("/settings")
@@ -156,7 +157,7 @@ def put_settings(body: SettingsBody, db: Session = Depends(get_db),
     out = flow.save_settings(db, body.notify, body.notify_brigadirs, body.notify_axo,
                              body.notify_managers, body.notify_extra,
                              accept_step=body.accept_step, notify_unaccepted=body.notify_unaccepted,
-                             notify_accepted=body.notify_accepted)
+                             notify_accepted=body.notify_accepted, notify_axo_ask=body.notify_axo_ask)
     action_log.enrich(changes=[("notify", was["notify"], out["notify"]),
                                ("notify_brigadirs", was["notify_brigadirs"], out["notify_brigadirs"]),
                                ("notify_axo", was["notify_axo"], out["notify_axo"]),
@@ -164,7 +165,8 @@ def put_settings(body: SettingsBody, db: Session = Depends(get_db),
                                ("notify_extra", was["notify_extra"], out["notify_extra"]),
                                ("accept_step", was["accept_step"], out["accept_step"]),
                                ("notify_unaccepted", was["notify_unaccepted"], out["notify_unaccepted"]),
-                               ("notify_accepted", was["notify_accepted"], out["notify_accepted"])])
+                               ("notify_accepted", was["notify_accepted"], out["notify_accepted"]),
+                               ("notify_axo_ask", was["notify_axo_ask"], out["notify_axo_ask"])])
     return out
 
 
