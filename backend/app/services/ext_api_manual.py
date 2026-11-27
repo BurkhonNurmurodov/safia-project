@@ -10,6 +10,9 @@ from __future__ import annotations
 
 BASE_URL = "https://production.safiacorporate.uz/api/ext/v1"
 EXAMPLE = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/production?date=2026-11-09&cell=9422"'
+EXAMPLE_EQUIPMENT = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/equipment"'
+# The «API» page's tabs, one manual each: /cells · /production · /attendance, and /equipment.
+PARTS = ("production", "equipment")
 
 # section → [(field, type, key of its meaning in _S)]
 _FIELDS = {
@@ -57,7 +60,7 @@ _S = {
         "h_params": "Parameters",
         "cols_p": ["Parameter", "Value", "Meaning"],
         "p_date": "The day. Left out = today (Tashkent time). A night shift belongs to the day it started.",
-        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells or /equipment; /equipment takes no date either.",
+        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells.",
         "cols_f": ["Field", "Type", "Meaning"],
         "cells": "The cells standing on that day that carry a SAP code.",
         "production": "Each cell's plan for the day and its SKUs. Only SKUs with a plan or a fact that day are listed.",
@@ -92,7 +95,7 @@ _S = {
         "f_in": "Clock-in. null = did not come (yet).",
         "f_out": "Clock-out. null = still inside, or no check-out recorded.",
         "equipment": "The «Uskunalar» equipment register, every row, as kept on that page. Works only "
-                     "for a token whose owner may also open «Uskunalar»; otherwise 403.",
+                     "for a token whose owner may also open «Uskunalar»; otherwise 403. It takes no parameters.",
         "f_eq_id": "The row's number in the register — the stable key (serial and INV code are often blank).",
         "f_eq_real": "The name the floor uses. At least one of the two names is present.",
         "f_eq_doc": "The name on the documents.",
@@ -105,6 +108,15 @@ _S = {
         "f_eq_cell": "Responsible cell's Verifix code.",
         "f_eq_resp": "Responsible person's full name.",
         "f_eq_resp_id": "That person's Verifix id; null when the name was typed by hand or nobody is set.",
+        "subtitle_production": "Read-only access to cells, plans, SKUs and attendance",
+        "subtitle_equipment": "Read-only access to the «Uskunalar» equipment register",
+        "what_production": "Three read-only requests return the production cells, each cell's plan and SKUs "
+                           "for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
+                           "be changed through this API. Answers are JSON.",
+        "what_equipment": "One read-only request returns the «Uskunalar» equipment register as it is kept on "
+                          "that page. Nothing can be changed through this API. Answers are JSON.",
+        "rule_equipment": "/equipment answers only while the token's owner may also open «Uskunalar». The register "
+                          "changes whenever it is edited on that page: ask again for fresh data.",
         "h_errors": "Errors",
         "cols_e": ["Status", "Code", "What to do"],
         "e_400": "Write the date as YYYY-MM-DD.",
@@ -137,7 +149,7 @@ _S = {
         "h_params": "Параметры",
         "cols_p": ["Параметр", "Значение", "Смысл"],
         "p_date": "День. Не указан = сегодня (время Ташкента). Ночная смена относится ко дню, в который она началась.",
-        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. Не принимается в /cells и /equipment; /equipment не принимает и дату.",
+        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. В /cells не принимается.",
         "cols_f": ["Поле", "Тип", "Смысл"],
         "cells": "Ячейки, действующие в этот день и имеющие код SAP.",
         "production": "План каждой ячейки на день и её SKU. В списке только SKU, у которых в этот день есть план или факт.",
@@ -172,7 +184,7 @@ _S = {
         "f_in": "Приход. null = не пришёл (пока).",
         "f_out": "Уход. null = ещё на месте или уход не отмечен.",
         "equipment": "Реестр оборудования «Uskunalar», все строки, как они ведутся на той странице. Работает "
-                     "только с токеном, владелец которого может открыть и «Uskunalar»; иначе 403.",
+                     "только с токеном, владелец которого может открыть и «Uskunalar»; иначе 403. Параметров не принимает.",
         "f_eq_id": "Номер строки в реестре — постоянный ключ (серийный номер и код INV часто пусты).",
         "f_eq_real": "Название, которым пользуются в цеху. Хотя бы одно из двух названий есть всегда.",
         "f_eq_doc": "Название по документам.",
@@ -185,6 +197,16 @@ _S = {
         "f_eq_cell": "Код Verifix ответственной ячейки.",
         "f_eq_resp": "ФИО ответственного лица.",
         "f_eq_resp_id": "ID этого человека в Verifix; null, если имя введено вручную или никто не указан.",
+        "subtitle_production": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
+        "subtitle_equipment": "Доступ только для чтения: реестр оборудования «Uskunalar»",
+        "what_production": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
+                           "ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
+                           "нельзя изменить. Ответы приходят в формате JSON.",
+        "what_equipment": "Один запрос только для чтения возвращает реестр оборудования «Uskunalar» в том виде, "
+                          "в каком он ведётся на этой странице. Через этот API ничего нельзя изменить. Ответы "
+                          "приходят в формате JSON.",
+        "rule_equipment": "/equipment отвечает, только пока владелец токена может открыть и «Uskunalar». Реестр "
+                          "меняется при каждой правке на той странице: запрашивайте снова, чтобы получить свежие данные.",
         "h_errors": "Ошибки",
         "cols_e": ["Статус", "Код", "Что делать"],
         "e_400": "Пишите дату в виде ГГГГ-ММ-ДД.",
@@ -217,7 +239,7 @@ _S = {
         "h_params": "Parametrlar",
         "cols_p": ["Parametr", "Qiymat", "Ma'nosi"],
         "p_date": "Kun. Ko'rsatilmasa = bugun (Toshkent vaqti). Tungi smena o'zi boshlangan kunga tegishli.",
-        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells va /equipment uni qabul qilmaydi; /equipment sanani ham qabul qilmaydi.",
+        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells uni qabul qilmaydi.",
         "cols_f": ["Maydon", "Turi", "Ma'nosi"],
         "cells": "Shu kuni amalda bo'lgan va SAP kodi bor yacheykalar.",
         "production": "Har bir yacheykaning shu kungi rejasi va SKU ro'yxati. Ro'yxatda faqat shu kuni rejasi yoki fakti bor SKU bo'ladi.",
@@ -252,7 +274,7 @@ _S = {
         "f_in": "Kelgan vaqti. null = (hali) kelmagan.",
         "f_out": "Ketgan vaqti. null = hali ichkarida yoki ketishi qayd etilmagan.",
         "equipment": "«Uskunalar» uskunalar reyestri, o'sha sahifada qanday yuritilsa, barcha qatorlari. Faqat "
-                     "egasi «Uskunalar»ni ham ocha oladigan token bilan ishlaydi; aks holda 403.",
+                     "egasi «Uskunalar»ni ham ocha oladigan token bilan ishlaydi; aks holda 403. Parametr qabul qilmaydi.",
         "f_eq_id": "Reyestrdagi qator raqami — o'zgarmas kalit (seriya raqami va INV kodi ko'pincha bo'sh).",
         "f_eq_real": "Sexda ishlatiladigan nomi. Ikki nomdan kamida bittasi doim bor.",
         "f_eq_doc": "Hujjatlardagi nomi.",
@@ -265,6 +287,17 @@ _S = {
         "f_eq_cell": "Mas'ul yacheykaning Verifix kodi.",
         "f_eq_resp": "Mas'ul shaxsning to'liq ismi.",
         "f_eq_resp_id": "O'sha odamning Verifix ID raqami; ism qo'lda yozilgan yoki hech kim belgilanmagan bo'lsa null.",
+        "subtitle_production": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
+        "subtitle_equipment": "Faqat o'qish uchun: «Uskunalar» uskunalar reyestri",
+        "what_production": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+                           "sana bo'yicha rejasi va SKU ro'yxatini hamda xodimlarning sana bo'yicha kelish va "
+                           "ketish vaqtlarini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+                           "Javoblar JSON formatida keladi.",
+        "what_equipment": "Faqat o'qish uchun bitta so'rov «Uskunalar» uskunalar reyestrini o'sha sahifada qanday "
+                          "yuritilsa, shunday qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+                          "Javoblar JSON formatida keladi.",
+        "rule_equipment": "/equipment faqat token egasi «Uskunalar»ni ham ocha olsa javob beradi. Reyestr o'sha "
+                          "sahifada har tahrirlanganda o'zgaradi: yangi ma'lumot uchun qayta so'rang.",
         "h_errors": "Xatolar",
         "cols_e": ["Holat", "Kod", "Nima qilish kerak"],
         "e_400": "Sanani YYYY-MM-DD ko'rinishida yozing.",
@@ -297,7 +330,7 @@ _S = {
         "h_params": "Параметрлар",
         "cols_p": ["Параметр", "Қиймат", "Маъноси"],
         "p_date": "Кун. Кўрсатилмаса = бугун (Тошкент вақти). Тунги смена ўзи бошланган кунга тегишли.",
-        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells ва /equipment уни қабул қилмайди; /equipment санани ҳам қабул қилмайди.",
+        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells уни қабул қилмайди.",
         "cols_f": ["Майдон", "Тури", "Маъноси"],
         "cells": "Шу куни амалда бўлган ва SAP коди бор ячейкалар.",
         "production": "Ҳар бир ячейканинг шу кунги режаси ва SKU рўйхати. Рўйхатда фақат шу куни режаси ёки факти бор SKU бўлади.",
@@ -332,7 +365,7 @@ _S = {
         "f_in": "Келган вақти. null = (ҳали) келмаган.",
         "f_out": "Кетган вақти. null = ҳали ичкарида ёки кетиши қайд этилмаган.",
         "equipment": "«Uskunalar» ускуналар реестри, ўша саҳифада қандай юритилса, барча қаторлари. Фақат "
-                     "эгаси «Uskunalar»ни ҳам оча оладиган токен билан ишлайди; акс ҳолда 403.",
+                     "эгаси «Uskunalar»ни ҳам оча оладиган токен билан ишлайди; акс ҳолда 403. Параметр қабул қилмайди.",
         "f_eq_id": "Реестрдаги қатор рақами — ўзгармас калит (серия рақами ва INV коди кўпинча бўш).",
         "f_eq_real": "Цехда ишлатиладиган номи. Икки номдан камида биттаси доим бор.",
         "f_eq_doc": "Ҳужжатлардаги номи.",
@@ -345,6 +378,17 @@ _S = {
         "f_eq_cell": "Масъул ячейканинг Verifix коди.",
         "f_eq_resp": "Масъул шахснинг тўлиқ исми.",
         "f_eq_resp_id": "Ўша одамнинг Verifix ID рақами; исм қўлда ёзилган ёки ҳеч ким белгиланмаган бўлса null.",
+        "subtitle_production": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
+        "subtitle_equipment": "Фақат ўқиш учун: «Uskunalar» ускуналар реестри",
+        "what_production": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+                           "бўйича режаси ва SKU рўйхатини ҳамда ходимларнинг сана бўйича келиш ва кетиш "
+                           "вақтларини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+                           "Жавоблар JSON форматида келади.",
+        "what_equipment": "Фақат ўқиш учун битта сўров «Uskunalar» ускуналар реестрини ўша саҳифада қандай "
+                          "юритилса, шундай қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+                          "Жавоблар JSON форматида келади.",
+        "rule_equipment": "/equipment фақат токен эгаси «Uskunalar»ни ҳам оча олса жавоб беради. Реестр ўша "
+                          "саҳифада ҳар таҳрирланганда ўзгаради: янги маълумот учун қайта сўранг.",
         "h_errors": "Хатолар",
         "cols_e": ["Ҳолат", "Код", "Нима қилиш керак"],
         "e_400": "Санани YYYY-MM-DD кўринишида ёзинг.",
@@ -363,11 +407,16 @@ _S = {
 LANGS = tuple(_S)
 
 
-def manual(lang: str) -> dict:
-    """{lang, title, subtitle, blocks} — an unknown language reads Russian,
-    the platform's fallback."""
+def manual(lang: str, part: str | None = None) -> dict:
+    """{lang, part, title, subtitle, blocks} — an unknown language reads
+    Russian, the platform's fallback. `part` cuts it to ONE API, as the «API»
+    page's tabs offer it (`PARTS`); None = every endpoint in one document (a
+    tab from before the split asks for that)."""
     lang = lang if lang in _S else "ru"
+    part = part if part in PARTS else None
     s = _S[lang]
+    prod, eq = part != "equipment", part != "production"
+    sfx = f"_{part}" if part else ""
 
     def fields(key: str, caption: str = "") -> dict:
         return {"type": "table", "columns": s["cols_f"], "caption": caption,
@@ -376,22 +425,31 @@ def manual(lang: str) -> dict:
     def h(text: str) -> dict:
         return {"type": "heading", "level": 1, "text": text}
 
-    return {"lang": lang, "title": s["title"], "subtitle": s["subtitle"], "blocks": [
-        h(s["h_what"]), {"type": "paragraph", "text": s["what"]},
+    blocks = [
+        h(s["h_what"]), {"type": "paragraph", "text": s["what" + sfx]},
         h(s["h_token"]), {"type": "numbered", "items": s["token"]},
         h(s["h_call"]), {"type": "paragraph", "text": s["base"]},
-        {"type": "paragraph", "text": s["header"]}, {"type": "quote", "text": EXAMPLE},
-        h(s["h_params"]),
-        {"type": "table", "columns": s["cols_p"],
-         "rows": [["date", "YYYY-MM-DD", s["p_date"]], ["cell", "9422", s["p_cell"]]]},
-        h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
-        h("GET /production"), {"type": "paragraph", "text": s["production"]},
-        fields("production"), fields("sku", s["sku_cap"]),
-        h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
-        h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment"),
-        h(s["h_errors"]),
-        {"type": "table", "columns": s["cols_e"],
-         "rows": [["400", "bad_date", s["e_400"]], ["401", "bad_token", s["e_401"]],
-                  ["403", "no_page", s["e_403"]], ["429", "throttled", s["e_429"]]]},
-        h(s["h_rules"]), {"type": "bullets", "items": s["rules"]},
-    ]}
+        {"type": "paragraph", "text": s["header"]},
+        {"type": "quote", "text": EXAMPLE if prod else EXAMPLE_EQUIPMENT},
+    ]
+    if prod:
+        blocks += [
+            h(s["h_params"]),
+            {"type": "table", "columns": s["cols_p"],
+             "rows": [["date", "YYYY-MM-DD", s["p_date"]], ["cell", "9422", s["p_cell"]]]},
+            h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
+            h("GET /production"), {"type": "paragraph", "text": s["production"]},
+            fields("production"), fields("sku", s["sku_cap"]),
+            h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
+        ]
+    if eq:
+        blocks += [h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment")]
+    errors = ([["400", "bad_date", s["e_400"]]] if prod else []) + [["401", "bad_token", s["e_401"]]] \
+        + ([["403", "no_page", s["e_403"]]] if eq else []) + [["429", "throttled", s["e_429"]]]
+    # the first two rules are the token's; the rest speak of dated cell data
+    rules = (s["rules"] if prod else s["rules"][:2]) + ([s["rule_equipment"]] if eq else [])
+    blocks += [
+        h(s["h_errors"]), {"type": "table", "columns": s["cols_e"], "rows": errors},
+        h(s["h_rules"]), {"type": "bullets", "items": rules},
+    ]
+    return {"lang": lang, "part": part, "title": s["title"], "subtitle": s["subtitle" + sfx], "blocks": blocks}

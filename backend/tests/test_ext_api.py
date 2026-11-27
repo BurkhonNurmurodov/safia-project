@@ -66,8 +66,14 @@ class ExtApiTest(unittest.TestCase):
         from app.services import ext_api_manual as m
         for lang in m.LANGS:
             self.assertEqual(set(m._S[lang]), set(m._S["en"]), lang)
-            self.assertEqual(len(m.manual(lang)["blocks"]), len(m.manual("en")["blocks"]))
+            for part in (None, *m.PARTS):
+                self.assertEqual(len(m.manual(lang, part)["blocks"]), len(m.manual("en", part)["blocks"]))
         self.assertEqual(m.manual("xx")["lang"], "ru")
+        # each tab's manual names its own endpoints only; the whole one names all four
+        heads = lambda part: [b["text"] for b in m.manual("en", part)["blocks"] if b["type"] == "heading" and b["text"].startswith("GET ")]
+        self.assertEqual(heads("equipment"), ["GET /equipment"])
+        self.assertNotIn("GET /equipment", heads("production"))
+        self.assertEqual(len(heads(None)), 4)
 
     def test_stored_clock(self):
         d = date(2026, 11, 7)

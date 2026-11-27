@@ -77,6 +77,28 @@ register (`docs/equipment.md`). A fourth GET on the same router, same token.
 - Read-only, like the rest: adding or changing equipment from outside was not
   asked for.
 
+## The «API» page in three tabs (2026-11-27)
+
+The operator: «Split this page into tabs and add it also here», and picked one
+tab per API: **«Tokenlar» · «Ishlab chiqarish» · «Uskunalar»**
+(`pages/ApiAccess.jsx`, `SegmentedToggle asTabs`, the pick kept per browser as
+`apiAccess.tab`).
+
+- «Tokenlar» is the tokens table as before — **one token serves both APIs**.
+- Each API tab lists its endpoints (`GET /api/ext/v1/…` + one line each,
+  `APIS` in the page) and its OWN manual: `GET /api/api-tokens/manual?part=
+  production|equipment` (`ext_api_manual.PARTS`; file
+  `safia-ims-api-<part>-<lang>.pdf|md`). A part carries only its endpoints,
+  its parameters (none for equipment), its errors (400 for production, 403 for
+  equipment) and its rules; **no `part` = every endpoint in one document**, so
+  a tab from before the split still downloads a whole manual. A part's own
+  words are `subtitle_<part>` / `what_<part>` and `rule_equipment` in `_S`.
+- **«Uskunalar» shows only to a viewer who may open `equipment`** — the same
+  answer the API gives that viewer's token (403 otherwise); a remembered tab
+  the viewer no longer has falls back to «Tokenlar».
+- The manual card's how-to sentence (`apiAccess.manualHint`) went with the
+  split: the endpoint list says what the manual covers.
+
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
 The operator, the same day: «Can we use auth token just like GitHub? The users

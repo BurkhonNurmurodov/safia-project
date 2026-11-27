@@ -85,13 +85,17 @@ def revoke_token(token_id: int, payload: dict = Depends(require_page(api_tokens.
 
 @router.get("/manual")
 def manual(request: Request, lang: str = Query("ru"), format: str = Query("pdf"),  # noqa: A002
+           part: Optional[str] = Query(None),
            payload: dict = Depends(require_page(api_tokens.PAGE))):
     """The manual in `lang`, as `pdf` or `md` — downloaded in a browser, sent
-    to the caller's chat inside Telegram (xlsx_delivery)."""
+    to the caller's chat inside Telegram (xlsx_delivery). `part` is one API —
+    the page's tab (`ext_api_manual.PARTS`); without it, every endpoint."""
     if format not in ("pdf", "md"):
         raise HTTPException(status_code=400, detail={"code": "bad_format", "message": "pdf or md."})
-    doc = ext_api_manual.manual(lang)
+    if part is not None and part not in ext_api_manual.PARTS:
+        raise HTTPException(status_code=400, detail={"code": "bad_part", "message": "production or equipment."})
+    doc = ext_api_manual.manual(lang, part)
     ext, mime, data = assistant_documents.build(
         format, doc["title"], doc["subtitle"], assistant_documents.normalise(doc["blocks"]))
-    return deliver_file(request, payload, f"safia-ims-api-{doc['lang']}.{ext}", data, mime,
+    return deliver_file(request, payload, f"safia-ims-api-{part + '-' if part else ''}{doc['lang']}.{ext}", data, mime,
                         caption=doc["title"])

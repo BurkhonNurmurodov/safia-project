@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Copy, Check, BookOpen, Download, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Copy, Check, BookOpen, Download, Trash2, Factory, Wrench } from "lucide-react";
 import api, { detailToText } from "../utils/api";
 import { useLang } from "../context/LangContext";
 import { useAuth } from "../context/AuthContext";
 import { useCapabilities } from "../hooks/useCapabilities";
+import { usePageAccess } from "../hooks/usePageAccess";
+import { usePersistentState } from "../hooks/usePersistentState";
+import { canAccessPage } from "../config/pages";
 import { copyText } from "../utils/copyText";
 import { exportXlsx } from "../utils/exportXlsx";
 import Layout from "../components/layout/Layout";
@@ -23,8 +26,16 @@ import { useToast } from "../components/ui/Toast";
  * (/api/ext/v1) and its manual. GitHub's model: name a token, pick how long
  * it lives, copy it once. The server keeps a digest only, so the page can
  * never show a token again (routers/api_tokens.py, docs/ext-api.md).
+ * Three tabs (2026-11-27): the tokens, then one per API with its endpoints and
+ * its own manual (`part`). «Uskunalar» shows only to whoever may open that page
+ * — the API refuses anybody else's token there (403).
  */
 const MANUAL_LANGS = [["uz", "O'zbekcha"], ["uz_cyrl", "Ўзбекча"], ["ru", "Русский"], ["en", "English"]];
+const APIS = {
+  production: { icon: Factory, title: "apiAccess.prodApi", endpoints: [
+    ["/cells", "apiAccess.epCells"], ["/production", "apiAccess.epProduction"], ["/attendance", "apiAccess.epAttendance"]] },
+  equipment: { icon: Wrench, title: "apiAccess.eqApi", endpoints: [["/equipment", "apiAccess.epEquipment"]] },
+};
 const p2 = (n) => String(n).padStart(2, "0");
 const day = (iso) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`; };
 const stamp = (iso) => { const d = new Date(iso); return `${day(iso)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -32,8 +43,14 @@ const errOf = (e, t) => detailToText(e?.response?.data?.detail) || t("apiAccess.
 
 export default function ApiAccess() {
   const { t, lang } = useLang();
-  const { adminOn } = useCapabilities();
-  const admin = useAuth()?.auth?.role === "admin" || adminOn("api");
+  const { adminOn, capPages, deniedPages } = useCapabilities();
+  const role = useAuth()?.auth?.role;
+  const admin = role === "admin" || adminOn("api");
+  const { access } = usePageAccess();
+  const tabs = [["tokens", t("apiAccess.tokens")], ["production", t("apiAccess.tabProduction")]];
+  if (canAccessPage(role, "equipment", access, capPages, deniedPages)) tabs.push(["equipment", t("apiAccess.tabEquipment")]);
+  const [tabPick, setTab] = usePersistentState("apiAccess.tab", "tokens");
+  const tab = tabs.some(([k]) => k === tabPick) ? tabPick : "tokens";
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState(null);       // {name, days} while the create dialog is open
@@ -69,8 +86,8 @@ export default function ApiAccess() {
     setBusy(format);
     try {
       const how = await exportXlsx("/api/api-tokens/manual", {
-        method: "get", params: { lang: docLang, format },
-        fallbackName: `safia-ims-api-${docLang}.${format}`,
+        method: "get", params: { lang: docLang, format, part: tab },
+        fallbackName: `safia-ims-api-${tab}-${docLang}.${format}`,
       });
       toast.success(t(how === "download" ? "apiAccess.downloaded" : "apiAccess.sentToChat"));
     } catch (e) {
@@ -87,6 +104,8 @@ export default function ApiAccess() {
   return (
     <Layout title={t("nav.api")}>
       <div className="space-y-4">
+        <SegmentedToggle asTabs options={tabs} value={tab} onChange={setTab} />
+        {tab === "tokens" ? (
         <TableCard
           icon={KeyRound}
           title={t("apiAccess.tokens")}
@@ -148,11 +167,25 @@ export default function ApiAccess() {
             })}
           </tbody>
         </TableCard>
+        ) : (<>
+        <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+          <SectionHead icon={APIS[tab].icon} title={t(APIS[tab].title)} />
+          <ul>
+            {APIS[tab].endpoints.map(([path, desc]) => (
+              <li key={path} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5"
+                style={{ borderTop: "1px solid var(--border)" }}>
+                <code className="text-sm font-mono" style={{ color: "var(--text-1)" }}>
+                  <span className="font-semibold" style={{ color: "var(--brand-text)" }}>GET</span> /api/ext/v1{path}
+                </code>
+                <span className="text-sm" style={{ color: "var(--text-3)" }}>{t(desc)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <SectionHead icon={BookOpen} title={t("apiAccess.manual")} />
-          <div className="px-4 py-3 space-y-3">
-            <p className="text-sm" style={{ color: "var(--text-2)" }}>{t("apiAccess.manualHint")}</p>
+          <div className="px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <SegmentedToggle options={MANUAL_LANGS} value={docLang} onChange={setDocLang} />
               <Button size="lg" variant="secondary" icon={Download} loading={busy === "pdf"} disabled={!!busy}
@@ -166,6 +199,7 @@ export default function ApiAccess() {
             </div>
           </div>
         </div>
+        </>)}
       </div>
 
       {form && (
