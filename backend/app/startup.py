@@ -13843,6 +13843,62 @@ def play_reviewer_login() -> None:
         db.close()
 
 
+WEB_LOGINS_BACKFILL_FLAG = "oneshot:web_logins_backfill_nov28"
+
+
+def web_logins_backfill_nov28() -> None:
+    """Every profile that can sign in and has no site login gets one (28 Nov,
+    the operator's «yes, backfill all» — «we're moving out of Telegram»). The
+    same login a new profile gets (`web_auth.ensure_login`): a username from the
+    name, a random password, nothing DM'd — an admin reads it on the profile
+    page. Units not archived, leaders not ended, top / shift managers and
+    category owners; guests and admins never. Idempotent, so a boot cut short
+    carries on where it stopped; the flag is written only when the pass ends."""
+    from app import web_auth
+    from app.models import WebCredential
+
+    title = "Sayt loginlari · barcha profillarga"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=WEB_LOGINS_BACKFILL_FLAG).first():
+            return
+        have = {k for (k,) in db.query(WebCredential.profile_key).all()}
+        keys = [f"supervisor:{i}" for (i,) in
+                db.query(Manager.id).filter(Manager.archived.is_(False)).order_by(Manager.id)]
+        keys += [f"{r}:{i}" for (i, r) in
+                 db.query(RoleProfile.id, RoleProfile.role)
+                 .filter(RoleProfile.role.in_(("top-manager", "shift-manager", "leader", "idle-owner")),
+                         RoleProfile.ended_on.is_(None))
+                 .order_by(RoleProfile.id)]
+        made, failed = 0, 0
+        for key in keys:
+            if key in have:
+                continue
+            if web_auth.ensure_login(db, key):
+                made += 1
+            else:
+                failed += 1
+            if (made + failed) % 25 == 0:
+                db.commit()
+        db.add(AppSetting(key=WEB_LOGINS_BACKFILL_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] web logins backfill: {made} made, {failed} not made, "
+              f"{len(keys)} profiles looked at")
+        _dm_report("ok" if not failed else "fail", title,
+                   status=f"{made} ta profilga login yaratildi",
+                   rows=[("👥", "Ko'rilgan profillar", len(keys)),
+                         ("✅", "Login bor edi", len(keys) - made - failed),
+                         ("➕", "Yangi login", made),
+                         ("⚠️", "Yaratilmadi", failed)],
+                   notes=[("ℹ️", "Parollar hech kimga yuborilmadi — profil sahifasida, «Parol» maydonida.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] web logins backfill failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── 26 Nov: «Yordamchi» for top-managers ─────────────────────────────────────
 # The operator, 2026-11-26, approving the voice orb: «Admin + top management».
 # The assistant was admin-only; the Access tab's STORED matrix already names

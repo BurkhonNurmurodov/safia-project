@@ -74,6 +74,45 @@ class StandinLogin(unittest.TestCase):
         self.assertIsNone(web_auth.ensure_login(db, f"guest:{g.id}"))
         db.close()
 
+    def test_backfill_gives_the_missing_ones_a_login_once(self):
+        from unittest import mock
+        from app import startup, web_auth
+        from app.models import AppSetting, Manager, RoleProfile, WebCredential
+
+        db = self.pg.Session()
+        db.add_all([Manager(id=911, name="Live unit", archived=False),
+                    Manager(id=912, name="Gone unit", archived=True)])
+        lead = RoleProfile(role="leader", name="Vali Aliyev", manager_id=911)
+        left = RoleProfile(role="leader", name="Left Person", manager_id=911,
+                           ended_on=date(2026, 10, 1))
+        top = RoleProfile(role="top-manager", name="Top Boss")
+        guest = RoleProfile(role="guest", name="A Guest")
+        db.add_all([lead, left, top, guest])
+        db.flush()
+        kept = web_auth.ensure_login(db, f"top-manager:{top.id}")
+        db.commit()
+        kept_hash = kept.password_hash
+        lead_id, left_id, top_id, guest_id = lead.id, left.id, top.id, guest.id
+        keys = {k for (k,) in db.query(WebCredential.profile_key)}
+        db.close()
+
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_report") as report:
+            startup.web_logins_backfill_nov28()
+            startup.web_logins_backfill_nov28()          # the flag stops a second pass
+        self.assertEqual(report.call_count, 1)
+
+        db = self.pg.Session()
+        made = {k for (k,) in db.query(WebCredential.profile_key)} - keys
+        self.assertIn("supervisor:911", made)
+        self.assertIn(f"leader:{lead_id}", made)
+        for k in ("supervisor:912", f"leader:{left_id}", f"guest:{guest_id}"):
+            self.assertNotIn(k, made)
+        self.assertEqual(db.query(WebCredential).filter_by(profile_key=f"top-manager:{top_id}")
+                         .one().password_hash, kept_hash)   # an existing login untouched
+        self.assertTrue(db.query(AppSetting).filter_by(key=startup.WEB_LOGINS_BACKFILL_FLAG).first())
+        db.close()
+
 
 if __name__ == "__main__":
     unittest.main()
