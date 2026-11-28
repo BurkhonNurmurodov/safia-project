@@ -107,9 +107,28 @@ was built and dropped the same day: it duplicated that card.)
     `Lightbox`, which now steps through a set with ‹ ›, ← → and a swipe
     (`onPrev` / `onNext`); the «Foto» filter (hammasi · fotosi bor ·
     fotosiz — «fotosiz» counts only sections already read) narrows «Tahlil» too.
-- A workshop is printed as the panel names it minus its list number («1 - 2811 -
-  Фасовка» → «2811 - Фасовка», `shopLabel`); the panel's workshops are not
-  matched to our cells here (`docs/tasker.md` notes the open question).
+- **A panel workshop IS one of our cells** (2026-11-28, the operator: «the tsekhs
+  are cells. Cell codes are given. Instead of names put a filter by: Shift,
+  Supervisor, Cell code + Leader»). A row is placed on its cell(s) when read —
+  nothing stored — by the audit KPI's own rule (`tech_audit.division_keys`: the
+  codes the name carries, `PANEL_WORKSHOP_CELL` for a workshop still named by an
+  old code), against ONE cell map for the period (as on its last day,
+  `panel_audits._cmap`). «Ro'yxat»'s column and the record's subtitle print the
+  cell as `cellLabel(code, leader)` (a `CellLink`), «Tahlil»'s weakest bars too
+  (a bar opens the register on its cell); the panel's own name
+  («1 - 2811 - Фасовка» → «2811 - Фасовка», `shopLabel`) only for a workshop
+  that names no cell of ours.
+  - **The filters «Smena» → «Brigadir» → «Yacheyka»** replace the workshop
+    list (`shift`, `manager`, `cell` on `/rows` and `/analysis`; the options are
+    `meta.facets.cells` — the period's cells with their shift, brigadir and
+    leader). Each narrows the next and says so; a pick the narrowed list no
+    longer offers is dropped. A workshop on no cell drops out once any of the
+    three is set. The `workshop` filter stays — a «Tahlil» bar of a workshop on
+    no cell opens the register through it, and only then is it on the bar.
+  - Not done: the column still SORTS by the panel's stored name, the search
+    reads the panel's name (a code is found, a leader's name is not — the
+    «Yacheyka» filter's own search finds leaders), and «Tahlil»'s figures are
+    still grouped per panel workshop.
 - Verified with unit tests (`tests/test_panel_audits.py`) and on mock rows in
   headless Chrome (both themes, a phone, the click-through). **The real report
   for KRU (type 10) has not been read by the code's author** — its rows are

@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any, Optional
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import and_, exists, false, func, or_
 from sqlalchemy.orm import Session
 
 from app.models import PanelAuditDay, PanelAuditPhoto, PanelAuditRow, PanelAuditSection
@@ -423,9 +423,48 @@ def photo_bytes(path: str, side: Optional[int]) -> tuple[bytes, str]:
 
 # ── the page's questions ──────────────────────────────────────────────────────
 
+# A panel workshop is one of our cells: its name carries the cell's code
+# («9412 Сдоба (кру) …»), placed by the audit KPI's own rule
+# (`tech_audit.division_keys`). Nothing is stored — a row is placed when read.
+# shortcut: ONE cell map for the whole period (as on its last day), so a cell's
+# shift, brigadir and leader are those in force then — date it per row if a
+# period across a brigadir change ever needs the earlier one.
+
+def _cmap(db: Session, d2: date) -> dict[str, dict]:
+    from app.services.turnover import cell_map
+    return cell_map(db, d2 if d2 < datetime.now(TZ).date() else None)
+
+
+def _keys(workshop: Optional[str], workshop_id: Optional[int], cmap: dict) -> list[str]:
+    from app.services.tech_audit import division_keys
+    return division_keys({"division": workshop or "", "workshop_id": workshop_id}, cmap)
+
+
+def _cell(k: str, cmap: dict) -> dict:
+    c = cmap[k]
+    return {"key": k, "id": c.get("id"), "code": c.get("code"), "leader": c.get("leader")}
+
+
+def _shop_is(workshop: Optional[str], workshop_id: Optional[int]):
+    W = PanelAuditRow
+    return and_(W.workshop.is_(None) if workshop is None else W.workshop == workshop,
+                W.workshop_id.is_(None) if workshop_id is None else W.workshop_id == workshop_id)
+
+
 def _scoped(db: Session, kind: str, d1: date, d2: date, f: dict):
     q = db.query(PanelAuditRow).filter(PanelAuditRow.kind == kind, PanelAuditRow.day >= d1,
                                        PanelAuditRow.day <= d2)
+    if f.get("shift") or f.get("manager") or f.get("cell"):
+        cmap = _cmap(db, d2)
+
+        def ok(k: str) -> bool:
+            c = cmap[k]
+            return ((not f.get("shift") or c.get("shift") == f["shift"])
+                    and (not f.get("manager") or c.get("manager_id") in f["manager"])
+                    and (not f.get("cell") or k in f["cell"]))
+        shops = q.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id).distinct().all()
+        hit = [_shop_is(w, wid) for w, wid in shops if any(ok(k) for k in _keys(w, wid, cmap))]
+        q = q.filter(or_(*hit) if hit else false())   # a workshop on no cell is on no shift or brigadir
     if f.get("workshop"):
         q = q.filter(PanelAuditRow.workshop.in_(f["workshop"]))
     if f.get("inspector"):
@@ -454,15 +493,27 @@ def facets(db: Session, kind: str, d1: date, d2: date) -> dict:
                 base.with_entities(col, func.count()).filter(col.isnot(None)).group_by(col)
                 .order_by(func.count().desc()).all()]
 
+    # The cells the period's minuses fall on, with what the Shift → Brigadir →
+    # Cell filters list them by.
+    cmap = _cmap(db, d2)
+    per: dict[str, int] = defaultdict(int)
+    for w, wid, n in (base.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id, func.count())
+                      .group_by(PanelAuditRow.workshop, PanelAuditRow.workshop_id)):
+        for k in _keys(w, wid, cmap):
+            per[k] += n
+    cells = [{**_cell(k, cmap), "brigadir": cmap[k].get("brigadir"), "manager_id": cmap[k].get("manager_id"),
+              "shift": cmap[k].get("shift"), "count": n} for k, n in per.items()]
+    cells.sort(key=lambda c: c["code"] or "")
     return {"workshop": counts(PanelAuditRow.workshop), "inspector": counts(PanelAuditRow.inspector),
-            "task": counts(PanelAuditRow.task)}
+            "task": counts(PanelAuditRow.task), "cells": cells}
 
 
-def _row(r: PanelAuditRow, photos: Optional[dict] = None) -> dict:
+def _row(r: PanelAuditRow, photos: Optional[dict] = None, cmap: Optional[dict] = None) -> dict:
     return {"id": r.id, "day": r.day.isoformat() if r.day else None, "workshop": r.workshop,
             "workshop_id": r.workshop_id, "inspector": r.inspector, "total": r.total, "rating": r.rating,
             "task": r.task, "task_id": r.task_id, "question": r.question, "comment": r.comment, "top": r.top,
-            "photos": (photos or {}).get(r.question_id, [])}
+            "photos": (photos or {}).get(r.question_id, []),
+            "cells": [_cell(k, cmap) for k in _keys(r.workshop, r.workshop_id, cmap)] if cmap else []}
 
 
 def rows(db: Session, kind: str, d1: date, d2: date, f: dict, q: str = "", sort: str = "day",
@@ -485,7 +536,8 @@ def rows(db: Session, kind: str, d1: date, d2: date, f: dict, q: str = "", sort:
                           .filter(PanelAuditPhoto.question_id.in_(ids))
                           .order_by(PanelAuditPhoto.question_id, PanelAuditPhoto.n)):
             photos[qid].append(path)
-    return {"total": total, "page": page, "size": size, "rows": [_row(r, photos) for r in items]}
+    cmap = _cmap(db, d2)
+    return {"total": total, "page": page, "size": size, "rows": [_row(r, photos, cmap) for r in items]}
 
 
 def band_of(total: Optional[float]) -> Optional[str]:
@@ -502,7 +554,7 @@ def _inspections(items: list[PanelAuditRow]) -> dict:
         k = (r.workshop_id or r.workshop, r.inspector, r.day, r.total)
         i = out.get(k)
         if i is None:
-            i = out[k] = {"workshop": r.workshop, "inspector": r.inspector, "day": r.day,
+            i = out[k] = {"workshop": r.workshop, "workshop_id": r.workshop_id, "inspector": r.inspector, "day": r.day,
                           "total": r.total, "minuses": 0, "top": 0}
         i["minuses"] += 1
         i["top"] += 1 if r.top is not None else 0
@@ -523,15 +575,19 @@ def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
         if b:
             bands[b] += 1
 
-    shops: dict[str, dict] = defaultdict(lambda: {"inspections": 0, "totals": [], "minuses": 0})
+    shops: dict[str, dict] = defaultdict(lambda: {"inspections": 0, "totals": [], "minuses": 0, "wid": None})
     for i in insp:
         s = shops[i["workshop"] or "—"]
         s["inspections"] += 1
         s["totals"].append(i["total"])
         s["minuses"] += i["minuses"]
+        s["wid"] = s["wid"] or i["workshop_id"]
     shop_list = sorted(({"name": k, "inspections": v["inspections"], "avg": _avg(v["totals"]),
-                         "minuses": v["minuses"]} for k, v in shops.items()),
-                       key=lambda s: (s["avg"] if s["avg"] is not None else 999, -s["minuses"]))
+                         "minuses": v["minuses"], "wid": v["wid"]} for k, v in shops.items()),
+                       key=lambda s: (s["avg"] if s["avg"] is not None else 999, -s["minuses"]))[:10]
+    cmap = _cmap(db, d2) if shop_list else {}
+    for s in shop_list:   # a bar is printed as its cell(s), and opens the register on them
+        s["cells"] = [_cell(k, cmap) for k in _keys(None if s["name"] == "—" else s["name"], s.pop("wid"), cmap)]
 
     qs: dict[str, dict] = defaultdict(lambda: {"minuses": 0, "shops": set(), "top": 0})
     tasks: dict[str, int] = defaultdict(int)
@@ -572,7 +628,7 @@ def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
         "inspections": len(insp), "minuses": len(items), "top": sum(1 for r in items if r.top is not None),
         "workshops": len(shops), "avg": _avg(i["total"] for i in insp),
         "prev_avg": _avg(i["total"] for i in prev), "prev_inspections": len(prev),
-        "bands": bands, "trend": trend, "weakest": shop_list[:10], "questions": q_list[:10],
+        "bands": bands, "trend": trend, "weakest": shop_list, "questions": q_list[:10],
         "tasks": t_list, "inspectors": inspectors[:8],
         "per_inspection": round(len(items) / len(insp), 1) if insp else None,
     }

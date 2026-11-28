@@ -16,6 +16,7 @@ import { ticksForWidth, axisLabelPx, padChartFrom, listChartDays } from "../../u
 import { CATEGORY_COLORS, FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/auditsText";
 import { BANDS, TARGET, bandColor, fmtPct, fmtDay, shopLabel } from "./auditUtil";
+import { cellLabel } from "../../utils/cellName";
 import { tipBox, esc } from "../plan/planUtil";
 
 /**
@@ -104,11 +105,12 @@ function RankRow({ label, title, value, valueText, sub, color, onClick }) {
 }
 
 export default function AuditsAnalysis({ period, f, T, onOpen, onClearAll }) {
-  const { tx } = useTranslit();
+  const { tx, tl } = useTranslit();
   const { chartTheme, gridColor, labelColor, legendColor, cardBg } = useChartTheme();
   const [trendRef, trendW] = useElementWidth();
 
   const params = { ...period, workshop: f.workshop, inspector: f.inspector, task: f.task,
+    shift: f.shift ?? undefined, manager: f.manager, cell: f.cell,
     question: f.question || undefined, top: f.top || undefined, photo: f.photo || undefined };
   const { data: A, isLoading, isError, refetch } = useQuery({
     queryKey: ["audits-analysis", params],
@@ -133,7 +135,7 @@ export default function AuditsAnalysis({ period, f, T, onOpen, onClearAll }) {
     return <EmptyState tone="danger" title={T.loadFail} message="" showUploadLink={false}
       action={<Button size="lg" variant="secondary" onClick={() => refetch()}>{T.retry}</Button>} />;
   }
-  const filtered = f.workshop.length || f.inspector.length || f.task.length || f.question || f.top || f.photo;
+  const filtered = f.shift != null || f.manager.length || f.cell.length || f.workshop.length || f.inspector.length || f.task.length || f.question || f.top || f.photo;
   if (!A.inspections) {
     return <EmptyState title={filtered ? T.noMatch : T.noData} message="" showUploadLink={false}
       action={filtered ? <Button size="lg" variant="secondary" onClick={onClearAll}>{T.clearAll}</Button> : null} />;
@@ -250,11 +252,16 @@ export default function AuditsAnalysis({ period, f, T, onOpen, onClearAll }) {
         <div className={card} style={cardStyle}>
           <SectionHead icon={Factory} title={T.weakTitle} subtitle={T.weakSub} />
           <ul>
-            {(A.weakest || []).map((s) => (
-              <RankRow key={s.name} label={shopLabel(tx(s.name))} title={tx(s.name)} value={s.avg ?? 0}
-                valueText={fmtPct(s.avg)} sub={fill(T.inspN, { n: s.inspections })} color={bandColor(s.avg)}
-                onClick={() => onOpen({ workshop: [s.name] })} />
-            ))}
+            {(A.weakest || []).map((s) => {
+              // A bar is its cell(s) — code · leader; the panel's name only where it names none of ours.
+              const label = s.cells?.length ? s.cells.map((c) => cellLabel(c.code, tl(c.leader || ""))).join(", ")
+                : shopLabel(tx(s.name));
+              return (
+                <RankRow key={s.name} label={label} title={label} value={s.avg ?? 0}
+                  valueText={fmtPct(s.avg)} sub={fill(T.inspN, { n: s.inspections })} color={bandColor(s.avg)}
+                  onClick={() => onOpen(s.cells?.length ? { cell: s.cells.map((c) => c.key) } : { workshop: [s.name] })} />
+              );
+            })}
           </ul>
         </div>
         <div className={card} style={cardStyle}>

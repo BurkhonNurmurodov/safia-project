@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Factory, UserRound, ListTree, MessageSquareText, Flag, Camera, KeyRound, CloudDownload } from "lucide-react";
+import { RefreshCw, Factory, UserRound, ListTree, MessageSquareText, Flag, Camera, KeyRound, CloudDownload, Layers, UserCog, LayoutGrid } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { localISO } from "../components/ui/DateRangePicker";
-import { FilterPanel, OptsFilter } from "../components/ui/ColumnFilter";
+import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -14,6 +14,7 @@ import AuditsRegister from "../components/audits/AuditsRegister";
 import AuditsAnalysis from "../components/audits/AuditsAnalysis";
 import { fmtAt } from "./admin/VerifixParity";
 import { shopLabel } from "../components/audits/auditUtil";
+import { cellLabel } from "../utils/cellName";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import { useTranslit } from "../utils/transliterate";
@@ -34,7 +35,8 @@ import { useAuT, fill } from "./auditsText";
 
 const KINDS = ["tech", "kru"];
 const VIEWS = ["list", "analysis"];
-const NO_FILTERS = { workshop: [], inspector: [], task: [], question: null, top: false, photo: null };
+const NO_FILTERS = { workshop: [], inspector: [], task: [], question: null, top: false, photo: null,
+  shift: null, manager: [], cell: [] };
 
 function monthStart() {
   const d = new Date();
@@ -96,8 +98,29 @@ export default function Audits() {
   const switchKind = (k) => { setF(NO_FILTERS); setQ(""); setParam("k", k); };
   const openRegister = (patch) => { setF({ ...NO_FILTERS, ...patch }); setQ(""); setParam("v", "list"); };
 
-  const facets = M?.facets || { workshop: [], inspector: [], task: [] };
+  const facets = M?.facets || { workshop: [], inspector: [], task: [], cells: [] };
   const opts = (key) => facets[key].map((x) => x.value);
+
+  // Shift → Brigadir → Cell: the panel's workshops are our cells (by code), and
+  // each level narrows the one below it. A pick the narrowed list no longer
+  // offers is dropped — a filter naming a value the page cannot show is worse.
+  const cells = facets.cells || [];
+  const inShift = (c, s) => s.shift == null || c.shift === s.shift;
+  const inBrig = (c, s) => !s.manager.length || s.manager.includes(c.manager_id);
+  const narrow = (s) => {
+    const manager = s.manager.filter((id) => cells.some((c) => c.manager_id === id && inShift(c, s)));
+    const t = { ...s, manager };
+    return { ...t, cell: s.cell.filter((k) => cells.some((c) => c.key === k && inShift(c, t) && inBrig(c, t))) };
+  };
+  const shifts = [...new Set(cells.map((c) => c.shift).filter((n) => n === 1 || n === 2))].sort();
+  const brigs = [...new Map(cells.filter((c) => c.manager_id && inShift(c, f))
+    .map((c) => [c.manager_id, c.brigadir])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  const brigName = (id) => tl(cells.find((c) => c.manager_id === id)?.brigadir || `#${id}`);
+  const cellOpts = cells.filter((c) => inShift(c, f) && inBrig(c, f));
+  const cellName = (k) => { const c = cells.find((x) => x.key === k); return c ? cellLabel(c.code, tl(c.leader || "")) : k; };
+  const shiftNote = f.shift != null ? fill(T.shiftN, { n: f.shift }) : null;
+  const cellNote = [shiftNote, f.manager.length === 1 ? brigName(f.manager[0]) : f.manager.length ? `${T.fBrigadir}: ${f.manager.length}` : null]
+    .filter(Boolean).join(" · ");
   const multi = (key, label, icon, render) => ({
     key, icon, label, group: key === "task" ? T.grpWhat : T.grpWhere,
     active: f[key].length > 0,
@@ -109,7 +132,35 @@ export default function Audits() {
     ),
   });
   const sections = [
-    multi("workshop", T.fWorkshop, Factory, (v) => shopLabel(tx(v))),
+    {
+      key: "shift", icon: Layers, label: T.fShift, group: T.grpWhere, active: f.shift != null,
+      display: shiftNote || "", onClear: () => setF((s) => narrow({ ...s, shift: null })),
+      render: ({ close } = {}) => (
+        <PickFilter close={close} value={f.shift ?? "__all__"}
+          opts={[{ value: "__all__", label: T.all }, ...shifts.map((n) => ({ value: n, label: fill(T.shiftN, { n }) }))]}
+          onChange={(v) => setF((s) => narrow({ ...s, shift: v === "__all__" ? null : Number(v) }))} />
+      ),
+    },
+    {
+      key: "manager", icon: UserCog, label: T.fBrigadir, group: T.grpWhere, active: f.manager.length > 0,
+      display: f.manager.map(brigName).join(", "), onClear: () => setF((s) => narrow({ ...s, manager: [] })),
+      render: () => (
+        <OptsFilter searchable opts={brigs.map(([id]) => id)} sel={f.manager} labelOf={brigName}
+          onChange={(v) => setF((s) => narrow({ ...s, manager: v }))}
+          note={shiftNote ? `${shiftNote} · ${brigs.length}` : null} />
+      ),
+    },
+    {
+      key: "cell", icon: LayoutGrid, label: T.fCell, group: T.grpWhere, active: f.cell.length > 0,
+      display: f.cell.map(cellName).join(", "), onClear: () => setF((s) => ({ ...s, cell: [] })),
+      render: () => (
+        <OptsFilter searchable opts={cellOpts.map((c) => c.key)} sel={f.cell} labelOf={cellName}
+          onChange={(v) => setF((s) => ({ ...s, cell: v }))}
+          note={cellNote ? `${cellNote} · ${cellOpts.length}` : null} />
+      ),
+    },
+    // A workshop the panel names by no cell of ours — reached only from a «Tahlil» bar.
+    f.workshop.length > 0 && multi("workshop", T.fWorkshop, Factory, (v) => shopLabel(tx(v))),
     multi("inspector", T.fInspector, UserRound, (v) => tl(v)),
     multi("task", T.fTask, ListTree, (v) => tx(v)),
     f.question && {

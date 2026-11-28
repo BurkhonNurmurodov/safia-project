@@ -43,10 +43,12 @@ def _period(date_from: Optional[str], date_to: Optional[str]) -> tuple[date, dat
 
 
 def _filters(workshop: list[str], inspector: list[str], task: list[str],
-             question: Optional[str], top: bool, photo: Optional[str] = None) -> dict:
+             question: Optional[str], top: bool, photo: Optional[str] = None,
+             shift: Optional[int] = None, manager: list[int] = (), cell: list[str] = ()) -> dict:
     return {"workshop": [w for w in workshop if w], "inspector": [i for i in inspector if i],
             "task": [t for t in task if t], "question": question or None, "top": top,
-            "photo": photo if photo in ("yes", "no") else None}
+            "photo": photo if photo in ("yes", "no") else None,
+            "shift": shift if shift in (1, 2) else None, "manager": list(manager), "cell": [c for c in cell if c]}
 
 
 @router.get("/meta")
@@ -62,24 +64,26 @@ def meta(kind: str = "tech", date_from: Optional[str] = None, date_to: Optional[
 def rows(kind: str = "tech", date_from: Optional[str] = None, date_to: Optional[str] = None,
          workshop: list[str] = Query(default=[]), inspector: list[str] = Query(default=[]),
          task: list[str] = Query(default=[]), question: Optional[str] = None, top: bool = False,
-         photo: Optional[str] = None, q: str = "", sort: str = "day", dir: str = "desc", page: int = 1,
+         photo: Optional[str] = None, shift: Optional[int] = None, manager: list[int] = Query(default=[]),
+         cell: list[str] = Query(default=[]), q: str = "", sort: str = "day", dir: str = "desc", page: int = 1,
          size: int = Query(default=50, ge=10, le=200),
          db: Session = Depends(get_db), _: dict = Depends(require_page("audits"))):
     k = _kind(kind)
     d1, d2 = _period(date_from, date_to)
-    return pa.rows(db, k, d1, d2, _filters(workshop, inspector, task, question, top, photo), q=q[:200],
-                   sort=sort, desc=dir != "asc", page=page, size=size)
+    return pa.rows(db, k, d1, d2, _filters(workshop, inspector, task, question, top, photo, shift, manager, cell),
+                   q=q[:200], sort=sort, desc=dir != "asc", page=page, size=size)
 
 
 @router.get("/analysis")
 def analysis(kind: str = "tech", date_from: Optional[str] = None, date_to: Optional[str] = None,
              workshop: list[str] = Query(default=[]), inspector: list[str] = Query(default=[]),
              task: list[str] = Query(default=[]), question: Optional[str] = None, top: bool = False,
-             photo: Optional[str] = None,
+             photo: Optional[str] = None, shift: Optional[int] = None, manager: list[int] = Query(default=[]),
+             cell: list[str] = Query(default=[]),
              db: Session = Depends(get_db), _: dict = Depends(require_page("audits"))):
     k = _kind(kind)
     d1, d2 = _period(date_from, date_to)
-    return pa.analysis(db, k, d1, d2, _filters(workshop, inspector, task, question, top, photo))
+    return pa.analysis(db, k, d1, d2, _filters(workshop, inspector, task, question, top, photo, shift, manager, cell))
 
 
 @router.get("/photo/{path:path}")

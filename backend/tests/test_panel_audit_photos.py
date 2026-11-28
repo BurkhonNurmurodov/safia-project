@@ -133,5 +133,68 @@ class PhotoReadTest(unittest.TestCase):
         db.close()
 
 
+def qs_in(db, d1, d2, **f):
+    return sorted(r["question"] for r in pa.rows(db, "kru", d1, d2, f)["rows"])
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class CellFilterTest(unittest.TestCase):
+    """A panel workshop is placed on our cell by the code its name carries, and
+    the register narrows by that cell's shift, brigadir and code."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = ScratchDB()
+        # A past period reads the dated map — cell_links / cell_archive open their own session.
+        cls._patch = mock.patch("app.database.SessionLocal", cls.pg.Session)
+        cls._patch.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._patch.stop()
+        cls.pg.drop()
+
+    def test_shift_brigadir_and_cell(self):
+        from app.models import Cell, Manager, PanelAuditRow, RoleProfile
+
+        db = self.pg.Session()
+        db.add_all([Manager(id=1, name="Aripova", shift=1), Manager(id=2, name="Karimov", shift=2)])
+        db.flush()
+        db.add(RoleProfile(id=7, role="leader", name="Rahimova", manager_id=1))
+        db.flush()
+        db.add_all([Cell(verifix_code="9412", manager_id=1, leader_id=7), Cell(verifix_code="2811", manager_id=2)])
+        today = datetime.now(pa.TZ).date()
+        m = pa.first_of(today)
+        db.add_all([PanelAuditRow(kind="kru", month=m, day=today, workshop=w, workshop_id=i, question=q)
+                    for w, i, q in [("9412 Сдоба (кру) Рахимова", 5, "a"), ("1 - 2811 - Фасовка", 6, "b"),
+                                    ("Склад", 7, "c")]])
+        db.commit()
+
+        def qs(**f):
+            return qs_in(db, m, today, **f)
+
+        self.assertEqual(qs(), ["a", "b", "c"])
+        self.assertEqual(qs(shift=1), ["a"])
+        self.assertEqual(qs(manager=[2]), ["b"])
+        self.assertEqual(qs(cell=["2811"]), ["b"])
+        self.assertEqual(qs(shift=1, cell=["2811"]), [])          # each level narrows the next
+        row = next(r for r in pa.rows(db, "kru", m, today, {})["rows"] if r["question"] == "a")
+        self.assertEqual([(c["code"], c["leader"]) for c in row["cells"]], [("9412", "Rahimova")])
+        cells = {c["code"]: (c["shift"], c["brigadir"], c["count"]) for c in pa.facets(db, "kru", m, today)["cells"]}
+        self.assertEqual(cells, {"9412": (1, "Aripova", 1), "2811": (2, "Karimov", 1)})   # «Склад» is no cell
+        weak = {tuple(c["code"] for c in s["cells"]) for s in pa.analysis(db, "kru", m, today, {})["weakest"]}
+        self.assertEqual(weak, {("9412",), ("2811",), ()})
+        self.assertEqual(pa.analysis(db, "kru", m, today, {"manager": [1]})["minuses"], 1)
+
+        # A period that ended before today — and the span before it, which analysis also reads.
+        past = m - timedelta(days=1)
+        db.add(PanelAuditRow(kind="kru", month=pa.first_of(past), day=past, workshop="1 - 9412 - Сдоба",
+                             workshop_id=8, question="d"))
+        db.commit()
+        self.assertEqual(qs_in(db, pa.first_of(past), past, cell=["9412"]), ["d"])
+        self.assertEqual(pa.analysis(db, "kru", pa.first_of(past), past, {"shift": 1})["minuses"], 1)
+        db.close()
+
+
 if __name__ == "__main__":
     unittest.main()
