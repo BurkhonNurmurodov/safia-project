@@ -1390,10 +1390,10 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Reminder: is this task done?", "“{task}”\n\n👤 Asked by: {actor_name} · {creator_role_label}\n📅 Due: {date}\n⏰ Overdue: {late_label}\n✅ Answer: open the task and reply in its comments, with a photo or file"),
     },
     "task_status_changed": {
-        "uz": ("{actor_name} vazifa holatini o'zgartirdi", "Yangi holat: {status_label}\n{task}"),
-        "uz_cyrl": ("{actor_name} вазифа ҳолатини ўзгартирди", "Янги ҳолат: {status_label}\n{task}"),
-        "ru": ("{actor_name} изменил(а) статус задачи", "Новый статус: {status_label}\n{task}"),
-        "en": ("{actor_name} changed a task status", "New status: {status_label}\n{task}"),
+        "uz": ("{actor_name} vazifa holatini o'zgartirdi", "Yangi holat: {status_label}\n{task}\n📝 Izoh: {note}"),
+        "uz_cyrl": ("{actor_name} вазифа ҳолатини ўзгартирди", "Янги ҳолат: {status_label}\n{task}\n📝 Изоҳ: {note}"),
+        "ru": ("{actor_name} изменил(а) статус задачи", "Новый статус: {status_label}\n{task}\n📝 Комментарий: {note}"),
+        "en": ("{actor_name} changed a task status", "New status: {status_label}\n{task}\n📝 Comment: {note}"),
     },
     "task_comment": {
         "uz": ("{author_name} vazifaga izoh qoldirdi", "{comment}\nVazifa: {task}"),

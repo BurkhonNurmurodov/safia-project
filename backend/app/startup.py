@@ -381,6 +381,21 @@ def match_concern_workers_nov23() -> None:
         db.close()
 
 
+def add_task_comment_kind_column() -> None:
+    """Add kind to leader_task_comments (idempotent). NULL is an ordinary
+    message; "resolution" is the note a leader's task was closed with."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE leader_task_comments "
+                        "ADD COLUMN IF NOT EXISTS kind VARCHAR(12)"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] leader_task_comments kind migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_concern_comment_kind_column() -> None:
     """Add kind to leader_concern_comments (idempotent). NULL is an ordinary
     message; "resolution" is the mandatory note written when the concern was

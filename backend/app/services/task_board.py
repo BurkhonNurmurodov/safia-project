@@ -477,7 +477,8 @@ def parsed_comment(parsed: dict) -> tuple[str, list]:
     return text, uploads
 
 
-def add_comment(db: Session, payload: dict, t: LeaderTask, text: str, uploads: list):
+def add_comment(db: Session, payload: dict, t: LeaderTask, text: str, uploads: list,
+                kind: Optional[str] = None):
     """Store one comment and its files; (comment, files). Every file is checked
     and relayed BEFORE the comment is written, so one refused file refuses the
     whole message (`relay_uploads` raises) instead of posting it half-attached.
@@ -493,6 +494,7 @@ def add_comment(db: Session, payload: dict, t: LeaderTask, text: str, uploads: l
         author_profile=identity.viewer_profile_key(db, payload),
         author_name=payload.get("full_name"),
         text=text,
+        kind=kind,
     )
     db.add(c)
     db.flush()
@@ -561,6 +563,7 @@ def serialize_comment(c: LeaderTaskComment, payload: dict, db: Session, files=No
         "author_profile": c.author_profile,
         "author_name": c.author_name,
         "text": c.text,
+        "kind": c.kind,
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "edited_at": c.edited_at.isoformat() if c.edited_at else None,
         # Edit/delete rights of the CALLER, resolved server-side so the client

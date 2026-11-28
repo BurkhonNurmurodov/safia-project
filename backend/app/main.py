@@ -205,6 +205,7 @@ async def lifespan(app: FastAPI):
         backfill_concern_profiles, add_concern_owner_columns, backfill_concern_owner,
         backfill_concern_units, add_dm_reachability_columns,
         add_task_comment_author_ref, add_concern_comment_kind_column,
+        add_task_comment_kind_column,
         add_concern_worker_columns, match_concern_workers_nov23,
         add_task_assignee_kind_column,
         migrate_concern_solutions_to_thread,
@@ -554,6 +555,7 @@ async def lifespan(app: FastAPI):
     run(add_concern_owner_columns)
     run(add_task_comment_author_ref)
     run(add_concern_comment_kind_column)
+    run(add_task_comment_kind_column)
     run(add_concern_worker_columns)
     run(add_task_assignee_kind_column)
     run(migrate_concern_solutions_to_thread)

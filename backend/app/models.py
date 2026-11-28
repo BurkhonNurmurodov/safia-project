@@ -3472,6 +3472,9 @@ class LeaderTaskComment(Base):
     text               = Column(Text, nullable=False)
     created_at         = Column(DateTime(timezone=True), server_default=func.now())
     edited_at          = Column(DateTime(timezone=True), nullable=True)  # set on every edit
+    # NULL for ordinary chat, "resolution" for the mandatory note written when
+    # a LEADER's task was marked done (routers/tasks.py), as on a concern.
+    kind               = Column(String(12), nullable=True)
 
 
 class LeaderTaskCommentFile(Base):

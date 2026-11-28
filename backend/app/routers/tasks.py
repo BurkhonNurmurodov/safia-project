@@ -927,6 +927,10 @@ def delete_task(
 
 class StatusIn(BaseModel):
     status: str
+    # The CLOSING NOTE, required by the save that flips a task to done (the
+    # operator, 2026-11-28: «make finishing a leader's task require a comment
+    # like concerns»). It becomes a "resolution" message in the task's thread.
+    note: Optional[str] = None
 
 
 @router.patch("/{task_id}/status")
@@ -942,6 +946,12 @@ def set_status(
     _assert_can_set_status(db, payload, t, body.status)
 
     old = t.status
+    note = (body.note or "").strip()
+    closing = body.status == "done" and old != "done"
+    if closing and not note:
+        raise HTTPException(status_code=400, detail="A closing note is required")
+    if len(note) > 4000:
+        raise HTTPException(status_code=400, detail="Comment is too long")
     if body.status != old:
         # The flame is deliberately untouched: it says the work was urgent, and
         # that stays true once the work is done (and once it is reopened).
@@ -950,12 +960,16 @@ def set_status(
         elif old == "done":
             t.completed_at = None
         t.status = body.status
+        if closing:
+            # No `task_comment` DM: the status notice below carries the note.
+            tb.add_comment(db, payload, t, note, [], kind="resolution")
 
         sub = int(payload["sub"])
         params = {
             "actor_name": payload.get("full_name"),
             "task_status": body.status,
             "task": _snippet(t.task_text),
+            "note": note if closing else "",
         }
         if t.created_by_profile:
             # Everyone working as the brigadir who set the task hears about it.
@@ -1193,6 +1207,9 @@ def delete_task_comment(
 ):
     t = _get_visible_task(task_id, payload, db)
     c = _get_own_comment(task_id, comment_id, payload, db)
+    # The note the task was closed with is its record of how; edits stay open.
+    if c.kind == "resolution":
+        raise HTTPException(status_code=400, detail="The closing note cannot be deleted")
     gone_id, gone_text = c.id, c.text
     db.delete(c)
     db.commit()

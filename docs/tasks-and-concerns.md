@@ -532,6 +532,32 @@ comments the uploading the picture or file». Asked: the assignee keeps «to do�
   `task_reminder`'s answer row now asks for a reply with a photo or file
   instead of «set its status».
 
+## Finishing a leader's task asks a closing note, like a concern (2026-11-28)
+
+The operator: «make finishing a leader's task require a comment like concerns».
+
+- **The flip INTO «done» needs a note** — `PATCH /api/tasks/{id}/status`
+  takes `{status, note}` and refuses a blank note on that save («A closing
+  note is required», 400; ≤ 4000 characters). Whoever finishes writes it: the
+  leader on a task their brigadir set, the manager on a task from the top
+  (the status right is unchanged — `_status_choices`). Any other move, and a
+  done → done save, needs nothing. **Leader tasks only**: the brigadir and
+  shift-manager tiers (`/api/brigadir-tasks`, `/api/shift-manager-tasks`)
+  close as before.
+- **The note is a message in the task's thread**, `kind="resolution"` on
+  `leader_task_comments` (column added at boot, `add_task_comment_kind_column`)
+  — the thread shows it with the green ✓ «Yechim» tag (`CommentsModal`'s
+  built-in kind), it may be edited but **never deleted** (the delete answers
+  400), and it counts in `comment_count`. No `task_comment` DM for it: the
+  creator's `task_status_changed` notice carries it as a «📝 Izoh» row (the
+  other tiers send no `note`, so their row drops out).
+- **The UI asks first** — `components/tasks/DoneNoteModal.jsx` (`needsDoneNote`
+  is the one question: a leader-tier row going into done), opened by the pill
+  and the phone picker on `/tasks` and by the pill AND a drag into
+  «Bajarildi» on «Rahbariyat vazifalari»; the card moves once the note is
+  saved, and a refusal stays on the dialog. A tab from before this sends no
+  note and gets the 400 until it reloads.
+
 ## Every new concern to Umarbek Karimov — RETIRED 2026-11-16
 
 From 2026-11-11 Umarbek Karimov (shift manager) got EVERY new concern in

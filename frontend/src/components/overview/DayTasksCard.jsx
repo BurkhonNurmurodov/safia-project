@@ -69,6 +69,7 @@ import CommentsModal, { CommentsButton } from "../ui/CommentsModal";
 import { SkeletonBlock } from "../ui/Skeleton";
 import { useToast } from "../ui/Toast";
 import TaskFormModal from "../tasks/TaskFormModal";
+import DoneNoteModal, { needsDoneNote } from "../tasks/DoneNoteModal";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
 import { useCapabilities } from "../../hooks/useCapabilities";
@@ -110,6 +111,7 @@ export default function DayTasksCard({ params }) {
 
   const [thread, setThread] = useState(null);           // the task whose chat is open
   const [form, setForm] = useState(null);               // the task form's opening state
+  const [doneTask, setDoneTask] = useState(null);       // a leader's task waiting for its closing note
   // Folded or open — remembered per browser (a convenience, never a right).
   const [open, setOpen] = usePersistentState("day_tasks_open", false);
   const [search, setSearch] = useState("");             // the board's text filter
@@ -215,8 +217,8 @@ export default function DayTasksCard({ params }) {
   // The card moves AT ONCE (a drop that snapped back until the server answered
   // would read as refused); the read that follows puts the server's word on it.
   const setStatus = useMutation({
-    mutationFn: ({ task, status }) =>
-      api.patch(`${endpointFor(task.kind)}/${task.id}/status`, { status }).then((r) => r.data),
+    mutationFn: ({ task, status, note }) =>
+      api.patch(`${endpointFor(task.kind)}/${task.id}/status`, { status, note }).then((r) => r.data),
     onMutate: ({ task, status }) => {
       const today = localISO(new Date());
       const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
@@ -235,10 +237,18 @@ export default function DayTasksCard({ params }) {
         })),
       } : old);
     },
-    onSuccess: refresh,
-    onError: (e) => { toast.error(e?.response?.data?.detail || t("tasks.saveError")); refresh(); },
+    onSuccess: () => { refresh(); setDoneTask(null); },
+    // A refused closing note stays on its dialog, which shows why.
+    onError: (e, vars) => { if (!vars?.note) toast.error(e?.response?.data?.detail || t("tasks.saveError")); refresh(); },
   });
   const savingStatusId = setStatus.isPending ? setStatus.variables?.task?.id : null;
+  // A leader's task asks for its closing note first (DoneNoteModal) — a drop
+  // into «Bajarildi» too; the card moves once the note is saved.
+  const requestStatus = (task, status) => {
+    if (!needsDoneNote(task.kind, task.status, status)) return setStatus.mutate({ task, status });
+    setStatus.reset();
+    setDoneTask(task);
+  };
 
   // DRAG A CARD TO ANOTHER COLUMN (2026-11-22) — the status pill's own right
   // (`status_options`), so a drop never asks for what the PATCH refuses. With
@@ -289,7 +299,7 @@ export default function DayTasksCard({ params }) {
       dragEnd.current = null;
       ghostAt.current = null;
       if (started) { setDrag(null); setOver(null); }
-      if (drop && started && target) setStatus.mutate({ task, status: target });
+      if (drop && started && target) requestStatus(task, target);
     };
     const onUp = () => end(true);
     const onCancel = () => end(false);
@@ -433,7 +443,7 @@ export default function DayTasksCard({ params }) {
                   saving={savingStatusId === task.id}
                   editable
                   options={task.status_options}
-                  onChange={(st) => setStatus.mutate({ task, status: st })}
+                  onChange={(st) => requestStatus(task, st)}
                 />
               )}
               {task.can_remind && (task.reminded ? (
@@ -593,6 +603,16 @@ export default function DayTasksCard({ params }) {
           initial={form}
           onClose={() => setForm(null)}
           onSaved={refresh}
+        />
+      )}
+
+      {doneTask && (
+        <DoneNoteModal
+          text={doneTask.text}
+          saving={setStatus.isPending}
+          error={setStatus.error ? (setStatus.error.response?.data?.detail || t("tasks.saveError")) : null}
+          onClose={() => setDoneTask(null)}
+          onSubmit={(note) => setStatus.mutate({ task: doneTask, status: "done", note })}
         />
       )}
 
