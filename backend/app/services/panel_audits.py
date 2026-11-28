@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from collections import defaultdict
@@ -445,6 +446,39 @@ def _cell(k: str, cmap: dict) -> dict:
     return {"key": k, "id": c.get("id"), "code": c.get("code"), "leader": c.get("leader")}
 
 
+# A workshop on no cell (a freezer, a store, the Keles rooms) still answers to
+# the brigadir the panel writes into its name — «Келес морозильник мясной (кру)
+# Ахмедова Муниса» (2026-11-28, the operator: «Yes, by brigadir»). Matched on the
+# name's consonants, so «Урозов» is «O'razov» and «Комолова» is «Kamolova»;
+# surname AND first name, either order; one brigadir or nobody.
+
+def _skel(word: str) -> str:
+    from app.translit import transliterate
+    s = transliterate(word, "uz").lower().replace("kh", "h").replace("x", "h").replace("q", "k")
+    return re.sub(r"[^bcdfghjklmnprstvwz]", "", s)
+
+
+def _words(s: Optional[str]) -> list[str]:
+    return re.findall(r"[^\W\d_]+", re.sub(r"['ʻʼ‘’`]", "", s or ""))
+
+
+def _brigs(db: Session) -> list[tuple[dict, str, str]]:
+    from app.models import Manager
+    out = []
+    for m in db.query(Manager).filter(Manager.archived.is_(False)):
+        for name in [m.name, *[a for a in (m.name_aliases or []) if isinstance(a, str)]]:
+            w = [_skel(x) for x in _words(name)][:2]
+            if len(w) == 2 and len(w[0]) >= 3 and w[1]:
+                out.append(({"manager_id": m.id, "brigadir": m.name, "shift": m.shift}, w[0], w[1]))
+    return out
+
+
+def _room_brig(workshop: Optional[str], brigs: list) -> Optional[dict]:
+    words = {_skel(x) for x in _words(workshop)}
+    hit = {b["manager_id"]: b for b, sur, first in brigs if sur in words and first in words}
+    return next(iter(hit.values())) if len(hit) == 1 else None
+
+
 def _shop_is(workshop: Optional[str], workshop_id: Optional[int]):
     W = PanelAuditRow
     return and_(W.workshop.is_(None) if workshop is None else W.workshop == workshop,
@@ -455,16 +489,19 @@ def _scoped(db: Session, kind: str, d1: date, d2: date, f: dict):
     q = db.query(PanelAuditRow).filter(PanelAuditRow.kind == kind, PanelAuditRow.day >= d1,
                                        PanelAuditRow.day <= d2)
     if f.get("shift") or f.get("manager") or f.get("cell"):
-        cmap = _cmap(db, d2)
+        cmap, brigs = _cmap(db, d2), _brigs(db)
 
-        def ok(k: str) -> bool:
-            c = cmap[k]
+        def ok(c: dict, k: Optional[str]) -> bool:   # k None = a room on no cell, only its brigadir
             return ((not f.get("shift") or c.get("shift") == f["shift"])
                     and (not f.get("manager") or c.get("manager_id") in f["manager"])
                     and (not f.get("cell") or k in f["cell"]))
-        shops = q.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id).distinct().all()
-        hit = [_shop_is(w, wid) for w, wid in shops if any(ok(k) for k in _keys(w, wid, cmap))]
-        q = q.filter(or_(*hit) if hit else false())   # a workshop on no cell is on no shift or brigadir
+        hit = []
+        for w, wid in q.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id).distinct():
+            ks = _keys(w, wid, cmap)
+            room = None if ks else _room_brig(w, brigs)
+            if any(ok(cmap[k], k) for k in ks) or (room and ok(room, None)):
+                hit.append(_shop_is(w, wid))
+        q = q.filter(or_(*hit) if hit else false())   # a room naming no brigadir is on no shift either
     if f.get("workshop"):
         q = q.filter(PanelAuditRow.workshop.in_(f["workshop"]))
     if f.get("inspector"):
@@ -495,17 +532,26 @@ def facets(db: Session, kind: str, d1: date, d2: date) -> dict:
 
     # The cells the period's minuses fall on, with what the Shift → Brigadir →
     # Cell filters list them by.
-    cmap = _cmap(db, d2)
+    cmap, brigs = _cmap(db, d2), _brigs(db)
     per: dict[str, int] = defaultdict(int)
+    by_brig: dict[int, dict] = {}     # every brigadir the period's minuses reach — through a cell or a room
     for w, wid, n in (base.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id, func.count())
                       .group_by(PanelAuditRow.workshop, PanelAuditRow.workshop_id)):
-        for k in _keys(w, wid, cmap):
+        ks = _keys(w, wid, cmap)
+        for k in ks:
             per[k] += n
+        room = None if ks else _room_brig(w, brigs)
+        for c in ([cmap[k] for k in ks] or ([room] if room else [])):
+            if c.get("manager_id"):
+                b = by_brig.setdefault(c["manager_id"], {"id": c["manager_id"], "name": c.get("brigadir"),
+                                                         "shift": c.get("shift"), "count": 0})
+                b["count"] += n
     cells = [{**_cell(k, cmap), "brigadir": cmap[k].get("brigadir"), "manager_id": cmap[k].get("manager_id"),
               "shift": cmap[k].get("shift"), "count": n} for k, n in per.items()]
     cells.sort(key=lambda c: c["code"] or "")
     return {"workshop": counts(PanelAuditRow.workshop), "inspector": counts(PanelAuditRow.inspector),
-            "task": counts(PanelAuditRow.task), "cells": cells}
+            "task": counts(PanelAuditRow.task), "cells": cells,
+            "brigadirs": sorted(by_brig.values(), key=lambda b: b["name"] or "")}
 
 
 def _row(r: PanelAuditRow, photos: Optional[dict] = None, cmap: Optional[dict] = None) -> dict:

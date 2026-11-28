@@ -121,9 +121,20 @@ was built and dropped the same day: it duplicated that card.)
   - **The filters «Smena» → «Brigadir» → «Yacheyka»** replace the workshop
     list (`shift`, `manager`, `cell` on `/rows` and `/analysis`; the options are
     `meta.facets.cells` — the period's cells with their shift, brigadir and
-    leader). Each narrows the next and says so; a pick the narrowed list no
-    longer offers is dropped. A workshop on no cell drops out once any of the
-    three is set. The `workshop` filter stays — a «Tahlil» bar of a workshop on
+    leader — and `meta.facets.brigadirs`, every brigadir the period's minuses
+    reach). Each narrows the next and says so; a pick the narrowed list no
+    longer offers is dropped.
+  - **A room on no cell answers to the brigadir its name carries** (2026-11-28,
+    the operator: «Yes, by brigadir»): «Келес морозильник мясной (кру) Ахмедова
+    Муниса» is Axmedova Munisa's and on her shift (`panel_audits._room_brig`).
+    The name is matched on its consonants after transliteration («Урозов
+    Аскар» = «O'razov Asqar», «Комолова» = «Kamolova»), surname AND first name
+    in either order, against every active brigadir and their earlier spellings
+    (`name_aliases`); two brigadirs matching is nobody. Checked on production's
+    rows from 1 Oct: 19 KRU rooms, 1,612 minuses, under five brigadirs; the
+    rest — freezers, stores, hubs, «Б2Б», «Отправка» naming nobody, about 4,400
+    KRU minuses, and «Уктам Бурхонов», who is no brigadir — still drop out once
+    any of the three filters is set. The «Yacheyka» filter never reaches a room. The `workshop` filter stays — a «Tahlil» bar of a workshop on
     no cell opens the register through it, and only then is it on the bar.
   - Not done: the column still SORTS by the panel's stored name, the search
     reads the panel's name (a code is found, a leader's name is not — the

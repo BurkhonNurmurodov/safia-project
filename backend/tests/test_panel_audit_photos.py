@@ -158,7 +158,8 @@ class CellFilterTest(unittest.TestCase):
         from app.models import Cell, Manager, PanelAuditRow, RoleProfile
 
         db = self.pg.Session()
-        db.add_all([Manager(id=1, name="Aripova", shift=1), Manager(id=2, name="Karimov", shift=2)])
+        db.add_all([Manager(id=1, name="Aripova", shift=1), Manager(id=2, name="Karimov", shift=2),
+                    Manager(id=3, name="Axmedova Munisa", shift=1), Manager(id=4, name="O'razov Asqar", shift=2)])
         db.flush()
         db.add(RoleProfile(id=7, role="leader", name="Rahimova", manager_id=1))
         db.flush()
@@ -167,23 +168,28 @@ class CellFilterTest(unittest.TestCase):
         m = pa.first_of(today)
         db.add_all([PanelAuditRow(kind="kru", month=m, day=today, workshop=w, workshop_id=i, question=q)
                     for w, i, q in [("9412 Сдоба (кру) Рахимова", 5, "a"), ("1 - 2811 - Фасовка", 6, "b"),
-                                    ("Склад", 7, "c")]])
+                                    ("Склад", 7, "c"), ("Келес морозильник мясной (кру) Ахмедова Муниса", 9, "e"),
+                                    ("2 - 4921 выпекания 1 (кру) Урозов Аскар", 10, "f")]])
         db.commit()
 
         def qs(**f):
             return qs_in(db, m, today, **f)
 
-        self.assertEqual(qs(), ["a", "b", "c"])
-        self.assertEqual(qs(shift=1), ["a"])
+        self.assertEqual(qs(), ["a", "b", "c", "e", "f"])
+        self.assertEqual(qs(shift=1), ["a", "e"])            # a room on no cell answers to the brigadir it names
         self.assertEqual(qs(manager=[2]), ["b"])
+        self.assertEqual(qs(manager=[4]), ["f"])             # «Урозов Аскар» is «O'razov Asqar»
         self.assertEqual(qs(cell=["2811"]), ["b"])
         self.assertEqual(qs(shift=1, cell=["2811"]), [])          # each level narrows the next
         row = next(r for r in pa.rows(db, "kru", m, today, {})["rows"] if r["question"] == "a")
         self.assertEqual([(c["code"], c["leader"]) for c in row["cells"]], [("9412", "Rahimova")])
         cells = {c["code"]: (c["shift"], c["brigadir"], c["count"]) for c in pa.facets(db, "kru", m, today)["cells"]}
         self.assertEqual(cells, {"9412": (1, "Aripova", 1), "2811": (2, "Karimov", 1)})   # «Склад» is no cell
+        brigs = {b["name"]: (b["shift"], b["count"]) for b in pa.facets(db, "kru", m, today)["brigadirs"]}
+        self.assertEqual(brigs, {"Aripova": (1, 1), "Karimov": (2, 1), "Axmedova Munisa": (1, 1),
+                                 "O'razov Asqar": (2, 1)})
         weak = {tuple(c["code"] for c in s["cells"]) for s in pa.analysis(db, "kru", m, today, {})["weakest"]}
-        self.assertEqual(weak, {("9412",), ("2811",), ()})
+        self.assertEqual(weak, {("9412",), ("2811",), ()})   # three rooms share the empty tuple
         self.assertEqual(pa.analysis(db, "kru", m, today, {"manager": [1]})["minuses"], 1)
 
         # A period that ended before today — and the span before it, which analysis also reads.

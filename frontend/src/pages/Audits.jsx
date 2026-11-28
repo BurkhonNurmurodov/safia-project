@@ -101,21 +101,22 @@ export default function Audits() {
   const facets = M?.facets || { workshop: [], inspector: [], task: [], cells: [] };
   const opts = (key) => facets[key].map((x) => x.value);
 
-  // Shift → Brigadir → Cell: the panel's workshops are our cells (by code), and
-  // each level narrows the one below it. A pick the narrowed list no longer
-  // offers is dropped — a filter naming a value the page cannot show is worse.
+  // Shift → Brigadir → Cell: the panel's workshops are our cells (by code) —
+  // a room on no cell answers to the brigadir its name carries, so the
+  // brigadirs come from the server whole. Each level narrows the one below it;
+  // a pick the narrowed list no longer offers is dropped.
   const cells = facets.cells || [];
+  const brigList = facets.brigadirs || [];
   const inShift = (c, s) => s.shift == null || c.shift === s.shift;
   const inBrig = (c, s) => !s.manager.length || s.manager.includes(c.manager_id);
   const narrow = (s) => {
-    const manager = s.manager.filter((id) => cells.some((c) => c.manager_id === id && inShift(c, s)));
+    const manager = s.manager.filter((id) => brigList.some((b) => b.id === id && inShift(b, s)));
     const t = { ...s, manager };
     return { ...t, cell: s.cell.filter((k) => cells.some((c) => c.key === k && inShift(c, t) && inBrig(c, t))) };
   };
-  const shifts = [...new Set(cells.map((c) => c.shift).filter((n) => n === 1 || n === 2))].sort();
-  const brigs = [...new Map(cells.filter((c) => c.manager_id && inShift(c, f))
-    .map((c) => [c.manager_id, c.brigadir])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
-  const brigName = (id) => tl(cells.find((c) => c.manager_id === id)?.brigadir || `#${id}`);
+  const shifts = [...new Set(brigList.map((b) => b.shift).filter((n) => n === 1 || n === 2))].sort();
+  const brigs = brigList.filter((b) => inShift(b, f));
+  const brigName = (id) => tl(brigList.find((b) => b.id === id)?.name || `#${id}`);
   const cellOpts = cells.filter((c) => inShift(c, f) && inBrig(c, f));
   const cellName = (k) => { const c = cells.find((x) => x.key === k); return c ? cellLabel(c.code, tl(c.leader || "")) : k; };
   const shiftNote = f.shift != null ? fill(T.shiftN, { n: f.shift }) : null;
@@ -145,7 +146,7 @@ export default function Audits() {
       key: "manager", icon: UserCog, label: T.fBrigadir, group: T.grpWhere, active: f.manager.length > 0,
       display: f.manager.map(brigName).join(", "), onClear: () => setF((s) => narrow({ ...s, manager: [] })),
       render: () => (
-        <OptsFilter searchable opts={brigs.map(([id]) => id)} sel={f.manager} labelOf={brigName}
+        <OptsFilter searchable opts={brigs.map((b) => b.id)} sel={f.manager} labelOf={brigName}
           onChange={(v) => setF((s) => narrow({ ...s, manager: v }))}
           note={shiftNote ? `${shiftNote} · ${brigs.length}` : null} />
       ),
