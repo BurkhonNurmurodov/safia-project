@@ -14211,3 +14211,55 @@ def tasker_cells_seed() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# 28 Nov 2026: the operator — «if the data in the file is showing today put it
+# today, doesn't matter what» (Торт Барби: the 28.11 file's order 1848517 is due
+# 27.11 in SAP, so its 108 showed on no day). `pp_calc.OWN_DAY_FROM` makes every
+# day from 27.11 read its own file; this re-states 27.11 and 28.11 ONCE from the
+# files already stored, for every unit an upload reaches, so nobody has to upload
+# them again. Snapshot only — the «SAP reja» / «SAP fakt» columns; nothing typed
+# is touched (`TYPED_ONLY_FROM`). A new flag for a second run.
+OWN_DAY_REFILL_FLAG = "oneshot:own_day_refill_nov27_28"
+
+
+def own_day_refill_nov27_28() -> None:
+    from app.routers.production import (_autofill_manager_ids, _ingest_for_manager,
+                                        _stored_slices)
+    from app.services import action_log
+
+    title = "SAP reja: 27 va 28.11 fayl kuni bo'yicha qayta yozildi"
+    days = [date(2026, 11, 27), date(2026, 11, 28)]
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": OWN_DAY_REFILL_FLAG})
+        if db.query(AppSetting).filter_by(key=OWN_DAY_REFILL_FLAG).first():
+            db.rollback()
+            return
+        targets = sorted(_autofill_manager_ids(db))
+        rows = []
+        for day in days:
+            faza_ops, order_sku, order_deliv = _stored_slices(db, day)
+            if not faza_ops:
+                rows.append(("📄", str(day), "saqlangan faza yo'q — tegilmadi"))
+                continue
+            n = 0
+            for mid in targets:
+                n += _ingest_for_manager(db, mid, day, "both", faza_ops=faza_ops,
+                                         order_sku=order_sku, order_deliv=order_deliv)
+            rows.append(("📄", str(day), f"{len(faza_ops)} operatsiya · {len(targets)} brigadir · {n} qator"))
+            action_log.record_system(
+                "shopfloor", "production.phase_uploaded", db=db, target_kind="batch",
+                target_id=f"pp:{day}", day=day,
+                details=[("date", str(day)), ("rows", n), ("count", len(targets))],
+                reason="Fayl kuni qoidasi (one-shot 2026-11-28)")
+            print(f"[startup] own-day refill {day}: {len(faza_ops)} ops, {len(targets)} units, {n} rows")
+        db.add(AppSetting(key=OWN_DAY_REFILL_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] own-day refill failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

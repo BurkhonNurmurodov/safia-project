@@ -391,6 +391,8 @@ try:
     shift1_copy_nov26()
     from app.startup import undo_copy_nov27_five
     undo_copy_nov27_five()
+    from app.startup import own_day_refill_nov27_28
+    own_day_refill_nov27_28()
     from app.startup import umarbek_containers_all
     umarbek_containers_all()
     from app.startup import play_reviewer_profile
