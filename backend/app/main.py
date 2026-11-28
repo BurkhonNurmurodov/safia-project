@@ -424,6 +424,8 @@ async def lifespan(app: FastAPI):
     later(undo_copy_nov27_five)                 # 26 Nov: that copy taken back for five supervisors (once)
     from app.startup import own_day_refill_nov27_28
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
+    from app.services import zaga_k_nov27_28
+    later(zaga_k_nov27_28.run)                  # 28 Nov: 27–28.11 zaga re-dated by col K, re-ingested (once)
     from app.startup import umarbek_containers_all
     later(umarbek_containers_all)               # 25 Nov: every container page for Umarbek Karimov (once)
     from app.startup import play_reviewer_profile

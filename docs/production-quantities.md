@@ -365,6 +365,8 @@ inflated on both sides.
 > found. **Consequence to know**: every day from 17.09 to 28.11 was keyed by the
 > START date; stored days do not re-read themselves, and the stored заголовок
 > rows carry J, so a day is corrected only by uploading its files again.
+>
+> **27.11 and 28.11 re-dated without a re-upload (2026-11-28, one-shot `services/zaga_k_nov27_28.py`).** The col K dates of the operator's «zaga 2711» / «zaga 2811» files are embedded in the module; the stored zaga rows of those two days get them (row index 6) and both days are re-ingested, SAP columns only. Talipova's F00001225 on 28.11: 1,560 → 1,200. Earlier days still carry col J until their files are uploaded again.
 
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок

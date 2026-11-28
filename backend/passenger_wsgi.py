@@ -394,6 +394,8 @@ try:
     undo_copy_nov27_five()
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
+    from app.services import zaga_k_nov27_28
+    zaga_k_nov27_28.run()
     from app.startup import umarbek_containers_all
     umarbek_containers_all()
     from app.startup import play_reviewer_profile
