@@ -17,7 +17,8 @@ Real column layout (1-based) — фаза:
     J ПодтвВыходПрод(ACTUAL) · K work-place
 Real column layout (1-based) — заголовок:
     A Заказ(order) · B Материал(SKU) · D Завод · E Кол-во заказа · F ПоставлКол-во
-    G подтв.выход · J БазисСрокКонца(date) · L Краткий текст материала(name) · M статус
+    G подтв.выход · J СрокНачала/Базис (START) · K БазисСрокКонца (FINISH — the
+    order's due day, found by its header) · L Краткий текст материала(name) · M статус
 """
 from __future__ import annotations
 
@@ -39,7 +40,16 @@ from app.services.latin_code import latin_code
 # days is counted in FULL twice, in the loaded minutes as well as the quantity.
 FZ_ORDER, FZ_OP, FZ_WC, FZ_NAME, FZ_PLAN, FZ_STATUS, FZ_DATE, FZ_CONF = 1, 2, 3, 4, 5, 7, 8, 10
 # заголовок (order headers)
-ZG_ORDER, ZG_SKU, ZG_PLANT, ZG_ORDQTY, ZG_DELIV, ZG_CONF, ZG_DATE, ZG_NAME, ZG_STATUS = 1, 2, 4, 5, 6, 7, 10, 12, 13
+ZG_ORDER, ZG_SKU, ZG_PLANT, ZG_ORDQTY, ZG_DELIV, ZG_CONF, ZG_DATE, ZG_NAME, ZG_STATUS = 1, 2, 4, 5, 6, 7, 11, 12, 13
+# ZG_DATE is the order's FINISH day, «БазисСрокКонца». Until 2026-11-28 it was
+# read from col J, which in the export is «СрокНачала/Базис» — the order's START
+# (the operator confirmed J = start, K = finish). Read from J, an order looked
+# due a day before its own work (Торт Барби 1848517: J 27.11, work 28.11) and
+# its plan landed on a day already filled, i.e. on no day; Talipova's
+# F00001225 read the 28.11 order (1560) instead of the one finishing that day
+# (1847379, 1200). The column is found by its HEADER («…срок…конц…»), ZG_DATE
+# only when no header names it.
+_ZG_DUE_HEADS = ("конц",)
 
 # render-ready headers for the view switcher (faza shows the resolved SKU)
 FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв."]
@@ -193,9 +203,17 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
     order_due: dict[str, object] = {}
     rows: list[list] = []
     seen = 0
+    due_col = ZG_DATE
+    due_found = False
     for row in ws.iter_rows(values_only=True):
         sku = _str(_get(row, ZG_SKU))
         if not _SAP_RE.match(sku):          # skips header + blank rows
+            if not due_found and seen == 0:
+                for i, cell in enumerate(row or (), start=1):
+                    h = _str(cell).lower()
+                    if "срок" in h and any(k in h for k in _ZG_DUE_HEADS):
+                        due_col, due_found = i, True
+                        break
             continue
         order = _str(_get(row, ZG_ORDER))
         if order:
@@ -203,14 +221,14 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
             # «ПоставлКол-во» (col F) — what Excel's «План пост» (col M) looks up.
             order_deliv[order] = _num(_get(row, ZG_DELIV))
             # «БазисСрокКонца» (col J) — the day that delivery belongs to.
-            order_due[order] = _to_date(_get(row, ZG_DATE))
+            order_due[order] = _to_date(_get(row, due_col))
         seen += 1
         if catalog_skus and sku not in catalog_skus:
             continue
         rows.append([
             order, sku, _str(_get(row, ZG_PLANT)), _num(_get(row, ZG_ORDQTY)),
             _num(_get(row, ZG_DELIV)), _num(_get(row, ZG_CONF)),
-            (_to_date(_get(row, ZG_DATE)).isoformat() if _to_date(_get(row, ZG_DATE)) else ""),
+            (_to_date(_get(row, due_col)).isoformat() if _to_date(_get(row, due_col)) else ""),
             _str(_get(row, ZG_NAME)), _str(_get(row, ZG_STATUS)),
         ])
     return {"order_sku": order_sku, "order_deliv": order_deliv,

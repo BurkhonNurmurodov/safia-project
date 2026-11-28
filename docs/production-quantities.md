@@ -350,21 +350,21 @@ inflated on both sides.
 
 ### Which DAY a position counts on (`pp_calc.DUE_DAY_FROM`)
 
-> **ENDED on 2026-11-27 (`pp_calc.OWN_DAY_FROM`, v4.692.0).** The operator, 28
-> Nov, on Торт Барби: «if the data in the file is showing today put it today,
-> doesn't matter what». SAP dates some orders a day BEFORE their work starts —
-> order 1848517 (F00001909, 108): due 27.11, every operation 28.11; order
-> 1847216 (162): due 26.11, operations 27.11 — so under the due-day rule their
-> plan went to a day already filled from an earlier file and showed on NO day.
-> From 27.11 a day reads its OWN фаза slice (col H = the upload date) and its
-> OWN заголовок again, the rule from before 17.09; `by_due_day` is True only for
-> 17.09 → 26.11, so `ops_for_day` and `_stored_slices` need no other change, and
-> an upload's `rows_other_days` is empty from then on. Days 17.09 → 26.11 keep
-> the due-day rule. `startup.own_day_refill_nov27_28` (flag
-> `oneshot:own_day_refill_nov27_28`) re-stated 27.11 and 28.11 once from the
-> stored files for every auto-fill unit — the SAP columns only, nothing typed.
-> Consequence to know: shift 2's night counts on the day it STARTED again, and
-> an order whose operations span two files counts in each file's day.
+> **The due day is col K, not col J (2026-11-28, v4.693.0).** In the заголовок
+> export col J is «СрокНачала/Базис» — the order's START — and col K is
+> «БазисСрокКонца», its FINISH (the operator confirmed both). `pp_parser`
+> read J, so an order looked due a day before its own work: Торт Барби 1848517
+> (J 27.11, work 28.11) landed on 27.11, already filled, i.e. on no day; and
+> Talipova's F00001225 on 28.11 read order 1848463 (1560, J 28.11) instead of
+> 1847379 (1200, K 28.11). The column is now found by its HEADER («срок» +
+> «конц»), `ZG_DATE` = 11 (K) when no header names it; a blank finish keeps the
+> operation's own date. For a few hours that day (v4.692.0) the due-day rule was
+> switched off instead (`OWN_DAY_FROM`, «put the file's rows on the file's day»)
+> and 27–28.11 re-stated from the stored files
+> (`startup.own_day_refill_nov27_28`); that was taken back once the cause was
+> found. **Consequence to know**: every day from 17.09 to 28.11 was keyed by the
+> START date; stored days do not re-read themselves, and the stored заголовок
+> rows carry J, so a day is corrected only by uploading its files again.
 
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок

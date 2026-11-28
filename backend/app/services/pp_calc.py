@@ -196,17 +196,9 @@ def line_numbers(products) -> dict:
 # under this one.
 DUE_DAY_FROM = date(2026, 9, 17)
 
-# …and where it ENDS. From this day a file's rows count on the day the file is
-# for — the operation's own col H, which is the date its slice was parsed and
-# stored under — whatever БазисСрокКонца says. The operator, 2026-11-28, on
-# Торт Барби: «if the data in the file is showing today put it today, doesn't
-# matter what». SAP dates some orders a day BEFORE their work starts (order
-# 1848517: due 27.11, every operation 28.11), so under the due-day rule its plan
-# went to a day already filled from an earlier file and showed on NO day. From
-# here each day reads its own фаза and its own заголовок again — the rule before
-# DUE_DAY_FROM. Set to 27.11 so the 27.11 file (Барби's order 1847216, due
-# 26.11) counts too. Days before it keep the due-day rule.
-OWN_DAY_FROM = date(2026, 11, 27)
+# (2026-11-28: a «file day» rule, `OWN_DAY_FROM`, ended this at 27.11 for a few
+# hours, v4.692.0. It was taken back the same day: the cause was the parser
+# reading the order's START date (col J) as its finish — `pp_parser.ZG_DATE`.)
 
 
 def _as_day(v):
@@ -233,7 +225,7 @@ def by_due_day(day) -> bool:
     """Is this day keyed by the order's БазисСрокКонца? THE test — never
     re-spell the comparison at a call site."""
     d = _as_day(day)
-    return d is not None and DUE_DAY_FROM <= d < OWN_DAY_FROM
+    return d is not None and d >= DUE_DAY_FROM
 
 
 # From this shift-day on (the operator, 2026-11-04: «Plan and Fakt columns
