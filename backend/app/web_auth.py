@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.identity import parse_profile_key, profile_holders
-from app.models import Admin, RoleProfile, TelegramUser, TelegramUserRole, WebCredential
+from app.models import Admin, Manager, RoleProfile, TelegramUser, TelegramUserRole, WebCredential
 from app.translit import transliterate
 
 log = logging.getLogger(__name__)
@@ -358,11 +358,10 @@ def session_identity(db: Session, key: str) -> Optional[dict]:
     """The exact (telegram_id, role, role_id, role_ref, full_name) tuple a
     Telegram login for this profile would produce.
 
-    Returns None when the profile has no approved holder. That is not an edge
-    case to paper over: a browser login is delivered and recovered by Telegram
-    DM, so a profile nobody holds has no way to receive its own password and no
-    account to act as. The admin UI surfaces that state instead of offering a
-    login that could never be used.
+    A profile NO Telegram account holds still signs in (2026-11-28, «we're
+    moving out of Telegram»): it gets a stand-in identity (`_standin_identity`).
+    None only for a profile nothing can sign in as — gone, an ended leader, an
+    archived unit, a guest, or an admin profile without an `admins` row.
     """
     role, ref = parse_profile_key(key)
     if not role or not ref:
@@ -378,7 +377,7 @@ def session_identity(db: Session, key: str) -> Optional[dict]:
 
     holders = profile_holders(db, key)
     if not holders:
-        return None
+        return _standin_identity(db, role, ref, key)
 
     q = db.query(TelegramUserRole).filter(
         TelegramUserRole.role == role,
@@ -402,6 +401,61 @@ def session_identity(db: Session, key: str) -> Optional[dict]:
     row = min(rows, key=lambda r: r.id)
     return {"telegram_id": row.telegram_id, "role": row.role, "role_id": row.role_id,
             "role_ref": row.id, "full_name": row.full_name}
+
+
+def standin_id(key: str) -> int:
+    """`sub` and `role_ref` of a password session whose profile no Telegram
+    account holds. Negative, so never a Telegram id, a telegram_user_roles id or
+    ADMIN_ROLE_REF (0) — a leader's own-concerns filter compares `role_ref`, and
+    an empty one would match every concern filed without one. From the key, so
+    it stays the same when the login is deleted and made again."""
+    return -(int(hashlib.sha256(key.encode()).hexdigest()[:10], 16) + 1)
+
+
+def _standin_identity(db: Session, role: str, ref: int, key: str) -> Optional[dict]:
+    if role == "supervisor":
+        m = db.query(Manager).filter_by(id=ref).first()
+        if not m or m.archived:
+            return None
+        name, role_id = m.name, ref
+    elif role in ("admin", "guest"):
+        # admin: every admin door checks an `admins` row by Telegram id;
+        # guest: a bot-made placeholder with no pages
+        return None
+    else:
+        p = db.query(RoleProfile).filter_by(id=ref, role=role).first()
+        if not p or p.ended_on:
+            return None
+        name, role_id = p.name, (p.manager_id if role == "leader" else ref)
+    sid = standin_id(key)
+    return {"telegram_id": sid, "role": role, "role_id": role_id,
+            "role_ref": sid, "full_name": name}
+
+
+def ensure_login(db: Session, key: str) -> Optional[WebCredential]:
+    """A login for a NEW profile, made with it (2026-11-28): a free username
+    from the name and a random password, nothing DM'd — an admin reads it on the
+    profile page. In a savepoint, so a clash can never fail the profile's own
+    write (the Verifix sync makes profiles inside its pass). Caller commits."""
+    from app.identity import profile_display_name
+    role, _ = parse_profile_key(key)
+    if role in (None, "admin", "guest"):
+        return None
+    if db.query(WebCredential.id).filter_by(profile_key=key).first():
+        return None
+    name = profile_display_name(db, key)
+    if not name:
+        return None
+    try:
+        with db.begin_nested():
+            cred = WebCredential(profile_key=key, username=suggest_username(db, name),
+                                 token_version=new_token_version())
+            set_password(cred, generate_password())
+            db.add(cred)
+    except Exception:
+        log.warning("web-login: no login made for new profile %s", key, exc_info=True)
+        return None
+    return cred
 
 
 # ── the token ─────────────────────────────────────────────────────────────────

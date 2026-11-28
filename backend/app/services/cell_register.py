@@ -298,6 +298,8 @@ def create_leader(db: Session, *, emp: dict, manager_id: Optional[int],
                     vfx_meta=person_meta(emp))
     db.add(p)
     db.flush()
+    from app import web_auth
+    web_auth.ensure_login(db, f"leader:{p.id}")
     return p
 
 

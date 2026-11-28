@@ -2227,6 +2227,8 @@ def _create_unit(db: Session, p: dict, by: Optional[str]) -> int:
                                                "job": vfx.get("job")})
     db.add(m)
     db.flush()
+    from app import web_auth
+    web_auth.ensure_login(db, f"supervisor:{next_id}")
     org, at_ = verifix_org.stored(db)
     if org:
         ctx = Ctx(db, org, at_)

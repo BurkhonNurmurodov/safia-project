@@ -773,6 +773,8 @@ def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(ge
         zon = bool(payload.zagruzka_on)
         db.add(Manager(id=payload.verifix_id, name=name, shift=payload.shift, archived=False,
                        zagruzka_on=zon))
+        db.flush()
+        web_auth.ensure_login(db, profile_key("supervisor", payload.verifix_id))
         db.commit()
         _links_changed()
         alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.created",
@@ -822,9 +824,10 @@ def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(ge
 
     _apply_name_columns(p, payload)
     db.add(p)
+    db.flush()  # p.id must exist before cells and the login can point at it
     if role == "leader" and payload.cells:
-        db.flush()  # p.id must exist before cells can point at it
         _set_leader_cells(db, p.id, payload.cells, by=caller.get("full_name"))
+    web_auth.ensure_login(db, profile_key(role, p.id))
     db.commit()
     _links_changed()
     create_details = [("role", tv("role." + role)), ("name", name)]
@@ -2903,9 +2906,11 @@ def admin_unassign_profile(payload: UnassignPayload, db: Session = Depends(get_d
 #
 # A browser login belongs to the PROFILE, so it is managed here, in the row of
 # the person it belongs to — not in a separate register that would drift out of
-# step with the profiles it describes. A generated password is still DM'd to the
-# profile's Telegram holders — that is how the person receives it — and no
-# create/reset/bulk response carries it back.
+# step with the profiles it describes. Every new profile gets one as it is made
+# (`web_auth.ensure_login`), and a profile with no Telegram holder signs in all
+# the same (2026-11-28). A generated password is DM'd to the holders there are;
+# with none, an admin reads it here and hands it over. No create/reset/bulk
+# response carries it back.
 #
 # Reading one is a separate, deliberate act: `/admin/web-login/reveal`, one
 # profile per call, ADMINS only, and audited. So running this tab still does not
@@ -2948,9 +2953,8 @@ def _web_row(db: Session, key: str) -> WebCredential:
 
 
 def _web_state(db: Session, cred: WebCredential, key: str) -> dict:
-    """One profile's web-login state, including whether it can be DELIVERED.
-    A profile with no Telegram holder cannot receive its own password, so the
-    admin sees that instead of a login that would never arrive."""
+    """One profile's web-login state. `deliverable`: a holder exists for the
+    password to be DM'd to (with none, an admin hands it over)."""
     return {
         "username":      cred.username,
         "enabled":       bool(cred.enabled),
@@ -2965,7 +2969,9 @@ def _web_state(db: Session, cred: WebCredential, key: str) -> dict:
 def admin_set_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
                         caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     """Create a browser login for a profile, or reset the password of an
-    existing one. Either way the credential is DM'd to every holder."""
+    existing one. Either way the credential is DM'd to every holder there is.
+    `no_holder` now means only a profile nothing can sign in as
+    (`web_auth.session_identity`)."""
     key = payload.profile_key
     _web_guard(caller, key, db)
 

@@ -14,7 +14,8 @@ re-verifies it on every request. The second is a username + password at
   one login, exactly as they share everything else that profile owns.
 - **A browser session is not a different identity.** `web_auth.session_identity()`
   resolves the profile to the very same `(telegram_id, role, role_id, role_ref)`
-  tuple a Telegram login produces, so page grants, capabilities, factory locks
+  tuple a Telegram login produces (a stand-in one when nobody holds it in
+  Telegram — «A login without Telegram» below), so page grants, capabilities, factory locks
   and ownership behave identically — nothing to keep in sync. The one difference:
   `roles: []`, because the role-switcher would move the session to a profile the
   password was never issued for.
@@ -550,6 +551,41 @@ holder's personal grants — and those re-opened pages the profile had closed
   the website and in the Android app they hold what their profile holds.
 - Account DENIES still apply to a password session (the borrowed holder's):
   subtracting can only hide a page, never show one.
+
+## A login without Telegram (2026-11-28)
+
+The operator: «We're moving out of Telegram … even when the profile isn't
+connected to Telegram, it should be possible to get login and password, also
+should be possible to log in as that person. The login should be created
+automatically when the profile is created.»
+
+- **A profile nobody holds in Telegram signs in all the same.**
+  `web_auth.session_identity` falls back to a STAND-IN identity
+  (`_standin_identity`): `sub` and `role_ref` are `web_auth.standin_id(key)` — a
+  negative number hashed from the profile key, so never a Telegram id, a
+  `telegram_user_roles.id` or `ADMIN_ROLE_REF` (0), and the same after the login
+  is deleted and made again. `role_ref` must NOT be empty: a leader's
+  own-concerns filter compares it, and NULL would match every concern filed
+  without one. `identity._viewer_profile_key` reads a stand-in session's profile
+  off its login (`wu`), so a namesake leader in the same unit is never taken.
+  Once somebody claims the profile in Telegram the identity becomes theirs and
+  live tokens are re-issued (`stale_claims`).
+- **Who still cannot**: an ended leader (`ended_on`), an archived unit, a guest,
+  and an ADMIN profile with no `admins` row — every admin door checks that row by
+  Telegram id. These answer `no_holder` on create / «open as» and
+  `profile_unavailable` at sign-in, as before.
+- **Every new profile gets a login as it is made** — `web_auth.ensure_login`, in
+  a savepoint so a clash never fails the profile's own write: the admin form
+  (`POST /api/profiles/admin`), the Verifix sync's new leaders
+  (`cell_register.create_leader`) and new units (`verifix_sync._create_unit`).
+  Nothing is DM'd; an admin reads the password on the profile page (reveal /
+  copy) and hands it over. Guests and admins get none. Profiles that existed
+  before have none until an admin presses «Login yaratish» (no backfill).
+- **Consequence**: unlinking the last Telegram account no longer locks a login —
+  it signs out its sessions, but the password still works. To shut somebody out,
+  «Kirishni o'chirish» (disable), reset or delete the login.
+- The card's toast says «sent» only when a DM went out (`sent` in the answer),
+  else «created — the password is here».
 
 ## A profile photo is kept by the browser, at the size it is drawn (2026-11-14)
 

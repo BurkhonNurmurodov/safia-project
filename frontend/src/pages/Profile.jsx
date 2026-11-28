@@ -1499,7 +1499,6 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
     setPwError("");
   }, [web?.username, item.profile_key, resetSignal]);
 
-  const deliverable = web ? web.deliverable : true;
   // Reading a password back is admins-only, server-side too: every other action
   // on this card CHANGES the login, which the owner sees (a reset arrives as a
   // DM, a disable stops their access), so those are safe to delegate through
@@ -1527,8 +1526,9 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
       username: username.trim() || undefined,
       password: password.trim() || undefined,
     }),
-    onSuccess: () => {
-      onDone(); notify(t("weblogin.sent"), "success");
+    // No Telegram holder: nothing was DM'd — the admin reads the password here.
+    onSuccess: (r) => {
+      onDone(); notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.created"), "success");
       setPassword(""); setShownPw("");
     },
     onError: fail,
@@ -1541,11 +1541,12 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   });
   const resetMut = useMutation({
     mutationFn: () => post("/api/profiles/admin/web-login", {}),
-    onSuccess: () => {
+    onSuccess: (r) => {
       // The password on screen is now the OLD one — drop it rather than let it
       // sit there looking current.
       setShownPw("");
-      setConfirmReset(false); onDone(); notify(t("weblogin.sent"), "success");
+      setConfirmReset(false); onDone();
+      notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.resetDone"), "success");
     },
     onError: (e) => { setConfirmReset(false); fail(e); },
   });
@@ -1648,14 +1649,6 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   return (
     <Card icon={Globe} color={HUE.web} title={t("weblogin.formTitle")} right={<WebLoginStatus web={web} />}>
       <div className="space-y-4">
-        {!deliverable && (
-          <div className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs leading-snug"
-               style={{ background: "rgba(234,179,8,0.10)", border: "1px solid rgba(234,179,8,0.25)", color: "var(--text-1)" }}>
-            <Ban size={14} className="flex-shrink-0 mt-px" style={{ color: AMBER }} />
-            <span>{t("weblogin.noHolder")}</span>
-          </div>
-        )}
-
         {/* Login beside password on a wide card — the pair read together. */}
         <div className="grid grid-cols-1 @xl:grid-cols-2 gap-x-5 gap-y-4">
         <FormField
@@ -1737,7 +1730,7 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
         {!web && (
           <div className="flex justify-end">
             <Button size="lg" icon={<Plus size={14} />} onClick={() => createMut.mutate()}
-                    loading={createMut.isPending} disabled={busy || !deliverable}>
+                    loading={createMut.isPending} disabled={busy}>
               {t("weblogin.create")}
             </Button>
           </div>
