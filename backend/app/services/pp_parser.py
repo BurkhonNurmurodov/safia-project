@@ -51,15 +51,16 @@ ZG_ORDER, ZG_SKU, ZG_PLANT, ZG_ORDQTY, ZG_DELIV, ZG_CONF, ZG_DATE, ZG_NAME, ZG_S
 # only when no header names it.
 _ZG_DUE_HEADS = ("конц",)
 
-# The products whose order counts on its START day (col J «СрокНачала/Базис»),
-# not its finish — the operator's call per product, 2026-11-29: «every product
-# works differently». Сан-Себастьян чизкейк F00000548: order 1848472 (4,200)
-# starts 28.11 and finishes 29.11, and the brigadir plans it on 28.11. Every
-# other product keeps the finish day. A product added here counts on its start
-# day from the next upload; stored days change only when re-ingested.
-START_DAY_SKUS = frozenset({"F00000548"})
-ZG_START = 10
-_ZG_START_HEADS = ("начал",)
+# The products whose every OPERATION counts on its own day (фаза col H), not
+# on the order's finish — the operator's call per product, 2026-11-29: «every
+# product works differently». Сан-Себастьян чизкейк F00000548 is made over two
+# days: order 1848472 (4,200) has its A2751 step on 28.11, and order 1847389
+# (2,100) its A1464 / A1461 steps on 28.11 — exactly what the brigadir plans
+# that day. Such an order is given NO due day here, which `pp_calc.ops_for_day`
+# already reads as «each operation on its own date». Every other product keeps
+# the finish day (Talipova's F00001225: 1,200 on 28.11). A product added here
+# counts so from the next upload; stored days change only when re-ingested.
+OP_DAY_SKUS = frozenset({"F00000548"})
 
 # render-ready headers for the view switcher (faza shows the resolved SKU)
 FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв."]
@@ -215,36 +216,31 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
     seen = 0
     due_col = ZG_DATE
     due_found = False
-    start_col = ZG_START
-    start_found = False
     for row in ws.iter_rows(values_only=True):
         sku = _str(_get(row, ZG_SKU))
         if not _SAP_RE.match(sku):          # skips header + blank rows
-            if seen == 0:
+            if not due_found and seen == 0:
                 for i, cell in enumerate(row or (), start=1):
                     h = _str(cell).lower()
-                    if "срок" not in h:
-                        continue
-                    if not due_found and any(k in h for k in _ZG_DUE_HEADS):
+                    if "срок" in h and any(k in h for k in _ZG_DUE_HEADS):
                         due_col, due_found = i, True
-                    elif not start_found and any(k in h for k in _ZG_START_HEADS):
-                        start_col, start_found = i, True
+                        break
             continue
-        day_col = start_col if sku in START_DAY_SKUS else due_col
+        due = None if sku in OP_DAY_SKUS else _to_date(_get(row, due_col))
         order = _str(_get(row, ZG_ORDER))
         if order:
             order_sku[order] = sku
             # «ПоставлКол-во» (col F) — what Excel's «План пост» (col M) looks up.
             order_deliv[order] = _num(_get(row, ZG_DELIV))
             # «БазисСрокКонца» (col J) — the day that delivery belongs to.
-            order_due[order] = _to_date(_get(row, day_col))
+            order_due[order] = due
         seen += 1
         if catalog_skus and sku not in catalog_skus:
             continue
         rows.append([
             order, sku, _str(_get(row, ZG_PLANT)), _num(_get(row, ZG_ORDQTY)),
             _num(_get(row, ZG_DELIV)), _num(_get(row, ZG_CONF)),
-            (_to_date(_get(row, day_col)).isoformat() if _to_date(_get(row, day_col)) else ""),
+            (due.isoformat() if due else ""),
             _str(_get(row, ZG_NAME)), _str(_get(row, ZG_STATUS)),
         ])
     return {"order_sku": order_sku, "order_deliv": order_deliv,

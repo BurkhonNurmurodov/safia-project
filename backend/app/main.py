@@ -426,8 +426,8 @@ async def lifespan(app: FastAPI):
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
     from app.services import zaga_k_nov27_28
     later(zaga_k_nov27_28.run)                  # 28 Nov: 27–28.11 zaga re-dated by col K, re-ingested (once)
-    from app.services import zaga_start_nov29
-    later(zaga_start_nov29.run)                 # 29 Nov: F00000548 re-dated to its start day (col J), re-ingested (once)
+    from app.services import zaga_opday_nov29
+    later(zaga_opday_nov29.run)                 # 29 Nov: F00000548 counted per operation day, re-ingested (once)
     from app.startup import umarbek_containers_all
     later(umarbek_containers_all)               # 25 Nov: every container page for Umarbek Karimov (once)
     from app.startup import play_reviewer_profile

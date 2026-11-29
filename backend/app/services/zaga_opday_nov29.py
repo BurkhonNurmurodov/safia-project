@@ -1,25 +1,21 @@
-"""One-shot, 29 Nov 2026: Сан-Себастьян чизкейк F00000548 re-dated to its
-orders' START day (col J) in the stored заголовок rows, and the days re-ingested.
+"""One-shot, 29 Nov 2026: Сан-Себастьян чизкейк F00000548 counted by each
+OPERATION's own day — its stored заголовок rows lose their due day, and the
+days are re-ingested.
 
-From this release `pp_parser.START_DAY_SKUS` makes an upload date this product
-by col J; the files already stored were read by col K. The J dates below are
-from the operator's own «zaga 2711» / «zaga 2811 (1)»; each stored zaga row of
-these orders gets its J date (row index 6), then every day 25–29.11 that has its
-own stored фаза is re-ingested — SAP columns only, typed figures untouched
-(`pp_calc.TYPED_ONLY_FROM`). 28.11 on A2751: «SAP reja» 2,100 → 4,200
-(order 1848472).
+v4.698.0 first dated this product by its order's START (col J) and re-dated the
+stored rows so (flag `oneshot:zaga_start_f548_nov29`, done); that put 4,200 on
+28.11 at A2751 but took the A1464 / A1461 steps of order 1847389 (2,100, made
+28.11) to 27.11. From v4.699.0 `pp_parser.OP_DAY_SKUS` gives such an order no
+due day, so `pp_calc.ops_for_day` counts each operation on its own date. Here
+every stored zaga row of F00000548 from 25–29.11 gets a blank due day (row
+index 6) and every day of that span with its own stored фаза is re-ingested —
+SAP columns only, typed figures untouched (`pp_calc.TYPED_ONLY_FROM`).
 """
 from datetime import date, datetime, timedelta, timezone
 
-FLAG = "oneshot:zaga_start_f548_nov29"
+FLAG = "oneshot:zaga_opday_f548_nov29"
 
-# order → start day (col J), F00000548 only
-START = {
-    "1845284": "2026-11-25",
-    "1846431": "2026-11-26",
-    "1847389": "2026-11-27",
-    "1848472": "2026-11-28",
-}
+SKU = "F00000548"
 LO, HI = date(2026, 11, 25), date(2026, 11, 29)
 
 
@@ -33,7 +29,7 @@ def run() -> None:
     from app.services import action_log
     from app.startup import _dm_report
 
-    title = "SAP reja: F00000548 (Сан-Себастьян) boshlanish kuni (J) bo'yicha"
+    title = "SAP reja: F00000548 (Сан-Себастьян) har bir operatsiya o'z kunida"
     db = SessionLocal()
     try:
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": FLAG})
@@ -47,16 +43,15 @@ def run() -> None:
             new, hit = [], False
             for r in (up.rows or []):
                 r = list(r)
-                d = START.get(str(r[0])) if r else None
-                if d and len(r) > 6 and str(r[1]) == "F00000548" and r[6] != d:
-                    r[6] = d
+                if len(r) > 6 and str(r[1]) == SKU and r[6]:
+                    r[6] = ""
                     changed += 1
                     hit = True
                 new.append(r)
             if hit:
                 up.rows = new
                 flag_modified(up, "rows")
-        rows.append(("🗂", "zaga", f"{changed} qator boshlanish kuniga o'tdi"))
+        rows.append(("🗂", "zaga", f"{changed} buyurtmadan muddat olindi — operatsiya kuni"))
         db.flush()
         faza_days = {d for (d,) in db.query(PPUpload.date).filter(
             PPUpload.date >= LO, PPUpload.date <= HI, PPUpload.file_type == "faza").distinct()}
@@ -74,15 +69,15 @@ def run() -> None:
                     "shopfloor", "production.phase_uploaded", db=db, target_kind="batch",
                     target_id=f"pp:{day}", day=day,
                     details=[("date", str(day)), ("rows", n), ("count", len(targets))],
-                    reason="F00000548 boshlanish kuni (one-shot 2026-11-29)")
-                print(f"[startup] F00000548 start day {day}: {len(faza_ops)} ops, {n} rows")
+                    reason="F00000548 operatsiya kuni (one-shot 2026-11-29)")
+                print(f"[startup] F00000548 op day {day}: {len(faza_ops)} ops, {n} rows")
             day += timedelta(days=1)
         db.add(AppSetting(key=FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] F00000548 start day failed: {exc}")
+        print(f"[startup] F00000548 op day failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
