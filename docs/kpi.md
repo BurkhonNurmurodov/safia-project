@@ -1431,8 +1431,11 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   column — printed as its SCORE «49%», like the six beside it, the minutes in
   the hover (the operator, same day: «i dont need minutes here i neeed
   stats»; sortable, highest score first), the methodology list and the
-  Excel's weights line — on NO podium, radar, sort button or breakdown chip,
-  the operator's «only one column». It was drawn for `auth.role == "admin"` only
+  Excel's weights line — on NO podium or breakdown chip, the operator's
+  «only one column». **The opened row's radar draws it as an eighth spoke**
+  (same day, v4.697.3, «add ojidaniya in the graph too» — `RADAR_AXES` =
+  CATS + `IDLE_AXIS`): its score, the team's average score dashed, the change
+  against the period before; the strengths / weak-zones chips stay on CATS. It was drawn for `auth.role == "admin"` only
   (`showIdle`) as the operator's preview, and **opened to every viewer of the
   page the same day** (v4.697.2, the operator: «Open it now») — `showIdle` is
   now `true`, so every brigadir's Overall score and place moved for everybody

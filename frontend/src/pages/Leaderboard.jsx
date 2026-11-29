@@ -4,7 +4,7 @@ import {
   Trophy, Gauge, Zap, ClipboardCheck, Lightbulb, ShieldCheck, UserCheck,
   ListOrdered, TrendingUp, ArrowUp, ArrowDown, Minus, Info, ChevronDown,
   Download, Layers, CircleCheck, TriangleAlert, CalendarX2, Target,
-  MessageSquareWarning, Loader2,
+  MessageSquareWarning, Loader2, Hourglass,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th, SectionHead } from "../components/ui/DataTable";
@@ -86,7 +86,8 @@ const shareOf = (c) => (c.live === false ? 0 : c.weight / LIVE_W);
 
 /* «Ojidaniya» (2026-11-29, the operator: «add ojidaniya as a stat with
  * column … just for me, then for others who can see this page»): ONE column
- * and a share of the score — on no podium, radar, sort button or chip. Drawn for
+ * and a share of the score, and the breakdown radar's eighth spoke (as its score)
+ * — on no podium or strengths chip. Drawn for
  * every viewer of the page (`showIdle`) — the admins' preview first, opened to
  * all the same day («Open it now»). The figure is minutes of waiting per
  * person a day (services/brigadir_board.idle), LOWER is better, and it is
@@ -96,6 +97,11 @@ const shareOf = (c) => (c.live === false ? 0 : c.weight / LIVE_W);
  * proportions (× 0.9). Not the operator's ruling on the weight or the rule. */
 const IDLE_W = 0.10;
 const idleScore = (m) => (m == null ? null : clamp(100 - 4 * m, 0, 100));
+/* The breakdown radar draws «Ojidaniya» too, as its SCORE (2026-11-29, «add
+ * ojidaniya in the graph too») — an eighth spoke after the seven of CATS.
+ * The strengths / weak-zones chips beside it stay on CATS. */
+const IDLE_AXIS = { key: "idle", icon: Hourglass };
+const RADAR_AXES = [...CATS, IDLE_AXIS];
 const fmtMin = (m) => (m == null ? "—" : m.toFixed(1).replace(".", ","));
 
 /* Category identity hues — one per statistic in the shared generic-first
@@ -720,13 +726,14 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
   const boxRef = useRef(null), svgRef = useRef(null);
   const shapeRef = useRef(null), tipRef = useRef(null), tapRef = useRef(null);
   const setBox = useCallback((el) => { boxRef.current = el; measureRef(el); }, [measureRef]);
-  const n = CATS.length;
+  const n = RADAR_AXES.length;
 
-  const rows = useMemo(() => CATS.map((c) => {
+  const rows = useMemo(() => RADAR_AXES.map((c) => {
     // The change is against the period before — the one MoveChip and the
-    // KPI strip compare with.
-    const v = s.s[c.key], arr = s.sparks[c.key];
-    const prev = arr && arr.length > 1 ? arr[arr.length - 2] : null;
+    // KPI strip compare with. «Ojidaniya» is minutes: its spoke reads the score.
+    const sc = c.key === "idle" ? idleScore : (x) => x;
+    const v = sc(s.s[c.key]), arr = s.sparks[c.key];
+    const prev = arr && arr.length > 1 ? sc(arr[arr.length - 2]) : null;
     return { key: c.key, meta: catMeta[c.key], v, avg: teamAvg[c.key], d: v != null && prev != null ? v - prev : null };
   }), [s, catMeta, teamAvg]);
 
@@ -832,9 +839,9 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
           }}>
           {/* the web: a ring every 20 points, one spoke per statistic */}
           {RADAR.rings.map((pct) => (
-            <path key={pct} d={`M${CATS.map((_, i) => L.at(i, pct).map(px1).join(",")).join("L")}Z`} fill="none" stroke="var(--border-md)" strokeWidth="1" />
+            <path key={pct} d={`M${RADAR_AXES.map((_, i) => L.at(i, pct).map(px1).join(",")).join("L")}Z`} fill="none" stroke="var(--border-md)" strokeWidth="1" />
           ))}
-          {CATS.map((c, i) => {
+          {RADAR_AXES.map((c, i) => {
             const [x, y] = L.at(i, 100);
             return <line key={c.key} x1={px1(L.cx)} y1={px1(L.cy)} x2={px1(x)} y2={px1(y)} stroke={active === i ? "var(--text-3)" : "var(--border-md)"} strokeWidth="1" />;
           })}
@@ -1290,7 +1297,10 @@ export default function Leaderboard() {
     // The podium's stat grid is tight — ~7 capitals a column at six of them.
     tiny: t(`leaderboard.cat.${c.key}${c.tiny ? "Tiny" : "Short"}`),
     icon: c.icon, weight: c.weight, live: c.live !== false,
-  }])), [hues, t]);
+  }]).concat([["idle", {
+    hue: hues.idle, name: t("leaderboard.cat.idle"), short: t("leaderboard.cat.idle"), tiny: t("leaderboard.cat.idle"),
+    icon: IDLE_AXIS.icon, weight: IDLE_W, live: true,
+  }]])), [hues, t]);
 
   // The period: one week, month or year (the operator's call — never a
   // date-to-date range). The anchor is any day of it; the server snaps it.
@@ -1378,8 +1388,8 @@ export default function Leaderboard() {
   const vsLabel = t(`leaderboard.vsPrev.${shownGrain}`);
 
   // Team reference points — every number on the page is read against these.
-  const teamAvg = useMemo(() => Object.fromEntries(CATS.map((c) => {
-    const vals = sups.map((s) => s.s[c.key]).filter((v) => v != null);
+  const teamAvg = useMemo(() => Object.fromEntries(RADAR_AXES.map((c) => {
+    const vals = sups.map((s) => (c.key === "idle" ? idleScore(s.s.idle) : s.s[c.key])).filter((v) => v != null);
     return [c.key, vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null];
   })), [sups]);
 
