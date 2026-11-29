@@ -996,7 +996,7 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
               {m == null
                 ? <span className="font-semibold" style={{ color: st.none }}>—</span>
                 : <>
-                  <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, sc) }}>{fmtMin(m)} {t("leaderboard.minUnit")}</span>
+                  <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, sc) }}>{fmt(sc)}%</span>
                   <Meter pct={sc} color={bandFill(st, sc)} align="right" />
                 </>}
             </td>
@@ -1404,8 +1404,8 @@ export default function Leaderboard() {
   const rows = useMemo(() => {
     let r = [...sups];
     r.sort(sortKey === "overall" ? (a, b) => a.rank - b.rank
-      // Ojidaniya: fewer minutes first, a brigadir with none last.
-      : sortKey === "idle" ? (a, b) => (a.s.idle ?? Infinity) - (b.s.idle ?? Infinity) || a.rank - b.rank
+      // Ojidaniya: its score, highest first (= fewest minutes), none last.
+      : sortKey === "idle" ? (a, b) => (idleScore(b.s.idle) ?? -1) - (idleScore(a.s.idle) ?? -1) || a.rank - b.rank
       : (a, b) => (b.s[sortKey] ?? -1) - (a.s[sortKey] ?? -1) || a.rank - b.rank);
     const q = search.trim().toLowerCase();
     if (q) r = r.filter((s) => `${s.name} ${tl(s.name)} ${s.sub || ""}`.toLowerCase().includes(q));
@@ -1593,7 +1593,7 @@ export default function Leaderboard() {
                   );
                 })}
                 {showIdle && (
-                  <Th k="idle" sort={{ key: sortKey, dir: "asc" }} onSort={setSortKey} align="right" cls="hidden md:table-cell w-[112px]"
+                  <Th k="idle" sort={{ key: sortKey, dir: "desc" }} onSort={setSortKey} align="right" cls="hidden md:table-cell w-[112px]"
                     hint={t("leaderboard.idleHint")}
                     label={<span className="inline-flex items-center gap-1.5"><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: hues.idle }} />{t("leaderboard.cat.idle")}</span>} />
                 )}

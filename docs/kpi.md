@@ -1428,7 +1428,9 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   `100 − 4 × minutes` (0 min = 100, 5 = 80, 25+ = 0; plain `100 − minutes`
   moved nobody, the real figures running 0–13) and weighs it 10%, the six
   others × 0.9 (`IDLE_W`, `idleScore` in Leaderboard.jsx). It is a table
-  column (sortable, fewest minutes first), the methodology list and the
+  column — printed as its SCORE «49%», like the six beside it, the minutes in
+  the hover (the operator, same day: «i dont need minutes here i neeed
+  stats»; sortable, highest score first), the methodology list and the
   Excel's weights line — on NO podium, radar, sort button or breakdown chip,
   the operator's «only one column». **Drawn for `auth.role == "admin"` only**
   (`showIdle`): everybody else's board, score and places are exactly as
