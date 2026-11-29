@@ -278,6 +278,28 @@ def shift_load(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[
     return acc
 
 
+def idle(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[int, dict]:
+    """Ojidaniya per period (2026-11-29, the operator: «add ojidaniya as a
+    stat with column») — unit → {"v": [mean waiting minutes per person a day,
+    one decimal | None], "days": [...]}: `equip_downtime` (the cells'
+    Σ(N·T)÷ΣN, `idle_source`) over the period's CLOSED unit-days — the very
+    minutes Samaradorlik already deducts — a day with no stop counting 0, as
+    the Ojidaniya page's «O'RT» counts it. Lower is better; the page turns it
+    into a 0–100 score itself."""
+    acc: dict[int, list[list[float]]] = {}
+    for m in metrics:
+        if m.manager_id not in unit_ids:
+            continue
+        d = _iso_of(m.date)
+        i = _bucket(pers, d) if d else None
+        if i is None:
+            continue
+        acc.setdefault(m.manager_id, [[] for _ in pers])[i].append(float(m.equip_downtime or 0))
+    return {mid: {"v": [round(sum(x) / len(x), 1) if x else None for x in per],
+                  "days": [len(x) for x in per]}
+            for mid, per in acc.items()}
+
+
 def efficiency(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[int, dict]:
     """Samaradorlik per period — the «Samaradorlik» heatmap's AVG."""
     return _heatmap_avg(metrics, unit_ids, pers, eff_util)

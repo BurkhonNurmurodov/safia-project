@@ -1415,3 +1415,25 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   /workers' headcount and trend answer byte for byte as before. **Never
   filter by a big pair or name list with a literal `IN` again** — use those
   two.
+
+- **«Ojidaniya» — ONE column and a share of the score, ADMINS only for now**
+  (2026-11-29, the operator: «add ojidaniya as a stat with column», then
+  «add it as one column … just for me, than for others who can see this
+  page»). Before it was built the operator was shown, brigadir by brigadir,
+  what the week of 23–29 Nov would give. The figure is
+  `brigadir_board.idle`: `equip_downtime` (the cells' Σ(N·T)÷ΣN, the very
+  minutes Samaradorlik deducts) averaged over the period's CLOSED unit-days,
+  a day with no stop counting 0 — the Ojidaniya page's «O'RT» — sent as
+  `figures[unit].idle` (`FORMAT` 2). LOWER is better: the page scores it
+  `100 − 4 × minutes` (0 min = 100, 5 = 80, 25+ = 0; plain `100 − minutes`
+  moved nobody, the real figures running 0–13) and weighs it 10%, the six
+  others × 0.9 (`IDLE_W`, `idleScore` in Leaderboard.jsx). It is a table
+  column (sortable, fewest minutes first), the methodology list and the
+  Excel's weights line — on NO podium, radar, sort button or breakdown chip,
+  the operator's «only one column». **Drawn for `auth.role == "admin"` only**
+  (`showIdle`): everybody else's board, score and places are exactly as
+  before, so an admin and a granted viewer see different Overall scores until
+  it is opened. Opening it to everybody who may see the page is
+  `showIdle = true`. Known risk, told to the operator: a unit whose leaders
+  file no waiting reads 0 minutes = a perfect 100. Not the operator's ruling
+  on the weight or the rule.

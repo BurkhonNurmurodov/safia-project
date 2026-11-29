@@ -71,7 +71,7 @@ PAGE = "leaderboard"
 # FORMAT is the SHAPE of the payload `_build` returns, as the page reads it.
 # It rides the key, so a stored board of another shape is never served: bump
 # it whenever a release renames or re-shapes a field of that payload.
-FORMAT = 1
+FORMAT = 2   # 2: figures carry "idle" (2026-11-29)
 _KEEP_DAYS = 45
 _KEPT = KeptAnswers("leaderboard", ttl=600, stale=_KEEP_DAYS * 86400, max_keys=12,
                     writers_refresh=True,
@@ -167,12 +167,13 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
     ids = {m.id for m in managers}
     d_from, d_to = pers[0]["from"], pers[-1]["to"]
 
-    eff = plan = att = xav = qual = {}
+    eff = plan = att = xav = qual = idle = {}
     pool = {"rows": [], "roster": [], "cutoffs": {}, "cutUnits": {}}
     if ids:
         metrics = build_metrics_list(db, d_from, d_to, None, sorted(ids), require_closed=True)
         eff = bb.efficiency(metrics, ids, pers)
         plan = bb.fulfillment(metrics, ids, pers)
+        idle = bb.idle(metrics, ids, pers)
         from app.routers.workers import headcount       # the page's own figure
         head = headcount(db, _SYSTEM, d_from, d_to, None, sorted(ids), None, daily_only=True)
         att = bb.attendance(head, ids, pers)
@@ -196,7 +197,8 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
             "profile_key": keys[m.id], "photo_ver": photos.get(keys[m.id]),
         } for m in managers],
         "figures": {str(mid): {"eff": eff.get(mid), "plan": plan.get(mid), "att": att.get(mid),
-                               "xav": xav.get(mid), "qual": qual.get(mid)}
+                               "xav": xav.get(mid), "qual": qual.get(mid),
+                               "idle": idle.get(mid)}
                     for mid in ids},
         "checklist": pool,
         "kaizen": {"live": False},
