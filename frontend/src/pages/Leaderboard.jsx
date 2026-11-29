@@ -22,7 +22,6 @@ import { useFactorySection } from "../components/ui/FactorySelect";
 import { useFactory, factoryName } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
-import { useAuth } from "../context/AuthContext";
 import { usePersistentState } from "../hooks/usePersistentState";
 import useElementWidth from "../hooks/useElementWidth";
 import { useTranslit } from "../utils/transliterate";
@@ -87,9 +86,9 @@ const shareOf = (c) => (c.live === false ? 0 : c.weight / LIVE_W);
 
 /* «Ojidaniya» (2026-11-29, the operator: «add ojidaniya as a stat with
  * column … just for me, then for others who can see this page»): ONE column
- * and a share of the score — on no podium, radar, sort button or chip. While
- * it is a preview it is drawn for ADMINS only (`showIdle` below); everybody
- * else sees the board exactly as before. The figure is minutes of waiting per
+ * and a share of the score — on no podium, radar, sort button or chip. Drawn for
+ * every viewer of the page (`showIdle`) — the admins' preview first, opened to
+ * all the same day («Open it now»). The figure is minutes of waiting per
  * person a day (services/brigadir_board.idle), LOWER is better, and it is
  * scored `100 − 4 × minutes` (0 min = 100, 5 min = 80, 25+ min = 0): the plain
  * `100 − minutes` was tried on the week of 23 Nov and moved nobody, since the
@@ -1282,9 +1281,9 @@ export default function Leaderboard() {
   const medal = MEDAL[theme] || MEDAL.dark;
   const toast = useToast();
   const nm = (s) => tl(s);
-  // The «Ojidaniya» preview — admins only until the operator opens it.
-  const { auth } = useAuth();
-  const showIdle = auth?.role === "admin";
+  // «Ojidaniya» — every viewer of the page since 2026-11-29 (the operator:
+  // «Open it now»); it was the admins' preview the same day.
+  const showIdle = true;
 
   const catMeta = useMemo(() => Object.fromEntries(CATS.map((c) => [c.key, {
     hue: hues[c.key], name: t(`leaderboard.cat.${c.key}`), short: t(`leaderboard.cat.${c.key}Short`),

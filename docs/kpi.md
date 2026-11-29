@@ -1416,7 +1416,7 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   filter by a big pair or name list with a literal `IN` again** — use those
   two.
 
-- **«Ojidaniya» — ONE column and a share of the score, ADMINS only for now**
+- **«Ojidaniya» — ONE column and a share of the score, for every viewer**
   (2026-11-29, the operator: «add ojidaniya as a stat with column», then
   «add it as one column … just for me, than for others who can see this
   page»). Before it was built the operator was shown, brigadir by brigadir,
@@ -1432,10 +1432,10 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   the hover (the operator, same day: «i dont need minutes here i neeed
   stats»; sortable, highest score first), the methodology list and the
   Excel's weights line — on NO podium, radar, sort button or breakdown chip,
-  the operator's «only one column». **Drawn for `auth.role == "admin"` only**
-  (`showIdle`): everybody else's board, score and places are exactly as
-  before, so an admin and a granted viewer see different Overall scores until
-  it is opened. Opening it to everybody who may see the page is
-  `showIdle = true`. Known risk, told to the operator: a unit whose leaders
+  the operator's «only one column». It was drawn for `auth.role == "admin"` only
+  (`showIdle`) as the operator's preview, and **opened to every viewer of the
+  page the same day** (v4.697.2, the operator: «Open it now») — `showIdle` is
+  now `true`, so every brigadir's Overall score and place moved for everybody
+  that day. Known risk, told to the operator: a unit whose leaders
   file no waiting reads 0 minutes = a perfect 100. Not the operator's ruling
   on the weight or the rule.
