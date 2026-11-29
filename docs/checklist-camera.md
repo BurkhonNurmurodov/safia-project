@@ -381,7 +381,12 @@ SERVER's; the phone never authors it.
     once — the note in sessionStorage (`proof.camera.hungReload`, 10 min) is
     what stops the next page reloading too, and an automatic reload whose
     note cannot be written is not made. `settleReturn` reloads the same way
-    when the request it waited on is still unanswered. The 45 s deadline now
+    when the request it waited on is still unanswered — and where it cannot
+    (the page already is such a reload) it raises «Kamera javob bermadi» AT
+    ONCE (trigger `return_hung`) instead of asking a second time: that request
+    only queued behind the first and waited out another 45 s (2026-11-28, an
+    iPhone in Almaty, 91 s to the screen). The first request stays the page's
+    attempt, so a late answer still opens the camera. The 45 s deadline now
     has its own screen, «Kamera javob bermadi» (`hung`, not «no picture»);
     its Retry always reloads, and on a page that is already such a reload the
     screen says to close Telegram completely and reopen the task. The report
@@ -416,7 +421,10 @@ SERVER's; the phone never authors it.
   POSITION there is how a phone gets pinned to its 0.5x lens, or its front one,
   for good — and `LENS_KEY` is VERSIONED (`proof.camera.lens2`), because a lens
   already remembered under an older rule is unreachable any other way. Bump the
-  key whenever the rule changes its mind.
+  key whenever the rule changes its mind. **The fused words are read in Russian
+  too** (`двойн`, `тройн` — 2026-11-28, `proof.camera.lens4`): a Russian iPhone
+  names its fused rear camera «Задняя тройная камера», which tied with the
+  plain «Камера на задней панели» at 6 and won on list order.
 - **The `/leaders` bot-day merge gained ONE bounded exception** — `leader_bot.merges()`
   is now THE rule and both readers (the register, the photo proxy) call it.
   Shift 2 merges as it always did; a shift-1 unit merges only when it is

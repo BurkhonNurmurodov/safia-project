@@ -158,7 +158,7 @@ const JPEG_Q = 0.92;
 // pinned its ultra-wide under an older rule answers with that lens forever,
 // and a value already sitting in somebody's localStorage cannot be reached any
 // other way. Bump it whenever the rule below changes its mind.
-const LENS_KEY = "proof.camera.lens3";
+const LENS_KEY = "proof.camera.lens4";
 // The shape asked of every camera, in one place: it travels with the zoom
 // correction too, because applyConstraints REPLACES the set a track was opened
 // with and a lens fix must not quietly cost the resolution.
@@ -174,8 +174,10 @@ const AVOID_LENS = /(ultra|wide.?angle|tele|zoom|macro|depth|truedepth|infrared|
 // A FUSED rear camera — one device standing for two or three sensors. It is a
 // real camera, so it is never disqualified; it is only ever second choice,
 // because WHICH member it opens on is the phone's decision and on iOS that
-// decision is regularly the 0.5x.
-const FUSED_LENS = /(dual|triple|quad|virtual|multi)/i;
+// decision is regularly the 0.5x. In the phone's own language too: a Russian
+// iPhone names it «Задняя тройная камера», which otherwise tied with its plain
+// «Камера на задней панели» and won on list order (2026-11-28).
+const FUSED_LENS = /(dual|triple|quad|virtual|multi|двойн|тройн)/i;
 // iOS names the plain 1x sensor «Back Camera»; Android's main one is index 0.
 const MAIN_LENS = /(back|rear|main|camera2 0|задн|основн|orqa|asosiy|arka)/i;
 
@@ -1492,7 +1494,22 @@ export default function ProofCamera() {
     // Drop the open that never finished, and start one the leader can answer.
     // If its getUserMedia is STILL unanswered, a new one here would only queue
     // behind it — a fresh page asks from a clean line, once per page.
-    if (gumPendingRef.current.n && !reloadRef.current && reloadPage("back on screen")) return;
+    if (gumPendingRef.current.n) {
+      if (!reloadRef.current && reloadPage("back on screen")) return;
+      // No reload left (this page already is one): a second request would only
+      // queue behind the first and wait out 45 s more for nothing — the
+      // 2026-11-28 iPhone report did exactly that. Say it now; the first
+      // request is still this page's attempt, so a late answer still opens it.
+      startingRef.current = false;
+      setCamBusy(false);
+      failRef.current = {
+        kind: "return_hung", error: null, stall: null,
+        hidden: document.visibilityState !== "visible", at: Date.now(),
+      };
+      note("open", "no answer after the return → failure screen");
+      setCamErr("hung");
+      return;
+    }
     attemptRef.current += 1;
     startingRef.current = false;
     startCamera(facing, "back on screen");
