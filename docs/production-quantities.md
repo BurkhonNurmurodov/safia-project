@@ -367,6 +367,8 @@ inflated on both sides.
 > rows carry J, so a day is corrected only by uploading its files again.
 >
 > **27.11 and 28.11 re-dated without a re-upload (2026-11-28, one-shot `services/zaga_k_nov27_28.py`).** The col K dates of the operator's «zaga 2711» / «zaga 2811» files are embedded in the module; the stored zaga rows of those two days get them (row index 6) and both days are re-ingested, SAP columns only. Talipova's F00001225 on 28.11: 1,560 → 1,200. Earlier days still carry col J until their files are uploaded again.
+>
+> **Some products count on their START day (2026-11-29, `pp_parser.START_DAY_SKUS`).** The operator: «every product works differently». A product in that set has its order dated by col J «СрокНачала/Базис» (found by its header, «…срок…начал…», else col 10) instead of K — today only Сан-Себастьян чизкейк **F00000548** (order 1848472, 4,200: J 28.11, K 29.11 — planned on 28.11). Every other product keeps K (Talipova's F00001225 stays 1,200 on 28.11). A new product is one more code in the set. The stored 25–29.11 rows of F00000548 were re-dated once (`services/zaga_start_nov29.py`).
 
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок

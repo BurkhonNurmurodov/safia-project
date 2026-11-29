@@ -396,6 +396,8 @@ try:
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28
     zaga_k_nov27_28.run()
+    from app.services import zaga_start_nov29
+    zaga_start_nov29.run()
     from app.startup import umarbek_containers_all
     umarbek_containers_all()
     from app.startup import play_reviewer_profile
