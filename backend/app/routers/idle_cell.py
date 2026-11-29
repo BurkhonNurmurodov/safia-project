@@ -640,6 +640,19 @@ class IntervalIn(BaseModel):
     client_key: Optional[str] = None
 
 
+FUTURE_GRACE_MIN = 5
+
+
+def _ends_in_future(day: str, start_min: int, minutes: int,
+                    now: Optional[datetime] = None) -> bool:
+    """True when a stop filed on ``day`` from ``start_min`` for ``minutes``
+    ends later than the plant's wall clock now (+ the grace)."""
+    now = now or datetime.now(_TASHKENT)
+    end = (datetime.combine(date_t.fromisoformat(day), datetime.min.time(), _TASHKENT)
+           + timedelta(minutes=start_min + minutes))
+    return end > now + timedelta(minutes=FUTURE_GRACE_MIN)
+
+
 def _validate(body: IntervalIn, db: Session, payload: dict) -> tuple[str, bool, int]:
     """Everything an ojidaniya must satisfy, in one place — both writers call it.
     The UI makes each of these unpickable rather than merely rejected, but the
@@ -663,7 +676,19 @@ def _validate(body: IntervalIn, db: Session, payload: dict) -> tuple[str, bool, 
     # outside the register's only guarantee for good.
     if date_t.fromisoformat(body.date) > date_t.today():
         raise HTTPException(status_code=400, detail="Cannot file a future date")
-    scoped = {c.id: c for c in _scoped_cells(db, payload)}
+    # …nor a future TIME (the operator, 2026-11-29: at 14:00 a brigadir filed
+    # today's 16:52–17:00 Tozalash — a wait that had not happened). The range's
+    # end, carried past midnight like everywhere else, must have passed on the
+    # plant's wall clock. Reading the clock against the row's own date can only
+    # make a time look EARLIER than it was, never later, so a night shift's stop
+    # is never refused by it. `FUTURE_GRACE_MIN` absorbs a phone clock a few
+    # minutes fast.
+    if _ends_in_future(body.date, s, idle_intervals.duration(body.start, body.end)):
+        raise HTTPException(status_code=400, detail={
+            "code": "future_time",
+            "message": "Cannot file a time that has not happened yet",
+        })
+    scoped ={c.id: c for c in _scoped_cells(db, payload)}
     if body.cell_id not in scoped:
         raise HTTPException(status_code=403, detail="This cell is not in your scope")
     if not cell_archive.alive(scoped[body.cell_id], body.date):

@@ -1371,3 +1371,26 @@ Test: `test_tahlil_is_the_managers`.
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «Kutish» (/idle-cell) on a phone. md+ is unchanged.
+
+## A wait is filed once it has HAPPENED — no future time (2026-11-29)
+
+The operator found a brigadir who at 14:00 had already filed that day's
+16:52–17:00 Tozalash: «that can not be possible». A future DATE was refused
+since the start; a future TIME on today's date was not — the form's start wheel
+offered the whole day and the end wheel 24 hours past the start.
+
+- **The server refuses it** (`routers/idle_cell._ends_in_future`, inside
+  `_validate`, so create AND edit): the range's end — the entry's date + start +
+  its minutes, carried past midnight like everywhere else — must not lie after
+  the plant's wall clock (Tashkent) now plus `FUTURE_GRACE_MIN` = 5, for a phone
+  clock a few minutes fast. Measured against the row's own date a time can only
+  look EARLIER than it was, so a night shift's stop past midnight is never
+  refused by it. The refusal is `{code: "future_time"}` → `idleCell.futureTimeErr`
+  (`utils/idleErrors.js`).
+- **The form makes it unpickable** (`IntervalFormModal.jsx`): the start wheel
+  stops at now, the end wheel at now (+ the same 5 minutes); a row already
+  holding a time ahead (an edit) shows the red notice in the duration box and
+  Save stays off until it is corrected.
+- «Jonli» is untouched — its finish is the moment the button is pressed.
+- Rows filed ahead before this day are left as they are; `created_at` earlier
+  than date + end finds them.
