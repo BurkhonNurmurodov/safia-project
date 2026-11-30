@@ -633,7 +633,16 @@ After a review of the app the operator answered «make it» to two points:
     two agree) and marks the unit `off_shift`. The hint leaves it out, both
     split dialogs show it no room, and `assign_request` refuses it («limit»).
     Inside the shift the carry-over is unchanged; a unit with no shift is
-    never cut; an approved EXTRA still goes past every limit. NOT changed:
+    never cut; an approved EXTRA still goes past every limit.
+    **…and when the unit's PLAN ends** (the operator, an hour later: «after
+    the plans ends the containers should stop coming for them»): past the
+    LAST hour the unit's own «Konteynerlar» figures need anything
+    (`units_hours`), `left` is 0 too and the unit carries `plan_ended` — a
+    brigadir whose plan is done at 14:00 gets nothing at 15:00, though the
+    shift runs to 20:00 (and a unit with no shift is cut by this rule as
+    well). A request FOR the last hour, even a late one, still takes all that
+    hour and the hours before it were owed — so the way to give a finished
+    unit what it missed is a request for its last hour, not a later one. NOT changed:
     what AXO is offered to ASK for an hour (`hour_need_all`) still counts a
     day unit's line the timeline pushes past 20:00 — such a count now stays
     unsplit with the reason «limit».

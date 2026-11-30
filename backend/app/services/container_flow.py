@@ -2549,6 +2549,13 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
     `off_shift: True`; the split hint leaves it out and `assign_request`
     refuses it («limit»). A unit with no shift is never cut.
 
+    **…and when its PLAN ends** (the operator, the same day: «after the plans
+    ends the containers should stop coming for them»): past the LAST hour the
+    unit's own «Konteynerlar» figures need anything, nothing is produced, so
+    nothing is carried there either — `left` 0, `plan_ended: True` — though
+    the shift still runs. A request FOR that last hour (even a late one) still
+    takes what the hour and the hours before it were owed.
+
     {manager_id: {"limit", "given", "left"}} per container type — `limit` the
     need through the hour, `given` what was split through it, `left` what may
     still go. A unit with no figure by this hour has no limit: 0."""
@@ -2592,11 +2599,18 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
         if limit or giv:
             out[mid] = {"limit": limit, "given": giv, "left": left}
     if out:
-        # past its shift's end a unit takes nothing more
-        for mid, shift in db.query(Manager.id, Manager.shift).filter(Manager.id.in_(list(out))).all():
-            if shift in ends and hour >= ends[shift]:
-                out[mid]["left"] = {k: 0 for k in out[mid]["left"]}
-                out[mid]["off_shift"] = True
+        # past its shift's end, or past its plan's last hour, a unit takes nothing more
+        shifts = dict(db.query(Manager.id, Manager.shift).filter(Manager.id.in_(list(out))).all())
+        for mid, u in out.items():
+            needs = [h for h, e in (per.get(mid) or {}).items() if any(e.values())]
+            off = shifts.get(mid) in ends and hour >= ends[shifts[mid]]
+            done = bool(needs) and hour > max(needs)
+            if off or done:
+                u["left"] = {k: 0 for k in u["left"]}
+                if off:
+                    u["off_shift"] = True
+                if done:
+                    u["plan_ended"] = True
     return out
 
 

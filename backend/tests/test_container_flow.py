@@ -1091,32 +1091,58 @@ class FlowTest(unittest.TestCase):
     def test_a_units_limit_stops_when_its_shift_ends(self):
         # 2026-12-01: what a shift-1 unit was not given by 20:00 is not split to it at 21:00
         nk = self._logistics()
-        self.db.merge(Manager(id=1, name="Unit 1", shift=1))
-        self.db.merge(Manager(id=2, name="Unit 2", shift=2))
-        self.db.merge(Manager(id=3, name="Unit 3", shift=None))
+        self.db.merge(Manager(id=3, name="Unit 3", shift=1))
         self.db.commit()
+        self._shift(2, 2)
+        self._shift(3, None)
         self.assertEqual(flow.shift_end_hours(self.db), {1: 20, 2: 32})
-        self.hours = {1: {10: {"yellow": 20}}, 2: {21: {"yellow": 10}}, 3: {10: {"yellow": 4}}}
+        # unit 1's plan runs to the shift's last hour and into the evening (a line pushed late)
+        self.hours = {1: {10: {"yellow": 20}, 21: {"yellow": 1}}, 2: {21: {"yellow": 10}, 31: {"yellow": 1}},
+                      3: {10: {"yellow": 4}, 21: {"yellow": 0}}}
         flow._hours_cache.clear()
         day_lim = flow.unit_limits(self.db, DAY, 19)                 # 19:00 is still shift 1: carried over
         self.assertEqual(day_lim[1]["left"], {"yellow": 20})
         lim = flow.unit_limits(self.db, DAY, 21)
         self.assertEqual((lim[1]["left"], lim[1].get("off_shift")), ({"yellow": 0}, True))
         self.assertEqual(lim[2]["left"], {"yellow": 10})
-        self.assertEqual(lim[3]["left"], {"yellow": 4})              # no shift: never cut
         self.assertEqual(flow.unit_limits(self.db, DAY, 20)[1]["left"], {"yellow": 0})   # 20:00 is past it
         r = flow.create_request(self.db, DAY, 21, nk, {"yellow": 30}, "", "axo", "guest:1")
         self.db.commit()
-        self.assertEqual({x["manager_id"]: x["counts"] for x in flow.split_hint(self.db, r)},
-                         {2: {"yellow": 10}, 3: {"yellow": 4}})
+        self.assertEqual({x["manager_id"]: x["counts"] for x in flow.split_hint(self.db, r)}, {2: {"yellow": 10}})
         with self.assertRaises(flow.FlowError) as e:                 # and the server refuses it by hand too
             flow.assign_request(self.db, r.id, [{"manager_id": 1, "counts": {"yellow": 5}}], "short", None,
                                 "n", nk, False)
         self.assertEqual(e.exception.code, "limit")
         self.db.rollback()
-        self.assertEqual(flow.unit_limits(self.db, DAY, 31)[2]["left"], {"yellow": 10})  # 07:00, shift 2's last hour
-        self.db.merge(Manager(id=2, name="Unit 2", shift=1))
+        self.assertEqual(flow.unit_limits(self.db, DAY, 31)[2]["left"], {"yellow": 11})  # 07:00, shift 2's last hour
+
+    def test_a_units_limit_stops_when_its_plan_ends(self):
+        # 2026-12-01: «after the plans ends the containers should stop coming for them» —
+        # past the last hour a unit's figures need anything, nothing is carried there
+        nk = self._logistics()
         self.db.merge(Manager(id=3, name="Unit 3", shift=1))
+        self.db.commit()
+        self._shift(3, None)
+        self.hours = {1: {10: {"yellow": 20}, 14: {"yellow": 5}}, 2: {10: {"yellow": 8}, 17: {"yellow": 2}},
+                      3: {10: {"yellow": 4}}}
+        flow._hours_cache.clear()
+        at14 = flow.unit_limits(self.db, DAY, 14)                    # unit 1's LAST hour: everything owed still goes
+        self.assertEqual((at14[1]["left"], at14[1].get("plan_ended")), ({"yellow": 25}, None))
+        at15 = flow.unit_limits(self.db, DAY, 15)                    # the hour after: its plan is over
+        self.assertEqual((at15[1]["left"], at15[1].get("plan_ended"), at15[1].get("off_shift")),
+                         ({"yellow": 0}, True, None))
+        self.assertEqual(at15[2]["left"], {"yellow": 8})             # unit 2 still has 17:00 ahead: carried
+        self.assertEqual((at15[3]["left"], at15[3].get("plan_ended")), ({"yellow": 0}, True))   # with no shift too
+        r = flow.create_request(self.db, DAY, 15, nk, {"yellow": 30}, "", "axo", "guest:1")
+        self.db.commit()
+        self.assertEqual({x["manager_id"]: x["counts"] for x in flow.split_hint(self.db, r)}, {2: {"yellow": 8}})
+        with self.assertRaises(flow.FlowError) as e:
+            flow.assign_request(self.db, r.id, [{"manager_id": 1, "counts": {"yellow": 5}}], "short", None,
+                                "n", nk, False)
+        self.assertEqual(e.exception.code, "limit")
+        self.db.rollback()
+        late = flow.create_request(self.db, DAY, 14, nk, {"yellow": 25}, "", "axo", "guest:1")   # a late request FOR 14:00
+        flow.assign_request(self.db, late.id, [{"manager_id": 1, "counts": {"yellow": 25}}], None, None, "n", nk, False)
         self.db.commit()
 
     def test_nudge_tells_each_silent_brigadir_once_with_all_their_hours(self):
