@@ -4692,6 +4692,9 @@ def _carry_manual_quantities(db, mid: int, before: list[dict],
              if pid in new_ids and new_ids[pid] != old}
     if not moves:
         return 0
+    # «Nuqsonlar» keys a line's defects by the same identity (services/defects).
+    from app.services import defects as _defects
+    _defects.carry(db, mid, moves, since)
 
     # {(new identity, date): {"plan": v, "actual": v}} — what each moved line was
     # showing MANUALLY, gathered from both levels before anything is written.

@@ -83,6 +83,7 @@ export const PAGES = [
   { key: "trello", route: "/trello", labelKey: "nav.trello" },
   { key: "audit", route: "/audit", labelKey: "nav.audit" },
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
+  { key: "defects", route: "/defects", labelKey: "nav.defects" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
   { key: "gamification", route: "/gamification", labelKey: "nav.gamification" },
   { key: "targets", route: "/targets", labelKey: "nav.targets" },
@@ -121,6 +122,9 @@ export const DEFAULT_PAGE_ACCESS = {
   ovens: [],
   // «Uskunalar» — the equipment register. Admin-only until a person is granted it.
   equipment: [],
+  // «Nuqsonlar» — a cell's brak per SKU per day; leaders and brigadirs fill it,
+  // shift and top managers read it. Open from day one (2026-11-30).
+  defects: ["top-manager", "shift-manager", "supervisor", "leader"],
   // «Oshxona» — the people at work in the factory now (Verifix): counts only.
   // Admin-only until the operator opens it.
   kitchen: [],

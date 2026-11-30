@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -110,6 +110,9 @@ export const ALL_LINKS = [
   // «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz
   // (services/panel_audits.py). Page key `audits`: admins, and anybody granted it.
   { to: "/audits", page: "audits", key: "nav.audits", icon: ClipboardCheck, group: "quality" },
+  // «Nuqsonlar» — a cell's brak per SKU per day, the paper «Контрольный лист»
+  // (pages/Defects.jsx). Page key `defects`: leaders, brigadirs, managers.
+  { to: "/defects", page: "defects", key: "nav.defects", icon: PackageX, group: "quality" },
   // ARC service-ticket register — synced from the ARC API, admin-only by default.
   { to: "/arc", page: "arc", key: "nav.arc", icon: Repair, group: "quality", app: "arc" },
   // THE task board — both tiers (smena menejeri → brigadir, brigadir → lider)

@@ -6550,3 +6550,69 @@ class PanelAuditPhoto(Base):
     question_id = Column(Integer, nullable=False)
     n = Column(Integer, nullable=False, default=0)   # its place among the question's photos
     path = Column(String(200), nullable=False)
+
+
+# ── «Nuqsonlar» (/defects, 2026-11-30) — a cell's brak per SKU per day ───────
+# services/defects.py, routers/defects.py, docs/defects.md. A catalog LINE is
+# named by the identity its quantities carry (`pp_calc.daily_key`, the line's
+# work centre, `pp_calc.line_keys`), so a defect follows the line exactly as a
+# typed ПЛАН does (`production._carry_manual_quantities` carries both).
+
+class DefectName(Base):
+    """One defect in the SHARED list every cell picks from. `code` (D01, D02…)
+    is given on creation and never changes; an admin may correct `name`, and
+    the correction reads everywhere, past days included (same defect)."""
+    __tablename__ = "defect_names"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(16), nullable=False, unique=True)
+    name = Column(String(120), nullable=False)
+    created_by_key = Column(String(64), nullable=True)
+    created_by_name = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class DefectRow(Base):
+    """A defect standing on one cell's line over a run of days: from
+    `from_date` up to, not including, `to_date` (None = still standing).
+    Adding counts from the cell's today on, removing ends it before today, so
+    neither ever touches a day already past. A defect removed and added back is
+    a second run of the SAME defect. `pos` is the hand-set order of the rows."""
+    __tablename__ = "defect_rows"
+    __table_args__ = (Index("ix_defect_rows_cell_line", "cell_id", "qty_key", "work_center", "line_key"),)
+
+    id = Column(Integer, primary_key=True)
+    cell_id = Column(Integer, ForeignKey("cells.id"), nullable=False)
+    qty_key = Column(String, nullable=False)
+    work_center = Column(String, nullable=False)
+    line_key = Column(String, nullable=False)
+    defect_id = Column(Integer, ForeignKey("defect_names.id"), nullable=False)
+    from_date = Column(Date, nullable=False)
+    to_date = Column(Date, nullable=True)
+    pos = Column(Integer, nullable=False, default=0)
+    created_by_key = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class DefectCount(Base):
+    """How much of one defect one cell's line had on one day, in the line's own
+    unit («O'lchov birligi»). No row = 0 (the operator: empty always means 0),
+    so a cleared value is a deleted row."""
+    __tablename__ = "defect_counts"
+    __table_args__ = (
+        UniqueConstraint("cell_id", "qty_key", "work_center", "line_key", "defect_id", "date",
+                         name="uq_defect_counts"),
+        Index("ix_defect_counts_cell_date", "cell_id", "date"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    cell_id = Column(Integer, ForeignKey("cells.id"), nullable=False)
+    qty_key = Column(String, nullable=False)
+    work_center = Column(String, nullable=False)
+    line_key = Column(String, nullable=False)
+    defect_id = Column(Integer, ForeignKey("defect_names.id"), nullable=False)
+    date = Column(Date, nullable=False)
+    value = Column(Numeric(14, 1), nullable=False)
+    by_key = Column(String(64), nullable=True)
+    by_name = Column(String(200), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

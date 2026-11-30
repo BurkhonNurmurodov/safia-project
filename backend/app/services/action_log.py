@@ -338,6 +338,11 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/kelish/kind",                          "leader_config", "kelish.kind_set"),
     (("POST",),   "/api/kelish/workers/remove",                "attendance", "kelish.workers_removed"),
     (("POST",),   "/api/kelish/workers",                       "attendance", "kelish.worker_added"),
+    (("PUT",),    "/api/defects/count",                        "shopfloor", "defects.count_set"),
+    (("POST",),   "/api/defects/rows/remove",                  "shopfloor", "defects.row_removed"),
+    (("PUT",),    "/api/defects/rows/order",                   "shopfloor", "defects.rows_ordered"),
+    (("POST",),   "/api/defects/rows",                         "shopfloor", "defects.row_added"),
+    (("PUT",),    "/api/defects/names/{}",                     "shopfloor", "defects.name_edited"),
 
     # ── concerns, tasks & comments ────────────────────────────────────────────
     (("POST",),   "/api/concerns/{}/escalate",                 "collab", "concern.escalated"),
