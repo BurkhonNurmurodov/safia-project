@@ -2225,9 +2225,10 @@ def escalate_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
 # ── the reminder (2026-11-15, the operator: «add a reminder for brigadirs who
 # don't confirm») ─────────────────────────────────────────────────────────────
 # ONE reminder per unit of a split request, while its containers are still not
-# confirmed: REMIND_AFTER_MIN into the hour they are for — delivery is due AT
-# the hour since 2026-11-26 (it was an hour ahead, and the reminder came as the
-# hour began) — or REMIND_AFTER_MIN after the split if that is later. Only
+# confirmed: REMIND_AFTER_MIN after the SPLIT (2026-11-30, the operator: «when
+# the logistics splits them send immediately, if they didn't accept it remind
+# them one more time after 30 minutes and that's enough» — it was 30 minutes
+# into the hour the containers are for, or after the split if later). Only
 # inside REMIND_WINDOW_MIN of that moment, so a clock that was down (a deploy,
 # the first run of this code) never sends a burst about hours long gone. The
 # part is claimed (`reminded_at`) and committed BEFORE the card goes out, so
@@ -2239,8 +2240,7 @@ REMIND_WINDOW_MIN = 120
 def remind_at(r: ContainerRequest) -> Optional[datetime]:
     if r.assigned_at is None:
         return None
-    after = timedelta(minutes=REMIND_AFTER_MIN)
-    return max(hour_start(r.day, r.hour) + after, r.assigned_at + after)
+    return r.assigned_at + timedelta(minutes=REMIND_AFTER_MIN)
 
 
 def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:

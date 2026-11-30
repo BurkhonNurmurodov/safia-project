@@ -446,25 +446,24 @@ class FlowTest(unittest.TestCase):
         with mock.patch("app.database.SessionLocal", self.pg.Session), \
              mock.patch.object(staff, "notify_profile", side_effect=lambda db, key, nkey, params, **kw:
                                sent.append((key, nkey, kw["html_fn"]("uz"), "markup_fn" in kw))):
-            # the reminder: split at 08:30 for 10:00 → delivered by 10:00, reminded 10:30
-            # (30 minutes into the hour since 2026-11-26 — delivery is due AT the hour)
+            # the reminder: 30 minutes after the split (2026-11-30) — split 08:30, reminded 09:00
             r = split(10, self.at(8, 30))
-            self.assertEqual(flow.remind_at(r), self.at(10, 30))
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 29)), 0)
+            self.assertEqual(flow.remind_at(r), self.at(9))
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(8, 59)), 0)
             flow.receive(self.db, r.id, 2, None, None, None, "Brig Two")     # unit 2 confirmed
             self.db.commit()
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 35)), 1)  # unit 1 only
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(9, 5)), 1)    # unit 1 only
             self.assertEqual(sent[-1][:2], ("supervisor:1", "container_split_remind"))
             self.assertTrue(sent[-1][3])                                     # with its buttons
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 40)), 0)  # once
-            # a split later than its hour: 30 minutes after the split; past the window — never
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(9, 10)), 0)   # once
+            # a split later than its hour: still 30 minutes after it; past the window — never
             late = split(11, self.at(11, 40))
             self.assertEqual(flow.remind_at(late), self.at(12, 10))
             self.assertEqual(flow.remind_unconfirmed(self.db, self.at(14, 30)), 0)  # stale: silent
             # the switch off: nobody
             flow.save_settings(self.db, None, False)
             r3 = split(12, self.at(9))
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(12, 31)), 0)
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(9, 31)), 0)
             flow.save_settings(self.db, None, True)
 
             # cancel after the split: allowed while nobody confirmed; brigadirs told, no buttons
@@ -1052,10 +1051,10 @@ class FlowTest(unittest.TestCase):
             flow.save_settings(self.db, None, False, None, True)        # no reminders; managers on
             self.db.commit()
             self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 31)), 0)
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 50)), 0)   # reminder due 10:30 — too early
-            self.assertGreaterEqual(flow.escalate_unconfirmed(self.db, self.at(11, 10)), 1)
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 15)), 0)   # reminder due 09:50 — too early
+            self.assertGreaterEqual(flow.escalate_unconfirmed(self.db, self.at(10, 25)), 1)
             self.assertEqual(sent[-1][1], "container_unconfirmed")
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(11, 15)), 0)   # once
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 30)), 0)   # once
 
     def test_alerts_to_axo_and_the_shift_managers(self):
         from app.models import RoleProfile

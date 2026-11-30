@@ -333,9 +333,11 @@ containers row from production and move it into the new button».
   page access) — a card whose buttons lead to «no access» is worse than none.
 - **The reminder** (2026-11-15, the operator: «add a reminder for brigadirs who
   don't confirm»; `remind_unconfirmed`, on the flow's 5-minute clock): ONE per
-  unit of a split request while its part is unconfirmed — when the hour the
-  containers are for BEGINS, or `REMIND_AFTER_MIN` (30) after the split if the
-  split came later (`remind_at`). Only inside `REMIND_WINDOW_MIN` (120) of that
+  unit of a split request while its part is unconfirmed — `REMIND_AFTER_MIN`
+  (30) after the SPLIT (`remind_at`; 2026-11-30, the operator: «remind them
+  the split and that's all» — until then it came 30 minutes into the hour the
+  containers are for, or after the split if later). The escalation to shift
+  managers counts from it, as before. Only inside `REMIND_WINDOW_MIN` (120) of that
   moment, so a clock that was down never sends a burst about hours long gone.
   The part is claimed (`container_request_parts.reminded_at`) and committed
   BEFORE the card goes out, so two workers never send it twice. Same card and
