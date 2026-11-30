@@ -420,8 +420,10 @@ def urgent_first():
 
 def profile_ref(payload: dict) -> Optional[int]:
     """Stable id of the acting profile: telegram_user_roles.id of the active
-    role, or the admin sentinel (admin JWTs carry role_ref=None)."""
-    return ADMIN_ROLE_REF if payload.get("role") == "admin" else payload.get("role_ref")
+    role, or the admin sentinel (admin JWTs carry role_ref=None); None for a
+    password-only stand-in session (`web_auth.stored_role_ref`)."""
+    from app.web_auth import stored_role_ref
+    return ADMIN_ROLE_REF if payload.get("role") == "admin" else stored_role_ref(payload)
 
 
 def is_comment_author(c: LeaderTaskComment, payload: dict, db: Session) -> bool:

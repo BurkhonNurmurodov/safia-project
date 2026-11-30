@@ -82,6 +82,7 @@ from app.xlsx_delivery import PPTX_MIME, deliver_file, deliver_xlsx
 # bell row on the profile + a DM to every account holding it), _notify is the
 # single-account fallback for legacy rows that resolve to no profile.
 from app import identity
+from app.web_auth import stored_role_ref as _stored_role_ref
 from app.routers.auth import ADMIN_ROLE_REF
 from app.routers.staff import _notify, _profile_key, notify_profile
 # The export's meta strip flattened for the action register — the same
@@ -830,7 +831,7 @@ def _resolve_target(payload: dict, body: ConcernIn, db: Session) -> dict:
         tgt.update(
             level="supervisor",
             leader_profile_id=(prof.id if prof else None),
-            leader_role_ref=payload.get("role_ref"),
+            leader_role_ref=_stored_role_ref(payload),
             leader_name=(payload.get("full_name") or ""),
             brigadir_manager_id=payload.get("role_id"),
             brigadir_name=(mgr.name if mgr else None),
@@ -2425,8 +2426,9 @@ def delete_concern(
 
 def _profile_ref(payload: dict) -> Optional[int]:
     """Stable id of the acting profile: telegram_user_roles.id of the active
-    role, or the admin sentinel (admin JWTs carry role_ref=None)."""
-    return ADMIN_ROLE_REF if payload.get("role") == "admin" else payload.get("role_ref")
+    role, or the admin sentinel (admin JWTs carry role_ref=None); None for a
+    password-only stand-in session (`web_auth.stored_role_ref`)."""
+    return ADMIN_ROLE_REF if payload.get("role") == "admin" else _stored_role_ref(payload)
 
 
 def _is_comment_author(c: LeaderConcernComment, payload: dict, db: Session) -> bool:

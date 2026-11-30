@@ -33,6 +33,7 @@ PAST_DAYS = 14
 PLANT = {"code": "Demo", "name_uz": "Namuna zavodi", "name_uz_cyrl": "Намуна заводи",
          "name_ru": "Демо завод", "name_en": "Demo plant", "sort_order": 0}
 UNIT_NAME = "Fayzullayeva Mohira"
+SHIFT_MANAGER = "Mavlonov Sanjar"
 
 # (cell code, work centre, workshop, leader, [(product, seconds per piece)], job)
 TEAMS = (
@@ -130,6 +131,10 @@ def _core(db: Session, today: date) -> World:
                          token_version=web_auth.new_token_version())
     web_auth.set_password(cred, web_auth.generate_password())
     db.add(cred)
+
+    # The shift manager a brigadir files a concern to or moves one up to —
+    # without one the dialog has nobody to pick. Demo-only, like everyone here.
+    db.add(RoleProfile(role="shift-manager", name=SHIFT_MANAGER, shift=1, factory_id=plant.id))
 
     days = [today - timedelta(days=PAST_DAYS - i) for i in range(PAST_DAYS)]
     world = World(today=today, days=days, rnd=random.Random(SEED), plant=plant, unit=unit)

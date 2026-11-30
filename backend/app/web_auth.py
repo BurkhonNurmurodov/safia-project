@@ -412,6 +412,16 @@ def standin_id(key: str) -> int:
     return -(int(hashlib.sha256(key.encode()).hexdigest()[:10], 16) + 1)
 
 
+def stored_role_ref(payload: dict) -> Optional[int]:
+    """A session's `role_ref` as a row may STORE it: a telegram_user_roles id,
+    or None for a stand-in session (its negative ~1e12 overflows the Integer
+    `*_role_ref` columns — 30 Nov 2026: every comment and leader concern a
+    password-only profile wrote answered 500). Ownership runs on the profile
+    key; the role row is only the legacy fallback, which a stand-in never had."""
+    ref = payload.get("role_ref")
+    return ref if isinstance(ref, int) and ref > 0 else None
+
+
 def _standin_identity(db: Session, role: str, ref: int, key: str) -> Optional[dict]:
     if role == "supervisor":
         m = db.query(Manager).filter_by(id=ref).first()

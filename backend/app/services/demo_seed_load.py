@@ -135,14 +135,15 @@ def _close(db: Session, world, day: date, directory: dict, store: dict) -> int:
 
 def _quantities(db: Session, world, day: date, came: dict, weak: bool, today: bool) -> tuple:
     """ПЛАН and ФАКТ typed per catalog line, and «Odam soni» typed per team
-    (who came). A day's plan fills ~91–99 % of its people's 480 minutes —
-    /zagruzka then reads ~86–103 % after the attendance correction, mostly
+    (who came). A day's plan fills ~89–96 % of its people's 480 minutes —
+    /zagruzka then reads ~87–105 % after the attendance correction and the
+    ojidaniya `demo_seed_records` writes (tuned with it), mostly
     green; a weak day ~66 %."""
     rnd = world.rnd
     mid = world.unit.id
     keys = pp_calc.line_keys([p for t in world.teams for p in t.products])
     plan_min = fact_min = 0.0
-    base = rnd.uniform(0.80, 0.86) if weak else rnd.uniform(0.91, 0.99)
+    base = rnd.uniform(0.80, 0.86) if weak else rnd.uniform(0.89, 0.96)
     rate = rnd.uniform(0.86, 0.92) if weak else rnd.uniform(0.95, 1.03)
     for t in world.teams:
         n = sum(1 for w in t.workers if came.get(w.eid))
