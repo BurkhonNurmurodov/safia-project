@@ -44,8 +44,10 @@ export const KPI_HUE = {
   concerns: "#f97316", turnover: "#0ea5e9", foreign: "#a855f7", compliance: "#14b8a6", audit: "#ec4899",
 };
 
-// The groups a cell is placed in, widest last — `leaders_kpi.PLACE_GROUPS`.
-export const PLACE_KINDS = ["plant", "shift", "unit", "all"];
+// The groups a cell is placed in, the main one first — across all plants
+// (the operator, 2026-11-30) — then the plant, the shift, the unit
+// (`leaders_kpi.PLACE_GROUPS`).
+export const PLACE_KINDS = ["all", "plant", "shift", "unit"];
 
 export const w100 = (rule) => Math.round((rule?.weight ?? 0) * 100);
 export const maxPts = (rule) => Number(((rule?.weight ?? 0) * (rule?.max_score ?? 5)).toFixed(2));

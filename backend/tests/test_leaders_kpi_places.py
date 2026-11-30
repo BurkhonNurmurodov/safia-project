@@ -18,9 +18,11 @@ class PlacesTest(unittest.TestCase):
                 _row("c", 3.5, 5, 1, 1, 10), _row("d", 3.0, 1, 1, 1, 12), _row("e", 4.5, 5, 2, 1, 20)]
         _place(rows)
         by = {r["key"]: r for r in rows}
-        self.assertEqual([by[k]["rank"] for k in "abcd"], [1, 1, 2, 3])      # the plant's, never 1, 1, 3
-        self.assertEqual(by["e"]["rank"], 1)                                   # another plant
-        self.assertEqual([by[k]["places"]["all"] for k in "eabcd"], [1, 2, 2, 3, 4])
+        self.assertEqual([by[k]["places"]["plant"] for k in "abcd"], [1, 1, 2, 3])   # never 1, 1, 3
+        self.assertEqual(by["e"]["places"]["plant"], 1)                             # another plant
+        # The number every screen prints is the place across ALL plants.
+        self.assertEqual([by[k]["rank"] for k in "eabcd"], [1, 2, 2, 3, 4])
+        self.assertEqual(by["c"]["rank_of"], 5)
         self.assertEqual(by["c"]["places"]["unit"], 2)
         self.assertEqual(by["c"]["of"], {"all": 5, "plant": 4, "shift": 3, "unit": 2})
 

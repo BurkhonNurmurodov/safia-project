@@ -60,13 +60,14 @@ function Section({ title, tone, items, empty, hover, ...rest }) {
 }
 
 // The cell's places in every group it belongs to (2026-11-30, the operator:
-// «all visible: all, in the plant, in the shift, in the unit») — the plant's
-// is the ranking's own number. «Across plants» only where it says more.
+// «all visible: all, in the plant, in the shift, in the unit») — the overall
+// one, across all plants, first: it is the ranking's own number. The plant's
+// only where it says more (more than one plant ranked).
 function PlaceStrip({ row, T }) {
   const p = row.places || {};
   const of = row.of || {};
   const kinds = PLACE_KINDS.filter((k) => p[k] != null
-    && (k !== "all" || p.all !== p.plant || of.all !== of.plant));
+    && (k !== "plant" || p.all !== p.plant || of.all !== of.plant));
   if (!kinds.length) return null;
   return (
     <dl className="grid gap-2 px-1" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))" }}>

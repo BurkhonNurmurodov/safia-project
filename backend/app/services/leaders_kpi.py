@@ -216,8 +216,9 @@ def _order(r: dict) -> tuple:
 
 
 # Where a cell is placed — every group it belongs to (2026-11-30, the
-# operator: «all visible: all, in the plant, in the shift, in the unit; in the
-# plant is the main one»). A cell with no shift or no unit has no place there.
+# operator: «all visible: all, in the plant, in the shift, in the unit»; the
+# same evening: «across the plants is the main — per plant seems not
+# professional»). A cell with no shift or no unit has no place there.
 PLACE_GROUPS = {
     "all": lambda r: (),
     "plant": lambda r: r.get("factory_id"),
@@ -230,8 +231,8 @@ def _place(rows: list[dict]) -> None:
     """Best total first, and a tie shares its place WITHOUT skipping the next
     one — 1, 1, 2 (the operator, 2026-11-30: «even after multiple 1st places
     comes 2nd place»). Each row gets its place in every group (`places`) out of
-    the group's cells (`of`); `rank` is the plant's — the number every screen
-    prints, whatever a filter leaves on it."""
+    the group's cells (`of`); `rank` (out of `rank_of`) is the place across
+    ALL plants — the number every screen prints, whatever a filter leaves."""
     rows.sort(key=_order)
     for r in rows:
         r["places"], r["of"] = {}, {}
@@ -249,7 +250,7 @@ def _place(rows: list[dict]) -> None:
                 r["places"][name] = place
                 r["of"][name] = len(members)
     for r in rows:
-        r["rank"] = r["places"].get("plant") or r["places"]["all"]
+        r["rank"], r["rank_of"] = r["places"]["all"], r["of"]["all"]
 
 
 def _scoped(scope: Optional[dict]) -> bool:
@@ -338,14 +339,6 @@ def board(db: Session, m: date, scope: Optional[dict] = None,
         rows = [dict(r) for r in full.get("rows") or [] if _scope_ok(r, scope)]
     else:
         rows = _rows(db, m, d, cmap, rules, tv, fo, cp, arank, au_live)
-    # The number a list prints (`rank`, out of `rank_of`): the plant's place
-    # while the list is one plant; a list that spans plants (the managers'
-    # «All factories» — Keles's cells beside Uchtepa's) prints the place among
-    # all of them, or each plant's 1st would stand side by side.
-    kind = "all" if len({r.get("factory_id") for r in rows}) > 1 else "plant"
-    for r in rows:
-        r["rank"] = r["places"].get(kind) or r["places"]["all"]
-        r["rank_of"] = r["of"].get(kind) or r["of"]["all"]
     totals = totals_of(rows)
     # The concerns tab's own headline: the month's filings over the rows.
     c_sum = {s: sum(r["concerns"][s] for r in rows) for s in ("done", "doing", "todo", "uplifted")}

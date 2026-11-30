@@ -848,7 +848,7 @@ const en = {
 const MY = {
   uz: {
     myTitle: "Mening KPI", myTotal: "Jami ball", myBack: "Liderlar KPI", myOf: "{n} ta yacheykadan",
-    placeIn: { plant: "Zavodda", shift: "Smenada", unit: "Brigadada", all: "Barcha zavodlarda" },
+    placeIn: { plant: "Zavodda", shift: "Smenada", unit: "Brigadada", all: "Umumiy reytingda" },
     myAvg: "zavod {v}", myPts: "{p} ball", myZeroPts: "0 ball", myHrPending: "HR natijasi hali kiritilmagan",
     myNoneTitle: "Bu oy sizga yacheyka hisoblanmagan",
     myNoneMsg: "KPI Verifix sizni oy oxirida o'tqazgan yacheyka bo'yicha hisoblanadi.",
@@ -860,7 +860,7 @@ const MY = {
   },
   uz_cyrl: {
     myTitle: "Менинг KPI", myTotal: "Жами балл", myBack: "Лидерлар KPI", myOf: "{n} та ячейкадан",
-    placeIn: { plant: "Заводда", shift: "Сменада", unit: "Бригадада", all: "Барча заводларда" },
+    placeIn: { plant: "Заводда", shift: "Сменада", unit: "Бригадада", all: "Умумий рейтингда" },
     myAvg: "завод {v}", myPts: "{p} балл", myZeroPts: "0 балл", myHrPending: "HR натижаси ҳали киритилмаган",
     myNoneTitle: "Бу ой сизга ячейка ҳисобланмаган",
     myNoneMsg: "KPI Verifix сизни ой охирида ўтқазган ячейка бўйича ҳисобланади.",
@@ -872,7 +872,7 @@ const MY = {
   },
   ru: {
     myTitle: "Мой KPI", myTotal: "Итого баллов", myBack: "KPI лидеров", myOf: "из {n} ячеек",
-    placeIn: { plant: "На заводе", shift: "В смене", unit: "В бригаде", all: "На всех заводах" },
+    placeIn: { plant: "На заводе", shift: "В смене", unit: "В бригаде", all: "В общем рейтинге" },
     myAvg: "завод {v}", myPts: "{p} балла", myZeroPts: "0 баллов", myHrPending: "Результат HR ещё не внесён",
     myNoneTitle: "В этом месяце за вами нет ячейки",
     myNoneMsg: "KPI считается по ячейке, в которую Verifix посадил вас на конец месяца.",
@@ -884,7 +884,7 @@ const MY = {
   },
   en: {
     myTitle: "My KPI", myTotal: "Total score", myBack: "Leaders' KPI", myOf: "of {n} cells",
-    placeIn: { plant: "In the plant", shift: "In the shift", unit: "In the team", all: "Across plants" },
+    placeIn: { plant: "In the plant", shift: "In the shift", unit: "In the team", all: "Overall" },
     myAvg: "plant {v}", myPts: "{p} pts", myZeroPts: "0 pts", myHrPending: "HR's result is not in yet",
     myNoneTitle: "No cell is credited to you this month",
     myNoneMsg: "The KPI counts the cell Verifix seats you in at the month's end.",

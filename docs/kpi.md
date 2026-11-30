@@ -350,9 +350,9 @@ calculating it, I'll share it with you and you put the results».
 - **Places never skip a number** (`_place`): ties share a place and the next
   total takes the next one — 1, 1, 2. Every row carries its place in four
   groups, `places` = {plant, shift, unit, all} out of `of` = the group's cells;
-  `rank` (out of `rank_of`) is the PLANT's — the number a list of one plant, a brigadir's unit and «Mening KPI» print; a list that spans plants (the managers' «Barcha zavodlar», where Keles's cells stand beside Uchtepa's) prints the place among ALL of them, or each plant's 1st would stand side by side — seen rendered on 30 Nov, Keles's 2.50 cells at «1» above Uchtepa's 3.25 «2». Beside a shared podium step a single cell's card drops its KPI bars, so the three steps keep one height. The board's opened
-  row shows the four as a strip («O'rinlar»; «Barcha zavodlarda» only where it
-  differs from the plant's), `CellKpiModal` prints «{place} / {plant's cells}».
+  `rank` (out of `rank_of`) is the place across ALL plants — «Umumiy reytingda», the number every screen prints, on every list and filter, a brigadir's unit and «Mening KPI» alike (the operator, the evening of 30 Nov: «across the plants is the main — per plant seems not professional»; the plant's place, first meant as the main one, put Keles's 2.50 cells at «1» above Uchtepa's 3.25 «2» on the unfiltered list). The plant's place stays one of the four, shown where more than one plant is ranked. Beside a shared podium step a single cell's card drops its KPI bars, so the three steps keep one height. The board's opened
+  row shows the four as a strip («O'rinlar», «Umumiy reytingda» first; the
+  plant's only where it differs), `CellKpiModal` prints «{place} / {all cells}».
   Only Leaders KPI numbers this way — «Brigadirlar KPI», «Brigadirlar
   reytingi» and /leaders keep 1, 1, 3 (the operator's call).
 - **The podium has one step per PLACE** (`BoardHero.BoardPodium`): 1st · 2nd ·
@@ -369,8 +369,8 @@ calculating it, I'll share it with you and you put the results».
   the cell, «Jami ball» — the total out of 5 with its change since last month,
   one bar of the five KPIs' points, each in its own hue (`KPI_HUE` — never a
   status colour; concerns wear the menu's «Havotirlar» orange), and the places
-  — the plant's large, the shift's, the unit's (and all plants' where more than
-  one is ranked). Then the five KPIs, the one that lost the most points first:
+  — the overall one (across all plants) large, then the plant's (where more
+  than one is ranked), the shift's and the unit's. Then the five KPIs, the one that lost the most points first:
   score out of its scale, its change, the figure in words, its points, and a
   meter with the PLANT's average as its tick; a press opens that KPI's working
   for this cell (the board's explain dialogs). `/me` is built by KEEPING the
