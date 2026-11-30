@@ -391,7 +391,9 @@ def _rows(db: Session, m: date, d: date, cmap: dict, rules: dict, tv: dict, fo: 
         audit = None
         if au_live and am is not None:
             audit = {"audits": am.get("audits", 0), "pct": am.get("pct"), "min": am.get("min"),
-                     "max": am.get("max"), "score": am.get("score"), "points": points_of(am.get("score"), w_a)}
+                     "max": am.get("max"), "score": am.get("score"), "points": points_of(am.get("score"), w_a),
+                     # «Jarimalar»: the panel's average and the fines `pct` is after.
+                     "avg": am.get("avg"), "fine": am.get("fine") or 0, "fines": am.get("fines") or []}
         parts = [concerns.get("points"), (turn or {}).get("points"), (foreign or {}).get("points"),
                  (compliance or {}).get("points"), (audit or {}).get("points")]
         total = round(sum(p for p in parts if p is not None), 2)

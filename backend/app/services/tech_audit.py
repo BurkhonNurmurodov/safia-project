@@ -33,6 +33,14 @@ The operator's rulings (2026-11-06, asked one by one):
   `audit_rule` in app_settings overrides it (weight, bands, worst); a malformed
   override never blanks a score.
 
+**Fines («Jarimalar», 2026-11-30, the operator's rulings asked one by one)**:
+a technologist takes whole percentage points off a cell's month, each with a
+reason (`audit_fines`, `AuditFine`). The month's figure is the average minus
+the sum of its fines, then the same bands; it may go below 0. A cell with no
+audit that month but a fine starts from 0 % (−5 % → the worst score); no audit
+and no fine stays «—». A fine is placed by the cell's id against the month's
+map, so a code changed since still finds it.
+
 A month the panel was never read for, a missing or refused login, or a failed
 read of «По дням» leaves the KPI NOT live (`source.ok` False — the board then
 counts it 0 and says so), never a failed board.
@@ -117,6 +125,47 @@ def mean1(vals: list[float]) -> Optional[float]:
         return None
     m = sum(vals) / len(vals)
     return float(int(m * 100 + 0.5 + 1e-9)) / 100
+
+
+def final_pct(avg: Optional[float], fine: int) -> float:
+    """The month after its fines: the average (0 with no audit) minus their
+    sum, two decimals; no floor (the operator, 2026-11-30)."""
+    return round((avg or 0.0) - fine, 2)
+
+
+# ── fines («Jarimalar») ───────────────────────────────────────────────────────
+
+FINE_EDIT_DAY = 2   # a month's fines are the author's to change through the 2nd of the next
+
+
+def fine_open(m: date, today: date, admin: bool = False) -> bool:
+    """May a fine of month `m` be given or changed today? Never for a month
+    still ahead; an admin of the page any other month; anybody else the
+    current month and the one before it through the 2nd."""
+    if m > today.replace(day=1):
+        return False
+    if admin:
+        return True
+    nxt = date(m.year + (m.month == 12), m.month % 12 + 1, FINE_EDIT_DAY)
+    return today <= nxt
+
+
+def fines_of(db: Session, m: date) -> list[dict]:
+    """Month `m`'s fines, oldest first."""
+    from app.models import AuditFine
+    return [{"id": f.id, "cell_id": f.cell_id, "code": f.code, "pct": f.pct, "reason": f.reason,
+             "author_key": f.author_key, "author_name": f.author_name,
+             "created_at": f.created_at.isoformat() if f.created_at else None}
+            for f in db.query(AuditFine).filter(AuditFine.month == m).order_by(AuditFine.id).all()]
+
+
+def fines_stamp(db: Session, m: date) -> tuple:
+    """What changes whenever a fine of month `m` is given, changed or taken
+    back — the board's keep is keyed by it, so a fine shows at once."""
+    row = db.execute(sql(
+        "SELECT count(*), coalesce(sum(id), 0), max(coalesce(updated_at, created_at)) "
+        "FROM audit_fines WHERE month = :m"), {"m": m}).first()
+    return (int(row[0]), int(row[1]), row[2].isoformat() if row[2] else None) if row else (0, 0, None)
 
 
 # ── the source ────────────────────────────────────────────────────────────────
@@ -223,10 +272,18 @@ def _in_scope(cell: dict, scope: dict) -> bool:
     return True
 
 
-def aggregate(audits: list[dict], cmap: dict[str, dict], r: dict, scope: Optional[dict] = None) -> dict:
-    """The month's figures from its audits and the cell map. ONE function for
-    the board, the tab, the explain dialog and the workbook."""
+def aggregate(audits: list[dict], cmap: dict[str, dict], r: dict, scope: Optional[dict] = None,
+              fines: Optional[list[dict]] = None) -> dict:
+    """The month's figures from its audits, its fines and the cell map. ONE
+    function for the board, the tab, the explain dialog, the workbook and the
+    «Jarimalar» view."""
     scope = scope or {}
+    key_of_id = {c.get("id"): k for k, c in cmap.items()}
+    fper: dict[str, list[dict]] = defaultdict(list)
+    for f in fines or []:
+        k = key_of_id.get(f["cell_id"])
+        if k:
+            fper[k].append(f)
     any_scope = bool(scope.get("factory") is not None or scope.get("shift") is not None
                      or scope.get("managers"))
     per: dict[str, list[float]] = defaultdict(list)
@@ -260,13 +317,18 @@ def aggregate(audits: list[dict], cmap: dict[str, dict], r: dict, scope: Optiona
         if not ranked(c) or (any_scope and not _in_scope(c, scope)):
             continue
         vals = per.get(k) or []
-        pct = mean1(vals)
+        avg = mean1(vals)
+        fs = fper.get(k) or []
+        fine = sum(int(f["pct"]) for f in fs)
+        pct = final_pct(avg, fine) if fs else avg
         sc = score_of(pct, r)
         ranking.append({
             "key": k, "id": c.get("id"), "code": c.get("code"), "owner_id": c.get("owner_id"),
             "owner": c.get("owner"), "brigadir": c.get("brigadir"), "manager_id": c.get("manager_id"),
             "shift": c.get("shift"), "factory_id": c.get("factory_id"),
-            "audits": len(vals), "pct": pct,
+            "audits": len(vals), "pct": pct, "avg": avg, "fine": fine,
+            "fines": [{"id": f["id"], "pct": f["pct"], "reason": f["reason"], "author": f.get("author_name")}
+                      for f in fs],
             "min": min(vals) if vals else None, "max": max(vals) if vals else None,
             "score": sc, "points": points_of(sc, r),
         })
@@ -310,4 +372,4 @@ def month_payload(db: Session, m: date, scope: Optional[dict] = None,
     if not src["ok"]:
         return base
     cmap = cmap if cmap is not None else cell_map(db, d)
-    return {**base, **aggregate(audits, cmap, r, scope), "options": options(cmap)}
+    return {**base, **aggregate(audits, cmap, r, scope, fines_of(db, m)), "options": options(cmap)}

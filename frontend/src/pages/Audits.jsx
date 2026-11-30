@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Factory, UserRound, ListTree, MessageSquareText, Flag, Camera, KeyRound, CloudDownload, Layers, UserCog, LayoutGrid } from "lucide-react";
+import { RefreshCw, Factory, UserRound, ListTree, MessageSquareText, Flag, Camera, KeyRound, CloudDownload, Layers, UserCog, LayoutGrid, Plus } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { localISO } from "../components/ui/DateRangePicker";
@@ -12,6 +12,8 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import AuditsRegister from "../components/audits/AuditsRegister";
 import AuditsAnalysis from "../components/audits/AuditsAnalysis";
+import AuditFines from "../components/audits/AuditFines";
+import FineFormModal from "../components/audits/FineFormModal";
 import { fmtAt } from "./admin/VerifixParity";
 import { shopLabel } from "../components/audits/auditUtil";
 import { cellLabel } from "../utils/cellName";
@@ -31,10 +33,16 @@ import { useAuT, fill } from "./auditsText";
  *
  * KRU / Texnik audit are the page's view tabs, Ro'yxat / Tahlil sit beside
  * them on the same bar — one row, the kind and the view are both in the URL.
+ *
+ * «Jarimalar» (2026-11-30) is the technical kind's third view: a
+ * technologist's fines off a cell's month. A fines writer who is no admin
+ * of the page (the server's `rights`) sees the technical kind only and lands
+ * there; its bar holds «+ Jarima» where the others hold «Yangilash».
  */
 
 const KINDS = ["tech", "kru"];
-const VIEWS = ["list", "analysis"];
+const VIEWS = ["list", "analysis", "fines"];
+const NO_FINE_FILTERS = { cell: [], author: [] };
 const NO_FILTERS = { workshop: [], inspector: [], task: [], question: null, top: false, photo: null,
   shift: null, manager: [], cell: [] };
 
@@ -51,8 +59,7 @@ export default function Audits() {
   const isAdmin = useAuth()?.auth?.role === "admin";
   const { show: toast, node: toastNode } = useToast();
   const [params, setParams] = useSearchParams();
-  const kind = KINDS.includes(params.get("k")) ? params.get("k") : "tech";
-  const view = VIEWS.includes(params.get("v")) ? params.get("v") : "list";
+  const [kindParam, viewParam] = [params.get("k"), params.get("v")];
   const setParam = (key, val) => setParams((p) => { const n = new URLSearchParams(p); n.set(key, val); return n; },
     { replace: true });
 
@@ -61,6 +68,16 @@ export default function Audits() {
   const [dateTo, setDateTo] = useState(today);
   const [f, setF] = useState(NO_FILTERS);
   const [q, setQ] = useState("");
+
+  // The server says what this viewer may see: a technologist the technical
+  // kind only, landing on «Jarimalar» (`rights`).
+  const [lastRights, setLastRights] = useState(null);
+  const rights = lastRights;
+  const kinds = rights?.kinds || KINDS;
+  const technologist = Boolean(rights?.write && !rights?.admin);
+  const kind = kinds.includes(kindParam) ? kindParam : "tech";
+  const view = VIEWS.includes(viewParam) && (viewParam !== "fines" || kind === "tech") ? viewParam
+    : technologist ? "fines" : "list";
   const period = { kind, date_from: dateFrom, date_to: dateTo };
 
   const meta = useQuery({
@@ -69,6 +86,27 @@ export default function Audits() {
     placeholderData: (prev) => prev,
   });
   const M = meta.data;
+  // Kept across a refetch of another kind (the key changes, the answer lands later).
+  if (M?.rights && JSON.stringify(M.rights) !== JSON.stringify(lastRights)) setLastRights(M.rights);
+
+  // «Jarimalar»: the period's fines, filtered on the page (a month holds few).
+  const [ff, setFf] = useState(NO_FINE_FILTERS);
+  const [form, setForm] = useState(null);   // null · {} a new fine · {fine} changing one
+  const finesQ = useQuery({
+    queryKey: ["audits-fines", dateFrom, dateTo],
+    queryFn: () => api.get("/api/audits/fines", { params: { date_from: dateFrom, date_to: dateTo } }).then((r) => r.data),
+    enabled: view === "fines",
+    placeholderData: (prev) => prev,
+  });
+  const allFines = finesQ.data?.fines || [];
+  const fines = allFines.filter((x) => (!ff.cell.length || ff.cell.includes(x.cell_id))
+    && (!ff.author.length || ff.author.includes(x.author || "—")));
+  const finesDone = (msg) => {
+    setForm(null);
+    qc.invalidateQueries({ queryKey: ["audits-fines"] });
+    qc.invalidateQueries({ queryKey: ["audit-fine-cells"] });
+    toast(msg, "success");
+  };
 
   const refresh = useMutation({
     mutationFn: () => api.post("/api/audits/refresh", { date_from: dateFrom, date_to: dateTo }).then((r) => r.data),
@@ -192,6 +230,29 @@ export default function Audits() {
     },
   ].filter(Boolean);
 
+  // «Jarimalar» filters: the cells and the people that are in the period's fines.
+  const fineCells = [...new Map(allFines.map((x) => [x.cell_id, x])).values()];
+  const fineCellName = (id) => { const x = fineCells.find((c) => c.cell_id === id); return x ? cellLabel(x.code, tl(x.owner || "")) : `#${id}`; };
+  const fineAuthors = [...new Set(allFines.map((x) => x.author || "—"))];
+  const fineSections = [
+    {
+      key: "cell", icon: LayoutGrid, label: T.fCell, active: ff.cell.length > 0,
+      display: ff.cell.map(fineCellName).join(", "), onClear: () => setFf((s) => ({ ...s, cell: [] })),
+      render: () => (
+        <OptsFilter searchable opts={fineCells.map((c) => c.cell_id)} sel={ff.cell} labelOf={fineCellName}
+          onChange={(v) => setFf((s) => ({ ...s, cell: v }))} />
+      ),
+    },
+    {
+      key: "author", icon: UserRound, label: T.fines.fAuthor, active: ff.author.length > 0,
+      display: ff.author.map((a) => tl(a)).join(", "), onClear: () => setFf((s) => ({ ...s, author: [] })),
+      render: () => (
+        <OptsFilter searchable opts={fineAuthors} sel={ff.author} labelOf={(a) => tl(a)}
+          onChange={(v) => setFf((s) => ({ ...s, author: v }))} />
+      ),
+    },
+  ];
+
   const cov = M?.coverage;
   const anyRead = cov && cov.months.length > cov.missing.length;
   const freshLine = useMemo(() => {
@@ -228,36 +289,54 @@ export default function Audits() {
   }
 
   const clearAll = () => { setF(NO_FILTERS); setQ(""); };
+  const finesView = view === "fines";
 
   return (
     <Layout title={T.title}>
       <div className="space-y-3">
         {/* ── one bar: the kind, the view, the period, the filters ─────── */}
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedToggle asTabs value={kind} onChange={switchKind}
-            options={[["tech", T.tech], ["kru", T.kru]]} />
+          {kinds.length > 1 && (
+            <SegmentedToggle asTabs value={kind} onChange={switchKind}
+              options={[["tech", T.tech], ["kru", T.kru]].filter(([k]) => kinds.includes(k))} />
+          )}
           <SegmentedToggle asTabs value={view} onChange={(v) => setParam("v", v)}
-            options={[["list", T.list], ["analysis", T.analysis]]} />
+            options={[["list", T.list], ["analysis", T.analysis], ...(kind === "tech" ? [["fines", T.fines.tab]] : [])]} />
           <DateRangePicker dateFrom={dateFrom} dateTo={dateTo} setDateFrom={setDateFrom} setDateTo={setDateTo}
             max={today} compactLabel triggerClassName="px-3 py-2 text-sm" />
-          <FilterPanel sections={sections} />
-          <Button size="lg" variant="secondary" className="ml-auto" loading={refresh.isPending}
-            disabled={!M?.configured} onClick={() => refresh.mutate()} icon={<RefreshCw size={15} />}>
-            {T.refresh}
-          </Button>
+          <FilterPanel sections={finesView ? fineSections : sections} />
+          {finesView ? (rights?.write && (
+            <Button size="lg" variant="primary" className="ml-auto" onClick={() => setForm({})} icon={<Plus size={15} />}>
+              {T.fines.add}
+            </Button>
+          )) : (
+            <Button size="lg" variant="secondary" className="ml-auto" loading={refresh.isPending}
+              disabled={!M?.configured} onClick={() => refresh.mutate()} icon={<RefreshCw size={15} />}>
+              {T.refresh}
+            </Button>
+          )}
         </div>
         {/* Always present, so nothing below it moves when it changes. */}
         <div className="text-xs min-h-[16px] truncate" style={{ color: "var(--text-3)" }} title={freshLine}>
-          {M && !body ? freshLine : " "}
-          {cov?.missing?.length > 0 && anyRead && (
+          {M && !body && !finesView ? freshLine : " "}
+          {!finesView && cov?.missing?.length > 0 && anyRead && (
             <span style={{ color: "var(--status-warn)" }}>{" · "}{fill(T.notRead, { months: cov.missing.join(", ") })}</span>
           )}
         </div>
 
-        {body ?? (view === "list"
-          ? <AuditsRegister period={period} f={f} q={q} setQ={setQ} T={T} onClearAll={clearAll} />
-          : <AuditsAnalysis period={period} f={f} T={T} onOpen={openRegister} onClearAll={clearAll} />)}
+        {finesView && !meta.isLoading && !meta.isError
+          // A fine stands without an audit, so this view never waits on the panel.
+          ? <AuditFines data={finesQ.data} isLoading={finesQ.isLoading} isError={finesQ.isError} refetch={finesQ.refetch}
+              rows={fines} filtered={ff.cell.length > 0 || ff.author.length > 0}
+              onClearAll={() => setFf(NO_FINE_FILTERS)} onAdd={() => setForm({})}
+              onEdit={(fine) => setForm({ fine })} onDeleted={finesDone} T={T} />
+          : body ?? (view === "list"
+            ? <AuditsRegister period={period} f={f} q={q} setQ={setQ} T={T} onClearAll={clearAll} />
+            : <AuditsAnalysis period={period} f={f} T={T} onOpen={openRegister} onClearAll={clearAll} />)}
       </div>
+      {form && rights?.write && (
+        <FineFormModal fine={form.fine} rights={rights} T={T} onClose={() => setForm(null)} onSaved={finesDone} />
+      )}
       {toastNode}
     </Layout>
   );

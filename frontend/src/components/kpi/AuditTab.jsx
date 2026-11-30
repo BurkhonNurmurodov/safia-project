@@ -33,7 +33,7 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
   const ranking = useMemo(() => sortRows(
     rows.filter((x) => has(x.code, ...nameBoth(x.owner), ...nameBoth(x.brigadir))), sortR, (x, k) => ({
       code: x.code, owner: tl(x.owner || ""), brigadir: tl(x.brigadir || ""),
-      audits: x.audit?.audits, pct: x.audit?.pct, min: x.audit?.min,
+      audits: x.audit?.audits, pct: x.audit?.pct, min: x.audit?.min, avg: x.audit?.avg, fine: x.audit?.fine,
       score: x.audit?.score, points: x.audit?.points,
     })[k]), [rows, needle, sortR, tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -82,6 +82,14 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
       options={[["ranking", T.auTabRanking], ["audits", T.auTabAudits]]} />
   );
 
+  // «Jarimalar»: in a month with fines the average, the fines and the figure
+  // scored stand side by side; in one without, «O'rtacha» alone, as before.
+  const anyFine = rows.some((x) => x.audit?.fine);
+  const avgCell = (x) => {
+    const a = x.audit || {};
+    return a.avg == null ? <span style={{ color: "var(--text-4)" }}>{T.auNoAudit}</span>
+      : <span style={{ color: "var(--text-2)" }}>{pct2(a.avg)}</span>;
+  };
   const pctCell = (x) => {
     const a = x.audit || {};
     if (a.pct == null) return <span style={{ color: "var(--text-4)" }}>{T.auNoAudit}</span>;
@@ -104,14 +112,18 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
           <Th label={T.colOwner} k="owner" sort={sortR} onSort={onSortR} hint={T.hOwner} />
           <Th label={T.colBrigadir} k="brigadir" sort={sortR} onSort={onSortR} />
           <Th label={T.auColAudits} k="audits" sort={sortR} onSort={onSortR} align="right" hint={T.auHAudits} />
-          <Th label={T.auColPct} k="pct" sort={sortR} onSort={onSortR} align="right" hint={T.auHPct} />
+          {anyFine ? <>
+            <Th label={T.auColPct} k="avg" sort={sortR} onSort={onSortR} align="right" hint={T.auHPct} />
+            <Th label={T.auColFine} k="fine" sort={sortR} onSort={onSortR} align="right" />
+            <Th label={T.auColFinal} k="pct" sort={sortR} onSort={onSortR} align="right" />
+          </> : <Th label={T.auColPct} k="pct" sort={sortR} onSort={onSortR} align="right" hint={T.auHPct} />}
           <Th label={T.auColMin} k="min" sort={sortR} onSort={onSortR} align="right" hint={T.auHMin} />
           <Th label={T.colScore} k="score" sort={sortR} onSort={onSortR} align="center" />
           <Th label={T.colPoints} k="points" sort={sortR} onSort={onSortR} align="right" />
         </tr>
       </thead>
       <tbody>
-        {ranking.length === 0 ? <EmptyRow cols={8} text={T.nothing} /> : ranking.map((x) => {
+        {ranking.length === 0 ? <EmptyRow cols={anyFine ? 10 : 8} text={T.nothing} /> : ranking.map((x) => {
           const a = x.audit || {};
           return (
             <tr key={x.key} className="cursor-pointer" onClick={() => onExplain("audit", x)}>
@@ -124,6 +136,12 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
               </td>
               <td className="px-3 py-2 whitespace-nowrap" style={{ color: "var(--text-2)" }}>{x.brigadir ? tl(x.brigadir) : "—"}</td>
               <td className="px-3 py-2 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{n0(a.audits ?? 0)}</td>
+              {anyFine && <>
+                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{avgCell(x)}</td>
+                <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap font-semibold" style={{ color: "var(--status-bad)" }}>
+                  {a.fine ? `−${a.fine}%` : ""}
+                </td>
+              </>}
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{pctCell(x)}</td>
               <td className="px-3 py-2 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{a.min == null ? "—" : pct2(a.min)}</td>
               <td className="px-3 py-1.5 text-center"><ScoreChip score={a.score} size="sm" max={max} /></td>

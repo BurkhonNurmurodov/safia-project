@@ -40,8 +40,9 @@ LABELS_UZ = {
     "sheetComplaints": "Shikoyatlar", "sheetRegister": "Havotirlar ro'yxati", "sheetCompliance": "Muvofiqlik",
     "kConcerns": "Ishchi havotirlari", "kTurnover": "Xodimlar ishdan bo'shashi", "kForeign": "Yot jismlar",
     "kCompliance": "Kategoriya muvofiqligi", "kAudit": "Texnologlar auditi",
-    "sheetAudit": "Texnologlar auditi", "colAudits": "Auditlar", "colAuditPct": "O'rtacha baho, %",
+    "sheetAudit": "Texnologlar auditi", "colAudits": "Auditlar", "colAuditPct": "Yakuniy baho, %",
     "colAuditMin": "Eng past, %", "colAuditMax": "Eng yuqori, %",
+    "colAuditAvg": "Auditlar o'rtachasi, %", "colFines": "Jarimalar, %",
     "colDivision": "Bo'linma (audit jadvalida)", "colForeman": "Brigadir (audit jadvalida)", "colRating": "Baho, %",
     "countedNoCellAudit": "Yacheyka topilmadi",
     "cardOwners": "Egalari", "cardCells": "Yacheykalar", "cardAvg": "O'rtacha jami", "cardBest": "Eng yuqori jami",
@@ -350,11 +351,12 @@ def _audit(wb: Workbook, p: dict) -> None:
     top = _top(pay, "audit")
     rows = [r for r in pay.get("rows") or [] if r.get("audit")]
     rows.sort(key=lambda r: (r["audit"].get("pct") is None, r["audit"].get("pct") or 0, r.get("code") or ""))
-    ws = _sheet(wb, _l(p, "sheetAudit"), {2: 6, 3: 12, 4: 34, 5: 28, 6: 10, 7: 14, 8: 12, 9: 12, 10: 9, 11: 11},
-                landscape=True)
+    ws = _sheet(wb, _l(p, "sheetAudit"), {2: 6, 3: 12, 4: 34, 5: 28, 6: 10, 7: 14, 8: 12, 9: 14, 10: 12, 11: 12,
+                                          12: 9, 13: 11}, landscape=True)
     C1 = 2
-    labels = [_l(p, k) for k in ("colN", "colCell", "colOwner", "colBrigadir", "colAudits", "colAuditPct",
-                                 "colAuditMin", "colAuditMax", "colScore", "colPoints")]
+    # The panel's average, the fines off it («Jarimalar»), and the figure scored.
+    labels = [_l(p, k) for k in ("colN", "colCell", "colOwner", "colBrigadir", "colAudits", "colAuditAvg",
+                                 "colFines", "colAuditPct", "colAuditMin", "colAuditMax", "colScore", "colPoints")]
     row = _banner(ws, 2, C1, C1 + len(labels) - 1, p.get("title") or "", p.get("subtitle") or "")
     row = _section(ws, row, C1, C1 + len(labels) - 1, _l(p, "kAudit"), _bands_text("audit", rule))
     out = []
@@ -362,9 +364,10 @@ def _audit(wb: Workbook, p: dict) -> None:
         a = x["audit"]
         tone = _score_color(a.get("score"), top)
         out.append(([n, x.get("code"), _name(p, x.get("owner")), _name(p, x.get("brigadir")) if x.get("brigadir") else None,
-                     a.get("audits", 0), a.get("pct"), a.get("min"), a.get("max"), a.get("score"), a.get("points")],
-                    {"fmts": {5: "0.0", 6: "0.0", 7: "0.0", 9: "0.00"},
-                     "tints": {5: tone, 8: tone} if tone else {}, "centers": (0, 1)}))
+                     a.get("audits", 0), a.get("avg"), -a["fine"] if a.get("fine") else None, a.get("pct"),
+                     a.get("min"), a.get("max"), a.get("score"), a.get("points")],
+                    {"fmts": {5: "0.00", 6: "0", 7: "0.00", 8: "0.0", 9: "0.0", 11: "0.00"},
+                     "tints": {7: tone, 10: tone} if tone else {}, "centers": (0, 1)}))
     row = _table(ws, row, C1, labels, out) + 1
     words = {"owner": _l(p, "countedOwner"), "no_owner": _l(p, "countedNoOwner"),
              "no_cell": _l(p, "countedNoCellAudit")}

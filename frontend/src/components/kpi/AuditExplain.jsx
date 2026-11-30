@@ -4,7 +4,7 @@
 // that average would be), the band the average lands in, and the KPI points.
 // The figures are the board's own (the row's `audit`, the month's `audit.audits`
 // for this cell); nothing is computed here.
-import { Calculator, ListChecks } from "lucide-react";
+import { Calculator, Gavel, ListChecks } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import { fill } from "../../pages/leadersKpiText";
@@ -32,6 +32,8 @@ function Scale({ bands, score, max }) {
 }
 
 export default function AuditExplain({ open, onClose, item, data, T, tx, title, subtitle, zIndex }) {
+  // `pct` is the figure scored — the panel's `avg` minus the month's fines
+  // («Jarimalar», tech_audit.aggregate); `fines` are the technologists' reasons.
   const rule = data?.rules?.audit;
   const max = maxScore(data?.rules, "audit");
   const a = item?.audit || {};
@@ -53,10 +55,19 @@ export default function AuditExplain({ open, onClose, item, data, T, tx, title, 
           <p className="text-sm" style={{ color: "var(--text-2)" }}>{T.auExNone}</p>
         ) : (
           <>
-            <p className="text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
-              {[fill(T.auExFig, { n: n0(a.audits), pct: pct2(a.pct) }),
-                a.audits > 1 ? fill(T.auExRange, { min: pct2(a.min), max: pct2(a.max) }) : null].filter(Boolean).join(" · ")}
-            </p>
+            {a.audits > 0 ? (
+              <p className="text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
+                {[fill(T.auExFig, { n: n0(a.audits), pct: pct2(a.avg ?? a.pct) }),
+                  a.audits > 1 ? fill(T.auExRange, { min: pct2(a.min), max: pct2(a.max) }) : null].filter(Boolean).join(" · ")}
+              </p>
+            ) : (
+              <p className="text-sm" style={{ color: "var(--text-2)" }}>{T.figAuditNone}</p>
+            )}
+            {a.fine > 0 && (
+              <p className="text-sm tabular-nums" style={{ color: "var(--text-1)" }}>
+                {fill(T.auExAfter, { avg: pct2(a.avg ?? 0), fine: a.fine, pct: pct2(a.pct) })}
+              </p>
+            )}
             <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.auExMean}</p>
           </>
         )}
@@ -67,6 +78,27 @@ export default function AuditExplain({ open, onClose, item, data, T, tx, title, 
         )}
         <Scale bands={bandLines("audit", rule)} score={a.score} max={max} />
       </section>
+      {a.fines?.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Gavel size={15} style={{ color: "var(--status-bad)" }} aria-hidden />
+            <h3 className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+              {T.auExFines} <span className="font-normal tabular-nums" style={{ color: "var(--text-3)" }}>· {n0(a.fines.length)}</span>
+            </h3>
+          </div>
+          <ul className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
+            {a.fines.map((f, i) => (
+              <li key={f.id} className="flex items-start gap-3 px-3 py-2 text-sm"
+                style={{ borderTop: i ? "1px solid var(--border)" : "none" }}>
+                <span className="min-w-0 flex-1 break-words" style={{ color: "var(--text-1)" }}>
+                  {tx(f.reason)}{f.author ? <span style={{ color: "var(--text-3)" }}> · {tx(f.author)}</span> : null}
+                </span>
+                <span className="font-semibold tabular-nums whitespace-nowrap" style={{ color: "var(--status-bad)" }}>−{f.pct}%</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {list.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center gap-2">

@@ -145,3 +145,58 @@ was built and dropped the same day: it duplicated that card.)
   for KRU (type 10) has not been read by the code's author** — its rows are
   parsed by the same headers check, so a different table is refused (`shape`)
   rather than misread.
+
+## «Jarimalar» — technologists' fines off a cell's month (`/audits?v=fines`, 2026-11-30)
+
+The operator: HR's sheets differed from the panel because the technologist
+auditors took points off a cell that did not fix what they had found. That
+door is now on the platform. Ten rulings, asked one by one on 2026-11-30:
+
+1. **A fine is whole percentage points off the cell's month** — 92.5 % − 5 − 3
+   = 84.5 %, then the same bands (`tech_audit.aggregate`, THE arithmetic; the
+   KPI board, the explain dialog, the workbook and this view all read it).
+   Never written «ball» — on «Liderlar KPI» a ball is the 0–3 score.
+2. **The technologist picks a MONTH**, no day (`audit_fines.month`, the 1st).
+3. **No floor** — fines past the average go negative (−10 %), score 0.
+4. **No audit that month + a fine = 0 % − the fine** (−5 %, score 0). No audit
+   and no fine stays «—».
+5. **The author changes or deletes their own fine through the 2nd of the next
+   month**; from the 3rd only an admin of the page (`tech_audit.fine_open`,
+   `FINE_EDIT_DAY`). A writer may give a fine to the current month, and to the
+   one before on the 1st and 2nd; never to a month ahead. The server decides
+   (`can_edit` per row); the ⋮ items stay listed, greyed, with the rule in
+   their `title`.
+6. **A technologist lands on «Texnik audit» → «Jarimalar» and sees no KRU.**
+   Until the technologists' role exists, «technologist» = holds `audits.fines`
+   without `page.admin.audits` (`routers/audits._rights`); the server refuses
+   them the KRU kind on every door, and `/meta` answers a KRU ask as technical
+   so the page moves rather than fails.
+7. **The «+ Jarima» form shows the cell's month** — its audits (bars in the
+   band colours), their average, the fines already given — and the figure
+   with this fine, its bar cut back in red and the score change, live as the
+   amount moves (`FineFormModal.jsx`). No «are you sure».
+8. **Typed fines only** — no link from a «Ro'yxat» minus, no photo.
+9. **One flat table**: month · cell · what they did · −x % · who entered it ·
+   ⋮, newest first; above it two cards — the fines split by who gave them (each
+   technologist in their avatar's hue) and how many cells they cost a score
+   (by the move, 3→2 · 2→1 …, «o'zgarmadi»). Filters: cell, who entered it.
+10. **No objections to a fine** for now.
+
+- **Rights**: `audits.fines` (Permissions tab, group «Lider nazorati»; label
+  «Auditlar — Jarimalar») gives fines; `page.admin.audits` (new in
+  `ADMIN_PAGES`) changes anybody's at any time. Admins have both.
+- **A fine is placed by `cells.id`** against the month's `cell_map`, so a code
+  changed since still finds it; `code` keeps the code it was given under. The
+  form offers that month's ranked cells only — a fine on a cell off the KPI
+  would count for nobody.
+- **Doors** (`routers/audits.py`): `GET /api/audits/fines` (the period's months,
+  each fine with its cell's average, total fine, final and scores, `rights`),
+  `GET /fines/cells?month=` (the form's month), `POST /fines`, `PUT` / `DELETE
+  /fines/{id}` — every write in «Jurnal».
+- **The KPI board sees a fine at once**: its keep is keyed by
+  `tech_audit.fines_stamp` (count, Σ id, newest write of the month).
+- **A month the panel was never read for** shows no audit figure anywhere; a
+  fine there is listed here, and the KPI is not live for that month until it is
+  read («Qayta hisoblash»).
+- Words: uz Jarimalar · uz_cyrl Жарималар · ru Штрафы · en Penalties (not
+  «fines» — points, not money). The typed reason is never translated.

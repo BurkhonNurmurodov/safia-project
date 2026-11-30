@@ -166,6 +166,11 @@ CAP_CONTAINER_COLS    = "production.containers"
 # is read, never edited; the catalog import and work centres stay
 # ``admin.tab.production``'s.
 CAP_PROD_UPLOAD       = "production.sap.upload"
+# «Jarimalar» on «Auditlar» (the operator, 2026-11-30): give a cell a fine off
+# its month of the technical audit, and change one's own fines through the 2nd
+# of the next month. Whoever holds it WITHOUT ``page.admin.audits`` is a
+# technologist there: the technical kind only, landing on «Jarimalar».
+CAP_AUDIT_FINES       = "audits.fines"
 
 # Page-view grants: one per page key, ids built from the page so the catalog
 # never drifts from permissions.PAGE_KEYS.
@@ -220,7 +225,7 @@ ADMIN_PAGES = (
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
-    "container-flow", "idle-solutions", "defects",
+    "container-flow", "idle-solutions", "defects", "audits",
 )
 
 
@@ -303,6 +308,10 @@ CAPABILITIES = [
     # (production.CONTAINER_ROLES) — their own units only, so it neither reads
     # the page whole nor is scoped.
     {"key": CAP_CONTAINER_COLS,    "group": "production", "pages": ["production"],
+     "tab": None, "scoped": False, "page": None},
+    # Fines move leaders' scores (the audit KPI), hence the leaders group.
+    # Plant-wide: a technologist fines any cell.
+    {"key": CAP_AUDIT_FINES,       "group": "leaders",    "pages": ["audits"],
      "tab": None, "scoped": False, "page": None},
     # Opens the admin «Ishlab chiqarish» page for its upload card alone — two
     # doors in routers/production.py (the upload and the register's READ).

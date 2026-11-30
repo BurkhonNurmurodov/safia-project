@@ -6552,6 +6552,26 @@ class PanelAuditPhoto(Base):
     path = Column(String(200), nullable=False)
 
 
+class AuditFine(Base):
+    """A technologist's fine on a cell's month of the technical audit
+    («Jarimalar», docs/audits.md): `pct` percentage points off the month's
+    average, with the reason. A cell's fines in one month add up; the result
+    may go below 0 (services/tech_audit.py is THE arithmetic)."""
+    __tablename__ = "audit_fines"
+    __table_args__ = (Index("ix_audit_fines_month", "month"),)
+
+    id = Column(Integer, primary_key=True)
+    month = Column(Date, nullable=False)          # the first of the month it counts in
+    cell_id = Column(Integer, nullable=False)     # cells.id — a code may change, the id does not
+    code = Column(String(32), nullable=True)      # the cell's code when fined
+    pct = Column(Integer, nullable=False)         # whole percentage points off
+    reason = Column(Text, nullable=False)
+    author_key = Column(String(64), nullable=True)
+    author_name = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
 # ── «Nuqsonlar» (/defects, 2026-11-30) — a cell's brak per SKU per day ───────
 # services/defects.py, routers/defects.py, docs/defects.md. A catalog LINE is
 # named by the identity its quantities carry (`pp_calc.daily_key`, the line's

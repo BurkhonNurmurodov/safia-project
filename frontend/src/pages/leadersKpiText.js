@@ -68,7 +68,8 @@ const uz = {
   statuses: { done: "Hal bo'lgan", doing: "Jarayonda", todo: "Yangi", uplifted: "Ko'tarilgan" },
 
   // — the technologists' audit tab («Audit», live from 2026-11-06) —
-  figAudit: "{n} ta audit — {pct}", figAuditNone: "Bu oyda audit yo'q",
+  figAudit: "{n} ta audit — {pct}", figAuditNone: "Bu oyda audit yo'q", figAuditFine: "jarima −{pct}%",
+  auColFine: "Jarima", auColFinal: "Yakuniy", auExFines: "Jarimalar", auExAfter: "{avg} − {fine}% jarima = {pct}",
   sumAudit: "o'rtacha texnik audit bahosi", sumAuditOf: "{n} ta audit · {c} ta yacheyka",
   auSrc: "Manba: panel «По дням» hisoboti · oxirgi audit {d}", auSrcNone: "Manba: panel «По дням» hisoboti · bu oyda audit yo'q",
   auTabRanking: "Reyting", auTabAudits: "Auditlar",
@@ -197,7 +198,7 @@ const uz = {
     sheetCompliance: "Muvofiqlik", colCpCounted: "Hisoblanganlar", colCpCompliant: "Mos kelganlar", colCpRate: "Mos kelish, %",
     kConcerns: "Ishchi havotirlari", kTurnover: "Xodimlar ishdan bo'shashi", kForeign: "Yot jismlar",
     kCompliance: "Kategoriya muvofiqligi", kAudit: "Texnologlar auditi",
-    sheetAudit: "Texnologlar auditi", colAudits: "Auditlar", colAuditPct: "O'rtacha baho, %", colAuditMin: "Eng past, %", colAuditMax: "Eng yuqori, %",
+    sheetAudit: "Texnologlar auditi", colAudits: "Auditlar", colAuditPct: "Yakuniy baho, %", colAuditMin: "Eng past, %", colAuditMax: "Eng yuqori, %", colAuditAvg: "Auditlar o'rtachasi, %", colFines: "Jarimalar, %",
     colDivision: "Bo'linma (audit jadvalida)", colForeman: "Brigadir (audit jadvalida)", colRating: "Baho, %", countedNoCellAudit: "Yacheyka topilmadi",
     cardOwners: "Egalari", cardCells: "Yacheykalar", cardAvg: "O'rtacha jami", cardBest: "Eng yuqori jami",
     rules: "Beshta KPI qoidasi", formula: "Jami = Σ ball × vazn · eng ko'pi 5,0 · platformada yo'q KPI 0 ball",
@@ -277,7 +278,8 @@ const uz_cyrl = {
   statuses: { done: "Ҳал бўлган", doing: "Жараёнда", todo: "Янги", uplifted: "Кўтарилган" },
 
   // — the technologists' audit tab («Audit», live from 2026-11-06) —
-  figAudit: "{n} та аудит — {pct}", figAuditNone: "Бу ойда аудит йўқ",
+  figAudit: "{n} та аудит — {pct}", figAuditNone: "Бу ойда аудит йўқ", figAuditFine: "жарима −{pct}%",
+  auColFine: "Жарима", auColFinal: "Якуний", auExFines: "Жарималар", auExAfter: "{avg} − {fine}% жарима = {pct}",
   sumAudit: "ўртача техник аудит баҳоси", sumAuditOf: "{n} та аудит · {c} та ячейка",
   auSrc: "Манба: панел «По дням» ҳисоботи · охирги аудит {d}", auSrcNone: "Манба: панел «По дням» ҳисоботи · бу ойда аудит йўқ",
   auTabRanking: "Рейтинг", auTabAudits: "Аудитлар",
@@ -406,7 +408,7 @@ const uz_cyrl = {
     sheetCompliance: "Мувофиқлик", colCpCounted: "Ҳисобланганлар", colCpCompliant: "Мос келганлар", colCpRate: "Мос келиш, %",
     kConcerns: "Ишчи ҳавотирлари", kTurnover: "Ходимлар ишдан бўшаши", kForeign: "Ёт жисмлар",
     kCompliance: "Категория мувофиқлиги", kAudit: "Технологлар аудити",
-    sheetAudit: "Технологлар аудити", colAudits: "Аудитлар", colAuditPct: "Ўртача баҳо, %", colAuditMin: "Энг паст, %", colAuditMax: "Энг юқори, %",
+    sheetAudit: "Технологлар аудити", colAudits: "Аудитлар", colAuditPct: "Якуний баҳо, %", colAuditMin: "Энг паст, %", colAuditMax: "Энг юқори, %", colAuditAvg: "Аудитлар ўртачаси, %", colFines: "Жарималар, %",
     colDivision: "Бўлинма (аудит жадвалида)", colForeman: "Бригадир (аудит жадвалида)", colRating: "Баҳо, %", countedNoCellAudit: "Ячейка топилмади",
     cardOwners: "Эгалари", cardCells: "Ячейкалар", cardAvg: "Ўртача жами", cardBest: "Энг юқори жами",
     rules: "Бешта KPI қоидаси", formula: "Жами = Σ балл × вазн · энг кўпи 5,0 · платформада йўқ KPI 0 балл",
@@ -486,7 +488,8 @@ const ru = {
   statuses: { done: "Решено", doing: "В работе", todo: "Новый", uplifted: "Передано выше" },
 
   // — the technologists' audit tab («Аудит», live from 2026-11-06) —
-  figAudit: "аудитов: {n} — {pct}", figAuditNone: "В этом месяце аудитов нет",
+  figAudit: "аудитов: {n} — {pct}", figAuditNone: "В этом месяце аудитов нет", figAuditFine: "штраф −{pct}%",
+  auColFine: "Штраф", auColFinal: "Итог", auExFines: "Штрафы", auExAfter: "{avg} − штраф {fine}% = {pct}",
   sumAudit: "средняя оценка технического аудита", sumAuditOf: "аудитов: {n} · ячеек: {c}",
   auSrc: "Источник: отчёт панели «По дням» · последний аудит {d}", auSrcNone: "Источник: отчёт панели «По дням» · в этом месяце аудитов нет",
   auTabRanking: "Рейтинг", auTabAudits: "Аудиты",
@@ -614,7 +617,7 @@ const ru = {
     sheetCompliance: "Соответствие", colCpCounted: "Учтено", colCpCompliant: "Соответствуют", colCpRate: "Соответствие, %",
     kConcerns: "Замечания работников", kTurnover: "Текучесть кадров", kForeign: "Инородные предметы",
     kCompliance: "Соответствие категории", kAudit: "Аудит технологов",
-    sheetAudit: "Аудит технологов", colAudits: "Аудиты", colAuditPct: "Средняя оценка, %", colAuditMin: "Минимум, %", colAuditMax: "Максимум, %",
+    sheetAudit: "Аудит технологов", colAudits: "Аудиты", colAuditPct: "Итоговая оценка, %", colAuditMin: "Минимум, %", colAuditMax: "Максимум, %", colAuditAvg: "Среднее аудитов, %", colFines: "Штрафы, %",
     colDivision: "Подразделение (в таблице аудитов)", colForeman: "Бригадир (в таблице аудитов)", colRating: "Оценка, %", countedNoCellAudit: "Ячейка не найдена",
     cardOwners: "Владельцы", cardCells: "Ячейки", cardAvg: "Средний итог", cardBest: "Лучший итог",
     rules: "Правила пяти KPI", formula: "Итог = Σ балл × вес · максимум 5,0 · KPI без источника — 0 баллов",
@@ -694,7 +697,8 @@ const en = {
   statuses: { done: "Resolved", doing: "In progress", todo: "New", uplifted: "Escalated" },
 
   // — the technologists' audit tab («Audit», live from 2026-11-06) —
-  figAudit: "{n} audits — {pct}", figAuditNone: "No audit this month",
+  figAudit: "{n} audits — {pct}", figAuditNone: "No audit this month", figAuditFine: "penalty −{pct}%",
+  auColFine: "Penalty", auColFinal: "Final", auExFines: "Penalties", auExAfter: "{avg} − {fine}% penalty = {pct}",
   sumAudit: "average technical-audit rating", sumAuditOf: "{n} audits · {c} cells",
   auSrc: "Source: the panel's «По дням» report · latest audit {d}", auSrcNone: "Source: the panel's «По дням» report · no audit this month",
   auTabRanking: "Ranking", auTabAudits: "Audits",
@@ -823,7 +827,7 @@ const en = {
     sheetCompliance: "Compliance", colCpCounted: "Counted", colCpCompliant: "Comply", colCpRate: "Compliance, %",
     kConcerns: "Worker concerns", kTurnover: "Staff turnover", kForeign: "Foreign objects",
     kCompliance: "Category compliance", kAudit: "Technologists' audit",
-    sheetAudit: "Technologists' audit", colAudits: "Audits", colAuditPct: "Average rating, %", colAuditMin: "Lowest, %", colAuditMax: "Highest, %",
+    sheetAudit: "Technologists' audit", colAudits: "Audits", colAuditPct: "Final rating, %", colAuditMin: "Lowest, %", colAuditMax: "Highest, %", colAuditAvg: "Audits' average, %", colFines: "Penalties, %",
     colDivision: "Division (audit table)", colForeman: "Brigadir (audit table)", colRating: "Rating, %", countedNoCellAudit: "No such cell",
     cardOwners: "Owners", cardCells: "Cells", cardAvg: "Average total", cardBest: "Best total",
     rules: "The five KPI rules", formula: "Total = Σ score × weight · at most 5.0 · a KPI with no source counts 0",

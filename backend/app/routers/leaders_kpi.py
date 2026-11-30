@@ -40,7 +40,7 @@ from app.database import get_db
 from app.capabilities import require_page_admin
 from app.identity import viewer_leader_profile_ids
 from app.permissions import require_page
-from app.services import action_log, category_compliance as cc, kpi_recalc, leaders_kpi, turnover
+from app.services import action_log, category_compliance as cc, kpi_recalc, leaders_kpi, tech_audit, turnover
 from app.services.kept_answer import KeptAnswers
 from app.services.leaders_kpi_export import build_leaders_kpi_workbook
 from app.xlsx_delivery import deliver_file
@@ -114,7 +114,8 @@ def _board_key(db: Session, m, scope: dict) -> tuple:
     return (turnover.ym(m), turnover.local(now).date().isoformat(),
             scope.get("factory"), scope.get("shift"), tuple(managers),
             _read_stamp(turnover.last_read(db), turnover.READ_STALE, now),
-            _read_stamp(cc.last_read(db), cc.READ_STALE, now))
+            _read_stamp(cc.last_read(db), cc.READ_STALE, now),
+            tech_audit.fines_stamp(db, m))
 
 
 def _kept(db: Session, payload: dict, view: dict, m, scope: dict, full: Optional[dict] = None) -> dict:

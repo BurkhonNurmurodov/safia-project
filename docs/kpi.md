@@ -1162,6 +1162,15 @@ THE rule.
   amber); `kpiUtil.auditScoreOf` is the client twin of `tech_audit.score_of`.
 - **The workbook**: a «Texnologlar auditi» sheet (the ranking, then every audit
   of the month), the audit column on the board sheet, its rule on the summary.
+- **Fines («Jarimalar», 2026-11-30)**: a technologist's whole percentage
+  points off the month (docs/audits.md «Jarimalar»). The row's `audit` carries
+  `avg` (the panel's mean), `fine` (their sum), `fines` (each with its reason
+  and author) and `pct` = avg − fine, the figure scored — no floor, and a cell
+  with no audit but a fine starts from 0 %. The tab adds «Jarima» and
+  «Yakuniy» beside «O'rtacha» only in a month with fines; the explain dialog
+  lists them; the workbook's audit sheet carries «Auditlar o'rtachasi» and
+  «Jarimalar» before «Yakuniy baho». The board's keep is keyed by the month's
+  fines, so a saved fine shows at once.
 - The board's 60 s keep applies. Not built: the KRU half for «Brigadirlar KPI».
 
 ## Who answers for a Quality record (`quality_attribution`, 2026-11-02)

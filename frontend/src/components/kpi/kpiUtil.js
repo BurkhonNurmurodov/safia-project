@@ -160,7 +160,8 @@ export function figureOf(row, key, T) {
     const a = row.audit;
     if (!a) return T.notLive;
     if (a.pct == null) return T.figAuditNone;
-    return fill(T.figAudit, { n: a.audits, pct: pct2(a.pct) });
+    const fig = fill(T.figAudit, { n: a.audits, pct: pct2(a.pct) });
+    return a.fine ? `${fig} · ${fill(T.figAuditFine, { pct: a.fine })}` : fig;
   }
   return T.cmNotLive;
 }
