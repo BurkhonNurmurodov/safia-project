@@ -2361,6 +2361,114 @@ def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
     return sent
 
 
+# ── «Eslatish» (2026-12-01, the operator, on sixteen hours standing in «Brigadir
+# qabulini kutmoqda»: «work on this thing too») ─────────────────────────────
+# An admin's one tap: every brigadir still silent on the day's splits hears ONE
+# message listing ALL their waiting hours — never a card per hour, which for a
+# brigadir with ten open hours would be ten messages. Only to a brigadir who
+# may open «Qabul», only INSIDE their shift (`on_shift(…, early=0)`, the
+# reminder's own rule), and at most once per NUDGE_EVERY_MIN per unit — the
+# last one is kept in one settings row (`_NUDGE_KEY`), no column of its own.
+# The automatic reminder (`remind_unconfirmed`) is untouched by it.
+NUDGE_EVERY_MIN = 30
+NUDGE_LINES = 12
+_NUDGE_KEY = "container_flow.nudged"
+_TG_WAIT = {
+    "uz": {"title": "⏰ Tasdiqlanmagan konteynerlar — {n} ta soat", "more": "… va yana {n} ta",
+           "hint": "Kelganini «Qabul» sahifasida tasdiqlang.", "btn": "📦 Qabulni ochish"},
+    "uz_cyrl": {"title": "⏰ Тасдиқланмаган контейнерлар — {n} та соат", "more": "… ва яна {n} та",
+                "hint": "Келганини «Қабул» саҳифасида тасдиқланг.", "btn": "📦 Қабулни очиш"},
+    "ru": {"title": "⏰ Неподтверждённые контейнеры — часов: {n}", "more": "… и ещё {n}",
+           "hint": "Подтвердите приход на странице «Приём».", "btn": "📦 Открыть приём"},
+    "en": {"title": "⏰ Containers not confirmed — {n} hour(s)", "more": "… and {n} more",
+           "hint": "Confirm what arrived on the «Receipt» page.", "btn": "📦 Open receipts"},
+}
+
+
+def waiting_of(db: Session, day: date) -> dict:
+    """{manager_id: [(hour, request_id, {ctype: n})…]} — each brigadir's parts
+    of the day's split requests nobody confirmed yet, by hour."""
+    out: dict = {}
+    for p, rq in db.query(ContainerRequestPart, ContainerRequest).join(
+            ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
+            ContainerRequest.day == day, ContainerRequest.status == "assigned",
+            ContainerRequest.area_id.is_(None), ContainerRequestPart.received.is_(None)).all():
+        per = out.setdefault(p.manager_id, {})
+        per.setdefault((int(rq.hour), rq.id), {})[p.ctype] = p.count
+    return {mid: [(h, rid, c) for (h, rid), c in sorted(per.items())] for mid, per in out.items()}
+
+
+def _wait_body(lang: str, items: list) -> str:
+    from html import escape as _esc
+    t = _TG_WAIT.get(lang) or _TG_WAIT["uz"]
+    rows = [f"<b>{_esc(t['title'].format(n=len(items)), quote=False)}</b>", ""]
+    for h, _rid, c in items[:NUDGE_LINES]:
+        rows.append(f"• <b>{hour_span(h)}</b> — {_esc(counts_text(c, lang), quote=False)}")
+    if len(items) > NUDGE_LINES:
+        rows.append(_esc(t["more"].format(n=len(items) - NUDGE_LINES), quote=False))
+    rows += ["", f"<i>{_esc(t['hint'], quote=False)}</i>"]
+    return "\n".join(rows)
+
+
+def _wait_markup(lang: str):
+    from telebot import types
+    from app.config import settings as cfg
+    t = _TG_WAIT.get(lang) or _TG_WAIT["uz"]
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton(t["btn"], web_app=types.WebAppInfo(
+        url=f"{cfg.webapp_url.rstrip('/')}{NOTIFY_PAGE}?tab=receive")))
+    return kb
+
+
+def nudge_unconfirmed(db: Session, day: date, at: Optional[datetime] = None) -> dict:
+    """«Eslatish»: one message to each brigadir still silent on `day`'s splits
+    (above). Returns {"waiting", "sent", "off_shift", "recent", "closed",
+    "off"} — how many brigadirs wait, were told, and why the rest were not
+    (`off`: the brigadirs' switch is off, nobody is told)."""
+    import json
+    from app.routers.staff import notify_profile
+    at = at or now()
+    waiting = waiting_of(db, day)
+    out = {"waiting": len(waiting), "sent": 0, "off_shift": 0, "recent": 0, "closed": 0,
+           "off": not settings(db)["notify_brigadirs"]}
+    if out["off"] or not waiting:
+        return out
+    row = db.get(AppSetting, _NUDGE_KEY)
+    try:
+        last = json.loads(row.value) if row is not None else {}
+    except ValueError:
+        last = {}
+    floor = at - timedelta(minutes=NUDGE_EVERY_MIN)
+    for mid, items in sorted(waiting.items()):
+        if not receive_open(db, mid):
+            out["closed"] += 1
+            continue
+        if not on_shift(db, mid, at, early=0):
+            out["off_shift"] += 1
+            continue
+        try:
+            was = datetime.fromisoformat(last.get(str(mid), ""))
+        except ValueError:
+            was = None
+        if was is not None and was > floor:
+            out["recent"] += 1
+            continue
+        last[str(mid)] = at.isoformat()
+        hours = ", ".join(hour_span(h) for h, _r, _c in items[:NUDGE_LINES])
+        notify_profile(
+            db, f"supervisor:{mid}", "container_waiting", {"n": len(items), "hours": hours},
+            type="warning", html_fn=lambda lang, it=items: _wait_body(lang, it),
+            markup_fn=_wait_markup, subject=("page", NOTIFY_PAGE))
+        out["sent"] += 1
+    # only the units still waiting are kept — the row never grows past the plant
+    keep = json.dumps({k: v for k, v in last.items() if k.isdigit() and int(k) in waiting})
+    if row is None:
+        db.add(AppSetting(key=_NUDGE_KEY, value=keep))
+    else:
+        row.value = keep
+    return out
+
+
 def receive_from_bot(db: Session, request_id: int, manager_id: int, telegram_id: int) -> tuple:
     """«Hammasi keldi» tapped in the bot: the tapper must hold the unit's
     brigadir profile (callback data is typeable and a card can be forwarded).

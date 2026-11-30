@@ -1078,6 +1078,49 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(r2.short_reason)
         self.db.commit()
 
+    def test_nudge_tells_each_silent_brigadir_once_with_all_their_hours(self):
+        # 2026-12-01: «Eslatish» — one message per brigadir, on shift, once per half hour
+        from app.models import ProfilePermission
+        from app.routers import staff
+        nk = self._logistics()
+        self.db.merge(Manager(id=2, name="Unit 2", shift=2))        # a night unit
+        for mid in (1, 2):
+            self.db.add(ProfilePermission(profile_key=f"supervisor:{mid}", capability=flow.RECEIVE_CAP,
+                                          mode="grant", scope="all"))
+        flow.save_settings(self.db, None, True)
+        self.hours = {1: {10: {"yellow": 20}, 11: {"yellow": 20}}, 2: {10: {"yellow": 20}}}
+        flow._hours_cache.clear()
+        for h, parts in ((10, [(1, 10), (2, 5)]), (11, [(1, 7)])):
+            r = flow.create_request(self.db, DAY, h, nk, {"yellow": 15}, "", "axo", "guest:1")
+            with mock.patch.object(flow, "now", return_value=self.at(8)):
+                flow.assign_request(self.db, r.id, [{"manager_id": m, "counts": {"yellow": n}} for m, n in parts],
+                                    "short", None, "n", nk, False)
+            self.db.commit()
+        self.assertEqual({m: [(h, c) for h, _r, c in v] for m, v in flow.waiting_of(self.db, DAY).items()},
+                         {1: [(10, {"yellow": 10}), (11, {"yellow": 7})], 2: [(10, {"yellow": 5})]})
+        sent = []
+        with mock.patch.object(staff, "notify_profile", side_effect=lambda db, key, nkey, params, **kw:
+                               sent.append((key, nkey, params, kw["html_fn"]("uz")))):
+            got = flow.nudge_unconfirmed(self.db, DAY, self.at(12))          # noon: unit 2 is off shift
+            self.db.commit()
+            self.assertEqual((got["waiting"], got["sent"], got["off_shift"], got["recent"]), (2, 1, 1, 0))
+            key, nkey, params, html = sent[-1]
+            self.assertEqual((key, nkey, params["n"]), ("supervisor:1", "container_waiting", 2))
+            self.assertIn("10:00", html)
+            self.assertIn("11:00", html)                                     # both hours in ONE message
+            again = flow.nudge_unconfirmed(self.db, DAY, self.at(12, 20))    # inside the half hour
+            self.db.commit()
+            self.assertEqual((again["sent"], again["recent"]), (0, 1))
+            later = flow.nudge_unconfirmed(self.db, DAY, self.at(12, 31))
+            self.db.commit()
+            self.assertEqual(later["sent"], 1)
+            flow.save_settings(self.db, None, False)                         # the switch off: nobody
+            off = flow.nudge_unconfirmed(self.db, DAY, self.at(14))
+            self.assertEqual((off["off"], off["sent"]), (True, 0))
+            flow.save_settings(self.db, None, True)
+        self.db.merge(Manager(id=2, name="Unit 2", shift=1))
+        self.db.commit()
+
     def test_short_split_names_dispatch_and_silent_brigadir_escalates(self):
         """2026-11-20: AXO's «Kam taqsimlandi» counts what went to dispatch, and
         a brigadir who got NO reminder (the brigadirs' switch off) is still

@@ -632,6 +632,20 @@ def post_assign(request_id: int, body: AssignBody, db: Session = Depends(get_db)
     return _req_out(db, r, r.day)
 
 
+@router.post("/requests/nudge")
+def post_nudge(day: date = Query(...), db: Session = Depends(get_db), payload: dict = Depends(ADMIN)):
+    """«Eslatish» (2026-12-01, ADMINS ONLY while the operator tries it): ONE
+    message to each brigadir still silent on the day's splits, listing all
+    their waiting hours (`flow.nudge_unconfirmed`) — on shift only, at most
+    once per half hour per brigadir. Answers how many were told and why the
+    rest were not."""
+    out = flow.nudge_unconfirmed(db, day)
+    db.commit()
+    action_log.enrich(target_kind="container_nudge", day=day,
+                      details=[(k, str(out[k])) for k in ("waiting", "sent", "off_shift", "recent", "closed")])
+    return out
+
+
 @router.post("/requests/{request_id}/quick-split")
 def post_quick_split(request_id: int, db: Session = Depends(get_db), payload: dict = Depends(ADMIN)):
     """«Reja bo'yicha taqsimlash» (2026-12-01): the request split exactly by

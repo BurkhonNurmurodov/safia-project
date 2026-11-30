@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, AlertTriangle, ArrowRight, Ban, Building2, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Clock, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Wand2, Zap,
+  Activity, AlertTriangle, ArrowRight, Ban, BellRing, Building2, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Clock, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Wand2, Zap,
 } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -313,6 +313,19 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     if (r.area_id != null) setDeliver(r); else setAssign(r);
     if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
   };
+  // «Eslatish» (2026-12-01, admins only while it is tried): ONE message to each
+  // brigadir still silent on the day's splits, listing all their waiting hours
+  const nudgeM = useMutation({
+    mutationFn: () => api.post("/api/container-flow/requests/nudge", null, { params: { day } }).then((x) => x.data),
+    onSuccess: (d) => {
+      const skipped = d.off_shift + d.recent + d.closed;
+      if (d.off) toast.warning(t("cflow.nudge.off"));
+      else if (!d.sent) toast.warning(t("cflow.nudge.none"));
+      else toast.success(t("cflow.nudge.sent").replace("{n}", d.sent) + (skipped ? ` · ${t("cflow.nudge.skipped").replace("{n}", skipped)}` : ""));
+    },
+    onError: fail,
+  });
+  const nudge = roles.admin ? { run: () => { if (!nudgeM.isPending) nudgeM.mutate(); }, pending: nudgeM.isPending } : null;
   const quick = roles.admin ? (r) => {
     setQuickFor(r);
     if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
@@ -337,7 +350,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
       {roles.axo && <Button icon={<Plus size={14} />} onClick={() => onNew()}>{t("cflow.req.new")}</Button>}
     </span>
   );
-  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick,
+  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick, nudge,
     shops: logiSide ? q.data?.workshops : null, places: logiSide ? q.data?.places : null };
 
   return (
@@ -641,6 +654,22 @@ function SplitBoard({ t, list, loading, empty, ctx }) {
   const done = list.filter((r) => r.status === "cancelled" || arrivedAll(r)).reverse();   // the latest hour first
   const n = (x) => <span className="text-xs tabular-nums font-semibold" style={{ color: "var(--text-2)" }}>{loading ? "…" : x}</span>;
   const box = { background: "var(--bg-card)", border: "1px solid var(--border)" };
+  // WHO has not confirmed (2026-12-01, admins while it is tried — `ctx.nudge`):
+  // the waiting hours read by PERSON, most hours first. Sixteen rows of «Qabul
+  // 1/11» say that something waits; this says on whom.
+  const silent = useMemo(() => {
+    const by = new Map();
+    for (const r of way) {
+      for (const p of r.parts ?? []) {
+        if (p.received) continue;
+        const e = by.get(p.manager_id) ?? { id: p.manager_id, name: p.unit, hours: [] };
+        e.hours.push(r.hour);
+        by.set(p.manager_id, e);
+      }
+    }
+    return [...by.values()].sort((a, b) => b.hours.length - a.hours.length || (a.name || "").localeCompare(b.name || ""));
+  }, [way]);
+  const nudge = ctx.nudge;
   const skeleton = (
     <div className="rounded-2xl p-3 flex flex-col gap-2" style={box}>
       {[0, 1].map((i) => <SkeletonBlock key={i} className="h-9 w-full rounded-lg" />)}
@@ -669,7 +698,40 @@ function SplitBoard({ t, list, loading, empty, ctx }) {
         {loading ? skeleton : !todo.length ? none(t("cflow.board.todoNone"), true) : rows(todo, "todo")}
       </section>
       <section className="flex flex-col gap-2.5">
-        <SectionHead icon={PackageCheck} title={t("cflow.board.way")} right={n(way.length)} />
+        <SectionHead icon={PackageCheck} title={t("cflow.board.way")}
+          right={(
+            <span className="flex items-center gap-2.5">
+              {nudge && silent.length > 0 && (
+                <Button size="sm" tint icon={<BellRing size={13} />} loading={nudge.pending}
+                  title={t("cflow.nudge.title")} onClick={nudge.run}>
+                  {t("cflow.nudge.btn")}
+                </Button>
+              )}
+              {n(way.length)}
+            </span>
+          )} />
+        {nudge && !loading && silent.length > 0 && (
+          <div className="rounded-2xl px-3.5 py-3 flex flex-col gap-2" style={box}>
+            <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-3)" }}>
+              {t("cflow.wait.title").replace("{n}", silent.length)}
+            </span>
+            <ul className="flex flex-wrap gap-1.5">
+              {silent.map((e) => {
+                const ink = unitInk(e.name);
+                return (
+                  <li key={e.id} className="inline-flex items-center gap-1.5 rounded-lg pl-2 pr-1 py-1 text-xs"
+                    title={[...e.hours].sort((a, b) => a - b).map(span).join(", ")}
+                    style={{ background: `color-mix(in srgb, ${ink} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${ink} 40%, var(--border))` }}>
+                    <span className="chat-ink font-medium whitespace-nowrap" style={{ "--ink": ink }}>{ctx.tl(surnameInitial(e.name)) || "—"}</span>
+                    <b className="rounded-md px-1.5 py-px tabular-nums whitespace-nowrap" style={{ background: "var(--bg-inner)", color: "var(--text-1)" }}>
+                      {t("cflow.wait.hours").replace("{n}", e.hours.length)}
+                    </b>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {loading ? skeleton : !way.length ? none(t("cflow.board.wayNone")) : rows(way, "way")}
       </section>
       <section className="flex flex-col gap-2.5">

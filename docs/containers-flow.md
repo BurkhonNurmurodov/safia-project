@@ -601,6 +601,25 @@ After a review of the app the operator answered «make it» to two points:
     its twin) both take it off; the field hint reads «Kerak N · ajratilgan
     M». The split dialog already limited each brigadir to need − given
     (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **«Brigadir qabulini kutmoqda»: WHO waits, and «Eslatish» (2026-12-01,
+    ADMINS ONLY while the operator tries it** — on sixteen hours standing at
+    «Qabul 1/11»: «work on this thing too»; he left the choice of what to
+    build open). On the split board (`SplitBoard`, `ctx.nudge` set for
+    `roles.admin`): a card «Tasdiqlamagan brigadirlar: N» over the rows — one
+    chip per brigadir still silent, in their own hue, with how many hours wait
+    on them (the hours in the chip's title), most first, read off the
+    requests' own parts; and **«Eslatish»** in the section's head →
+    `POST /requests/nudge?day=` (`ADMIN`'s door) → `flow.nudge_unconfirmed`:
+    ONE message per brigadir listing ALL their waiting hours (`_wait_body`,
+    key `container_waiting`, a button to «Qabul») — never a card per hour.
+    Only to a brigadir who may open «Qabul», only INSIDE their shift
+    (`on_shift(…, early=0)`), at most once per `NUDGE_EVERY_MIN` (30) per
+    unit — the last one kept in ONE settings row (`container_flow.nudged`, no
+    column), and behind the brigadirs' switch. The answer says how many were
+    told and how many skipped (off shift · reminded recently · no «Qabul»),
+    and the page toasts it. The automatic one-time reminder is untouched.
+    Not built, offered: a brigadir confirming every waiting hour at once, and
+    closing an old unconfirmed split by itself.
   - **The split dialog BY CONTAINER TYPE (2026-12-01, ADMINS ONLY while the
     operator tries it** — «change this split part too, make it easier for
     logistics to understand and add just for me»; `FlowSplitByType.jsx`,

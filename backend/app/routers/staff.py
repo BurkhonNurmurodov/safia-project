@@ -521,6 +521,14 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "ru": ("Контейнеры ещё не подтверждены: {hour}", "{counts} | Отправил(а): {by}"),
         "en": ("Containers not confirmed yet: {hour}", "{counts} | Sent by: {by}"),
     },
+    # …an admin's «Eslatish»: ONE message for all the hours a brigadir has not
+    # confirmed (`container_flow.nudge_unconfirmed`, 2026-12-01).
+    "container_waiting": {
+        "uz": ("Tasdiqlanmagan konteynerlar: {n} ta soat", "{hours}"),
+        "uz_cyrl": ("Тасдиқланмаган контейнерлар: {n} та соат", "{hours}"),
+        "ru": ("Неподтверждённые контейнеры — часов: {n}", "{hours}"),
+        "en": ("Containers not confirmed: {n} hour(s)", "{hours}"),
+    },
     "container_split_cancelled": {
         "uz": ("Konteyner so'rovi bekor qilindi: {hour}", "{counts}\n{note}"),
         "uz_cyrl": ("Контейнер сўрови бекор қилинди: {hour}", "{counts}\n{note}"),
