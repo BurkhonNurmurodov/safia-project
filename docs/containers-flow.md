@@ -17,7 +17,11 @@ containers row from production and move it into the new button».
     unchanged; **shift- and top-managers hold it from 2026-11-15** (the
     operator: «add tv mode for shift managers and top managers» —
     `startup.containers_tv_managers`), so the two pages of the section sit
-    side by side for them.
+    side by side for them. **Its day stepper reaches TOMORROW (2026-11-30,
+    the operator: «plans are putting one day before»)** — › stops at the day
+    after the live one (`max={nextISO(live)}`), so tomorrow's typed ПЛАН is
+    read as containers the day before; the endpoints never refused a future
+    day.
 - **Without the launcher (a shift-manager, a brigadir) both rows sit in the
   sidebar's own «Konteynerlar» section**, right after Production — `group:
   "containers"`, a NAV_GROUPS entry of its own (2026-11-15, the operator, on a
