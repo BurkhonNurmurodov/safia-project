@@ -350,7 +350,7 @@ calculating it, I'll share it with you and you put the results».
 - **Places never skip a number** (`_place`): ties share a place and the next
   total takes the next one — 1, 1, 2. Every row carries its place in four
   groups, `places` = {plant, shift, unit, all} out of `of` = the group's cells;
-  `rank` is the PLANT's — the number every screen prints. The board's opened
+  `rank` (out of `rank_of`) is the PLANT's — the number a list of one plant, a brigadir's unit and «Mening KPI» print; a list that spans plants (the managers' «Barcha zavodlar», where Keles's cells stand beside Uchtepa's) prints the place among ALL of them, or each plant's 1st would stand side by side — seen rendered on 30 Nov, Keles's 2.50 cells at «1» above Uchtepa's 3.25 «2». Beside a shared podium step a single cell's card drops its KPI bars, so the three steps keep one height. The board's opened
   row shows the four as a strip («O'rinlar»; «Barcha zavodlarda» only where it
   differs from the plant's), `CellKpiModal` prints «{place} / {plant's cells}».
   Only Leaders KPI numbers this way — «Brigadirlar KPI», «Brigadirlar

@@ -57,14 +57,14 @@ function Places({ row, prevRow, plantCount, T, theme }) {
   const p = row.places || {};
   const of = row.of || {};
   const medal = medalOf(p.plant, theme);
-  const move = prevRow?.rank != null ? prevRow.rank - row.rank : null;
+  const move = prevRow?.places?.plant != null && p.plant != null ? prevRow.places.plant - p.plant : null;
   const rest = ["shift", "unit", ...(plantCount > 1 ? ["all"] : [])].filter((k) => p[k] != null);
   return (
     <div className="min-w-0 md:pl-8 md:border-l max-md:pt-5 max-md:border-t" style={{ borderColor: "var(--border)" }}>
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--text-3)" }}>{T.placeIn.plant}</div>
       <div className="flex items-baseline gap-2.5 mt-2">
         <span className="text-[34px] font-semibold leading-none tabular-nums" style={{ color: medal || "var(--text-1)", letterSpacing: "-0.02em" }}>
-          {fill(T.bdRank, { r: p.plant ?? row.rank })}
+          {fill(T.bdRank, { r: p.plant ?? p.all })}
         </span>
         {move != null && <Delta d={move} size="sm" title={T.bdVsPrev} />}
       </div>
@@ -76,7 +76,7 @@ function Places({ row, prevRow, plantCount, T, theme }) {
               <dt className="truncate min-w-0" style={{ color: "var(--text-2)" }}>{T.placeIn[k]}</dt>
               <dd className="flex items-baseline gap-1.5 flex-shrink-0 tabular-nums">
                 <span className="font-semibold" style={{ color: medalOf(p[k], theme) || "var(--text-1)" }}>{fill(T.bdRank, { r: p[k] })}</span>
-                <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.myOf, { n: of[k] })}</span>
+                <span className="text-xs" style={{ color: "var(--text-3)" }}>/ {of[k]}</span>
               </dd>
             </div>
           ))}
@@ -205,7 +205,9 @@ export default function MyKpi({ preview = null }) {
         lost: maxPts(rules[k]) - (points || 0),
         avg: live ? plant?.by_kpi?.[k]?.avg_score ?? null : null,
         delta: score != null && before != null ? score - before : null,
-        figure: live ? figureOf(row, k, T) : T.myHrPending,
+        // Compliance waits on HR's figure; any other KPI not counted is simply
+        // not counted yet (the audit while its source cannot be read).
+        figure: live ? figureOf(row, k, T) : k === "compliance" ? T.myHrPending : T.bdNotLive,
       };
     });
     const rank = (it) => (!it.live ? 2 : it.score == null ? 1 : 0);

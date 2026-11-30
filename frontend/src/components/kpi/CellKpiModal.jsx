@@ -12,9 +12,9 @@ import { KPI_KEYS, MAX_POINTS, figureOf, isLive, maxScore, pointsOf, pts, scoreO
 export default function CellKpiModal({ T, tl, row, data, count, onClose, onExplain }) {
   const rules = data?.rules || {};
   const title = `${row.code} · ${row.owner ? tl(row.owner) : "—"}`;
-  // The plant's place out of the plant's cells — never out of the rows a
+  // The place out of the cells it is placed among — never out of the rows a
   // filter left on screen (a brigadir's 9 cells would read «23 / 9»).
-  const sub = [row.brigadir ? tl(row.brigadir) : "", fill(T.cmRank, { r: row.rank, n: row.of?.plant ?? count })].filter(Boolean).join(" · ");
+  const sub = [row.brigadir ? tl(row.brigadir) : "", fill(T.cmRank, { r: row.rank, n: row.rank_of ?? count })].filter(Boolean).join(" · ");
   return (
     <Modal open onClose={onClose} title={title} subtitle={sub} maxWidth="max-w-xl"
       icon={<Trophy size={18} style={{ color: "var(--brand-text)" }} />}

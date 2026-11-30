@@ -16,7 +16,7 @@ import { Delta, ScorePips } from "./KpiBits";
 import { MAX_POINTS, avgTone, hexA, maxScore, medalOf, scoreOf } from "./kpiUtil";
 
 // ── the podium ──────────────────────────────────────────────────────────────
-function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick }) {
+function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick, bare = false }) {
   const medal = medalOf(x.rank, theme) || medalOf(3, theme);
   const owner = x.owner ? tl(x.owner) : "—";
   const size = phone ? (first ? 56 : 46) : (first ? 92 : 74);
@@ -66,7 +66,7 @@ function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick }
           <span className={phone ? "text-[11px]" : "text-sm"} style={{ color: "var(--text-3)" }}>/ {MAX_POINTS}</span>
         </div>
 
-        {!phone && (
+        {!phone && !bare && (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-5 gap-y-1.5 w-full mt-4 pt-3 text-left"
             style={{ borderTop: `1px solid ${hexA(medal, 0.18)}` }}>
             {keys.map((k) => (
@@ -152,13 +152,16 @@ export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, on
   // would hand a medal to everybody on the list.
   if (rows.length <= 3 || steps.length < 3) return null;
   const order = [steps[1], steps[0], steps[2]];
+  // Beside a shared step a single card drops its KPI bars, so the three steps
+  // keep one height and 1st stays the tallest.
+  const bare = steps.some((st) => st.cells.length > 1);
   return (
     <div className="grid items-end gap-2 sm:gap-4 pt-2 mb-4" style={{ gridTemplateColumns: "1fr 1.14fr 1fr" }}>
       {order.map((st, i) => (
         <div key={st.rank} style={{ transform: i === 1 ? `translateY(-${phone ? 6 : 10}px)` : undefined }}>
           {st.cells.length === 1 ? (
             <PodiumCard x={st.cells[0]} first={i === 1} keys={keys} rules={rules} T={T} tl={tl} move={moves?.get(st.cells[0].key) ?? null}
-              phone={phone} theme={theme} onPick={onPick} />
+              phone={phone} theme={theme} onPick={onPick} bare={bare} />
           ) : (
             <PodiumGroup step={st} first={i === 1} T={T} tl={tl} phone={phone} theme={theme}
               pressed={place === st.rank} onPress={() => onPlace?.(st.rank)} />
