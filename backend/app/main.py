@@ -53,6 +53,15 @@ async def lifespan(app: FastAPI):
     # Fail-closed before anything is served: never run production on the public
     # placeholder signing key or with the dev auth bypass enabled.
     assert_secure_config()
+    # The demo world's process (app/demo_mode.py) boots NOTHING: no schema
+    # step, no one-shot, no scheduler, no webhook — the real worker owns all
+    # of it. It only watches for its parent going away or a long idle.
+    from app import demo_mode
+    if demo_mode.PROCESS:
+        from app.demo_world_proc import start_watchdog
+        start_watchdog()
+        yield
+        return
     # Two phases (services/boot_steps.py): `run` = before the first request,
     # `later` = on a thread once the worker is ready, in this same order.
     # A column or a table is `run`; a data fix, a seed behind a flag, a
@@ -1125,6 +1134,8 @@ async def lifespan(app: FastAPI):
     boot.join(45)
     perf_watch.stop()
     run(shutdown_scheduler)
+    from app import demo_world_proc
+    demo_world_proc.stop()
 
 
 def _warm_import_app() -> None:
@@ -1465,6 +1476,13 @@ from app.services.perf_watch import RequestTimingMiddleware  # noqa: E402
 from app.body_limit import JsonBodyLimitMiddleware  # noqa: E402
 app.add_middleware(JsonBodyLimitMiddleware)
 app.add_middleware(RequestTimingMiddleware)
+
+# The demo world (app/demo_mode.py, docs/demo-brigadir.md): added LAST, so it is
+# the OUTERMOST layer. In a real worker it forwards a demo request — a demo
+# token, or a password login naming a demo username — whole to the demo
+# world's own process; nothing else is touched.
+from app.demo_world_proc import DemoWorldMiddleware  # noqa: E402
+app.add_middleware(DemoWorldMiddleware)
 
 # Routers exposing /admin/* API routes need the initData guard applied at the
 # router level too — the global dep only covers /api/*. (These same three also
