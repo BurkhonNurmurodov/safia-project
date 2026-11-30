@@ -365,6 +365,7 @@ class FlowTest(unittest.TestCase):
         def capture(db, key, nkey, params, **kw):
             sent.append((key, nkey, kw["html_fn"]("uz"), kw["markup_fn"]("uz").to_dict()))
         with mock.patch("app.database.SessionLocal", self.pg.Session), \
+             mock.patch.object(flow, "now", return_value=self.at(10)), \
              mock.patch.object(staff, "notify_profile", side_effect=capture):
             self.assertEqual(flow.notify_split(r.id), 0)          # switch off: nobody
             flow.save_settings(self.db, None, True)
@@ -393,6 +394,20 @@ class FlowTest(unittest.TestCase):
             flow.delete_request(self.db, r.id)
         self.assertEqual(e.exception.code, "gone")
         self.db.rollback()
+
+    def test_a_brigadir_is_told_only_on_their_shift(self):
+        # 2026-11-30: shift 1 (08–20) hears from 06:00 to 20:00, shift 2
+        # (20–08) from 18:00 to 08:00; a unit with no shift is never gated
+        for i, sh in ((9101, 1), (9102, 2), (9103, None)):
+            self.db.merge(Manager(id=i, name=f"Shift unit {i}", shift=sh))
+        self.db.commit()
+        for hh, mm, one, two in ((5, 59, False, True), (6, 0, True, True), (8, 0, True, False),
+                                 (17, 59, True, False), (18, 0, True, True), (19, 59, True, True),
+                                 (20, 0, False, True), (3, 0, False, True), (7, 59, True, True)):
+            at = self.at(hh, mm)
+            self.assertEqual(flow.on_shift(self.db, 9101, at), one, (hh, mm))
+            self.assertEqual(flow.on_shift(self.db, 9102, at), two, (hh, mm))
+            self.assertTrue(flow.on_shift(self.db, 9103, at))
 
     def test_cancel_after_split_and_the_reminder(self):
         """A split request can still be withdrawn (its brigadirs told, the bot
@@ -456,7 +471,8 @@ class FlowTest(unittest.TestCase):
             flow.cancel_request(self.db, r3.id, "reja o'zgardi", "axo")
             self.db.commit()
             n = len(sent)
-            self.assertEqual(flow.notify_split_cancelled(r3.id), 2)
+            with mock.patch.object(flow, "now", return_value=self.at(10)):
+                self.assertEqual(flow.notify_split_cancelled(r3.id), 2)
             self.assertEqual({s[1] for s in sent[n:]}, {"container_split_cancelled"})
             self.assertIn("reja o'zgardi", sent[-1][2])
             self.assertFalse(sent[-1][3])

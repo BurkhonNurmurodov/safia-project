@@ -342,6 +342,15 @@ containers row from production and move it into the new button».
   buttons, headed «⏰ Konteynerlar hali tasdiqlanmagan» (key
   `container_split_remind`); same switch and access rule. «Qabul» shows
   «Eslatma yuborildi · HH:MM» on the card.
+- **Only on the brigadir's working shift** (2026-11-30, the operator: «send the
+  brigadir the requests for containers only on their working shift»): the
+  split card, its reminder and the cancel card reach a brigadir only while
+  their unit's shift is on by the platform clocks (`cell_hours.defaults` —
+  shift 1 08–20, shift 2 20–08), opened `ON_SHIFT_EARLY_MIN` (120) before it
+  starts, because the first hours' containers are split before the shift
+  (`on_shift`). Off shift the message is simply not sent — the request still
+  waits on «Qabul»; a reminder due off shift may still go once the window
+  opens inside `REMIND_WINDOW_MIN`. A unit with no shift is never gated.
 - **Cancelling after the split** (2026-11-15, the operator: «open an option to
   cancel the request after all»): AXO / an admin may withdraw a request while
   it waits OR after its split, **until a brigadir confirms containers

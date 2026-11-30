@@ -1561,6 +1561,32 @@ def receive_open(db: Session, manager_id: int) -> bool:
     return "supervisor" in get_page_access(db).get("container-receive", [])
 
 
+# A brigadir hears about containers only on their WORKING SHIFT (2026-11-30,
+# the operator: «send the brigadir the requests for containers only on their
+# working shift») — the unit's shift by the platform clocks (`cell_hours`),
+# opened ON_SHIFT_EARLY_MIN before it starts, because the first hours'
+# containers are split before the shift begins (the 08:00 hour around 06–08).
+# Off shift the card is simply not sent; the request still waits on «Qabul».
+# A unit with no shift is never gated.
+ON_SHIFT_EARLY_MIN = 120
+
+
+def on_shift(db: Session, manager_id: int, at: Optional[datetime] = None) -> bool:
+    from app.services import cell_hours
+    m = db.get(Manager, manager_id)
+    if m is None or m.shift not in (1, 2):
+        return True
+    pair = cell_hours.defaults(db).get(m.shift)
+    if not pair:
+        return True
+    a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
+    t = (at or now()).astimezone(TZ)
+    mins = t.hour * 60 + t.minute
+    lo = (a - ON_SHIFT_EARLY_MIN) % 1440
+    span = (b - lo) % 1440 or 1440
+    return (mins - lo) % 1440 < span
+
+
 def _brig_body(r: ContainerRequest, counts: dict, lang: str, kind: str = "split",
                cells: Optional[dict] = None, workshops: Optional[dict] = None) -> str:
     """The brigadir's card: `split` (containers sent), `remind` (still not
@@ -1630,7 +1656,7 @@ def notify_split(request_id: int) -> int:
         cls = _cells_of(rows)
         shops = cell_workshops(db, {c for u in cls.values() for c in u})
         for mid, counts in units.items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid):
                 continue
             notify_profile(
                 db, f"supervisor:{mid}", "container_split",
@@ -1685,7 +1711,7 @@ def notify_split_cancelled(request_id: int) -> int:
             return 0
         from app.routers.staff import notify_profile
         for mid, counts in _units_of(db, r.id).items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid):
                 continue
             notify_profile(
                 db, f"supervisor:{mid}", "container_split_cancelled",
@@ -2243,7 +2269,7 @@ def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
         p_cls = _cells_of(prow)
         p_shops = cell_workshops(db, {c for u in p_cls.values() for c in u})
         for mid, counts in pending.items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid, at):
                 continue
             claimed = db.execute(_update(ContainerRequestPart).where(
                 ContainerRequestPart.request_id == r.id, ContainerRequestPart.manager_id == mid,
