@@ -160,6 +160,12 @@ CAP_CATALOG_SAP       = "production.catalog.sap"
 # operator, 2026-11-22: brigadirs lost them on 2026-11-15 and three got them
 # back «for now»). Admins and shift managers have them by role.
 CAP_CONTAINER_COLS    = "production.containers"
+# «SAP fayllarini yuklash»: the upload card of the admin «Ishlab chiqarish»
+# page and NOTHING else on it (the operator, 2026-11-30: Karimov Umar uploads
+# the фаза/заголовок files). The register it fans out to («SAP avto-to'ldirish»)
+# is read, never edited; the catalog import and work centres stay
+# ``admin.tab.production``'s.
+CAP_PROD_UPLOAD       = "production.sap.upload"
 
 # Page-view grants: one per page key, ids built from the page so the catalog
 # never drifts from permissions.PAGE_KEYS.
@@ -298,6 +304,10 @@ CAPABILITIES = [
     # the page whole nor is scoped.
     {"key": CAP_CONTAINER_COLS,    "group": "production", "pages": ["production"],
      "tab": None, "scoped": False, "page": None},
+    # Opens the admin «Ishlab chiqarish» page for its upload card alone — two
+    # doors in routers/production.py (the upload and the register's READ).
+    {"key": CAP_PROD_UPLOAD,       "group": "production", "pages": [],
+     "tab": "production", "scoped": False, "page": None},
 ] + [
     # Generated, in PAGE_KEYS order — the same order the nav and the "first
     # accessible page" fallback use, so the Permissions tab reads like the menu.

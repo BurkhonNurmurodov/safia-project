@@ -51,7 +51,7 @@ from app.models import (
     PPDaily, PPLineDaily, PPDaySetting, PPReconciliation, PPUpload, PPManagerSetting, ForecastCallNotice,
     TelegramUser, TelegramUserRole, RoleProfile,
 )
-from app.capabilities import (CAP_CATALOG_SAP, CAP_CONTAINER_COLS, has_cap, page_admin, page_admin_cap, page_scope_is_all,
+from app.capabilities import (CAP_CATALOG_SAP, CAP_CONTAINER_COLS, CAP_PROD_UPLOAD, has_cap, page_admin, page_admin_cap, page_scope_is_all,
                               require_cap, require_page_admin, require_tab, tab_cap)
 from app.identity import viewer_leader_profile_id
 from app.permissions import require_page
@@ -161,6 +161,10 @@ def _wc_style(code: str) -> tuple:
 # The admin panel's «production» tab (upload, catalog import, autofill, work
 # centres) — an admin or a holder of `admin.tab.production`.
 _verify_admin = require_tab("production")
+# The upload card alone: the file upload and the auto-fill register it reads
+# (CLAUDE.md «Who a SAP upload fills»). Every other /admin/production/* door
+# stays the whole tab's.
+_verify_upload = require_cap(tab_cap("production"), CAP_PROD_UPLOAD)
 # The catalog / staffing writes the /production page itself calls: the tab's
 # holder, or a holder of the page's admin powers (`page.admin.production`).
 _catalog_admin = require_cap(tab_cap("production"), page_admin_cap("production"))
@@ -3532,7 +3536,7 @@ def upload_phase(
     date: str = Form(...),
     mode: str = Form("both"),           # 'plan' | 'actual' | 'both'
     file_type: Optional[str] = Form(None),  # 'faza' | 'zaga' | None (auto-detect)
-    _: dict = Depends(_verify_admin),
+    _: dict = Depends(_verify_upload),
     db: Session = Depends(get_db),
 ):
     if mode not in ("plan", "actual", "both"):
@@ -4267,7 +4271,7 @@ def import_catalog(
 # ── SAP auto-fill register ────────────────────────────────────────────────────
 
 @router.get("/admin/production/autofill")
-def admin_autofill(_: dict = Depends(_verify_admin), db: Session = Depends(get_db)):
+def admin_autofill(_: dict = Depends(_verify_upload), db: Session = Depends(get_db)):
     """Every CONFIGURED brigadir with the flag deciding whether an unattended SAP
     upload reaches them. Only configured units are listed, because only they are
     safe to write (see _autofill_manager_ids) — so this is also the list the

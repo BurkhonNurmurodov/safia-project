@@ -9,6 +9,7 @@ import { uploadReplacesTyped } from "../../utils/typedOnly";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import { usePersistentState } from "../../hooks/usePersistentState";
+import { useCapabilities, tabCap } from "../../hooks/useCapabilities";
 import StyledSelect from "../../components/ui/StyledSelect";
 import DateRangePicker from "../../components/ui/DateRangePicker";
 import FormField from "../../components/ui/FormField";
@@ -562,6 +563,11 @@ function CatalogImport({ managerId, managerName }) {
 // ── фаза upload ───────────────────────────────────────────────────────────────
 export default function ProductionUpload() {
   const { t } = useLang();
+  // The whole page is `admin.tab.production`'s; «SAP fayllarini yuklash»
+  // (`production.sap.upload`) opens the upload card alone. Every route waits
+  // on the capabilities query, so this is known on the first paint.
+  const { can } = useCapabilities();
+  const full = can(tabCap("production"));
   const { tl } = useTranslit();
   // All active brigadir units — an admin can configure/upload for any of them
   // (was hardcoded to the manager-5 pilot, so nobody else could be set up).
@@ -869,12 +875,12 @@ export default function ProductionUpload() {
       </div>
 
       {/* ── Who an unattended upload reaches — the standing register ── */}
-      <AutoFillRegister
+      {full && <AutoFillRegister
         rows={afRows}
         isLoading={afLoading}
         saving={setAutoFill.isPending}
         onSet={(ids, on) => setAutoFill.mutate({ ids, on })}
-      />
+      />}
 
       <TargetsModal
         open={pickOpen}
@@ -885,6 +891,7 @@ export default function ProductionUpload() {
       />
 
       {/* ── Scope: everything below acts on ONE brigadir ── */}
+      {full && <>
       <div className="rounded-2xl p-4" style={CARD}>
         <FormField label={t("admin.prod.scope")} hint={t("admin.prod.scopeHint")}>
           <StyledSelect
@@ -906,6 +913,7 @@ export default function ProductionUpload() {
       <div className="flex items-center gap-1.5 text-[11px] px-1" style={{ color: "var(--text-4)" }}>
         <Users size={11} /> {t("admin.prod.scopeFooter").replace("{name}", managerName)}
       </div>
+      </>}
       {toast.node}
     </div>
   );

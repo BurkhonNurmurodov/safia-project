@@ -512,6 +512,17 @@ destination; an upload may still name its own targets for one file.
   brigadir given a catalog later starts manual too — a unit CREATED afterwards is
   on, since an absent row still reads as ON.
 
+- **«SAP fayllarini yuklash» (`production.sap.upload`, 2026-11-30)** — the
+  upload card ALONE, for one person (the operator: Karimov Umar uploads the
+  files). The grant opens the admin «Ishlab chiqarish» page (`tab`
+  "production") and passes two doors, `_verify_upload`: `POST
+  /admin/production/upload` and the register's READ `GET
+  /admin/production/autofill` (the card's «Ro'yxat bo'yicha» line and its
+  target picker). The page shows him the upload card only (`full` =
+  `admin.tab.production` in `ProductionUpload.jsx`); switching the register,
+  the catalog import and the work centres stay the whole tab's. Ticked on
+  «Shaxsiy vakolatlar», group «production».
+
 ### …and which of its ROWS (`pp_products.auto_fill`)
 
 From **2026-09-09** the same question is asked one level down: a single catalog

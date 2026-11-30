@@ -94,6 +94,9 @@ export const CAP = {
   // «Zagruzka fayli — Konteynerlar»: the ten container columns for a person
   // outside admin / shift-manager (backend CAP_CONTAINER_COLS).
   CONTAINER_COLS:    "production.containers",
+  // «SAP fayllarini yuklash»: the admin «Ishlab chiqarish» page's upload card
+  // alone (backend CAP_PROD_UPLOAD).
+  PROD_UPLOAD:       "production.sap.upload",
 };
 
 // Page-view grants are generated per page rather than listed, exactly as on the
