@@ -590,6 +590,17 @@ After a review of the app the operator answered «make it» to two points:
     The addressee gets ONE message for the lot (`notify_requests`, key
     `container_requests_new`), never one per hour. An hour whose counts need
     changing is unticked there and made with «Yangi so'rov».
+  - **What an hour still needs counts what logistics GAVE** (2026-12-01, the
+    operator: a request asked 100 · 100 · 100 · 100, logistics split
+    100 · 100 · 100 · 55, so the hour's next request must start at
+    0 · 0 · 0 · 45 — «what logistics gave»). `taken(r, parts)` is THE rule:
+    a SPLIT request takes what was given (its brigadirs' parts + the
+    «Jo'natishga» lump / an area's delivery), a waiting one what it asks (so
+    nothing is asked twice), a cancelled one nothing. «Tayyor so'rovlar»
+    (`prepared`) and «Yangi so'rov»'s fill (`takenBy` in `FlowRequests.jsx`,
+    its twin) both take it off; the field hint reads «Kerak N · ajratilgan
+    M». The split dialog already limited each brigadir to need − given
+    (`unit_limits`), so the 45 lands on whoever is still owed.
   - **Alerts** (`alert_*`; one message each, the page's button). To the
     request's AXO AUTHOR (`created_key`), switch `notify_axo` — ON unless
     switched off, since they answer her own requests: logistics split fewer

@@ -1032,6 +1032,23 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(flow.prepared(self.db, DAY, self.at(10, 6)), [])       # nothing left to ask
         self.assertEqual(r.status, "requested")
 
+    def test_the_hours_next_request_starts_from_what_logistics_gave(self):
+        # 2026-12-01: asked 100 · 100, given 100 · 55 → the hour still needs 0 · 45
+        nk = self._logistics()
+        self.hours = {1: {10: {"yellow": 100, "bucket": 100}}}
+        flow._hours_cache.clear()
+        r = flow.create_request(self.db, DAY, 10, nk, {"yellow": 100, "bucket": 100}, "", "axo", "guest:1")
+        self.db.commit()
+        self.assertEqual(flow.prepared(self.db, DAY, self.at(7)), [])          # waiting: counted as asked
+        with mock.patch.object(flow, "now", return_value=self.at(8)):
+            flow.assign_request(self.db, r.id, [{"manager_id": 1, "counts": {"yellow": 100, "bucket": 55}}],
+                                "short", None, "n", nk, False)
+        self.db.commit()
+        got = flow.prepared(self.db, DAY, self.at(8, 5))
+        self.assertEqual([(x["hour"], x["counts"]) for x in got], [(10, {"bucket": 45})])
+        self.assertEqual(flow.taken(r, self.db.query(flow.ContainerRequestPart).filter_by(request_id=r.id).all()),
+                         {"yellow": 100, "bucket": 55})
+
     def test_short_split_names_dispatch_and_silent_brigadir_escalates(self):
         """2026-11-20: AXO's «Kam taqsimlandi» counts what went to dispatch, and
         a brigadir who got NO reminder (the brigadirs' switch off) is still

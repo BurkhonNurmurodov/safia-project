@@ -1058,9 +1058,19 @@ export function NewRequestModal({ t, day, initialHour = null, edit = null, onClo
     queryFn: () => api.get("/api/container-flow/requests", { params: { day } }).then((r) => r.data),
     ...LIVE_LIST,
   });
-  // what the hour's requests already ask — not cancelled, a brigadir's approved
+  // what the hour's requests already TAKE — not cancelled, a brigadir's approved
   // extra aside (past the limit, never the figure's), the one being edited aside;
-  // an area's own request counts for that area only
+  // an area's own request counts for that area only. A SPLIT request counts what
+  // logistics GAVE (its brigadirs' parts + what went to dispatch), a waiting one
+  // what it asks (2026-12-01, the operator: asked 100 · 100 · 100 · 100, given
+  // 100 · 100 · 100 · 55 → the hour's next request starts at 0 · 0 · 0 · 45) —
+  // the server's `taken`, which «Tayyor so'rovlar» takes off too.
+  const takenBy = (r) => {
+    if (r.status !== "assigned") return r.lines ?? {};
+    const out = { ...(r.given ?? {}) };
+    for (const p of r.parts ?? []) for (const [k, v] of Object.entries(p.counts ?? {})) out[k] = (out[k] ?? 0) + v;
+    return out;
+  };
   const askedOf = (h) => {
     const out = {};
     let n = 0;
@@ -1068,7 +1078,7 @@ export function NewRequestModal({ t, day, initialHour = null, edit = null, onClo
       if (r.status === "cancelled" || r.extra || r.hour !== h || (edit && r.id === edit.id)) continue;
       if (send && r.area_id !== area) continue;
       n += 1;
-      for (const [k, v] of Object.entries(r.lines ?? {})) out[k] = (out[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(takenBy(r))) out[k] = (out[k] ?? 0) + v;
     }
     return { counts: out, n };
   };

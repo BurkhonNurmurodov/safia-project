@@ -1756,18 +1756,44 @@ def hour_need_all(db: Session, day: date) -> dict:
     return need
 
 
+def taken(r: ContainerRequest, parts) -> dict:
+    """What a request TAKES off its hour's need (2026-12-01, the operator: a
+    request asked 100 · 100 · 100 · 100, logistics gave 100 · 100 · 100 · 55
+    — the hour's next request must start at 0 · 0 · 0 · 45, «what logistics
+    gave»): a SPLIT request counts what was given — its brigadirs' parts and
+    what went to dispatch — a waiting one what it asks (so nothing is asked
+    twice), a cancelled one nothing. `parts` are the request's part rows."""
+    if r.status == "cancelled":
+        return {}
+    if r.status != "assigned":
+        return dict(r.lines or {})
+    out: dict = {}
+    for p in parts:
+        out[p.ctype] = out.get(p.ctype, 0) + (p.count or 0)
+    for k, n in (r.given or {}).items():
+        out[k] = out.get(k, 0) + (n or 0)
+    return out
+
+
 def prepared(db: Session, day: date, at: Optional[datetime] = None) -> list:
     """The hours still ahead with what each needs — the brigadirs' and the
     dispatch areas' together (2026-11-19: one request for the hour) — less
-    what was already asked for the hour."""
+    what the hour's requests already TAKE (`taken`: given once split, asked
+    while waiting)."""
     at = at or now()
     need = hour_need_all(db, day)
     asked: dict = {}
-    for r in db.query(ContainerRequest).filter(ContainerRequest.day == day,
-                                               ContainerRequest.status != "cancelled",
-                                               ~ContainerRequest.id.in_(_extra_request_ids(db))).all():
+    reqs = db.query(ContainerRequest).filter(ContainerRequest.day == day,
+                                             ContainerRequest.status != "cancelled",
+                                             ~ContainerRequest.id.in_(_extra_request_ids(db))).all()
+    parts: dict = {}
+    if reqs:
+        for p in db.query(ContainerRequestPart).filter(
+                ContainerRequestPart.request_id.in_([r.id for r in reqs])).all():
+            parts.setdefault(p.request_id, []).append(p)
+    for r in reqs:
         e = asked.setdefault(int(r.hour), {})
-        for k, n in (r.lines or {}).items():
+        for k, n in taken(r, parts.get(r.id, [])).items():
             e[k] = e.get(k, 0) + n
     out = []
     for h in sorted(need):
