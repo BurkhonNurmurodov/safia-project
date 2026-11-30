@@ -43,8 +43,7 @@ def _vfx(dt: datetime) -> str:
 
 
 def _directory(world) -> dict:
-    jobs = sorted({w.job for w in world.workers})
-    job_id = {j: str(i + 1) for i, j in enumerate(jobs)}
+    jobs = {str(i + 1): j for i, j in enumerate(sorted({w.job for w in world.workers}))}
     divs = {PLANT_DIV: {"code": None, "raw": "", "name": world.plant.name_ru, "parent": None}}
     emps = {}
     for i, t in enumerate(world.teams):
@@ -53,10 +52,10 @@ def _directory(world) -> dict:
                      "name": f"{t.code} {t.workshop}", "parent": PLANT_DIV}
         for w in t.workers:
             emps[w.eid] = {"name": w.name, "unit": did, "div": did, "job": w.job}
-    return {"divs": divs, "jobs": {v: k for k, v in job_id.items()}, "emps": emps}
+    return {"divs": divs, "jobs": jobs, "emps": emps}
 
 
-def _attendance_plan(world) -> dict:
+def _attendance_plan(world) -> tuple[dict, set]:
     """{day: {eid: (in, out) | None}} — who came when. Mostly full days, two
     weak ones, one worker off sick for the last nine days (the «Ish grafigi»
     list then says how long they have not come)."""
@@ -136,17 +135,20 @@ def _close(db: Session, world, day: date, directory: dict, store: dict) -> int:
 
 def _quantities(db: Session, world, day: date, came: dict, weak: bool, today: bool) -> tuple:
     """ПЛАН and ФАКТ typed per catalog line, and «Odam soni» typed per team
-    (who came). A team's plan fills ~93–102 % of its people's 480 minutes,
-    which /zagruzka reads green once the attendance correction is applied."""
+    (who came). A day's plan fills ~91–99 % of its people's 480 minutes —
+    /zagruzka then reads ~86–103 % after the attendance correction, mostly
+    green; a weak day ~66 %."""
     rnd = world.rnd
     mid = world.unit.id
     keys = pp_calc.line_keys([p for t in world.teams for p in t.products])
     plan_min = fact_min = 0.0
+    base = rnd.uniform(0.80, 0.86) if weak else rnd.uniform(0.91, 0.99)
+    rate = rnd.uniform(0.86, 0.92) if weak else rnd.uniform(0.95, 1.03)
     for t in world.teams:
         n = sum(1 for w in t.workers if came.get(w.eid))
         db.add(PPWorkCenterDaily(manager_id=mid, date=day, work_center=t.wc, people=n))
-        load = rnd.uniform(0.80, 0.86) if weak else rnd.uniform(0.93, 1.02)
-        done = rnd.uniform(0.86, 0.92) if weak else rnd.uniform(0.95, 1.04)
+        load = base * rnd.uniform(0.96, 1.04)
+        done = rnd.uniform(0.86, 0.92) if weak else rate * rnd.uniform(0.98, 1.02)
         wts = [rnd.uniform(0.6, 1.4) for _ in t.products]
         for k, (p, wt) in enumerate(zip(t.products, wts)):
             sec = float(p.labor_time)
@@ -201,7 +203,7 @@ def seed(db: Session, world) -> dict:
 
     plan, weak = _attendance_plan(world)
     stores = {}
-    for n, day in enumerate(world.days + [world.today]):
+    for day in world.days + [world.today]:
         at = today_at if day == world.today else datetime.combine(day + timedelta(days=1), time(7, 30))
         data = _day_read(world, day, plan[day], at, now)
         stores[day] = data["emps"]

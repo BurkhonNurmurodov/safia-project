@@ -5,9 +5,11 @@ inside a demo process only (app/demo_mode.py).
 
 * The unit carries the 13 task settings every real shift-1 unit carries
   (`SETTINGS`); its camera tasks are what put its bot days on the register
-  (`leader_bot.camera_units` → `merges`). Day mode: no `leader_unit_settings`.
-* Every past day of every leader is CLOSED (only closed days show); today has
-  no row. The story the pages must tell is PINNED (`MISSED_DAYS`, `PINNED`,
+  (`leader_bot.camera_units` → `merges`).
+* Per-task submission (`leader_unit_settings`), as on every real unit: each
+  task closes on its own clock and the day closes with its last task. Every
+  past day is CLOSED; today is an OPEN day frozen at `TODAY_AT` (`TODAY`).
+* The story the pages must tell is PINNED (`MISSED_DAYS`, `PINNED`, `TODAY`,
   the appeals below) and `world.rnd` only fills the rest, because the page
   seed before this one draws from the same stream.
 * A flagged-but-done task counts as done in the stored `completion`: the
@@ -22,7 +24,8 @@ from datetime import datetime, time, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models import (ExamAttempt, LeaderAiDispute, LeaderAiReview, LeaderAutoCheck,
-                        LeaderLateProof, LeaderTaskDay, LeaderTaskEntry, LeaderTaskSetting)
+                        LeaderLateProof, LeaderTaskDay, LeaderTaskEntry, LeaderTaskSetting,
+                        LeaderUnitSetting)
 from app.services import leader_appeal_chat as chat
 from app.services import leader_tasks
 from app.services.leader_ai import bot_ref
@@ -107,15 +110,21 @@ PINNED = {
     (1, -8, 7): "flagged",
     (0, -5, 10): "own",
 }
+# TODAY is seeded as the brigadir would find it mid-shift: no job ever runs on
+# the demo schema, so nothing moves after the build. Per leader, the tasks
+# closed by `TODAY_AT` and how; every other task is still open.
+TODAY_AT = "12:30"
+TODAY = {
+    0: {1: "ok", 2: "done", 5: "done", 3: "done", 12: "done"},
+    1: {1: "ok", 2: "done", 5: "done", 12: "flagged"},
+    2: {1: "ok", 2: "done", 5: "done", 3: "done", 6: "done"},
+    3: {1: "auto_fail:no_staffing", 2: "missed", 5: "done"},
+}
 
 
 def _at(day, hhmm: str, minutes: int = 0) -> datetime:
     h, m = (int(x) for x in hhmm.split(":"))
     return datetime.combine(day, time(h, m), TZ) + timedelta(minutes=minutes)
-
-
-def _hhmm(dt: datetime) -> str:
-    return dt.astimezone(TZ).strftime("%H:%M")
 
 
 def _missed_hour(tid: int) -> str:
@@ -153,14 +162,22 @@ def _facts(rnd, tid: int, code: str, team, day) -> dict:
             "checked": f"{day.isoformat()}T20:00+05:00", "no_plan": []}
 
 
-def _review(db, rnd, e, day, team, unit_id: int, status: str) -> LeaderAiReview:
+def _submitted(rnd, tid: int, day, until: datetime):
+    """When a done photo task was closed (inside its window, before `until`),
+    and its photos' clocks just before that."""
+    s = SETTINGS[tid]
+    lo = _at(day, s.get("win_from") or "08:00")
+    hi = min(_at(day, s.get("win_to") or "19:40"), until) - timedelta(minutes=2)
+    span = int((hi - lo).total_seconds())
+    sub = lo + timedelta(seconds=rnd.randint(span // 3, span))
+    gap = int((sub - lo).total_seconds())
+    shots = sorted(sub - timedelta(seconds=rnd.randint(30, min(gap, 1800)))
+                   for _ in range(s.get("min_media", 1)))
+    return sub, shots
+
+
+def _review(db, rnd, e, day, team, unit_id: int, status: str, sub, shots) -> LeaderAiReview:
     s = SETTINGS[e.task_id]
-    n = s.get("min_media", 1)
-    lo = s.get("win_from") or "08:00"
-    hi = s.get("win_to") or "18:00"
-    span = max(5, (_at(day, hi) - _at(day, lo)).seconds // 60 - 5)
-    shots = sorted(_at(day, lo, rnd.randint(1, span)) + timedelta(seconds=rnd.randint(0, 59))
-                   for _ in range(n))
     cam = s.get("proof_kind") == "camera"
     raw = [f"Safia · {t:%d.%m.%Y  %H:%M:%S}" if cam else f"{t:%H:%M}" for t in shots]
     text = (OK_TEXT[rnd.randrange(len(OK_TEXT))] if status == "ok"
@@ -170,18 +187,17 @@ def _review(db, rnd, e, day, team, unit_id: int, status: str) -> LeaderAiReview:
         leader_id=team.leader.id, manager_id=unit_id, shift=1, status=status,
         flags=[] if status == "ok" else ["not_proven"], image_date=", ".join(raw),
         reason_uz=text["uz"], reason_uz_cyrl=text["uz_cyrl"], reason_ru=text["ru"],
-        reason_en=text["en"], photos=n, model=MODEL, attempts=1,
-        created_at=shots[-1] + timedelta(minutes=1),
-        reviewed_at=shots[-1] + timedelta(minutes=2),
+        reason_en=text["en"], photos=len(shots), model=MODEL, attempts=1,
+        created_at=sub + timedelta(seconds=20),
+        reviewed_at=sub + timedelta(seconds=rnd.randint(60, 180)),
         clocks=[{"day": t.day, "month": t.month, "time": f"{t:%H:%M}", "raw": r,
                  "source": "app" if cam else "telefon"} for t, r in zip(shots, raw)])
     db.add(rev)
     return rev
 
 
-def _day(db, rnd, world, ti: int, team, day, k: int, settings: dict):
-    """One closed checklist day. Returns (day, {task: entry}, {task: review})."""
-    unit_id = world.unit.id
+def _story(rnd, world, ti: int, k: int) -> dict:
+    """task → how it ended on past day `k`, for the tasks that did not pass."""
     lo, hi = FAILS_PER_DAY[ti]
     pinned = {tid: how for (t, off, tid), how in PINNED.items()
               if t == ti and len(world.days) + off == k}
@@ -193,39 +209,53 @@ def _day(db, rnd, world, ti: int, team, day, k: int, settings: dict):
         else:
             fails[tid] = rnd.choice(["missed", "missed", "flagged"]
                                     + (["own"] if tid in OWN_REASON else []))
-    # Closed after the last automatic check (#11 at 20:00) has written its verdict.
-    closed = _at(day, "20:00", rnd.randint(2, 14))
-    d = LeaderTaskDay(leader_id=team.leader.id, manager_id=unit_id, date=day.isoformat(),
-                      closed_at=closed)
+    return fails
+
+
+def _day(db, rnd, world, team, day, settings: dict, fails: dict, only=None):
+    """One leader's checklist day on a PER-TASK unit: every task closed on its
+    own clock, the day closed by its last task. `only` = the tasks closed so far
+    (today's open day); None = all of them (a past, closed day).
+    Returns (day, {task: entry}, {task: review})."""
+    unit_id = world.unit.id
+    until = _at(day, TODAY_AT if only is not None else "20:00")
+    d = LeaderTaskDay(leader_id=team.leader.id, manager_id=unit_id, date=day.isoformat())
     db.add(d)
     db.flush()
-    entries = {}
+    entries, shots_of = {}, {}
     for tid in SETTINGS:
+        if only is not None and tid not in only:
+            continue
         how = fails.get(tid)
         if tid in AUTO_CHECK:
             code = ("ok" if not how else how.split(":")[1] if ":" in how
                     else rnd.choice(AUTO_FAIL[tid]))
-            hour = SETTINGS[tid]["deadline"]
+            at = _at(day, SETTINGS[tid]["deadline"]) + timedelta(seconds=rnd.randint(5, 40))
             e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=code == "ok",
-                                reason=leader_tasks.auto_reason(hour, code),
-                                saved_at=_at(day, hour))
+                                reason=leader_tasks.auto_reason(SETTINGS[tid]["deadline"], code))
         elif how == "missed":
             hour = _missed_hour(tid)
+            at = _at(day, hour)
             e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=False,
-                                reason=leader_tasks.missed_reason(1, hour),
-                                saved_at=_at(day, hour))
+                                reason=leader_tasks.missed_reason(1, hour))
         elif how == "own":
-            e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=False,
-                                reason=OWN_REASON[tid], saved_at=_at(day, "15:00",
-                                                                     rnd.randint(0, 200)))
+            at = _at(day, "10:00", rnd.randint(0, 540))
+            e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=False, reason=OWN_REASON[tid])
         else:
-            e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=True, reason=None,
-                                saved_at=closed - timedelta(minutes=rnd.randint(5, 600)))
+            at, shots_of[tid] = _submitted(rnd, tid, day, until)
+            e = LeaderTaskEntry(day_id=d.id, task_id=tid, done=True, reason=None)
+        e.saved_at = shots_of[tid][-1] + timedelta(seconds=30) if tid in shots_of else at
+        e.closed_at = at
         db.add(e)
         entries[tid] = e
+    if only is None:
+        d.closed_at = max(e.closed_at for e in entries.values())
+        # Weighted over the day's enabled tasks; a flagged task still counts here.
+        d.completion = leader_tasks.compute_completion(settings, list(entries.values()))
+        if rnd.random() < 0.8:      # «Kunni yopish» pressed; else the 24:00 cut-off ended it
+            d.finished_at = d.closed_at + timedelta(minutes=rnd.randint(3, 50))
+            d.finished_by = team.leader.name
     db.flush()
-    # Weighted over the day's enabled tasks; a flagged task still counts here.
-    d.completion = leader_tasks.compute_completion(settings, list(entries.values()))
     reviews = {}
     for tid, e in entries.items():
         if tid in AUTO_CHECK:
@@ -234,20 +264,22 @@ def _day(db, rnd, world, ti: int, team, day, k: int, settings: dict):
             db.add(LeaderAutoCheck(
                 leader_id=team.leader.id, date=day.isoformat(), task_id=tid,
                 manager_id=unit_id, check=AUTO_CHECK[tid], due_at=_at(day, hour),
-                warned_at=_at(day, hour, -30), checked_at=_at(day, hour),
+                warned_at=_at(day, hour, -30), checked_at=e.closed_at,
                 outcome="passed" if e.done else "failed", code=code,
                 facts=_facts(rnd, tid, code, team, day), entry_id=e.id))
         elif e.done:
             reviews[tid] = _review(db, rnd, e, day, team, unit_id,
-                                   "flagged" if fails.get(tid) == "flagged" else "ok")
+                                   "flagged" if fails.get(tid) == "flagged" else "ok",
+                                   e.closed_at, shots_of[tid])
     db.flush()
     return d, entries, reviews
 
 
-def _appeals(db, world, made: dict) -> dict:
+def _appeals(db, world, made: dict, released: datetime) -> dict:
     """Two objections and one late proof at the brigadir's stage, one objection
     the brigadir already refused. `made` = (team, day offset, task) →
-    (day, entry, review)."""
+    (day, entry, review); `released` = when the late proof's unit-day was done
+    (`leader_late_proof.release`)."""
     unit = world.unit
     out = {"disputes": 0, "late_proofs": 0}
 
@@ -301,7 +333,7 @@ def _appeals(db, world, made: dict) -> dict:
     lp = LeaderLateProof(
         day_id=d.id, task_id=5, leader_id=p.id, leader_name=p.name, manager_id=unit.id,
         date=d.date, shift=1, uid=day_uid(d.id), deadline="09:00", due_at=due,
-        status="supervisor", held=False, released_at=d.closed_at, reason=text,
+        status="supervisor", held=False, released_at=released, reason=text,
         created_at=filed)
     db.add(lp)
     db.flush()
@@ -331,21 +363,33 @@ def seed(db: Session, world) -> dict:
         kw = dict(kw)
         db.add(LeaderTaskSetting(manager_id=unit_id, task_id=tid, enabled=True,
                                  min_media=kw.pop("min_media", 1), **kw))
+    # Every task closes on its own clock, as on every real unit.
+    db.add(LeaderUnitSetting(manager_id=unit_id, per_task_close=True))
     db.flush()
 
-    made, n_days, n_reviews = {}, 0, 0
+    made, n_days, n_reviews, done_at = {}, 0, 0, []
     for k, day in enumerate(world.days):
         settings = leader_tasks.effective_settings(db, unit_id, day.isoformat())
         for ti, team in enumerate(world.teams):
             if k in MISSED_DAYS.get(ti, ()):
                 continue
-            d, entries, reviews = _day(db, rnd, world, ti, team, day, k, settings)
+            d, entries, reviews = _day(db, rnd, world, team, day, settings,
+                                       _story(rnd, world, ti, k))
             n_days += 1
             n_reviews += len(reviews)
+            if k == len(world.days) - 1:     # when each leader was done with yesterday
+                done_at.append(d.finished_at or _at(day + timedelta(days=1), "00:00"))
             for (t, off, tid) in PINNED:
                 if t == ti and len(world.days) + off == k:
                     made[(t, off, tid)] = (d, entries[tid], reviews.get(tid))
-
     assert set(made) == set(PINNED), "a pinned task landed on a day nobody filed"
-    return {"days": n_days, "reviews": n_reviews, **_appeals(db, world, made),
-            "exams": _exams(db, world)}
+
+    for ti, team in enumerate(world.teams):
+        plan = TODAY[ti]
+        _, _, reviews = _day(db, rnd, world, team, world.today, {},
+                             {t: h for t, h in plan.items() if h not in ("ok", "done")},
+                             only=set(plan))
+        n_reviews += len(reviews)
+
+    return {"days": n_days, "today_open": len(TODAY), "reviews": n_reviews,
+            **_appeals(db, world, made, max(done_at)), "exams": _exams(db, world)}
