@@ -1134,6 +1134,10 @@ THE rule.
     naming two cells does (the operator, 2026-11-30: «8917 cell's results should
     be split into 2 — 7423 and 7425. Count its avg for both»). It counted toward
     nobody until then; a past month moves on its next read like any other;
+  - **9412 is scored by 9411's audits too** (`AUDIT_ALSO_FOR`, the operator,
+    2026-11-30: «Take 9411's audit for 9412»): every audit credited to 9411
+    also enters 9412's month — on this KPI and «Jarimalar» only; the
+    «Auditlar» register (KRU included) still lists a 9411 row under 9411;
   - a workshop that names no cell of ours counts toward nobody and is NAMED in
     the notes (`unregistered`, unscoped views only).
 - **Against HR's October file** (its «Аудит Техн» is the panel's month figure

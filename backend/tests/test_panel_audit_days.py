@@ -54,6 +54,17 @@ class Crediting(unittest.TestCase):
         self.assertEqual(ta.division_keys({"division": "8917 - Цех Печенье7", "workshop_id": 77}, cmap),
                          ["7423", "7425"])
 
+    def test_9411s_audits_count_for_9412_in_the_kpi_only(self):
+        cmap = {k: {"id": i, "code": k, "owner_id": i, "owner": f"O{k}", "archived": False}
+                for i, k in enumerate(["9411", "9412"], 1)}
+        audits = [{"date": "2026-11-02", "division": "9411 - Сдоба", "workshop_id": 5, "rating": 80.0}]
+        with unittest.mock.patch.object(ta, "ranked", return_value=True), \
+                unittest.mock.patch.object(ta, "owned", return_value=True):
+            out = ta.aggregate(audits, cmap, ta.json.loads(ta.json.dumps(ta.DEFAULT_RULE)))
+        row = {x["code"]: x for x in out["ranking"]}
+        self.assertEqual((row["9411"]["audits"], row["9412"]["audits"], row["9412"]["pct"]), (1, 1, 80.0))
+        self.assertEqual(ta.division_keys(audits[0], cmap), ["9411"])   # the register is untouched
+
     def test_list_numbers_and_floors_are_not_codes(self):
         self.assertEqual(self._keys("1 - 8920 Цех выпекания б блок 3 этаж (кру)"), ["8920"])
 

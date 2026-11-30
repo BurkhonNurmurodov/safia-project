@@ -86,6 +86,11 @@ PANEL_WORKSHOP_CELL = {11: "7315", 176: "A0061", 122: "7414", 39: "7223", 129: "
 # in the panel's name (its workshop id was not to hand); a cell given 8917 one
 # day would need this line gone.
 OLD_CODE_CELLS = {"8917": ("7423", "7425")}
+# A cell scored by another cell's audits as well: every audit credited to the
+# key counts for these too — here, in the KPI, only; the «Auditlar» register
+# (KRU rows included) still places a row by the codes its name carries. The
+# operator, 2026-11-30: «Take 9411's audit for 9412».
+AUDIT_ALSO_FOR = {"9411": ("9412",)}
 
 
 # ── the rule ──────────────────────────────────────────────────────────────────
@@ -298,7 +303,9 @@ def aggregate(audits: list[dict], cmap: dict[str, dict], r: dict, scope: Optiona
     out: list[dict] = []
     tot = {"audits": 0, "owner": 0, "no_owner": 0, "no_cell": 0}
     for a in audits:
-        cells = [(k, cmap[k]) for k in division_keys(a, cmap)]
+        keys = division_keys(a, cmap)
+        keys += [x for k in keys for x in AUDIT_ALSO_FOR.get(k, ()) if x in cmap and x not in keys]
+        cells = [(k, cmap[k]) for k in keys]
         if any_scope:
             cells = [(k, c) for k, c in cells if _in_scope(c, scope)]
             if not cells:
