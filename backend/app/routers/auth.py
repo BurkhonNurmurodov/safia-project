@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, unquote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from jwt import PyJWTError as JWTError
@@ -162,11 +162,16 @@ def with_boot(db: Session, out):
 
 
 @router.post("/webapp")
-def webapp_login(body: WebAppLoginRequest, db: Session = Depends(get_db)):
-    return with_boot(db, _webapp_login(body, db))
+def webapp_login(body: WebAppLoginRequest, request: Request, db: Session = Depends(get_db)):
+    from app import demo_mode
+    from app.demo_world_proc import MEMBER_HEADER
+    # Only the real worker's forwarder sets it, and only in the demo process
+    # does it mean anything: an approved demo member (docs/demo-brigadir.md).
+    member = demo_mode.PROCESS and request.headers.get(MEMBER_HEADER) == "1"
+    return with_boot(db, _webapp_login(body, db, demo_member=member))
 
 
-def _webapp_login(body: WebAppLoginRequest, db: Session):
+def _webapp_login(body: WebAppLoginRequest, db: Session, demo_member: bool = False):
     import logging; _log = logging.getLogger(__name__)
 
     # Dev bypass: empty init_data when running outside Telegram.
@@ -197,6 +202,9 @@ def _webapp_login(body: WebAppLoginRequest, db: Session):
     tg_name = " ".join(
         p for p in (tg_user.get("first_name"), tg_user.get("last_name")) if p
     ).strip() or None
+    if demo_member:
+        from app.services import demo_world
+        demo_world.ensure_member(db, telegram_id, tg_user.get("username"), tg_name)
 
     admin_row = db.query(Admin).filter_by(telegram_id=telegram_id).first()
     is_admin = admin_row is not None

@@ -40,3 +40,17 @@ def remove(db: Session = Depends(get_db), _: dict = Depends(require_tab("demo"))
     db.commit()
     action_log.enrich(target_kind="demo_world", target_name="demo", details=[("result", "removed")])
     return demo_world.status(db)
+
+
+@router.delete("/members/{telegram_id}")
+def remove_member(telegram_id: int, db: Session = Depends(get_db),
+                  _: dict = Depends(require_tab("demo"))):
+    """Take one Telegram account off the demo (an approved one, or a request
+    nobody decided): its next launch is the real sign-in again."""
+    before = demo_world.set_member(db, telegram_id, None)
+    if before is None:
+        raise HTTPException(status_code=404, detail="not_found")
+    action_log.enrich(target_kind="user", target_id=telegram_id, target_name=before.get("name"),
+                      details=[("role", "demo"), ("status", before.get("status"))],
+                      changes=[("status", before.get("status"), "removed")])
+    return demo_world.status(db)
