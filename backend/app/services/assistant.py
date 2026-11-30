@@ -230,8 +230,10 @@ TOOLS: list[dict] = [
                     "make_excel then take by its ref (rows_ref) so you never retype a "
                     "figure. Available by name: math, statistics, re, json, itertools, "
                     "reduce, date, datetime, timedelta, Counter, defaultdict, Decimal, "
-                    "print (shown back to you). Not available: imports, files, network, "
-                    "double underscores; 10 s of CPU.",
+                    "print (shown back to you). Every call starts FRESH: a variable from "
+                    "an earlier call is gone, only r1… and c1… carry over. A script that "
+                    "only prints is a look — its output comes back, nothing is kept. Not "
+                    "available: imports, files, network, double underscores; 10 s of CPU.",
      "parameters": {"type": "object", "properties": {
          "code": {"type": "string", "description": "Plain Python 3; ends by assigning `result`"},
          "purpose": _PURPOSE}, "required": ["code", "purpose"]}},
@@ -891,6 +893,7 @@ async def _drive(run_id: int, ctx: Ctx, started: float) -> None:
     fast = spoken                           # … and the fast model, until that one gives up
     tools = [t for t in TOOLS if t["name"] not in _FILE_TOOLS] if spoken else TOOLS
     steps_used = sum(1 for c in contents if c.get("role") == "model")
+    blank_asked = False
 
     async def on_retry(attempt: int, why: str) -> None:
         await _db(_save, run_id, msg={"retry": {"n": attempt, "why": why, "at": _now().isoformat()}})
@@ -922,7 +925,8 @@ async def _drive(run_id: int, ctx: Ctx, started: float) -> None:
         t0 = time.monotonic()
         try:
             reply = await ai.generate(a, system=system, contents=contents, tools=tools,
-                                      mode="NONE" if over else "AUTO", on_retry=on_retry)
+                                      mode="NONE" if over or blank_asked else "AUTO",
+                                      on_retry=on_retry)
         except ai.AssistantAIError as exc:
             if not fast or exc.code in _FAST_GIVES_UP:
                 raise
@@ -939,6 +943,17 @@ async def _drive(run_id: int, ctx: Ctx, started: float) -> None:
         contents.append(reply.content)
         if not reply.calls:
             text = reply.text.strip()
+            if not text and not blank_asked:
+                # Claude may end its turn with nothing after a tool result (an
+                # open_page button — runs 58 and 59, 2026-11-30): the blank
+                # reply is dropped and the answer asked for once, tools off.
+                log.warning("assistant run %s: blank reply (finish=%s) %s — asked again", run_id,
+                            reply.finish, json.dumps(reply.content, default=str)[:300])
+                contents.pop()
+                _append_text(contents, "You ended your turn without writing the answer. "
+                                       "Write it now, from what you already found.")
+                blank_asked = True
+                continue
             if not text:
                 raise ai.AssistantAIError("empty", f"No answer (finish={reply.finish})")
             await _db(_save, run_id, run={"contents": contents, "usage": usage},
@@ -1269,7 +1284,10 @@ def _tool_open_page(db, run_id: int, args: dict) -> dict:
     links.append({"path": path[:500], "label": str(args.get("label") or path)[:80],
                   "navigate": bool(args.get("navigate"))})
     _save(db, run_id, msg={"links": links[-6:]})
-    return {"ok": True}
+    # A bare {"ok": true} read to Claude as «done», and it ended the turn
+    # without writing the answer (2026-11-30, runs 58 and 59).
+    return {"ok": True, "note": "the button is placed under your answer — the answer itself "
+                                "is still yours to write"}
 
 
 def _run_lang(db, run_id: int) -> str:
@@ -1414,6 +1432,8 @@ async def _tool_compute(run_id: int, args: dict) -> dict:
             out["output"] = res["output"][-4000:]
         return out
     result = res.get("result")
+    if result is None and "result" in res and res.get("output"):   # a print-only look
+        return {"ok": True, "output": res["output"][-4000:]}
     ref = await asyncio.to_thread(calc.put, run_id, "c", result)
     shown, cut = api.shrink(result, 12_000)
     out = {"ok": True, "ref": ref, "result": shown}

@@ -182,7 +182,7 @@ _SAFE_BUILTINS = (
 )
 
 _RUNNER = r'''
-import json, sys, io, math, statistics, re, itertools, functools, resource
+import json, sys, io, math, statistics, re, itertools, functools, resource, time, _strptime
 from datetime import date, datetime, timedelta
 from collections import Counter, defaultdict, OrderedDict
 from decimal import Decimal
@@ -204,6 +204,15 @@ def _print(*a, sep=" ", end="\n", **k):
 import builtins as _b
 safe = {n: getattr(_b, n) for n in env["builtins"] if hasattr(_b, n)}
 safe["print"] = _print
+# strftime / strptime import `time` / `_strptime` from C through the script's
+# builtins (a KeyError '__import__' without this). Those two, nothing else:
+# the script itself still may not write an import (check_code).
+_lazy = {"time": time, "_strptime": _strptime}
+def _import(name, *a, **k):
+    if name not in _lazy:
+        raise ImportError("imports are not available here")
+    return _lazy[name]
+safe["__import__"] = _import
 ns = {"__builtins__": safe, "math": math, "statistics": statistics, "re": re,
       "json": json, "itertools": itertools, "reduce": functools.reduce,
       "date": date, "datetime": datetime, "timedelta": timedelta,
@@ -223,7 +232,9 @@ def _default(o):
 answer = {}
 try:
     exec(compile(env["code"], "<compute>", "exec"), ns)
-    if "result" not in ns:
+    if "result" not in ns and out.tell():
+        answer = {"ok": True, "result": None}   # a look: what it printed is the answer
+    elif "result" not in ns:
         answer = {"ok": False, "error": "the script set no `result` — assign the answer to a variable named result"}
     else:
         body = json.dumps(ns["result"], ensure_ascii=False, default=_default)
@@ -240,6 +251,8 @@ except BaseException as exc:
     tb = traceback.extract_tb(exc.__traceback__)
     line = next((f.lineno for f in reversed(tb) if f.filename == "<compute>"), None)
     answer = {"ok": False, "error": "%s: %s%s" % (type(exc).__name__, exc, " (line %d)" % line if line else "")}
+    if isinstance(exc, NameError):
+        answer["error"] += " — every compute call starts fresh: only r1, r2… and c1, c2… carry over, define the rest again"
 answer["output"] = out.getvalue()[:env["out_max"]]
 sys.stdout.buffer.write(json.dumps(answer, ensure_ascii=False, default=_default).encode("utf-8"))
 '''

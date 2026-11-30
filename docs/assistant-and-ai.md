@@ -228,6 +228,22 @@ hides it, the server refuses `X-Exam-Attempt`).
     Counter, Decimal by name). The assistant is admin-only, and running a
     model's code on the server is the second reason to re-check that before
     opening it.
+    **Fixed 2026-11-30** (runs 58 and 59, «how many concerns did leaders
+    close or uplift today»: the figures came out on the third try, then the
+    run died «AI bo'sh javob qaytardi»): `strftime` / `strptime` had never
+    worked — C imports `time` / `_strptime` through the script's builtins, so
+    every date formatted in a script was `KeyError: '__import__'`; the runner
+    now serves those two modules alone (a script still writes no import). A
+    script that only PRINTS is a look, not a failure (its output comes back,
+    no ref is kept); a `NameError` says every call starts fresh (only r…/c…
+    carry over), and so does the tool's description. **A blank reply is
+    asked again once** (`_drive`, tools off): Claude ended its turn with
+    nothing after the `open_page` tool result, whose bare `{"ok": true}` read
+    as «done» — that result now says the answer is still to be written. A
+    second blank is still the «empty» error. Known and NOT fixed: a script
+    can reach `sys` and read files through a module's attributes
+    (`json.codecs.open`, `statistics.sys`) — the «no files» above is the
+    OS limits' word (no writes, no forks), not the reader's.
   - **A document the platform has a TEMPLATE for comes out IN that template**
     (2026-10-19, the operator, shown the «Samaradorlik» month as a bare sheet
     with filter arrows: «If there's template for it, use that template»). A
