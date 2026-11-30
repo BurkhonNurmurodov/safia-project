@@ -632,6 +632,23 @@ def post_assign(request_id: int, body: AssignBody, db: Session = Depends(get_db)
     return _req_out(db, r, r.day)
 
 
+@router.post("/requests/{request_id}/quick-split")
+def post_quick_split(request_id: int, db: Session = Depends(get_db), payload: dict = Depends(ADMIN)):
+    """«Reja bo'yicha taqsimlash» (2026-12-01): the request split exactly by
+    the plan in one call (`flow.quick_split`) — accepted first where the step
+    applies. ADMINS ONLY while the operator tries it; the record and the
+    messages are a hand split's own."""
+    try:
+        r = flow.quick_split(db, request_id, _actor(payload), _me(db, payload), True)
+        db.commit()
+    except flow.FlowError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=e.code)
+    flow.notify_split_later(r.id)
+    flow.alert_later("short_split", r.id)        # tells AXO only when the split fell short
+    return _req_out(db, r, r.day)
+
+
 class DeliverBody(BaseModel):
     counts: Dict[str, int]
     reason: Optional[str] = None

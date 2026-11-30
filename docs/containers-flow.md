@@ -601,6 +601,28 @@ After a review of the app the operator answered «make it» to two points:
     its twin) both take it off; the field hint reads «Kerak N · ajratilgan
     M». The split dialog already limited each brigadir to need − given
     (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **«Reja bo'yicha taqsimlash» — the split in one go (2026-12-01, ADMINS
+    ONLY while the operator tries it;** he asked for the split to be «faster
+    … easy to use», then «do it just for me for the test»). The numbers are
+    the platform's own, so the usual split is a look and one tap: a green
+    «Reja bo'yicha» button BEFORE the request's usual one (`RowAction`'s
+    `quick`, set only for `roles.admin`; never on a dispatch area's request)
+    opens `QuickSplitModal` — the plan read fresh from `split-hint`, one line
+    per brigadir, the dispatch lump, the `SplitTotals` chips — and «Taqsimlash»
+    posts `POST /requests/{id}/quick-split` (`ADMIN`'s door). The server
+    splits by ITS plan at that moment (`flow.quick_split` → `plan_of`: every
+    brigadir up to what is left of their limit, every dispatch container and
+    lid to dispatch, an approved extra whole to its brigadir), taking the
+    «Qabul qilish» step for the actor where it applies, through
+    `assign_request` — so it IS a hand split: the brigadirs get their card and
+    confirm, logistics and AXO see it split, every limit holds. What no limit
+    takes stays unsplit with the reason written by itself — `LIMIT_REASON`
+    «limit» («Brigadirlar limiti to'lgan»), accepted by a split only
+    (`SPLIT_REASONS`), never a picker option. «O'zgartirish» opens the full
+    dialog. **Opening it to logistics = the endpoint's dependency to `LOGI`
+    (passing `page_admin(...)` for `is_admin`) and `quick` for
+    `roles.logistics`.** Planned after it, not built: the same button on the
+    Telegram card, the editor by container type, several hours at once.
   - **The split dialog's pinned chips read «berildi N / so'ralgan M · K ta
     berilmadi»** (2026-12-01): they were «N / M qoldi K», which the operator
     read as «only K may still go» while N WAS the dialog's own rows — K is

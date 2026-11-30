@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, AlertTriangle, ArrowRight, Ban, Building2, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Clock, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Wand2,
+  Activity, AlertTriangle, ArrowRight, Ban, Building2, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Clock, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Wand2, Zap,
 } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -124,23 +124,33 @@ function AcceptMark({ r, t, tl, me, always = false, short = false }) {
 // The ONE button a waiting request offers a logistics person: «Qabul qilish»
 // first (green — it decides, like the bot's), then the split / the delivery in
 // the very same spot, so accepting moves nothing on the list.
-function RowAction({ r, t, fresh = false, size = "lg", idleTint = false, className, mayAccept, accept, accepting, mayAssign, openAssign }) {
+// «Reja bo'yicha» (2026-12-01, `quick` — admins only while it is tried): the
+// split by the plan in one go, BEFORE the usual button so that one keeps its
+// place; it takes the accept step too, so it is offered on an unaccepted
+// request as well. Never on a dispatch area's request (that one is delivered).
+function RowAction({ r, t, fresh = false, size = "lg", idleTint = false, className, mayAccept, accept, accepting, mayAssign, openAssign, quick }) {
   const px = size === "sm" ? 13 : 15;
-  if (mayAccept(r)) {
-    return (
-      <Button size={size} variant="success" className={className} icon={<Check size={px} />}
-        loading={accepting(r)} onClick={() => accept(r)}>
-        {t("cflow.acc.btn")}
-      </Button>
-    );
-  }
-  if (!mayAssign(r)) return null;
   const area = r.area_id != null;
-  return (
+  const main = mayAccept(r) ? (
+    <Button size={size} variant="success" className={className} icon={<Check size={px} />}
+      loading={accepting(r)} onClick={() => accept(r)}>
+      {t("cflow.acc.btn")}
+    </Button>
+  ) : mayAssign(r) ? (
     <Button size={size} className={className} tint={idleTint && !fresh}
       icon={area ? <Truck size={px} /> : <Split size={px} />} onClick={() => openAssign(r)}>
       {t(area ? "cflow.snd.deliver" : "cflow.req.assign")}
     </Button>
+  ) : null;
+  if (!main || !quick || area) return main;
+  return (
+    <>
+      <Button size={size} variant="success" tint className={className} icon={<Zap size={px} />}
+        title={t("cflow.quick.title")} onClick={() => quick(r)}>
+        {t("cflow.quick.btn")}
+      </Button>
+      {main}
+    </>
   );
 }
 
@@ -252,6 +262,9 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     ...LIVE_LIST,
   });
   const [assign, setAssign] = useState(null);
+  // «Reja bo'yicha taqsimlash» (2026-12-01): the plan's own split in one go —
+  // ADMINS ONLY while the operator tries it (the server's door is theirs too)
+  const [quickFor, setQuickFor] = useState(null);
   const [deliver, setDeliver] = useState(null);
   const [cancel, setCancel] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -299,6 +312,10 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     if (r.area_id != null) setDeliver(r); else setAssign(r);
     if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
   };
+  const quick = roles.admin ? (r) => {
+    setQuickFor(r);
+    if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
+  } : null;
   const menu = (r) => [
     // AXO changes a request while it waits (2026-11-18) — once split it is the brigadirs'
     roles.axo && r.status === "requested" && {
@@ -319,7 +336,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
       {roles.axo && <Button icon={<Plus size={14} />} onClick={() => onNew()}>{t("cflow.req.new")}</Button>}
     </span>
   );
-  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu,
+  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick,
     shops: logiSide ? q.data?.workshops : null, places: logiSide ? q.data?.places : null };
 
   return (
@@ -394,6 +411,16 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
             // sent to everybody and somebody else split it first: the dialog has nothing left to do
             fail(e);
             if (["taken", "state", "gone", "accepted", "accept_first"].includes(e?.response?.data?.detail)) setAssign(null);
+            refreshFlow(qc);
+          }} />
+      )}
+      {quickFor && (
+        <QuickSplitModal t={t} r={quickFor} onClose={() => setQuickFor(null)}
+          onEdit={mayAssign(quickFor) ? () => { const r = quickFor; setQuickFor(null); setAssign(r); } : null}
+          onDone={() => { setQuickFor(null); done(t("cflow.req.assigned")); }}
+          onFail={(e) => {
+            fail(e);
+            if (["taken", "state", "gone", "accepted", "area_split"].includes(e?.response?.data?.detail)) setQuickFor(null);
             refreshFlow(qc);
           }} />
       )}
@@ -481,7 +508,7 @@ function DayStatus({ t, list, loading }) {
   );
 }
 
-function RequestRow({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu }) {
+function RequestRow({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick }) {
   const fresh = isFresh(r, me, logi);
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
   const area = r.area_id != null;
@@ -555,7 +582,7 @@ function RequestRow({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAcc
       <td className="px-3 py-[2px]">
         <span className="flex items-center justify-end gap-1 min-w-[140px] min-h-[32px]">
           <RowAction r={r} t={t} fresh={fresh} size="sm" idleTint mayAccept={mayAccept} accept={accept}
-            accepting={accepting} mayAssign={mayAssign} openAssign={openAssign} />
+            accepting={accepting} mayAssign={mayAssign} openAssign={openAssign} quick={quick} />
           <ActionMenu label={`${t("cflow.actions")}: ${span(r.hour)}`} items={menu(r)} />
         </span>
       </td>
@@ -694,7 +721,7 @@ function PartBlock({ p, t, tl, shops, places }) {
 // toggles it: one button laid under the head (a button cannot hold «Taqsimlash»
 // and ⋮ inside it), the head's own content drawn over it and letting the press
 // through, the two controls taking theirs.
-function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places }) {
+function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places, quick }) {
   const fresh = isFresh(r, me, logi);
   const area = r.area_id != null;
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
@@ -747,7 +774,7 @@ function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, ma
           {(act || items.length > 0) && (
             <span className="pointer-events-auto shrink-0 flex items-center gap-1">
               <RowAction r={r} t={t} mayAccept={mayAccept} accept={accept} accepting={accepting}
-                mayAssign={mayAssign} openAssign={openAssign} />
+                mayAssign={mayAssign} openAssign={openAssign} quick={quick} />
               {items.length > 0 && <ActionMenu label={`${t("cflow.actions")}: ${span(r.hour)}`} items={items} />}
             </span>
           )}
@@ -793,7 +820,7 @@ function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, ma
   );
 }
 
-function RequestCard({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu }) {
+function RequestCard({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick }) {
   const fresh = isFresh(r, me, logi);
   const area = r.area_id != null;
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
@@ -862,9 +889,9 @@ function RequestCard({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAc
         )}
       </div>
       {(mayAccept(r) || mayAssign(r)) && (
-        <div className="px-3.5 pb-3.5">
+        <div className="px-3.5 pb-3.5 flex flex-col gap-2">
           <RowAction r={r} t={t} fresh={fresh} idleTint className="w-full" mayAccept={mayAccept} accept={accept}
-            accepting={accepting} mayAssign={mayAssign} openAssign={openAssign} />
+            accepting={accepting} mayAssign={mayAssign} openAssign={openAssign} quick={quick} />
         </div>
       )}
     </article>
@@ -1235,6 +1262,31 @@ function DeliverModal({ t, r, onClose, onDone, onFail }) {
   );
 }
 
+// How much of a request a split hands out, one chip per type — the split
+// dialog's pinned line and the one-tap preview's.
+function SplitTotals({ t, lines, given, types }) {
+  return types.map((k) => {
+    const got = given[k] ?? 0;
+    const left = lines[k] - got;
+    const hue = left < 0 ? "var(--status-bad)" : left > 0 ? "var(--status-warn)" : "var(--status-ok)";
+    return (
+      <span key={k} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs whitespace-nowrap tabular-nums"
+        style={{ background: `color-mix(in srgb, ${hue} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${hue} 40%, transparent)`, color: "var(--text-2)" }}>
+        <TypeName t={t} k={k} />
+        {/* «berildi 56 / so'ralgan 62 · 6 ta berilmadi» (2026-12-01, the operator
+            read «56 / 62 qoldi 6» as «only 6 may still go» while the 56 WERE this
+            dialog's own rows): both numbers named, the rest «not given», never «left» */}
+        <span>{t("cflow.split.chipGiven")} <b className="text-[13px]" style={{ color: "var(--text-1)" }}>{fmt(got)}</b> / {t("cflow.split.chipAsked")} {fmt(lines[k])}</span>
+        <span className="inline-flex items-center font-semibold" style={{ color: hue }}>
+          {left === 0 ? <Check size={13} aria-label={t("cflow.split.allOut")} />
+            : left > 0 ? t("cflow.split.notGiven").replace("{n}", fmt(left))
+            : t("cflow.split.overBy").replace("{n}", fmt(-left))}
+        </span>
+      </span>
+    );
+  });
+}
+
 // Logistics: the request across brigadirs — a row per brigadir, a count per
 // requested container; what is left shows under the rows. The rows START from
 // each brigadir's own hour on «Konteynerlar» (`split-hint`), until the person
@@ -1366,26 +1418,7 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
         <div className="sticky z-10 -mx-5 -mt-4 px-5 py-2.5 flex flex-wrap gap-1.5"
           // a sticky box stops at its scroller's PADDING (Modal's body is py-4): -16px seats it flush
           style={{ top: -16, background: "var(--bg-card)", borderBottom: "1px solid var(--border)" }}>
-          {allTypes.map((k) => {
-            const got = given[k] ?? 0;
-            const left = r.lines[k] - got;
-            const hue = left < 0 ? "var(--status-bad)" : left > 0 ? "var(--status-warn)" : "var(--status-ok)";
-            return (
-              <span key={k} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs whitespace-nowrap tabular-nums"
-                style={{ background: `color-mix(in srgb, ${hue} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${hue} 40%, transparent)`, color: "var(--text-2)" }}>
-                <TypeName t={t} k={k} />
-                {/* «berildi 56 / so'ralgan 62 · 6 ta berilmadi» (2026-12-01, the operator
-                    read «56 / 62 qoldi 6» as «only 6 may still go» while the 56 WERE this
-                    dialog's own rows): both numbers named, the rest «not given», never «left» */}
-                <span>{t("cflow.split.chipGiven")} <b className="text-[13px]" style={{ color: "var(--text-1)" }}>{fmt(got)}</b> / {t("cflow.split.chipAsked")} {fmt(r.lines[k])}</span>
-                <span className="inline-flex items-center font-semibold" style={{ color: hue }}>
-                  {left === 0 ? <Check size={13} aria-label={t("cflow.split.allOut")} />
-                    : left > 0 ? t("cflow.split.notGiven").replace("{n}", fmt(left))
-                    : t("cflow.split.overBy").replace("{n}", fmt(-left))}
-                </span>
-              </span>
-            );
-          })}
+          <SplitTotals t={t} lines={r.lines} given={given} types={allTypes} />
         </div>
         {/* where the rows came from — one fixed line, so nothing below moves when the figures land */}
         <div className="flex items-center gap-2 min-h-[34px] rounded-xl px-3 py-1.5 text-xs"
@@ -1493,6 +1526,90 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
         )}
         {over && <p className="text-xs" style={{ color: "var(--status-bad)" }}>{t("cflow.err.over_req")}</p>}
         {short && !over && <ReasonFields {...{ reason, setReason, comment, setComment, t }} />}
+      </div>
+    </Modal>
+  );
+}
+
+// «Reja bo'yicha taqsimlash» (2026-12-01, the operator: the split «should be
+// faster … easy to use»): the numbers are the platform's own (`split-hint`),
+// so the usual split is a look and ONE tap — who gets what, one line per
+// brigadir, what goes to dispatch, and what no limit takes (its reason is
+// written by the server). «O'zgartirish» opens the full dialog for the day the
+// floor differs from the plan. The server splits by ITS plan at that moment
+// (`quick_split`), which is what this shows unless a split landed in between.
+function QuickSplitModal({ t, r, onClose, onDone, onFail, onEdit }) {
+  const { tl } = useTranslit();
+  const hint = useQuery({
+    queryKey: ["cflow-split-hint", r.id],
+    queryFn: () => api.get(`/api/container-flow/requests/${r.id}/split-hint`).then((x) => x.data),
+    staleTime: 0, refetchOnMount: "always",
+  });
+  const allTypes = ALL_KEYS.filter((k) => r.lines[k] != null);
+  const rows = hint.data?.rows ?? [];
+  const dispatch = hint.data?.extra_for != null ? {} : hint.data?.dispatch ?? {};
+  const given = {};
+  for (const x of rows) for (const [k, n] of Object.entries(x.counts ?? {})) given[k] = (given[k] ?? 0) + n;
+  for (const [k, n] of Object.entries(dispatch)) given[k] = (given[k] ?? 0) + n;
+  const notGiven = Object.fromEntries(allTypes.filter((k) => (given[k] ?? 0) < r.lines[k]).map((k) => [k, r.lines[k] - (given[k] ?? 0)]));
+  const ready = hint.isSuccess && !hint.isFetching;
+  const nothing = ready && !rows.length && !(sum(dispatch) > 0);
+  const m = useMutation({
+    mutationFn: () => api.post(`/api/container-flow/requests/${r.id}/quick-split`),
+    onSuccess: onDone, onError: onFail,
+  });
+  return (
+    <Modal onClose={onClose} title={t("cflow.quick.title")}
+      subtitle={`${span(r.hour)} · ${countsText(t, r.lines)}`}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
+          {onEdit && <Button variant="secondary" icon={<Pencil size={14} />} onClick={onEdit}>{t("cflow.quick.edit")}</Button>}
+          <Button icon={<Check size={14} />} loading={m.isPending} disabled={!ready || nothing}
+            onClick={() => m.mutate()}>
+            {t("cflow.req.assignSend")}
+          </Button>
+        </>
+      )}>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-1.5 min-h-[30px]">
+          <SplitTotals t={t} lines={r.lines} given={given} types={allTypes} />
+        </div>
+        <div className="rounded-xl overflow-hidden" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
+          {!ready && !hint.isError ? [0, 1, 2].map((i) => (
+            <div key={i} className="px-3 py-2.5"><SkeletonBlock className="h-5 w-full" /></div>
+          )) : hint.isError ? (
+            <p className="px-3 py-4 text-sm text-center" style={{ color: "var(--status-bad)" }}>{errText(t, hint.error)}</p>
+          ) : nothing ? (
+            <p className="px-3 py-4 text-sm text-center" style={{ color: "var(--text-3)" }}>{t("cflow.quick.none")}</p>
+          ) : (
+            <>
+              {rows.map((x, i) => (
+                <div key={x.manager_id} className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm"
+                  style={{ borderTop: i ? "1px solid var(--border)" : "none" }}>
+                  <span className="min-w-0 truncate font-medium" style={{ color: "var(--text-1)" }} title={tl(x.unit)}>
+                    {tl(x.unit) || "—"}{x.shift ? <span style={{ color: "var(--text-3)", fontWeight: 400 }}> · S{x.shift}</span> : null}
+                  </span>
+                  <span className="shrink-0 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, x.counts)}</span>
+                </div>
+              ))}
+              {sum(dispatch) > 0 && (
+                <div className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm"
+                  style={{ borderTop: rows.length ? "1px solid var(--border)" : "none" }}>
+                  <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--text-1)" }}>
+                    <Truck size={14} style={{ color: "var(--text-3)" }} /> {t("cflow.split.dispatch")}
+                  </span>
+                  <span className="shrink-0 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, dispatch)}</span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        {/* always drawn at one height, so the list above never moves when the plan lands */}
+        <p className="text-xs rounded-xl px-3 py-2 min-h-[34px]"
+          style={{ background: ready && sum(notGiven) > 0 ? "#eab3081f" : "var(--bg-inner)", color: "var(--text-2)" }}>
+          {ready && sum(notGiven) > 0 ? t("cflow.quick.short").replace("{x}", countsText(t, notGiven)) : t("cflow.quick.note")}
+        </p>
       </div>
     </Modal>
   );

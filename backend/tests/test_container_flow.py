@@ -1049,6 +1049,35 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(flow.taken(r, self.db.query(flow.ContainerRequestPart).filter_by(request_id=r.id).all()),
                          {"yellow": 100, "bucket": 55})
 
+    def test_quick_split_follows_the_plan_and_names_the_limit(self):
+        # 2026-12-01: one call — accepted, split by the plan, the rest «limit»
+        nk = self._logistics()
+        self.hours = {1: {10: {"bucket": 35, "yellow": 12}}, 2: {10: {"bucket": 21}}}
+        flow._hours_cache.clear()
+        r = flow.create_request(self.db, DAY, 10, nk, {"bucket": 62, "yellow": 12, "send": 40}, "", "axo", "guest:1")
+        self.db.commit()
+        with mock.patch.object(flow, "now", return_value=self.at(8)):
+            r = flow.quick_split(self.db, r.id, "Admin", "guest:9", True)
+        self.db.commit()
+        self.assertEqual((r.status, r.short_reason), ("assigned", "limit"))
+        self.assertIsNotNone(r.accepted_at)                     # the admin's accept step, taken for them
+        self.assertEqual(r.given, {"send": 40})                 # every dispatch container to dispatch
+        parts = {(p.manager_id, p.ctype): p.count
+                 for p in self.db.query(flow.ContainerRequestPart).filter_by(request_id=r.id)}
+        self.assertEqual(parts, {(1, "bucket"): 35, (1, "yellow"): 12, (2, "bucket"): 21})
+        with self.assertRaises(flow.FlowError):                 # once
+            flow.quick_split(self.db, r.id, "Admin", "guest:9", True)
+        self.db.rollback()
+        # a request the plan covers whole: no reason at all
+        r2 = flow.create_request(self.db, DAY, 11, nk, {"yellow": 5}, "", "axo", "guest:1")
+        self.hours[1][11] = {"yellow": 5}
+        flow._hours_cache.clear()
+        self.db.commit()
+        with mock.patch.object(flow, "now", return_value=self.at(9)):
+            r2 = flow.quick_split(self.db, r2.id, "Admin", "guest:9", True)
+        self.assertIsNone(r2.short_reason)
+        self.db.commit()
+
     def test_short_split_names_dispatch_and_silent_brigadir_escalates(self):
         """2026-11-20: AXO's «Kam taqsimlandi» counts what went to dispatch, and
         a brigadir who got NO reminder (the brigadirs' switch off) is still

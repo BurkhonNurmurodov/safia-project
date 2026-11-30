@@ -39,6 +39,11 @@ KEYS = hourly_containers.KEYS
 SEND_KEYS = ("send", "lid")
 ALL_KEYS = tuple(KEYS) + SEND_KEYS
 REASONS = ("short", "damaged", "wrong_type", "other")
+# A SPLIT may also fall short because no brigadir's limit takes the rest — the
+# reason the one-tap split writes by itself (`quick_split`, 2026-12-01). Not a
+# picker option: the pickers list REASONS.
+LIMIT_REASON = "limit"
+SPLIT_REASONS = REASONS + (LIMIT_REASON,)
 # The hour's three clocks (2026-11-26, the operator: «we have to prepare two
 # hours before … for 8–9 AXO should see the containers at 6, the logistics at
 # 7, and around 8 the brigadir should receive it»). For the hour H:
@@ -231,10 +236,10 @@ def _count(v) -> int:
     return v
 
 
-def _why(reason, comment) -> tuple:
+def _why(reason, comment, allowed=REASONS) -> tuple:
     """A lower number's reason, checked: one of REASONS, «other» with words."""
     comment = (comment or "").strip() or None
-    if reason not in REASONS:
+    if reason not in allowed:
         raise FlowError("reason")
     if reason == "other" and not comment:
         raise FlowError("comment")
@@ -552,7 +557,7 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
             if any(n > left.get(k, 0) for k, n in c.items()):
                 raise FlowError("limit")
     if any(given.get(k, 0) < n for k, n in r.lines.items()):
-        r.short_reason, r.short_comment = _why(reason, comment)
+        r.short_reason, r.short_comment = _why(reason, comment, SPLIT_REASONS)
     merged: dict = {}
     for mid, c in clean:
         for k, n in c.items():
@@ -570,6 +575,45 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
         r.logistics_key = actor_key or ALL_KEY
         r.logistics_name = people.get(actor_key) or actor
     return r
+
+
+def plan_of(db: Session, r: ContainerRequest) -> tuple:
+    """(parts, dispatch) — the split the dialog STARTS from, as the server
+    would make it: every brigadir up to what is left of their limit
+    (`split_hint`), every dispatch container and lid asked to dispatch; a
+    brigadir's approved extra whole to that brigadir."""
+    extra = extra_unit_of(db, r.id)
+    if extra is not None:
+        return [{"manager_id": extra, "counts": {k: n for k, n in (r.lines or {}).items() if k in KEYS}}], {}
+    parts = [{"manager_id": x["manager_id"], "counts": dict(x["counts"])} for x in split_hint(db, r)]
+    return parts, {k: n for k, n in (r.lines or {}).items() if k in SEND_KEYS}
+
+
+def quick_split(db: Session, request_id: int, actor, actor_key, is_admin: bool) -> ContainerRequest:
+    """«Reja bo'yicha taqsimlash» (2026-12-01, the operator: the split «should
+    be faster» — the numbers are the platform's own, so the usual split is ONE
+    tap): accept the request if the step applies and nobody did, then split it
+    exactly by the plan (`plan_of`). What no limit takes stays unsplit with the
+    reason written by itself (`LIMIT_REASON`). The same record a hand split
+    makes — the brigadirs confirm it, logistics and AXO see it — so every rule
+    of `assign_request` holds."""
+    r = _request(db, request_id)
+    if r.status != "requested":
+        raise FlowError("state")
+    if r.area_id is not None:
+        raise FlowError("area_split")
+    if r.accepted_at is None and accept_applies(db, is_admin):
+        accept_request(db, request_id, actor, actor_key, is_admin)
+    parts, dispatch = plan_of(db, r)
+    given: dict = {}
+    for p in parts:
+        for k, n in p["counts"].items():
+            given[k] = given.get(k, 0) + n
+    for k, n in dispatch.items():
+        given[k] = given.get(k, 0) + n
+    short = any(given.get(k, 0) < n for k, n in (r.lines or {}).items())
+    return assign_request(db, request_id, parts, LIMIT_REASON if short else None, None, actor,
+                          actor_key, is_admin, dispatch=dispatch or None)
 
 
 def deliver_request(db: Session, request_id: int, counts: dict, reason, comment, actor,
@@ -2001,22 +2045,22 @@ _ALERT_L = {
            "overdue": "So'rov muddati o'tdi — hali taqsimlanmagan", "unconfirmed": "Brigadir konteynerlarni tasdiqlamadi",
            "hour": "Soat", "asked": "So'ralgan", "given": "Taqsimlangan", "sent": "Yuborilgan", "got": "Keldi",
            "why": "Sabab", "to": "Logistika", "due": "Muddat", "unit": "Brigadir",
-           "reason": {"short": "Yetishmadi", "damaged": "Shikastlangan", "wrong_type": "Boshqa turdagi", "other": "Boshqa"}},
+           "reason": {"short": "Yetishmadi", "damaged": "Shikastlangan", "wrong_type": "Boshqa turdagi", "other": "Boshqa", "limit": "Brigadirlar limiti to'lgan"}},
     "uz_cyrl": {"short_split": "Кам тақсимланди", "short_receipt": "Бригадирга кам келди",
                 "overdue": "Сўров муддати ўтди — ҳали тақсимланмаган", "unconfirmed": "Бригадир контейнерларни тасдиқламади",
                 "hour": "Соат", "asked": "Сўралган", "given": "Тақсимланган", "sent": "Юборилган", "got": "Келди",
                 "why": "Сабаб", "to": "Логистика", "due": "Муддат", "unit": "Бригадир",
-                "reason": {"short": "Етишмади", "damaged": "Шикастланган", "wrong_type": "Бошқа турдаги", "other": "Бошқа"}},
+                "reason": {"short": "Етишмади", "damaged": "Шикастланган", "wrong_type": "Бошқа турдаги", "other": "Бошқа", "limit": "Бригадирлар лимити тўлган"}},
     "ru": {"short_split": "Распределено меньше заявленного", "short_receipt": "Бригадиру пришло меньше",
            "overdue": "Срок заявки прошёл — ещё не распределена", "unconfirmed": "Бригадир не подтвердил контейнеры",
            "hour": "Час", "asked": "Заявлено", "given": "Распределено", "sent": "Отправлено", "got": "Пришло",
            "why": "Причина", "to": "Логистика", "due": "Срок", "unit": "Бригадир",
-           "reason": {"short": "Не хватило", "damaged": "Повреждены", "wrong_type": "Другой вид", "other": "Другое"}},
+           "reason": {"short": "Не хватило", "damaged": "Повреждены", "wrong_type": "Другой вид", "other": "Другое", "limit": "Лимиты бригадиров заполнены"}},
     "en": {"short_split": "Split short of the request", "short_receipt": "A brigadir received fewer",
            "overdue": "Request past its deadline — still not split", "unconfirmed": "A brigadir has not confirmed containers",
            "hour": "Hour", "asked": "Asked", "given": "Split", "sent": "Sent", "got": "Arrived",
            "why": "Reason", "to": "Logistics", "due": "Due", "unit": "Brigadir",
-           "reason": {"short": "Short", "damaged": "Damaged", "wrong_type": "Wrong type", "other": "Other"}},
+           "reason": {"short": "Short", "damaged": "Damaged", "wrong_type": "Wrong type", "other": "Other", "limit": "The brigadirs' limits are full"}},
 }
 
 
