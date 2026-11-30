@@ -601,11 +601,30 @@ After a review of the app the operator answered «make it» to two points:
     its twin) both take it off; the field hint reads «Kerak N · ajratilgan
     M». The split dialog already limited each brigadir to need − given
     (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **The split dialog BY CONTAINER TYPE (2026-12-01, ADMINS ONLY while the
+    operator tries it** — «change this split part too, make it easier for
+    logistics to understand and add just for me»; `FlowSplitByType.jsx`,
+    picked in `RequestsTab` by `roles.admin`, logistics keep `AssignModal`).
+    Logistics load one TYPE at a time, and the old dialog draws every type on
+    every brigadir's card, most of them greyed out at «Limit: 0». Here: a tab
+    per container type and «Jo'natishga», each reading «Yashik 56/62» or ✓
+    (given of asked — never a lone number, the «qoldi 6» lesson); under it
+    ONLY the brigadirs who can take that type, one row each (name, limit,
+    count; a tap on the name unfolds its cells with workshop and bo'lim);
+    **«Jami beriladi»** — the type's ONE number: changed, it is shared across
+    those brigadirs by their limits (`shareByCaps`, the server's `split`:
+    whole when it covers them, in proportion when not); «Hisobga qaytarish»
+    drops every edit. A shortfall that is only the limits' sends the reason
+    «limit» by itself; a number lowered by hand asks why (`ReasonFields`). It
+    posts the same `/assign`, so the record and every rule are unchanged.
+    Looked at locally on 1 Dec at 1280px and 375px with invented figures.
   - **«Reja bo'yicha taqsimlash» — the split in one go (2026-12-01, ADMINS
     ONLY while the operator tries it;** he asked for the split to be «faster
     … easy to use», then «do it just for me for the test»). The numbers are
     the platform's own, so the usual split is a look and one tap: a green
-    «Reja bo'yicha» button BEFORE the request's usual one (`RowAction`'s
+    button — **renamed «Avto taqsimlash» / dialog «Avtomatik taqsimlash» the
+    same day, the operator: «what is the reja bo'yicha does? I don't get it»**
+    — BEFORE the request's usual one (`RowAction`'s
     `quick`, set only for `roles.admin`; never on a dispatch area's request)
     opens `QuickSplitModal` — the plan read fresh from `split-hint`, one line
     per brigadir, the dispatch lump, the `SplitTotals` chips — and «Taqsimlash»

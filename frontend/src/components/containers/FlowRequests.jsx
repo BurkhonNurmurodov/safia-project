@@ -44,6 +44,7 @@ import {
   CellList, cellBreakdown, cellsText, BolimSummary,
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
+import SplitByTypeModal from "./FlowSplitByType";
 
 // AXO's window for an hour (2026-11-26, the server's ASK_FROM_MIN / DRAFT_MIN):
 // it opens two hours before the hour (yellow while nothing is asked) and closes
@@ -404,16 +405,21 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
           onDone={() => { setReject(null); done(t("cflow.ex.rejected")); }}
           onFail={(e) => { fail(e); refreshFlow(qc); }} />
       )}
-      {assign && (
-        <AssignModal t={t} r={assign} onClose={() => setAssign(null)}
-          onDone={() => { setAssign(null); done(t("cflow.req.assigned")); }}
-          onFail={(e) => {
-            // sent to everybody and somebody else split it first: the dialog has nothing left to do
-            fail(e);
-            if (["taken", "state", "gone", "accepted", "accept_first"].includes(e?.response?.data?.detail)) setAssign(null);
-            refreshFlow(qc);
-          }} />
-      )}
+      {/* the split dialog: BY CONTAINER TYPE for admins while the operator tries
+          it (2026-12-01, `FlowSplitByType.jsx`), brigadir by brigadir for everybody else */}
+      {assign && (() => {
+        const Dialog = roles.admin ? SplitByTypeModal : AssignModal;
+        return (
+          <Dialog t={t} r={assign} onClose={() => setAssign(null)}
+            onDone={() => { setAssign(null); done(t("cflow.req.assigned")); }}
+            onFail={(e) => {
+              // sent to everybody and somebody else split it first: the dialog has nothing left to do
+              fail(e);
+              if (["taken", "state", "gone", "accepted", "accept_first"].includes(e?.response?.data?.detail)) setAssign(null);
+              refreshFlow(qc);
+            }} />
+        );
+      })()}
       {quickFor && (
         <QuickSplitModal t={t} r={quickFor} onClose={() => setQuickFor(null)}
           onEdit={mayAssign(quickFor) ? () => { const r = quickFor; setQuickFor(null); setAssign(r); } : null}
@@ -1587,19 +1593,20 @@ function QuickSplitModal({ t, r, onClose, onDone, onFail, onEdit }) {
               {rows.map((x, i) => (
                 <div key={x.manager_id} className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm"
                   style={{ borderTop: i ? "1px solid var(--border)" : "none" }}>
-                  <span className="min-w-0 truncate font-medium" style={{ color: "var(--text-1)" }} title={tl(x.unit)}>
+                  <span className="flex-1 min-w-0 truncate font-medium" style={{ color: "var(--text-1)" }} title={tl(x.unit)}>
                     {tl(x.unit) || "—"}{x.shift ? <span style={{ color: "var(--text-3)", fontWeight: 400 }}> · S{x.shift}</span> : null}
                   </span>
-                  <span className="shrink-0 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, x.counts)}</span>
+                  {/* the counts wrap inside their own share — a long set never pushes the name out */}
+                  <span className="max-w-[60%] text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, x.counts)}</span>
                 </div>
               ))}
               {sum(dispatch) > 0 && (
                 <div className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm"
                   style={{ borderTop: rows.length ? "1px solid var(--border)" : "none" }}>
-                  <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--text-1)" }}>
+                  <span className="shrink-0 inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--text-1)" }}>
                     <Truck size={14} style={{ color: "var(--text-3)" }} /> {t("cflow.split.dispatch")}
                   </span>
-                  <span className="shrink-0 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, dispatch)}</span>
+                  <span className="min-w-0 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, dispatch)}</span>
                 </div>
               )}
             </>
