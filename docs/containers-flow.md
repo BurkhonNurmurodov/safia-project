@@ -620,6 +620,23 @@ After a review of the app the operator answered «make it» to two points:
     and the page toasts it. The automatic one-time reminder is untouched.
     Not built, offered: a brigadir confirming every waiting hour at once, and
     closing an old unconfirmed split by itself.
+  - **A brigadir's limit STOPS when their shift ends (2026-12-01, for
+    everybody).** The operator, on a 21:00 request shared among sixteen
+    shift-1 brigadirs: «why the 1-shift supervisors got the containers?» The
+    limit carries over (17 Nov), so what a shift-1 unit was not given by
+    20:00 stayed `left` all night; every evening request was split to people
+    who had gone home, who — off shift — get no card and never confirm, which
+    is much of what stood in «Brigadir qabulini kutmoqda». Now
+    `unit_limits` zeroes `left` for an hour at or past the unit's shift end
+    (`shift_end_hours`: shift 1 → 20, shift 2 → 32, by `cell_hours.defaults`
+    in production-day hours — the clock `on_shift` judges messages by, so the
+    two agree) and marks the unit `off_shift`. The hint leaves it out, both
+    split dialogs show it no room, and `assign_request` refuses it («limit»).
+    Inside the shift the carry-over is unchanged; a unit with no shift is
+    never cut; an approved EXTRA still goes past every limit. NOT changed:
+    what AXO is offered to ASK for an hour (`hour_need_all`) still counts a
+    day unit's line the timeline pushes past 20:00 — such a count now stays
+    unsplit with the reason «limit».
   - **The INSIDE of an opened hour is one short list (2026-12-01, ADMINS ONLY
     while the operator tries it** — «I meant the inside part … work inside
     hours»; the card above and «Eslatish» were not what he had asked for, and

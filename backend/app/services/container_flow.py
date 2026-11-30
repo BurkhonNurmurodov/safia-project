@@ -2511,6 +2511,21 @@ def plant_hours(db: Session, day: date) -> dict:
     return out
 
 
+def shift_end_hours(db: Session) -> dict:
+    """{shift: the production-day hour its work ENDS at} by the platform clocks
+    (`cell_hours.defaults`) — shift 1 08:00–20:00 → 20, shift 2 20:00–08:00 →
+    32 (the production day's hours run 8…31, `DAY_START_HOUR`). The clock
+    `on_shift` judges a brigadir's messages by, so the two rules agree."""
+    from app.services import cell_hours
+    out: dict = {}
+    for shift, pair in cell_hours.defaults(db).items():
+        a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
+        start_h = a // 60 + (24 if a // 60 < DAY_START_HOUR else 0)
+        end_min = start_h * 60 + a % 60 + ((b - a) % 1440 or 1440)
+        out[shift] = -(-end_min // 60)
+    return out
+
+
 def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[int] = None) -> dict:
     """Each brigadir's LIMIT at one production hour (2026-11-15, the operator:
     «they have a limit for containers after the calculation, and they do not
@@ -2524,11 +2539,22 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
     only what leaves every hour from H on within ITS cumulative need — a later
     hour's split that already used the carry-over is counted against it.
 
+    **The carry-over stops when the unit's SHIFT ends** (2026-12-01, the
+    operator, on a 21:00 request shared among sixteen shift-1 brigadirs: «why
+    the 1-shift supervisors got the containers?»): what a shift-1 unit was not
+    given by 20:00 used to stay `left` all night, so every evening request was
+    split to people who had gone home — and could never be confirmed. For an
+    hour at or past the unit's shift end (`shift_end_hours`, the unit's
+    `Manager.shift`) `left` is 0 for every type and the unit carries
+    `off_shift: True`; the split hint leaves it out and `assign_request`
+    refuses it («limit»). A unit with no shift is never cut.
+
     {manager_id: {"limit", "given", "left"}} per container type — `limit` the
     need through the hour, `given` what was split through it, `left` what may
     still go. A unit with no figure by this hour has no limit: 0."""
     hour = int(hour)
     per = units_hours(db, day)
+    ends = shift_end_hours(db)
     q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype, ContainerRequestPart.count,
                  ContainerRequest.hour).join(
         ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
@@ -2565,6 +2591,12 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
                 left[k] = max(0, slack or 0)
         if limit or giv:
             out[mid] = {"limit": limit, "given": giv, "left": left}
+    if out:
+        # past its shift's end a unit takes nothing more
+        for mid, shift in db.query(Manager.id, Manager.shift).filter(Manager.id.in_(list(out))).all():
+            if shift in ends and hour >= ends[shift]:
+                out[mid]["left"] = {k: 0 for k in out[mid]["left"]}
+                out[mid]["off_shift"] = True
     return out
 
 

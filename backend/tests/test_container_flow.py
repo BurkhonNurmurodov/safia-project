@@ -143,6 +143,16 @@ class FlowTest(unittest.TestCase):
     def at(self, hh, mm=0):
         return datetime.combine(DAY, datetime.min.time(), flow.TZ) + timedelta(hours=hh, minutes=mm)
 
+    def _shift(self, mid, shift):
+        """Put a unit on `shift` for this test only (back to 1 afterwards)."""
+        def put(v):
+            m = self.db.get(Manager, mid)
+            if m is not None:
+                m.shift = v
+                self.db.commit()
+        put(shift)
+        self.addCleanup(lambda: (self.db.rollback(), put(1)))
+
     def test_notify_and_tv_oneshots_run_once(self):
         """15 Nov: the Telegram switch ON and the TV board open to the two
         manager roles — once each; an admin's later «off» / untick sticks."""
@@ -1078,12 +1088,42 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(r2.short_reason)
         self.db.commit()
 
+    def test_a_units_limit_stops_when_its_shift_ends(self):
+        # 2026-12-01: what a shift-1 unit was not given by 20:00 is not split to it at 21:00
+        nk = self._logistics()
+        self.db.merge(Manager(id=1, name="Unit 1", shift=1))
+        self.db.merge(Manager(id=2, name="Unit 2", shift=2))
+        self.db.merge(Manager(id=3, name="Unit 3", shift=None))
+        self.db.commit()
+        self.assertEqual(flow.shift_end_hours(self.db), {1: 20, 2: 32})
+        self.hours = {1: {10: {"yellow": 20}}, 2: {21: {"yellow": 10}}, 3: {10: {"yellow": 4}}}
+        flow._hours_cache.clear()
+        day_lim = flow.unit_limits(self.db, DAY, 19)                 # 19:00 is still shift 1: carried over
+        self.assertEqual(day_lim[1]["left"], {"yellow": 20})
+        lim = flow.unit_limits(self.db, DAY, 21)
+        self.assertEqual((lim[1]["left"], lim[1].get("off_shift")), ({"yellow": 0}, True))
+        self.assertEqual(lim[2]["left"], {"yellow": 10})
+        self.assertEqual(lim[3]["left"], {"yellow": 4})              # no shift: never cut
+        self.assertEqual(flow.unit_limits(self.db, DAY, 20)[1]["left"], {"yellow": 0})   # 20:00 is past it
+        r = flow.create_request(self.db, DAY, 21, nk, {"yellow": 30}, "", "axo", "guest:1")
+        self.db.commit()
+        self.assertEqual({x["manager_id"]: x["counts"] for x in flow.split_hint(self.db, r)},
+                         {2: {"yellow": 10}, 3: {"yellow": 4}})
+        with self.assertRaises(flow.FlowError) as e:                 # and the server refuses it by hand too
+            flow.assign_request(self.db, r.id, [{"manager_id": 1, "counts": {"yellow": 5}}], "short", None,
+                                "n", nk, False)
+        self.assertEqual(e.exception.code, "limit")
+        self.db.rollback()
+        self.assertEqual(flow.unit_limits(self.db, DAY, 31)[2]["left"], {"yellow": 10})  # 07:00, shift 2's last hour
+        self.db.merge(Manager(id=2, name="Unit 2", shift=1))
+        self.db.merge(Manager(id=3, name="Unit 3", shift=1))
+        self.db.commit()
+
     def test_nudge_tells_each_silent_brigadir_once_with_all_their_hours(self):
         # 2026-12-01: «Eslatish» — one message per brigadir, on shift, once per half hour
         from app.models import ProfilePermission
         from app.routers import staff
         nk = self._logistics()
-        self.db.merge(Manager(id=2, name="Unit 2", shift=2))        # a night unit
         for mid in (1, 2):
             self.db.add(ProfilePermission(profile_key=f"supervisor:{mid}", capability=flow.RECEIVE_CAP,
                                           mode="grant", scope="all"))
@@ -1096,6 +1136,8 @@ class FlowTest(unittest.TestCase):
                 flow.assign_request(self.db, r.id, [{"manager_id": m, "counts": {"yellow": n}} for m, n in parts],
                                     "short", None, "n", nk, False)
             self.db.commit()
+        self.db.merge(Manager(id=2, name="Unit 2", shift=2))        # a night unit from here on
+        self.db.commit()
         self.assertEqual({m: [(h, c) for h, _r, c in v] for m, v in flow.waiting_of(self.db, DAY).items()},
                          {1: [(10, {"yellow": 10}), (11, {"yellow": 7})], 2: [(10, {"yellow": 5})]})
         sent = []
@@ -2062,6 +2104,9 @@ class FlowTest(unittest.TestCase):
         confirms; it is what left AXO for dispatch."""
         nk = self._stock()
         self._areas()
+        # the 20:00 hour is the night shift's: its crates go to a shift-2 unit
+        # (a shift-1 unit takes nothing past 20:00 — 2026-12-01)
+        self._shift(1, 2)
         with mock.patch.object(flow, "plant_hours", return_value={20: {"yellow": 30}}):
             self._count(self.at(8))
             r = flow.create_request(self.db, DAY, 20, nk, {"yellow": 30, "send": 1223, "lid": 1223}, "", "axo",
