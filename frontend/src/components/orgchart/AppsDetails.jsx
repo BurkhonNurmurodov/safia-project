@@ -110,6 +110,7 @@ function ScreenList({ links, appId, tabId, ed, A, onSelect }) {
 /** Which ROLES open one page — the Access matrix's row for it, as ticks. */
 function RoleRows({ page, ed, acc, A }) {
   const { t } = useLang();
+  const locked = !acc.held(pageCap(page));
   return (
     <ul>
       <li className="flex items-center gap-2 px-1.5 min-h-[34px] text-xs">
@@ -124,11 +125,13 @@ function RoleRows({ page, ed, acc, A }) {
           <li key={role}>
             <button
               type="button" role="checkbox" aria-checked={on}
+              disabled={locked} title={locked ? t("admin.perms.notHeld") : undefined}
               onClick={() => ed.setRole(page, role, !on)}
-              className="w-full flex items-center gap-2 px-1.5 min-h-[38px] rounded-lg text-xs text-left hover:bg-[var(--hover-bg)]"
+              className={`w-full flex items-center gap-2 px-1.5 min-h-[38px] rounded-lg text-xs text-left ${locked ? "cursor-not-allowed" : "hover:bg-[var(--hover-bg)]"}`}
             >
               <Icon size={13} className="chat-ink flex-shrink-0" style={{ "--ink": roleHue(role) }} aria-hidden="true" />
-              <span className="flex-1 min-w-0 truncate" style={{ color: "var(--text-1)" }}>{t(ROLE_LABEL_KEYS[role])}</span>
+              <span className="flex-1 min-w-0 truncate" style={{ color: locked ? "var(--text-3)" : "var(--text-1)" }}>{t(ROLE_LABEL_KEYS[role])}</span>
+              {locked && <Lock size={12} className="flex-shrink-0" style={{ color: "var(--text-3)" }} aria-hidden="true" />}
               {ed.roleChanged(role, page) && <Unsaved title={A.unsaved} />}
               <span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{acc.roleCount[role] ?? 0}</span>
               <Box state={on} />
@@ -146,6 +149,8 @@ function PeopleRows({ page, ed, data, acc, A, P }) {
   const { tl } = useTranslit();
   const cap = pageCap(page);
   const scoped = Boolean(acc.caps[cap]?.scoped);
+  const locked = !acc.held(cap);
+  const ownOnly = scoped && !acc.wide(cap);
   const [pick, setPick] = useState("");
   const [scope, setScope] = useState("own");
 
@@ -177,14 +182,14 @@ function PeopleRows({ page, ed, data, acc, A, P }) {
         <span className="flex-shrink-0 text-[11px]" style={{ color: "var(--text-3)" }}>{t(`admin.perms.scope.${r.state}`)}</span>
       )}
       {r.changed && <Unsaved title={A.unsaved} />}
-      <button
+      {!locked && <button
         type="button" onClick={() => ed.setCap(r.target, cap, "inherit")}
         aria-label={`${A.remove}: ${r.name}`} title={A.remove}
         className="grid place-items-center w-7 h-7 -mr-1 rounded-lg flex-shrink-0 hover:bg-[var(--hover-bg)]"
         style={{ color: "var(--text-3)" }}
       >
         <X size={13} aria-hidden="true" />
-      </button>
+      </button>}
     </li>
   );
 
@@ -193,6 +198,12 @@ function PeopleRows({ page, ed, data, acc, A, P }) {
       {open.length + shut.length === 0
         ? <Muted>{A.peopleNone}</Muted>
         : <ul>{open.map((r) => row(r, false))}{shut.map((r) => row(r, true))}</ul>}
+      {locked ? (
+        <div className="mt-2 flex items-start gap-1.5">
+          <Lock size={12} className="flex-shrink-0 mt-[2px]" style={{ color: "var(--text-3)" }} aria-hidden="true" />
+          <Muted>{t("admin.perms.notHeld")}</Muted>
+        </div>
+      ) : (
       <div className="mt-2 space-y-1.5">
         <StyledSelect
           searchable searchPlaceholder={P.findSearch} placeholder={A.addPerson} ariaLabel={A.addPerson}
@@ -201,15 +212,20 @@ function PeopleRows({ page, ed, data, acc, A, P }) {
         />
         {pick && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {scoped && (
+            {scoped && !ownOnly && (
               <SegmentedToggle
                 size="sm" value={scope} onChange={setScope}
                 options={[["own", t("admin.perms.scope.own")], ["all", t("admin.perms.scope.all")]]}
               />
             )}
+            {ownOnly && (
+              <span className="text-[11px]" style={{ color: "var(--text-3)" }} title={t("admin.perms.notHeldAll")}>
+                {t("admin.perms.scope.own")}
+              </span>
+            )}
             <Button
               variant="primary" size="md" icon={<KeyRound size={13} />}
-              onClick={() => { ed.setCap(profileTarget(pick), cap, scoped ? scope : "all"); setPick(""); }}
+              onClick={() => { ed.setCap(profileTarget(pick), cap, scoped ? (ownOnly ? "own" : scope) : "all"); setPick(""); }}
             >
               {A.openFor}
             </Button>
@@ -222,6 +238,7 @@ function PeopleRows({ page, ed, data, acc, A, P }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -234,6 +251,8 @@ function BulkRoles({ links, ed, acc, A }) {
     [links],
   );
   const fixed = links.filter((l) => screenKind(l) !== "page").length;
+  // only the pages this editor may open move; the others are locked
+  const free = keys.filter((k) => acc.held(pageCap(k)));
   if (!links.length) return null;
   return (
     <Section title={A.whoSees}>
@@ -247,9 +266,10 @@ function BulkRoles({ links, ed, acc, A }) {
               <li key={role}>
                 <button
                   type="button" role="checkbox" aria-checked={state === "mixed" ? "mixed" : state}
-                  title={state === true ? A.bulkClose : A.bulkOpen}
-                  onClick={() => keys.forEach((k) => ed.setRole(k, role, state !== true))}
-                  className="w-full flex items-center gap-2 px-1.5 min-h-[38px] rounded-lg text-xs text-left hover:bg-[var(--hover-bg)]"
+                  disabled={!free.length}
+                  title={!free.length ? t("admin.perms.notHeld") : state === true ? A.bulkClose : A.bulkOpen}
+                  onClick={() => free.forEach((k) => ed.setRole(k, role, state !== true))}
+                  className={`w-full flex items-center gap-2 px-1.5 min-h-[38px] rounded-lg text-xs text-left ${free.length ? "hover:bg-[var(--hover-bg)]" : "cursor-not-allowed"}`}
                 >
                   <Icon size={13} className="chat-ink flex-shrink-0" style={{ "--ink": roleHue(role) }} aria-hidden="true" />
                   <span className="flex-1 min-w-0 truncate" style={{ color: "var(--text-1)" }}>{t(ROLE_LABEL_KEYS[role])}</span>
@@ -264,6 +284,7 @@ function BulkRoles({ links, ed, acc, A }) {
       )}
       <div className="mt-2 space-y-1">
         <Muted>{keys.length ? A.bulkNote : A.bulkNone}</Muted>
+        {free.length < keys.length && <Muted>{t("admin.perms.notHeld")}</Muted>}
         {fixed > 0 && keys.length > 0 && <Muted>{fill(A.bulkFixed, { n: fixed })}</Muted>}
       </div>
     </Section>

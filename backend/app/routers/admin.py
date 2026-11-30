@@ -25,7 +25,7 @@ from app.capabilities import (
     SCOPES, UNGRANTABLE_ROLES,
     apply_caps, apply_profile_perms, cap_scope, caller_caps, caller_denied_pages,
     capability_pages, capability_tabs, exceeds_grantable, grantable_caps, is_admin_or,
-    page_admin_cap, profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
+    page_admin_cap, page_cap, profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
 )
 from app.config import settings
 from app.database import get_db
@@ -1011,9 +1011,17 @@ def admin_update_page_access(
     _caller: dict = Depends(require_tab("orgchart")),
 ):
     before = get_page_access(db)
-    # role ticks on a page switched off for this admin stay as they were (admin_guard)
-    for page in admin_guard.blocked_pages(db, _caller):
-        payload.pages[page] = before.get(page, [])
+    # A page's role ticks move only where the caller may open that page
+    # themselves (2026-11-30, capabilities.grantable_caps) — a non-admin, or an
+    # admin with that page switched off. The rest are sent back as they stand:
+    # a page that came back different is a change past their own access.
+    limit = grantable_caps(db, _caller)
+    if limit is not None:
+        for page in PAGE_KEYS:
+            if exceeds_grantable(limit, page_cap(page)):
+                if page in payload.pages and set(payload.pages[page] or ()) != set(before.get(page) or ()):
+                    raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
+                payload.pages[page] = before.get(page, [])
     pages = set_page_access(db, payload.pages)
     # A CELL is one (page, role) tick, so the count the register shows is the
     # number of ticks that actually moved — not the number of pages sent.
@@ -1498,9 +1506,12 @@ def admin_copy_capabilities(
 # whole permission system, so it is never a capability.
 
 @router.get("/org-chart")
-def admin_org_chart(db: Session = Depends(get_db), _: dict = Depends(require_tab("orgchart"))):
+def admin_org_chart(db: Session = Depends(get_db), caller: dict = Depends(require_tab("orgchart"))):
+    """The chart, plus ``grantable`` — what THIS caller may open for a role or a
+    person on its «Ilovalar» view (``capabilities.grantable_caps``; null =
+    everything). The view locks the rest; the saves refuse them either way."""
     from app.services import org_chart
-    return org_chart.build(db)
+    return {**org_chart.build(db), "grantable": grantable_caps(db, caller)}
 
 
 @router.get("/org-chart/usage")

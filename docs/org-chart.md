@@ -180,6 +180,10 @@ and `pages/admin/OrgApps.jsx`.
   personal entries are capabilities, both saved through the endpoints the two
   registers use. Moving a screen changes who sees an app's TILE (whoever opens
   one of its screens), never who may open the screen.
+- **A non-admin editor opens only what they can open themselves** (2026-11-30):
+  role ticks and personal entries on a page outside their own access are
+  locked here and refused by the server — `docs/permissions.md`, «A non-admin
+  grants only what they hold».
 - Words: `pages/admin/orgAppsText.js`. The checks that were run: the default
   layout draws what the launcher drew before (a node script over
   `utils/navLayout.js`), and the page driven in headless Chrome on stubbed data.

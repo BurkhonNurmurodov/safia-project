@@ -159,10 +159,16 @@ anything.
 - Admins are unchanged: `None`, unless rights were switched off for that admin
   — then those rights are outside the limit, exactly as the save refused them
   before.
-- **Not covered — the org chart's ROLE ticks** (`PUT /admin/page-access`, the
-  `admin.tab.orgchart` door): they open a page for a whole role, are no entry
-  of this tab, and were left as they are. Its PERSONAL page entries go through
-  `PUT /admin/capabilities` and are covered.
+- **The org chart too** (the operator, the same day: «yes, apply it to the
+  org chart too»). Its ROLE ticks (`PUT /admin/page-access`, the whole matrix)
+  move only on pages the caller can open themselves: a page outside the limit
+  that comes back different refuses the save (403), one left out is kept as
+  it stands — the same rule that keeps a page switched off for an admin.
+  `GET /admin/org-chart` carries `grantable`; on «Ilovalar» a locked page's
+  role ticks are disabled with a lock, a menu tab's or an app's bulk tick
+  moves only its pages the editor may open, and a locked page's person list
+  can be neither added to nor cleared. Its PERSONAL page entries already went
+  through `PUT /admin/capabilities`.
 - `tests/test_grant_only_held.py` pins it.
 
 ## On a phone (2026-11-20)

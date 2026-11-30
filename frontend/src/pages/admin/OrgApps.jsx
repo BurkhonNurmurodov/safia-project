@@ -78,6 +78,10 @@ export default function OrgApps({ data, ed, P, A, head, corner, onShowPeople, fu
     return {
       roles, roleCount, people,
       caps: Object.fromEntries((data.capabilities || []).map((c) => [c.key, c])),
+      // What THIS editor may open for a role or a person (2026-11-30): only what
+      // they hold, at no wider scope (capabilities.grantable_caps; null = all).
+      held: (cap) => data.grantable == null || cap in data.grantable,
+      wide: (cap) => data.grantable == null || data.grantable[cap] === "all",
       // The other screens answering to the same page-access key.
       sharing: (key, to) => (byKey.get(key) || []).filter((l) => l.to !== to),
     };

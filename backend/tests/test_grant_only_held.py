@@ -72,6 +72,33 @@ class GrantableLogic(unittest.TestCase):
                                                  db=None, admin_payload=caller)
                 self.assertEqual(e.exception.status_code, 403)
 
+    def test_role_ticks_move_only_on_pages_the_caller_opens(self):
+        """The org chart's role ticks (`PUT /admin/page-access`, the whole matrix)."""
+        from app.permissions import PAGE_KEYS
+        from app.routers import admin
+        before = {p: [] for p in PAGE_KEYS}
+        before.update({"staff": ["shift-manager"], "cells": ["supervisor"]})
+        limit = {"page.view.staff": "own"}
+        caller = {"sub": "5", "role": "shift-manager"}
+        saved = {}
+        with mock.patch.object(admin, "grantable_caps", return_value=limit), \
+             mock.patch.object(admin, "get_page_access", return_value=before), \
+             mock.patch.object(admin, "set_page_access", side_effect=lambda db, m: saved.update(m) or m), \
+             mock.patch.object(admin.action_log, "enrich"):
+            with self.assertRaises(HTTPException) as e:      # a page they cannot open
+                admin.admin_update_page_access(
+                    admin.PageAccessPayload(pages={**before, "cells": ["supervisor", "leader"]}),
+                    db=None, _caller=caller)
+            self.assertEqual(e.exception.status_code, 403)
+            self.assertEqual(saved, {})
+            # their own page moves; one left out of the payload stays as it was
+            pages = {p: v for p, v in before.items() if p != "cells"}
+            admin.admin_update_page_access(
+                admin.PageAccessPayload(pages={**pages, "staff": ["shift-manager", "leader"]}),
+                db=None, _caller=caller)
+        self.assertEqual(saved["staff"], ["shift-manager", "leader"])
+        self.assertEqual(saved["cells"], ["supervisor"])
+
     def test_an_admin(self):
         from app import capabilities as c
         from app.services import admin_guard
