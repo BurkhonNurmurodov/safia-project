@@ -9,7 +9,7 @@ import { fill } from "./turnoverText";
 export { fill };
 
 const uz = {
-  title: "Liderlar KPI",
+  title: "Liderlar KPIyi",
   dec: ",",
   tabs: { board: "Reyting", concerns: "Havotirlar", turnover: "Qo'nimsizlik", foreign: "Yot jismlar", compliance: "Muvofiqlik", audit: "Audit" },
   kpi: { concerns: "Ishchi havotirlari", turnover: "Xodimlar ishdan bo'shashi", foreign: "Yot jismlar",
@@ -218,7 +218,7 @@ const uz = {
 };
 
 const uz_cyrl = {
-  title: "Лидерлар KPI",
+  title: "Лидерлар KPIйи",
   dec: ",",
   tabs: { board: "Рейтинг", concerns: "Ҳавотирлар", turnover: "Қўнимсизлик", foreign: "Ёт жисмлар", compliance: "Мувофиқлик", audit: "Аудит" },
   kpi: { concerns: "Ишчи ҳавотирлари", turnover: "Ходимлар ишдан бўшаши", foreign: "Ёт жисмлар",
@@ -847,7 +847,7 @@ const en = {
 // cell's places, the compliance tab while HR's figure is not in (2026-11-30).
 const MY = {
   uz: {
-    myTitle: "Mening KPI", myTotal: "Jami ball", myBack: "Liderlar KPI", myOf: "{n} ta yacheykadan",
+    myTitle: "Mening KPIyim", myTotal: "Jami ball", myBack: "Liderlar KPIyi", myOf: "{n} ta yacheykadan",
     placeIn: { plant: "Zavodda", shift: "Smenada", unit: "Brigadada", all: "Umumiy reytingda" },
     myAvg: "zavod {v}", myPts: "{p} ball", myZeroPts: "0 ball", myHrPending: "HR natijasi hali kiritilmagan",
     myNoneTitle: "Bu oy sizga yacheyka hisoblanmagan",
@@ -859,7 +859,7 @@ const MY = {
     cpHrMsg: "Kategoriya muvofiqligini HR hisoblaydi — natija kiritilgach shu yerda va reytingda ko'rinadi.",
   },
   uz_cyrl: {
-    myTitle: "Менинг KPI", myTotal: "Жами балл", myBack: "Лидерлар KPI", myOf: "{n} та ячейкадан",
+    myTitle: "Менинг KPIйим", myTotal: "Жами балл", myBack: "Лидерлар KPIйи", myOf: "{n} та ячейкадан",
     placeIn: { plant: "Заводда", shift: "Сменада", unit: "Бригадада", all: "Умумий рейтингда" },
     myAvg: "завод {v}", myPts: "{p} балл", myZeroPts: "0 балл", myHrPending: "HR натижаси ҳали киритилмаган",
     myNoneTitle: "Бу ой сизга ячейка ҳисобланмаган",

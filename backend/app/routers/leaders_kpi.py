@@ -269,7 +269,7 @@ def export_xlsx(
         raise HTTPException(status_code=409, detail={"code": "no_month", "message": "nothing to export"})
     register = leaders_kpi.concerns_register(db, payload, m, scope)
     bio = build_leaders_kpi_workbook({
-        "title": body.title or f"Liderlar KPI — {turnover.ym(m)}",
+        "title": body.title or f"Liderlar KPIyi — {turnover.ym(m)}",
         "subtitle": body.subtitle, "lang": body.lang, "labels": body.labels,
         "meta": body.meta, "order": body.order, "payload": pay, "register": register,
     })

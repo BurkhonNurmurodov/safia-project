@@ -360,7 +360,7 @@ calculating it, I'll share it with you and you put the results».
   before; a step several cells share stacks their photos («4 ta yacheyka»,
   their shared total) and, pressed, narrows the ranking to them (`place` in
   `LeaderboardTab`, beside the zone tiles' filter).
-- **«Mening KPI»** (`components/kpi/MyKpi.jsx`; the menu names the page so for
+- **«Mening KPI»** — in Uzbek «Mening KPIyim» (Cyrillic «Менинг KPIйим»), and the page everyone else opens «Liderlar KPIyi» («Лидерлар KPIйи»), the operator's names the same evening; ru «Мой KPI» / «KPI лидеров» and en unchanged (`components/kpi/MyKpi.jsx`; the menu names the page so for
   a leader — `navLinks` `keyFor`, read through `linkKey` by the sidebar, the
   search and the phone bar; first of a leader's quieter phone rows). Concept:
   where do I stand, and which KPI is costing me points while the month can
