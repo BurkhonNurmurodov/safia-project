@@ -380,6 +380,8 @@ async def lifespan(app: FastAPI):
     later(containers_tv_managers)
     from app.startup import leaders_kpi_open
     later(leaders_kpi_open)
+    from app.startup import guest_xasanov_tech_audit
+    later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     later(assistant_top_managers)
     later(speech_on_voice_key)

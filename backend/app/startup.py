@@ -14459,3 +14459,51 @@ def leaders_kpi_open() -> None:
         _dm_report("fail", "«Liderlar KPI» ochilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── A technologist's guest profile for «Jarimalar» (the operator, 2026-11-30) ─
+# «Make a guest profile for XASANOV ABBOSBEK ORIF O'G'LI and set the
+# permissions only for Tech Audits». A guest opens nothing by its role; the one
+# grant `audits.fines` opens «Auditlar» (a capability implies its page) on the
+# technical kind only and lands on «Jarimalar» (routers/audits._rights — a
+# fines writer who is no page admin). He claims it by name at the bot's /login,
+# or signs in with the login made with it (on its profile page). Once, under a
+# flag; a guest of that name already there is reused, never doubled.
+GUEST_XASANOV_FLAG = "oneshot:guest_xasanov_tech_audit_nov30"
+GUEST_XASANOV_NAME = "Xasanov Abbosbek Orif o'g'li"
+
+
+def guest_xasanov_tech_audit() -> None:
+    from app import capabilities, web_auth
+    from app.identity import profile_key
+    from app.services.people import fold_name
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUEST_XASANOV_FLAG).first():
+            return
+        want = fold_name(GUEST_XASANOV_NAME)
+        p = next((g for g in db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.id)
+                  if fold_name(g.name) == want), None)
+        made = p is None
+        if made:
+            p = RoleProfile(role="guest", name=GUEST_XASANOV_NAME)
+            db.add(p)
+            db.flush()
+            web_auth.ensure_login(db, profile_key("guest", p.id))
+        key = profile_key("guest", p.id)
+        capabilities.apply_profile_perms(db, [key], grants={capabilities.CAP_AUDIT_FINES: "all"},
+                                         actor_name="system (one-shot 2026-11-30)", commit=False)
+        db.add(AppSetting(key=GUEST_XASANOV_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] guest {key} {'made' if made else 'found'}: audits.fines granted")
+        _dm_report("ok", "Texnolog uchun mehmon profili",
+                   status=f"{p.name} · {'yaratildi' if made else 'avvaldan bor edi'}",
+                   rows=[("🔑", "Ruxsat", ["Auditlar — Jarimalar (faqat texnik audit)"])],
+                   notes=[("ℹ️", "U botdagi /login orqali ismini topib profilni oladi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guest xasanov failed: {exc}")
+        _dm_report("fail", "Texnolog uchun mehmon profili yaratilmadi", error=exc)
+    finally:
+        db.close()
