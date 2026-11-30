@@ -1117,6 +1117,17 @@ pin. A line or count the supervisor typed before the copy, or changed after it,
 stays. A row left empty is deleted. The admins' report names, per unit, the
 lines and counts removed, what was kept as typed, and any name no unit matched.
 
+**…and 30 Nov → 1 Dec** (`startup.shift1_copy_nov30`, flags
+`oneshot:plan_copy_nov30_to_dec01_shift1` and
+`oneshot:people_copy_nov30_to_dec01_shift1`, 2026-11-30 23:00). The operator:
+«can you make plans for tomorrow getting from today and people too. dont touch
+the plan who already filled it». Plan first, then people, as on 26 Nov — and
+ONE thing tighter: a supervisor who had already typed ANY plan for 1 Dec is
+left alone ENTIRELY, the headcount copy skips their unit too (read before the
+plan copy runs, `plan_carry.has_plan`; the people helper's new `skip`). On
+26 → 27 such a unit could still take the 26th's people on a team it planned and
+left uncounted.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md

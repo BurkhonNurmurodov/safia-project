@@ -13424,7 +13424,7 @@ def plan_copy_nov25() -> None:
 PEOPLE_COPY_FLAG = "oneshot:people_copy_nov24_to_nov25_shift1"
 
 
-def _shift1_people_copy(flag: str, src: date, dst: date) -> None:
+def _shift1_people_copy(flag: str, src: date, dst: date, skip=frozenset()) -> None:
     """Carry the first shift's «Odam soni» from `src` into `dst` — per work
     centre, only where `dst` has no people pin and plans the centre
     (`plan_carry.carry_day`, `plan=False`). Once per `flag`."""
@@ -13452,6 +13452,8 @@ def _shift1_people_copy(flag: str, src: date, dst: date) -> None:
                  .order_by(Manager.name).all())
         rows, closed, n_units = [], [], 0
         for m in units:
+            if m.id in skip:                     # its supervisor had already filled `dst`
+                continue
             if day_state(db, m.id, dst)[0] != "open":
                 closed.append(m.name)
                 continue
@@ -13517,6 +13519,31 @@ def shift1_copy_nov26() -> None:
     src, dst = date(2026, 11, 26), date(2026, 11, 27)
     _shift1_plan_copy(PLAN_COPY_NOV26_FLAG, src, dst)
     _shift1_people_copy(PEOPLE_COPY_NOV26_FLAG, src, dst)
+
+
+# 30 Nov, 23:00: «can you make plans for tomorrow getting from today and people
+# too. dont touch the plan who already filled it» — the first shift's 30 Nov
+# ПЛАН, then «Odam soni», into 1 Dec, by the same rule as every day before.
+PLAN_COPY_NOV30_FLAG = "oneshot:plan_copy_nov30_to_dec01_shift1"
+PEOPLE_COPY_NOV30_FLAG = "oneshot:people_copy_nov30_to_dec01_shift1"
+
+
+def shift1_copy_nov30() -> None:
+    """…and a supervisor who had already filled ANY plan for 1 Dec is left
+    alone entirely — no people copied onto their unit either."""
+    from app.models import Manager
+    from app.services import plan_carry
+
+    src, dst = date(2026, 11, 30), date(2026, 12, 1)
+    db = SessionLocal()
+    try:
+        filled = frozenset(m.id for m in db.query(Manager).filter(Manager.shift == 1,
+                                                                  Manager.archived.is_(False))
+                           if plan_carry.has_plan(db, m.id, dst))
+    finally:
+        db.close()
+    _shift1_plan_copy(PLAN_COPY_NOV30_FLAG, src, dst)
+    _shift1_people_copy(PEOPLE_COPY_NOV30_FLAG, src, dst, skip=filled)
 
 
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
