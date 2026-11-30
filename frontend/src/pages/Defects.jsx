@@ -32,10 +32,11 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import { useToast } from "../components/ui/Toast";
-import { useFactoryParams } from "../context/FactoryContext";
+import { factoryName, useFactory, useFactoryParams } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useChartTheme } from "../hooks/useChartTheme";
 import useElementWidth from "../hooks/useElementWidth";
+import useIsMobile from "../hooks/useIsMobile";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
 import { ticksForWidth } from "../utils/chartRange";
@@ -146,6 +147,12 @@ export default function Defects() {
   };
 
   // ── the filter bar ────────────────────────────────────────────────────────
+  // On a phone (below md) the cell and the SKU are two labelled pickers under
+  // the week — what is switched most, in sight and one tap away (the
+  // operator, 2026-11-30: the folded filter button and its chips are «really
+  // uncomfortable … as a mobile user»). md and up: the FilterPanel, pinned.
+  const phone = useIsMobile(768);
+  const fac = useFactory();
   const sections = [];
   if (cellsQ.data?.scope?.kind === "all" && factorySection) sections.push(factorySection);
   const cellName = (c) => `${c.code}${c.leader ? ` · ${tl(c.leader)}` : ""}`;
@@ -204,7 +211,7 @@ export default function Defects() {
     body = (
       <Card>
         <EmptyState icon={ClipboardList} title={T.pickTitle} message={T.pickMsg} showUploadLink={false} height="h-64"
-          action={<StyledSelect value={null} placeholder={T.fCell} searchable className="w-72 max-w-full" ariaLabel={T.fCell}
+          action={phone ? null : <StyledSelect value={null} placeholder={T.fCell} searchable className="w-72 max-w-full" ariaLabel={T.fCell}
             options={cells.map((c) => ({ value: c.id, label: cellName(c) }))}
             onChange={(v) => { setCellPick(v); setSkuPick(null); }} />} />
       </Card>
@@ -222,7 +229,7 @@ export default function Defects() {
     body = (
       <Card>
         <EmptyState icon={Package} title={T.pickTitle} message={T.pickMsg} showUploadLink={false} height="h-64"
-          action={<StyledSelect value={null} placeholder={T.fSku} searchable className="w-80 max-w-full" ariaLabel={T.fSku}
+          action={phone ? null : <StyledSelect value={null} placeholder={T.fSku} searchable className="w-80 max-w-full" ariaLabel={T.fSku}
             options={skus.map((s) => ({ value: s.id, label: skuOf(s) }))} onChange={setSkuPick} />} />
       </Card>
     );
@@ -230,6 +237,7 @@ export default function Defects() {
     body = (
       <div className="space-y-4">
         <WeekSheet T={T} t={t} tx={tx} num={num} pct={pct} q={weekQ} qKey={weekKey}
+          shown={{ sku: phone && skus.length > 1, cell: phone && cells.length > 1 }}
           cellId={cellId} skuId={skuId} isThisWeek={!week} refresh={refresh} toast={toast} qc={qc} />
         <Pareto T={T} tx={tx} num={num} q={weekQ} />
         <MonthCard T={T} num={num} pct={pct} q={monthQ} today={today}
@@ -244,14 +252,63 @@ export default function Defects() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           {cell && today && (
-            <DayStepper week value={shownMonday} onChange={pickWeek} max={today} compactUntil="md" />
+            <DayStepper week value={shownMonday} onChange={pickWeek} max={today} compactUntil="md" fillPhone />
           )}
-          <FilterPanel sections={sections} />
+          {!phone && <FilterPanel sections={sections} />}
         </div>
+        {phone && <PhonePickers T={T} t={t} lang={lang} fac={cellsQ.data?.scope?.kind === "all" ? fac : null}
+          cells={cells} cellId={cellId} cellName={cellName} skus={cell ? skus : []} skuId={skuId} skuOf={skuOf}
+          onCell={(v) => { setCellPick(v); setSkuPick(null); }} onSku={setSkuPick} />}
         {body}
       </div>
       {toast.node}
     </Layout>
+  );
+}
+
+// The phone's pickers: the plant (an admin's or top manager's, when there is
+// a choice), the cell and the SKU — each a labelled, finger-sized select,
+// drawn only when it offers more than one answer.
+function PhonePickers({ T, t, lang, fac, cells, cellId, cellName, skus, skuId, skuOf, onCell, onSku }) {
+  const big = "px-3 py-2.5 text-base";
+  const plants = fac && fac.enabled && !fac.locked && fac.factories.length > 1 ? [
+    ...(fac.allTab ? [{ value: "__all__", label: t("factory.all") }] : []),
+    ...fac.factories.map((f) => ({ value: f.id, label: factoryName(f, lang) || f.code })),
+  ] : null;
+  const showCell = cells.length > 1;
+  const showSku = skus.length > 1;
+  if (!plants && !showCell && !showSku) return null;
+  return (
+    <div className="space-y-2">
+      {plants && (
+        <FormField label={t("factory.label")}>
+          <StyledSelect value={fac.factory ?? "__all__"} options={plants} triggerClassName={big} ariaLabel={t("factory.label")}
+            onChange={(v) => fac.setFactory(v === "__all__" ? null : v)} />
+        </FormField>
+      )}
+      {(showCell || showSku) && (
+        <div className="flex gap-2">
+          {showCell && (
+            <div className={showSku ? "w-[38%] shrink-0" : "flex-1 min-w-0"}>
+              <FormField label={T.fCell}>
+                <StyledSelect value={cellId} placeholder={T.fCell} triggerClassName={big} ariaLabel={T.fCell}
+                  searchable={cells.length > 8} searchPlaceholder={T.fCell}
+                  options={cells.map((c) => ({ value: c.id, label: cellName(c), short: c.code }))} onChange={onCell} />
+              </FormField>
+            </div>
+          )}
+          {showSku && (
+            <div className="flex-1 min-w-0">
+              <FormField label={T.fSku}>
+                <StyledSelect value={skuId} placeholder={T.fSku} triggerClassName={big} ariaLabel={T.fSku}
+                  searchable={skus.length > 8} searchPlaceholder={T.fSku}
+                  options={skus.map((s) => ({ value: s.id, label: skuOf(s) }))} onChange={onSku} />
+              </FormField>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -269,7 +326,7 @@ function Failed({ T, onRetry }) {
 }
 
 // ── the week: the control sheet ──────────────────────────────────────────────
-function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, refresh, toast, qc }) {
+function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, refresh, toast, qc, shown: picked }) {
   const scrollRef = useRef(null);
   const [removing, setRemoving] = useState(null);
   const [removeErr, setRemoveErr] = useState(null);
@@ -365,8 +422,10 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
   const orderBtn = data.can_edit && rows.length > 1 ? (
     <Button variant="secondary" size="sm" icon={ArrowUpDown} onClick={() => setOrdering(true)}>{T.order}</Button>
   ) : null;
-  const skuTitle = data.sku ? `${tx(data.sku.name)}${data.sku.op ? ` · ${tx(data.sku.op)}` : ""}` : T.sheetTitle;
-  const headSub = [T.sheetTitle, data.cell?.code, uomName && fill(T.uom, { u: uomName })].filter(Boolean).join(" · ");
+  // Named once: what a phone's pickers already show above is not repeated here.
+  const skuTitle = data.sku && !picked?.sku ? `${tx(data.sku.name)}${data.sku.op ? ` · ${tx(data.sku.op)}` : ""}` : T.sheetTitle;
+  const headSub = [skuTitle !== T.sheetTitle && T.sheetTitle, !picked?.cell && data.cell?.code,
+    uomName && fill(T.uom, { u: uomName })].filter(Boolean).join(" · ");
 
   // ── below md: one day at a time, a 44px field per defect ─────────────────
   const shown = days.filter((d) => !d.future);

@@ -79,6 +79,14 @@ The operator's rulings, asked one by one on 2026-11-30:
   one's month starts on the edit day.
 - **A line with no Трудоемкость is still an SKU** — a plan is a plan (the
   загрузка drops such lines because they have no minutes; this page does not).
+- **On a phone (below md) the scope is NOT the FilterPanel** (the operator,
+  2026-11-30, as a mobile user: the folded «Filtrlar» button and its chips are
+  «really uncomfortable and difficult to use on mobile»): under the week stepper
+  sit labelled, finger-sized `StyledSelect`s — «Zavod» (only for a viewer who
+  may switch plants), then «Yacheyka» and «SKU» side by side — each drawn only
+  when it offers more than one answer (`PhonePickers` in `pages/Defects.jsx`).
+  The sheet's head then names neither again («Nazorat varaqasi · O'lchov: …»).
+  md and up keep the pinned FilterPanel sections.
 - **On a phone (below md)** the sheet is one day at a time: a day toggle (the
   week's days up to today, today first picked), one 44px field per defect
   (`QtyField` — its `label` is now optional), and the day's and the week's
