@@ -362,6 +362,8 @@ try:
     container_accept_step_on()          # 24 Nov: «Qabul qilish» open to logistics (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
+    from app.services.demo_world import ensure as demo_world_ensure
+    demo_world_ensure()                 # 30 Nov: the demo brigadir's world (docs/demo-brigadir.md)
     from app.startup import container_cols_three_brigadirs
     container_cols_three_brigadirs()
     from app.startup import container_cols_aripova

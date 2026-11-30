@@ -26,6 +26,7 @@ export const ADMIN_PAGES = {
   verifixsync:   lazyWithReload(() => import("./VerifixPage")),
   tasker:        lazyWithReload(() => import("./TaskerSettings")),
   sdpanel:       lazyWithReload(() => import("./SdPanelSettings")),
+  demo:          lazyWithReload(() => import("./DemoWorld")),
   aikeys:        lazyWithReload(() => import("./AiKeys")),
   trello:        lazyWithReload(() => import("./TrelloSettings")),
   ovens:         lazyWithReload(() => import("./OvensSettings")),

@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import subprocess
 import sys
+import threading
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -45,6 +45,8 @@ assert SCHEMA != "public"
 
 # Bump when the seed changes what it writes: the next boot rebuilds.
 SEED_VERSION = 1
+# The build's advisory lock (arbitrary; distinct from every other key in use).
+LOCK_KEY = 8_140_573_112_009_211
 
 # Reference rows the demo world needs to behave like production. Tables copied
 # whole, and the app_settings keys copied one by one.
@@ -61,14 +63,16 @@ REFERENCE_SETTINGS = (
 )
 LOGIN_USERNAME = demo_mode.LOGIN_PREFIX + "brigadir"
 
+# Names and types only: a default or an index definition PRINTS differently
+# under the demo process's search path (`nextval('public.…')`), and the
+# fingerprint must read the same from both processes.
 _FP_SQL = """
 SELECT md5(
   coalesce((SELECT string_agg(table_name || '.' || column_name || ':' || data_type || ':'
-                              || coalesce(column_default, '') || ':' || is_nullable,
-                              ',' ORDER BY table_name, ordinal_position)
+                              || is_nullable, ',' ORDER BY table_name, ordinal_position)
             FROM information_schema.columns WHERE table_schema = 'public'), '')
   || '|' ||
-  coalesce((SELECT string_agg(indexname || ':' || indexdef, ',' ORDER BY indexname)
+  coalesce((SELECT string_agg(indexname, ',' ORDER BY indexname)
             FROM pg_indexes WHERE schemaname = 'public'), ''))
 """
 
@@ -104,6 +108,9 @@ def rebuild() -> dict:
 
     db = SessionLocal()
     try:
+        # One build at a time across processes too (two workers during a swap).
+        if not db.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_KEY}).scalar():
+            return {"ok": False, "error": "busy"}
         db.execute(text("SET LOCAL lock_timeout = '10s'"))
         fp = fingerprint(db)
         tables = [r[0] for r in db.execute(text(
@@ -126,14 +133,32 @@ def rebuild() -> dict:
         db.commit()
         return {"ok": True, "tables": len(tables), **summary}
     finally:
+        try:
+            db.rollback()
+            db.execute(text("SELECT pg_advisory_unlock_all()"))
+            db.commit()
+        except Exception:  # noqa: BLE001 — the connection closing releases it anyway
+            pass
         db.close()
 
 
 # ── the real worker's side ───────────────────────────────────────────────────
 
+_busy = threading.Lock()
+
+
 def run_rebuild(timeout: int = 240) -> dict:
     """Rebuild in a demo process of its own (stopping the demo child first, so
-    nothing holds the old schema). Never raises."""
+    nothing holds the old schema). One at a time; never raises."""
+    if not _busy.acquire(blocking=False):
+        return {"ok": False, "error": "busy"}
+    try:
+        return _run_rebuild(timeout)
+    finally:
+        _busy.release()
+
+
+def _run_rebuild(timeout: int) -> dict:
     from app import demo_world_proc
     demo_world_proc.stop()
     try:
@@ -182,9 +207,10 @@ def status(db: Session) -> dict:
 def remove(db: Session) -> None:
     """The off switch: the child stopped, the schema dropped. Caller commits."""
     from app import demo_world_proc
-    demo_world_proc.stop()
-    db.execute(text("SET LOCAL lock_timeout = '10s'"))
-    db.execute(text(f'DROP SCHEMA IF EXISTS "{SCHEMA}" CASCADE'))
+    with _busy:
+        demo_world_proc.stop()
+        db.execute(text("SET LOCAL lock_timeout = '10s'"))
+        db.execute(text(f'DROP SCHEMA IF EXISTS "{SCHEMA}" CASCADE'))
 
 
 def ensure() -> None:

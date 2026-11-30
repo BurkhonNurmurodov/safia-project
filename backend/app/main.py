@@ -401,6 +401,8 @@ async def lifespan(app: FastAPI):
     later(container_accept_step_on)             # 24 Nov: «Qabul qilish» open to logistics (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
+    from app.services.demo_world import ensure as demo_world_ensure
+    later(demo_world_ensure)                    # 30 Nov: the demo brigadir's world, built or rebuilt when production's tables change
     from app.startup import container_cols_three_brigadirs
     later(container_cols_three_brigadirs)       # 22 Nov: three brigadirs see the container columns
     from app.startup import container_cols_aripova
@@ -1670,6 +1672,9 @@ app.include_router(logs.router)
 app.include_router(verifix.router)
 app.include_router(verifix_sync.router)
 app.include_router(tasker.router)
+# «Demo brigadir» — the demo world's card (docs/demo-brigadir.md).
+from app.routers import demo_world as demo_world_router  # noqa: E402
+app.include_router(demo_world_router.router)
 # The LIVE «Verifix to'g'irlash» lab page — admin-only, writes only its own tables.
 app.include_router(staff_live.router)
 # «Verifix (test)» — admin-only pages showing what Verifix's API returns; reads
