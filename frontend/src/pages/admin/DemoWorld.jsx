@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clapperboard, Copy, Loader2, AlertCircle } from "lucide-react";
 import api from "../../utils/api";
+import { openDemoTab } from "../../utils/session";
 import Button from "../../components/ui/Button";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import FormField from "../../components/ui/FormField";
@@ -68,6 +69,13 @@ export default function DemoWorld() {
     // «Yaratish» runs with no dialog to carry the failure: a toast does.
     onError: (e) => { if (!ask) toast(why(e), "error"); },
   });
+  // The demo in THIS tab only (in Telegram, this mini app) — the admin's own
+  // session stays in storage, and «Chiqish» or closing the tab returns to it.
+  const open = useMutation({
+    mutationFn: () => api.post("/api/auth/web/login", { username: data.username, password: data.password })
+      .then((r) => openDemoTab(r.data.token)),
+    onError: () => toast(T.e.other, "error"),
+  });
   const remove = useMutation({
     mutationFn: () => api.delete("/api/admin/demo-world").then((r) => r.data),
     onSuccess: (res) => { qc.setQueryData(QK, res); setAsk(null); toast(T.removed, "success"); },
@@ -82,7 +90,7 @@ export default function DemoWorld() {
   else if (data.exists && data.current) { tone = "ok"; status = fill(T.st.ready, { at: fmtAt(data.built_at) }); }
   else if (data.exists) { tone = "warn"; status = T.st.stale; }
 
-  const busy = rebuild.isPending || remove.isPending;
+  const busy = rebuild.isPending || remove.isPending || open.isPending;
   const pending = ask === "rebuild" ? rebuild : remove;
 
   return (
@@ -109,6 +117,12 @@ export default function DemoWorld() {
             {data.exists && (
               <Button size="lg" variant="danger" tint disabled={busy} onClick={() => setAsk("remove")}>
                 {T.remove}
+              </Button>
+            )}
+            {data.exists && data.password && (
+              <Button size="lg" variant="secondary" loading={open.isPending} disabled={busy}
+                onClick={() => open.mutate()}>
+                {T.open}
               </Button>
             )}
             <Button size="lg" variant="primary" loading={rebuild.isPending} disabled={busy}

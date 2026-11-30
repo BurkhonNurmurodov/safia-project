@@ -51,9 +51,29 @@ shared paths, any one of them missed being a leak. Instead:
 **What reaches the child.** `DemoWorldMiddleware` is the OUTERMOST layer of
 the real app: a request whose bearer token is a demo token, and a password
 login POST naming a username that starts with `demo.`, are forwarded whole;
-nothing else is touched. So the demo brigadir signs in **with its password in
-a browser or the Android app — not inside Telegram** (a mini-app session is
-the Telegram account's own).
+nothing else is touched. So the demo brigadir signs in **with its password**:
+in a browser, in the Android app, or inside Telegram (below).
+
+**Inside Telegram (2026-11-30, the operator: «make it work in Telegram too»).**
+Two doors, both ending in the same TAB-SCOPED password session
+(`session.openDemoTab` — `tab: true`, like an impersonation):
+
+- the sign-in page «Ismingizni toping» (`pages/Login.jsx`, reached by an
+  account not registered yet): a search text starting `demo.` — the server's
+  own rule, so nobody looking for their name ever meets it — swaps the results
+  for a password field; the typed text is the login;
+- «Shu yerda ochish» on «Demo brigadir» (`/panel/demo`) for a registered admin,
+  who never sees that page: it signs in with the card's own login and password.
+
+The boot (`AuthContext`) takes the browser path for such a tab only
+(`session.isDemoTab`: a tab session whose token carries the demo claim); every
+other Telegram launch is untouched, and no real profile gains a password
+sign-in inside Telegram. The tab keeps the Telegram account's own token in
+storage, so «Chiqish» — or closing the mini app — is that account again, and a
+demo token the server refuses (the world rebuilt or removed) reloads to it,
+never to a password screen. A tab session keeps no offline copy, no wallet row
+and no boot payload. Exports DOWNLOAD there instead of arriving as a bot
+message (the demo sends nothing).
 
 **Ids never collide.** `LIKE … INCLUDING ALL` keeps each column's
 `nextval('public.…')` default, so a demo row draws from the same sequence as a

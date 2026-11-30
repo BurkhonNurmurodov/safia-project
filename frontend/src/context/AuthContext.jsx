@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import api from "../utils/api";
 import {
-  clearToken, getToken, inAndroidApp, inTelegram, isRemembered, isTabSession, isWebSession,
-  keepAppSessionStored, setToken, tokenClaims,
+  clearToken, getToken, inAndroidApp, inTelegram, isDemoTab, isRemembered, isTabSession,
+  isWebSession, keepAppSessionStored, setToken, tokenClaims,
 } from "../utils/session";
 import {
   findProfile, keepAppProfilesStored, listProfiles, removeProfile, saveProfile,
@@ -148,6 +148,7 @@ export function AuthProvider({ children }) {
     }
 
     const initData = tg?.initData || "";
+    const demoTab = isDemoTab();
 
     // ── Open at once on the last answer (2026-11-16) ─────────────────────────
     // The whole app used to wait for the sign-in's round trip before showing
@@ -192,7 +193,9 @@ export function AuthProvider({ children }) {
     // A stored browser token is re-validated against the server rather than
     // trusted: /session re-derives the profile, so a rename or a revoked login
     // lands on the next page load instead of living on in an open tab.
-    if (!inTelegram() || FORCE_WEB_LOGIN) {
+    // The demo brigadir opened INSIDE Telegram takes this path too (`demoTab`,
+    // docs/demo-brigadir.md): no other password session ever does there.
+    if (!inTelegram() || FORCE_WEB_LOGIN || demoTab) {
       // The Android app keeps every sign-in until signing out: a session still
       // in sessionStorage moves to localStorage before anything reads it.
       keepAppSessionStored();
@@ -255,6 +258,9 @@ export function AuthProvider({ children }) {
               // screen with nothing that identity loaded left in memory for
               // whoever signs in next.
               if (openedOn) { window.location.reload(); return; }
+              // A dead demo tab (the world rebuilt or removed): back to the
+              // session this tab came from, never a password screen in Telegram.
+              if (demoTab) { window.location.reload(); return; }
               setWebSession(false);
               setAuth({ status: "web_login" });
               return;
@@ -435,6 +441,12 @@ export function AuthProvider({ children }) {
         window.close();
         return;
       }
+      window.location.assign("/");
+      return;
+    }
+    // Leaving the demo is the account this tab came from — never a wallet row.
+    if (isDemoTab()) {
+      clearToken();
       window.location.assign("/");
       return;
     }

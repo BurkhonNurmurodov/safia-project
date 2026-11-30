@@ -197,6 +197,20 @@ export function isTabSession() {
   return read(() => sessionStorage, TAB_KEY) === "1" || memTab;
 }
 
+/** This tab is signed in to the demo world (docs/demo-brigadir.md) — from
+ *  Telegram's sign-in page or «Shu yerda ochish» on /panel/demo. Tab-scoped
+ *  like an impersonation: the account the tab came from stays in storage, and
+ *  closing the tab (the mini app) is that account again. */
+export function isDemoTab() {
+  return isTabSession() && isWebSession() && Boolean(tokenClaims()?.demo);
+}
+
+/** Enter the demo world in this tab with a token its login answered. */
+export function openDemoTab(token) {
+  setToken(token, { web: true, tab: true });
+  window.location.assign("/");
+}
+
 /**
  * Did the live session tick "remember me" (localStorage) rather than "this tab
  * only" (sessionStorage)? Callers re-issuing a token must preserve that choice;

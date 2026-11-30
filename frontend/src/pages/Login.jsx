@@ -5,8 +5,11 @@ import {
 import api from "../utils/api";
 import { useLang } from "../context/LangContext";
 import { useTranslit, transliterate, convertFromUz } from "../utils/transliterate";
+import { openDemoTab } from "../utils/session";
 import SearchInput from "../components/ui/SearchInput";
 import EmptyState from "../components/ui/EmptyState";
+import Button from "../components/ui/Button";
+import FormField from "../components/ui/FormField";
 
 const tg = window.Telegram?.WebApp;
 
@@ -130,6 +133,60 @@ function EntryRow({ entry, onPick, t, tl }) {
   );
 }
 
+/**
+ * The demo brigadir inside Telegram (docs/demo-brigadir.md): its login typed
+ * into the search box above is the username, its password is the one on
+ * «Demo brigadir». Shown only for a `demo.` login — the server's own rule —
+ * so nobody searching for their name ever meets it.
+ */
+function DemoSignIn({ username, t }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!password || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api.post("/api/auth/web/login", { username, password });
+      openDemoTab(r.data.token);
+    } catch (err) {
+      const status = err?.response?.status;
+      setError(t(
+        status === 423 || status === 429 ? "weblogin.throttled"
+          : !err?.response ? "weblogin.netError"
+          : "weblogin.invalid",
+      ));
+      setPassword("");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="rounded-xl p-3 space-y-3"
+      style={{ border: "1px solid var(--border-md)", background: "var(--bg-inner)" }}
+    >
+      <FormField label={t("weblogin.password")} error={error || undefined}>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); setError(""); }}
+          autoComplete="current-password"
+          className="w-full rounded-xl px-3 py-2.5 text-base md:text-sm outline-none focus:border-[var(--brand)]"
+          style={{ background: "var(--bg-card)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
+        />
+      </FormField>
+      <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!password}>
+        {t("weblogin.submit")}
+      </Button>
+    </form>
+  );
+}
+
 export default function Login() {
   const { t, lang } = useLang();
   const { tl } = useTranslit();
@@ -204,6 +261,7 @@ export default function Login() {
   })), [entries]);
 
   const q = fold(query);
+  const demoLogin = query.trim().toLowerCase().startsWith("demo.");
   const results = useMemo(() => {
     if (q.length < MIN_QUERY) return [];
     const hits = indexed.filter(e => e.folds.some(f => f.includes(q)));
@@ -358,7 +416,9 @@ export default function Login() {
             {/* The dead end is deliberately NOT inside the scrolling list: it
                 is the one screen an employee who cannot find themselves has to
                 read in full, and its escape hatch must never sit below a fold. */}
-            {!loading && q.length >= MIN_QUERY && results.length === 0 ? (
+            {demoLogin ? (
+              <DemoSignIn username={query.trim()} t={t} />
+            ) : !loading && q.length >= MIN_QUERY && results.length === 0 ? (
               <div
                 className="rounded-xl"
                 style={{ border: "1px solid var(--border-md)", background: "var(--bg-inner)" }}
