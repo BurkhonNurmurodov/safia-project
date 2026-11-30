@@ -1374,10 +1374,13 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
               <span key={k} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs whitespace-nowrap tabular-nums"
                 style={{ background: `color-mix(in srgb, ${hue} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${hue} 40%, transparent)`, color: "var(--text-2)" }}>
                 <TypeName t={t} k={k} />
-                <span><b className="text-[13px]" style={{ color: "var(--text-1)" }}>{fmt(got)}</b> / {fmt(r.lines[k])}</span>
+                {/* «berildi 56 / so'ralgan 62 · 6 ta berilmadi» (2026-12-01, the operator
+                    read «56 / 62 qoldi 6» as «only 6 may still go» while the 56 WERE this
+                    dialog's own rows): both numbers named, the rest «not given», never «left» */}
+                <span>{t("cflow.split.chipGiven")} <b className="text-[13px]" style={{ color: "var(--text-1)" }}>{fmt(got)}</b> / {t("cflow.split.chipAsked")} {fmt(r.lines[k])}</span>
                 <span className="inline-flex items-center font-semibold" style={{ color: hue }}>
                   {left === 0 ? <Check size={13} aria-label={t("cflow.split.allOut")} />
-                    : left > 0 ? t("cflow.req.left").replace("{n}", fmt(left))
+                    : left > 0 ? t("cflow.split.notGiven").replace("{n}", fmt(left))
                     : t("cflow.split.overBy").replace("{n}", fmt(-left))}
                 </span>
               </span>

@@ -601,6 +601,10 @@ After a review of the app the operator answered «make it» to two points:
     its twin) both take it off; the field hint reads «Kerak N · ajratilgan
     M». The split dialog already limited each brigadir to need − given
     (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **The split dialog's pinned chips read «berildi N / so'ralgan M · K ta
+    berilmadi»** (2026-12-01): they were «N / M qoldi K», which the operator
+    read as «only K may still go» while N WAS the dialog's own rows — K is
+    what the request asked and no brigadir's limit takes (a short split).
   - **Alerts** (`alert_*`; one message each, the page's button). To the
     request's AXO AUTHOR (`created_key`), switch `notify_axo` — ON unless
     switched off, since they answer her own requests: logistics split fewer
