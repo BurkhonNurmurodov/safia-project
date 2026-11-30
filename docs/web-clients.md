@@ -570,6 +570,16 @@ automatically when the profile is created.»
   off its login (`wu`), so a namesake leader in the same unit is never taken.
   Once somebody claims the profile in Telegram the identity becomes theirs and
   live tokens are re-issued (`stale_claims`).
+  **A row never STORES the stand-in `role_ref`** (2026-11-30): it runs to
+  ~−1.1×10¹² and the `*_role_ref` columns are Integer, so every comment on a
+  task or concern, every concern closed with its note and every concern a
+  stand-in LEADER filed answered 500 (`integer out of range`) — found by the
+  demo brigadir (docs/demo-brigadir.md), which is one. `web_auth.stored_role_ref`
+  gives the role row's id, or None for a stand-in; `task_board.profile_ref`,
+  `concerns._profile_ref` and the leader's `leader_role_ref` on create use it.
+  Ownership runs on the profile key (`author_profile`, `leader_profile_id`), so
+  nothing the stand-in owns is lost; the session's own `role_ref` stays
+  non-empty for the filters above.
 - **Who still cannot**: an ended leader (`ended_on`), an archived unit, and an
   ADMIN profile with no `admins` row — every admin door checks that row by
   Telegram id. These answer `no_holder` on create / «open as» and

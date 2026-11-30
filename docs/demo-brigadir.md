@@ -94,14 +94,53 @@ Verifix id.
 (and owned) by one leader — Rahimov Jasur, Tursunova Malika, Ergashev Bekzod,
 Nazarova Shahlo; six catalogue lines per team (cakes, pastries, baking,
 assembly — code-less, seconds per piece); six workers per cell (ids `DEMO-001`…,
-never numeric). Every name was checked against the real plants' people on 30
-Nov («Karimova Dilnoza», the first pick, belongs to two of them). Everything is
-dated from the build day: 14 closed days before it and today open.
-`DEMO_SEED_ONLY=a,b` runs only those page seeds — a developer's knob on a
-scratch copy; production never sets it.
+never numeric). A shift manager, Mavlonov Sanjar (shift 1), so a concern can be filed to and
+moved up to somebody. Every name was checked against the real plants' people
+on 30 Nov («Karimova Dilnoza», the first pick, belongs to two of them).
+Everything is dated from the build day: 14 closed days before it and today
+open, CUT AT THE BUILD MOMENT — a task, a stop or a delivery later than the
+build is not there yet (so «Qayta yaratish» just before a recording gives a
+mid-shift day). `DEMO_SEED_ONLY=a,b` runs only those page seeds — a
+developer's knob on a scratch copy; production never sets it.
+
+What each page seed writes, and the choices that are not obvious:
+
+- `demo_seed_load` — the platform builds the people pages from a FAKE VERIFIX
+  READ: a Verifix login in the demo's `app_settings`, `live_verifix_reads`
+  rows in the live job's shape (`dir` with the four cells' 24 workers, one
+  `day:` row per day), each past day closed through `LiveDayClose` +
+  `live_projection.close` (so `day_approvals`, `attendance` and
+  `live_projections` are the close's own rows), «Odam soni» per team = the
+  people who came (typed = counted, no warning flag), ПЛАН/ФАКТ per line
+  following from it, Kelish placements through `kelish.track_placements` (their
+  `until` stays NULL — the open state the concerns' worker picker reads) and the
+  leaders' marks. Two weak days. **The demo process serves stored reads only**
+  (`verifix_live.day_read` and `_directory` under `demo_mode.PROCESS`): a read
+  attempt would store the seeded day EMPTY, since a demo id asks Verifix
+  nothing. Today's «Odam soni» close works only from a build after the shift
+  ends (before it, nobody has a check-out). The production calendar has no
+  dots (they mark SAP uploads, none seeded). The load was tuned WITH the stops
+  `demo_seed_records` writes: change one, re-check the other.
+- `demo_seed_leaders` — the unit files PER TASK like every real one (a
+  `leader_unit_settings` row and the 13 settings rows real shift-1 units carry,
+  whose camera tasks are what put a bot day on the register); 14 past days per
+  leader with a fixed story (missed days, one weak leader at ~76 %), AI reviews
+  with clocks inside each task's window, two objections and one late proof
+  waiting at the brigadir's stage, one settled, three exam results. No photos:
+  there are no bytes to serve, so cards show verdicts and times only.
+- `demo_seed_records` — 10 leader-tier tasks with threads, concerns at the
+  leader and brigadir steps with moves and resolution notes, worker concerns,
+  stops on most days (the `cell_ojidaniya_intervals`), «Kutish yechimlari»
+  answered but two, changeovers and their standard, six quality complaints
+  (they SURVIVE «Yangilash»: the sheet is not configured in the demo, and the
+  sync fetches before it deletes), container deliveries with today's 14:00 one
+  waiting for «Qabul qilish».
 
 **Checked before shipping** (a scratch copy of production, no server): the
 demo child ran as a database role with NO right on any `public` table (it
 could only draw ids from the sequences); signed in through the real
-forwarder, every brigadir page answered from the demo world, and the real key
-refused the demo token.
+forwarder, every brigadir page answered 200 from the demo world, writes (a
+task comment, a concern comment, a new concern to the shift manager, a
+receipt, a solution) answered 200, the child logged no error, the real key
+refused the demo token — and `public`'s insert/update/delete counters read 0
+after a full rebuild and the whole session.
