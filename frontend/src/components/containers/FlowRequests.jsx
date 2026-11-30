@@ -45,6 +45,7 @@ import {
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
 import SplitByTypeModal from "./FlowSplitByType";
+import PartsList from "./FlowParts";
 
 // AXO's window for an hour (2026-11-26, the server's ASK_FROM_MIN / DRAFT_MIN):
 // it opens two hours before the hour (yellow while nothing is asked) and closes
@@ -350,7 +351,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
       {roles.axo && <Button icon={<Plus size={14} />} onClick={() => onNew()}>{t("cflow.req.new")}</Button>}
     </span>
   );
-  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick, nudge,
+  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick, nudge, admin: !!roles.admin,
     shops: logiSide ? q.data?.workshops : null, places: logiSide ? q.data?.places : null };
 
   return (
@@ -789,7 +790,7 @@ function PartBlock({ p, t, tl, shops, places }) {
 // toggles it: one button laid under the head (a button cannot hold «Taqsimlash»
 // and ⋮ inside it), the head's own content drawn over it and letting the press
 // through, the two controls taking theirs.
-function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places, quick }) {
+function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places, quick, admin }) {
   const fresh = isFresh(r, me, logi);
   const area = r.area_id != null;
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
@@ -871,11 +872,15 @@ function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, ma
           {area && r.status === "assigned" && r.given && (
             <p className="text-xs" style={{ color: "var(--text-2)" }}>{t("cflow.snd.gave").replace("{x}", countsText(t, r.given))}</p>
           )}
-          {r.status === "assigned" && r.parts.length > 0 && (
-            <ul className="grid gap-3 pt-2.5 md:grid-cols-2 2xl:grid-cols-3" style={{ borderTop: "1px solid var(--border)" }}>
-              {r.parts.map((p) => <PartBlock key={p.manager_id} p={p} t={t} tl={tl} shops={shops} places={places} />)}
-            </ul>
-          )}
+          {/* the brigadirs' parts: ONE short list for admins while the operator
+              tries it (2026-12-01, `FlowParts.jsx`), the cards for everybody else */}
+          {r.status === "assigned" && r.parts.length > 0 && (admin
+            ? <PartsList r={r} t={t} tl={tl} shops={shops} places={places} />
+            : (
+              <ul className="grid gap-3 pt-2.5 md:grid-cols-2 2xl:grid-cols-3" style={{ borderTop: "1px solid var(--border)" }}>
+                {r.parts.map((p) => <PartBlock key={p.manager_id} p={p} t={t} tl={tl} shops={shops} places={places} />)}
+              </ul>
+            ))}
           {!area && r.status === "assigned" && r.given && sum(r.given) > 0 && (
             <p className="text-xs min-w-0 truncate" style={{ color: "var(--text-2)" }}><DispatchLine given={r.given} t={t} /></p>
           )}

@@ -620,6 +620,20 @@ After a review of the app the operator answered «make it» to two points:
     and the page toasts it. The automatic one-time reminder is untouched.
     Not built, offered: a brigadir confirming every waiting hour at once, and
     closing an old unconfirmed split by itself.
+  - **The INSIDE of an opened hour is one short list (2026-12-01, ADMINS ONLY
+    while the operator tries it** — «I meant the inside part … work inside
+    hours»; the card above and «Eslatish» were not what he had asked for, and
+    stay for the test on his word). `FlowParts.jsx` `PartsList`, picked in
+    `BoardRow` by `ctx.admin`; everybody else keeps the `PartBlock` cards —
+    every brigadir's every cell with workshop and room, three screens for
+    seven brigadirs. Here: three chips for the hour (waiting · arrived ·
+    short), then a row per brigadir — name in their hue, a COLUMN per
+    container type on a PC (a type reads straight down; words on a phone),
+    where it goes (the rooms, one line), and the state with its time. Still
+    WAITING first, then short, then arrived (dimmed). A tap on a row unfolds
+    what the card always showed: the cells (`CellList`), who confirmed and
+    when, what came and why fewer, the reminder's time. Looked at locally at
+    1280px and 375px with invented figures.
   - **The split dialog BY CONTAINER TYPE (2026-12-01, ADMINS ONLY while the
     operator tries it** — «change this split part too, make it easier for
     logistics to understand and add just for me»; `FlowSplitByType.jsx`,
