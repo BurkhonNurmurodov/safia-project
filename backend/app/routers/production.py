@@ -3000,6 +3000,14 @@ def save_reconciliation(
 # --------------------------------------------------------------------------- #
 # admin
 # --------------------------------------------------------------------------- #
+def _as_iso_day(s):
+    """A parsed фаза operation's «YYYY-MM-DD» date, or None when blank."""
+    try:
+        return date.fromisoformat(str(s)[:10]) if s else None
+    except ValueError:
+        return None
+
+
 def _upsert_upload(db, manager_id, day, file_type, columns, rows, filename):
     up = db.query(PPUpload).filter(
         PPUpload.manager_id == manager_id, PPUpload.date == day,
@@ -3551,13 +3559,22 @@ def upload_phase(
     faza_file = zaga_file = None
     file_reports = []
 
+    # Operations the file dates BEFORE this day, by date — kept only to fill an
+    # earlier date that has no фаза of its own (see the gap fill below).
+    faza_earlier: dict = {}
     for name, content in blobs:
-        slices = read_workbook_slices(content, day, set(), set(), force_type=force_type)
+        slices = read_workbook_slices(content, None, set(), set(), force_type=force_type)
         rep = {"file": name, "faza": None, "zaga": None}
         fz = slices.get("faza")
         if fz is not None:
             faza_present = True
-            faza_ops += fz["raw"]
+            for op in fz["raw"]:
+                od = _as_iso_day(op.get("date"))
+                if od == day:
+                    faza_ops.append(op)
+                elif od is not None and day - timedelta(days=_SLICE_BACK) <= od < day:
+                    faza_earlier.setdefault(od, []).append(op)
+            fz["raw"] = [op for op in fz["raw"] if _as_iso_day(op.get("date")) == day]
             faza_dates.update(fz["dates"])
             faza_file = name
             rep["faza"] = {"operations": len(fz["raw"]), "dates": [d.isoformat() for d in fz["dates"]]}
@@ -3612,6 +3629,25 @@ def upload_phase(
                       op["name"], op["plan"], op["status"], op["date"], op["conf"]]
                      for op in faza_ops]
         _upsert_upload(db, None, day, "faza", FAZA_COLUMNS, faza_rows, faza_file)
+        # GAP FILL (2026-11-30). A day's slice holds only the operations dated
+        # that day, and a position counts on the day its order FINISHES — so a
+        # step dated a day nobody uploaded (a Sunday) was lost: order 1849635
+        # (F00001225, due 30.11) did its A1461 step «on» 29.11, no 29.11 file
+        # came, and the 30.11 file's copy of it was cut away, leaving «SAP reja»
+        # «—». An earlier date in the window with NO stored фаза now takes this
+        # file's operations dated it. A date that has its own file is never
+        # touched, and a real file for it, uploaded later, replaces the fill.
+        if faza_earlier:
+            have = {d for (d,) in db.query(PPUpload.date).filter(
+                PPUpload.file_type == "faza",
+                PPUpload.date.in_(list(faza_earlier))).distinct().all()}
+            for od, ops_d in sorted(faza_earlier.items()):
+                if od in have:
+                    continue
+                _upsert_upload(db, None, od, "faza", FAZA_COLUMNS, [
+                    [op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
+                     op["name"], op["plan"], op["status"], op["date"], op["conf"]]
+                    for op in ops_d], faza_file)
     if zaga_present:
         _upsert_upload(db, None, day, "zaga", zaga_cols, zaga_rows_all, zaga_file)
 
