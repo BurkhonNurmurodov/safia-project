@@ -42,5 +42,43 @@ class ComputeSandboxTest(unittest.TestCase):
         self.assertIn("imports are not allowed", calc.check_code("import os\nresult = 1"))
 
 
+class SandboxEscapeTest(unittest.TestCase):
+    """The routes out found on 2026-11-30: a module's attribute led to another
+    module (and from there to `sys` and files), a generator's frame to the
+    runner's globals. Each must stay shut; the kernel guard backs them all."""
+
+    def setUp(self):
+        patcher = mock.patch.object(calc, "_RUNNER", _RUNNER)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_no_module_behind_a_module(self):
+        for code in ('result = json.codecs.open("/etc/hosts").read()',
+                     "result = len(statistics.sys.modules)",
+                     "result = re.enum"):
+            res = calc.run(code, {})
+            self.assertFalse(res["ok"], code)
+            self.assertIn("AttributeError", res["error"], code)
+
+    def test_modules_still_answer(self):
+        res = calc.run('result = [math.sqrt(16), statistics.mean([1, 2, 3]), re.sub("a", "b", "aa"), '
+                       'json.dumps({"a": 1}), list(itertools.islice(itertools.count(), 3))]', {})
+        self.assertEqual(res.get("result"), [4.0, 2, "bb", '{"a": 1}', [0, 1, 2]], res)
+
+    def test_no_frames(self):
+        for code in ("def g():\n    yield 1\nresult = str(g().gi_frame.f_back)",
+                     'result = "{0.gi_frame}".format(1)',
+                     "result = 1 if f_globals else 0"):
+            self.assertIn("not allowed", calc.check_code(code) or "", code)
+
+    def test_no_file_opens_even_with_open_in_hand(self):
+        leaky = _RUNNER.replace('safe["print"] = _print',
+                                'safe["print"] = _print\nsafe["opener"] = _b.open')
+        with mock.patch.object(calc, "_RUNNER", leaky):
+            res = calc.run('result = opener("/etc/hosts").read()', {})
+        self.assertFalse(res["ok"], res)
+        self.assertIn("Too many open files", res["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

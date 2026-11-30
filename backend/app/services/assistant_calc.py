@@ -160,6 +160,12 @@ CODE_MAX = 20_000
 OUTPUT_MAX = 20_000
 
 _REF_NAME = re.compile(r"\b([rc]\d{1,3})\b")
+# A generator's or a traceback's frame leads to the runner's own globals
+# (gen.gi_frame.f_back.f_globals) — checked in the TEXT too, since
+# "{0.gi_frame}".format(gen) reaches it from inside a string.
+_FRAME_ATTR = re.compile(r"\b(?:gi|cr|ag)_(?:frame|code|await|yieldfrom)\b"
+                         r"|\bf_(?:back|globals|locals|builtins|code|trace)\b"
+                         r"|\btb_(?:frame|next)\b")
 
 _BANNED_NODES = (ast.Import, ast.ImportFrom, ast.AsyncFunctionDef, ast.Await,
                  ast.AsyncFor, ast.AsyncWith)
@@ -183,11 +189,13 @@ _SAFE_BUILTINS = (
 
 _RUNNER = r'''
 import json, sys, io, math, statistics, re, itertools, functools, resource, time, _strptime
+import traceback, types
 from datetime import date, datetime, timedelta
 from collections import Counter, defaultdict, OrderedDict
 from decimal import Decimal
 
 env = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+time.localtime()        # the zone file is read now, while files can still be opened
 resource.setrlimit(resource.RLIMIT_AS, (env["mem"], env["mem"]))
 resource.setrlimit(resource.RLIMIT_CPU, (env["cpu"], env["cpu"] + 2))
 resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
@@ -195,6 +203,10 @@ try:
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
 except (ValueError, OSError):
     pass
+# No new file descriptor from here on: stdin, stdout and stderr stay, and no
+# file can be opened, no socket made, no directory listed — whatever route a
+# script might find to `open` or `socket`, the kernel says no.
+resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))
 
 out = io.StringIO()
 def _print(*a, sep=" ", end="\n", **k):
@@ -213,8 +225,13 @@ def _import(name, *a, **k):
         raise ImportError("imports are not available here")
     return _lazy[name]
 safe["__import__"] = _import
-ns = {"__builtins__": safe, "math": math, "statistics": statistics, "re": re,
-      "json": json, "itertools": itertools, "reduce": functools.reduce,
+def _pub(m):
+    # A module's public functions, classes and constants — never another
+    # module: statistics.sys, json.codecs and re.enum led out of the sandbox.
+    return types.SimpleNamespace(**{k: v for k, v in vars(m).items()
+                                    if not k.startswith("_") and not isinstance(v, types.ModuleType)})
+ns = {"__builtins__": safe, "math": _pub(math), "statistics": _pub(statistics), "re": _pub(re),
+      "json": _pub(json), "itertools": _pub(itertools), "reduce": functools.reduce,
       "date": date, "datetime": datetime, "timedelta": timedelta,
       "Counter": Counter, "defaultdict": defaultdict, "OrderedDict": OrderedDict,
       "Decimal": Decimal}
@@ -247,9 +264,9 @@ except SyntaxError as exc:
 except MemoryError:
     answer = {"ok": False, "error": "out of memory — work over fewer rows at a time"}
 except BaseException as exc:
-    import traceback
-    tb = traceback.extract_tb(exc.__traceback__)
-    line = next((f.lineno for f in reversed(tb) if f.filename == "<compute>"), None)
+    # walk_tb, not extract_tb: reading source lines would open files, and none can be opened now.
+    tb = list(traceback.walk_tb(exc.__traceback__))
+    line = next((n for f, n in reversed(tb) if f.f_code.co_filename == "<compute>"), None)
     answer = {"ok": False, "error": "%s: %s%s" % (type(exc).__name__, exc, " (line %d)" % line if line else "")}
     if isinstance(exc, NameError):
         answer["error"] += " — every compute call starts fresh: only r1, r2… and c1, c2… carry over, define the rest again"
@@ -267,6 +284,9 @@ def check_code(code: str) -> Optional[str]:
         return f"the script is too long ({len(code)} chars; at most {CODE_MAX})"
     if "__" in code:
         return "double underscores are not allowed anywhere in the script"
+    frame = _FRAME_ATTR.search(code)
+    if frame:
+        return f"`{frame.group(0)}` is not allowed here"
     try:
         tree = ast.parse(code, "<compute>", "exec")
     except SyntaxError as exc:
@@ -278,7 +298,8 @@ def check_code(code: str) -> Optional[str]:
                     "already available by name")
         if isinstance(node, ast.Name) and node.id in _BANNED_NAMES:
             return f"`{node.id}` is not allowed here"
-        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+        if isinstance(node, ast.Attribute) and (node.attr.startswith("_")
+                                                or _FRAME_ATTR.fullmatch(node.attr)):
             return f"attribute `{node.attr}` is not allowed here"
     return None
 

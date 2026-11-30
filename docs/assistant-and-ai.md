@@ -240,10 +240,22 @@ hides it, the server refuses `X-Exam-Attempt`).
     asked again once** (`_drive`, tools off): Claude ended its turn with
     nothing after the `open_page` tool result, whose bare `{"ok": true}` read
     as «done» — that result now says the answer is still to be written. A
-    second blank is still the «empty» error. Known and NOT fixed: a script
-    can reach `sys` and read files through a module's attributes
-    (`json.codecs.open`, `statistics.sys`) — the «no files» above is the
-    OS limits' word (no writes, no forks), not the reader's.
+    second blank is still the «empty» error.
+    **Hardened the same day** (the operator: «Do this task here»): a script
+    could reach `sys` and read any file the server's user can — through a
+    module's attributes (`json.codecs.open`, `statistics.sys`, `re.enum`) or
+    a generator's frame (`gi_frame.f_back.f_globals`, the runner's own
+    globals). Now math, statistics, re, json and itertools reach the script
+    as namespaces of their public functions, classes and constants — never
+    a module (`_pub`); frame attributes (`gi_/cr_/ag_frame`, `f_back`,
+    `f_globals`, `tb_frame`…) are refused in the tree AND the text, since
+    `"{0.gi_frame}".format(g)` walks them from inside a string; and the
+    kernel backs both: `RLIMIT_NOFILE` is 3 before the script runs, so no
+    file opens, no socket is made and no directory is listed whatever route
+    a script finds (the zone file is read just before; tracebacks are read
+    with `walk_tb`, which opens no source file). Still NOT done: a separate
+    low-privilege user or a network namespace for the subprocess — both need
+    root on the VPS.
   - **A document the platform has a TEMPLATE for comes out IN that template**
     (2026-10-19, the operator, shown the «Samaradorlik» month as a bare sheet
     with filter arrows: «If there's template for it, use that template»). A
