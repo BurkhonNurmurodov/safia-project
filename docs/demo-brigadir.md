@@ -134,7 +134,8 @@ Verifix id.
 - `keep_fresh` (job `demo-world-fresh`, hourly, in the real worker): a world
   built on an earlier Tashkent day is rebuilt once that day reaches 05:00 —
   its dates are relative to the build day, so every recording day opens on
-  «today» with 14 closed days behind it (and yesterday's recording is gone);
+  «today» with every day since the 1st of last month closed behind it (and
+  yesterday's recording is gone);
 - «Demo brigadir» `/panel/demo` (`admin.tab.demo`, `routers/demo_world.py`):
   the status, the login and its password in plain text with copy buttons,
   «Qayta yaratish» (from today) and «O'chirish» (the child stopped, the schema
@@ -150,7 +151,10 @@ assembly — code-less, seconds per piece); six workers per cell (ids `DEMO-001`
 never numeric). A shift manager, Mavlonov Sanjar (shift 1), so a concern can be filed to and
 moved up to somebody. Every name was checked against the real plants' people
 on 30 Nov («Karimova Dilnoza», the first pick, belongs to two of them).
-Everything is dated from the build day: 14 closed days before it and today
+Everything is dated from the build day: every day from the 1st of LAST month
+to yesterday closed (`demo_seed.past_days`, 30–61 days — the operator saw
+/zagruzka's month empty from 1 to 15 November under the first 14-day world,
+30 Nov: «Why empty?») and today
 open, CUT AT THE BUILD MOMENT — a task, a stop or a delivery later than the
 build is not there yet (so «Qayta yaratish» just before a recording gives a
 mid-shift day). `DEMO_SEED_ONLY=a,b` runs only those page seeds — a
@@ -176,8 +180,11 @@ What each page seed writes, and the choices that are not obvious:
   `demo_seed_records` writes: change one, re-check the other.
 - `demo_seed_leaders` — the unit files PER TASK like every real one (a
   `leader_unit_settings` row and the 13 settings rows real shift-1 units carry,
-  whose camera tasks are what put a bot day on the register); 14 past days per
-  leader with a fixed story (missed days, one weak leader at ~76 %), AI reviews
+  whose camera tasks are what put a bot day on the register); every past day per
+  leader with a fixed story told over each fortnight counted back from
+  yesterday (`MISSED_DAYS` / `_missed`, `PINNED` on the last days — so the
+  last two weeks read the same whatever the world's length; missed days, one
+  weak leader at ~76 %), AI reviews
   with clocks inside each task's window, two objections and one late proof
   waiting at the brigadir's stage, one settled, three exam results. No photos:
   there are no bytes to serve, so cards show verdicts and times only.

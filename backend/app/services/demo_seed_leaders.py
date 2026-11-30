@@ -97,8 +97,15 @@ FLAG_GENERIC = {"uz": "Rasmda vazifa bajarilganini tasdiqlovchi belgi aniq ko'ri
 
 # Which leader (team index) is which: 0 and 2 steady, 1 average, 3 the weak one.
 FAILS_PER_DAY = {0: (0, 1), 1: (0, 2), 2: (0, 2), 3: (2, 4)}
-# Days a leader filed nothing at all (no row), as offsets into `world.days`.
+# Days a leader filed nothing at all (no row): offsets into every fortnight
+# counted back from yesterday — offset o is day (o − 14) from the end, again 14
+# days before that, and so on — so the last two weeks tell the same story
+# however long the world is (`_missed`).
 MISSED_DAYS = {1: (4,), 2: (9,), 3: (2, 7)}
+
+
+def _missed(world, ti: int, k: int) -> bool:
+    return (k - len(world.days)) % 14 in MISSED_DAYS.get(ti, ())
 # (team, day offset from the end, task) → how that task ended. The appeals
 # below hang off these, so they never depend on the random stream.
 PINNED = {
@@ -348,11 +355,11 @@ def _appeals(db, world, made: dict, released: datetime) -> dict:
 def _exams(db, world) -> int:
     """Three submitted exams (two passed, one failed); the fourth leader has none."""
     days = world.days
-    for ti, (score, off) in enumerate(((92, 9), (84, 7), (68, 5))):
+    for ti, (score, off) in enumerate(((92, -5), (84, -7), (68, -9))):   # days from the end
         start = _at(days[off], "10:30", ti * 40)
         db.add(ExamAttempt(
             profile_key=f"leader:{world.teams[ti].leader.id}", kind="exam", status="submitted",
-            created_at=_at(days[0], "09:00"), deadline=days[10], started_at=start,
+            created_at=_at(days[-14], "09:00"), deadline=days[-4], started_at=start,
             seeded_at=start, submitted_at=start + timedelta(minutes=55 + ti * 10),
             last_active_at=start + timedelta(minutes=55 + ti * 10),
             pass_mark_pct=80, score_pct=score, passed=score >= 80, task_count=50))
@@ -373,7 +380,7 @@ def seed(db: Session, world) -> dict:
     for k, day in enumerate(world.days):
         settings = leader_tasks.effective_settings(db, unit_id, day.isoformat())
         for ti, team in enumerate(world.teams):
-            if k in MISSED_DAYS.get(ti, ()):
+            if _missed(world, ti, k):
                 continue
             d, entries, reviews = _day(db, rnd, world, team, day, settings,
                                        _story(rnd, world, ti, k))

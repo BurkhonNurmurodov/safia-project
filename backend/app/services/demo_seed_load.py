@@ -56,11 +56,11 @@ def _directory(world) -> dict:
 
 
 def _attendance_plan(world) -> tuple[dict, set]:
-    """{day: {eid: (in, out) | None}} — who came when. Mostly full days, two
-    weak ones, one worker off sick for the last nine days (the «Ish grafigi»
-    list then says how long they have not come)."""
+    """{day: {eid: (in, out) | None}} — who came when. Mostly full days, a
+    weak one about every week, one worker off sick for the last nine days (the
+    «Ish grafigi» list then says how long they have not come)."""
     rnd = world.rnd
-    weak = set(rnd.sample(range(1, len(world.days) - 2), 2))
+    weak = set(rnd.sample(range(1, len(world.days) - 2), max(2, len(world.days) // 7)))
     sick = world.teams[2].workers[3].eid
     out: dict = {}
     for n, day in enumerate(world.days + [world.today]):

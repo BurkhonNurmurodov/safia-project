@@ -44,7 +44,7 @@ SCHEMA = demo_mode.SCHEMA
 assert SCHEMA != "public"
 
 # Bump when the seed changes what it writes: the next boot rebuilds.
-SEED_VERSION = 2
+SEED_VERSION = 3
 # The build's advisory lock (arbitrary; distinct from every other key in use).
 LOCK_KEY = 8_140_573_112_009_211
 
@@ -341,7 +341,8 @@ FRESH_FROM_HOUR = 5   # Tashkent: the morning's rebuild, before any recording
 def keep_fresh() -> None:
     """Hourly job of the real worker: a world built on an earlier Tashkent day is
     rebuilt once that day's morning comes — its dates are relative to the build
-    day, so every recording day opens on «today» with 14 closed days behind it."""
+    day, so every recording day opens on «today» with every day since the 1st of
+    last month closed behind it."""
     from zoneinfo import ZoneInfo
     from app.database import SessionLocal
     now = datetime.now(ZoneInfo("Asia/Tashkent"))
