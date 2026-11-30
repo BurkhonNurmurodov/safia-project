@@ -48,6 +48,12 @@ class Crediting(unittest.TestCase):
         self.assertEqual(self._keys("2322 - Оф.Мел.Изд.Экл2", wid=11), ["7315"])
         self.assertEqual(self._keys("2322 - Оф.Мел.Изд.Экл2", wid=999), [])
 
+    def test_a_retired_code_counts_for_the_cells_it_was_split_into(self):
+        cmap = {**self.CMAP, **{k: {"id": 10 + i, "code": k, "owner_id": 10 + i, "owner": f"O{k}", "archived": False}
+                                for i, k in enumerate(["7423", "7425"])}}
+        self.assertEqual(ta.division_keys({"division": "8917 - Цех Печенье7", "workshop_id": 77}, cmap),
+                         ["7423", "7425"])
+
     def test_list_numbers_and_floors_are_not_codes(self):
         self.assertEqual(self._keys("1 - 8920 Цех выпекания б блок 3 этаж (кру)"), ["8920"])
 

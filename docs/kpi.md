@@ -1127,9 +1127,13 @@ THE rule.
     on 2026-11-21 («7424 - Цех Печенье 4» is 8921 in the Tasker) — and 0611
     «Обработка яиц» → A0061, which Verifix itself names «0611 Обработка яиц».
     HR's fifth pair, 7427/8922, needs nothing: «8922 - Цех Пирог» is 7427 in
-    the Tasker, and /cells still has it as 7427. Still OFF, counting toward
-    nobody until the technologists say: 8917 «Цех Печенье7» (no cell of that
-    name);
+    the Tasker, and /cells still has it as 7427;
+  - **a retired code split between two cells counts for both** (`OLD_CODE_CELLS`,
+    by the code in the panel's name): 8917 «Цех Печенье7», which no cell carries,
+    → 7423 AND 7425 — every audit of it in each cell's month, as a workshop
+    naming two cells does (the operator, 2026-11-30: «8917 cell's results should
+    be split into 2 — 7423 and 7425. Count its avg for both»). It counted toward
+    nobody until then; a past month moves on its next read like any other;
   - a workshop that names no cell of ours counts toward nobody and is NAMED in
     the notes (`unregistered`, unscoped views only).
 - **Against HR's October file** (its «Аудит Техн» is the panel's month figure

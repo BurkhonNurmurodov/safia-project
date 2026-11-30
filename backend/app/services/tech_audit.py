@@ -76,10 +76,16 @@ _CODES = re.compile(r"(?<![\d.])(\d{3,5})(?![\d.])")   # «самса,9122» is 
 # Panel workshops still named by a code the cell no longer has → today's cell.
 # HR's own notes in its October file (column O of «Аудит Техн»), confirmed by the
 # technologists on 21 Nov for 2322, 4324 and 8921 («7424 - Цех Печенье 4» is
-# 8921 in the Tasker); and 0611, which Verifix itself names A0061. 8917 «Цех
-# Печенье7» waits for them.
+# 8921 in the Tasker); and 0611, which Verifix itself names A0061.
 # shortcut: a constant, changed in code — make it an admin list when it moves often.
 PANEL_WORKSHOP_CELL = {11: "7315", 176: "A0061", 122: "7414", 39: "7223", 129: "7424"}
+# A code no cell carries any more, split between the cells that took its work:
+# every audit of a workshop the panel names by it counts for each of them, as a
+# workshop naming two cells does. The operator, 2026-11-30: «8917 cell's results
+# should be split into 2 — 7423 and 7425. Count its avg for both.» By the code
+# in the panel's name (its workshop id was not to hand); a cell given 8917 one
+# day would need this line gone.
+OLD_CODE_CELLS = {"8917": ("7423", "7425")}
 
 
 # ── the rule ──────────────────────────────────────────────────────────────────
@@ -252,6 +258,7 @@ def division_keys(a: dict, cmap: dict) -> list[str]:
     to = PANEL_WORKSHOP_CELL.get(a.get("workshop_id"))
     name = a.get("division") or ""
     codes = [to] if to else (_CODES.findall(name) or [division_key(name, cmap)])
+    codes = [x for c in codes for x in OLD_CODE_CELLS.get(c, (c,))]
     keys: list[str] = []
     for c in codes:
         k = code_key(c) if c else None
