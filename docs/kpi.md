@@ -16,10 +16,10 @@ onto their own tab (`/worker-concerns` → `?tab=concerns`, `/turnover` →
 `KpiTabRedirect` in App.jsx), their page files, text bundle
 (`workerConcernsText.js`) and three export modules are deleted, and their page
 keys are gone from `PAGE_KEYS` — `startup.merge_leader_kpi_pages` (no flag:
-the trigger state cannot recur) drops them from a stored Access matrix,
+the trigger state cannot recur) drops them from a stored role × page matrix,
 renames a personal `page.view.<old>` grant to `page.view.leaders-kpi` where no
 row exists (else drops it) and drops a deny. **Admin-only until the operator
-opens it on the Access tab** — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
+opens it on the org chart's «Ilovalar»** — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
 concerns page's supervisor / leader roles were deliberately NOT carried over.
 `leaders-kpi` sits in `capabilities.SCOPED_PAGES` (a «see all» grant at "all"
 widens a supervisor's or leader's reach as it did on the concerns page); exam
@@ -34,13 +34,16 @@ tasks 40/41 name it.
   (`turnover.cell_map` + `turnover.owned` on the month's LAST day, the 14 Oct
   reading all three KPIs already listed by). One row per cell standing on
   that day, in scope — the owner named on the row, an owner of three cells
-  three rows. **A cell with no «Egasi» is a row too** (2026-11-12, the
-  operator, «all 80», after HR's October file listed 80 cells our board did
-  not; until then «do not include the ones without owner», 14 Oct):
-  `turnover.ranked` (standing, owner or not) is what all five rankings and the
-  board list by, while `owned` still decides who a figure counts toward — such
-  a row's owner is «—», its figure counts toward nobody, and the «N ta egasi»
-  counts skip it. 1711, 1811, 4712–4714 and 4721–4727 were not on /cells at
+  three rows. **A cell with no «Egasi» is NO row** (2026-11-30, the
+  operator, after the October check against HR's file: «do not show the
+  leaderless cells until Verifix seats a leader for them»; the same day HR
+  confirmed ONE leader per cell, so 0822 is Qanoatov's alone):
+  `turnover.ranked` = `owned` + «KPI hisoblanadi» is what all five rankings and
+  the board list by, every month alike, closed ones included — a cell joins
+  the month whose last day finds its Verifix seat. (2026-11-12 → 11-30 such a
+  cell was a row with owner «—», «all 80»; until 11-12, 14 Oct's «do not
+  include the ones without owner».) Their leavers, complaints and audits are
+  still counted on each tab as «egasi yo'q» — for nobody. 1711, 1811, 4712–4714 and 4721–4727 were not on /cells at
   all — Verifix holds each twice and the cell sync took the closed coded
   record; from v4.497.0 it takes the open one and creates them (docs/verifix.md,
   «A unit Verifix re-made is the OPEN record»). For October their six
@@ -306,7 +309,7 @@ tasks 40/41 name it.
   `/api/worker-concerns/list` is the concerns register.
 - **Consequence to know**: a supervisor or leader who could open
   `/worker-concerns` cannot open the merged page until the operator ticks
-  their role on the Access tab (their personal `page.view.worker-concerns`
+  their role on the org chart's «Ilovalar» (their personal `page.view.worker-concerns`
   grant, if any, was renamed and still opens it).
 
 The three sections below describe the KPIs' figures and rules, which did not
@@ -1121,7 +1124,7 @@ IMS, check our resources Verifix and sheets for their data to load.» HR's rule:
 four pass / fail criteria at 25% each, result = passed ÷ 4, payout = passed ×
 (daily rate × 26 + allowance) × 20% ÷ 4. Page key **`brigadirs-kpi`**,
 «Liderlar» nav group after «Liderlar KPI», **admin-only until the operator
-opens it on the Access tab** (in `SCOPED_PAGES`: a supervisor reads their own
+opens it on the org chart's «Ilovalar»** (in `SCOPED_PAGES`: a supervisor reads their own
 unit, a shift-manager shift ∩ plant, a leader nothing — `routers/brigadirs_kpi
 ._lock`). `services/brigadirs_kpi.py` is THE rule, `routers/brigadirs_kpi.py`
 the door (`GET /api/brigadirs-kpi?month&factory&shift&managers`, one request
@@ -1415,3 +1418,30 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   /workers' headcount and trend answer byte for byte as before. **Never
   filter by a big pair or name list with a literal `IN` again** — use those
   two.
+
+- **«Ojidaniya» — ONE column and a share of the score, for every viewer**
+  (2026-11-29, the operator: «add ojidaniya as a stat with column», then
+  «add it as one column … just for me, than for others who can see this
+  page»). Before it was built the operator was shown, brigadir by brigadir,
+  what the week of 23–29 Nov would give. The figure is
+  `brigadir_board.idle`: `equip_downtime` (the cells' Σ(N·T)÷ΣN, the very
+  minutes Samaradorlik deducts) averaged over the period's CLOSED unit-days,
+  a day with no stop counting 0 — the Ojidaniya page's «O'RT» — sent as
+  `figures[unit].idle` (`FORMAT` 2). LOWER is better: the page scores it
+  `100 − 4 × minutes` (0 min = 100, 5 = 80, 25+ = 0; plain `100 − minutes`
+  moved nobody, the real figures running 0–13) and weighs it 10%, the six
+  others × 0.9 (`IDLE_W`, `idleScore` in Leaderboard.jsx). It is a table
+  column — printed as its SCORE «49%», like the six beside it, the minutes in
+  the hover (the operator, same day: «i dont need minutes here i neeed
+  stats»; sortable, highest score first), the methodology list and the
+  Excel's weights line — on NO podium or breakdown chip, the operator's
+  «only one column». **The opened row's radar draws it as an eighth spoke**
+  (same day, v4.697.3, «add ojidaniya in the graph too» — `RADAR_AXES` =
+  CATS + `IDLE_AXIS`): its score, the team's average score dashed, the change
+  against the period before; the strengths / weak-zones chips stay on CATS. It was drawn for `auth.role == "admin"` only
+  (`showIdle`) as the operator's preview, and **opened to every viewer of the
+  page the same day** (v4.697.2, the operator: «Open it now») — `showIdle` is
+  now `true`, so every brigadir's Overall score and place moved for everybody
+  that day. Known risk, told to the operator: a unit whose leaders
+  file no waiting reads 0 minutes = a perfect 100. Not the operator's ruling
+  on the weight or the rule.

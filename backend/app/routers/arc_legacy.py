@@ -843,7 +843,8 @@ def get_analysis(
 
     # ── the category mix + deadline discipline (both views), one grouped pass.
     # `cwd` = closures that HAD a deadline — the only rows a timeliness verdict
-    # exists for; `allowed_h` is the category's own norm.
+    # exists for; `allowed_h` is the category's own norm; `sum_h` the hours the
+    # closures took in all (the closing-time table's «Jami», 2026-11-30).
     closed_with_due = and_(D["is_closed"], D["due"].isnot(None))
     late_closed = and_(closed_with_due, D["late"])
     hours_closed = case((D["is_closed"], D["hours_to_close"]), else_=None)
@@ -853,8 +854,9 @@ def get_analysis(
          "cwd": _n(cw), "late": _n(lt), "closed_n": _n(hn),
          "avg_h": round(float(av), 1) if av is not None else None,
          "median_h": round(float(md), 1) if md is not None else None,
+         "sum_h": round(float(sm), 1) if sm is not None else None,
          "allowed_h": float(ft) if ft else None}
-        for cid, name, n, dn, op, ov, cc, cw, lt, hn, av, md, ft in (
+        for cid, name, n, dn, op, ov, cc, cw, lt, hn, av, md, sm, ft in (
             base.with_entities(R.category_id, R.category_name, func.count(R.id),
                                _sum(D["is_closed"]), _sum(D["is_open"]),
                                _sum(D["overdue_now"]), _sum(D["is_cancelled"]),
@@ -862,6 +864,7 @@ def get_analysis(
                                _sum(hours_closed.isnot(None)),
                                func.avg(hours_closed),
                                func.percentile_cont(0.5).within_group(hours_closed),
+                               func.sum(hours_closed),
                                func.max(R.category_deadline_hours))
             .group_by(R.category_id, R.category_name)
             .order_by(func.count(R.id).desc()).all())

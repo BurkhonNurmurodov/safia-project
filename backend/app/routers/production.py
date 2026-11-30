@@ -57,6 +57,7 @@ from app.identity import viewer_leader_profile_id
 from app.permissions import require_page
 from app.upload_guard import validate_spreadsheet
 from app.services import action_log
+from app.services import factory_scope
 from app.services import cell_archive
 from app.services import forecast_autocall
 from app.services import idle_lock
@@ -273,6 +274,11 @@ def _resolve_manager_id(payload: dict, requested: Optional[int], db: Session,
         if (role == "shift-manager" and not sees_all
                 and not shift_scope.covers(db, payload.get("role_id"), mid)):
             raise HTTPException(status_code=403, detail="This unit is not yours to read")
+        # A top-manager pinned to one plant reads that plant's units only
+        # (`factory_scope.viewer_unit_ids`, 2026-11-26).
+        plant = factory_scope.viewer_unit_ids(db, payload)
+        if plant is not None and mid not in plant:
+            raise HTTPException(status_code=403, detail="This unit is not in your plant")
         return mid
     raise HTTPException(status_code=403, detail="Not allowed to view production data")
 
@@ -369,13 +375,23 @@ def _leader_group_scope(db: Session, payload: Optional[dict],
     return sap_groups_for_leader(db, pid, day, unit=_leader_cut(db, pid, day, mid))
 
 
+# Cells the «Yacheyka» pick never offers (the operator, 2026-11-24: «in
+# workload file for Aripova Manzura can you remove the teams 0812 0822 2511 …
+# it should not affect anything»). Service cells of her unit with no positions
+# on this page; they stay in the unit, and every other page — attendance, KPI,
+# the загрузка's figures — reads them exactly as before. Only this list loses
+# them (and a pick naming one is dropped like any pick not offered).
+PICK_HIDDEN_CODES = frozenset({"0812", "0822", "2511"})
+
+
 def _pick_cells(db: Session, payload: dict, day: Optional[date], mid: int) -> list[dict]:
     """The cells the page bar's «Yacheyka» pick offers: every cell standing in
     the unit that day with a SAP code (`cell_lookup.unit_cells` — a cell with
     none names no work centre, so it has nothing on this page). A LEADER pinned
     to their own cells is offered those alone — the pick narrows a page, it
     never widens one."""
-    cells = unit_cells(db, mid, day)
+    cells = [c for c in unit_cells(db, mid, day)
+             if (c.get("verifix_code") or "").strip() not in PICK_HIDDEN_CODES]
     if payload.get("role") == "leader" and not page_scope_is_all(db, payload, PAGE):
         pid = viewer_leader_profile_id(db, payload)
         own = {c.id for c in leader_cells_on(db, pid, day or cell_archive.today())} if pid else set()
@@ -558,7 +574,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
                      wc_scope: Optional[set[str]] = None,
                      payload: Optional[dict] = None,
                      group_scope: Optional[set] = None,
-                     totals_only: bool = False) -> dict:
+                     totals_only: bool = False,
+                     rows_only: bool = False) -> dict:
     """The unit's dashboard for one day, optionally narrowed to ``wc_scope`` —
     the work centers of a leader's own cells.
 
@@ -587,6 +604,12 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
     the cells registry, team clocks, the day lock, the catalog's edit day) only
     dress the page (2026-11-14 speed audit: ~409k builds on production). Nothing
     after the engine touches the totals — the group cut leaves them whole.
+
+    `rows_only` answers ``{"rows": …}`` the same way, after the group cut: the
+    external API's /production reads the rows alone (2026-11-27 speed audit:
+    ~540 → ~200 queries and 0.5–0.8 s → 0.2 s per all-cells call, answers
+    byte-identical). Nothing after the cut touches a row field it sends —
+    only `op` is added to a row below, and it does not send that.
     """
     if group_scope is None and wc_scope is not None and payload is not None and not totals_only:
         group_scope = _leader_group_scope(db, payload, day, manager_id)
@@ -760,6 +783,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         for w in result["work_centers"]:
             w["groups"] = [g for g in (w.get("groups") or []) if wc_group.in_scope(
                 group_scope, w["work_center"], g["group"])]
+    if rows_only:
+        return {"rows": result["rows"]}
 
     # SKUs present in the SAP snapshot but absent from the catalog. A code-less
     # line's key is synthetic (see daily_key) and can never come out of the SAP
@@ -1822,6 +1847,9 @@ def list_production_managers(
     elif sees_all or role in ("admin", "top-manager", "shift-manager"):
         if role == "shift-manager" and not sees_all:
             q = q.filter(Manager.id.in_(_shift_manager_units(payload, db)))
+        plant = factory_scope.viewer_unit_ids(db, payload)
+        if plant is not None:
+            q = q.filter(Manager.id.in_(plant or [-1]))
         configured = _configured_manager_ids(db)
         mgrs = [m for m in q.order_by(Manager.name).all() if m.id in configured]
     else:
@@ -2972,6 +3000,14 @@ def save_reconciliation(
 # --------------------------------------------------------------------------- #
 # admin
 # --------------------------------------------------------------------------- #
+def _as_iso_day(s):
+    """A parsed фаза operation's «YYYY-MM-DD» date, or None when blank."""
+    try:
+        return date.fromisoformat(str(s)[:10]) if s else None
+    except ValueError:
+        return None
+
+
 def _upsert_upload(db, manager_id, day, file_type, columns, rows, filename):
     up = db.query(PPUpload).filter(
         PPUpload.manager_id == manager_id, PPUpload.date == day,
@@ -3523,13 +3559,22 @@ def upload_phase(
     faza_file = zaga_file = None
     file_reports = []
 
+    # Operations the file dates BEFORE this day, by date — kept only to fill an
+    # earlier date that has no фаза of its own (see the gap fill below).
+    faza_earlier: dict = {}
     for name, content in blobs:
-        slices = read_workbook_slices(content, day, set(), set(), force_type=force_type)
+        slices = read_workbook_slices(content, None, set(), set(), force_type=force_type)
         rep = {"file": name, "faza": None, "zaga": None}
         fz = slices.get("faza")
         if fz is not None:
             faza_present = True
-            faza_ops += fz["raw"]
+            for op in fz["raw"]:
+                od = _as_iso_day(op.get("date"))
+                if od == day:
+                    faza_ops.append(op)
+                elif od is not None and day - timedelta(days=_SLICE_BACK) <= od < day:
+                    faza_earlier.setdefault(od, []).append(op)
+            fz["raw"] = [op for op in fz["raw"] if _as_iso_day(op.get("date")) == day]
             faza_dates.update(fz["dates"])
             faza_file = name
             rep["faza"] = {"operations": len(fz["raw"]), "dates": [d.isoformat() for d in fz["dates"]]}
@@ -3584,6 +3629,25 @@ def upload_phase(
                       op["name"], op["plan"], op["status"], op["date"], op["conf"]]
                      for op in faza_ops]
         _upsert_upload(db, None, day, "faza", FAZA_COLUMNS, faza_rows, faza_file)
+        # GAP FILL (2026-11-30). A day's slice holds only the operations dated
+        # that day, and a position counts on the day its order FINISHES — so a
+        # step dated a day nobody uploaded (a Sunday) was lost: order 1849635
+        # (F00001225, due 30.11) did its A1461 step «on» 29.11, no 29.11 file
+        # came, and the 30.11 file's copy of it was cut away, leaving «SAP reja»
+        # «—». An earlier date in the window with NO stored фаза now takes this
+        # file's operations dated it. A date that has its own file is never
+        # touched, and a real file for it, uploaded later, replaces the fill.
+        if faza_earlier:
+            have = {d for (d,) in db.query(PPUpload.date).filter(
+                PPUpload.file_type == "faza",
+                PPUpload.date.in_(list(faza_earlier))).distinct().all()}
+            for od, ops_d in sorted(faza_earlier.items()):
+                if od in have:
+                    continue
+                _upsert_upload(db, None, od, "faza", FAZA_COLUMNS, [
+                    [op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
+                     op["name"], op["plan"], op["status"], op["date"], op["conf"]]
+                    for op in ops_d], faza_file)
     if zaga_present:
         _upsert_upload(db, None, day, "zaga", zaga_cols, zaga_rows_all, zaga_file)
 
@@ -3736,7 +3800,8 @@ def get_raw(
     # shift-manager to their shift ∩ plant, none of which they chose. A
     # `page.view.production` grant at "all" is the documented way out of every
     # pin on this page, so it is the way out of this one too.
-    unpinned = (payload.get("role") in ("admin", "top-manager")
+    unpinned = ((payload.get("role") in ("admin", "top-manager")
+                 and not factory_scope.plant_bound(db, payload))
                 or page_scope_is_all(db, payload, PAGE))
     # A leader's cells narrow the raw file the same way they narrow the computed
     # dashboard — and unlike the brigadir scoping below, this one applies to the
@@ -5677,6 +5742,7 @@ def trudoyomkost_analysis(
     db: Session = Depends(get_db),
 ):
     d_from, d_to = _parse_range(date_from, date_to)
+    manager_id = factory_scope.cut_to_plant(db, payload, manager_id)
     return _trudoyomkost_payload(db, manager_id, d_from, d_to, shift)
 
 
@@ -5695,6 +5761,7 @@ def trudoyomkost_export(
     db: Session = Depends(get_db),
 ):
     d_from, d_to = _parse_range(date_from, date_to)
+    manager_id = factory_scope.cut_to_plant(db, payload, manager_id)
     data = _trudoyomkost_payload(db, manager_id, d_from, d_to, shift)
 
     labels = WEEKDAY_LABELS.get(lang, WEEKDAY_LABELS["uz"])
@@ -5998,6 +6065,7 @@ def trudoyomkost_worker_stats(
     db: Session = Depends(get_db),
 ):
     d_from, d_to = _parse_range(date_from, date_to)
+    manager_id = factory_scope.cut_to_plant(db, payload, manager_id)
     return _worker_stats_payload(db, manager_id, d_from, d_to, shift, capacity_pct)
 
 
@@ -6080,6 +6148,7 @@ def trudoyomkost_forecast(
     payload: dict = Depends(require_page(ANALYSIS_PAGE, PAGE)),
     db: Session = Depends(get_db),
 ):
+    manager_id = factory_scope.cut_to_plant(db, payload, manager_id)
     return _forecast_payload(db, manager_id, _parse_date(week_start), weeks, shift, capacity_pct)
 
 
@@ -6196,8 +6265,11 @@ def trudoyomkost_call_tomorrow(
             raise HTTPException(400, "Bad for_date")
     else:
         target = _tomorrow()
-    return {"date": target.isoformat(), "weeks": FORECAST_WEEKS,
-            "rows": _call_rows(db, target, capacity_pct, shift)}
+    rows = _call_rows(db, target, capacity_pct, shift)
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:   # a top-manager pinned to one plant calls its units only
+        rows = [r for r in rows if r.get("manager_id") in set(plant)]
+    return {"date": target.isoformat(), "weeks": FORECAST_WEEKS, "rows": rows}
 
 
 class CallNotifyItem(BaseModel):
@@ -6276,6 +6348,9 @@ def trudoyomkost_call_notify(
 ):
     if not req.items:
         raise HTTPException(400, "No supervisors selected")
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None and any(i.manager_id not in set(plant) for i in req.items):
+        raise HTTPException(403, "This unit is not in your plant")
     # each item's date comes from its shift section's picker (explicit, so no
     # midnight-rollover guard needed); any calendar date is allowed by design
     targets: dict[int, date] = {}

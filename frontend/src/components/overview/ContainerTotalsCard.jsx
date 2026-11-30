@@ -89,7 +89,14 @@ const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (
 // one to `after` beyond it — a TV cannot be scrolled — while the «Jami»
 // column still counts the whole day; `size="lg"` sets it in reading-distance
 // type. Both apply only where they are passed («Smena kunligi» is unchanged).
-export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md" }) {
+// `bring` (hours, the «Konteynerlar» board's 2 — 2026-11-26, the operator:
+// «hozir should be 20–21 for 22–23 … put for all hours»): every hour's numbers
+// move that many columns LEFT — a column is the hour the containers are
+// PREPARED in, not the hour they are used — and the shift windows and the
+// shift line move with them, so no hour falls out of the day. «HOZIR» is then
+// the hour to act on (gold), under «20:00 da tayyorlang — 22:00–23:00 uchun
+// kerak». Without it: «Hozir» and a gold «Tayyorlang» one hour ahead, as before.
+export function HourlyTable({ day, params, enabled = true, t, refetchInterval = false, around = null, size = "md", bring = 0 }) {
   const big = size === "lg";
   const { data, isLoading, isError } = useQuery({
     queryKey: ["shift-daily-containers-hourly", day, params],
@@ -107,6 +114,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
   const nowMin = day === now.iso ? now.min : day === prevISO(now.iso) ? now.min + DAY : null;
   const nowHour = nowMin == null ? null : Math.floor(nowMin / 60);
   const prepHour = nowHour == null ? null : nowHour + 1;
+  const goldHour = bring ? nowHour : prepHour;    // the hour somebody acts on NOW
 
   // Bring the current hour into view once the table is there: the sticky
   // first column covers the left edge, so the current hour lands just right
@@ -130,17 +138,20 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
       {prepHour != null ? (
         <span className="text-[12px] font-medium px-2 py-0.5 rounded-md"
           style={{ color: "var(--brand-text)", background: "rgba(200,151,63,0.14)", border: "1px solid rgba(200,151,63,0.35)" }}>
-          {t("production.hourly.prepNow").replace("{at}", clock((prepHour - 1) * 60))
-            .replace("{span}", `${clock(prepHour * 60)}–${clock((prepHour + 1) * 60)}`)}
+          {t("production.hourly.prepNow").replace("{at}", clock(nowHour * 60))
+            .replace("{span}", `${clock((nowHour + (bring || 1)) * 60)}–${clock((nowHour + (bring || 1) + 1) * 60)}`)}
         </span>
       ) : (
         <span className="text-[12px]" style={{ color: "var(--text-3)" }}>{t("production.contTotals.notToday")}</span>
+      )}
+      {bring > 0 && (
+        <span className="w-full text-[11px]" style={{ color: "var(--text-3)" }}>{t("production.hourly.bringNote")}</span>
       )}
     </div>
   );
   if (isError) return <>{head}<div className="text-sm" style={{ color: "var(--text-3)" }}>{t("production.contTotals.failed")}</div></>;
   if (isLoading || !data) return <>{head}<SkeletonBlock className="h-40 w-full" /></>;
-  const hours = data.hours ?? [];
+  const hours = (data.hours ?? []).map((x) => (bring ? { ...x, h: x.h - bring } : x));
   const untimed = data.untimed ?? {};
   const keys = (data.keys ?? KEYS).filter((k) => hours.some((x) => x.counts?.[k]) || untimed[k]);
   if (!hours.length || !keys.length) {
@@ -154,7 +165,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
     const st = toMin(x.start);
     let en = toMin(x.end);
     if (st != null && en != null && en <= st) en += DAY;
-    return { n: x.shift, st, en };
+    return { n: x.shift, st: st == null ? st : st - bring * 60, en: en == null ? en : en - bring * 60 };
   }).filter((x) => x.st != null && x.en != null);
   const pick = shifts.find((x) => x.n === Number(params?.shift));
   const s1 = shifts.find((x) => x.n === 1);
@@ -215,7 +226,7 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
         background: heat(n, max),
         opacity: past(h) ? 0.55 : 1,
         color: n ? "var(--text-1)" : "var(--text-4)",
-        fontWeight: bold || (n && h === prepHour) ? 700 : n ? 600 : 400 }}>
+        fontWeight: bold || (n && h === goldHour) ? 700 : n ? 600 : 400 }}>
       {n ? fmt(n) : "·"}
     </td>
   );
@@ -252,12 +263,13 @@ export function HourlyTable({ day, params, enabled = true, t, refetchInterval = 
               {shown.map((h) => (
                 <th key={h} ref={h === nowHour || (nowHour != null && nowHour < lo && h === lo) ? nowRef : undefined}
                   className={`${big ? "px-3 py-2" : "px-2 py-1.5"} font-medium text-center whitespace-nowrap align-bottom`}
-                  title={h === prepHour ? t("production.hourly.prepHint") : h === nowHour ? t("production.contTotals.nowHint") : undefined}
+                  title={h === goldHour ? t("production.hourly.prepHint")
+                    : h === nowHour ? t("production.contTotals.nowHint") : undefined}
                   style={{ borderLeft: "1px solid var(--border)", ...divL(h), ...ring(h, true, false),
-                    background: h === prepHour ? "var(--brand)" : "transparent",
-                    color: h === prepHour ? "var(--on-brand)" : h === nowHour ? "var(--brand-text)" : past(h) ? "var(--text-4)" : "var(--text-2)",
-                    fontWeight: h === prepHour || h === nowHour ? 700 : 500 }}>
-                  {h === prepHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t("production.hourly.prep")}</div>}
+                    background: h === goldHour ? "var(--brand)" : "transparent",
+                    color: h === goldHour ? "var(--on-brand)" : h === nowHour ? "var(--brand-text)" : past(h) ? "var(--text-4)" : "var(--text-2)",
+                    fontWeight: h === goldHour || h === nowHour ? 700 : 500 }}>
+                  {h === goldHour && h !== nowHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t("production.hourly.prep")}</div>}
                   {h === nowHour && <div className={`${big ? "text-[11px]" : "text-[9px]"} uppercase tracking-wider leading-none mb-0.5`}>{t("production.contTotals.now")}</div>}
                   {hourLabel(h)}–{hourLabel(h + 1)}
                 </th>

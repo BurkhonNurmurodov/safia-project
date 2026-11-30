@@ -4,8 +4,8 @@ Per-profile admin capabilities.
 The platform has two independent permission axes:
 
   * **pages × roles** (``app/permissions.py``) — which PAGES a ROLE may open.
-    Coarse, shared by everyone holding that role, edited on the admin Access
-    tab.
+    Coarse, shared by everyone holding that role, edited as the role ticks on
+    the org chart's «Ilovalar» (the Access tab was retired on 2026-11-16).
   * **capabilities × profiles** (this module) — which admin-only ACTIONS ONE
     person may perform, and which PAGES ONE person may open and how much of
     each page's data they see. Fine-grained, per individual, edited on the
@@ -22,7 +22,7 @@ THE RULES, in one place:
 
    PAGE access is the one place a subtraction exists: a ``page.view.*`` entry
    may carry ``mode="deny"``, which CLOSES a page the person's role opens on
-   the Access matrix. It is deliberately confined to the page family, because a
+   the role × page matrix. It is deliberately confined to the page family, because a
    page is gated in exactly two places (``require_page`` here, ``canAccessPage``
    on the client) while a role-native action is gated by hardcoded checks
    scattered across every router — a deny list those checks never consult would
@@ -118,7 +118,7 @@ from app.models import (
     UserCapability,
 )
 from app.permissions import PAGE_KEYS
-from app.services import shift_scope
+from app.services import factory_scope, shift_scope
 
 _oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/webapp")
 
@@ -208,7 +208,7 @@ ADMIN_PAGES = (
     "zagruzka", "downtime", "staff", "shift-daily", "production", "trudoyomkost",
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
-    "education", "assessment", "people", "api",
+    "education", "assessment", "people",
     "container-flow", "idle-solutions",
 )
 
@@ -298,7 +298,9 @@ CAPABILITIES = [
     # accessible page" fallback use, so the Permissions tab reads like the menu.
     {"key": page_cap(p), "group": "pages", "pages": [p], "tab": None,
      "scoped": p in SCOPED_PAGES, "page": p}
-    for p in PAGE_KEYS
+    # «API» opens per profile on its own «Profillar» tab (2026-11-27), never by
+    # a page-view grant: two doors would let one show what the other hides.
+    for p in PAGE_KEYS if p != "api"
 ] + [
     # `admin_tab` / `admin_page` name what the Permissions tab labels the row
     # by — the admin page's or the page's own nav label, no caps.* strings.
@@ -442,8 +444,19 @@ def caller_denied_pages(db: Session, payload: dict) -> list[str]:
     hatch for one person in a position that is otherwise blocked. Admins are
     never denied; they are the baseline the whole system imitates and locking
     one out of a page would leave nobody able to lift it."""
-    if not payload or payload.get("role") == "admin":
+    if not payload:
         return []
+    if payload.get("role") == "admin":
+        # the pages an owner switched off for this admin (admin_guard)
+        from app.services import admin_guard, api_tokens
+        denied = admin_guard.blocked_pages(db, payload)
+        # «API» is the owners' page, and whoever they give it on «Profillar»
+        if not admin_guard.is_owner(db, payload):
+            rows = api_tokens.access_rows(db)
+            if not any(k.startswith("admin:") for k in rows) \
+                    or not rows.get(viewer_profile_key(db, payload)):
+                denied.add("api")
+        return sorted(denied)
     try:
         telegram_id = int(payload.get("sub"))
     except (TypeError, ValueError):
@@ -489,7 +502,10 @@ def caller_caps(db: Session, payload: dict,
     if not payload:
         return {}
     if payload.get("role") == "admin":
-        return {k: "all" for k in CAPABILITY_KEYS}
+        # every right, less any an owner switched off for this admin (admin_guard)
+        from app.services import admin_guard
+        off = admin_guard.blocked_caps(db, payload)
+        return {k: "all" for k in CAPABILITY_KEYS if k not in off}
     try:
         telegram_id = int(payload.get("sub"))
     except (TypeError, ValueError):
@@ -509,9 +525,20 @@ def caller_caps(db: Session, payload: dict,
     return caps
 
 
+def _bounded(db: Session, payload: dict, scope: Optional[str]) -> Optional[str]:
+    """A scope as the SERVER applies it. A top-manager pinned to one plant
+    (`factory_scope.PLANT_BOUND_ROLES`, 2026-11-26) never reaches every unit:
+    a grant at «all» reads as «own» for them, and their «own» is their plant's
+    units (:func:`profile_unit_ids`). The UI's reading (:func:`page_scopes`)
+    keeps «all» — it shows them the unit pickers, which the server cuts."""
+    if scope == "all" and factory_scope.plant_bound(db, payload):
+        return "own"
+    return scope
+
+
 def cap_scope(db: Session, payload: dict, capability: str) -> Optional[str]:
     """``"own"`` / ``"all"`` if the caller holds the capability, else None."""
-    return caller_caps(db, payload).get(capability)
+    return _bounded(db, payload, caller_caps(db, payload).get(capability))
 
 
 def has_cap(db: Session, payload: dict, capability: str) -> bool:
@@ -539,8 +566,10 @@ def page_view_scope(db: Session, payload: dict, page: str) -> Optional[str]:
     :data:`_READS_PAGE_WHOLE` for this page reads as ``"all"``."""
     held = caller_caps(db, payload)
     if any(p == page and c in held for c, p in _READS_PAGE_WHOLE.items()):
-        return "all"
-    return held.get(page_cap(page))
+        # A plant-bound top-manager reads even a page they administer within
+        # their plant only (see :func:`_bounded`).
+        return _bounded(db, payload, "all")
+    return _bounded(db, payload, held.get(page_cap(page)))
 
 
 def page_scope_is_all(db: Session, payload: dict, page: str) -> bool:
@@ -582,6 +611,12 @@ def capability_pages(db: Session, payload: dict) -> list[str]:
     for c in CAPABILITIES:
         if c["key"] in held:
             pages += [p for p in c["pages"] if p not in pages]
+    if "api" not in pages and payload and payload.get("role") != "admin":
+        # a profile «Profillar» gives a tab opens the «API» page (api_tokens)
+        from app.services import api_tokens
+        rows = api_tokens.access_rows(db)
+        if rows and rows.get(viewer_profile_key(db, payload)):
+            pages.append("api")
     return pages
 
 
@@ -609,8 +644,6 @@ def leaders_admin(db: Session, payload: Optional[dict]) -> bool:
     Permissions tab (rule 5)."""
     if not payload:
         return False
-    if payload.get("role") == "admin":
-        return True
     return CAP_LEADERS_ADMIN in caller_caps(db, payload)
 
 
@@ -621,9 +654,9 @@ def is_admin_or(db: Session, payload: Optional[dict], *capabilities: str) -> boo
     how a grant silently stops reaching one door."""
     if not payload:
         return False
-    if payload.get("role") == "admin":
-        return True
     held = caller_caps(db, payload)
+    if payload.get("role") == "admin" and not capabilities:
+        return True
     return any(c in held for c in capabilities)
 
 
@@ -752,9 +785,15 @@ def account_cap_scope(db: Session, telegram_id: int,
     entry or any position it holds wins, because a notification withheld is not
     recoverable the way an extra one is."""
     scopes = {caps_for_user(db, telegram_id).get(capability)}
-    for key in account_profile_keys(db, telegram_id):
+    keys = account_profile_keys(db, telegram_id)
+    for key in keys:
         scopes.add(caps_for_profile(db, key).get(capability))
     if "all" in scopes:
+        # An account whose every profile is a top-manager pinned to one plant
+        # is told about that plant's units only (see :func:`_bounded`).
+        if keys and all(factory_scope.profile_factory_id(db, *parse_profile_key(k)) is not None
+                        for k in keys):
+            return "own"
         return "all"
     if "own" in scopes:
         return "own"
@@ -786,10 +825,15 @@ def profile_unit_ids(db: Session, key: Optional[str]) -> Optional[list[int]]:
     caller's active profile) and by notification fan-out (via a stored grant),
     so what a grantee is *told about* can never drift from what they may act on.
     Roles the staff scoping leaves unfiltered — admin, top-manager, leader —
-    return None here for the same reason."""
+    return None here for the same reason; a top-manager pinned to one plant
+    (`factory_scope.PLANT_BOUND_ROLES`, 2026-11-26) returns that plant's units,
+    archived ones included."""
     role, ref = parse_profile_key(key)
     if role == "supervisor":
         return [ref] if ref else []
+    if role in factory_scope.PLANT_BOUND_ROLES:
+        return factory_scope.factory_manager_ids(
+            db, factory_scope.profile_factory_id(db, role, ref))
     if role == "shift-manager":
         # Every unit, every plant — services/shift_scope.py, the reach /staff,
         # /concerns and /production read (2026-11-04).
@@ -838,12 +882,24 @@ def _clean_diff(grants: dict[str, str] | None,
     return clean, block, drop
 
 
+def _menus_follow(*diffs) -> None:
+    """A save that grants or clears «Xabarnoma» moves the bot's /broadcast menu
+    row with it (`telegram_bot.sync_broadcast_menus`) — on a thread, because it
+    talks to Telegram and the save must not wait for that."""
+    cap = tab_cap("broadcast")
+    if any(cap in d for d in diffs):
+        import threading
+        from app.telegram_bot import sync_broadcast_menus
+        threading.Thread(target=sync_broadcast_menus, daemon=True).start()
+
+
 def apply_caps(db: Session, telegram_ids: list[int],
                grants: dict[str, str] | None = None,
                revokes: list[str] | None = None,
                denies: list[str] | None = None,
                actor_name: str | None = None,
-               actor_telegram_id: int | None = None) -> dict[int, dict[str, str]]:
+               actor_telegram_id: int | None = None,
+               commit: bool = True) -> dict[int, dict[str, str]]:
     """Apply a DIFF — grant/rescope ``grants``, block ``denies``, clear
     ``revokes`` — to every listed Telegram account, leaving their other
     capabilities untouched.
@@ -853,10 +909,11 @@ def apply_caps(db: Session, telegram_ids: list[int],
     grants. Replacing would silently wipe whatever the admin wasn't looking at.
     With a diff, ticking one box for five people means exactly that.
 
-    The three directions are the row's three states: a grant row, a deny row, or
-    no row at all ("inherit" — the role × page matrix decides). ``revokes``
-    therefore clears a deny just as it clears a grant; which one it was is what
-    the audit action records.
+    Three directions: a grant row, a deny row, or no row at all (the role ×
+    page matrix — the org chart's role ticks — decides). ``revokes`` therefore
+    clears a deny just as it clears a grant; which one it was is what the audit
+    action records. The Permissions tab shows a page as YES / NO and stores
+    only the entry that differs from that baseline (``admin_set_capabilities``).
 
     Returns the resulting {telegram_id: {capability: scope}}. The audit log
     records each capability separately, so history reads as individual grants
@@ -913,7 +970,11 @@ def apply_caps(db: Session, telegram_ids: list[int],
                 db.delete(row)
                 _audit(tid, capability, "undenied" if was_deny else "revoked", None)
 
+    if not commit:   # the caller commits several diffs as one save
+        db.flush()
+        return {tid: caps_for_user(db, tid) for tid in telegram_ids}
     db.commit()
+    _menus_follow(clean, drop)
     return {tid: caps_for_user(db, tid) for tid in telegram_ids}
 
 
@@ -924,7 +985,7 @@ def perms_for_profile(db: Session, key: Optional[str]) -> dict[str, dict]:
 
     What the Permissions tab reads back to render a profile target. Both kinds
     of entry come back together because they occupy the same row and the same
-    three-state control. Guards read the same rows through
+    YES / NO row. Guards read the same rows through
     :func:`caps_for_profile` and :func:`denied_pages_for_profile`."""
     if not key:
         return {}
@@ -943,7 +1004,8 @@ def apply_profile_perms(db: Session, profile_keys: list[str],
                         revokes: list[str] | None = None,
                         denies: list[str] | None = None,
                         actor_name: str | None = None,
-                        actor_telegram_id: int | None = None) -> dict[str, dict]:
+                        actor_telegram_id: int | None = None,
+                        commit: bool = True) -> dict[str, dict]:
     """The :func:`apply_caps` diff, applied to PROFILES instead of accounts.
 
     Same three directions, same meaning, one different subject: what lands here
@@ -1004,7 +1066,11 @@ def apply_profile_perms(db: Session, profile_keys: list[str],
                 db.delete(row)
                 _audit(key, capability, "undenied" if was_deny else "revoked", None)
 
+    if not commit:   # the caller commits several diffs as one save
+        db.flush()
+        return {key: perms_for_profile(db, key) for key in profile_keys}
     db.commit()
+    _menus_follow(clean, drop)
     return {key: perms_for_profile(db, key) for key in profile_keys}
 
 
@@ -1030,10 +1096,10 @@ def require_cap(*capabilities: str):
         db: Session = Depends(get_db),
     ):
         payload = _decode(token)
-        if payload.get("role") == "admin":
-            return payload
+        # an admin passes unless an owner switched every one of these off
+        # (caller_caps leaves blocked rights out for admins too)
         held = caller_caps(db, payload)
-        if not any(c in held for c in wanted):
+        if not any(c in held for c in wanted) and not (payload.get("role") == "admin" and not wanted):
             raise HTTPException(status_code=403, detail="Admin access required")
         return payload
 

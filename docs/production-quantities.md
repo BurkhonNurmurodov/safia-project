@@ -350,6 +350,28 @@ inflated on both sides.
 
 ### Which DAY a position counts on (`pp_calc.DUE_DAY_FROM`)
 
+> **The due day is col K, not col J (2026-11-28, v4.693.0).** In the заголовок
+> export col J is «СрокНачала/Базис» — the order's START — and col K is
+> «БазисСрокКонца», its FINISH (the operator confirmed both). `pp_parser`
+> read J, so an order looked due a day before its own work: Торт Барби 1848517
+> (J 27.11, work 28.11) landed on 27.11, already filled, i.e. on no day; and
+> Talipova's F00001225 on 28.11 read order 1848463 (1560, J 28.11) instead of
+> 1847379 (1200, K 28.11). The column is now found by its HEADER («срок» +
+> «конц»), `ZG_DATE` = 11 (K) when no header names it; a blank finish keeps the
+> operation's own date. For a few hours that day (v4.692.0) the due-day rule was
+> switched off instead (`OWN_DAY_FROM`, «put the file's rows on the file's day»)
+> and 27–28.11 re-stated from the stored files
+> (`startup.own_day_refill_nov27_28`); that was taken back once the cause was
+> found. **Consequence to know**: every day from 17.09 to 28.11 was keyed by the
+> START date; stored days do not re-read themselves, and the stored заголовок
+> rows carry J, so a day is corrected only by uploading its files again.
+>
+> **27.11 and 28.11 re-dated without a re-upload (2026-11-28, one-shot `services/zaga_k_nov27_28.py`).** The col K dates of the operator's «zaga 2711» / «zaga 2811» files are embedded in the module; the stored zaga rows of those two days get them (row index 6) and both days are re-ingested, SAP columns only. Talipova's F00001225 on 28.11: 1,560 → 1,200. Earlier days still carry col J until their files are uploaded again.
+>
+> **Some products count by each OPERATION's own day (2026-11-29, `pp_parser.OP_DAY_SKUS`).** The operator: «every product works differently». A product in that set gets NO due day from the заголовок, so `pp_calc.ops_for_day` counts each of its фаза operations on its own date (col H). Today only Сан-Себастьян чизкейк **F00000548**, made over two days — 28.11: A2751 4,200 (order 1848472, step 0020) and A1464 / A1461 2,100 (order 1847389, steps 0040 / 0060), exactly the brigadir's plan. Every other product keeps the finish day (Talipova's F00001225 stays 1,200 on 28.11). A new product is one more code in the set. (v4.698.0 had dated it by the order's START, col J — 4,200 landed right but 1847389's steps went to 27.11; v4.699.0 replaced that. The stored 25–29.11 rows of F00000548 were re-done once, `services/zaga_opday_nov29.py`.)
+
+> **A step dated a day nobody uploaded is no longer lost (2026-11-30, `upload_phase`'s gap fill).** A фаза slice keeps only the operations dated its own day, and a position counts on the day its order finishes — so on 30.11 Talipova's F00001225 had «SAP reja» «—» on A1461: order 1849635 (1,800, due 30.11) did that step «on» Sunday 29.11, no 29.11 file was uploaded, and the 30.11 file's copy of it was cut away. An upload now also stores its operations dated an EARLIER day of the window (`_SLICE_BACK`) that has NO фаза of its own, as that day's slice. A day with its own file is never touched; a real file for it, uploaded later, replaces the fill. Nothing reaches backwards: the earlier day is not re-ingested, only read by the days that pool it. The 30.11 file, uploaded before the fix, was mended once by `services/faza_gap_nov29.py`: its 233 steps dated 29.11 filed as 29.11's slice and 30.11 re-ingested (SAP columns only).
+
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок
 col J), for **both shifts**, and on no other day.
@@ -660,6 +682,9 @@ last columns, after «Pareto» (the operator's call, same day), and
   not among the five and stays. **23 Nov: Artikova Masuda** gets it —
   `startup.container_cols_artikova` (flag
   `oneshot:container_cols_artikova_nov23`), registered after the five's close.
+  **24 Nov: Murodali Ochilov** — `startup.container_cols_ochilov` (flag
+  `oneshot:container_cols_ochilov_nov24`); from then the matcher also takes a
+  name's first words in either order, since that unit is named given name first.
 - **…and the Almaty unit holds it** (2026-11-22, the operator, the column
   picker's container columns on screen: «can you open for him container page
   for almata filial»). `startup.container_cols_almaty` (`later`, both
@@ -672,8 +697,9 @@ last columns, after «Pareto» (the operator's call, same day), and
 
 ### Hourly containers — «Jamoalar» → «Soatlik» (2026-11-12)
 
-**Shown to admins and shift managers only** (the operator, 2026-11-12,
-v4.479.0; hidden from everybody in v4.475.0): `HOURLY_ROLES` in
+**Shown to admins, shift managers and supervisors (brigadirs)** (the operator,
+2026-11-12, v4.479.0, admins and shift managers; supervisors added 2026-11-23;
+hidden from everybody in v4.475.0): `HOURLY_ROLES` in
 `Production.jsx`; anyone else who had saved `hourly` reads «Yuklama». The
 backend serves the shift clocks to every caller — this is a display choice,
 not a permission. The hourly TELEGRAM message is wanted LATER and is not built
@@ -711,8 +737,26 @@ it moves on by itself at the top of the hour.
 - «Now» is today's page, or yesterday's while a night shift runs past
   midnight; any other date opens on its first hour. A plan that does not fit
   the shift keeps going past its end, so those hours are still offered.
-- Lines with no Трудоемкость, or a team with no people, have no hour and are
-  left out of this view (they still count on «Konteynerlar»).
+- Lines with no Трудоемкость have no hour and are left out of this view (they
+  still count on «Konteynerlar»). A team with a TYPED 0 has none either.
+- **A team nobody typed «Bugungi fakt» for is timed with the people its plan
+  NEEDS** (2026-11-24). The operator, on Talipova Mamura's page: the plan was
+  written the day before and «Konteynerlar» showed 1,113 containers, but
+  «Soatlik» showed 2 — «Bugungi fakt» was typed for 1 team of 5, so the other
+  four had no hours, and AXO, who asks at 06:00 for 08:00, had nothing to ask
+  from. Since `ZAGRUZKA_FROM` the headcount is the typed number only, and
+  nobody types the day's headcount before the people arrive. So, for the
+  TIMING only, an untyped team takes `needed_people` =
+  ROUND(Σ Общ.трудаёмкость of its planned lines ÷ the unit's productive
+  minutes per person), at least 1 — the form's own «Nechta odam kerak» row —
+  which spreads its plan over about one shift in «Navbat» order. A typed
+  number always wins (the hours firm up the moment it is typed); the
+  загрузка, the load, ΣN and the Excel still read the typed number only.
+  Both twins hold it — `hourly_containers.needed_people` / `team_people`
+  (Smena kunligi, the container flow, its readiness check) and
+  `neededPeople` in `HourlyContainers.jsx`; `unit_teams` says `people_est`.
+  On «Soatlik» an estimated team's count reads «≈ 640» (its title names the
+  people used) and a line under the cards says how many teams were timed so.
 - Not built (ask first): a typed start hour per line, a Telegram message per
   hour, a lead time other than one hour.
 
@@ -1057,6 +1101,13 @@ alone, and a leader gets it only when they run two or more cells.
   option prints the code and leader, then the work centre + letter the team
   card prints («9422 · Ivanov I. · A1431»). A pick the list no longer carries
   (another brigadir or day) is ignored by the server and dropped by the page.
+- **Three cells are never offered** (`PICK_HIDDEN_CODES` in
+  `routers/production.py`, 2026-11-24, the operator: «in workload file for
+  Aripova Manzura can you remove the teams 0812 0822 2511 … it should not
+  affect anything»): service cells of her unit with no positions on the page.
+  Only this list loses them — they stay in the unit, and attendance, KPI and
+  every загрузка figure read them as before. A new code there is one more
+  entry in that set.
 - **The «Odamlar soni» save takes the pick as well.** That save deletes a group
   pin its body does not list, and a narrowed page lists only the picked cell's
   groups — so without it an admin saving cell A's people would wipe the sibling
@@ -1084,3 +1135,32 @@ Excel has no «№» column (Excel's own row numbers), so the file is unchanged.
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «Zagruzka fayli» on a phone (cells by code, positions as cards, «Odamlar soni» hidden for leaders) and the «—» empty day for non-admins (every width). md+ is unchanged.
+
+## The positions table is typed like a spreadsheet (2026-11-24)
+
+The operator: «can we write it in easier way, not first click edit it or smth
+else — like a spreadsheet». Every typed cell of the «Pozitsiyalar» table
+(ПЛАН, ФАКТ, «Navbat», a container's «sig'im») is `QtyCell` in
+`pages/Production.jsx`, and it now opens on ONE click or tap, its whole value
+selected, so what is typed replaces it. Before, a click only selected the cell
+and a double-click (or a second tap) opened it, behind a hover pencil and a
+«Qo'lda o'zgartirish» tooltip on every cell — both are gone; an editable cell
+outlines itself under a pointer instead (`.qty-cell` in `index.css`).
+
+- Enter commits and goes down (Shift+Enter up), Tab right, ↑ ↓ commit and move
+  by row, ← → move once the caret is at the edge (or on the just-opened,
+  all-selected value), Escape cancels.
+- A cell reached by the keys is SELECTED (gold ring): a digit opens it on that
+  digit, Enter / F2 on its value, Delete clears it — unchanged.
+- **A block pasted from Excel fills the grid** (`pastedGrid` / `pasteGrid`):
+  tabs step right, new lines step down, from the cell it lands on; each cell is
+  saved — and undone — on its own through its own `onSave`, a cell the block
+  reaches that is not editable (a closed day) is skipped. One pasted value is
+  that cell's.
+- **«Faza» (`op`) is typed the same way** (2026-11-24, the operator: «i want to
+  change just faza»): the same `QtyCell` with `text` — saved as typed, trimmed,
+  a blank clears it — through the catalog's own whole-line edit
+  (`PUT /admin/production/catalog/{id}` `{op}`), so it is editable for whoever
+  may edit the catalog on that day; the SAP-codes grant's door carries the code
+  alone, so for its holders the cell stays read-only.
+- The phone cards (`QtyField`, below md) are untouched.

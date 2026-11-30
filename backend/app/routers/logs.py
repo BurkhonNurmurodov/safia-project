@@ -39,13 +39,13 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, cast, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import ActionLog
+from app.models import ActionLog, Admin
 from app.capabilities import require_tab
-from app.services import action_log, action_undo
+from app.services import action_log, action_undo, admin_guard
 from app.xlsx_delivery import deliver_xlsx
 
 router = APIRouter(prefix="/api/admin/logs", tags=["logs"])
@@ -114,8 +114,14 @@ class _F:
         # `grant`: only what was done THROUGH a granted capability — the view
         # the retired «Harakatlar tarixi» page was (2026-11-16).
         self.via = via
+        self.hide = None            # set by _filters for a viewer who is no owner
+
+    def visible(self, query):
+        """Every read of the register goes through here (via `apply`)."""
+        return query.filter(self.hide) if self.hide is not None else query
 
     def apply(self, query, except_: str = ""):
+        query = self.visible(query)
         query = query.filter(ActionLog.created_at >= self.start,
                              ActionLog.created_at < self.end)
         if self.category and except_ != "category":
@@ -186,9 +192,36 @@ def _filters(
     q: Optional[str] = Query(None),
     enriched: Optional[str] = Query(None, description="auto | rich"),
     via: Optional[str] = Query(None, description="grant"),
+    db: Session = Depends(get_db),
+    caller: dict = Depends(_tab),
 ) -> _F:
-    return _F(date_from, date_to, category, action, outcome, source, actor,
-              unit_id, q, enriched, via)
+    f = _F(date_from, date_to, category, action, outcome, source, actor,
+           unit_id, q, enriched, via)
+    f.hide = _owners_hidden(db, caller)
+    return f
+
+
+def _one_row(db: Session, caller: dict, log_id: int):
+    q = db.query(ActionLog).filter(ActionLog.id == log_id)
+    hide = _owners_hidden(db, caller)
+    return (q.filter(hide) if hide is not None else q).first()
+
+
+def _owners_hidden(db: Session, caller: dict):
+    """A regular admin never sees the owners act on an admin — a login, a
+    profile, an account, a grant — nor any `owner.*` action
+    (services/admin_guard.py). None = nothing hidden (an owner, or no owners).
+    NULLs are folded to '' / 0 so a row with no actor or target is never
+    hidden by accident."""
+    own = list(admin_guard.owners(db))
+    if not own or admin_guard.is_owner(db, caller):
+        return None
+    admin_tids = [str(t) for (t,) in db.query(Admin.telegram_id).all()]
+    target = func.coalesce(ActionLog.target_id, "")
+    on_admin = or_(target.like("admin:%"),
+                   and_(func.coalesce(ActionLog.target_kind, "") == "user", target.in_(admin_tids)))
+    by_owner = func.coalesce(ActionLog.actor_telegram_id, 0).in_(own)
+    return not_(or_(and_(by_owner, on_admin), ActionLog.action.like("owner.%")))
 
 
 # ── rendering ─────────────────────────────────────────────────────────────────
@@ -396,9 +429,9 @@ def facets(
 
 
 @router.get("/{log_id}")
-def one(log_id: int, db: Session = Depends(get_db), _: dict = Depends(_tab)):
+def one(log_id: int, db: Session = Depends(get_db), caller: dict = Depends(_tab)):
     """A single row — for a deep link out of a notification or another page."""
-    r = db.query(ActionLog).filter_by(id=log_id).first()
+    r = _one_row(db, caller, log_id)
     if not r:
         raise HTTPException(status_code=404, detail="Not found")
     undone = action_undo.undone_map(db, [r.id])
@@ -423,7 +456,7 @@ def undo(log_id: int, db: Session = Depends(get_db),
     (2026-11-19: everything is grantable). Its reach is the union of everything
     it can reverse, so that grant is a capability for all of them at once.
     """
-    r = db.query(ActionLog).filter_by(id=log_id).first()
+    r = _one_row(db, caller, log_id)
     if not r:
         raise HTTPException(status_code=404, detail="Not found")
     undone = bool(action_undo.undone_map(db, [r.id]))

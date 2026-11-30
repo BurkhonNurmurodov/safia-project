@@ -1,31 +1,50 @@
-"""Personal tokens for the external read API (2026-11-11) — GitHub's model.
+"""Tokens for the external read API — per PROFILE and per API (2026-11-27).
 
-Whoever may open the «API» page (`page.view.api`) makes tokens for themselves
-there. A token is shown ONCE and kept as a SHA-256 digest; it carries a name
-and an expiry (30 days to a year, or never), and it is its OWNER's: every call asks again
-whether that person still holds the profile and the page, so taking either
-away stops their tokens at once — nothing to remember to revoke. The owner (or
-an admin) revokes one by hand. See docs/ext-api.md.
+The «API» page (/tokens) has one tab per API. An admin gives a PROFILE some of
+those tabs on «Profillar» (`ApiAccess`); the page then opens to whoever holds
+that profile, showing only those tabs, and they make tokens for themselves —
+or an admin makes one for them. A token names the ENDPOINTS it opens (within
+its owner's tabs) and when it expires; it reaches an endpoint only while its
+owner profile still has that endpoint's tab, so taking a tab away stops the
+endpoints at once and giving it back brings them back — and while the profile
+itself still stands: deleted, ended or an archived unit, its tokens stop too.
+
+A token is kept as a SHA-256 digest (what a call is checked against) AND
+sealed with the server's key (`web_auth.seal_password`), so its owner can copy
+it again at any time — only its owner, never a manager. The managers (the
+owners alone, `manages`) see every token and revoke any. See docs/ext-api.md.
 """
 from __future__ import annotations
 
 import hashlib
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
 
 from app import identity
-from app.models import Admin, ApiToken
+from app.models import Admin, ApiAccess, ApiToken, Manager, RoleProfile
 
 PAGE = "api"
 DAYS = (30, 90, 365, 0)   # 0 = never expires (the operator's call, 2026-11-11)
 # «Never» is stored as a date a century away: `expires_at` stays NOT NULL and
 # every reader keeps one comparison.
 NEVER_DAYS = 36500
-MAX_ACTIVE = 10          # per owner
+MAX_ACTIVE = 10          # per owner profile
 _SEEN_EVERY = timedelta(minutes=1)
+
+# THE registry: an API is a tab of the «API» page, a part of the manual
+# (`ext_api_manual.PARTS`) and a set of /api/ext/v1 endpoints. A new endpoint
+# is one entry here (a test holds every ext route to it).
+APIS: dict[str, tuple[str, ...]] = {
+    "production": ("cells", "production", "attendance"),
+    "equipment": ("equipment",),
+}
+ENDPOINT_API = {e: api for api, eps in APIS.items() for e in eps}
+# A token made before endpoints were chosen (v4.460–4.684) reads these.
+LEGACY_ENDPOINTS = APIS["production"]
 
 
 def _now() -> datetime:
@@ -48,34 +67,172 @@ def never(row: ApiToken) -> bool:
     return row.expires_at - row.created_at > timedelta(days=NEVER_DAYS // 2)
 
 
+def endpoints_of(row: ApiToken) -> tuple[str, ...]:
+    eps = getattr(row, "endpoints", None)
+    return tuple(e for e in (eps if eps is not None else LEGACY_ENDPOINTS) if e in ENDPOINT_API)
+
+
+def clean_endpoints(endpoints: Iterable[str], tabs: Iterable[str]) -> list[str]:
+    """The asked endpoints that exist and sit under one of `tabs`, in registry order."""
+    asked, tabs = set(endpoints), set(tabs)
+    return [e for e, api in ENDPOINT_API.items() if e in asked and api in tabs]
+
+
+# ── who has which tabs ───────────────────────────────────────────────────────
+
+_access_cache: dict = {"at": 0.0, "rows": {}, "every": {}}
+_ACCESS_TTL = 30.0
+
+
+def _standing(db: Session, keys: Iterable[str]) -> set[str]:
+    """The keys whose profile still stands: a `role_profiles` row not ended (a
+    leader Verifix dismissed is), or — a brigadir — a unit not archived. A
+    deleted profile, or a key that names none, stands for nothing."""
+    parsed = {k: identity.parse_profile_key(k) for k in keys}
+    units = sorted({ref for role, ref in parsed.values() if role == "supervisor" and ref})
+    profs = sorted({ref for role, ref in parsed.values() if role and role != "supervisor" and ref})
+    ok_units = {i for (i,) in db.query(Manager.id).filter(
+        Manager.id.in_(units), Manager.archived.is_(False))} if units else set()
+    ok_profs = {i for (i,) in db.query(RoleProfile.id).filter(
+        RoleProfile.id.in_(profs), RoleProfile.ended_on.is_(None))} if profs else set()
+    return {k for k, (role, ref) in parsed.items()
+            if ref in (ok_units if role == "supervisor" else ok_profs)}
+
+
+def access_rows(db: Session, every: bool = False) -> dict[str, tuple[str, ...]]:
+    """{profile_key: tabs} for every profile «Profillar» lists that still
+    stands (`_standing`): a person who left takes their tabs — and so their
+    tokens — with them, and gets them back if they return. `every` = the rows
+    as stored, standing or not, for «Profillar» itself to list and remove.
+    Read at most every 30 s: `capability_pages` asks on every request through
+    a page guard."""
+    now = time.monotonic()
+    if now - _access_cache["at"] > _ACCESS_TTL:
+        rows = {r.profile_key: tuple(t for t in (r.tabs or []) if t in APIS)
+                for r in db.query(ApiAccess).all()}
+        standing = _standing(db, rows)
+        _access_cache["every"] = rows
+        _access_cache["rows"] = {k: v for k, v in rows.items() if k in standing}
+        _access_cache["at"] = now
+    return _access_cache["every" if every else "rows"]
+
+
+def forget_access() -> None:
+    _access_cache["at"] = 0.0
+
+
+def set_access(db: Session, key: str, tabs: Iterable[str], by: Optional[str]) -> tuple[str, ...]:
+    """Write a profile's tabs (none = the profile leaves «Profillar»)."""
+    tabs = tuple(t for t in APIS if t in set(tabs))
+    row = db.get(ApiAccess, key)
+    if not tabs:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(ApiAccess(profile_key=key, tabs=list(tabs), granted_by=by))
+    else:
+        row.tabs, row.granted_by = list(tabs), by
+    db.commit()
+    forget_access()
+    return tabs
+
+
+def is_admin_key(key: Optional[str]) -> bool:
+    return bool(key) and key.startswith("admin:")
+
+
+def tabs_for_key(db: Session, key: Optional[str]) -> tuple[str, ...]:
+    """The APIs a PROFILE may use: an owner's admin profile every one; any
+    other profile — a regular admin's included — the tabs «Profillar» gives it."""
+    if not key:
+        return ()
+    if is_admin_key(key):
+        from app.services import admin_guard
+        if set(identity.profile_holders(db, key)) & set(admin_guard.owners(db)):
+            return tuple(APIS)
+    return access_rows(db).get(key, ())
+
+
+def manages(db: Session, payload: Optional[dict]) -> bool:
+    """May this viewer run «Profillar», see every token and make tokens for
+    others? The owners alone (the operator, 2026-11-27 — docs/plan-owners.md):
+    regular admins open the page only if an owner gives them a tab."""
+    from app.services import admin_guard
+    return admin_guard.is_owner(db, payload)
+
+
+def tabs_for(db: Session, payload: Optional[dict]) -> tuple[str, ...]:
+    """The tabs this viewer sees on the page: every API for a manager, their
+    profile's otherwise."""
+    if manages(db, payload):
+        return tuple(APIS)
+    return tabs_for_key(db, identity.viewer_profile_key(db, payload))
+
+
 def owner_ok(db: Session, row: ApiToken) -> bool:
-    """Does the owner still hold the profile the token was made under, and may
-    that profile still open the page?"""
-    from app.capabilities import capability_pages, caller_denied_pages
-    from app.permissions import get_page_access, role_can_access
+    """Is the token's owner still somebody who may hold one? A token from
+    before profile keys (admin only) while its account is still an admin; any
+    other while its owner profile has at least one tab."""
+    if row.owner_key is None:
+        return bool(_legacy_tabs(db, row))
+    return bool(tabs_for_key(db, row.owner_key))
+
+
+def _legacy_tabs(db: Session, row: ApiToken) -> tuple[str, ...]:
+    """A token from before profile keys was an admin's: every API while that
+    account is an owner's, none otherwise."""
+    from app.services import admin_guard
     p = row.payload or {}
-    if row.owner_key:
-        if row.owner_tid not in identity.profile_holders(db, row.owner_key):
-            return False
-    elif p.get("role") != "admin" or not db.query(Admin).filter_by(telegram_id=row.owner_tid).first():
-        return False                     # an identity nothing can re-check
-    return role_can_access(p.get("role"), [PAGE], get_page_access(db),
-                           capability_pages(db, p), caller_denied_pages(db, p))
+    if p.get("role") == "admin" and row.owner_tid in admin_guard.owners(db) \
+            and db.query(Admin).filter_by(telegram_id=row.owner_tid).first() is not None:
+        return tuple(APIS)
+    return ()
 
 
-def mint(db: Session, payload: dict, name: str, days: int) -> tuple[str, ApiToken]:
-    """(the token — the only time it exists in the clear, its row)."""
+def reaches(db: Session, row: ApiToken, endpoint: str) -> bool:
+    """Does this token open `endpoint`: chosen when it was made, and its
+    owner still has the endpoint's tab?"""
+    api = ENDPOINT_API.get(endpoint)
+    if api is None or endpoint not in endpoints_of(row):
+        return False
+    tabs = _legacy_tabs(db, row) if row.owner_key is None else tabs_for_key(db, row.owner_key)
+    return api in tabs
+
+
+def is_mine(row: ApiToken, tid: Optional[int], key: Optional[str]) -> bool:
+    """A token belongs to its owner PROFILE (whoever holds it); one from
+    before profile keys belongs to the account that made it."""
+    if row.owner_key is None:
+        return tid is not None and row.owner_tid == tid
+    return row.owner_key == key
+
+
+def mint(db: Session, payload: dict, name: str, days: int, endpoints: Iterable[str],
+         owner_key: Optional[str] = None, owner_name: Optional[str] = None) -> tuple[str, ApiToken]:
+    """(the token in the clear, its row). `owner_key` makes it FOR another
+    profile; `owner_tid` stays the account that made it."""
+    from app import web_auth
     token = "sfx_" + secrets.token_urlsafe(32)
     keep = {k: v for k, v in payload.items() if k not in ("exp", "iat", "nbf", "jti")}
+    mine = owner_key is None
     row = ApiToken(
         name=name, prefix=token[:9], digest=digest_of(token),
-        owner_tid=int(payload["sub"]), owner_key=identity.viewer_profile_key(db, payload),
-        owner_name=payload.get("full_name"), payload=keep,
+        owner_tid=int(payload["sub"]),
+        owner_key=owner_key or identity.viewer_profile_key(db, payload),
+        owner_name=(payload.get("full_name") if mine else owner_name), payload=keep,
+        endpoints=list(endpoints), sealed=web_auth.seal_password(token),
+        made_by=None if mine else payload.get("full_name"),
         expires_at=_now() + timedelta(days=days or NEVER_DAYS))
     db.add(row)
     db.commit()
     db.refresh(row)
     return token, row
+
+
+def reveal(row: ApiToken) -> Optional[str]:
+    """The token in the clear again — None for one made before tokens were sealed."""
+    from app import web_auth
+    return web_auth.open_password(getattr(row, "sealed", None))
 
 
 def use(db: Session, token: str) -> Optional[ApiToken]:

@@ -9,7 +9,10 @@ assistant answers anything about the platform and does the user's work for
 them — «Yordamchi» (ru «Помощник», en «Assistant»). It answers on the key and
 model the «AI kalitlari» tab gives feature «assistant» (Gemini or Claude) and
 turns voice into text on feature «voice» (Gemini only); until 2026-10-19 both
-were fixed — Gemini Pro and Gemini Flash. Page key `assistant`, **admin-only until the operator opens it** — plus any
+were fixed — Gemini Pro and Gemini Flash. Page key `assistant`, **admins and — from 2026-11-26 — top-managers**
+(the operator, approving the voice orb: «Admin + top management»; the stored
+role × page matrix got the role through `startup.assistant_top_managers`, once,
+so unticking it later sticks; admin-only before that) — plus any
 tab an admin opened AS somebody else (the `imp` claim), which is how it is
 tested inside another person's permissions. Never during an exam (the client
 hides it, the server refuses `X-Exam-Attempt`).
@@ -266,6 +269,240 @@ hides it, the server refuses `X-Exam-Attempt`).
     and which source; never a table calculated in the model's head. A
     `compute` step wears a calculator icon in the chat's trail (`calc`).
 
+## The voice orb — «Yordamchi» heard and spoken (2026-11-26)
+
+The operator: «It should be a voice assistant just like Siri … It should stay
+on bottom right-side of the screen when activated and when you speak it
+should move like a Siri or dictaphone … it should speak also»; then «Admin +
+top management and approved, build it» and «main users are uzbeks and
+russians».
+
+- **It is the assistant's small form; the panel stays the full one.**
+  `components/assistant/VoiceOrb.jsx`, mounted beside the panel above the
+  routes (`App.jsx`). A spoken question goes down the very road a typed one
+  does — `POST /transcribe` → `A.send` (with `voice`) → the run engine — so
+  the permissions, the Confirm step and the Jurnal are the chat's, and there
+  is no second brain. **A change is NEVER confirmed by voice**: a plan that
+  waits is announced («Reja tayyor…») and confirmed by a tap on its card in
+  the chat. No live-audio engine and no wake word, on purpose: answers take
+  seconds to minutes because they read real data, a live engine would bypass
+  the run and Confirm model, and a tab cannot listen in the background.
+- **Turned on per device** from the panel's header (the `AudioLines` button,
+  `A.orb`, localStorage `assistant_orb`); turning it on closes the panel, the
+  orb appears in the corner. Hidden while the panel or `/assistant` is open,
+  during an exam, where the device cannot record (`voiceSupported` — the
+  Android app until an APK says `__safiaApp.mic`) and while no voice key is
+  chosen.
+- **Four states, told apart by shape first and the halo's hue second**
+  (`index.css` «voice orb»): idle — a microphone, tap to talk · listening —
+  bars moving with the speaker's real level, tap to send · thinking — a
+  turning arc, tap opens the chat · speaking — bars moving with its own
+  voice, tap stops it and listens again. The button on its shoulder is Stop
+  while it listens or thinks and the voice's mute at rest (kept per device).
+  Escape cancels a recording.
+- **It sends by itself when the speaker stops** — `quietGate`
+  (`voiceUtil.js`): 1.2 s of quiet after speech sends, 7 s of real silence
+  gives up (never while sound is coming in — a quiet voice over a loud room
+  is not thrown away), the recorder's two-minute cap still holds. What counts as a voice
+  is judged against the ROOM (a floor that drops at once and creeps up
+  slowly), never a fixed number — a shop floor hums.
+- **It shows and says the answer's FIRST LINE** (`spokenLine`): the answer
+  guide makes that line the answer. Markdown is stripped, 280 characters at
+  most, cut at a sentence. Anything past it — a table, a file, a link, a
+  second paragraph, a plan — is behind «To'liq javob», which opens the chat.
+  The panel is never opened by the orb itself: docking it would move the page
+  under the reader. A run the orb is answering is `hush`ed in the context —
+  no «Javob tayyor» toast and no dot for an answer already on screen.
+- **The voice is the sixth AI feature, `speech`** (`ai_features`, Gemini only
+  — Claude answers in text): `POST /api/assistant/speak` {text} → a WAV,
+  through `assistant_ai.speak` → `assistant_gemini.speak`. The request is
+  `gemini.speech_body` (`responseModalities: ["AUDIO"]`, the fixed voice
+  `SPEECH_VOICE`); the field that NAMES the voice was renamed between TTS
+  generations, so `SPEECH_SHAPES` are tried in order on a 400 and the one the
+  model takes is kept for the process — the last names no voice, which every
+  TTS model accepts, and is what the tab's check sends (`ping(speech=True)`:
+  «can this pair speak»). Default model `gemini-3.8-flash-lite-tts`; a WAV
+  comes back as it is, an older model's bare PCM gets a RIFF header. **The
+  row is switched ON by itself** (`startup.speech_on_voice_key`, once): it
+  shipped off, waiting for a person to pick its key, and the operator's first
+  word on the orb was «it's not speaking. It's answering by writing» — so it
+  took the key the VOICE feature already runs on. A row somebody set, and a
+  voice feature that is itself off, are left alone; switching it off on the
+  tab sticks. Off, the orb answers in text only. The language is not named: the model detects it, and
+  **Uzbek written in Cyrillic is Latinised first** (`speech_text` — ў қ ғ ҳ
+  are the tell; never for a reader in Russian nor for a line carrying ы or щ:
+  the answer follows the QUESTION's language, and a Russian one names Uzbek
+  people in those very letters). On the tab a row lists only the
+  models that can do its job (TTS models on the speech row, none elsewhere).
+- **A spoken question is answered FAST, on another model than the chat**
+  (the same day, the operator: «Too slow. Not answering asap»). Production's
+  chat ran on Claude Sonnet and its answers took 8–14 model calls of about
+  5 s each — 39–111 s, read through the report door. Somebody who asked aloud
+  waits with nothing to read, so the orb's message carries `voice.orb`, the
+  router turns it into the run's `context._orb` (decided from the message,
+  never from a client's page context), and the engine then: answers on the
+  VOICE feature's key and model (`assistant_ai.current(fast=True)` — Flash by
+  default; the chat's own where voice is off), asks it to think less
+  (`thinkingLevel: low`, dropped for the process if a model refuses it with a
+  400 naming it), closes the prompt with `_SPOKEN` (fewest steps, several
+  tool calls at once, a first line of one or two sentences to be SAID,
+  anything to be seen after a blank line), and allows `MAX_STEPS_SPOKEN` (12)
+  steps instead of 18 — loose on purpose until real orb runs show how many a
+  spoken answer takes. **A spoken question never fails where a typed one
+  answers**: a fast model that refuses the request, the key or the model, or
+  answers nothing, hands the rest of the run to the chat's own model
+  (`_FAST_GIVES_UP` are the failures both would share). Its calls are metered under «voice». A message from
+  the chat's own microphone is NOT fast — it is typed by voice and answered
+  like a typed one. On the orb's side: 1.2 s of quiet sends, and the run is
+  read twice a second.
+- **A spoken question has a PROMPT of its own** (the same day, from the
+  research the operator supplied — `~/Downloads/Voice AI Architecture
+  Uzbek.pdf`: the model's time to its first word is the largest single wait,
+  and a short prompt with a cached prefix is how it is cut). `_system` builds
+  it for `_orb`: the core rules without the answer-shape catalog
+  (`_RULES_CORE` — the catalog is two thirds of the rules' text, all about
+  tables and files nobody hears), no file tools (`_FILE_TOOLS`; asked for a
+  file, it says the chat makes it), and **everything that is the same for
+  everybody FIRST** — rules, the rule book's contents, the API list — with
+  the user, «Now» and the page LAST, so the provider's prefix cache holds 99 %
+  of it across people and minutes (the chat's own order puts «Now: 12:07»
+  ahead of its two largest blocks). Measured here: 55,830 → 42,435 characters
+  a call with the tools. The chat's prompt is untouched.
+- **Numbers and dates are SAID in words — by the model, on a hidden line**
+  (`SAY_MARK`). «87%» is right for the eye and wrong for a voice reading
+  Uzbek, and only the model knows whether 25.11 is a date or a figure, how a
+  cell's code is said, and which case a Russian numeral takes — so a spoken
+  answer ends with «SAY: …», its first line written out as it must be spoken.
+  The engine takes that line out of the text (`split_say`) and keeps it as
+  the message's `data.say`; the orb SHOWS the first line (digits) and SPEAKS
+  `say` (words). No such line — the first line is spoken as written. A
+  deterministic number-to-words table was NOT built: it cannot tell a date
+  from a decimal or decline Russian. What is sent to the voice also gets
+  Uzbek's own two apostrophes — ʻ in oʻ gʻ, ʼ for the stop — whatever the
+  text was typed with (`speech_text`; never for an English reader).
+- **The wait is answered at once** (the research: a voice that goes quiet
+  reads as broken). Two soft notes UP when it starts to listen and DOWN when
+  it sends (`useSpeaker.chime`, drawn with oscillators on the unlocked
+  context — no sound files), and, where the answer is still being worked out
+  2 s on, a short spoken «Hozir qarayman» / «Сейчас посмотрю» (`FILLERS`, in
+  the language of the QUESTION, two phrases a language, once a question; its
+  sound is fetched through `/speak` once a session and kept, and one that is
+  not ready in time is skipped rather than said late). The answer waits for a
+  filler still being said. Both follow the mute. The end-of-speech watch
+  starts 400 ms in (`GRACE_MS`): the microphone hears the opening chime's
+  tail, and it must not count as a voice.
+- **Sound is unlocked by the tap** (`useSpeaker.js`): iOS and Telegram's web
+  views play only what a touch unlocked, and the answer arrives long after
+  the tap — so the tap that starts listening opens the ONE AudioContext the
+  answer is later played on.
+- **It sits 5.5rem above the bottom edge**: a page's bottom-docked bar (the
+  appeal chat's composer and send button, a save bar) lives in that strip and
+  nothing may cover it.
+- **Every spoken answer is TIMED, stage by stage** (2026-11-27, after a speed
+  audit that could not rank its own recommendations — transcription and
+  speech times were recorded nowhere, and the 6–10 Nov figures were typed
+  chat on another model). Two halves, both on the run's `usage`:
+  - **what the engine measures, for every run**: `call_s` — each model
+    call's seconds, in order (beside `calls`, `model_s`, `model_max_s`) — and
+    `tool_s`, the seconds the tools themselves took (the platform's own
+    endpoints, the rule book, compute): the part of a run that is NOT the
+    model;
+  - **what the person waited for, measured in the browser** — `usage.orb`,
+    posted once by the orb (`POST /api/assistant/runs/{id}/timing`,
+    `clean_timing`: the stopwatch's own names only, whole numbers within an
+    hour). Milliseconds from the instant the question ENDED: `listen` (the
+    recording), `stt` and `stt_model` (the `/transcribe` round trip and the
+    model's share — the rest is the upload; `/transcribe` answers `ms`),
+    `send`, `run` (to the orb SEEING it finished), `text` (the answer on
+    screen), `tts` and `tts_model` (`/speak`'s round trip and the model's
+    share, from its `X-Model-Ms` header), `filler_at`, `first_sound` (the
+    answer HEARD), `up_kb` / `down_kb`, and the flags `auto` (sent by the
+    silence watch, not a tap), `spoken`, `filler`.
+  Read it through the report door:
+  `SELECT id, model, created_at, usage FROM assistant_runs WHERE usage ? 'orb'
+  ORDER BY id DESC LIMIT 20` (`--out` a file — the answer is taken once).
+  **The number that decides what to build next is `calls` per spoken
+  answer**: four or more — cut the lookups first (answer from figures fetched
+  while the question is still being spoken); one or two — the edges dominate
+  and streaming (or Gemini's live speech API) is what pays.
+- **THE FIRST REAL NUMBERS, and what they changed (2026-11-27).** The
+  operator, in a desktop browser: «If you start talking immediately after
+  pressing the button, it's not listening. It's starting to listen almost 2-3
+  seconds after. Also it's still taking time to analyze the speech and to
+  respond». The stopwatch's first run (production, run 50, a 7-second
+  question): heard in **10.3 s** (the model 8.4 s of it), answered in 6.0 s
+  (ONE model call, 4.6 s), spoken in 3.4 s (the model 2.6 s) — the first
+  sound **20.1 s** after the question ended. Spoken answers take 1 call
+  (six of nine) to 3; the prompt is ~14,900 tokens and was NOT served from
+  the cache on a run's first call (`cached: 0`), only on its later ones.
+  - **The cause of the wait was the model, not the pipeline's shape**: the
+    «voice» row the orb heard and answered on was set to **Gemini Pro** in
+    production (the code had taken it to be Flash). So the orb has **a row of
+    its own, the seventh feature `orb`** (`ai_features`, Gemini only, default
+    `gemini-flash-latest`): `assistant_ai._fast` is the orb's row, else the
+    voice row; `/transcribe` takes `orb=1` and hears on it with the thinking
+    turned down (`_post_fast` — the same guarded «think less» the answer
+    uses); a spoken run answers on it. Switched ON by itself on the voice
+    feature's KEY (`startup.orb_on_voice_key`, once); **the voice row is left
+    exactly as its admin set it** — a chat voice message keeps its careful
+    transcription. Whether Flash hears Uzbek as well as Pro is NOT known: if
+    it mishears, set the orb's row to a stronger model on «AI kalitlari»
+    (slower, their call).
+  - **The microphone is opened ONCE and kept warm** (`useVoiceRecorder` — one
+    microphone for the tab, the composer's too): 45 s after a recording a
+    follow-up is heard from the instant it is asked; it is opened AHEAD of
+    the tap when the pointer reaches the orb (`warmMic`, only where the
+    microphone is already allowed — a hover never raises the permission
+    prompt — and let go after 5 s if no question follows); echo cancellation
+    is OFF (nothing plays while it records; the system's echo canceller is
+    the slowest piece to start). The price: the browser's «microphone in use»
+    mark stays on up to 45 s after a question.
+  - **The orb no longer pretends to listen.** Asked to listen with the
+    microphone still opening it draws an arc («starting»), not bars; the two
+    notes sound when the microphone is LIVE — they mean «speak now». The
+    stopwatch gained `mic`: tap → live.
+  - **«Hozir qarayman» comes 1.5 s after the question ENDS**, not 2 s after
+    the run starts (which was ~12 s in): its sound is asked for when the
+    listening begins, in the interface's language (the transcript does not
+    exist yet).
+  - **Still to do, in the order the numbers give**: one call per answer means
+    the edges dominate — hear and answer in ONE model call (the audio as the
+    question), stream the voice instead of waiting for the whole clip
+    (2.6 s), send the recording compressed (211 KB took ~1.8 s to upload).
+    Read the next runs before choosing.
+- Checked by `backend/tests/test_assistant_voice.py` and
+  `node frontend/tools/voice/check.mjs` (the two pure rules). **Not yet heard
+  on a device**: the request shape is the provider's documented one and could
+  not be called from here (the build Mac's Gemini key answers 402, credit
+  spent), and the Uzbek voice has not been listened to.
+
+## What a spoken question sends, and where it is kept (2026-11-26)
+
+Written for the operator's own review: the research they supplied names
+Uzbekistan's Law «On Personal Data», Article 27-1 (citizens' personal data
+kept on servers inside the country). This is what the code does — not a legal
+reading of it.
+
+| What | Leaves the platform's server for | Kept by the platform |
+|---|---|---|
+| The RECORDING of a question (a WAV, ≤ 2 min) | Google's Gemini API, to be turned into text (`/transcribe`, feature «voice») | **Not kept** — the platform's code writes it to no file, no database row and no log line: the handler reads it from the request, sends it and drops it, and none of the middlewares a request passes keeps a body (checked 2026-11-26). The web server in front and the framework may spool a large upload to a temporary file for the length of the request |
+| The TRANSCRIPT, and whatever platform data the answer reads | The model that answers: Google (a spoken question; feature «voice») or the chat's own (Gemini or Claude; feature «assistant») — the same road a TYPED question has taken since 2026-10-05 | In the platform's own database (`assistant_messages`, `assistant_runs`), seen by their author alone |
+| The answer's FIRST LINE, to be spoken | Google's Gemini API, to be turned into sound (`/speak`, feature «speech») | Not kept — the sound goes to the browser and is played; the browser holds a «Hozir qarayman» for its session |
+
+- What the platform keeps of a voice is the transcript, an ordinary chat
+  message, and the recording's length in seconds. What Google keeps of what
+  it is sent is Google's terms, not something this code decides.
+- **Switching it off is a row each on «AI kalitlari»**: «voice» off — no
+  recording leaves (the microphone and the orb disappear); «speech» off — no
+  answer is sent to be spoken (the orb answers in text).
+- **Keeping speech inside the country means another provider**, not a
+  setting: both rows are Gemini-only today. The local services (Muxlisa,
+  UzbekVoice / Mohir, Kotib, Aisha, NeuronAI) are the candidates, priced and
+  compared in `docs/plan-voice-uzbek-models.md` (read 26 Nov 2026 — Gemini is
+  the cheapest by three to nine times, and only Kotib states in-country
+  storage); the operator's ruling of 26 Nov is to test Gemini first and look
+  at them if it falls short.
+
 ## AI keys, and which feature runs on which («AI kalitlari», `/panel/aikeys`)
 
 From **2026-10-19** (the operator, the day the proof reviewer got its key
@@ -287,7 +524,9 @@ tab, and so does the choice of key + model for every feature that calls an AI.
   rename / delete as icon buttons; «Yangi kalit» opens the add form). Every
   write answers with the whole tab (`ai_features.overview`), so the page never
   re-derives a rule.
-- **THE FIVE FEATURES** (`ai_features.FEATURES`, one row each in
+- **THE FIVE FEATURES** — six from 2026-11-26, with `speech` («Yordamchi»'s
+  spoken answer, Gemini only; see «The voice orb»), seven from 2026-11-27 with
+  `orb` (the voice orb's own fast model for hearing and answering) (`ai_features.FEATURES`, one row each in
   `ai_features`): `review` (the checklist proof checker, Lider nazorati → AI
   tekshiruvi), `assistant` («Yordamchi», the chat), `voice` (a voice message
   turned into text), `deck_ojidaniya` and `deck_concerns` (the two weekly

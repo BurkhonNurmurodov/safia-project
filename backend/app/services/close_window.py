@@ -34,13 +34,16 @@ KEYS = {1: "day_close_after_shift_1", 2: "day_close_after_shift_2"}
 FALLBACK = {1: "12:00", 2: "23:00"}
 
 __all__ = ["KEYS", "FALLBACK", "defaults", "set_default", "opens_at", "lock", "refusal",
-           "AUTO_FROM", "AUTO_AT", "auto_due"]
+           "AUTO_FROM", "AUTO_AT", "AUTO_AT_FRI_S2", "auto_at", "auto_due"]
 
 # The platform closes a day itself (the operator, 2026-11-21): shift-day D at
 # D+1, S1 10:00 and S2 19:00 (Tashkent), from the shift-day 21.11 on. ONE pair
 # of constants, no setting and no browser twin — `routers/staff_live.auto_close_due`.
+# On a FRIDAY an S2 day (Thursday's) closes at 21:00 instead (the operator,
+# 2026-11-27) — `AUTO_AT_FRI_S2`; S1 and every other day are unchanged.
 AUTO_FROM = date(2026, 11, 21)
 AUTO_AT = {1: "10:00", 2: "19:00"}
+AUTO_AT_FRI_S2 = "21:00"
 
 
 def _min(v: str) -> int:
@@ -116,9 +119,16 @@ def refusal(lk: dict) -> str:
     return f"Kunni soat {lk['close_from']} dan keyin yopish mumkin."
 
 
+def auto_at(shift: Optional[int], day: date) -> datetime:
+    """The moment the platform closes shift-day `day` itself: D+1 at
+    `AUTO_AT`, or `AUTO_AT_FRI_S2` when D+1 is a Friday and the unit is S2."""
+    on = day + timedelta(days=1)
+    s = shift if shift in AUTO_AT else 1
+    clock = AUTO_AT_FRI_S2 if s == 2 and on.weekday() == 4 else AUTO_AT[s]
+    h, m = clock.split(":")
+    return datetime.combine(on, time(int(h), int(m)), tzinfo=TZ)
+
+
 def auto_due(shift: Optional[int], day: date, now: datetime) -> bool:
     """Has the platform's own close clock of shift-day `day` come round?"""
-    if day < AUTO_FROM:
-        return False
-    h, m = AUTO_AT[shift if shift in AUTO_AT else 1].split(":")
-    return now >= datetime.combine(day + timedelta(days=1), time(int(h), int(m)), tzinfo=TZ)
+    return day >= AUTO_FROM and now >= auto_at(shift, day)

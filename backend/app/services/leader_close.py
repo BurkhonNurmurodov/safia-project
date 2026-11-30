@@ -104,7 +104,7 @@ def _entry_shift(cfg_entry: dict | None, shift: int | None) -> int | None:
     entry knows the day's shift and a caller holding the unit's does not — and
     a window seated on the wrong shift is the 26 Aug defect again."""
     got = (cfg_entry or {}).get("shift")
-    return got if got in (1, 2) else shift
+    return got if got in leader_ai.SHIFT_WINDOW else shift
 
 
 def closing_time(cfg_entry: dict | None,
@@ -739,7 +739,9 @@ def autoclose_due(db: Session, now: datetime | None = None,
 #
 # Bounded to shift 2 on purpose — one tuple, widened deliberately. Shift 1 goes
 # on closing when its leader next opens /tasks, exactly as before.
-AUTOCLOSE_SHIFTS = (2,)
+# Almaty's clock (`leader_ai.PLANT_CLOCK`, 2026-11-27) is a night too: its
+# day dies at 04:00, after its crew has gone home.
+AUTOCLOSE_SHIFTS = (2, 3)
 
 
 def close_expired_days(db: Session, prof, shift: int,
@@ -1238,7 +1240,7 @@ def self_check() -> list[str]:
         if len(bad) < 40:               # a broken rule fails thousands of cases
             bad.append(msg)
 
-    for shift in (1, 2):
+    for shift in leader_ai.SHIFT_WINDOW:
         s_lo, _ = leader_ai.shift_window(shift)
         day0 = datetime.strptime(_CHECK_DATE, "%Y-%m-%d").replace(
             tzinfo=leader_proof.TASHKENT)
@@ -1259,8 +1261,8 @@ def self_check() -> list[str]:
                 continue
             # 1 — never before the shift itself opens (shift 1's day IS the
             # calendar day, so only the night shift can express this at all).
-            if shift == 2 and due < opens_at:
-                _say(f"shift 2 {cfg}: closes {due:%d %H:%M}, before the shift "
+            if shift in leader_ai.NIGHT_CLOCK and due < opens_at:
+                _say(f"shift {shift} {cfg}: closes {due:%d %H:%M}, before the shift "
                      f"opens at {opens_at:%d %H:%M}")
             # 2 — never after the day stops accepting work.
             if due > dies_at:

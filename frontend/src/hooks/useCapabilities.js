@@ -41,6 +41,8 @@ export function useCapabilities() {
     deniedPages: data?.denied_pages ?? [],
     // Admin-panel tabs a non-admin grantee may open.
     capTabs: data?.tabs ?? [],
+    /** Only ever true for an owner (the server never says it to anyone else). */
+    owner: !!data?.owner,
     // {page: "own" | "all"} for the personal page-view grants this person holds.
     pageScopes,
     /** Does this person hold the capability at all? */

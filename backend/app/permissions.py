@@ -41,7 +41,7 @@ TOGGLEABLE_ROLES = ["top-manager", "shift-manager", "supervisor", "leader", "gue
 
 # The pages an admin can control. Order matters: it drives the "first accessible
 # page" fallback on the frontend.
-PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "workers-composition", "doc-audit", "trello", "audit", "audits", "tg-user", "gamification", "targets", "verifix-test"]
+PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "tg-user", "gamification", "targets", "verifix-test"]
 
 # Default access — mirrors the original hardcoded frontend guards.
 # "leaderboard" defaults to no toggleable roles, i.e. admin-only.
@@ -86,6 +86,10 @@ DEFAULT_PAGE_ACCESS = {
     # Cross-brigadir trudoyomkost analysis (by weekday + trend + Excel). Aimed at
     # the analyst roles; supervisors can be toggled on from the Access tab.
     "trudoyomkost": ["top-manager", "shift-manager"],
+    # «SKU tarixi» (/sku-history, routers/sku_history.py) — the «Zagruzka
+    # fayli» catalog's SKUs over time: new, removed, restored, re-coded.
+    # ADMIN-ONLY until the operator opens it on the Access tab.
+    "sku-history": [],
     # Leader checklist monitoring (parsed from the leaders Google Sheet). Pilot:
     # admin-only by default; open up roles from the Access tab.
     "leaders": [],
@@ -214,6 +218,9 @@ DEFAULT_PAGE_ACCESS = {
     # now, we will add this thing later», `startup.container_extra_brigadirs_off`):
     # admin-only until the operator reopens it (docs/containers-flow.md).
     "container-extra": [],
+    # «Bo'limlar» (2026-11-23): each team's room, set by hand — the operator's
+    # own page («open another just for me»), admin-only (docs/containers-flow.md).
+    "container-bolims": [],
     # «API» (/api-access, routers/api_tokens.py) — a person's own tokens for the
     # external read API (/api/ext/v1) and its manual. ADMIN-ONLY until the
     # operator opens it: a token reads every cell's plan and people.
@@ -258,7 +265,9 @@ DEFAULT_PAGE_ACCESS = {
     # It acts through the viewer's own session, so opening it to a role gives
     # that role nothing it could not already do by hand. A tab an admin opened
     # AS somebody else also gets it — the way to test it inside their rights.
-    "assistant": [],
+    # Top-managers from 2026-11-26 (the operator: «Admin + top management»; the
+    # stored matrix got them through `startup.assistant_top_managers`).
+    "assistant": ["top-manager"],
     # Pages that were admin-only with no page key until 2026-11-19 («every
     # single page can be granted»): still admin-only by default, opened for one
     # person on the Permissions tab or for a role on the org chart.
@@ -310,8 +319,13 @@ def get_page_access(db: Session) -> dict:
         roles = [r for r in roles if r in TOGGLEABLE_ROLES]
         roles += [r for r in new_roles
                   if r in DEFAULT_PAGE_ACCESS.get(page, []) and r not in roles]
-        result[page] = roles
+        result[page] = [] if page in PER_PROFILE_PAGES else roles
     return result
+
+
+# Pages no role opens: they open per PROFILE on a list of their own (the «API»
+# page — its «Profillar» tab, services/api_tokens.py, 2026-11-27).
+PER_PROFILE_PAGES = frozenset({"api"})
 
 
 def set_page_access(db: Session, matrix: dict) -> dict:
@@ -357,7 +371,8 @@ def role_can_access(role: str | None, pages: list[str], access: dict,
     pass several pages and keep OR semantics: denying one of them still leaves
     the endpoint reachable through another the caller holds."""
     if role == "admin":
-        return True
+        # an admin is denied only the pages an owner switched off for them
+        return not pages or any(p not in (denied_pages or ()) for p in pages)
     live = [p for p in pages if p not in (denied_pages or ())]
     if not live:
         return False

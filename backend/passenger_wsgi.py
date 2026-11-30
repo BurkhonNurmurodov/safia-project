@@ -170,6 +170,7 @@ try:
         add_assistant_run_lease,
         add_wc_groups, letter_shared_cells, report_wc_groups,
         add_education_duration,
+        add_education_label,
         migrate_pp_line_daily_key,
         correct_pp_double_counted_days,
         purge_production_history,
@@ -187,6 +188,8 @@ try:
         backfill_concern_profiles, add_concern_owner_columns, backfill_concern_owner,
         backfill_concern_units, add_dm_reachability_columns,
         add_task_comment_author_ref, add_concern_comment_kind_column,
+        add_task_comment_kind_column,
+        add_concern_worker_columns, match_concern_workers_nov23,
         add_task_assignee_kind_column,
         migrate_concern_solutions_to_thread,
         add_notification_recipient_profile,
@@ -262,8 +265,12 @@ try:
     # cells.kpi is on the ORM model: add it before any step reads Cell.
     from app.startup import add_cell_kpi_column
     add_cell_kpi_column()
+    from app.startup import add_cell_bolim_column
+    add_cell_bolim_column()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
+    from app.startup import add_api_token_scope_columns
+    add_api_token_scope_columns()
     migrate_cells_leaders_columns()
     # Every feature that calls an AI gets the key + model it ran on before the
     # per-feature «AI kalitlari» tab (once; services/ai_features.seed).
@@ -303,6 +310,10 @@ try:
     alisher_container_logistics()
     from app.startup import asqar_containers_no_idle
     asqar_containers_no_idle()          # after it: copies Alisher's grants
+    # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
+    # mirrored from main.py).
+    from app.startup import carry_plan_nov24
+    carry_plan_nov24()
     # The Almaty plant (Kazakhstan), its unit and its 83-line catalogue (once,
     # 2026-11-20, mirrored from main.py).
     from app.startup import add_almaty_plant
@@ -324,6 +335,10 @@ try:
     from app.startup import container_flow_notify_on, containers_tv_managers
     container_flow_notify_on()
     containers_tv_managers()
+    from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
+    assistant_top_managers()
+    speech_on_voice_key()
+    orb_on_voice_key()
     from app.startup import container_receive_brigadirs
     container_receive_brigadirs()
     from app.startup import container_flow_managers_alerts_on
@@ -333,8 +348,18 @@ try:
     container_extra_brigadirs_off()     # after it: closed again the same day
     from app.startup import containers_who_sees_what
     containers_who_sees_what()
+    from app.startup import seed_bolims
+    seed_bolims()
+    from app.startup import seed_owners
+    seed_owners()
+    from app.startup import api_access_from_tokens
+    api_access_from_tokens()
     from app.startup import container_watch_shift_managers_off
     container_watch_shift_managers_off()
+    from app.startup import container_accept_step_on
+    container_accept_step_on()          # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import tasker_cells_seed
+    tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import container_cols_three_brigadirs
     container_cols_three_brigadirs()
     from app.startup import container_cols_aripova
@@ -345,10 +370,52 @@ try:
     container_cols_almaty()
     from app.startup import container_cols_close_five
     container_cols_close_five()
+    from app.startup import almaty_checklist_nov27
+    almaty_checklist_nov27()
     from app.startup import container_cols_artikova
     container_cols_artikova()
+    from app.startup import container_cols_ochilov
+    container_cols_ochilov()
     from app.startup import idle_4412_not_stopped
     idle_4412_not_stopped()
+    from app.startup import drop_unconnected_guests
+    drop_unconnected_guests()
+    from app.startup import plan_copy_nov24
+    plan_copy_nov24()
+    from app.startup import people_copy_nov24
+    people_copy_nov24()
+    from app.startup import plan_copy_nov25
+    plan_copy_nov25()
+    from app.startup import people_copy_nov25
+    people_copy_nov25()
+    from app.startup import shift1_copy_nov26
+    shift1_copy_nov26()
+    from app.startup import undo_copy_nov27_five
+    undo_copy_nov27_five()
+    from app.startup import own_day_refill_nov27_28
+    own_day_refill_nov27_28()
+    from app.services import zaga_k_nov27_28
+    zaga_k_nov27_28.run()
+    from app.services import zaga_opday_nov29
+    zaga_opday_nov29.run()
+    from app.services import faza_gap_nov29
+    faza_gap_nov29.run()
+    from app.startup import umarbek_containers_all
+    umarbek_containers_all()
+    from app.startup import play_reviewer_profile
+    play_reviewer_profile()             # 25 Nov: the Google Play reviewer login (once)
+    from app.startup import play_reviewer_login
+    play_reviewer_login()               # 25 Nov: its holder + browser login (once)
+    from app.startup import operator_account_grants_nov30
+    operator_account_grants_nov30()     # 30 Nov: Burkhon's 12 Aug account grants cleared (once)
+    from app.startup import web_logins_backfill_nov28
+    web_logins_backfill_nov28()         # 28 Nov: a site login for every profile without one (once)
+    from app.startup import web_logins_guests_nov30
+    web_logins_guests_nov30()           # 30 Nov: the same for guest profiles (once)
+    from app.startup import reject_drafts_on_closed_days
+    reject_drafts_on_closed_days()      # 26 Nov: #2350 rejected by its day's closer (once)
+    from app.startup import almaty_top_manager_plant
+    almaty_top_manager_plant()          # 26 Nov: Almaz Khusainov pinned to the Almaty plant (once)
     from app.startup import restore_wiped_accounts
     restore_wiped_accounts()
     # The 13 Nov leader window edits count from 13 Nov, not every night (once).
@@ -433,6 +500,7 @@ try:
     add_forecast_answer_columns()
     add_assistant_run_lease()
     add_education_duration()
+    add_education_label()
     migrate_pp_line_daily_key()
     correct_pp_double_counted_days()
     purge_production_history()
@@ -455,6 +523,8 @@ try:
     add_concern_owner_columns()
     add_task_comment_author_ref()
     add_concern_comment_kind_column()
+    add_task_comment_kind_column()
+    add_concern_worker_columns()
     add_task_assignee_kind_column()
     migrate_concern_solutions_to_thread()
     add_leader_submission_columns()
@@ -781,6 +851,7 @@ try:
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()
+    match_concern_workers_nov23()
     heal_switched_profile_keys()
     rekey_sheet_eras_boot()
     # Leaders the sync dismissed before `ended_on` existed (2026-11-13). Idempotent.
@@ -841,6 +912,9 @@ try:
     register_ontime_jobs()
     from app.services.verifix_month_kinds import register_jobs as register_vfx_month_jobs
     register_vfx_month_jobs()
+    # «Verifix (test)» «Отчёт по посещениям» kept warm (mirrors main.py).
+    from app.services.verifix_explore import register_jobs as register_vfx_ts_jobs
+    register_vfx_ts_jobs()
     # «Hisobotlar»: the default report's months kept built and stored (mirrors main.py).
     from app.routers.reports import register_jobs as register_reports_jobs
     register_reports_jobs()

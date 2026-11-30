@@ -38,11 +38,19 @@ import api from "../utils/api";
 // re-reads every minute, so a TV left on it needs nobody.
 const KEYS = ["yellow", "round", "grey", "bucket", "box"];
 const REFRESH_MS = 60_000;
+// Hours a figure is shown BEFORE the hour it is used in (2026-11-26): the hour
+// it is prepared in — «HOZIR 20–21» shows what 22–23 uses (the operator, the
+// same evening: «hozir should be 20–21 for 22–23 … put for all hours»; an
+// hour's shift shipped first). AXO asks two hours ahead (docs/containers-flow.md
+// «The hour's three clocks»), so «HOZIR» is AXO's hour too.
+const BRING = 2;
 const DAY_START_MIN = 8 * 60;
 const fmt = (v) => (v == null ? "—" : Number(v).toLocaleString("ru-RU"));
 const heat = (n, max) => (n > 0 && max > 0 ? `rgba(200,151,63,${(0.06 + 0.34 * (n / max)).toFixed(3)})` : "transparent");
 const toDMY = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y}`; };
-const liveDay = (now) => (now.min < DAY_START_MIN ? prevISO(now.iso) : now.iso);
+// The board turns to the new production day when its first figure is to be
+// BROUGHT — 07:00, an hour before 08:00 (`BRING`, 2026-11-26).
+const liveDay = (now) => (now.min + BRING * 60 < DAY_START_MIN ? prevISO(now.iso) : now.iso);
 
 function useMinuteTick(ms = 30_000) {
   const [, tick] = useState(0);
@@ -227,11 +235,14 @@ function Board({ day, params, isLive, tv, t }) {
       ) : (
         <>
           {/* the whole day's hours as a picture, right under the day's totals (2026-11-15, the operator) */}
-          {!tv && <HourChart hours={hourlyQ.data?.hours} loading={hourlyQ.isLoading} t={t} nowHour={nowHourOf(day)} />}
-          {isLive && <HourStrip q={hourlyQ} day={day} t={t} tv={tv} />}
+          {/* every hour shown BRING hours before it is used — the hour it is
+              prepared in (2026-11-26): the chart, the cards and the table */}
+          {!tv && <HourChart hours={hourlyQ.data?.hours?.map((x) => ({ ...x, h: x.h - BRING }))} loading={hourlyQ.isLoading}
+            t={t} nowHour={nowHourOf(day)} subtitle={t("containers.chartSubBring")} />}
+          {isLive && <HourStrip q={hourlyQ} day={day} params={params} refetch={refetch} t={t} tv={tv} />}
           {/* the hour-by-hour table before «Keyingi soat — brigadirlar bo'yicha» (2026-11-15, the operator) */}
           <section className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl px-4 pb-4 pt-1">
-            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch}
+            <HourlyTable day={day} params={params} t={t} refetchInterval={refetch} bring={BRING}
               around={tv ? { before: 1, after: 6 } : null} size={tv ? "lg" : "md"} />
             <Coverage totals={data} hourly={hourlyQ.data} t={t} />
           </section>
@@ -271,23 +282,46 @@ function Tile({ label, value, sub, loading, accent = false, tv }) {
   );
 }
 
-// This hour and the next — what the floor needs now and what to prepare for.
-function HourStrip({ q, day, t, tv }) {
+const nextISO = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
+
+// What to prepare NOW — the use `BRING` hours ahead (gold) — and the hour
+// after it (2026-11-26, the operator: «hozir should be 20–21 for 22–23»).
+// Each card names the hour it is prepared in and, under it, the hour it is
+// for. Near the day's end those use hours are the new day's 08:00 / 09:00 —
+// read off the next production day, the figure AXO asks for.
+function HourStrip({ q, day, params, refetch, t, tv }) {
   const now = tashkentNow();
   const nowMin = day === now.iso ? now.min : day === prevISO(now.iso) ? now.min + DAY : null;
-  if (nowMin == null) return null;
-  const h = Math.floor(nowMin / 60);
+  const h = nowMin == null ? null : Math.floor(nowMin / 60);
+  const crosses = h != null && h + BRING + 1 >= 32;
+  const nextQ = useQuery({
+    queryKey: ["shift-daily-containers-hourly", nextISO(day), params],
+    queryFn: () => api.get("/api/shift-report/containers-hourly", { params: { ...params, day: nextISO(day) } }).then((r) => r.data),
+    enabled: crosses,
+    staleTime: 60_000,
+    refetchInterval: refetch,
+  });
+  if (h == null) return null;
   const byH = Object.fromEntries((q.data?.hours ?? []).map((x) => [x.h, x.counts || {}]));
+  const byNext = Object.fromEntries((nextQ.data?.hours ?? []).map((x) => [x.h, x.counts || {}]));
+  const at = (x) => (x >= 32 ? byNext[x - 24] : byH[x]);
+  const busy = (x) => (x >= 32 ? nextQ.isLoading : q.isLoading);
   const span = (x) => `${hourLabel(x)}:00–${hourLabel(x + 1)}:00`;
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <HourCard title={t("containers.nowHour")} span={span(h)} counts={byH[h]} loading={q.isLoading} t={t} tv={tv} icon={Clock} />
-      <HourCard title={t("containers.nextHour")} span={span(h + 1)} counts={byH[h + 1]} loading={q.isLoading} t={t} tv={tv} icon={ArrowRight} next />
+      <HourCard title={t("containers.stage.prepNow")} span={span(h)} note={t("containers.stage.forUse").replace("{span}", span(h + BRING))}
+        counts={at(h + BRING)} loading={busy(h + BRING)} t={t} tv={tv} icon={Clock} next />
+      <HourCard title={t("containers.nextTotal")} span={span(h + 1)} note={t("containers.stage.forUse").replace("{span}", span(h + BRING + 1))}
+        counts={at(h + BRING + 1)} loading={busy(h + BRING + 1)} t={t} tv={tv} icon={ArrowRight} />
     </div>
   );
 }
 
-function HourCard({ title, span, counts, loading, t, tv, icon: Icon, next = false }) {
+function HourCard({ title, span, note = null, counts, loading, t, tv, icon: Icon, next = false }) {
   const keys = KEYS.filter((k) => counts?.[k]);
   const sum = keys.reduce((s, k) => s + counts[k], 0);
   return (
@@ -299,7 +333,10 @@ function HourCard({ title, span, counts, loading, t, tv, icon: Icon, next = fals
       <div className="flex items-center gap-2">
         <Icon size={16} style={{ color: next ? "var(--brand-text)" : "var(--text-3)" }} />
         <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: next ? "var(--brand-text)" : "var(--text-2)" }}>{title}</span>
-        <span className="ml-auto text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{span}</span>
+        <span className="ml-auto text-right leading-tight">
+          <span className="block text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{span}</span>
+          {note && <span className="block text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{note}</span>}
+        </span>
       </div>
       {loading ? (
         <SkeletonBlock className="h-16 w-full mt-3" />
@@ -391,10 +428,10 @@ function UnitTable({ data, loading, t, tv }) {
   );
 }
 
-// Who needs the NEXT hour's containers — the hour to prepare for, split by
-// brigadir (each unit's own «Soatlik» timeline, `by_unit` of
-// /containers-hourly), the most first, with what the current hour already
-// takes beside it. Units with nothing in either hour are left out.
+// What each brigadir needs prepared NOW — the use `BRING` hours ahead
+// (2026-11-26; it was the next hour), split by brigadir (each unit's own
+// «Soatlik» timeline, `by_unit` of /containers-hourly), the most first, with
+// the hour after it beside it. Units with nothing in either hour are left out.
 function NextByUnit({ q, day, t, tv }) {
   const { tl } = useTranslit();
   const now = tashkentNow();
@@ -404,13 +441,14 @@ function NextByUnit({ q, day, t, tv }) {
   const units = q.data?.by_unit ?? [];
   const at = (u, hr) => (u.hours ?? []).find((x) => x.h === hr)?.counts ?? {};
   const rows = units.map((u) => {
-    const next = at(u, h + 1), cur = at(u, h);
+    const next = at(u, h + BRING), cur = at(u, h + BRING + 1);
     const sum = (c) => KEYS.reduce((s, k) => s + (c[k] ?? 0), 0);
     return { ...u, next, nextSum: sum(next), curSum: sum(cur) };
   }).filter((u) => u.nextSum || u.curSum).sort((a, b) => b.nextSum - a.nextSum || b.curSum - a.curSum);
   const keys = KEYS.filter((k) => rows.some((u) => u.next[k]));
   const colMax = Object.fromEntries(keys.map((k) => [k, Math.max(0, ...rows.map((u) => u.next[k] ?? 0))]));
-  const span = `${hourLabel(h + 1)}:00–${hourLabel(h + 2)}:00`;
+  const span = `${hourLabel(h)}:00–${hourLabel(h + 1)}:00 · ${t("containers.stage.forUse")
+    .replace("{span}", `${hourLabel(h + BRING)}:00–${hourLabel(h + BRING + 1)}:00`)}`;
   const rowCls = tv ? "text-lg [&>td]:py-3" : "text-sm";
   return (
     <TableCard icon={ArrowRight} title={t("containers.nextByUnit")} subtitle={t("containers.nextByUnitSub")} headSize="lg"
@@ -421,8 +459,8 @@ function NextByUnit({ q, day, t, tv }) {
           <Th label={t("containers.brigadir")} />
           <Th label={t("filter.shift")} align="center" />
           {keys.map((k) => <Th key={k} label={t(`production.cont.${k}`)} align="right" />)}
-          <Th label={t("containers.nextTotal")} align="right" />
           <Th label={t("containers.nowTotal")} align="right" />
+          <Th label={t("containers.nextTotal")} align="right" />
         </tr>
       </thead>
       <tbody>

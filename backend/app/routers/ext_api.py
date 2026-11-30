@@ -1,7 +1,8 @@
 """The external read API (`/api/ext/v1`, 2026-11-11) — another system asks for
-the cells, a day's plan and SKUs per cell, and a day's clock-in/out per cell.
+the cells, a day's plan and SKUs per cell, a day's clock-in/out per cell, and
+(2026-11-27) the «Uskunalar» equipment register.
 
-Read-only, three GETs, no session: the caller presents a personal TOKEN
+Read-only, four GETs, no session: the caller presents a personal TOKEN
 (``Authorization: Bearer`` or ``X-Api-Key``) its owner made on the «API» page
 (services/api_tokens.py) — kept as a digest, named, expiring, and dead the
 moment its owner loses the page.
@@ -24,7 +25,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import ApiToken, Attendance, Manager
+from app.models import ApiToken, Attendance, Equipment, Manager
+from app.routers import equipment as equipment_register
 from app.routers.ovens import _ip, _refuse
 from app.services import (api_tokens, cell_lookup, live_day, live_staff, ops_door, pp_containers,
                           verifix_live, wc_group, zagruzka_source)
@@ -47,15 +49,23 @@ def _client(request: Request, db: Session = Depends(get_db)) -> str:
     scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
     v = token.strip() if scheme.lower() == "bearer" else ""
     v = v or (request.headers.get("x-api-key") or "").strip()
+    endpoint = request.url.path.rstrip("/").rsplit("/", 1)[-1]
     if v:
         row = api_tokens.use(db, v)
         if row is not None:
             who = f"{row.owner_name or row.owner_tid} · {row.name}"
+            # A token opens the endpoints chosen when it was made, while its
+            # owner still has their tab (services/api_tokens.py).
+            if not api_tokens.reaches(db, row, endpoint):
+                log.info("[EXT] %s refused for %s (not this token's)", request.url.path, who)
+                raise _refuse("no_endpoint", "This token does not open this endpoint.", 403)
             log.info("[EXT] %s by %s", request.url.path, who)
             return who
         if db.query(ApiToken.id).first() is None:
             for known, name in KEYS.items():
                 if hmac.compare_digest(api_tokens.digest_of(v), known):
+                    if endpoint not in api_tokens.LEGACY_ENDPOINTS:
+                        raise _refuse("no_endpoint", "This token does not open this endpoint.", 403)
                     return name
     # The throttle meets wrong and missing tokens only. A live token (32 random
     # bytes) cannot be guessed, so it must not be refused for somebody else's
@@ -132,15 +142,16 @@ def production(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
     minutes carry an even share of it, so they are not the sum of its SKUs."""
     from app.routers.production import _build_dashboard
     day = _day(date)
-    picked = _cells(db, day, cell)
     # `cell_labor` splits a work centre between ALL its cells — never hand it
-    # the picked one alone.
-    every = picked if not cell else _cells(db, day, None)
+    # the picked one alone. One read of the day's cells serves both.
+    every = _cells(db, day, None)
+    picked = [x for x in every if not cell or x[0].verifix_code == cell]
     mids = sorted({mid for _c, mid, _l in picked})
     labor = zagruzka_source.cell_labor(
         [c for c, mid, _l in every if mid in mids],
         zagruzka_source.wc_group_labor(db, mids, day, day)) if mids else {}
-    rows_of = {mid: _build_dashboard(db, mid, day).get("rows") or [] for mid in mids}
+    # rows_only: the page's dressing (day lock, staffing, clocks …) is ~60% of a build
+    rows_of = {mid: _build_dashboard(db, mid, day, rows_only=True).get("rows") or [] for mid in mids}
     iso = day.isoformat()
     out = []
     for c, mid, _leader in picked:
@@ -214,8 +225,8 @@ def attendance(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
         if store:
             ctx = live_staff.load(db, day, directory, store)
             for eid, (mid, key) in ctx.homes.items():
-                if mid in closed or (mid, eid) in ctx.deleted or eid not in ctx.store:
-                    continue
+                if mid in closed or (mid, eid) in ctx.deleted or eid not in ctx.store or not key:
+                    continue            # (no key: on the unit's own division, in no cell)
                 w = live_staff.person(ctx, eid)
                 by_cell[live_staff._cell_of(ctx, key)].append({
                     "employee_id": eid, "name": w.name, "job": w.role,
@@ -232,3 +243,24 @@ def attendance(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
                   for code, ws in sorted(by_cell.items(), key=lambda kv: str(kv[0]))
                   if not cell or code == cell],
     }
+
+
+# The register's OWN columns — the page's form (`routers/equipment.FIELDS`), so a
+# column added, renamed or removed there is this door's at once (the operator,
+# 2026-11-30: «every API endpoint should be in sync with the structure itself»).
+# The manual reads this same tuple (`ext_api_manual._rows`).
+EQUIPMENT_FIELDS = ("id", *equipment_register.FIELDS)
+
+
+def _equipment(e) -> dict:
+    """One register row; a blank column is null, as everywhere on this API."""
+    row = {k: getattr(e, k) for k in EQUIPMENT_FIELDS}
+    return {k: None if v == "" else v for k, v in row.items()}
+
+
+@router.get("/equipment")
+def equipment(db: Session = Depends(get_db)):
+    """The «Uskunalar» register, every row (docs/equipment.md). Only a token
+    made for this endpoint by a profile with the «Uskunalar» tab reaches it
+    (`_client`)."""
+    return {"equipment": [_equipment(e) for e in db.query(Equipment).order_by(Equipment.id).all()]}

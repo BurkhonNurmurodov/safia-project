@@ -25,7 +25,7 @@ from app.capabilities import (
     SCOPES, UNGRANTABLE_ROLES,
     apply_caps, apply_profile_perms, cap_scope, caller_caps, caller_denied_pages,
     capability_pages, capability_tabs, is_admin_or, page_admin_cap,
-    profile_unit_ids, require_cap, require_tab, tab_cap,
+    profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
 )
 from app.config import settings
 from app.database import get_db
@@ -36,7 +36,7 @@ from app.models import (
     EditRequest, HrDocument, DayApproval, DailySubmission, LeaderSyncMeta,
     VerifixSyncItem,
 )
-from app.services import action_log, leader_ai
+from app.services import action_log, admin_guard, leader_ai, org_chart
 from app.services.verifix_parser import parse_verifix_file
 from app.services.sheets_sync import sync_leaders_sheet, sync_quality_sheet
 from app.permissions import (
@@ -620,6 +620,9 @@ def update_user_role(
     ).first()
     if not role_row:
         raise HTTPException(status_code=404, detail="Role not found")
+    if "admin" in (role_row.role, payload.role):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_account(db, caller, user.telegram_id)
 
     old = {"role": role_row.role, "role_id": role_row.role_id, "status": role_row.status}
     # Snapshots for the register — both rows expire on the commit below.
@@ -714,6 +717,8 @@ def add_user_role(
 
     if payload.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail="Invalid role")
+    if payload.role == "admin":
+        admin_guard.guard_make_admin(db, caller)
 
     # Derive role_id + role-scoped display name from the pre-created profile,
     # exactly like the bot does on self-registration.
@@ -894,6 +899,11 @@ def delete_user_role(
     ).first()
     if not role_row:
         raise HTTPException(status_code=404, detail="Role not found")
+    if role_row.role == "admin" and not (
+            caller.get("role") == "admin" and not caller.get("imp")
+            and str(caller.get("sub")) == str(user.telegram_id)):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_account(db, caller, user.telegram_id)
 
     # Snapshots for the grant-use warning — both rows may be gone after commit.
     alert_details = [("user", user.full_name or user.tg_name or f"#{user.telegram_id}"),
@@ -956,6 +966,7 @@ def delete_user(
     # VALID_ROLES has no "admin", so no user-role endpoint can mint one.
     if caller.get("role") != "admin" and db.query(Admin).filter_by(telegram_id=telegram_id).first():
         raise HTTPException(status_code=403, detail="Only an admin can remove an admin account")
+    admin_guard.guard_admin_account(db, caller, telegram_id)
     user_label = user.full_name or user.tg_name or f"#{telegram_id}"
     alert_details = [("user", user.full_name or user.tg_name or f"#{telegram_id}"),
                      ("account", telegram_id)]
@@ -997,9 +1008,12 @@ class PageAccessPayload(BaseModel):
 def admin_update_page_access(
     payload: PageAccessPayload,
     db: Session = Depends(get_db),
-    _: dict = Depends(require_tab("orgchart")),
+    _caller: dict = Depends(require_tab("orgchart")),
 ):
     before = get_page_access(db)
+    # role ticks on a page switched off for this admin stay as they were (admin_guard)
+    for page in admin_guard.blocked_pages(db, _caller):
+        payload.pages[page] = before.get(page, [])
     pages = set_page_access(db, payload.pages)
     # A CELL is one (page, role) tick, so the count the register shows is the
     # number of ticks that actually moved — not the number of pages sent.
@@ -1110,8 +1124,12 @@ def admin_list_capabilities(db: Session = Depends(get_db),
     blocks = _profile_holders(db)
     names = _stored_names(db, blocks)
     users = {u.telegram_id: u for u in db.query(TelegramUser).all()}
+    # What each target opens WITHOUT its own page entries — a page row shows
+    # YES / NO against it (org_chart.page_baseline). A login carries one per
+    # position it holds; the tab merges them.
+    matrix = get_page_access(db)
 
-    def user_node(tid: int) -> dict:
+    def user_node(tid: int, role: str, pkey: str) -> dict:
         u = users.get(tid)
         return {
             "telegram_id": tid,
@@ -1119,6 +1137,9 @@ def admin_list_capabilities(db: Session = Depends(get_db),
             "username":    u.username if u else None,
             "caps":        grants.get(tid, {}),
             "denies":      sorted(denies.get(tid, [])),
+            "base":        org_chart.page_baseline(
+                role, matrix, p_grants.get(pkey), p_denies.get(pkey),
+                grants.get(tid), denies.get(tid), account=True),
         }
 
     # `shift` / `unit` stay structured rather than a pre-joined caption, so the
@@ -1130,9 +1151,11 @@ def admin_list_capabilities(db: Session = Depends(get_db),
         profiles = []
         for p in b["profiles"]:
             node = {k: p[k] for k in ("key", "name", "shift", "unit", "unit_id") if k in p}
-            node["users"] = [user_node(t) for t in p["user_ids"]]
+            node["users"] = [user_node(t, b["role"], p["key"]) for t in p["user_ids"]]
             node["caps"] = p_grants.get(p["key"], {})
             node["denies"] = sorted(p_denies.get(p["key"], []))
+            node["base"] = org_chart.page_baseline(
+                b["role"], matrix, p_grants.get(p["key"]), p_denies.get(p["key"]))
             profiles.append(node)
         tree.append({"role": b["role"], "profiles": profiles})
 
@@ -1151,6 +1174,10 @@ class CapabilitiesPayload(BaseModel):
     grants:   dict[str, str] = {}  # {capability: "own" | "all"} to add / rescope
     denies:   list[str] = []       # page capabilities to BLOCK
     revokes:  list[str] = []       # entries to clear back to "inherit"
+    # {page capability: "own" | "all" | "off"} — what each target should OPEN.
+    # Resolved per target against its baseline (_plan_opens): an entry is
+    # stored only where the answer differs from what it opens without one.
+    opens:    dict[str, str] = {}
 
 
 @router.put("/capabilities")
@@ -1177,11 +1204,20 @@ def admin_set_capabilities(
 
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
+    _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
+    # an admin hands out only rights they hold themselves (admin_guard)
+    touched = list(payload.grants) + payload.revokes + payload.denies + list(payload.opens)
+    off = admin_guard.blocked_caps(db, admin_payload)
+    if any(k in off for k in touched):
+        raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
 
-    unknown = [k for k in list(payload.grants) + payload.revokes + payload.denies
-               if k not in CAPABILITY_KEYS]
+    unknown = [k for k in touched if k not in CAPABILITY_KEYS]
     if unknown:
         raise HTTPException(status_code=400, detail=f"Unknown capability: {unknown[0]}")
+    bad_open = [k for k, v in payload.opens.items()
+                if k not in DENIABLE_KEYS or v not in (*SCOPES, "off")]
+    if bad_open:
+        raise HTTPException(status_code=400, detail=f"Not a page answer: {bad_open[0]}")
 
     # Only pages may be denied — an action's authority is checked by hardcoded
     # rules that never consult a deny list, so accepting one here would store a
@@ -1197,37 +1233,117 @@ def admin_set_capabilities(
 
     # An org-chart grantee edits who opens a PAGE, nothing else in the catalog.
     if not is_admin_or(db, admin_payload, tab_cap("permissions")) and any(
-            not k.startswith(CAP_PAGE_PREFIX)
-            for k in list(payload.grants) + payload.revokes + payload.denies):
+            not k.startswith(CAP_PAGE_PREFIX) for k in touched):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     actor_name = admin_payload.get("full_name")
     actor_id = int(admin_payload["sub"])
 
+    # One diff per group of targets that need the same entries: `opens` can
+    # mean a grant for one role and nothing at all for another. One commit.
+    planned = _plan_opens(db, payload) if payload.opens else {}
+    groups: dict = {}
+    for tgt in [("u", t) for t in payload.keys] + [("p", k) for k in payload.profiles]:
+        pg, pd, pr = planned.get(tgt, ({}, [], []))
+        sig = (tuple(sorted({**payload.grants, **pg}.items())),
+               tuple(sorted({*payload.denies, *pd})), tuple(sorted({*payload.revokes, *pr})))
+        groups.setdefault(sig, ([], []))[tgt[0] == "p"].append(tgt[1])
     caps: dict = {}
-    if payload.keys:
-        caps = apply_caps(
-            db, payload.keys, payload.grants, payload.revokes, payload.denies,
-            actor_name=actor_name, actor_telegram_id=actor_id,
-        )
     profile_caps: dict = {}
-    if payload.profiles:
-        profile_caps = apply_profile_perms(
-            db, payload.profiles, payload.grants, payload.revokes, payload.denies,
-            actor_name=actor_name, actor_telegram_id=actor_id,
-        )
+    for (g, d, r), (tids, pkeys) in groups.items():
+        if tids:
+            caps.update(apply_caps(db, tids, dict(g), list(r), list(d), actor_name=actor_name,
+                                   actor_telegram_id=actor_id, commit=False))
+        if pkeys:
+            profile_caps.update(apply_profile_perms(
+                db, pkeys, dict(g), list(r), list(d), actor_name=actor_name,
+                actor_telegram_id=actor_id, commit=False))
+    db.commit()
+    _menus_follow(payload.grants, payload.revokes)
     entries = [(cap, None, scope) for cap, scope in sorted(payload.grants.items())]
     entries += [(cap, None, "deny") for cap in sorted(payload.denies)]
     entries += [(cap, None, "inherit") for cap in sorted(payload.revokes)]
+    entries += [(cap, None, want) for cap, want in sorted(payload.opens.items())]
     action_log.enrich(
         target_kind="capability",
         details=[("count", len(payload.keys) + len(payload.profiles)),
                  ("user", len(payload.keys)), ("profile", len(payload.profiles)),
-                 ("added", len(payload.grants) + len(payload.denies)),
-                 ("removed", len(payload.revokes))],
+                 ("added", len(payload.grants) + len(payload.denies)
+                  + sum(v != "off" for v in payload.opens.values())),
+                 ("removed", len(payload.revokes)
+                  + sum(v == "off" for v in payload.opens.values()))],
         changes=entries,
     )
     return {"status": "ok", "caps": caps, "profiles": profile_caps}
+
+
+def _plan_opens(db: Session, payload: "CapabilitiesPayload") -> dict:
+    """``{("u", tid) | ("p", key): (grants, denies, revokes)}`` — the page
+    entries that make each target answer ``payload.opens`` as asked. Read FRESH
+    (never what the tab last loaded), with this save's own action grants and
+    revokes folded in, since a capability implies its page."""
+    from app.capabilities import _profile_rows, _user_rows
+    from app.routers.broadcast import _profile_holders
+    matrix = get_page_access(db)
+    meta = {c["key"]: c for c in CAPABILITIES}
+    acts_g = {k: v for k, v in payload.grants.items() if not meta[k]["page"]}
+    acts_r = {k for k in payload.revokes if not meta[k]["page"]}
+
+    def entries(rows, with_save=False):
+        g, d = {}, []
+        for cap, scope, mode in rows:
+            if cap not in meta:
+                continue
+            if mode == MODE_DENY:
+                d.append(cap)
+            else:
+                g[cap] = scope if scope in SCOPES else "own"
+        if with_save:
+            g = {**{k: v for k, v in g.items() if k not in acts_r}, **acts_g}
+        return g, d
+
+    def plan(base: dict) -> tuple:
+        pg, pd, pr = {}, [], []
+        for cap, want in payload.opens.items():
+            act, scope = org_chart.page_entry(base.get(meta[cap]["page"]), want,
+                                              meta[cap]["scoped"])
+            if act == "grant":
+                pg[cap] = scope
+            else:
+                (pd if act == "deny" else pr).append(cap)
+        return pg, pd, pr
+
+    out: dict = {}
+    for key in payload.profiles:
+        role, _ref = identity.parse_profile_key(key)
+        g, d = entries(_profile_rows(db, key), with_save=True)
+        out[("p", key)] = plan(org_chart.page_baseline(role, matrix, g, d))
+    if payload.keys:
+        held: dict[int, list] = {}
+        for b in _profile_holders(db):
+            if b["role"] in UNGRANTABLE_ROLES:
+                continue
+            for p in b["profiles"]:
+                for tid in p["user_ids"]:
+                    held.setdefault(tid, []).append((b["role"], p["key"]))
+        for tid in payload.keys:
+            ag, ad = entries(_user_rows(db, tid), with_save=True)
+            out[("u", tid)] = plan(org_chart.merge_baselines([
+                org_chart.page_baseline(role, matrix, *entries(_profile_rows(db, key)),
+                                        ag, ad, account=True)
+                for role, key in held.get(tid, [])]))
+    return out
+
+
+def _guard_admin_targets(db: Session, caller: dict, tids, keys) -> None:
+    """Another admin's grants are never a regular admin's to write
+    (services/admin_guard.py) — by account or by their admin profile."""
+    from app.identity import parse_profile_key
+    for tid in tids:
+        admin_guard.guard_admin_account(db, caller, tid)
+    for key in keys:
+        role, ref = parse_profile_key(key)
+        admin_guard.guard_admin_profile(db, caller, role, ref)
 
 
 class CopyCapabilitiesPayload(BaseModel):
@@ -1270,6 +1386,7 @@ def admin_copy_capabilities(
         raise HTTPException(status_code=400, detail="Pick exactly one source")
     if not payload.keys and not payload.profiles:
         raise HTTPException(status_code=400, detail="No targets selected")
+    _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
     if any(":" not in key for key in payload.profiles):
@@ -1301,6 +1418,12 @@ def admin_copy_capabilities(
         else:
             grants[r.capability] = r.scope if r.scope in SCOPES else "own"
     revokes = [k for k in CAPABILITY_KEYS if k not in grants and k not in denies]
+    # an admin copies only rights they hold; the targets' others stay as they are
+    off = admin_guard.blocked_caps(db, admin_payload)
+    if off:
+        grants = {k: v for k, v in grants.items() if k not in off}
+        denies = [k for k in denies if k not in off]
+        revokes = [k for k in revokes if k not in off]
 
     # The source is never its own destination — ticking the role it sits in
     # would mirror it onto itself, and "nothing changed" would be counted back

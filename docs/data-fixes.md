@@ -439,7 +439,7 @@ remove these pages — make it just one containers». A second one-shot (flag
 `oneshot:guest_dilafruz_containers_nov13`, `later`, after the first) on her
 guest profile, through `apply_profile_perms`: grants `page.view.containers`;
 revokes the two grants above; and DENIES `page.view.downtime` — «Ojidaniya»
-reached her outside those grants (the guest role's Access row or an older
+reached her outside those grants (the guest role's row on the role × page matrix or an older
 grant), so it is closed for her profile alone and every other guest keeps
 what the role opens. The deny shows on the Permissions tab like any entry;
 taking it off there gives the page back. Same «exactly one match» rule and
@@ -502,11 +502,11 @@ bell row only). Once: an admin who switches it off later is not overridden.
 
 The operator: «add tv mode for shift managers and top managers». The board
 (`/containers`, its «TV rejimi» — docs/shift-report.md) was admin-only. The
-Access tab's STORED matrix names every page, so moving the default
+STORED role × page matrix names every page, so moving the default
 (`DEFAULT_PAGE_ACCESS["containers"]` is now `["top-manager", "shift-manager"]`)
 would not reach production by itself: a one-shot (flag
 `oneshot:containers_tv_managers_nov15`, `later`) adds the two roles to the
-stored `containers` list, as ticking them on the Access tab would, and DMs the
+stored `containers` list, as ticking them on the org chart's «Ilovalar» would, and DMs the
 admins what it added. Once: unticking them later sticks.
 
 ## «Qabul» for the brigadirs, and their card (`startup.container_receive_brigadirs`, 2026-11-15)
@@ -828,7 +828,7 @@ the ask-for-more option for now, we will add this thing later». A one-shot
 (flag `oneshot:container_extra_brigadirs_off_nov18`, `later`, wired right after
 the opening one so a fresh database ends closed) takes `supervisor` out of the
 STORED access of `container-extra` (the default goes back to `[]`) and DMs the
-admins. Once: a reopen on the Access tab later sticks. The feature itself is
+admins. Once: a reopen on the org chart's «Ilovalar» later sticks. The feature itself is
 untouched. docs/containers-flow.md.
 
 ## Extra container requests open to the brigadirs (`startup.container_extra_brigadirs`, 2026-11-18)
@@ -957,3 +957,248 @@ cell stopped, can you change it to cell not stopped». The record is cell 4412's
   stop stays on the record, but «Kutish yechimlari» lists only the stopped
   half, so the stop leaves its «Muammolar» list. Delete the step, its
   constants, `tests/test_idle_4412_fix.py` and both calls once the flag is set.
+
+
+## The typed cell-concern names matched to Verifix people (`startup.match_concern_workers_nov23`, 2026-11-23)
+
+Every worker-filed concern typed before the name picker
+(`docs/tasks-and-concerns.md`, «A cell concern's NAME is picked from Verifix»)
+is matched ONCE (AppSetting `oneshot:concern_workers_matched_nov23`, its value
+the counts) by `concern_workers.match_history`: the people `attendance` holds
+in the concern's cell on its `entry_date`, then the day either side (a night
+shift; `entry_date` is the server's UTC day), then its unit that day. A match
+sets `worker_id` (the directory's one employee id for that folded name — none
+for a namesake), writes the Verifix name over `worker_name` and
+`concern_owner`, and keeps the typing in `worker_typed`. Uplifted rows
+included. On the 9 Nov copy: 5,983 rows → 5,371 matched (2,171 spellings → 1,039
+people), 612 left as typed (two who fit — «Madina» in a cell of two Madinas —
+or nobody, e.g. «Sarsenova Yulduz» for SARSENOVA JULDIZAY). Undo per row:
+`worker_name = concern_owner = worker_typed, worker_id = NULL, worker_typed =
+NULL`.
+
+
+## Four brigadirs' 23 Nov plan and headcount carried into 24 Nov (`startup.carry_plan_nov24`, 2026-11-24)
+
+The operator, after the 06:00 container figures came out thin: «put the plan
+and the workers for today getting information from yesterday to know the
+number of containers for Sultonova Umida, Xakimov Ruslan, Aripova Manzura and
+Talipova Mamura». AXO asks at 06:00 for 08:00 (docs/containers-flow.md «A plan
+written the day before gives the 06:00 figures»), and the hour's figure needs
+the day's ПЛАН and each team's «Bugungi fakt».
+
+ONCE (flag `oneshot:plan_carry_nov23_to_nov24`), through
+`services/plan_carry.carry_day(db, unit, 23 Nov, 24 Nov)`, on every active unit
+whose name holds the surname and the given name (`_plan_carry_units`, folded
+to Latin — «Хакимов» is «xakimov»; «Abdutalipova» is not Talipova):
+
+- **ПЛАН** only into a unit-day with NO typed plan for the 24th (no
+  `pp_line_daily.plan_override` > 0, no legacy `pp_daily.plan_override` > 0):
+  every line the 23rd planned gets the same ПЛАН, and its «Navbat» where the
+  24th's row has none. A unit that typed even one line for the 24th (Talipova
+  had) keeps its plan exactly — a partial carry would add products nobody
+  planned.
+- **«Bugungi fakt»** per work centre: only where the 24th has no people pin for
+  that centre (whole or any group), and only on a centre the 24th plans
+  (`zagruzka_source.planned_wcs`, the «Odam soni» form's rule) — then the
+  23rd's pins of that centre as they were. The ШТАТКА pin, ФАКТ, «Kontiner
+  krishka» and the efficiency are never copied.
+- Under the quantities lock (`pp_catalog.NS_QTY`, shared — the `/override`
+  door's). Booting after 24 Nov (Tashkent) it copies nothing and says so.
+
+The admins get one report: per unit, how many lines were copied (or «24-noyabr
+rejasi bor — tegilmadi»), each copied headcount, the centres left as the
+brigadir typed them and those skipped for having no plan; a brigadir with no
+matching unit is named so it is done by hand on «Zagruzka fayli». **What it
+does to the day**: the copied figures are the day's typed values — the
+загрузка, «Bajarish %» and the KPIs read them until the brigadir retypes; a
+retyped value simply replaces the copy. Undo: clear the 24th's ПЛАН /
+«Bugungi fakt» for those units on «Zagruzka fayli» (the rows the copy made are
+plain typed values). Not a standing rule: every other day and unit is untouched.
+
+## The 29 unconnected guest profiles deleted (`startup.drop_unconnected_guests`, 2026-11-24)
+
+The operator: «delete all not connected guests except PwC». «Bog'lanmagan» on
+the Profiles tab's «Mehmonlar» = a guest profile with no pending or approved
+request. Production held 29 that day (read through the report door): 26 job
+seekers whose requests were refused BEFORE 9 Nov, when a refusal started
+deleting the guest (`docs/registration.md` «A rejected guest is deleted»), and
+3 an admin made on 17 Nov that nobody claimed (Ayupov Asomiddin, Kadirov
+Baxodir, Olimjonova Odinaxon). The operator confirmed all 29. PwC has an approved
+holder, so it was never among them; neither was Jahongir Umurzokov's pending one.
+
+- **The ids are pinned** (`_UNCONNECTED_GUESTS`, id + name), never re-derived:
+  a guest who files a request or is renamed before the boot is left alone and
+  named in the report. A `later` step, flag `oneshot:drop_unconnected_guests_nov24`.
+- **Exactly the panel's profile delete**: each one's rejected requests go
+  through `profiles._remove_role_row` (the Telegram account goes too when that
+  was its only role), then `_purge_profile_key`, then the profile. Nobody is
+  messaged; the admins get one report (deleted · left).
+- **Nothing undoes it.** The 26 can file a new guest request; the bot mints a
+  fresh profile.
+
+## The first shift's 24 Nov plan carried into 25 Nov (`startup.plan_copy_nov24`, 2026-11-24)
+
+The operator, the evening of 24 Nov: «copy the plan from today 24.11.2026 and
+put this plan to the 25.11.2026 too, these two days are similar and their plan
+too. make it happen for all supervisors workload file», then «do this only for
+1st shift».
+
+ONCE (flag `oneshot:plan_copy_nov24_to_nov25_shift1`), on every active unit
+whose `managers.shift` is 1 — every plant — through
+`services/plan_carry.carry_day(db, unit, 24 Nov, 25 Nov, people=False)`:
+
+- **ПЛАН only**, by the 23 → 24 Nov carry's rule (above): into a unit-day with
+  NO typed plan for the 25th — a unit that typed even one line for the 25th
+  keeps its plan exactly, a partial copy would add products nobody planned —
+  each line with its «Navbat» where the 25th's row has none.
+- **Not copied**: «Bugungi fakt» (`people=False`, the parameter this step
+  added — the 23 → 24 carry is unchanged), ФАКТ, «Kontiner krishka». Second-
+  shift units are not touched. A unit whose 25th is closed is skipped; booting
+  after 25 Nov (Tashkent) copies nothing and says so.
+- Each unit copied writes one «Reja qo'lda tuzatildi» row in «Jurnal» (system).
+  The admins get one report: copied (with the number of positions), kept
+  (already planned for the 25th), no plan on the 24th, closed.
+
+**What it does to the day**: the copied figures are the 25th's typed ПЛАН — the
+загрузка, «Bajarish %», the hourly containers and the KPIs read them until the
+supervisor retypes; a retyped value simply replaces the copy. Undo: clear the
+25th's ПЛАН on «Zagruzka fayli». Plans typed for the 24th AFTER the deploy are
+not followed. Not a standing rule: every other day and unit is untouched.
+
+**…and the headcount too** (`startup.people_copy_nov24`, flag
+`oneshot:people_copy_nov24_to_nov25_shift1`). The operator, right after: «also
+copy the odam soni for 1st shift too». The plan step had already run, so a
+second one-shot: `carry_day(..., plan=False)` — the headcount half alone (the
+`plan` parameter this step added). Per work centre, only where the 25th has NO
+people pin for it (whole or any group) and only on a centre the 25th PLANS (the
+«Odam soni» form's own rule); then the 24th's pins as they were. ШТАТКА is never
+copied. Same units (active, shift 1), a closed 25th skipped, nothing after
+25 Nov. One «Ish markazi qo'lda tuzatildi» row in «Jurnal» per unit copied; the
+admins' report «1-smena odam soni · 24 → 25 noyabr» names per unit the centres
+copied, those the supervisor had typed, and those with no plan on the 25th.
+Undo: clear the 25th's «Bugungi fakt» on «Zagruzka fayli».
+
+**…and again a day on, 25 → 26 Nov, ПЛАН only** (`startup.plan_copy_nov25`,
+flag `oneshot:plan_copy_nov25_to_nov26_shift1`, 2026-11-25). The operator, the
+same words one day later: «copy the plan from today 25.11.2026 and put this
+plan to the 26.11.2026 too … for all supervisors for the shift 1». The plan
+copy is now ONE helper, `startup._shift1_plan_copy(flag, src, dst)` — the
+24 → 25 step calls it with its own flag (already spent, so it does nothing),
+and a further day is one more three-line one-shot with a new flag. Same rule:
+active shift-1 units, only a unit-day with no typed plan for `dst`, «Navbat»
+where empty, no headcount, a closed `dst` skipped, nothing once `dst` has
+passed. Report «1-smena reja · 25.11 → 26.11».
+The operator, asked whether the headcount should follow: «Yes, copy it» —
+`startup.people_copy_nov25` (flag `oneshot:people_copy_nov25_to_nov26_shift1`),
+through the headcount helper `startup._shift1_people_copy(flag, src, dst)`
+(`carry_day(..., plan=False)`, the 24 → 25 step now calls it too). Same rule as
+24 → 25: per work centre, only where the 26th has no people pin and plans the
+centre; ШТАТКА never. Report «1-smena odam soni · 25.11 → 26.11».
+
+**…and 26 → 27 Nov, both at once** (`startup.shift1_copy_nov26`, flags
+`oneshot:plan_copy_nov26_to_nov27_shift1` and
+`oneshot:people_copy_nov26_to_nov27_shift1`, 2026-11-26 evening). The operator:
+«can you do it for tomorrow too, and the plan and the people». One step calls
+the two helpers in order — the plan FIRST, so the 27th already plans the
+centres the headcount needs (a centre the 27th does not plan gets no people,
+the «Odam soni» form's rule). Two admin reports, «1-smena reja · 26.11 →
+27.11» and «1-smena odam soni · 26.11 → 27.11».
+
+**…taken back for five supervisors** (`startup.undo_copy_nov27_five`, flag
+`oneshot:undo_copy_nov27_five`, 2026-11-26 23:00, minutes after the copy). The
+operator listed Artikova Masuda, Suvonov Elshod, Talipova Mamura, Aripova
+Manzura, Niyozov Izzatulla: «remove the plan and odam soni from them». Every
+active unit whose name holds the surname and the given name (folded to Latin,
+`fold_name`; «Abdutalipova» is not Talipova). On the 27th only, and ONLY what
+the copy wrote: a row is the copy's when its `updated_at` falls in the copy
+step's own transaction (within 10 minutes before that step's flag stamp) AND it
+still holds the 26th's value — a ПЛАН (and the «Navbat» it brought), a people
+pin. A line or count the supervisor typed before the copy, or changed after it,
+stays. A row left empty is deleted. The admins' report names, per unit, the
+lines and counts removed, what was kept as typed, and any name no unit matched.
+
+## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
+
+v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md
+«A close REJECTS the day's draft documents») — at the close only, so the
+drafts days ALREADY closed were holding back stayed. The operator: «Yes, reject
+them». Production held exactly one (read through the report door, live and
+file-flow documents both): **#2350**, Niyozov Izzatilla's transfer of Jo'rayev
+Diyorbek Samadovich (Кондитер, 9412) to Yogmirov Feruz, filed 25.11 at 22:20
+for 25.11, a day he closed at 09:40 on 26.11 — it kept that day ⏳ on /zagruzka.
+
+- ONCE (flag `oneshot:reject_drafts_on_closed_days_nov26`), the id PINNED
+  (`_DRAFTS_ON_CLOSED`), never re-derived: rejected exactly as a close rejects
+  (`staff_live._reject`), decided by the day's closer as `DayApproval` names
+  them — so by Izzatilla — with a «rejected» history row, a Jurnal row
+  (`lab.live_document_rejected`, `closed_by`) and the admins' cards retired.
+- A document no longer a draft, or whose day was reopened by then, is left
+  alone and named in the admins' report («Yopilgan kundagi qoralama
+  hujjatlar»). Nobody else is messaged.
+- **What it does to the day**: 25.11 is confirmed, so it shows on /zagruzka at
+  the figures the heatmap already had (94.5 % / 98.6 %, 47 people). No undo:
+  a rejected document can never be posted again (`staff_live._approve`).
+
+## The Almaty plant's top-manager pinned to the Almaty plant (`startup.almaty_top_manager_plant`, 2026-11-26)
+
+The operator created the account of the Almaty plant's top-manager, **Almaz
+Khusainov** (website login `almaz.k`), gave it several screens and asked: «All
+screens should show only the data of Almaty plant for this account». The rule
+itself — a top-manager whose profile names a plant is locked to it — is
+docs/cells-and-org.md «A top-manager pinned to ONE plant»; this step sets that
+one profile's plant.
+
+- ONCE (flag `oneshot:almaty_top_manager_plant_nov26`): the top-manager profile
+  whose name (any of its four spellings, folded: Khusainov / Xusainov /
+  Хусаинов, Almaz / Алмаз) matches is given `role_profiles.factory_id` = the
+  plant with code `Almaty`. Found by NAME because no cloud session could read
+  production's profile id (the report door refused the environment's key that
+  day) — so exactly ONE match is required: none, several, or no Almaty plant
+  writes nothing and the admins are told why («⚠️ Olmaota top-menejeri · faqat
+  Olmaota zavodi»), and the plant is then picked by hand on the profile page.
+- A plant an admin already picked is left alone. Undo: the profile page →
+  «Zavod» → «Barcha zavodlar»; the step never runs again, so a reboot does not
+  re-pin him.
+
+## 26.11's second-shift days reopened until 21:00, their «System» rejections back to drafts (`startup.reopen_s2_nov26`, 2026-11-27)
+
+The operator, Friday 2026-11-27, after the 19:00 automatic close of 26.11
+rejected the documents second-shift brigadirs had filed minutes before it
+(Kamolova Nargiza, Murodali Ochilov, Ibragimova Sayyora, …): «if today any of
+the 2nd shift's documents are rejected, change their status to pending and
+resend the notification as brand new. also open their days until 9pm.»
+
+- **What it does, once:** every S2 unit-day of 26.11 the «System» closed is
+  reopened like «Qayta ochish» (the close and its copy go, a Jurnal row, the
+  `live_day_reopened` notice) — but its once-only `auto_close` marker is
+  DELETED, so the 21:00 Friday clock (`close_window.AUTO_AT_FRI_S2`) closes it
+  again. Every document on those days with status `rejected` decided by
+  «System» is a `draft` again (decision fields cleared, a «created» history row
+  by System) and goes out as at filing: the fresh one-tap card and
+  `live_exchange_created` / `live_role_change_new`.
+- **Left alone:** a day a person closed, a document a person rejected, S1.
+- **Where it runs:** from `staff_live.auto_close_due`, i.e. the copy holding
+  the jobs lock — a `later` step could run while the old worker (19:00 clock)
+  still passes and re-closes the days. A no-op from 21:00 on 27.11, flag
+  `oneshot:reopen_s2_nov26_until_21`; the admins get a DM with the list.
+
+## The operator's own account loses its 12 Aug personal grants (`startup.operator_account_grants_nov30`, 2026-11-30)
+
+The operator set Islom Alixo'jayev's guest profile (guest:477) to «Uskunalar»
+alone, 54 pages denied, then switched into it from his own Telegram account
+(which holds guest:477 and «Play Reviewer») and still saw «Lider nazorati»,
+«Yacheykalar», «Sifat va shikoyatlar» and «Xavotirlar». Not a resolver bug: his
+ACCOUNT carried five grants from 12 Aug — `page.view.leaders` (own),
+`page.view.cells`, `page.view.quality`, `page.view.concerns` (all) and
+`admin.cells.manage` — and an account grant follows the login into every
+profile it switches to, re-opening a page that profile denies (the escape
+hatch in `capabilities.caller_denied_pages`). Islom's own browser login reads
+profile grants only, so it never saw them. Asked to clear them or change the
+rule, the operator: «Just clear them».
+
+- **What it does:** removes those five rows from `user_capabilities` for
+  `REPORT_CHAT_BURKHON` through `capabilities.apply_caps` (revokes), so the
+  Permissions audit names each one as revoked by Burxon Nurmurodov.
+- **Left alone:** the rule itself, every other account, every profile entry.
+- Once, flag `oneshot:operator_account_grants_nov30`; the admins get a DM with
+  what was removed.

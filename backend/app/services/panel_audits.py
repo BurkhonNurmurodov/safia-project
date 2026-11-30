@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from collections import defaultdict
@@ -27,10 +28,10 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any, Optional
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, exists, false, func, or_
 from sqlalchemy.orm import Session
 
-from app.models import PanelAuditDay, PanelAuditRow
+from app.models import PanelAuditDay, PanelAuditPhoto, PanelAuditRow, PanelAuditSection
 from app.services import sd_panel
 from app.services.verifix import TZ, _get, _put
 
@@ -43,8 +44,17 @@ MAX_MONTHS = 6                   # one press reads at most this many months
 BUDGET_S = 70.0                  # inside Cloudflare's 100 s
 BANDS = (90.0, 80.0, 70.0)       # the technologists' audit bands (tech_audit): >90 · >80 · >70 · else
 SORTS = {"day", "workshop", "inspector", "total", "rating", "task", "question", "top"}
+# Photos (see «photos» below): section pages per run, its time, and how long a
+# section stays young enough to be read again.
+PHOTO_BATCH = 600
+PHOTO_BUDGET_S = 600.0
+PHOTO_CHUNK = 100                # pages per login, kept as each is done: a timeout or a worker swap loses one chunk
+PHOTO_YOUNG_DAYS = 1
+PHOTO_AGAIN = timedelta(minutes=90)
+PHOTO_SIDE = 480                 # the size a photo tile asks for; anything bigger = the panel's own file
 
 _lock = threading.Lock()
+_photo_lock = threading.Lock()
 
 
 # ── months and state ──────────────────────────────────────────────────────────
@@ -236,8 +246,24 @@ def _scheduled() -> None:
         if not configured(db)["configured"]:
             return
         refresh(db, list(KINDS), months, actor="auto", auto=True)
+        read_photos(db)
     except Exception:  # noqa: BLE001
         log.exception("panel audits: the scheduled read failed")
+    finally:
+        db.close()
+
+
+def photos_job() -> None:
+    """The photos alone — after a boot (the first fill) and after a press
+    on «Yangilash» (routers/audits.py), on a thread of its own."""
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        if configured(db)["configured"]:
+            read_photos(db)
+    except Exception:  # noqa: BLE001
+        log.exception("panel audits: the photo read failed")
     finally:
         db.close()
 
@@ -267,16 +293,215 @@ def register_jobs() -> None:
             _scheduled, trigger=CronTrigger(hour="7-21/2", minute=20, timezone=SCHEDULER_TZ),
             id="panel-audits-read", replace_existing=True)
         schedule_at("panel-audits-boot", datetime.now(TZ) + timedelta(minutes=3), _boot)
+        schedule_at("panel-audit-photos-boot", datetime.now(TZ) + timedelta(minutes=8), photos_job)
         log.info("panel audits: jobs registered (every 2 h by day)")
     except Exception:  # noqa: BLE001
         log.exception("panel audits: could not register the jobs")
 
 
+# ── photos ────────────────────────────────────────────────────────────────────
+# A question's photos sit on its SECTION page (`/task-scheduler/view?id=` = a
+# row's `task_id`), not in «Минусы». Each section is read once, and again only
+# while young (its day is today or yesterday), so a month's ~2 000 pages are
+# read about once and the clock then reads a few dozen new ones per run. Only
+# the panel's file paths are kept; the bytes stay on the panel and
+# `/api/audits/photo/…` fetches them (photo_bytes).
+
+def photo_due(db: Session, now: datetime) -> list[tuple[int, Optional[date]]]:
+    """(section id, day) to read now, newest first: never read, or young and
+    not read in the last PHOTO_AGAIN."""
+    S = PanelAuditSection
+    young = now.date() - timedelta(days=PHOTO_YOUNG_DAYS)
+    last = func.max(PanelAuditRow.day)
+    return (db.query(PanelAuditRow.task_id, last)
+            .outerjoin(S, S.task_id == PanelAuditRow.task_id)
+            .filter(PanelAuditRow.task_id.isnot(None),
+                    or_(S.task_id.is_(None), and_(PanelAuditRow.day >= young, S.read_at < now - PHOTO_AGAIN)))
+            .group_by(PanelAuditRow.task_id).order_by(last.desc().nullslast(), PanelAuditRow.task_id.desc())
+            .limit(PHOTO_BATCH).all())
+
+
+def _keep_section(db: Session, task_id: int, day: Optional[date], photos: dict[int, list[str]],
+                  now: datetime) -> int:
+    db.query(PanelAuditPhoto).filter(PanelAuditPhoto.task_id == task_id).delete(synchronize_session=False)
+    db.bulk_save_objects([PanelAuditPhoto(task_id=task_id, question_id=q, n=i, path=p)
+                          for q, ps in photos.items() for i, p in enumerate(ps)])
+    n = sum(len(ps) for ps in photos.values())
+    db.merge(PanelAuditSection(task_id=task_id, day=day, photos=n, read_at=now))
+    return n
+
+
+def read_photos(db: Session) -> dict:
+    """Read the due section pages with ONE login and keep their photos.
+    Never raises; a refused login is kept like refresh's, so the clock stops."""
+    from app.web_auth import open_password
+
+    if not _photo_lock.acquire(blocking=False):
+        return {"ok": False, "code": "busy"}
+    try:
+        started = time.monotonic()
+        user, sealed = _get(db, sd_panel.K_USER), _get(db, sd_panel.K_PASS)
+        password = open_password(sealed) if sealed else None
+        st = state(db)
+        if not user or password is None:
+            return {"ok": False, "code": "no_login"}
+        if st.get("refused") == _fingerprint(sealed):
+            return {"ok": False, "code": "refused_before"}
+        now = datetime.now(TZ)
+        plan = {sd_panel.section_path(t): (t, d) for t, d in photo_due(db, now)}
+        db.rollback()  # hand the connection back for the network wait
+        if not plan:
+            return {"ok": True, "read": 0}
+        todo, stopped = list(plan), None
+        read = photos = failed = 0
+        for i in range(0, len(todo), PHOTO_CHUNK):
+            if time.monotonic() > started + PHOTO_BUDGET_S:
+                break
+            try:
+                got = sd_panel.read_reports(user, password, todo[i:i + PHOTO_CHUNK],
+                                            deadline=started + PHOTO_BUDGET_S, reader=sd_panel.parse_section)
+            except sd_panel.PanelError as e:
+                if e.code == "refused":
+                    st["refused"] = _fingerprint(sealed)
+                    _save_state(db, st)
+                stopped = e.code
+                break
+            for path, res in got.items():
+                t, d = plan[path]
+                if isinstance(res, sd_panel.PanelError) and res.status == 404:
+                    res = {}                   # a section the panel no longer has: read, no photos
+                if not isinstance(res, dict):
+                    failed += 1
+                    continue
+                photos += _keep_section(db, t, d, res, now)
+                read += 1
+            db.commit()
+        ms = int((time.monotonic() - started) * 1000)
+        log.info("panel audits: %s section pages read, %s photos, %s failed%s, in %s ms", read, photos, failed,
+                 f", stopped — {stopped}" if stopped else "", ms)
+        return {"ok": failed == 0 and not stopped, "code": stopped, "read": read, "photos": photos,
+                "failed": failed, "ms": ms}
+    finally:
+        _photo_lock.release()
+
+
+def photo_known(db: Session, path: str) -> bool:
+    """The photo door serves only a path some section page linked."""
+    return db.query(exists().where(PanelAuditPhoto.path == path)).scalar()
+
+
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
+
+
+def photo_bytes(path: str, side: Optional[int]) -> tuple[bytes, str]:
+    """(bytes, media type) of one panel photo, scaled to fit `side` px when
+    asked (never enlarged). Raises PanelError when the panel does not give it."""
+    import httpx
+
+    from app.services.profile_photo import smaller
+
+    # shortcut: fetched WITHOUT a login — the panel serves /uploads openly
+    # (checked 2026-11-24); if it ever guards them, fetch inside read_reports' session.
+    with httpx.Client(base_url=sd_panel.BASE, timeout=sd_panel.TIMEOUT, follow_redirects=False,
+                      headers={"User-Agent": sd_panel.UA}) as c:
+        res = sd_panel._call(c, "GET", path)
+    mime = res.headers.get("content-type", "").split(";")[0].strip()
+    if res.status_code != 200 or not mime.startswith("image/"):
+        raise sd_panel.PanelError("status", "GET photo", res.status_code)
+    data = res.content
+    if len(data) > PHOTO_MAX_BYTES:
+        raise sd_panel.PanelError("too_big")
+    if side:
+        try:
+            scaled = smaller(data, side)
+        except Exception:  # noqa: BLE001 — a picture that cannot be scaled is served as it is
+            log.warning("panel audits: could not scale %s", path)
+        else:
+            if scaled is not data:
+                return scaled, "image/jpeg"
+    return data, mime
+
+
 # ── the page's questions ──────────────────────────────────────────────────────
+
+# A panel workshop is one of our cells: its name carries the cell's code
+# («9412 Сдоба (кру) …»), placed by the audit KPI's own rule
+# (`tech_audit.division_keys`). Nothing is stored — a row is placed when read.
+# shortcut: ONE cell map for the whole period (as on its last day), so a cell's
+# shift, brigadir and leader are those in force then — date it per row if a
+# period across a brigadir change ever needs the earlier one.
+
+def _cmap(db: Session, d2: date) -> dict[str, dict]:
+    from app.services.turnover import cell_map
+    return cell_map(db, d2 if d2 < datetime.now(TZ).date() else None)
+
+
+def _keys(workshop: Optional[str], workshop_id: Optional[int], cmap: dict) -> list[str]:
+    from app.services.tech_audit import division_keys
+    return division_keys({"division": workshop or "", "workshop_id": workshop_id}, cmap)
+
+
+def _cell(k: str, cmap: dict) -> dict:
+    c = cmap[k]
+    return {"key": k, "id": c.get("id"), "code": c.get("code"), "leader": c.get("leader")}
+
+
+# A workshop on no cell (a freezer, a store, the Keles rooms) still answers to
+# the brigadir the panel writes into its name — «Келес морозильник мясной (кру)
+# Ахмедова Муниса» (2026-11-28, the operator: «Yes, by brigadir»). Matched on the
+# name's consonants, so «Урозов» is «O'razov» and «Комолова» is «Kamolova»;
+# surname AND first name, either order; one brigadir or nobody.
+
+def _skel(word: str) -> str:
+    from app.translit import transliterate
+    s = transliterate(word, "uz").lower().replace("kh", "h").replace("x", "h").replace("q", "k")
+    return re.sub(r"[^bcdfghjklmnprstvwz]", "", s)
+
+
+def _words(s: Optional[str]) -> list[str]:
+    return re.findall(r"[^\W\d_]+", re.sub(r"['ʻʼ‘’`]", "", s or ""))
+
+
+def _brigs(db: Session) -> list[tuple[dict, str, str]]:
+    from app.models import Manager
+    out = []
+    for m in db.query(Manager).filter(Manager.archived.is_(False)):
+        for name in [m.name, *[a for a in (m.name_aliases or []) if isinstance(a, str)]]:
+            w = [_skel(x) for x in _words(name)][:2]
+            if len(w) == 2 and len(w[0]) >= 3 and w[1]:
+                out.append(({"manager_id": m.id, "brigadir": m.name, "shift": m.shift}, w[0], w[1]))
+    return out
+
+
+def _room_brig(workshop: Optional[str], brigs: list) -> Optional[dict]:
+    words = {_skel(x) for x in _words(workshop)}
+    hit = {b["manager_id"]: b for b, sur, first in brigs if sur in words and first in words}
+    return next(iter(hit.values())) if len(hit) == 1 else None
+
+
+def _shop_is(workshop: Optional[str], workshop_id: Optional[int]):
+    W = PanelAuditRow
+    return and_(W.workshop.is_(None) if workshop is None else W.workshop == workshop,
+                W.workshop_id.is_(None) if workshop_id is None else W.workshop_id == workshop_id)
+
 
 def _scoped(db: Session, kind: str, d1: date, d2: date, f: dict):
     q = db.query(PanelAuditRow).filter(PanelAuditRow.kind == kind, PanelAuditRow.day >= d1,
                                        PanelAuditRow.day <= d2)
+    if f.get("shift") or f.get("manager") or f.get("cell"):
+        cmap, brigs = _cmap(db, d2), _brigs(db)
+
+        def ok(c: dict, k: Optional[str]) -> bool:   # k None = a room on no cell, only its brigadir
+            return ((not f.get("shift") or c.get("shift") == f["shift"])
+                    and (not f.get("manager") or c.get("manager_id") in f["manager"])
+                    and (not f.get("cell") or k in f["cell"]))
+        hit = []
+        for w, wid in q.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id).distinct():
+            ks = _keys(w, wid, cmap)
+            room = None if ks else _room_brig(w, brigs)
+            if any(ok(cmap[k], k) for k in ks) or (room and ok(room, None)):
+                hit.append(_shop_is(w, wid))
+        q = q.filter(or_(*hit) if hit else false())   # a room naming no brigadir is on no shift either
     if f.get("workshop"):
         q = q.filter(PanelAuditRow.workshop.in_(f["workshop"]))
     if f.get("inspector"):
@@ -287,6 +512,12 @@ def _scoped(db: Session, kind: str, d1: date, d2: date, f: dict):
         q = q.filter(PanelAuditRow.question == f["question"])
     if f.get("top"):
         q = q.filter(PanelAuditRow.top.isnot(None))
+    if f.get("photo") in ("yes", "no"):
+        has = exists().where(PanelAuditPhoto.question_id == PanelAuditRow.question_id)
+        if f["photo"] == "yes":
+            q = q.filter(has)
+        else:                              # «none» only where the section was read
+            q = q.filter(~has, exists().where(PanelAuditSection.task_id == PanelAuditRow.task_id))
     return q
 
 
@@ -299,14 +530,36 @@ def facets(db: Session, kind: str, d1: date, d2: date) -> dict:
                 base.with_entities(col, func.count()).filter(col.isnot(None)).group_by(col)
                 .order_by(func.count().desc()).all()]
 
+    # The cells the period's minuses fall on, with what the Shift → Brigadir →
+    # Cell filters list them by.
+    cmap, brigs = _cmap(db, d2), _brigs(db)
+    per: dict[str, int] = defaultdict(int)
+    by_brig: dict[int, dict] = {}     # every brigadir the period's minuses reach — through a cell or a room
+    for w, wid, n in (base.with_entities(PanelAuditRow.workshop, PanelAuditRow.workshop_id, func.count())
+                      .group_by(PanelAuditRow.workshop, PanelAuditRow.workshop_id)):
+        ks = _keys(w, wid, cmap)
+        for k in ks:
+            per[k] += n
+        room = None if ks else _room_brig(w, brigs)
+        for c in ([cmap[k] for k in ks] or ([room] if room else [])):
+            if c.get("manager_id"):
+                b = by_brig.setdefault(c["manager_id"], {"id": c["manager_id"], "name": c.get("brigadir"),
+                                                         "shift": c.get("shift"), "count": 0})
+                b["count"] += n
+    cells = [{**_cell(k, cmap), "brigadir": cmap[k].get("brigadir"), "manager_id": cmap[k].get("manager_id"),
+              "shift": cmap[k].get("shift"), "count": n} for k, n in per.items()]
+    cells.sort(key=lambda c: c["code"] or "")
     return {"workshop": counts(PanelAuditRow.workshop), "inspector": counts(PanelAuditRow.inspector),
-            "task": counts(PanelAuditRow.task)}
+            "task": counts(PanelAuditRow.task), "cells": cells,
+            "brigadirs": sorted(by_brig.values(), key=lambda b: b["name"] or "")}
 
 
-def _row(r: PanelAuditRow) -> dict:
+def _row(r: PanelAuditRow, photos: Optional[dict] = None, cmap: Optional[dict] = None) -> dict:
     return {"id": r.id, "day": r.day.isoformat() if r.day else None, "workshop": r.workshop,
             "workshop_id": r.workshop_id, "inspector": r.inspector, "total": r.total, "rating": r.rating,
-            "task": r.task, "task_id": r.task_id, "question": r.question, "comment": r.comment, "top": r.top}
+            "task": r.task, "task_id": r.task_id, "question": r.question, "comment": r.comment, "top": r.top,
+            "photos": (photos or {}).get(r.question_id, []),
+            "cells": [_cell(k, cmap) for k in _keys(r.workshop, r.workshop_id, cmap)] if cmap else []}
 
 
 def rows(db: Session, kind: str, d1: date, d2: date, f: dict, q: str = "", sort: str = "day",
@@ -322,7 +575,15 @@ def rows(db: Session, kind: str, d1: date, d2: date, f: dict, q: str = "", sort:
     order = [col.desc().nullslast() if desc else col.asc().nullsfirst(), PanelAuditRow.id.desc()]
     page = max(1, page)
     items = query.order_by(*order).offset((page - 1) * size).limit(size).all()
-    return {"total": total, "page": page, "size": size, "rows": [_row(r) for r in items]}
+    photos: dict[int, list[str]] = defaultdict(list)
+    ids = [r.question_id for r in items if r.question_id is not None]
+    if ids:
+        for qid, path in (db.query(PanelAuditPhoto.question_id, PanelAuditPhoto.path)
+                          .filter(PanelAuditPhoto.question_id.in_(ids))
+                          .order_by(PanelAuditPhoto.question_id, PanelAuditPhoto.n)):
+            photos[qid].append(path)
+    cmap = _cmap(db, d2)
+    return {"total": total, "page": page, "size": size, "rows": [_row(r, photos, cmap) for r in items]}
 
 
 def band_of(total: Optional[float]) -> Optional[str]:
@@ -339,7 +600,7 @@ def _inspections(items: list[PanelAuditRow]) -> dict:
         k = (r.workshop_id or r.workshop, r.inspector, r.day, r.total)
         i = out.get(k)
         if i is None:
-            i = out[k] = {"workshop": r.workshop, "inspector": r.inspector, "day": r.day,
+            i = out[k] = {"workshop": r.workshop, "workshop_id": r.workshop_id, "inspector": r.inspector, "day": r.day,
                           "total": r.total, "minuses": 0, "top": 0}
         i["minuses"] += 1
         i["top"] += 1 if r.top is not None else 0
@@ -360,15 +621,19 @@ def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
         if b:
             bands[b] += 1
 
-    shops: dict[str, dict] = defaultdict(lambda: {"inspections": 0, "totals": [], "minuses": 0})
+    shops: dict[str, dict] = defaultdict(lambda: {"inspections": 0, "totals": [], "minuses": 0, "wid": None})
     for i in insp:
         s = shops[i["workshop"] or "—"]
         s["inspections"] += 1
         s["totals"].append(i["total"])
         s["minuses"] += i["minuses"]
+        s["wid"] = s["wid"] or i["workshop_id"]
     shop_list = sorted(({"name": k, "inspections": v["inspections"], "avg": _avg(v["totals"]),
-                         "minuses": v["minuses"]} for k, v in shops.items()),
-                       key=lambda s: (s["avg"] if s["avg"] is not None else 999, -s["minuses"]))
+                         "minuses": v["minuses"], "wid": v["wid"]} for k, v in shops.items()),
+                       key=lambda s: (s["avg"] if s["avg"] is not None else 999, -s["minuses"]))[:10]
+    cmap = _cmap(db, d2) if shop_list else {}
+    for s in shop_list:   # a bar is printed as its cell(s), and opens the register on them
+        s["cells"] = [_cell(k, cmap) for k in _keys(None if s["name"] == "—" else s["name"], s.pop("wid"), cmap)]
 
     qs: dict[str, dict] = defaultdict(lambda: {"minuses": 0, "shops": set(), "top": 0})
     tasks: dict[str, int] = defaultdict(int)
@@ -409,7 +674,7 @@ def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
         "inspections": len(insp), "minuses": len(items), "top": sum(1 for r in items if r.top is not None),
         "workshops": len(shops), "avg": _avg(i["total"] for i in insp),
         "prev_avg": _avg(i["total"] for i in prev), "prev_inspections": len(prev),
-        "bands": bands, "trend": trend, "weakest": shop_list[:10], "questions": q_list[:10],
+        "bands": bands, "trend": trend, "weakest": shop_list, "questions": q_list[:10],
         "tasks": t_list, "inspectors": inspectors[:8],
         "per_inspection": round(len(items) / len(insp), 1) if insp else None,
     }

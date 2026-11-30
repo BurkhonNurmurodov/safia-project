@@ -79,7 +79,7 @@ tickets in the same table but «stop the old app's sync». So:
 A mirror of «АРС Фабрика» from IT's **internal read-only API**
 (`api.service.safiabakery.uz/api/internal`, one key in `X-Internal-Key`,
 GET only, paginated `/arc/factory/requests`). Admin-only by default; open it
-from Access / Permissions. `services/arc_client.py` (key auth, page walk,
+from the org chart's «Ilovalar» or «Shaxsiy vakolatlar». `services/arc_client.py` (key auth, page walk,
 normalisation) · `services/arc_sync.py` (background thread + DB claim, per-page
 `ON CONFLICT` upsert into `arc_requests`, quick pass every 15 min = first 30
 pages, full walk nightly 03:15 + on Refresh + 60 s after boot, then a bounded
@@ -344,6 +344,16 @@ back on the first walk.
   hides (it configures a table nobody can see).
   `utils/personName.js#shortPerson` is now THE surname-shortening rule — the
   register's owner columns and the chart axes read one spelling.
+- **«Yopilish vaqti» shows the TOTAL too** (2026-11-30, the operator: «This
+  table should also show total time also, not just average and median»). Per
+  category the closing-time table reads Yopilgan · **Jami, soat** · O'rtacha ·
+  Mediana · Norma (`SpeedTable` in `components/arc/ArcAnalysis.jsx`; on a phone
+  «Jami» leads the row's figures). `sum_h` is the server's SUM of
+  `hours_to_close` over the same closed tickets the mean and median read — one
+  grouped pass, `categories` in `GET /api/arc/analysis` and its `/arc-legacy`
+  twin — never closed × a mean rounded to 0.1 h. From 100 h up every hour
+  column prints whole and grouped in thousands («4 268»); the tooltip restates
+  it in days.
 - **«Инвентарь Фабрика» is NOT mirrored.** The same key opens
   `/inventory/factory/requests` (different status set, `request_status` takes
   several values, and `fillial_id` matches the PARENT branch there, not the

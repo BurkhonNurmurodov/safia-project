@@ -83,6 +83,33 @@ class UnitTeamsTest(unittest.TestCase):
         self.assertEqual([(t["work_center"], t["group"], t["rest"]) for t in teams],
                          [("A1", "A", False), ("A1", "B", False), ("A1", "", True), ("B2", "", False)])
 
+    def test_an_untyped_team_is_timed_with_the_people_its_plan_needs(self):
+        """24 Nov (the operator: Talipova's plan was written, «Konteynerlar»
+        showed it, «Soatlik» did not — «Odam soni» was typed for 1 team of
+        5): a team with no typed headcount is timed with ROUND(Σ labour ÷
+        productive minutes), at least 1; a typed number — 0 too — wins."""
+        from app.services import hourly_containers as hc
+        rows = [{"work_center": "C3", "seq": 1, "plan_qty": 400, "total_labor": 2448, "cap_yellow": 10},
+                {"work_center": "C3", "seq": 2, "plan_qty": 30, "total_labor": 0, "cap_grey": 5}]
+        self.assertEqual(hc.needed_people(rows, 408), 6)                  # 2448 ÷ 408
+        self.assertEqual(hc.needed_people([{**rows[0], "total_labor": 40}], 408), 1)   # never 0
+        self.assertIsNone(hc.needed_people(rows[1:], 408))                # no norm → nothing to time
+        self.assertEqual(hc.team_people(None, rows, 408), (6, True))
+        self.assertEqual(hc.team_people("", rows, 408), (6, True))
+        self.assertEqual(hc.team_people(4, rows, 408), (4, False))
+        self.assertEqual(hc.team_people(0, rows, 408), (0, False))        # a cell that ran empty
+        dash = {"constants": {"shift_min": 480, "productive_min": 408, "shift_hours": {"start": "08:00"}},
+                "rows": rows, "work_centers": [{"work_center": "C3", "people": None, "cell": None}]}
+        hours, untimed = hc.unit_hours(dash)
+        # 6 people make 2448 min of work in 2448 ÷ 6 ÷ 0.85 = 480 clock minutes: 08:00–16:00
+        self.assertEqual(sorted(hours), list(range(8, 16)))
+        self.assertEqual(sum(e.get("yellow", 0) for e in hours.values()), 40)
+        self.assertEqual(untimed, {"grey": 6})                            # the line with no norm
+        team = hc.unit_teams(dash)[0]
+        self.assertEqual((team["people"], team["people_est"]), (6, True))
+        typed = {**dash, "work_centers": [{"work_center": "C3", "people": 0, "cell": None}]}
+        self.assertEqual(hc.unit_hours(typed)[0], {})                     # typed 0: no hours, as before
+
 
 @unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
 class FlowTest(unittest.TestCase):
@@ -155,6 +182,98 @@ class FlowTest(unittest.TestCase):
             self.assertEqual(access(), [])
             self.assertEqual(dm.call_count, 2)           # one note each, the first time only
 
+    def test_the_hours_three_clocks(self):
+        """26 Nov (the operator: «for 8–9 AXO should see the containers at 6,
+        the logistics at 7, and around 8 the brigadir should receive it»): a
+        request made by H−1 (+ grace) is on time and due AT H; a later one gets
+        an hour; «Tayyor so'rovlar» calls an hour late past H−1."""
+        hs = self.at(8)
+        self.assertEqual(flow._due(hs, self.at(6)), self.at(8))          # AXO at 06:00 → delivered by 08:00
+        self.assertEqual(flow._due(hs, self.at(7, 10)), self.at(8))      # within the grace
+        self.assertEqual(flow._due(hs, self.at(7, 30)), self.at(8, 30))  # late: an hour from when it was made
+        self.hours = {1: {8: {"yellow": 10}, 9: {"yellow": 4}}}
+        flow._hours_cache.clear()
+        got = {x["hour"]: x["late"] for x in flow.prepared(self.db, DAY, self.at(6, 30))}
+        self.assertEqual(got, {8: False, 9: False})
+        got = {x["hour"]: x["late"] for x in flow.prepared(self.db, DAY, self.at(7, 5))}
+        self.assertEqual(got, {8: True, 9: False})
+
+    def test_axo_is_told_two_hours_before_what_the_hour_still_needs(self):
+        """26 Nov (the operator: «add the telegram reminder to AXO two hours
+        before»): at H−2 the AXO people hear what «Tayyor so'rovlar» still
+        lists for H and that logistics needs it by H−1, with a button opening
+        «Yangi so'rov» on that hour — once per hour, only inside half an hour of
+        H−2, never for an hour fully asked for, never with its switch off."""
+        from app.models import ProfilePermission
+        from app.routers import staff
+        self._logistics()                                    # a clean slate of requests and grants
+        self.db.add(ProfilePermission(profile_key="guest:77", capability="page.view.container-flow",
+                                      mode="grant", scope="all"))
+        self.db.commit()
+        self.assertEqual(flow.axo_people(self.db), ["guest:77"])
+        self.assertTrue(flow.settings(self.db)["notify_axo_ask"])          # ON unless switched off
+        self.hours = {1: {8: {"yellow": 10, "grey": 3}, 9: {"yellow": 4}, 10: {"yellow": 6},
+                          11: {"yellow": 2}, 12: {"yellow": 5}}}
+        flow._hours_cache.clear()
+        # the slot: two hours ahead, on the production day it belongs to
+        self.assertEqual(flow.ask_slot(self.at(6))[:2], (DAY, 8))
+        self.assertEqual(flow.ask_slot(self.at(22, 40))[:2], (DAY, 24))
+        self.assertEqual(flow.ask_slot(self.at(29, 59))[:2], (DAY, 31))   # 05:59 the next morning
+        self.assertEqual(flow.ask_slot(self.at(30))[:2], (DAY + timedelta(days=1), 8))
+        sent = []
+
+        def capture(db, key, nkey, params, **kw):
+            kb = kw["markup_fn"]("uz").to_dict()["inline_keyboard"]
+            sent.append((key, nkey, params, kw["html_fn"]("uz"), kb[0][0]["web_app"]["url"]))
+            return {len(sent)}
+        with mock.patch.object(staff, "notify_profile", side_effect=capture):
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(5, 59)), 0)   # 07:00 is the night's hour 31: nothing
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(6)), 1)
+            key, nkey, params, body, url = sent[-1]
+            self.assertEqual((key, nkey), ("guest:77", "container_ask_due"))
+            self.assertEqual((params["hour"], params["due"]), ("08:00–09:00", "07:00"))
+            self.assertEqual(params["counts"], flow.counts_text({"yellow": 10, "grey": 3}))
+            self.assertIn("08:00–09:00", body)
+            self.assertIn("<b>07:00</b>", body)
+            self.assertTrue(url.endswith(f"/containers/flow?ask={DAY.isoformat()}.8"))
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(6, 5)), 0)     # once
+            # part of 09:00 already asked: only what is left
+            flow.create_request(self.db, DAY, 9, flow.ALL_KEY, {"yellow": 1}, "", "axo", "guest:77")
+            self.db.commit()
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(7, 2)), 1)
+            self.assertEqual(sent[-1][2]["counts"], flow.counts_text({"yellow": 3}))
+            # 10:00 asked in full: no reminder
+            flow.create_request(self.db, DAY, 10, flow.ALL_KEY, {"yellow": 6}, "", "axo", "guest:77")
+            self.db.commit()
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(8)), 0)
+            # half an hour past H−2 its time is gone; inside it, it goes
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(9, 31)), 0)
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(9, 29)), 1)
+            self.assertEqual(sent[-1][2]["hour"], "11:00–12:00")
+            # switched off on «Sozlamalar»: nobody
+            flow.save_settings(self.db, notify_axo_ask=False)
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(10)), 0)
+        self.assertEqual(len(sent), 3)
+
+    def test_accept_step_oneshot_opens_it_once(self):
+        """24 Nov (the operator: logistics «have to accept when AXO gives them
+        the containers»): `accept_step` goes ON once; an admin's later «off»
+        on «Sozlamalar» sticks."""
+        from app import startup
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_admins_plain") as dm:
+            self.assertFalse(flow.settings(self.db)["accept_step"])
+            self.assertFalse(flow.accept_applies(self.db, False))
+            startup.container_accept_step_on()
+            self.db.expire_all()
+            self.assertTrue(flow.settings(self.db)["accept_step"])
+            self.assertTrue(flow.accept_applies(self.db, False))     # a logistics person now accepts
+            flow.save_settings(self.db, accept_step=False)           # an admin switches it off again
+            startup.container_accept_step_on()
+            self.db.expire_all()
+            self.assertFalse(flow.settings(self.db)["accept_step"])
+            self.assertEqual(dm.call_count, 1)
+
     def test_another_plants_brigadir_is_not_served(self):
         """20 Nov: the flow is Uchtepa's (resolved by name) — and Almaty's from
         22 Nov. A unit placed in another plant (Keles) is not offered, not
@@ -179,6 +298,16 @@ class FlowTest(unittest.TestCase):
         self.assertIn(8803, ids)                               # unplaced: stays
         self.assertIn(8804, ids)                               # Almaty: served like Uchtepa (22 Nov)
         self.assertNotIn(8802, ids)                            # Keles: out
+        # the pages' plant filter (2026-11-23): the flow's plants, a plant's units,
+        # a locked brigadir's own plant winning, and each «Qabul» row tagged
+        from app.routers import container_flow as cfr
+        self.assertEqual(flow.flow_factory_ids(self.db), [uch.id, alm.id])
+        admin = {"role": "admin"}
+        self.assertIsNone(cfr._plant_units(self.db, admin, None))
+        self.assertEqual(cfr._plant_units(self.db, admin, alm.id), {8804})
+        self.assertEqual(cfr._plant_units(self.db, {"role": "supervisor", "role_id": 8804}, uch.id), {8804})
+        self.assertEqual(cfr._tag_plant(self.db, [{"manager_id": 8801}, {"manager_id": 8803}]),
+                         [{"manager_id": 8801, "factory_id": uch.id}, {"manager_id": 8803, "factory_id": None}])
         lp = RoleProfile(role="idle-owner", name="Logistics")
         self.db.add(lp)
         self.db.flush()
@@ -302,16 +431,17 @@ class FlowTest(unittest.TestCase):
         with mock.patch("app.database.SessionLocal", self.pg.Session), \
              mock.patch.object(staff, "notify_profile", side_effect=lambda db, key, nkey, params, **kw:
                                sent.append((key, nkey, kw["html_fn"]("uz"), "markup_fn" in kw))):
-            # the reminder: split at 08:30 for 10:00 → due at 10:00 (the hour begins)
+            # the reminder: split at 08:30 for 10:00 → delivered by 10:00, reminded 10:30
+            # (30 minutes into the hour since 2026-11-26 — delivery is due AT the hour)
             r = split(10, self.at(8, 30))
-            self.assertEqual(flow.remind_at(r), self.at(10))
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(9, 59)), 0)
+            self.assertEqual(flow.remind_at(r), self.at(10, 30))
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 29)), 0)
             flow.receive(self.db, r.id, 2, None, None, None, "Brig Two")     # unit 2 confirmed
             self.db.commit()
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 5)), 1)   # unit 1 only
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 35)), 1)  # unit 1 only
             self.assertEqual(sent[-1][:2], ("supervisor:1", "container_split_remind"))
             self.assertTrue(sent[-1][3])                                     # with its buttons
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 10)), 0)  # once
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 40)), 0)  # once
             # a split later than its hour: 30 minutes after the split; past the window — never
             late = split(11, self.at(11, 40))
             self.assertEqual(flow.remind_at(late), self.at(12, 10))
@@ -319,7 +449,7 @@ class FlowTest(unittest.TestCase):
             # the switch off: nobody
             flow.save_settings(self.db, None, False)
             r3 = split(12, self.at(9))
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(12, 1)), 0)
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(12, 31)), 0)
             flow.save_settings(self.db, None, True)
 
             # cancel after the split: allowed while nobody confirmed; brigadirs told, no buttons
@@ -905,11 +1035,11 @@ class FlowTest(unittest.TestCase):
             self.assertEqual(sent[-1][2]["counts"], flow.counts_text({"yellow": 24, "send": 100}))
             flow.save_settings(self.db, None, False, None, True)        # no reminders; managers on
             self.db.commit()
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 1)), 0)
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 20)), 0)   # due 10:00 — too early
-            self.assertGreaterEqual(flow.escalate_unconfirmed(self.db, self.at(10, 40)), 1)
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 31)), 0)
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 50)), 0)   # reminder due 10:30 — too early
+            self.assertGreaterEqual(flow.escalate_unconfirmed(self.db, self.at(11, 10)), 1)
             self.assertEqual(sent[-1][1], "container_unconfirmed")
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 45)), 0)   # once
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(11, 15)), 0)   # once
 
     def test_alerts_to_axo_and_the_shift_managers(self):
         from app.models import RoleProfile
@@ -925,11 +1055,12 @@ class FlowTest(unittest.TestCase):
                                sent.append((key, nkey, kw["html_fn"]("uz")))):
             with mock.patch.object(flow, "now", return_value=self.at(8)):
                 r = flow.create_request(self.db, DAY, 10, nk, {"yellow": 30}, "", "axo", "guest:7")
-            self.db.commit()                                        # due 09:00
-            self.assertEqual(flow.alert_overdue(self.db, self.at(8, 59)), 0)
-            self.assertEqual(flow.alert_overdue(self.db, self.at(9, 5)), 1)       # AXO only: managers are off
+            self.db.commit()                                        # due 10:00 — at its hour (2026-11-26)
+            self.assertEqual(r.due_at, self.at(10))
+            self.assertEqual(flow.alert_overdue(self.db, self.at(9, 59)), 0)
+            self.assertEqual(flow.alert_overdue(self.db, self.at(10, 5)), 1)      # AXO only: managers are off
             self.assertEqual(sent[-1][:2], ("guest:7", "container_request_overdue"))
-            self.assertEqual(flow.alert_overdue(self.db, self.at(9, 10)), 0)      # once
+            self.assertEqual(flow.alert_overdue(self.db, self.at(10, 10)), 0)     # once
             # a short split and a short receipt go to the author
             with mock.patch.object(flow, "now", return_value=self.at(9, 20)):
                 flow.assign_request(self.db, r.id, [{"manager_id": 1, "counts": {"yellow": 24}}],
@@ -938,20 +1069,20 @@ class FlowTest(unittest.TestCase):
             self.assertEqual(flow.alert_short_split(r.id), 1)
             self.assertIn("Shikastlangan", sent[-1][2])
             self.assertEqual(flow.alert_short_receipt(r.id, 1), 0)             # nothing confirmed yet
-            # the escalation: reminded at 10:00, still silent 30 min later — managers only when on
+            # the escalation: reminded at 10:31, still silent 30 min later — managers only when on
             flow.save_settings(self.db, None, True)
             self.db.add(__import__("app.models", fromlist=["ProfilePermission"]).ProfilePermission(
                 profile_key="supervisor:1", capability=flow.RECEIVE_CAP, mode="grant", scope="all"))
             self.db.commit()
-            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 1)), 1)
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 40)), 0)   # switch off
+            self.assertEqual(flow.remind_unconfirmed(self.db, self.at(10, 31)), 1)
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(11, 10)), 0)   # switch off
             flow.save_settings(self.db, None, None, None, True)
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 20)), 0)   # too early
-            n = flow.escalate_unconfirmed(self.db, self.at(10, 40))
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 50)), 0)   # too early
+            n = flow.escalate_unconfirmed(self.db, self.at(11, 10))
             self.assertGreaterEqual(n, 1)
             self.assertEqual(sent[-1][1], "container_unconfirmed")
             self.assertTrue(sent[-1][0].startswith("shift-manager:"))
-            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(10, 45)), 0)   # once
+            self.assertEqual(flow.escalate_unconfirmed(self.db, self.at(11, 15)), 0)   # once
             flow.receive(self.db, r.id, 1, {"yellow": 20}, "short", None, "b")
             self.db.commit()
             self.assertEqual(flow.alert_short_receipt(r.id, 1), 1)
@@ -1082,6 +1213,17 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(an["receipt_reasons"]["damaged"], 1)
         self.assertEqual((an["days"][0]["assigned"], an["days"][0]["on_time_pct"]), (1, 100))
         self.assertEqual((an["summary"]["confirm_pct"], an["summary"]["received_pct"]), (100, 96))
+        # a plant's cut (2026-11-23): the brigadir side narrows to its units, the
+        # requests — how many, what AXO asked, the hours — stay the shared whole
+        cut = flow.requests_report(self.db, DAY, DAY, {2})["summary"]
+        self.assertEqual((cut["requests"], cut["cancelled"], cut["assigned"], cut["asked"]), (2, 1, 1, 52))
+        self.assertEqual((cut["given"], cut["in_given"], cut["received"], cut["missing"]), (20, 20, 20, 0))
+        self.assertEqual((cut["units"], cut["confirmed"]), (1, 1))
+        an2 = flow.analytics(self.db, DAY, DAY, {2})
+        self.assertEqual([u["manager_id"] for u in an2["units"]], [2])
+        self.assertEqual([(h["hour"], h["requests"], h["asked"], h["given"]) for h in an2["hours"]], [(10, 1, 52, 20)])
+        self.assertEqual(sum(x["received"] for x in an2["types"]), 20)
+        self.assertEqual(flow.requests_report(self.db, DAY, DAY, set())["summary"]["in_given"], 0)
         self.db.query(ProfilePermission).filter_by(profile_key=nk).update({"mode": "deny"})
         self.db.commit()
         self.assertEqual(flow.logistics_people(self.db), [])                 # a deny takes them off the list
@@ -1105,7 +1247,7 @@ class FlowTest(unittest.TestCase):
             r, changes, old = flow.edit_request(self.db, r.id, 11, nk, {"yellow": 24, "grey": 3}, "")
         self.db.commit()
         self.assertEqual([c[0] for c in changes], ["hour", "counts", "note"])
-        self.assertEqual((r.hour, r.lines, r.note, r.seen_at, r.due_at, old), (11, {"yellow": 24, "grey": 3}, None, None, self.at(10), nk))
+        self.assertEqual((r.hour, r.lines, r.note, r.seen_at, r.due_at, old), (11, {"yellow": 24, "grey": 3}, None, None, self.at(11), nk))
         # to everybody instead
         y = RoleProfile(role="idle-owner", name="Third Logist")
         self.db.add(y)
@@ -1399,8 +1541,8 @@ class FlowTest(unittest.TestCase):
             # a request long past its deadline nags nobody
             with mock.patch.object(flow, "now", return_value=self.at(8)):
                 flow.create_request(self.db, DAY, 10, flow.ALL_KEY, {"yellow": 5}, "", "Dilafruz", "guest:1")
-            self.db.commit()                                                        # due 09:00
-            self.assertEqual(flow.remind_unaccepted(self.db, self.at(11, 1)), 0)
+            self.db.commit()                                                        # due 10:00 (at its hour)
+            self.assertEqual(flow.remind_unaccepted(self.db, self.at(12, 1)), 0)
         self.assertIn("Qabul qildi: Nuriddin aka · 09:41", flow.accept_text("uz", "other", name="Nuriddin aka", at="09:41"))
 
     def test_request_to_everybody_needs_somebody_to_go_to(self):
@@ -1953,7 +2095,8 @@ class PageKeyTest(unittest.TestCase):
                 else "logistics" if r.LOGI in deps else "any" if r.ANY in deps
                 else "receive" if r.RECV in deps else "receive+watch" if r.RECW in deps
                 else "extra" if r.EXT in deps else "extra+read" if r.EXTR in deps
-                else "who" if r.WHO in deps else "?")
+                else "who" if r.WHO in deps
+                else "bolims" if r.BOL in deps else "?")
         p = "/api/container-flow"
         for k in [("POST", f"{p}/requests"), ("PUT", f"{p}/requests/{{request_id}}"),
                   ("POST", f"{p}/requests/{{request_id}}/cancel"),
@@ -1972,6 +2115,11 @@ class PageKeyTest(unittest.TestCase):
         self.assertEqual(guard[("POST", f"{p}/extras/{{extra_id}}/cancel")], "extra")
         self.assertEqual(guard[("GET", f"{p}/extras")], "extra+read")
         self.assertEqual(guard[("GET", f"{p}/hour-need")], "any")
+        # «Bo'limlar» (2026-11-23): its own page key, admin-only by default
+        for k in [("GET", f"{p}/bolims"), ("PUT", f"{p}/bolims/cell/{{cid}}"),
+                  ("PUT", f"{p}/bolims/cell/{{cid}}/place"),
+                  ("POST", f"{p}/bolims"), ("PUT", f"{p}/bolims/{{bid}}")]:
+            self.assertEqual(guard[k], "bolims", k)
         # watching opens no write: every POST / PUT but the Excel export keeps a door the watch key is not on
         for (method, path), g in guard.items():
             if method in ("POST", "PUT") and not path.endswith("/report.xlsx"):
@@ -2050,9 +2198,13 @@ class CellBreakdownTest(unittest.TestCase):
                 mock.patch.object(r.flow, "requests_of", return_value=rows) as req, \
                 mock.patch.object(r.flow, "logistics_people", return_value=[{"key": "idle_owner:1"}]), \
                 mock.patch.object(r.flow, "accept_applies", return_value=True) as acc, \
-                mock.patch.object(r.flow, "cell_workshops", return_value={"7416": {"ru": "Мойка"}}) as shops:
+                mock.patch.object(r.flow, "cell_workshops", return_value={"7416": {"ru": "Мойка"}}) as shops, \
+                mock.patch.object(r, "_places", return_value={"7416": {"block": "A", "floor": 2}}) as places:
             out = r.get_requests(day=DAY, db=None, payload={})
             self.assertEqual(out["workshops"], {"7416": {"ru": "Мойка"}})
+            # each split cell's bo'lim (2026-11-23), from the same codes
+            self.assertEqual(out["places"], {"7416": {"block": "A", "floor": 2}})
+            self.assertEqual(places.call_args[0][1], {"7416", "A2894 · A"})
             # «Qabul qilish» (2026-11-23): the answer says whether THIS viewer accepts first
             self.assertTrue(out["accept"])
             self.assertEqual(acc.call_args[0][1], False)       # asked for a non-admin
@@ -2062,6 +2214,7 @@ class CellBreakdownTest(unittest.TestCase):
             shops.reset_mock()
             req.return_value = [{"id": 2, "parts": []}]
             self.assertEqual(r.get_requests(day=DAY, db=None, payload={})["workshops"], {})
+            self.assertEqual(r.get_requests(day=DAY, db=None, payload={})["places"], {})
             shops.assert_not_called()
 
     def test_axo_requests_always_go_to_every_logistics_person(self):

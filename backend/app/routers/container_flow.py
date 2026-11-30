@@ -133,7 +133,7 @@ def get_settings(db: Session = Depends(get_db), payload: dict = Depends(WHO)):
     """Read by every holder (the viewer's roles, the switches); written by
     admins only."""
     return {**flow.settings(db), "reasons": list(flow.REASONS), "extra_reasons": list(flow.EXTRA_REASONS),
-            "lead_min": flow.LEAD_MIN, **_roles(db, payload)}
+            "lead_min": flow.LEAD_MIN, "factories": flow.flow_factory_ids(db), **_roles(db, payload)}
 
 
 class SettingsBody(BaseModel):
@@ -147,6 +147,7 @@ class SettingsBody(BaseModel):
     accept_step: Optional[bool] = None          # «Qabul qilish» open to logistics (2026-11-23)
     notify_unaccepted: Optional[bool] = None    # its 30-minute reminder
     notify_accepted: Optional[bool] = None      # the word to the colleagues on an accept
+    notify_axo_ask: Optional[bool] = None       # AXO's «time to ask», two hours ahead (2026-11-26)
 
 
 @router.put("/settings")
@@ -156,7 +157,7 @@ def put_settings(body: SettingsBody, db: Session = Depends(get_db),
     out = flow.save_settings(db, body.notify, body.notify_brigadirs, body.notify_axo,
                              body.notify_managers, body.notify_extra,
                              accept_step=body.accept_step, notify_unaccepted=body.notify_unaccepted,
-                             notify_accepted=body.notify_accepted)
+                             notify_accepted=body.notify_accepted, notify_axo_ask=body.notify_axo_ask)
     action_log.enrich(changes=[("notify", was["notify"], out["notify"]),
                                ("notify_brigadirs", was["notify_brigadirs"], out["notify_brigadirs"]),
                                ("notify_axo", was["notify_axo"], out["notify_axo"]),
@@ -164,7 +165,8 @@ def put_settings(body: SettingsBody, db: Session = Depends(get_db),
                                ("notify_extra", was["notify_extra"], out["notify_extra"]),
                                ("accept_step", was["accept_step"], out["accept_step"]),
                                ("notify_unaccepted", was["notify_unaccepted"], out["notify_unaccepted"]),
-                               ("notify_accepted", was["notify_accepted"], out["notify_accepted"])])
+                               ("notify_accepted", was["notify_accepted"], out["notify_accepted"]),
+                               ("notify_axo_ask", was["notify_axo_ask"], out["notify_axo_ask"])])
     return out
 
 
@@ -174,6 +176,39 @@ def get_readiness(day: date = Query(...), db: Session = Depends(get_db),
     return {"day": day.isoformat(), "units": flow.readiness(db, day)}
 
 
+# The plant filter (2026-11-23, the operator: «put the factories too»): the
+# flow serves Uchtepa and Almaty with ONE AXO and the same logistics people, so
+# a request stays shared; a picked plant narrows the BRIGADIR side — what was
+# split to its units, what they confirmed, their need, their asks. A locked
+# viewer's own plant wins (`factory_scope.resolve_factory`).
+def _plant_units(db: Session, payload: dict, factory: Optional[int]) -> Optional[set]:
+    from app.services import factory_scope
+    ids = factory_scope.factory_manager_ids(db, factory_scope.resolve_factory(db, payload, factory))
+    return None if ids is None else set(ids)
+
+
+def _tag_plant(db: Session, rows: list) -> list:
+    """Each row's `factory_id`, by its `manager_id` — the page filters these
+    day lists itself (the Quality pattern: tag, never drop)."""
+    from app.services import factory_scope
+    fac = factory_scope.factory_of_managers(db)
+    for r in rows:
+        r["factory_id"] = fac.get(r.get("manager_id"))
+    return rows
+
+
+def _plant_only(db: Session, payload: dict, rows: list) -> list:
+    """Rows (each naming a `manager_id`) cut to a PLANT-BOUND viewer's plant —
+    a top-manager pinned to one plant (`factory_scope.viewer_unit_ids`,
+    2026-11-26) reads that plant's brigadirs only. Everybody else: unchanged."""
+    from app.services import factory_scope
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is None:
+        return rows
+    keep = set(plant)
+    return [r for r in rows if r.get("manager_id") in keep]
+
+
 def _span(d_from: date, d_to: date) -> None:
     if d_to < d_from or (d_to - d_from).days > 366:
         raise HTTPException(status_code=422, detail="bad period")
@@ -181,19 +216,21 @@ def _span(d_from: date, d_to: date) -> None:
 
 @router.get("/report")
 def get_report(date_from: date = Query(...), date_to: date = Query(...),
+               factory: Optional[int] = Query(None),
                db: Session = Depends(get_db), payload: dict = Depends(ANY)):
     _span(date_from, date_to)
-    return {"requests": flow.requests_report(db, date_from, date_to),
+    return {"requests": flow.requests_report(db, date_from, date_to, _plant_units(db, payload, factory)),
             "sending": flow.sending_report(db, date_from, date_to)}
 
 
 @router.get("/analytics")
 def get_analytics(date_from: date = Query(...), date_to: date = Query(...),
+                  factory: Optional[int] = Query(None),
                   db: Session = Depends(get_db), payload: dict = Depends(ANY)):
     """«Tahlil»: the period's requests per day, hour, container type and
-    brigadir — what the charts draw."""
+    brigadir — what the charts draw. `factory` narrows the brigadir side."""
     _span(date_from, date_to)
-    return flow.analytics(db, date_from, date_to)
+    return flow.analytics(db, date_from, date_to, _plant_units(db, payload, factory))
 
 
 @router.get("/stock")
@@ -235,6 +272,7 @@ class ReportXlsxBody(BaseModel):
     # the page's own headers and container names, in the reader's language
     headers: Dict[str, str] = Field(default_factory=dict)
     types: Dict[str, str] = Field(default_factory=dict)
+    factory: Optional[int] = None       # the page's plant (2026-11-23)
 
 
 @router.post("/report.xlsx")
@@ -244,7 +282,7 @@ def post_report_xlsx(body: ReportXlsxBody, request: Request, db: Session = Depen
     from openpyxl.styles import Font
     _span(body.date_from, body.date_to)
     # one row per day, as the page's table
-    rq = flow.requests_report(db, body.date_from, body.date_to)
+    rq = flow.requests_report(db, body.date_from, body.date_to, _plant_units(db, payload, body.factory))
     # `given` is both sides together, then the brigadirs' and the dispatch areas' (2026-11-19)
     rcols = ["day", "requests", "asked", "given", "in_given", "send_given", "received", "missing", "late",
              "overdue", "short"]
@@ -309,6 +347,10 @@ def get_requests(day: date = Query(...), db: Session = Depends(get_db),
     # `logistics`: the viewer is one of the people a request «to everybody»
     # goes to — such a request is new and theirs to split, as their own is
     rows = flow.requests_of(db, day, mine)
+    # a request is shared by the plants the flow serves; a plant-bound viewer
+    # reads only the part of its split that went to their plant's brigadirs
+    for x in rows:
+        x["parts"] = _plant_only(db, payload, x.get("parts") or [])
     # each split cell's WORKSHOP name ({code: {lang: name}}, 2026-11-21): the
     # logistics row («Konteyner taqsimlash») prints it under the cell on every
     # request card; a bundle from before ignores the key
@@ -319,7 +361,15 @@ def get_requests(day: date = Query(...), db: Session = Depends(get_db),
             # before splitting it — everybody once the step is open, an admin
             # before that. A bundle from before ignores the key.
             "accept": flow.accept_applies(db, r["admin"]),
-            "workshops": flow.cell_workshops(db, codes) if codes else {}}
+            "workshops": flow.cell_workshops(db, codes) if codes else {},
+            # each split cell's BO'LIM — room, block, floor (2026-11-23): where
+            # logistics carries the containers; a bundle from before ignores it
+            "places": _places(db, codes) if codes else {}}
+
+
+def _places(db: Session, codes) -> dict:
+    from app.services import bolims
+    return bolims.cell_places(db, codes)
 
 
 @router.post("/seen/{request_id}")
@@ -416,7 +466,7 @@ def get_logistics(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
 def get_all_units(db: Session = Depends(get_db), payload: dict = Depends(LOGI)):
     """Every brigadir a request can be split to — not archived, and not in
     another plant (`flow.flow_units`)."""
-    return {"units": [{"id": m.id, "name": m.name, "shift": m.shift}
+    return {"units": [{"id": m.id, "name": m.name, "shift": m.shift, "factory_id": m.factory_id}
                       for m in flow.flow_units(db).all()]}
 
 
@@ -671,7 +721,7 @@ def get_receipts(day: date = Query(...), db: Session = Depends(get_db), payload:
     """The day's split requests per brigadir: a brigadir sees their own unit,
     everybody else (admins, the managers watching) every unit."""
     mine = None if page_admin(db, payload, ADMIN_PAGE) else _my_unit(payload)
-    return {"day": day.isoformat(), "unit": mine, "receipts": flow.receipts_of(db, day, mine)}
+    return {"day": day.isoformat(), "unit": mine, "receipts": _plant_only(db, payload, _tag_plant(db, flow.receipts_of(db, day, mine)))}
 
 
 # ── a brigadir's EXTRA request (2026-11-18) ─────────────────────────────────
@@ -690,7 +740,7 @@ def get_extras(day: date = Query(...), db: Session = Depends(get_db), payload: d
     managers watching and admins every unit's."""
     mine = (_my_unit(payload) if payload.get("role") == "supervisor"
             and not page_admin(db, payload, ADMIN_PAGE) else None)
-    return {"day": day.isoformat(), "unit": mine, "extras": flow.extras_of(db, day, mine)}
+    return {"day": day.isoformat(), "unit": mine, "extras": _plant_only(db, payload, _tag_plant(db, flow.extras_of(db, day, mine)))}
 
 
 class ExtraBody(BaseModel):
@@ -797,3 +847,150 @@ def post_receive(request_id: int, body: ReceiveBody, db: Session = Depends(get_d
     action_log.enrich(unit_id=body.manager_id)
     flow.alert_later("short_receipt", r.id, body.manager_id)   # tells AXO only when fewer arrived
     return out
+
+
+# ── «Bo'limlar» — each team's room, set by hand (2026-11-23) ─────────────────
+#
+# The operator, on the split: «most of teams location written is incorrect, i
+# want to change it by hand … open another row after container split». A menu
+# row of its own (`container-bolims`, admin-only), listing the cells of every
+# brigadir the flow serves with a room picker each; a room missing from the
+# list is added there too. The rooms are the `bolims` of /cells
+# (`services/bolims.py`) — one register, two doors.
+
+BOL = require_page("container-bolims")
+
+
+@router.get("/bolims")
+def get_bolims(db: Session = Depends(get_db), payload: dict = Depends(BOL)):
+    """The flow's brigadirs, each with its live cells and their room, and the
+    rooms with how many live cells each holds."""
+    from app.models import Cell
+    from app.routers.profiles import _bolims_list
+    units = flow.flow_units(db).all()
+    ids = [m.id for m in units]
+    cells = (db.query(Cell).filter(Cell.manager_id.in_(ids), Cell.archived_at.is_(None))
+             .order_by(Cell.verifix_code).all()) if ids else []
+    by_unit: dict = {}
+    for c in cells:
+        by_unit.setdefault(c.manager_id, []).append({
+            "id": c.id, "code": c.verifix_code, "in_load": bool(c.in_load),
+            "bolim_id": c.bolim_id,
+            "workshop": {k: v for k, v in (("uz", c.name_workshop_uz), ("uz_cyrl", c.name_workshop_uz_cyrl),
+                                            ("ru", c.name_workshop_ru), ("en", c.name_workshop_en)) if v},
+        })
+    return {"units": [{"id": m.id, "name": m.name, "shift": m.shift, "cells": by_unit.get(m.id, [])}
+                      for m in units if by_unit.get(m.id)],
+            "bolims": _bolims_list(db)}
+
+
+class CellBolimBody(BaseModel):
+    bolim_id: Optional[int] = None     # None / 0 = no room
+
+
+@router.put("/bolims/cell/{cid}")
+def put_cell_bolim(cid: int, body: CellBolimBody, db: Session = Depends(get_db),
+                   payload: dict = Depends(BOL)):
+    from app.models import Bolim, Cell
+    from app.routers.profiles import _bolim_label
+    c = db.query(Cell).filter_by(id=cid).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Cell not found")
+    bid = body.bolim_id or None
+    if bid and not db.query(Bolim.id).filter_by(id=bid).first():
+        raise HTTPException(status_code=400, detail="Bo'lim not found")
+    old = _bolim_label(db, c.bolim_id)
+    c.bolim_id = bid
+    db.commit()
+    new = _bolim_label(db, bid)
+    action_log.enrich(target_kind="cell", target_id=cid, target_name=c.verifix_code,
+                      unit_id=c.manager_id, changes=[("bolim", old, new)] if old != new else [])
+    return {"ok": True, "id": cid, "bolim_id": bid}
+
+
+@router.post("/bolims")
+def post_bolim(body: dict, db: Session = Depends(get_db), payload: dict = Depends(BOL)):
+    from app.models import Bolim
+    from app.routers.profiles import BolimPayload, _apply_bolim
+    row = Bolim()
+    _apply_bolim(row, BolimPayload(**body))
+    db.add(row)
+    db.commit()
+    action_log.enrich(target_kind="bolim", target_id=row.id, target_name=row.name_ru or row.name_uz,
+                      details=[("block", row.block), ("floor", row.floor)])
+    return {"ok": True, "id": row.id}
+
+
+@router.put("/bolims/{bid}")
+def put_bolim(bid: int, body: dict, db: Session = Depends(get_db), payload: dict = Depends(BOL)):
+    from app.models import Bolim
+    from app.routers.profiles import BolimPayload, _apply_bolim, _bolim_label
+    row = db.query(Bolim).filter_by(id=bid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Bo'lim not found")
+    old = _bolim_label(db, bid)
+    _apply_bolim(row, BolimPayload(**body))
+    db.commit()
+    new = _bolim_label(db, bid)
+    action_log.enrich(target_kind="bolim", target_id=bid, target_name=row.name_ru or row.name_uz,
+                      changes=[("bolim", old, new)] if old != new else [])
+    return {"ok": True, "id": bid}
+
+
+class CellPlaceBody(BaseModel):
+    """A room TYPED on the row (2026-11-23, the operator chose «type like a
+    spreadsheet»): `bolim_id` when the page matched an existing room, else the
+    typed name · block · floor — found again by name, block and floor, or made.
+    A blank name takes the team out of every room."""
+    bolim_id: Optional[int] = None
+    name: str = ""
+    block: str = ""
+    floor: Optional[int] = None
+
+
+def _same_room(b, fold: str, block, floor) -> bool:
+    names = {(x or "").strip().casefold() for x in (b.name_uz, b.name_uz_cyrl, b.name_ru, b.name_en)}
+    return fold in names and (b.block or None) == block and b.floor == floor
+
+
+@router.put("/bolims/cell/{cid}/place")
+def put_cell_place(cid: int, body: CellPlaceBody, db: Session = Depends(get_db),
+                   payload: dict = Depends(BOL)):
+    import re
+    from app.models import Bolim, Cell
+    from app.routers.profiles import _bolim_label
+    from app.services import bolims as _bolims
+    from app.services.latin_code import latin_code
+    c = db.query(Cell).filter_by(id=cid).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Cell not found")
+    created = False
+    name = " ".join((body.name or "").split())
+    if body.bolim_id:
+        room = db.query(Bolim).filter_by(id=body.bolim_id).first()
+        if not room:
+            raise HTTPException(status_code=400, detail="Bo'lim not found")
+    elif not name:
+        room = None
+    else:
+        block = latin_code(" ".join((body.block or "").split())).upper()[:8] or None
+        if body.floor is not None and not -5 <= body.floor <= 30:
+            raise HTTPException(status_code=400, detail="Floor out of range")
+        fold = name.casefold()
+        room = next((b for b in db.query(Bolim).order_by(Bolim.id)
+                     if _same_room(b, fold, block, body.floor)), None)
+        if room is None:
+            cyr = bool(re.search(r"[А-Яа-яЁёЎўҚқҒғҲҳ]", name))
+            room = Bolim(block=block, floor=body.floor, **({"name_ru": name} if cyr else {"name_uz": name}))
+            db.add(room)
+            db.flush()
+            created = True
+    old = _bolim_label(db, c.bolim_id)
+    c.bolim_id = room.id if room else None
+    db.commit()
+    new = _bolim_label(db, c.bolim_id)
+    action_log.enrich(target_kind="cell", target_id=cid, target_name=c.verifix_code, unit_id=c.manager_id,
+                      changes=[("bolim", old, new)] if old != new else [],
+                      details=[("new_room", True)] if created else [])
+    return {"ok": True, "id": cid, "bolim_id": c.bolim_id, "created": created,
+            "bolim": _bolims.bolim_out(room) if room else None}

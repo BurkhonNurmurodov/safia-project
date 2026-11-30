@@ -196,6 +196,10 @@ def line_numbers(products) -> dict:
 # under this one.
 DUE_DAY_FROM = date(2026, 9, 17)
 
+# (2026-11-28: a «file day» rule, `OWN_DAY_FROM`, ended this at 27.11 for a few
+# hours, v4.692.0. It was taken back the same day: the cause was the parser
+# reading the order's START date (col J) as its finish — `pp_parser.ZG_DATE`.)
+
 
 def _as_day(v):
     """A date from a date, a datetime or an ISO string; None from anything else.

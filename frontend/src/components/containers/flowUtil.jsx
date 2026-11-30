@@ -2,13 +2,14 @@
 // (pages/ContainerFlow.jsx, docs/containers-flow.md).
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, LayoutGrid, Truck, Users } from "lucide-react";
+import { Clock, LayoutGrid, MapPin, Truck, Users } from "lucide-react";
 import FormField from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
 import { hourLabel, tashkentNow, prevISO } from "../production/HourlyContainers";
 import api from "../../utils/api";
 import { useTranslit } from "../../utils/transliterate";
 import { cellLabel, cellName } from "../../utils/cellName";
+import { bolimLine } from "../../utils/bolim";
 import { ontimeTone } from "../../utils/statusBands";
 
 export const KEYS = ["yellow", "round", "grey", "bucket", "box"];
@@ -183,7 +184,10 @@ export function cellBreakdown(entry, counts, keys) {
 // The name has a ROW OF ITS OWN and wraps (the operator, the same day: «add
 // another row … make the given name visible for all devices»): on one line with
 // the counts it was cut to «0811 · T…» on a phone, whenever the counts were long.
-export function CellList({ t, cells, workshops, className = "" }) {
+// `places` ({code: {names, code, block, floor}}) adds the cell's BO'LIM — its
+// room, block and floor (2026-11-23, the operator: logistics must know where
+// each team is) — on a line of its own under the workshop, with a pin.
+export function CellList({ t, cells, workshops, places, className = "" }) {
   const { tx, lang } = useTranslit();
   const rows = Object.entries(cells ?? {});
   if (!rows.length) return null;
@@ -192,6 +196,7 @@ export function CellList({ t, cells, workshops, className = "" }) {
       {rows.map(([c, n], i) => {
         const text = countsText(t, n);
         const who = workshops?.[c] ? tx(cellName(workshops[c], lang, "")) : "";
+        const where = places?.[c] ? bolimLine(t, tx, lang, places[c]) : "";
         return (
           <div key={c || "_"} className="px-2.5 py-1.5 text-xs" title={cellLabel(c, who) || undefined}
             style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
@@ -203,10 +208,49 @@ export function CellList({ t, cells, workshops, className = "" }) {
             {who && (
               <div className="mt-0.5 pl-[21px] leading-snug break-words" style={{ color: "var(--text-2)" }}>{who}</div>
             )}
+            {where && (
+              <div className="mt-0.5 flex items-start gap-1 pl-[21px] leading-snug break-words font-medium" style={{ color: "var(--text-1)" }}>
+                <MapPin size={12} className="shrink-0 mt-[2px]" aria-hidden style={{ color: "var(--brand-text)" }} />
+                <span className="min-w-0">{where}</span>
+              </div>
+            )}
           </div>
         );
       })}
     </div>
+  );
+}
+
+// A brigadir's BO'LIMS at a glance (2026-11-23, the operator: on the split,
+// at the BRIGADIR — «📍 room · A blok · 2-qavat (7411, 7416)»): the rooms
+// their cells work in, one line each, the cells in brackets. `codes` are the
+// brigadir's cells, `places` the split answer's {code: {names, code, block,
+// floor}}; cells with no bo'lim are left out, and nothing is drawn when none
+// has one.
+export function BolimSummary({ t, codes, places, className = "" }) {
+  const { tx, lang } = useTranslit();
+  const groups = new Map();
+  for (const c of codes ?? []) {
+    const p = places?.[c];
+    if (!p) continue;
+    const line = bolimLine(t, tx, lang, p);
+    if (!line) continue;
+    if (!groups.has(line)) groups.set(line, []);
+    groups.get(line).push(c);
+  }
+  if (!groups.size) return null;
+  return (
+    <ul className={`flex flex-col gap-1 ${className}`}>
+      {[...groups].map(([line, cs]) => (
+        <li key={line} className="flex items-start gap-1.5 text-xs leading-snug">
+          <MapPin size={13} className="shrink-0 mt-[1px]" aria-hidden style={{ color: "var(--brand-text)" }} />
+          <span className="min-w-0 break-words">
+            <span className="font-semibold" style={{ color: "var(--text-1)" }}>{line}</span>
+            <span className="tabular-nums" style={{ color: "var(--text-3)" }}> ({cs.join(", ")})</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -288,7 +332,16 @@ export function useExtras(day, enabled = true) {
 // The production day opens at 08:00: 00:00–07:59 still belongs to the day
 // that started the evening before (the server's `DAY_START_HOUR`).
 export const DAY_START_MIN = 8 * 60;
-export const liveDay = (now) => (now.min < DAY_START_MIN ? prevISO(now.iso) : now.iso);
+// The hour's three clocks (2026-11-26, the operator: «for 8–9 AXO should see
+// the containers at 6, the logistics at 7, and around 8 the brigadir should
+// receive it» — the server's ASK_FROM_MIN / DRAFT_MIN / LEAD_MIN): AXO asks
+// for an hour two hours ahead, logistics delivers in the hour before it, the
+// brigadirs receive at it. So each side's page turns to the new production
+// day when its first hour reaches that side — AXO at 06:00, logistics at
+// 07:00, the brigadirs (and every report) at 08:00.
+export const ASK_LEAD_MIN = 120;
+export const SPLIT_LEAD_MIN = 60;
+export const liveDay = (now, lead = 0) => (now.min + lead < DAY_START_MIN ? prevISO(now.iso) : now.iso);
 // the production day running now — what a page opens on, never the calendar
 // date (2026-11-20: «Hisobot» opened on an empty 20th at 00:09 while the
 // night's requests sat on the 19th)
@@ -304,10 +357,10 @@ export function hourNow(day) {
   return day > n.iso ? 0 : 48;
 }
 export const canAskFor = (day) => hourNow(day) <= 31;
-// «Yangi so'rov» opens on the production day's NEXT hour (2026-11-20: after
-// midnight it took the calendar hour — 01:00 of a day already over), kept
-// inside the day's 08:00 → 07:00 (+1).
-export const defaultHour = (day) => Math.min(31, Math.max(DAY_START_MIN / 60, hourNow(day) + 1));
+// «Yangi so'rov» opens on the hour AXO asks for NOW — two hours ahead since
+// 2026-11-26 (it was the next hour; at 06:xx it is 08:00), kept inside the
+// day's 08:00 → 07:00 (+1).
+export const defaultHour = (day) => Math.min(31, Math.max(DAY_START_MIN / 60, hourNow(day) + ASK_LEAD_MIN / 60));
 
 // THE grid a dialog's count fields sit in (2026-11-20): never a cell narrower
 // than one CountStepper (38 + 8 + 80 + 8 + 38 = 172px), so a phone gets one

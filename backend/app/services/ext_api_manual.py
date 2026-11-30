@@ -4,12 +4,20 @@ ONE document: `manual(lang)` hands `assistant_documents` its blocks, which
 lays them out as the PDF or the Markdown file the «API» page offers
 (routers/api_tokens.py). The structure (endpoints, field names, types, the
 example) is written once here; only the words are per language. A field
-added to routers/ext_api.py gets a row in `_FIELDS` and a line in each `_S`.
+added to /cells · /production · /attendance gets a row in `_FIELDS` and a line
+in each `_S` in the SAME change (tests/test_ext_api.py fails otherwise); the
+equipment register's rows follow its columns by themselves (`_rows`).
 """
 from __future__ import annotations
 
 BASE_URL = "https://production.safiacorporate.uz/api/ext/v1"
 EXAMPLE = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/production?date=2026-11-09&cell=9422"'
+EXAMPLE_EQUIPMENT = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/equipment"'
+# The «API» page's tabs, one manual each: /cells · /production · /attendance, and /equipment.
+from app.routers import ext_api
+from app.services.api_tokens import APIS
+
+PARTS = tuple(APIS)   # one manual per tab of the «API» page
 
 # section → [(field, type, key of its meaning in _S)]
 _FIELDS = {
@@ -30,18 +38,38 @@ _FIELDS = {
                    ("clock_out", "string | null", "f_out")],
 }
 
+# The equipment register's rows are READ off the door's own columns
+# (`ext_api.EQUIPMENT_FIELDS` = the register's form), so a column added, renamed
+# or removed on «Uskunalar» is documented the moment it is served: in words of
+# its own where `_EQ_WORDS` names them, else `f_eq_any`. Every register column
+# is text (models.Equipment), blank = null.
+_EQ_TYPE = {"id": "integer", "status": "a | b | c | null"}
+_EQ_WORDS = {"id": "f_eq_id", "name_real": "f_eq_real", "name_doc": "f_eq_doc", "serial": "f_eq_serial",
+             "status": "f_eq_status", "inv_code": "f_eq_inv", "department": "f_eq_dept",
+             "brigadir": "f_eq_brigadir", "leader": "f_eq_leader", "cell_code": "f_eq_cell",
+             "responsible": "f_eq_resp", "responsible_id": "f_eq_resp_id"}
+
+
+def _rows(key: str) -> list[tuple[str, str, str]]:
+    """A section's [(field, type, key of its meaning in _S)]."""
+    if key != "equipment":
+        return _FIELDS[key]
+    return [(c, _EQ_TYPE.get(c, "string | null"), _EQ_WORDS.get(c, "f_eq_any"))
+            for c in ext_api.EQUIPMENT_FIELDS]
+
 _S = {
     "en": {
         "title": "Safia IMS — external API manual",
-        "subtitle": "Read-only access to cells, plans, SKUs and attendance",
+        "subtitle": "Read-only access to cells, plans, SKUs, attendance and equipment",
         "h_what": "What it is",
-        "what": "Three read-only requests return the production cells, each cell's plan and SKUs "
-                "for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
+        "what": "Four read-only requests return the production cells, each cell's plan and SKUs "
+                "for a date, the workers' clock-in and clock-out times for a date, and the "
+                "equipment register. Nothing can "
                 "be changed through this API. Answers are JSON.",
         "h_token": "Getting a token",
-        "token": ["Open the «API» page in Safia IMS.",
-                  "Press «Create token», name it after the system that will use it and pick how long it lives.",
-                  "Copy the token at once: it is shown only once and cannot be read again.",
+        "token": ["Open the «API» page in Safia IMS. It opens once an admin gives your profile an API.",
+                  "Press «Create token», name it after the system that will use it, pick the endpoints it opens and how long it lives.",
+                  "Copy the token. You can copy it again later on the same page.",
                   "Keep it like a password. If it leaks, revoke it on the same page and make a new one."],
         "h_call": "Making a request",
         "base": f"Base address: {BASE_URL}",
@@ -83,29 +111,54 @@ _S = {
         "f_job": "Job title.",
         "f_in": "Clock-in. null = did not come (yet).",
         "f_out": "Clock-out. null = still inside, or no check-out recorded.",
+        "equipment": "The «Uskunalar» equipment register, every row, as kept on that page. "
+                     "It takes no parameters.",
+        "f_eq_id": "The row's number in the register — the stable key (serial and INV code are often blank).",
+        "f_eq_real": "The name the floor uses. At least one of the two names is present.",
+        "f_eq_doc": "The name on the documents.",
+        "f_eq_serial": "Serial number, as written on the machine.",
+        "f_eq_status": "Condition grade letter, as on the «Uskunalar» page.",
+        "f_eq_inv": "Inventory (INV) code.",
+        "f_eq_dept": "Department where it stands.",
+        "f_eq_brigadir": "Responsible brigadir.",
+        "f_eq_leader": "Responsible leader.",
+        "f_eq_cell": "Responsible cell's Verifix code.",
+        "f_eq_resp": "Responsible person's full name.",
+        "f_eq_resp_id": "That person's Verifix id; null when the name was typed by hand or nobody is set.",
+        "f_eq_any": "A column of the «Uskunalar» register, as the page shows it; blank = null.",
+        "subtitle_production": "Read-only access to cells, plans, SKUs and attendance",
+        "subtitle_equipment": "Read-only access to the «Uskunalar» equipment register",
+        "what_production": "Three read-only requests return the production cells, each cell's plan and SKUs "
+                           "for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
+                           "be changed through this API. Answers are JSON.",
+        "what_equipment": "One read-only request returns the «Uskunalar» equipment register as it is kept on "
+                          "that page. Nothing can be changed through this API. Answers are JSON.",
+        "rule_equipment": "The equipment register changes whenever it is edited on its page: ask again for fresh data.",
         "h_errors": "Errors",
         "cols_e": ["Status", "Code", "What to do"],
         "e_400": "Write the date as YYYY-MM-DD.",
         "e_401": "The token is missing, wrong, expired or revoked. Make a new one on the «API» page.",
+        "e_403": "The token does not open this endpoint: it was not chosen when the token was made, or the owner's profile no longer has this API. Ask an admin.",
         "e_429": "Too many wrong tokens from your address. Wait ten minutes.",
         "h_rules": "Rules",
         "rules": ["A token lives 30, 90 or 365 days, or never expires if made so; an expired one is replaced by a new one.",
-                  "A token stops working the moment its owner loses access to the «API» page.",
+                  "A token opens only the endpoints chosen when it was made, and only while its owner's profile has their API on the «API» page.",
                   "Today's data changes during the day: plans are typed in, people clock in and out. Ask again for fresh figures.",
                   "A closed day answers from the brigadir's closed record; an open day answers live from Verifix.",
                   "Passport and personal identification numbers are never returned."],
     },
     "ru": {
         "title": "Safia IMS — руководство по внешнему API",
-        "subtitle": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
+        "subtitle": "Доступ только для чтения: ячейки, планы, SKU, посещаемость и оборудование",
         "h_what": "Что это",
-        "what": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
-                "ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
+        "what": "Четыре запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
+                "ячейки на дату, время прихода и ухода сотрудников на дату и реестр оборудования. "
+                "Через этот API ничего "
                 "нельзя изменить. Ответы приходят в формате JSON.",
         "h_token": "Как получить токен",
-        "token": ["Откройте страницу «API» в Safia IMS.",
-                  "Нажмите «Создать токен», назовите его по системе, которая будет им пользоваться, и выберите срок действия.",
-                  "Сразу скопируйте токен: он показывается один раз, прочитать его снова нельзя.",
+        "token": ["Откройте страницу «API» в Safia IMS. Она открывается, когда администратор даёт вашему профилю API.",
+                  "Нажмите «Создать токен», назовите его по системе, которая будет им пользоваться, выберите эндпоинты, которые он открывает, и срок действия.",
+                  "Скопируйте токен. Позже его можно скопировать снова на той же странице.",
                   "Храните его как пароль. Если он утёк, отзовите его на той же странице и создайте новый."],
         "h_call": "Как отправить запрос",
         "base": f"Базовый адрес: {BASE_URL}",
@@ -147,30 +200,55 @@ _S = {
         "f_job": "Должность.",
         "f_in": "Приход. null = не пришёл (пока).",
         "f_out": "Уход. null = ещё на месте или уход не отмечен.",
+        "equipment": "Реестр оборудования «Uskunalar», все строки, как они ведутся на той странице. "
+                     "Параметров не принимает.",
+        "f_eq_id": "Номер строки в реестре — постоянный ключ (серийный номер и код INV часто пусты).",
+        "f_eq_real": "Название, которым пользуются в цеху. Хотя бы одно из двух названий есть всегда.",
+        "f_eq_doc": "Название по документам.",
+        "f_eq_serial": "Серийный номер, как он написан на оборудовании.",
+        "f_eq_status": "Буква категории состояния, как на странице «Uskunalar».",
+        "f_eq_inv": "Инвентарный код (INV).",
+        "f_eq_dept": "Отдел, где оно стоит.",
+        "f_eq_brigadir": "Ответственный бригадир.",
+        "f_eq_leader": "Ответственный лидер.",
+        "f_eq_cell": "Код Verifix ответственной ячейки.",
+        "f_eq_resp": "ФИО ответственного лица.",
+        "f_eq_resp_id": "ID этого человека в Verifix; null, если имя введено вручную или никто не указан.",
+        "f_eq_any": "Колонка реестра «Uskunalar», как на странице; пусто = null.",
+        "subtitle_production": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
+        "subtitle_equipment": "Доступ только для чтения: реестр оборудования «Uskunalar»",
+        "what_production": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
+                           "ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
+                           "нельзя изменить. Ответы приходят в формате JSON.",
+        "what_equipment": "Один запрос только для чтения возвращает реестр оборудования «Uskunalar» в том виде, "
+                          "в каком он ведётся на этой странице. Через этот API ничего нельзя изменить. Ответы "
+                          "приходят в формате JSON.",
+        "rule_equipment": "Реестр оборудования меняется при каждой правке на его странице: запрашивайте снова, чтобы получить свежие данные.",
         "h_errors": "Ошибки",
         "cols_e": ["Статус", "Код", "Что делать"],
         "e_400": "Пишите дату в виде ГГГГ-ММ-ДД.",
         "e_401": "Токен не указан, неверен, истёк или отозван. Создайте новый на странице «API».",
+        "e_403": "Токен не открывает этот эндпоинт: он не был выбран при создании токена, или у профиля владельца больше нет этого API. Обратитесь к администратору.",
         "e_429": "Слишком много неверных токенов с вашего адреса. Подождите десять минут.",
         "h_rules": "Правила",
         "rules": ["Токен действует 30, 90 или 365 дней либо бессрочно, если так выбрано при создании; вместо истёкшего создайте новый.",
-                  "Токен перестаёт работать в тот момент, когда его владелец теряет доступ к странице «API».",
+                  "Токен открывает только эндпоинты, выбранные при его создании, и только пока у профиля владельца есть их API на странице «API».",
                   "Данные за сегодня меняются в течение дня: планы вносятся, люди приходят и уходят. Запрашивайте снова, чтобы получить свежие цифры.",
                   "Закрытый день отвечает из закрытой записи бригадира; открытый день — вживую из Verifix.",
                   "Паспортные данные и ПИНФЛ не возвращаются никогда."],
     },
     "uz": {
         "title": "Safia IMS — tashqi API qo'llanmasi",
-        "subtitle": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
+        "subtitle": "Faqat o'qish uchun: yacheykalar, rejalar, SKU, davomat va uskunalar",
         "h_what": "Bu nima",
-        "what": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
-                "sana bo'yicha rejasi va SKU ro'yxatini hamda xodimlarning sana bo'yicha kelish va "
-                "ketish vaqtlarini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+        "what": "Faqat o'qish uchun to'rtta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+                "sana bo'yicha rejasi va SKU ro'yxatini, xodimlarning sana bo'yicha kelish va "
+                "ketish vaqtlarini hamda uskunalar reyestrini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                 "Javoblar JSON formatida keladi.",
         "h_token": "Tokenni qanday olish",
-        "token": ["Safia IMS'da «API» sahifasini oching.",
-                  "«Token yaratish» tugmasini bosing, uni ishlatadigan tizim nomi bilan nomlang va amal qilish muddatini tanlang.",
-                  "Tokenni darhol nusxalab oling: u faqat bir marta ko'rsatiladi, qayta o'qib bo'lmaydi.",
+        "token": ["Safia IMS'da «API» sahifasini oching. U administrator profilingizga API bergandan keyin ochiladi.",
+                  "«Token yaratish» tugmasini bosing, uni ishlatadigan tizim nomi bilan nomlang, u ochadigan endpointlarni va amal qilish muddatini tanlang.",
+                  "Tokenni nusxalab oling. Keyinroq uni shu sahifada yana nusxalash mumkin.",
                   "Uni parol kabi saqlang. Agar u oshkor bo'lsa, shu sahifada bekor qiling va yangisini yarating."],
         "h_call": "So'rovni qanday yuborish",
         "base": f"Asosiy manzil: {BASE_URL}",
@@ -212,30 +290,56 @@ _S = {
         "f_job": "Lavozimi.",
         "f_in": "Kelgan vaqti. null = (hali) kelmagan.",
         "f_out": "Ketgan vaqti. null = hali ichkarida yoki ketishi qayd etilmagan.",
+        "equipment": "«Uskunalar» uskunalar reyestri, o'sha sahifada qanday yuritilsa, barcha qatorlari. "
+                     "Parametr qabul qilmaydi.",
+        "f_eq_id": "Reyestrdagi qator raqami — o'zgarmas kalit (seriya raqami va INV kodi ko'pincha bo'sh).",
+        "f_eq_real": "Sexda ishlatiladigan nomi. Ikki nomdan kamida bittasi doim bor.",
+        "f_eq_doc": "Hujjatlardagi nomi.",
+        "f_eq_serial": "Seriya raqami, uskunada qanday yozilgan bo'lsa.",
+        "f_eq_status": "Holat toifasining harfi, «Uskunalar» sahifasidagi kabi.",
+        "f_eq_inv": "Inventar (INV) kodi.",
+        "f_eq_dept": "Turgan bo'limi (otdel).",
+        "f_eq_brigadir": "Mas'ul brigadir.",
+        "f_eq_leader": "Mas'ul lider.",
+        "f_eq_cell": "Mas'ul yacheykaning Verifix kodi.",
+        "f_eq_resp": "Mas'ul shaxsning to'liq ismi.",
+        "f_eq_resp_id": "O'sha odamning Verifix ID raqami; ism qo'lda yozilgan yoki hech kim belgilanmagan bo'lsa null.",
+        "f_eq_any": "«Uskunalar» reyestridagi ustun, sahifadagidek; bo'sh bo'lsa null.",
+        "subtitle_production": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
+        "subtitle_equipment": "Faqat o'qish uchun: «Uskunalar» uskunalar reyestri",
+        "what_production": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+                           "sana bo'yicha rejasi va SKU ro'yxatini hamda xodimlarning sana bo'yicha kelish va "
+                           "ketish vaqtlarini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+                           "Javoblar JSON formatida keladi.",
+        "what_equipment": "Faqat o'qish uchun bitta so'rov «Uskunalar» uskunalar reyestrini o'sha sahifada qanday "
+                          "yuritilsa, shunday qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
+                          "Javoblar JSON formatida keladi.",
+        "rule_equipment": "Uskunalar reyestri o'z sahifasida har tahrirlanganda o'zgaradi: yangi ma'lumot uchun qayta so'rang.",
         "h_errors": "Xatolar",
         "cols_e": ["Holat", "Kod", "Nima qilish kerak"],
         "e_400": "Sanani YYYY-MM-DD ko'rinishida yozing.",
         "e_401": "Token ko'rsatilmagan, noto'g'ri, muddati o'tgan yoki bekor qilingan. «API» sahifasida yangisini yarating.",
+        "e_403": "Token bu endpointni ochmaydi: u token yaratilganda tanlanmagan yoki egasining profilida endi bu API yo'q. Administratorga murojaat qiling.",
         "e_429": "Manzilingizdan juda ko'p noto'g'ri token yuborildi. O'n daqiqa kuting.",
         "h_rules": "Qoidalar",
         "rules": ["Token 30, 90 yoki 365 kun amal qiladi yoki yaratishda shunday tanlansa muddatsiz bo'ladi; muddati o'tganining o'rniga yangisini yarating.",
-                  "Token egasi «API» sahifasiga kirish huquqini yo'qotgan zahoti token ishlamay qoladi.",
+                  "Token faqat yaratilganda tanlangan endpointlarni ochadi va faqat egasining profilida «API» sahifasida ularning API'si bor ekan.",
                   "Bugungi ma'lumotlar kun davomida o'zgaradi: rejalar kiritiladi, odamlar kelib-ketadi. Yangi raqamlar uchun qayta so'rang.",
                   "Yopilgan kun brigadirning yopilgan yozuvidan javob beradi; ochiq kun Verifix'dan jonli javob beradi.",
                   "Pasport ma'lumotlari va JShShIR hech qachon qaytarilmaydi."],
     },
     "uz_cyrl": {
         "title": "Safia IMS — ташқи API қўлланмаси",
-        "subtitle": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
+        "subtitle": "Фақат ўқиш учун: ячейкалар, режалар, SKU, давомат ва ускуналар",
         "h_what": "Бу нима",
-        "what": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
-                "бўйича режаси ва SKU рўйхатини ҳамда ходимларнинг сана бўйича келиш ва кетиш "
-                "вақтларини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+        "what": "Фақат ўқиш учун тўртта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+                "бўйича режаси ва SKU рўйхатини, ходимларнинг сана бўйича келиш ва кетиш "
+                "вақтларини ҳамда ускуналар реестрини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                 "Жавоблар JSON форматида келади.",
         "h_token": "Токенни қандай олиш",
-        "token": ["Safia IMS'да «API» саҳифасини очинг.",
-                  "«Токен яратиш» тугмасини босинг, уни ишлатадиган тизим номи билан номланг ва амал қилиш муддатини танланг.",
-                  "Токенни дарҳол нусхалаб олинг: у фақат бир марта кўрсатилади, қайта ўқиб бўлмайди.",
+        "token": ["Safia IMS'да «API» саҳифасини очинг. У администратор профилингизга API бергандан кейин очилади.",
+                  "«Токен яратиш» тугмасини босинг, уни ишлатадиган тизим номи билан номланг, у очадиган эндпоинтларни ва амал қилиш муддатини танланг.",
+                  "Токенни нусхалаб олинг. Кейинроқ уни шу саҳифада яна нусхалаш мумкин.",
                   "Уни парол каби сақланг. Агар у ошкор бўлса, шу саҳифада бекор қилинг ва янгисини яратинг."],
         "h_call": "Сўровни қандай юбориш",
         "base": f"Асосий манзил: {BASE_URL}",
@@ -277,14 +381,40 @@ _S = {
         "f_job": "Лавозими.",
         "f_in": "Келган вақти. null = (ҳали) келмаган.",
         "f_out": "Кетган вақти. null = ҳали ичкарида ёки кетиши қайд этилмаган.",
+        "equipment": "«Uskunalar» ускуналар реестри, ўша саҳифада қандай юритилса, барча қаторлари. "
+                     "Параметр қабул қилмайди.",
+        "f_eq_id": "Реестрдаги қатор рақами — ўзгармас калит (серия рақами ва INV коди кўпинча бўш).",
+        "f_eq_real": "Цехда ишлатиладиган номи. Икки номдан камида биттаси доим бор.",
+        "f_eq_doc": "Ҳужжатлардаги номи.",
+        "f_eq_serial": "Серия рақами, ускунада қандай ёзилган бўлса.",
+        "f_eq_status": "Ҳолат тоифасининг ҳарфи, «Uskunalar» саҳифасидаги каби.",
+        "f_eq_inv": "Инвентар (INV) коди.",
+        "f_eq_dept": "Турган бўлими (отдел).",
+        "f_eq_brigadir": "Масъул бригадир.",
+        "f_eq_leader": "Масъул лидер.",
+        "f_eq_cell": "Масъул ячейканинг Verifix коди.",
+        "f_eq_resp": "Масъул шахснинг тўлиқ исми.",
+        "f_eq_resp_id": "Ўша одамнинг Verifix ID рақами; исм қўлда ёзилган ёки ҳеч ким белгиланмаган бўлса null.",
+        "f_eq_any": "«Uskunalar» реестридаги устун, саҳифадагидек; бўш бўлса null.",
+        "subtitle_production": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
+        "subtitle_equipment": "Фақат ўқиш учун: «Uskunalar» ускуналар реестри",
+        "what_production": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+                           "бўйича режаси ва SKU рўйхатини ҳамда ходимларнинг сана бўйича келиш ва кетиш "
+                           "вақтларини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+                           "Жавоблар JSON форматида келади.",
+        "what_equipment": "Фақат ўқиш учун битта сўров «Uskunalar» ускуналар реестрини ўша саҳифада қандай "
+                          "юритилса, шундай қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
+                          "Жавоблар JSON форматида келади.",
+        "rule_equipment": "Ускуналар реестри ўз саҳифасида ҳар таҳрирланганда ўзгаради: янги маълумот учун қайта сўранг.",
         "h_errors": "Хатолар",
         "cols_e": ["Ҳолат", "Код", "Нима қилиш керак"],
         "e_400": "Санани YYYY-MM-DD кўринишида ёзинг.",
         "e_401": "Токен кўрсатилмаган, нотўғри, муддати ўтган ёки бекор қилинган. «API» саҳифасида янгисини яратинг.",
+        "e_403": "Токен бу эндпоинтни очмайди: у токен яратилганда танланмаган ёки эгасининг профилида энди бу API йўқ. Администраторга мурожаат қилинг.",
         "e_429": "Манзилингиздан жуда кўп нотўғри токен юборилди. Ўн дақиқа кутинг.",
         "h_rules": "Қоидалар",
         "rules": ["Токен 30, 90 ёки 365 кун амал қилади ёки яратишда шундай танланса муддатсиз бўлади; муддати ўтганининг ўрнига янгисини яратинг.",
-                  "Токен эгаси «API» саҳифасига кириш ҳуқуқини йўқотган заҳоти токен ишламай қолади.",
+                  "Токен фақат яратилганда танланган эндпоинтларни очади ва фақат эгасининг профилида «API» саҳифасида уларнинг API'си бор экан.",
                   "Бугунги маълумотлар кун давомида ўзгаради: режалар киритилади, одамлар келиб-кетади. Янги рақамлар учун қайта сўранг.",
                   "Ёпилган кун бригадирнинг ёпилган ёзувидан жавоб беради; очиқ кун Verifix'дан жонли жавоб беради.",
                   "Паспорт маълумотлари ва ЖШШИР ҳеч қачон қайтарилмайди."],
@@ -294,34 +424,80 @@ _S = {
 LANGS = tuple(_S)
 
 
-def manual(lang: str) -> dict:
-    """{lang, title, subtitle, blocks} — an unknown language reads Russian,
-    the platform's fallback."""
+def manual(lang: str, part: str | None = None) -> dict:
+    """{lang, part, title, subtitle, blocks} — an unknown language reads
+    Russian, the platform's fallback. `part` cuts it to ONE API, as the «API»
+    page's tabs offer it (`PARTS`); None = every endpoint in one document (a
+    tab from before the split asks for that)."""
     lang = lang if lang in _S else "ru"
+    part = part if part in PARTS else None
     s = _S[lang]
+    prod, eq = part != "equipment", part != "production"
+    sfx = f"_{part}" if part else ""
 
     def fields(key: str, caption: str = "") -> dict:
         return {"type": "table", "columns": s["cols_f"], "caption": caption,
-                "rows": [[name, typ, s[k]] for name, typ, k in _FIELDS[key]]}
+                "rows": [[name, typ, s[k]] for name, typ, k in _rows(key)]}
 
     def h(text: str) -> dict:
         return {"type": "heading", "level": 1, "text": text}
 
-    return {"lang": lang, "title": s["title"], "subtitle": s["subtitle"], "blocks": [
-        h(s["h_what"]), {"type": "paragraph", "text": s["what"]},
+    blocks = [
+        h(s["h_what"]), {"type": "paragraph", "text": s["what" + sfx]},
         h(s["h_token"]), {"type": "numbered", "items": s["token"]},
         h(s["h_call"]), {"type": "paragraph", "text": s["base"]},
-        {"type": "paragraph", "text": s["header"]}, {"type": "quote", "text": EXAMPLE},
-        h(s["h_params"]),
-        {"type": "table", "columns": s["cols_p"],
-         "rows": [["date", "YYYY-MM-DD", s["p_date"]], ["cell", "9422", s["p_cell"]]]},
-        h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
-        h("GET /production"), {"type": "paragraph", "text": s["production"]},
-        fields("production"), fields("sku", s["sku_cap"]),
-        h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
-        h(s["h_errors"]),
-        {"type": "table", "columns": s["cols_e"],
-         "rows": [["400", "bad_date", s["e_400"]], ["401", "bad_token", s["e_401"]],
-                  ["429", "throttled", s["e_429"]]]},
-        h(s["h_rules"]), {"type": "bullets", "items": s["rules"]},
-    ]}
+        {"type": "paragraph", "text": s["header"]},
+        {"type": "quote", "text": EXAMPLE if prod else EXAMPLE_EQUIPMENT},
+    ]
+    if prod:
+        blocks += [
+            h(s["h_params"]),
+            {"type": "table", "columns": s["cols_p"], "rows": [[n, ex, s[k]] for n, ex, k in _PARAMS]},
+            h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
+            h("GET /production"), {"type": "paragraph", "text": s["production"]},
+            fields("production"), fields("sku", s["sku_cap"]),
+            h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
+        ]
+    if eq:
+        blocks += [h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment")]
+    errors = [[st, code, s[k]] for st, code, k in _errors(prod)]
+    # the first two rules are the token's; the rest speak of dated cell data
+    rules = (s["rules"] if prod else s["rules"][:2]) + ([s["rule_equipment"]] if eq else [])
+    blocks += [
+        h(s["h_errors"]), {"type": "table", "columns": s["cols_e"], "rows": errors},
+        h(s["h_rules"]), {"type": "bullets", "items": rules},
+    ]
+    return {"lang": lang, "part": part, "title": s["title"], "subtitle": s["subtitle" + sfx], "blocks": blocks}
+
+
+# Shared by the manual and the page's reference.
+_PARAMS = [("date", "YYYY-MM-DD", "p_date"), ("cell", "9422", "p_cell")]
+# endpoint → [(caption key or "", _FIELDS section)]: what each endpoint returns
+_GROUPS = {"cells": [("", "cells")], "production": [("", "production"), ("sku_cap", "sku")],
+           "attendance": [("", "attendance")], "equipment": [("", "equipment")]}
+
+
+def _errors(prod: bool) -> list[tuple[str, str, str]]:
+    return ([("400", "bad_date", "e_400")] if prod else []) + [
+        ("401", "bad_token", "e_401"), ("403", "no_endpoint", "e_403"), ("429", "throttled", "e_429")]
+
+
+def reference(lang: str, part: str) -> dict:
+    """One API as the «API» page's tab shows it (2026-11-30): its endpoints,
+    what each returns, its parameters and errors — the manual's own words, so
+    the page and the PDF never disagree. `part` is a key of APIS."""
+    lang = lang if lang in _S else "ru"
+    s = _S[lang]
+    prod = part == "production"
+
+    def fields(key: str) -> list[dict]:
+        return [{"name": n, "type": t, "text": s[k]} for n, t, k in _rows(key)]
+
+    return {
+        "lang": lang, "base_url": BASE_URL, "subtitle": s["subtitle_" + part],
+        "h_params": s["h_params"], "h_errors": s["h_errors"],
+        "endpoints": [{"path": e, "groups": [{"caption": s[c] if c else "", "fields": fields(f)}
+                                             for c, f in _GROUPS[e]]} for e in APIS[part]],
+        "params": [{"name": n, "example": ex, "text": s[k]} for n, ex, k in _PARAMS] if prod else [],
+        "errors": [{"status": st, "code": code, "text": s[k]} for st, code, k in _errors(prod)],
+    }

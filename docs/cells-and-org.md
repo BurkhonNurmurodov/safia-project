@@ -290,8 +290,15 @@ drafts like every field there (the page's one Save):
   `/api/managers/all` and `/api/staff/supervisors` carry `zagruzka_on`, and the
   page filters (`useFactorySupervisors(…, { loadOnly: true })`; /daily inline),
   because both lists are shared caches that every other page reads whole. A
-  remembered pick of an OFF unit is dropped, on «All factories» too. An OFF
-  unit's attendance day (close / reopen) stays on /staff. The brigadir board
+  remembered pick of an OFF unit is dropped, on «All factories» too. **From
+  2026-11-26 (v4.668.0, the operator: «remove them from the workload related
+  pages») every workload page's picker drops them too**: /staff (the unit
+  picker and «Tasdiqlash» — a viewer's own unit excepted), «Davomat» and
+  «Harakatlar» (`WorkersPage loadOnly`), /downtime, «Kutish yechimlari» and
+  /idle-cell (`/api/idle-cell/supervisors` carries `zagruzka_on`; a locked
+  viewer keeps their own). Still listing every unit: the admin
+  Cleanup tab, «Tarkib», and — because the Almaty unit is OFF yet works there —
+  «Zagruzka fayli» (/production) and the container flow. The brigadir board
   (`brigadir_board.board_units`) already listed ON units only.
   Deliberately NOT gated: /production, Plan Bajarish, Plan Prognoz and its call
   DMs, /live, the leader auto-checks, the ojidaniya pages.
@@ -389,13 +396,13 @@ From **2026-09-14** (the operator's directive) the cells register opens to the
   (whoever manages the register needs all of it) and `page.view.cells`, stored
   at "all". «cells» deliberately stays out of `SCOPED_PAGES` — "own" would only
   restate a supervisor's role default and narrow nothing for any other role,
-  and those keep reading the whole register when opened on the Access tab.
+  and those keep reading the whole register when opened on the org chart's «Ilovalar».
 - **`/cells/:id` is unchanged** — still auth-only for every session, because a
   cell is pressable from pages that are not this one.
 - A stored matrix shadows `DEFAULT_PAGE_ACCESS`, so
   `startup.open_cells_page_to_supervisors` (flag
   `cells_page_supervisor_2026_09_14_v1`) ADDS the role to the stored `cells`
-  list once; the flag is what protects a later uncheck on the Access tab, and
+  list once; the flag is what protects a later uncheck on the org chart's «Ilovalar», and
   changing what it does needs a NEW flag key.
 
 ## A closed cell is ARCHIVED, not deleted (`/cells`)
@@ -677,7 +684,9 @@ no correct way to render that.
   (`resolve_factory` overrides whatever `?factory=` says), answered through
   their UNIT (`managers.factory_id`). Hiding the tab is not the mechanism — the
   query parameter is typeable. Admin, top-manager and (from 2026-11-04)
-  shift-manager switch freely.
+  shift-manager switch freely — **except a top-manager whose profile names a
+  plant (2026-11-26), locked like a supervisor**: see «A top-manager pinned to
+  ONE plant» below.
 - Factory-aware pages: Overview, Zagruzka, Ojidaniya (`Downtime`), Workers,
   Quality, Concerns. Frontend state is ONE shared value in
   `context/FactoryContext.jsx` (`useFactoryParams` merges it into request
@@ -693,6 +702,73 @@ no correct way to render that.
 - Admin: `pages/admin/Factories.jsx` (`admin.factories.manage` capability) owns
   the register, tab order, the ONE global default tab, the «All» tab switch, and
   both assignments — supervisor units and shift-manager profiles.
+
+## A top-manager pinned to ONE plant (`factory_scope.PLANT_BOUND_ROLES`, 2026-11-26)
+
+The operator, 2026-11-26, on the account of the Almaty plant's top-manager
+(Almaz Khusainov, given several screens): «All screens should show only the
+data of Almaty plant for this account». A top-manager reads every plant by
+default, as always; **one whose PROFILE names a plant
+(`role_profiles.factory_id`) is locked to it on every page**, server-side, like
+a supervisor to their unit's. The column already existed for shift-managers (a
+record only since 2026-11-04); for a top-manager it now decides. It says where
+a PERSON works — a ROW still belongs to the plant of its unit
+(`managers.factory_id`), so this is not a second copy of the data dimension.
+
+- **Set on the profile page** (admin, «Profillar» → the top-manager → Details →
+  «Zavod»: «Barcha zavodlar» or one plant; `PUT /api/profiles/admin/top-manager/{id}`
+  with `factory_id`, 0 = every plant again, a Jurnal «Zavod» change). Read LIVE
+  on every request (`factory_scope.profile_factory_id`, memoised per session):
+  no re-login, no token change. The person's own /profile names the plant.
+- **`factory_scope` is THE answer** — `viewer_factory_id` returns the profile's
+  plant, so `resolve_factory` / `scoped_manager_ids` lock every plant-aware page
+  at once (Overview, Zagruzka, Ojidaniya, Workers, Quality, Concerns, the shift
+  dashboard and «Smena hisoboti», «Konteynerlar», Leaderboard, Plan, Liderlar
+  KPI, Brigadirlar KPI, Kelish, Live, Reports, Search, «Kutish yechimlari»,
+  SKU history, Zagruzka cell, «Rahbariyat vazifalari») and `/api/factories`
+  answers `locked_factory_id`, so the UI shows the inert plant chip.
+  `plant_bound(db, payload)` asks the question; **`viewer_unit_ids(db,
+  payload)`** is the plant's units (archived included) for a plant-bound viewer
+  and None for everybody else — the one call a page that never was
+  plant-aware makes before handing a top-manager every unit; `cut_to_plant`
+  is its list-shaped twin for endpoints whose EMPTY id list means «every unit»
+  (it never returns an empty list — `[NO_UNIT]` instead).
+- **The pages that were not plant-aware ask `viewer_unit_ids`**: «Zagruzka
+  fayli» (`_resolve_manager_id`, its picker, the raw file's pin), the
+  «Trudoyomkost» family (analysis, export, worker stats, forecast, call
+  tomorrow / notify), the shared unit picker `/api/managers/all`, Quality (rows,
+  units and cells cut on the SERVER for any locked viewer — it used to ship the
+  whole register and filter in the browser), Concerns (`_scope_query`: the
+  plant's rows plus what was raised to them or filed by them; the cell picker),
+  /leaders (sheet rows, bot days, orphan rows and roster cut; a plant-bound
+  viewer gets a SCOPED kept build keyed by the plant; one report / one unit
+  day refused outside it) and the appeal chats, /kelish (list by the lock,
+  one cell / edit / roster refused outside), «Kutish (yacheyka)» and
+  «Perenaladka» (`_scoped_cells`, `_reaches_unit`, `_decider`), cell
+  attendance, /people, /staff and /daily (`_visible_manager_ids`, the unit
+  list, the documents; the live day's `_visible`, documents and deletions),
+  /tasks (the board, the leader-tier list, the leader and brigadir pickers,
+  `_can_manage`), «Konteyner berish» (a request's split, the receipts and the
+  extras cut to the plant's brigadirs — a request itself is shared by the
+  plants the flow serves), the /cells register and `/cells/:id`, the bell's
+  open-day line.
+- **Grants**: their «own» scope is their plant's units
+  (`capabilities.profile_unit_ids`), and a grant at «all» reads as «own» on
+  the SERVER (`cap_scope`, `page_view_scope`, `page_scope_is_all` —
+  `capabilities._bounded`) — never every plant. The UI's reading
+  (`page_scopes`, `/api/my-capabilities`) keeps «all», because it is what shows
+  them the unit pickers, which the server has already cut. Notification
+  fan-out: an account whose every profile is plant-bound is told about its
+  plant's units only (`account_cap_scope`).
+- /staff shows a plant-bound top-manager its unit picker whatever their grant's
+  scope (`Staff.jsx`, `useFactory().locked`).
+- **Not cut, and why**: «Oshxona» (/kitchen) counts one Verifix organization
+  with no unit or plant on its people — there is nothing to cut by; the AI
+  assistant; the shift-manager task tier (a shift-manager reaches every plant,
+  so the people a top-manager sets work for are not plant data). A new page
+  that hands a top-manager every unit must ask `viewer_unit_ids` too.
+- Tests: `tests/test_plant_bound_top_manager.py`. The first such profile —
+  Almaz Khusainov → Almaty — was set by a one-shot (docs/data-fixes.md).
 
 ## A shift-manager reaches EVERY shift and EVERY plant (`shift_scope`, 2026-11-04)
 
@@ -778,3 +854,40 @@ columns, edited on the admin «Smena vaqtlari» destination
   exactly what an operator needs to drop.
 - Read surfaces: this tab and `/cells/:id` (the Ownership card's «Ish vaqti»
   row, fed by `hours` on `GET /api/profiles/cells/{id}/details`).
+
+## Bo'lims — the room a team works in (2026-11-23)
+
+The operator: «we have to add bo'lim instead of teams — one supervisor has 5
+teams, and all of them are located in different bo'lims, like in different
+buildings and floors», and the point of it: «we have to give logistics that
+kind of information — about the team, they have to know where it is located».
+
+- **A bo'lim is a room**: a name in four languages, the room's number on the
+  plan when it has one («2.07»), its BLOCK («A», «B») and FLOOR (−1 = the
+  basement) — the `bolims` table. **A cell has at most one** (`cells.bolim_id`,
+  ON DELETE SET NULL); the brigadir link is untouched, so one brigadir's teams
+  sit in as many bo'lims as they work in. Nothing is computed from it.
+- **Seeded once from the «Ichki logistika» simulator** (its floor plans list,
+  per room, the teams' codes — some by SAP code, resolved to the cells carrying
+  them), `services/bolims.py` `SEED`: 26 rooms over blocks A (floors 2, 1, −1)
+  and B (−1, 1, 2, 3), 83 cells. `TWINS` adds 28 cells the plans do not list
+  but that share a SAP code or a workshop name with exactly one placed cell —
+  nearly all the 2nd shift's teams, which work in the 1st shift's room. Left
+  unplaced on purpose: Keles (Axmedova Munisa's unit), Almaty (6866 · 8898 ·
+  9888), 8613 (its only match was a SAP code three cells share) and the cells
+  no rule placed — 2521, 3911, 3921, 4114, 4124, 4326, 4415, 4421, 4423, 4424,
+  4911, 6411, 6711, 7212, 7321, 7331, 7611, 8211, 8218, 8221, 8223, 8821, 8911,
+  8920, 9429 among the counted ones. Two rooms the plans leave unnamed are
+  named after their teams: «Somsa va yupqa xonasi» (8225, 8321) and «Issiq
+  oshxona» (8611 — the plans also list it in «Go'sht bo'limi» by its SAP code;
+  its own Verifix code won). `startup.seed_bolims` is flag-guarded
+  (`oneshot:bolims_seed_nov23`) and never moves a cell already placed.
+- **Kept on /cells**, with NO column (the operator removed it the same day:
+  the bo'lim is for the container app, «remove the bo'lim column from the
+  cells page» — so no phone-card line and no search match either): a
+  «Bo'lim» filter («Bo'limsiz» = not placed; `utils/bolim.js` `bolimLine` is
+  THE print of a bo'lim), the picker on the ONE cell form (`CellFormModal`, `bolim_id` — 0 clears, absent = untouched),
+  and «Bo'limlar» on the toolbar (`BolimsModal`): add, rename, move, delete —
+  deleting un-places its cells and deletes nothing else. Read with the page,
+  written with the cells-manage power (`/api/profiles/admin/bolims`).
+- **Read by the container split** — see `docs/containers-flow.md`.

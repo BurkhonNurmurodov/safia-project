@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -187,6 +187,7 @@ async def lifespan(app: FastAPI):
         add_assistant_run_lease,
         add_wc_groups, letter_shared_cells, report_wc_groups,
         add_education_duration,
+        add_education_label,
         migrate_pp_line_daily_key,
         correct_pp_double_counted_days,
         purge_production_history,
@@ -204,6 +205,8 @@ async def lifespan(app: FastAPI):
         backfill_concern_profiles, add_concern_owner_columns, backfill_concern_owner,
         backfill_concern_units, add_dm_reachability_columns,
         add_task_comment_author_ref, add_concern_comment_kind_column,
+        add_task_comment_kind_column,
+        add_concern_worker_columns, match_concern_workers_nov23,
         add_task_assignee_kind_column,
         migrate_concern_solutions_to_thread,
         add_notification_recipient_profile,
@@ -277,9 +280,14 @@ async def lifespan(app: FastAPI):
     # cells.kpi is on the ORM model: add it before any step reads Cell.
     from app.startup import add_cell_kpi_column
     run(add_cell_kpi_column)
+    # cells.bolim_id is on the ORM model too (2026-11-23, the bo'lims).
+    from app.startup import add_cell_bolim_column
+    run(add_cell_bolim_column)
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)
+    from app.startup import add_api_token_scope_columns
+    run(add_api_token_scope_columns)
     run(migrate_cells_leaders_columns)
     # The proof reviewer's single sealed Gemini key becomes a row of the
     # saved-key store (services/ai_review), once.
@@ -310,6 +318,16 @@ async def lifespan(app: FastAPI):
     later(dilafruz_container_flow)
     from app.startup import seed_equipment
     later(seed_equipment)
+    # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
+    from app.startup import seed_owners
+    later(seed_owners)
+    # «Profillar» starts with the profiles that held a token (once, 2026-11-27).
+    from app.startup import api_access_from_tokens
+    later(api_access_from_tokens)
+    # The bo'lims of the «Ichki logistika» floor plans and their cells (once,
+    # 2026-11-23, mirrored in passenger_wsgi.py).
+    from app.startup import seed_bolims
+    later(seed_bolims)
     from app.startup import nuriddin_container_logistics
     later(nuriddin_container_logistics)
     from app.startup import nuriddin_cat_e
@@ -326,6 +344,10 @@ async def lifespan(app: FastAPI):
     later(alisher_container_logistics)
     from app.startup import asqar_containers_no_idle
     later(asqar_containers_no_idle)          # after it: copies Alisher's grants
+    # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
+    # what the 24th leaves empty (once; mirrored in passenger_wsgi.py).
+    from app.startup import carry_plan_nov24
+    later(carry_plan_nov24)
     # The Almaty plant (Kazakhstan), its unit and its 83-line catalogue (once,
     # 2026-11-20, mirrored in passenger_wsgi.py).
     from app.startup import add_almaty_plant
@@ -347,6 +369,10 @@ async def lifespan(app: FastAPI):
     from app.startup import container_flow_notify_on, containers_tv_managers
     later(container_flow_notify_on)
     later(containers_tv_managers)
+    from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
+    later(assistant_top_managers)
+    later(speech_on_voice_key)
+    later(orb_on_voice_key)
     from app.startup import container_receive_brigadirs
     later(container_receive_brigadirs)
     from app.startup import container_flow_managers_alerts_on
@@ -360,6 +386,10 @@ async def lifespan(app: FastAPI):
     later(containers_who_sees_what)
     from app.startup import container_watch_shift_managers_off
     later(container_watch_shift_managers_off)   # the same evening: only the board for them
+    from app.startup import container_accept_step_on
+    later(container_accept_step_on)             # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import tasker_cells_seed
+    later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import container_cols_three_brigadirs
     later(container_cols_three_brigadirs)       # 22 Nov: three brigadirs see the container columns
     from app.startup import container_cols_aripova
@@ -370,10 +400,52 @@ async def lifespan(app: FastAPI):
     later(container_cols_almaty)                # 22 Nov, later again: and the Almaty unit
     from app.startup import container_cols_close_five
     later(container_cols_close_five)            # 22 Nov, last: closed again for all five
+    from app.startup import almaty_checklist_nov27
+    later(almaty_checklist_nov27)               # 27 Nov: Almaty's 11 tasks; arms the 28 Nov switch
     from app.startup import container_cols_artikova
     later(container_cols_artikova)              # 23 Nov: Artikova Masuda sees them
+    from app.startup import container_cols_ochilov
+    later(container_cols_ochilov)               # 24 Nov: and Murodali Ochilov
     from app.startup import idle_4412_not_stopped
     later(idle_4412_not_stopped)                # 22 Nov: 4412's 08:10–15:50 wait was not a stop
+    from app.startup import drop_unconnected_guests
+    later(drop_unconnected_guests)              # 24 Nov: the 29 unconnected guests, PwC kept
+    from app.startup import plan_copy_nov24
+    later(plan_copy_nov24)                      # 24 Nov: today's ПЛАН onto 25 Nov, every unit (once)
+    from app.startup import people_copy_nov24
+    later(people_copy_nov24)                    # 24 Nov: and the first shift's «Odam soni» (once)
+    from app.startup import plan_copy_nov25
+    later(plan_copy_nov25)                      # 25 Nov: the first shift's ПЛАН onto 26 Nov (once)
+    from app.startup import people_copy_nov25
+    later(people_copy_nov25)                    # 25 Nov: and its «Odam soni» (once)
+    from app.startup import shift1_copy_nov26
+    later(shift1_copy_nov26)                    # 26 Nov: the first shift's ПЛАН, then «Odam soni», onto 27 Nov (once)
+    from app.startup import undo_copy_nov27_five
+    later(undo_copy_nov27_five)                 # 26 Nov: that copy taken back for five supervisors (once)
+    from app.startup import own_day_refill_nov27_28
+    later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
+    from app.services import zaga_k_nov27_28
+    later(zaga_k_nov27_28.run)                  # 28 Nov: 27–28.11 zaga re-dated by col K, re-ingested (once)
+    from app.services import zaga_opday_nov29
+    later(zaga_opday_nov29.run)                 # 29 Nov: F00000548 counted per operation day, re-ingested (once)
+    from app.services import faza_gap_nov29
+    later(faza_gap_nov29.run)                   # 30 Nov: the 30.11 file's 29.11-dated steps filed as 29.11, 30.11 re-ingested (once)
+    from app.startup import umarbek_containers_all
+    later(umarbek_containers_all)               # 25 Nov: every container page for Umarbek Karimov (once)
+    from app.startup import play_reviewer_profile
+    later(play_reviewer_profile)                # 25 Nov: the Google Play reviewer login (once)
+    from app.startup import play_reviewer_login
+    later(play_reviewer_login)                  # 25 Nov: its holder + browser login, DM'd to Burkhon (once)
+    from app.startup import operator_account_grants_nov30
+    later(operator_account_grants_nov30)        # 30 Nov: Burkhon's 12 Aug account grants cleared (once)
+    from app.startup import web_logins_backfill_nov28
+    later(web_logins_backfill_nov28)            # 28 Nov: a site login for every profile without one (once)
+    from app.startup import web_logins_guests_nov30
+    later(web_logins_guests_nov30)              # 30 Nov: the same for guest profiles (once)
+    from app.startup import reject_drafts_on_closed_days
+    later(reject_drafts_on_closed_days)         # 26 Nov: #2350, a draft on a closed day, rejected by its closer (once)
+    from app.startup import almaty_top_manager_plant
+    later(almaty_top_manager_plant)             # 26 Nov: Almaz Khusainov pinned to the Almaty plant (once)
     # The two shared phones the «no pages» sign-out wiped, restored (20 Nov, once).
     from app.startup import restore_wiped_accounts
     later(restore_wiped_accounts)
@@ -471,6 +543,7 @@ async def lifespan(app: FastAPI):
     run(add_forecast_answer_columns)
     run(add_assistant_run_lease)
     run(add_education_duration)
+    run(add_education_label)
     run(migrate_pp_line_daily_key)
     later(correct_pp_double_counted_days)
     later(purge_production_history)
@@ -494,6 +567,8 @@ async def lifespan(app: FastAPI):
     run(add_concern_owner_columns)
     run(add_task_comment_author_ref)
     run(add_concern_comment_kind_column)
+    run(add_task_comment_kind_column)
+    run(add_concern_worker_columns)
     run(add_task_assignee_kind_column)
     run(migrate_concern_solutions_to_thread)
     run(add_leader_submission_columns)
@@ -675,6 +750,11 @@ async def lifespan(app: FastAPI):
     # (mirrored in passenger_wsgi.py).
     from app.services.verifix_month_kinds import register_jobs as register_vfx_month_jobs
     run(register_vfx_month_jobs)
+    # «Verifix (test)» «Отчёт по посещениям»: today's and yesterday's reports
+    # read at 00:10 and 06:10, and after boot when not kept, so the page never
+    # opens on a day nobody read (mirrored in passenger_wsgi.py).
+    from app.services.verifix_explore import register_jobs as register_vfx_ts_jobs
+    run(register_vfx_ts_jobs)
     # «Hisobotlar»: the default report's three months kept built — every hour
     # at :10 and two minutes after a start — and STORED, so a deploy's new
     # worker serves them at once (mirrored in passenger_wsgi.py).
@@ -965,6 +1045,7 @@ async def lifespan(app: FastAPI):
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     later(patch_task11_description_nov09)
     later(patch_task10_scrollbar_nov16)  # ⚠ one-shot, flag-guarded; delete once landed
+    later(match_concern_workers_nov23)  # ⚠ one-shot, flag-guarded; delete once landed
     # A role switch left a profile's photo / login / grants under its old key
     # (2026-11-10). Idempotent; remove once it has run on prod.
     later(heal_switched_profile_keys)
@@ -1401,6 +1482,7 @@ app.include_router(heatmap.router)
 app.include_router(workers.router)
 app.include_router(downtime.router)
 app.include_router(plan.router)
+app.include_router(sku_history.router)
 app.include_router(comments.router)
 app.include_router(settings.router)
 app.include_router(translations.router)
@@ -1520,6 +1602,8 @@ app.include_router(ovens.collector_router)
 # The external read API (/api/ext/v1): another system, its own key.
 app.include_router(ext_api.router)
 app.include_router(api_tokens.router)
+from app.routers import admin_rights as admin_rights_router
+app.include_router(admin_rights_router.router)
 app.include_router(ovens.router)
 app.include_router(ovens.admin_router)
 # «Notion vazifalari» (/notion-tasks): the Notion task list (page key
@@ -1636,6 +1720,8 @@ ANDROID_ASSET_LINKS = [{
         "package_name": "uz.safiacorporate.ims",
         "sha256_cert_fingerprints": [
             "4D:09:E1:1C:59:D8:21:BD:F4:BE:19:50:B7:56:D1:C3:DE:D0:10:57:A6:A1:71:BA:8C:01:7E:28:A5:2F:FE:9E",
+            # Google Play's app signing key (Play App Signing, chosen 2026-11-25): the Play copy.
+            "C4:7B:4E:D4:A2:4C:D1:AF:98:9E:46:D5:BE:73:43:50:F8:3B:E8:02:D4:37:09:35:78:25:7B:24:AA:24:CD:14",
         ],
     },
 }]
@@ -1670,6 +1756,8 @@ for d in possible_dirs:
 # serve_spa) guesses the type through this table at response time.
 import mimetypes  # noqa: E402
 
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
+
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 # The launcher's product photos (assets/launcher/*.webp, 2026-11-03): the
@@ -1683,7 +1771,18 @@ if STATIC_DIR:
         and can't end up with a stale/mismatched copy."""
 
         async def get_response(self, path, scope):
-            resp = await super().get_response(path, scope)
+            try:
+                resp = await super().get_response(path, scope)
+            except StarletteHTTPException as exc:
+                # A MISSING file must never be kept (2026-11-26): the 404 left
+                # here with no Cache-Control, Cloudflare stamped it max-age=4h
+                # and cached it at the edge — a browser asking for a chunk in
+                # a moment it is not on disk would keep «not found» for four
+                # hours after the file is back. Found while chasing a
+                # «Yangilanish kerak» dead end and closed; it was NOT that
+                # one's cause (docs/web-clients.md).
+                exc.headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
+                raise
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             return resp
 

@@ -40,6 +40,7 @@ export const PAGES = [
   { key: "daily",    route: "/daily",    labelKey: "nav.daily" },
   { key: "shift-daily", route: "/shift-daily", labelKey: "nav.shiftDaily" },
   { key: "production", route: "/production", labelKey: "nav.production" },
+  { key: "sku-history", route: "/sku-history", labelKey: "nav.skuHistory" },
   { key: "containers", route: "/containers", labelKey: "nav.containers" },
   { key: "trudoyomkost", route: "/trudoyomkost", labelKey: "nav.trudoyomkost" },
   { key: "ontime", route: "/ontime", labelKey: "nav.ontime" },
@@ -55,6 +56,7 @@ export const PAGES = [
   { tier: "test", key: "container-receive", route: "/containers/flow", labelKey: "nav.containerReceive" },
   { tier: "test", key: "container-watch", route: "/containers/flow", labelKey: "nav.containerWatch" },
   { tier: "test", key: "container-extra", route: "/containers/flow", labelKey: "nav.containerExtra" },
+  { tier: "test", key: "container-bolims", route: "/containers/bolims", labelKey: "nav.containerBolims" },
   { key: "leaders", route: "/leaders", labelKey: "nav.leaders" },
   { key: "cells", route: "/cells", labelKey: "nav.cells" },
   { key: "kaizen", route: "/kaizen", labelKey: "nav.kaizen" },
@@ -130,6 +132,8 @@ export const DEFAULT_PAGE_ACCESS = {
   "container-watch": ["top-manager"],   // shift managers see only «Konteynerlar» (2026-11-21)
   // A brigadir asking AXO for extra containers — closed to brigadirs for now (2026-11-18).
   "container-extra": [],
+  // «Bo'limlar» — each team's room, set by hand (2026-11-23). Admin-only.
+  "container-bolims": [],
   // «Konteynerlar», the TV board — shift- and top-managers from 2026-11-15.
   containers: ["top-manager", "shift-manager"],
   // «API» — personal tokens for the external read API. Admin-only until the
@@ -189,8 +193,8 @@ export const DEFAULT_PAGE_ACCESS = {
   education: ["top-manager", "shift-manager", "supervisor", "leader", "guest"],
   // «Imtihon» — the dashboard exam (backend twin: permissions.DEFAULT_PAGE_ACCESS).
   exam: ["supervisor", "leader"],
-  // «Yordamchi» — the AI assistant. Admin-only until the operator opens it.
-  assistant: [],
+  // «Yordamchi» — the AI assistant. Admins and, from 2026-11-26, top-managers.
+  assistant: ["top-manager"],
 };
 
 // `capPages` are pages unlocked by the viewer's PERSONAL capability grants
@@ -210,9 +214,9 @@ export const DEFAULT_PAGE_ACCESS = {
 // (OR, like the backend's require_page): «Konteyner berish» is AXO's page
 // AND Logistics' page.
 export function canAccessPage(role, pageKey, access, capPages, deniedPages) {
-  if (role === "admin") return true;
   if (Array.isArray(pageKey)) return pageKey.some((k) => canAccessPage(role, k, access, capPages, deniedPages));
   if ((deniedPages ?? []).includes(pageKey)) return false;
+  if (role === "admin") return true;
   const allowed = access?.[pageKey] ?? DEFAULT_PAGE_ACCESS[pageKey] ?? [];
   return allowed.includes(role) || (capPages ?? []).includes(pageKey);
 }

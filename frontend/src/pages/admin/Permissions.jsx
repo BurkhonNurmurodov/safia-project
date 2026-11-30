@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   KeyRound, Check, Minus, Shield, ClipboardCheck, CalendarClock, UserCog, History,
-  LayoutGrid, Ban, Briefcase, Copy, UserCheck, Factory, Wrench, ShieldCheck,
+  LayoutGrid, Briefcase, Copy, UserCheck, Factory, Wrench, ShieldCheck,
 } from "lucide-react";
 import { capName, capHint } from "../../utils/capLabel";
 import api from "../../utils/api";
@@ -17,6 +17,8 @@ import Button from "../../components/ui/Button";
 import SearchInput from "../../components/ui/SearchInput";
 import StyledSelect from "../../components/ui/StyledSelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
+import { useCapabilities } from "../../hooks/useCapabilities";
+import AdminRights from "./AdminRights";
 import CheckboxTree, { collectLeafKeys } from "../../components/ui/CheckboxTree";
 import EmptyState from "../../components/ui/EmptyState";
 import { SectionHead, Th } from "../../components/ui/DataTable";
@@ -54,15 +56,17 @@ import CopyPermsModal from "./CopyPermsModal";
  * DIFF so each keeps whatever else it already held.
  *
  * The «Sahifalar» group is the same mechanism applied to PAGE ACCESS: one row
- * per page, so a page can be opened for ONE person without ticking their whole
- * role on the Access matrix — and, on the pages whose data narrows to the
- * viewer, with the scope selector deciding whether they read only their own
- * rows or the entire factory. Page rows carry THREE states, not two: inherit
- * (the role × page matrix decides), grant, and deny. Deny is the only
- * subtractive entry in the system and exists only here, because taking a page
- * from one supervisor used to mean taking it from every supervisor. Actions
- * stay two-state — their authority is checked by hardcoded rules that never
- * consult a deny list, so a denied ACTION would be a block that does nothing.
+ * per page, YES or NO — what the selection really opens (2026-11-30). The role
+ * page that used to decide «the rest» is gone (its ticks live on the org
+ * chart's «Ilovalar»), so a third «the role decides» state pointed at nothing
+ * on screen. The server sends each target's BASELINE — what it opens without
+ * its own page entries (`org_chart.page_baseline`) — and a save sends the
+ * wanted answers as `opens`; the server stores an entry only where the answer
+ * differs (a grant, a scope, or the deny that closes a role's page) and clears
+ * it where it does not. On the pages whose data narrows to the viewer the
+ * scope selector decides own rows or the whole factory. Actions stay a plain
+ * grant: their authority is checked by hardcoded rules that never consult a
+ * deny list, so a denied ACTION would be a block that does nothing.
  *
  * «Nusxalash» hands the WHOLE set to other people (`CopyPermsModal`): the
  * selected person is the source, the same nested tree picks the destinations,
@@ -150,13 +154,20 @@ function CapBox({ state }) {   // "on" | "some" | "off"
   );
 }
 
-// The three states of a PAGE row. A checkbox can only say yes/no, and "no" was
-// forced to mean two different things at once — "the role decides" and "closed
-// for this person". Splitting them is the whole point of the deny axis, so the
-// control has to show all three at rest, not hide one behind a long-press.
-const ROW_INHERIT = "inherit";
-const ROW_GRANT   = "grant";
-const ROW_DENY    = "deny";
+// A PAGE row's NO in the draft and in `opens`; its YES is the scope ("own" |
+// "all"). MIXED: the selection — or one login's positions — answer differently.
+const OFF   = "off";
+const MIXED = "mixed";
+
+/** One login holding several positions: a page they answer differently is MIXED. */
+function mergeBases(bases) {
+  const out = {};
+  for (const p of new Set(bases.flatMap((b) => Object.keys(b)))) {
+    const vals = new Set(bases.map((b) => b[p] ?? null));
+    out[p] = vals.size === 1 ? [...vals][0] : MIXED;
+  }
+  return out;
+}
 
 // Which kind of target the tab is editing. Two namespaces, never mixed: a
 // profile key is "profile:<role>:<id>", an account key is a telegram id as a
@@ -176,11 +187,14 @@ export default function Permissions() {
   // Leaf keys of the CURRENT axis — a telegram id as a string, or
   // "profile:<role>:<id>" for a position.
   const [selected, setSelected] = usePersistentState("perms_selected", []);
-  // Explicit admin edits only: { capability: "own" | "all" | "deny" | null },
-  // null = clear back to inherit. Anything untouched stays absent and is left
-  // alone on save — that's what makes multi-select safe.
+  // Explicit admin edits only. An action: { capability: "own" | "all" | null },
+  // null = revoke. A page: the wanted answer, "own" | "all" | OFF. Anything
+  // untouched stays absent and is left alone on save — that's what makes
+  // multi-select safe.
   const [draft, setDraft]       = useState({});
-  const [view, setView]         = usePersistentState("perms_view", "grants"); // grants | audit
+  const [viewPick, setView]     = usePersistentState("perms_view", "grants"); // grants | audit | admins
+  const { owner } = useCapabilities();
+  const view = viewPick === "admins" && !owner ? "grants" : viewPick;
   const [saving, setSaving]     = useState(false);
   const [pendingSel, setPendingSel] = useState(null);  // selection awaiting a discard confirm
   const [confirmSave, setConfirmSave] = useState(false);
@@ -218,17 +232,20 @@ export default function Permissions() {
         byKey[pk] = {
           key: pk, kind: "profile", name: tl(p.name), role: block.role,
           caps: p.caps || {}, denies: p.denies || [], holders: (p.users || []).length,
+          base: p.base || {},
         };
         for (const u of p.users || []) {
           const k = String(u.telegram_id);
           if (!byKey[k]) {
             byKey[k] = { ...u, key: k, kind: "user", caps: u.caps || {},
-                         denies: u.denies || [], posts: [] };
+                         denies: u.denies || [], posts: [], bases: [] };
           }
           byKey[k].posts.push(tl(p.name));
+          byKey[k].bases.push(u.base || {});
         }
       }
     }
+    for (const n of Object.values(byKey)) if (n.bases) n.base = mergeBases(n.bases);
     const chip = (n) => (entryCount(n) > 0 ? String(entryCount(n)) : undefined);
     // On the positions axis the profile IS the leaf and its accounts are not
     // listed at all: showing a login the current mode cannot write to is how an
@@ -277,53 +294,66 @@ export default function Permissions() {
 
   /**
    * Where a row stands across the whole selection, draft on top:
-   * "grant" | "deny" | "inherit" | "mixed". "mixed" is its own answer rather
-   * than a rounded-off guess — with several targets selected, showing one of
-   * their states as if it were shared is how an admin saves a change they never
-   * intended to make.
+   * `{ on: true | false | MIXED, scope }` — `scope` the common one, or null
+   * when the targets differ. MIXED is its own answer rather than a rounded-off
+   * guess: showing one target's state as if it were shared is how an admin
+   * saves a change they never intended to make.
+   *
+   * A page answers what the target really OPENS: its own entry if it has one,
+   * else its baseline (role, other entries, a login's positions). An action
+   * answers whether the grant is held. Draft actions do not move a page's
+   * baseline here — shortcut: the server folds them in on save, and the row
+   * reads true again after the refetch.
    */
-  function rowState(key) {
-    if (key in draft) {
-      const v = draft[key];
-      return v == null ? ROW_INHERIT : v === ROW_DENY ? ROW_DENY : ROW_GRANT;
+  function rowState(c, withDraft = true) {
+    if (withDraft && c.key in draft) {
+      const v = draft[c.key];
+      return v == null || v === OFF ? { on: false, scope: null } : { on: true, scope: v };
     }
-    if (!chosen.length) return ROW_INHERIT;
-    const granted = chosen.filter((p) => (p.caps || {})[key] != null).length;
-    const denied = chosen.filter((p) => (p.denies || []).includes(key)).length;
-    if (granted === chosen.length) return ROW_GRANT;
-    if (denied === chosen.length) return ROW_DENY;
-    if (granted === 0 && denied === 0) return ROW_INHERIT;
-    return "mixed";
+    const vals = chosen.map((p) => {
+      const own = (p.caps || {})[c.key];
+      if (own != null) return own;
+      if (!c.page || (p.denies || []).includes(c.key)) return OFF;
+      return (p.base || {})[c.page] ?? OFF;
+    });
+    if (!vals.length || vals.includes(MIXED)) return { on: vals.length ? MIXED : false, scope: null };
+    const open = vals.filter((v) => v !== OFF);
+    if (!open.length) return { on: false, scope: null };
+    if (open.length < vals.length) return { on: MIXED, scope: null };
+    const scopes = new Set(open);
+    return { on: true, scope: scopes.size === 1 ? open[0] : null };
   }
 
-  /** The old two-state view of a row, for the checkbox on ACTION rows. */
-  function capState(key) {
-    const s = rowState(key);
-    return s === ROW_GRANT ? "on" : s === "mixed" ? "some" : "off";
+  /** Does any selected target hold this page differently from its baseline? */
+  function isPersonal(c) {
+    return chosen.some((p) => {
+      const base = (p.base || {})[c.page] ?? OFF;
+      if (!(c.key in draft)) return c.key in (p.caps || {}) || (p.denies || []).includes(c.key);
+      const want = draft[c.key];
+      return want === OFF ? base !== OFF : base === OFF || base === MIXED || (c.scoped && base !== want);
+    });
   }
 
-  /** Common scope across the selection, or null when they differ. */
-  function capScope(key) {
-    if (key in draft) return draft[key] === ROW_DENY ? null : draft[key];
-    const scopes = new Set(chosen.map((p) => (p.caps || {})[key]).filter(Boolean));
-    return scopes.size === 1 ? [...scopes][0] : null;
+  /** Set a row's answer: an action's scope / null, a page's scope / OFF. A
+   *  change that lands back on what is saved leaves the draft, so flipping a
+   *  row twice is never a save (nor a revoke nobody asked for). */
+  function setRow(c, next) {
+    const saved = rowState(c, false);
+    const same = next == null || next === OFF
+      ? saved.on === false
+      : saved.on === true && (!c.scoped || saved.scope === next);
+    setDraft((prev) => {
+      const out = { ...prev };
+      if (same) delete out[c.key];
+      else out[c.key] = next;
+      return out;
+    });
   }
 
-  /** Move a row to one of the three states. */
-  function setRow(key, next) {
-    const meta = capabilities.find((c) => c.key === key);
-    const value = next === ROW_INHERIT ? null
-      : next === ROW_DENY ? ROW_DENY
-      : (meta?.scoped === false ? "all" : (capScope(key) ?? "own"));
-    setDraft((prev) => ({ ...prev, [key]: value }));
-  }
-
-  function toggleCap(key) {
-    setRow(key, capState(key) === "on" ? ROW_INHERIT : ROW_GRANT);
-  }
-
-  function setScope(key, scope) {
-    setDraft((prev) => ({ ...prev, [key]: scope }));
+  function toggleRow(c) {
+    const s = rowState(c);
+    const yes = c.scoped ? (s.scope ?? "own") : "all";
+    setRow(c, s.on === true ? (c.page ? OFF : null) : yes);
   }
 
   const dirty = Object.keys(draft).length > 0;
@@ -353,23 +383,24 @@ export default function Permissions() {
     setSelected([]);
   }
 
-  const grantCount = Object.values(draft).filter((v) => v != null && v !== ROW_DENY).length;
-  const denyCount = Object.values(draft).filter((v) => v === ROW_DENY).length;
+  const isPage = (k) => Boolean(capabilities.find((c) => c.key === k)?.page);
+  const opened = Object.entries(draft).filter(([, v]) => v != null && v !== OFF).map(([k]) => k);
+  const closedPages = Object.entries(draft).filter(([, v]) => v === OFF).map(([k]) => k);
   const revokeCount = Object.values(draft).filter((v) => v == null).length;
-  const changeCount = grantCount + denyCount + revokeCount;
+  const changeCount = opened.length + closedPages.length + revokeCount;
 
   async function save() {
     if (!keys.length || !dirty) return;
     setSaving(true);
     try {
-      const grants = Object.fromEntries(
-        Object.entries(draft).filter(([, v]) => v != null && v !== ROW_DENY));
-      const denies = Object.entries(draft).filter(([, v]) => v === ROW_DENY).map(([k]) => k);
-      const revokes = Object.entries(draft).filter(([, v]) => v == null).map(([k]) => k);
+      const acts = Object.entries(draft).filter(([k]) => !isPage(k));
       await api.put("/admin/capabilities", {
         keys:     keys.filter((k) => !isProfileTarget(k)).map(Number),
         profiles: keys.filter(isProfileTarget).map(profileKeyOf),
-        grants, denies, revokes,
+        grants:   Object.fromEntries(acts.filter(([, v]) => v != null)),
+        revokes:  acts.filter(([, v]) => v == null).map(([k]) => k),
+        // pages: the wanted answer; the server stores only what differs
+        opens:    Object.fromEntries(Object.entries(draft).filter(([k]) => isPage(k))),
       });
       qc.invalidateQueries({ queryKey: ["admin-capabilities"] });
       qc.invalidateQueries({ queryKey: ["admin-capabilities-audit"] });
@@ -441,12 +472,13 @@ export default function Permissions() {
             options={[
               { value: "grants", label: <span className="inline-flex items-center gap-1.5"><KeyRound size={14} /> {t("admin.perms.tabGrants")}</span> },
               { value: "audit",  label: <span className="inline-flex items-center gap-1.5"><History size={14} /> {t("admin.perms.tabAudit")}</span> },
+              ...(owner ? [{ value: "admins", label: <span className="inline-flex items-center gap-1.5"><Shield size={14} /> {t("admin.rights.tab")}</span> }] : []),
             ]}
           />
         </div>
       </div>
 
-      {view === "audit" ? (
+      {view === "admins" ? <AdminRights /> : view === "audit" ? (
         <div className="rounded-xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <SectionHead
             icon={History}
@@ -624,7 +656,7 @@ export default function Permissions() {
                       </Button>
                       <Button
                         size="md"
-                        onClick={() => (grantCount + denyCount > 0 ? setConfirmSave(true) : save())}
+                        onClick={() => (opened.length + closedPages.length > 0 ? setConfirmSave(true) : save())}
                         loading={saving}
                         disabled={!dirty}
                       >
@@ -633,98 +665,44 @@ export default function Permissions() {
                     </div>
                   }
                 />
-                {/* WHO a save will reach, said before it is made rather than
-                    discovered afterwards. The matrix below is identical on both
-                    axes, so without this line the one fact that distinguishes
-                    them — whether the power stays with the job or leaves with
-                    the person — is nowhere on the screen doing the writing. */}
-                {(chosenProfiles.length > 0 || chosenUsers.length > 0) && (
-                  <div
-                    className="mx-4 mt-4 rounded-xl px-3 py-2.5 flex items-start gap-2.5"
-                    style={chosenProfiles.length
-                      ? { background: "#C8973F14", border: "1px solid #C8973F33" }
-                      : { background: "#a855f714", border: "1px solid #a855f733" }}
-                  >
-                    {chosenProfiles.length ? (
-                      <Briefcase size={14} className="flex-shrink-0 mt-0.5" style={{ color: "var(--brand)" }} />
-                    ) : (
-                      <UserCog size={14} className="flex-shrink-0 mt-0.5" style={{ color: "#a855f7" }} />
-                    )}
-                    <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-2)" }}>
-                      {t(chosenProfiles.length
-                        ? "admin.perms.profileTargetHint"
-                        : "admin.perms.userTargetHint")
-                        .replace("{n}", chosenProfiles.length || chosenUsers.length)}
-                    </p>
-                  </div>
-                )}
                 <div className="p-4 space-y-5">
                   {groups.map((group) => (
                     <div key={group} className="space-y-2">
                       <GroupChip group={group} label={t(`admin.perms.group.${group}`)} />
                       <div className="space-y-1.5 pl-8">
                         {capabilities.filter((c) => c.group === group).map((c) => {
-                          const state = capState(c.key);
-                          const row = rowState(c.key);
-                          const scope = capScope(c.key);
-                          // Pages carry the third state; actions cannot (see the
-                          // file header — a denied action would be a block no
-                          // authority check ever consults).
-                          const deniable = !!c.page;
+                          const { on, scope } = rowState(c);
+                          const box = on === MIXED ? "some" : on ? "on" : "off";
+                          // A page: its name alone — the box says yes / no, the
+                          // blue key that this one differs from its role (the
+                          // org chart's mark for a personal entry). An action
+                          // keeps its one line of what it does.
+                          const hint = c.page ? null : capHint(t, c.key);
                           return (
                             <div key={c.key} className="flex items-center gap-3 flex-wrap">
-                              {deniable ? (
-                                <SegmentedToggle
-                                  size="sm"
-                                  className="flex-shrink-0"
-                                  ariaLabel={t(PAGE_LABEL_KEYS[c.page] ?? `nav.${c.page}`)}
-                                  /* "mixed" maps to no segment: with several
-                                     targets disagreeing, lighting one up would
-                                     state a shared setting that does not exist. */
-                                  value={row === "mixed" ? "" : row}
-                                  onChange={(v) => setRow(c.key, v)}
-                                  options={[
-                                    { value: ROW_INHERIT, label: <Minus size={13} />,
-                                      title: t("admin.perms.state.inherit") },
-                                    { value: ROW_GRANT, label: <Check size={13} />,
-                                      title: t("admin.perms.state.grant") },
-                                    { value: ROW_DENY, label: <Ban size={13} />,
-                                      title: t("admin.perms.state.deny") },
-                                  ]}
-                                />
-                              ) : (
-                                <button type="button" onClick={() => toggleCap(c.key)}
-                                        aria-checked={state === "some" ? "mixed" : state === "on"}
-                                        role="checkbox" className="flex-shrink-0">
-                                  <CapBox state={state} />
-                                </button>
-                              )}
                               <button
                                 type="button"
-                                /* The label toggles between "role decides" and
-                                   "open" only. From a BLOCK it steps back to
-                                   inherit rather than flipping straight to a
-                                   grant — a stray tap on a row's name must not
-                                   turn a deliberate block into its opposite. */
-                                onClick={() => (deniable
-                                  ? setRow(c.key, row === ROW_INHERIT || row === "mixed"
-                                      ? ROW_GRANT : ROW_INHERIT)
-                                  : toggleCap(c.key))}
-                                className="min-w-0 flex-1 text-left"
+                                role="checkbox"
+                                aria-checked={on === MIXED ? "mixed" : on}
+                                onClick={() => toggleRow(c)}
+                                className="min-w-0 flex-1 flex items-center gap-3 text-left"
                               >
-                                <span className="block text-sm" style={{ color: "var(--text-1)" }}>
-                                  {capName(t, c.key)}
-                                </span>
-                                <span
-                                  className="block text-[11px]"
-                                  style={{ color: row === ROW_DENY ? "#ef4444" : "var(--text-4)" }}
-                                >
-                                  {row === ROW_DENY
-                                    ? t("admin.perms.deniedHint")
-                                    : c.page
-                                      ? t(c.scoped ? "admin.perms.pageHintScoped"
-                                                   : "admin.perms.pageHint")
-                                      : capHint(t, c.key)}
+                                <CapBox state={box} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center gap-1.5 text-sm" style={{ color: "var(--text-1)" }}>
+                                    <span className="truncate">{capName(t, c.key)}</span>
+                                    {c.page && isPersonal(c) && (
+                                      <span className="inline-flex flex-shrink-0" title={t("admin.perms.personal")}>
+                                        <KeyRound size={12} style={{ color: "#3b82f6" }} aria-hidden="true" />
+                                        <span className="sr-only">{t("admin.perms.personal")}</span>
+                                      </span>
+                                    )}
+                                  </span>
+                                  {hint && (
+                                    <span className="block text-[11px]" style={{ color: "var(--text-3)" }}>
+                                      {hint}
+                                    </span>
+                                  )}
                                 </span>
                               </button>
                               {/* Identity capabilities have no unit dimension to
@@ -736,9 +714,9 @@ export default function Permissions() {
                                      disagree — show "Mixed" rather than picking
                                      one of them and quietly implying it. */
                                   value={scope ?? ""}
-                                  onChange={(v) => setScope(c.key, v)}
-                                  disabled={row !== ROW_GRANT}
-                                  placeholder={scope == null ? t("admin.perms.scope.mixed") : undefined}
+                                  onChange={(v) => setRow(c, v)}
+                                  disabled={on !== true}
+                                  placeholder={on === true && scope == null ? t("admin.perms.scope.mixed") : undefined}
                                   triggerClassName="px-2.5 py-1.5 text-xs"
                                   className="w-32 flex-shrink-0"
                                   options={[
@@ -749,7 +727,10 @@ export default function Permissions() {
                               ) : (
                                 <span
                                   className="w-32 flex-shrink-0 text-center text-[11px] px-2.5 py-1.5 rounded-lg"
-                                  style={{ color: "var(--text-4)", border: "1px solid var(--border)" }}
+                                  /* kept in place while closed, so a tap never
+                                     changes the row's height */
+                                  style={{ color: "var(--text-3)", border: "1px solid var(--border)",
+                                           visibility: on === false ? "hidden" : "visible" }}
                                 >
                                   {t("admin.perms.scope.all")}
                                 </span>
@@ -760,12 +741,6 @@ export default function Permissions() {
                       </div>
                     </div>
                   ))}
-                  <p className="text-[11px] pt-1" style={{ color: "var(--text-4)" }}>
-                    {t("admin.perms.footHint")}
-                  </p>
-                  <p className="text-[11px]" style={{ color: "var(--text-4)" }}>
-                    {t("admin.perms.denyFootHint")}
-                  </p>
                 </div>
               </>
             )}
@@ -791,9 +766,9 @@ export default function Permissions() {
           UI conveyed no gravity at all: "delete attendance records" rendered
           identically to a harmless page grant, and one tap on a branch checkbox
           select-alls a whole role. Granting now reads back what it is about to
-          do, to how many targets — and blocks are listed separately from grants,
-          because closing a page for somebody is not a milder version of opening
-          one and must not be skimmed past in a shared list. */}
+          do, to how many targets — and the pages it CLOSES are listed apart
+          from what it opens, because closing a page for somebody is not a
+          milder version of opening one and must not be skimmed past. */}
       <ConfirmDialog
         open={confirmSave}
         tone="danger"
@@ -802,18 +777,16 @@ export default function Permissions() {
           <>
             <p className="mb-2">
               {t(allProfilesChosen ? "admin.perms.confirmMsgProfiles" : "admin.perms.confirmMsg")
-                .replace("{n}", grantCount + denyCount)
+                .replace("{n}", opened.length + closedPages.length)
                 .replace("{m}", keys.length)}
             </p>
             <ul className="space-y-0.5">
-              {Object.entries(draft)
-                .filter(([, v]) => v != null && v !== ROW_DENY).slice(0, 8).map(([k]) => (
-                  <li key={k} style={{ color: "var(--text-2)" }}>+ {capLabel(k)}</li>
-                ))}
-              {Object.entries(draft)
-                .filter(([, v]) => v === ROW_DENY).slice(0, 8).map(([k]) => (
-                  <li key={k} style={{ color: "#ef4444" }}>− {capLabel(k)}</li>
-                ))}
+              {opened.slice(0, 8).map((k) => (
+                <li key={k} style={{ color: "var(--text-2)" }}>+ {capLabel(k)}</li>
+              ))}
+              {closedPages.slice(0, 8).map((k) => (
+                <li key={k} style={{ color: "#ef4444" }}>− {capLabel(k)}</li>
+              ))}
             </ul>
             {chosenProfiles.length > 0 && (
               <p className="mt-2" style={{ color: "var(--text-3)" }}>

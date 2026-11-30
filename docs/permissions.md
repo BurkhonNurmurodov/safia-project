@@ -22,7 +22,7 @@ THE name of a capability, wherever one is printed), so they need no
 
 | family | what it opens | listed under |
 |---|---|---|
-| `page.view.<page>` | one page (three states: inherit / grant / deny; own / all where the page narrows) | «Sahifalar» |
+| `page.view.<page>` | one page (YES / NO since 2026-11-30 — see below; own / all where the page narrows) | «Sahifalar» |
 | `page.admin.<page>` (`ADMIN_PAGES`) | everything an admin does ON that page: its admin-only buttons, switches, `can_edit` flags and the whole-plant view (`page_scope_is_all` answers true) — and the page itself | «Sahifalardagi admin huquqlari» |
 | `admin.tab.<id>` (`ADMIN_TABS`) | one admin-panel page and every endpoint it calls | «Admin paneli sahifalari» |
 
@@ -37,8 +37,9 @@ THE name of a capability, wherever one is printed), so they need no
   endpoints), shift-daily (the status-band editor), production, trudoyomkost
   (the call forecast's autocall), cells (⊇ `admin.cells.manage`, plus the
   «KPI hisoblanadi» switch), concerns, tasks, setup, idle-cell, arc, live,
-  ontime, kelish, leaders-kpi, education, assessment, people, api,
-  container-flow, idle-solutions. A row that would grant nothing is not
+  ontime, kelish, leaders-kpi, education, assessment, people,
+  container-flow, idle-solutions. («API» left the list on 2026-11-27: it is
+  run by a closed list of managers, docs/ext-api.md.) A row that would grant nothing is not
   listed. The «Yordamchi» configure button follows `admin.tab.aikeys` — it
   opens that admin page.
 - `PUT /admin/settings` holds every app setting, integration secrets
@@ -67,6 +68,60 @@ THE name of a capability, wherever one is printed), so they need no
   `admin.tab.permissions` can hand out every grant, themselves included —
   the operator's call.
 - Additive like every grant: nobody's current access changed on deploy.
+- **The bot's `/broadcast` follows `admin.tab.broadcast` too** (2026-11-26 —
+  it had stayed on the admins table, so a guest given «Xabarnoma» got
+  «Boshlash uchun /start ni bosing»): `telegram_bot._may_broadcast`, the same
+  answer `verify_broadcast_admin` gives the recipient picker — an admin, or
+  the grant on the account or any profile it holds. The journal names such a
+  draft by the grant (`via_capability`), never as an admin's.
+- **…and the bot's command menu shows `/broadcast` to whoever may use it**
+  (2026-11-26, v4.669.0; it was listed for nobody): admins in their own menu
+  (`setup_webhook`), every other holder through
+  `telegram_bot.sync_broadcast_menus` — the default menu plus the row, in the
+  holder's bot language, as that chat's own menu (a chat menu REPLACES the
+  default, so a new default command reaches them when the sync's signature
+  changes). It is a DIFF against `app_meta` `bot_bc_menus`, so Telegram hears
+  only a change; a lost grant clears the chat's menu. It runs at boot and
+  after every save of the grant (`capabilities._menus_follow`, on a thread).
+  Until the next of those it does not notice a person joining or leaving a
+  PROFILE that holds the grant, or a changed bot language.
+
+## A page is YES or NO on «Shaxsiy vakolatlar» (2026-11-30)
+
+The operator, on a screenshot of the page rows: the role permission page was
+removed and replaced, «there're still 3 states, yes/no/up-to-the-role» —
+finish the job. The role page («Sahifalar (rol bo'yicha)», `/panel/access`)
+was retired on 2026-11-16 into the org chart's «Ilovalar» role ticks, so the
+third state «Rol hal qiladi» pointed at a page nobody could see from here.
+
+- **A page row shows what the selection really OPENS** — one checkbox, the
+  same as an action row. The answer is the target's own `page.view` entry if
+  it has one, else its **baseline**: what it opens without one — its role's
+  tick, its action capabilities (a capability implies its page) and, for a
+  login, its position's entries (`org_chart.page_baseline`, built on
+  `resolve_access`, sent per target by `GET /admin/capabilities` as `base`).
+  A login holding several positions that answer a page differently is MIXED.
+- **The entries stay the storage; a save sends the WANTED answer.**
+  `PUT /admin/capabilities` takes `opens` — `{page.view.<p>: "own" | "all" |
+  "off"}` — and the server resolves each target FRESH (`_plan_opens`, this
+  save's own action grants folded in): an entry is written only where the
+  answer differs from the baseline (a grant, a scope, or the deny that closes a
+  role's page) and cleared where it does not (`org_chart.page_entry`). Targets
+  needing the same entries go as one diff, all of them one commit.
+  `grants / denies / revokes` still work as before (the org chart's editor
+  sends them).
+- **Consequence**: a row that equals the role keeps following the role — a
+  later tick or untick on the org chart's «Ilovalar» moves it. A row set
+  against the role is an entry and stays.
+- The blue key beside a page name is the org chart's mark for a personal
+  entry: this target answers differently from its baseline.
+- Gone from the page: the three-state toggle, the red «Roli ochsa ham…» line,
+  the per-row page hints, both footnotes about blocking and the box repeating
+  the axis line. The draft forgets a row that lands back on its saved answer.
+- **«the Access tab»** (retired 2026-11-16): the older records were reworded
+  on 2026-11-30 — a role's pages are ticked on the org chart («Tashkiliy
+  tuzilma» → «Ilovalar»), one person's on «Shaxsiy vakolatlar»; «the role ×
+  page matrix» is the stored data those role ticks write.
 
 ## On a phone (2026-11-20)
 

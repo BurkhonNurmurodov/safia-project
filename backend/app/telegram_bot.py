@@ -782,7 +782,12 @@ def _notify_admins_of_registration(db, target_id: int, text: str, role_ref: int 
     swallowed — one unreachable admin must not block the others."""
     sent_any = False
     kb = _registration_kb(role_ref, target_id) if role_ref else _admin_panel_kb()
-    for admin_id in sorted(_admin_ids()):
+    recipients = _admin_ids()
+    if role_ref and _is_admin_request(db, role_ref):
+        # becoming an admin is decided by the owners alone (services/admin_guard.py)
+        from app.services import admin_guard
+        recipients = recipients & set(admin_guard.owners(db))
+    for admin_id in sorted(recipients):
         try:
             sent = bot.send_message(admin_id, text, reply_markup=kb)
         except Exception:
@@ -798,6 +803,11 @@ def _notify_admins_of_registration(db, target_id: int, text: str, role_ref: int 
         sent_any = True
     db.commit()
     return sent_any
+
+
+def _is_admin_request(db, role_ref) -> bool:
+    row = db.get(TelegramUserRole, int(role_ref)) if role_ref else None
+    return bool(row and row.role == "admin")
 
 
 def _get_lang(tid: int) -> str:
@@ -1888,17 +1898,23 @@ def forget_registration_notices(target_telegram_id: int):
         db.commit()
 
 
+# Guest profiles a rejection never deletes (the operator, 2026-11-24: «keep
+# PwC»). Registration mints only names of 2+ words, so «PwC» is the admin's own.
+KEPT_GUESTS = frozenset({"pwc"})
+
+
 def _drop_rejected_guest(db, role_row: TelegramUserRole) -> None:
     """A rejected guest claim leaves nothing behind (docs/registration.md):
     the request goes — the account too when it was its only role — and the
-    guest profile with it unless another request still names it. Caller commits."""
+    guest profile with it unless another request still names it or it is one
+    of `KEPT_GUESTS`. Caller commits."""
     from app.routers.profiles import _remove_role_row, _purge_profile_key
     pid = role_row.role_id
     _remove_role_row(db, role_row)
     db.flush()
     if pid and not db.query(TelegramUserRole).filter_by(role="guest", role_id=pid).first():
         p = db.query(RoleProfile).filter_by(id=pid, role="guest").first()
-        if p:
+        if p and (p.name or "").strip().lower() not in KEPT_GUESTS:
             _purge_profile_key(db, "guest", pid)
             db.delete(p)
 
@@ -2057,6 +2073,12 @@ def _approval_callback(call: types.CallbackQuery):
             return
     status = "approved" if act == "a" else "rejected"
 
+    if code == "reg" and status == "approved":
+        from app.services import admin_guard
+        with SessionLocal() as db:
+            if _is_admin_request(db, ref) and call.from_user.id not in admin_guard.owners(db):
+                bot.answer_callback_query(call.id, "⛔️ Ruxsat yo'q", show_alert=True)
+                return
     if code == "reg":
         try:
             who = _caller_name(call)
@@ -2128,6 +2150,12 @@ def _pending_list(tid: int):
             _send_burst(tid, "✅ Kutilayotgan so'rovlar yo'q.")
             return
 
+        from app.services import admin_guard
+        if tid not in admin_guard.owners(db):
+            rows = [(r, u) for r, u in rows if r.role != "admin"]
+            if not rows:
+                _send_burst(tid, "✅ Kutilayotgan so'rovlar yo'q.")
+                return
         _send_burst(tid, f"⏳ {len(rows)} ta kutilayotgan so'rov:")
         sent_n, last_err = 0, None
         for role_row, user in rows:
@@ -2248,11 +2276,28 @@ def handle_incoming_rich_message(msg: dict) -> bool:
     return True
 
 
+def _may_broadcast(tid: int) -> bool:
+    """An admin, or the «Xabarnoma» grant on the account or a profile it holds —
+    the answer `routers/broadcast.verify_broadcast_admin` gives the picker, so
+    the command and the page behind it never disagree."""
+    if tid in _admin_ids():
+        return True
+    from app.capabilities import account_cap_scope, tab_cap
+    with SessionLocal() as db:
+        return account_cap_scope(db, tid, tab_cap("broadcast")) is not None
+
+
+def _bc_actor(tid: int) -> dict:
+    """How the journal names who composed a draft: an admin, else the grant."""
+    return ({"actor_role": "admin"} if tid in _admin_ids()
+            else {"via_capability": "admin.tab.broadcast"})
+
+
 @bot.message_handler(commands=["broadcast"])
 def _broadcast_start(message: types.Message):
     tid = message.from_user.id
     lang = _get_lang(tid)
-    if tid not in _admin_ids():
+    if not _may_broadcast(tid):
         bot.send_message(tid, _msg(lang, "unknown_command"))
         return
     # One active draft per admin — a fresh /broadcast replaces any old one.
@@ -2363,7 +2408,7 @@ def _broadcast_callback(call: types.CallbackQuery):
             db.commit()
             if dropped:
                 action_log.record_bot(db, tid, "comms", "broadcast.draft_discarded",
-                                      actor_role="admin", target_kind="broadcast")
+                                      target_kind="broadcast", **_bc_actor(tid))
         try:
             bot.edit_message_text(_msg(lang, "bc_cancelled"), chat_id=call.message.chat.id,
                                   message_id=call.message.message_id)
@@ -2388,7 +2433,7 @@ def _broadcast_callback(call: types.CallbackQuery):
         # is the composer handing the draft over to the recipient picker.
         action_log.record_bot(
             db, tid, "comms", "broadcast.draft_composed",
-            actor_role="admin", target_kind="broadcast", target_id=token,
+            target_kind="broadcast", target_id=token, **_bc_actor(tid),
             details=[("count", count)],
             changes=[("status", "awaiting_continue", "awaiting_recipients")],
         )
@@ -6711,6 +6756,87 @@ def _meta_set(key: str, value: str) -> None:
         logger.warning("app_meta write failed (%s): %s", key, e)
 
 
+# Default command menu for every user — Uzbek default plus ru/en variants
+# (Telegram has no uz-Cyrillic language code; the default covers it).
+_MENUS = {
+    None: [
+        types.BotCommand("start", "Boshlash / dashboard"),
+        types.BotCommand("register", "Ro'yxatdan o'tish / yangi rol qo'shish"),
+        types.BotCommand("tasks", "Kunlik vazifalar (liderlar)"),
+        types.BotCommand("ojidaniya", "Ojidaniya sahifasi rasmi"),
+        types.BotCommand("android", "Android ilovasini yuklab olish"),
+    ],
+    "ru": [
+        types.BotCommand("start", "Запуск / дашборд"),
+        types.BotCommand("register", "Регистрация / добавить роль"),
+        types.BotCommand("tasks", "Ежедневные задачи (лидеры)"),
+        types.BotCommand("ojidaniya", "Снимок страницы «Ожидания»"),
+        types.BotCommand("android", "Скачать приложение для Android"),
+    ],
+    "en": [
+        types.BotCommand("start", "Start / dashboard"),
+        types.BotCommand("register", "Register / add a role"),
+        types.BotCommand("tasks", "Daily tasks (leaders)"),
+        types.BotCommand("ojidaniya", "Snapshot of the Ojidaniya page"),
+        types.BotCommand("android", "Download the Android app"),
+    ],
+}
+
+# /broadcast in the menu of whoever may use it (`_may_broadcast`). A chat's own
+# menu REPLACES the default one, so a grantee's is the default plus this row.
+_BC_ROW = {None: "Xabarnoma yuborish", "ru": "Отправить рассылку", "en": "Send a broadcast"}
+
+
+def _bc_menu(code: str | None) -> list:
+    return _MENUS[code] + [types.BotCommand("broadcast", _BC_ROW[code])]
+
+
+def sync_broadcast_menus() -> None:
+    """Give every non-admin holder of «Xabarnoma» a menu with /broadcast, in
+    their own language, and take it back from whoever lost the grant. Diffed
+    against what was last applied (app_meta `bot_bc_menus`), so Telegram hears
+    only a change — setMyCommands is rate-limited (see `setup_webhook`).
+
+    Runs at boot and after every save that touches the grant
+    (`capabilities._menus_follow`). Admins are not here: their menu is
+    `setup_webhook`'s, and carries the row itself."""
+    if not settings.telegram_bot_token or not (settings.backend_url or "").startswith("https://"):
+        return  # local dev — no Telegram
+    try:
+        from app.capabilities import tab_cap, users_with_cap
+        admins = _admin_ids()
+        with SessionLocal() as db:
+            holders = set(users_with_cap(db, tab_cap("broadcast"))) - admins
+        want = {str(t): {"ru": "ru", "en": "en"}.get(_get_lang(t)) for t in holders}
+        sig = hashlib.sha256(json.dumps(
+            {str(c): [(x.command, x.description) for x in _bc_menu(c)] for c in _MENUS},
+            sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        old = json.loads(_meta_get("bot_bc_menus") or "{}")
+        had = (old.get("chats") or {}) if old.get("sig") == sig else {}
+        done: dict = {}
+        for tid, code in want.items():
+            if tid in had and had[tid] == code:
+                done[tid] = code
+                continue
+            try:
+                bot.set_my_commands(_bc_menu(code), scope=types.BotCommandScopeChat(int(tid)))
+                done[tid] = code
+            except Exception as e:  # not recorded — the next sync tries again
+                logger.warning("Failed to set the broadcast menu for %s: %s", tid, e)
+        for tid, code in (old.get("chats") or {}).items():
+            if tid in want or int(tid) in admins:  # an admin's chat menu is setup_webhook's
+                continue
+            try:
+                bot.delete_my_commands(scope=types.BotCommandScopeChat(int(tid)))
+            except Exception as e:
+                logger.warning("Failed to clear the broadcast menu for %s: %s", tid, e)
+                done[tid] = code  # still listed, so the next sync tries again
+        if {"sig": sig, "chats": done} != old:
+            _meta_set("bot_bc_menus", json.dumps({"sig": sig, "chats": done}))
+    except Exception:
+        logger.warning("Broadcast menu sync failed", exc_info=True)
+
+
 def setup_webhook():
     if not settings.telegram_bot_token or not settings.backend_url:
         logger.warning("Bot token or backend_url not set — skipping webhook registration")
@@ -6720,31 +6846,7 @@ def setup_webhook():
         return
     webhook_url = f"{settings.backend_url.rstrip('/')}/bot/webhook"
 
-    # Default command menu for every user — Uzbek default plus ru/en variants
-    # (Telegram has no uz-Cyrillic language code; the default covers it).
-    menus = {
-        None: [
-            types.BotCommand("start", "Boshlash / dashboard"),
-            types.BotCommand("register", "Ro'yxatdan o'tish / yangi rol qo'shish"),
-            types.BotCommand("tasks", "Kunlik vazifalar (liderlar)"),
-            types.BotCommand("ojidaniya", "Ojidaniya sahifasi rasmi"),
-            types.BotCommand("android", "Android ilovasini yuklab olish"),
-        ],
-        "ru": [
-            types.BotCommand("start", "Запуск / дашборд"),
-            types.BotCommand("register", "Регистрация / добавить роль"),
-            types.BotCommand("tasks", "Ежедневные задачи (лидеры)"),
-            types.BotCommand("ojidaniya", "Снимок страницы «Ожидания»"),
-            types.BotCommand("android", "Скачать приложение для Android"),
-        ],
-        "en": [
-            types.BotCommand("start", "Start / dashboard"),
-            types.BotCommand("register", "Register / add a role"),
-            types.BotCommand("tasks", "Daily tasks (leaders)"),
-            types.BotCommand("ojidaniya", "Snapshot of the Ojidaniya page"),
-            types.BotCommand("android", "Download the Android app"),
-        ],
-    }
+    menus = _MENUS
     # /forecast is deliberately NOT in the public menus: it is gated on the
     # trudoyomkost page, so advertising it to everyone would offer most users a
     # command that can only answer "no access".
@@ -6754,9 +6856,11 @@ def setup_webhook():
         types.BotCommand("tasks", "Kunlik vazifalar (liderlar)"),
         types.BotCommand("ojidaniya", "Ojidaniya sahifasi rasmi"),
         types.BotCommand("forecast", "Xodim chaqirish prognozi (sinov)"),
+        types.BotCommand("broadcast", _BC_ROW[None]),
         types.BotCommand("android", "Android ilovasini yuklab olish"),
     ]
     admin_ids = sorted(_admin_ids())
+    sync_broadcast_menus()
 
     # Webhook + command registration are GLOBAL, idempotent Telegram settings
     # that only need updating when their CONTENT changes. But this runs on every

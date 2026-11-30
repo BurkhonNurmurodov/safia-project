@@ -355,3 +355,77 @@ daily") **the app downloads every build the site deploys by itself** — see
 - Deliberately not built (yet): a leader checklist screen of the app's own
   (the proof camera is reachable only from the bot's buttons, which open in
   Telegram), instant delivery (Firebase), and the Fullscreen API on `/live`.
+
+## Google Play (2026-11-24)
+
+The operator asked for the app on Google Play. The account is a PERSONAL
+developer account «Safia Production» (burkhon0207@gmail.com, ID
+6656598919050110647) — Safia has no D-U-N-S number, which an organization
+account needs. A personal account must pass identity, device and phone
+verification before it can create an app, and then run a CLOSED TEST with at
+least 12 testers for 14 days in a row before it may apply for production.
+
+- **The Play copy is its own build type, `play`** (`initWith release`,
+  `bundlePlay` → `~/.safia-android/releases/Safia-IMS-<ver>-play.aab`). Play
+  installs its updates and its policy forbids an app updating itself, so:
+  `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,
+  `BuildConfig.SELF_UPDATE` is false and `MainActivity` never starts
+  `AppUpdates`, and the user agent carries ` SafiaIMS-Play`, on which
+  `apkUpdateShown()` hides the «Yangilanishni tekshirish» row — its fallback
+  window would otherwise offer `/api/android/download`. The pages still follow
+  every deploy (`PageUpdates`); JavaScript in a web view is allowed by Play.
+- **The sideload APK is unchanged** (`assembleRelease`, self-updating,
+  `publish-release.sh`). **Never publish the play AAB's APK there**, and keep
+  ONE versionCode sequence for both channels.
+- `build-release.sh` builds both: the release APK and the play AAB (the old
+  release AAB is no longer made — nothing used it).
+- **No HTML page but `index.html` is in `build-files.json`** (2026-11-25).
+  Cloudflare's email obfuscation rewrote `privacy.html`'s `mailto:` on the
+  way, so its bytes never matched the list, and every app refused every
+  build from 24 Nov on («Yangi versiyani yuklab bo'lmadi», endlessly —
+  found on a fresh `/android` install stuck on the APK's own v4.611.3).
+  `emitFileList` in `vite.config.js` now leaves every other `.html` out: those
+  are browser-only pages, and one rewritten file must never block the app's
+  pages again. **1.8.2** (versionCode 16, the operator's yes, same day) was
+  built and published only so a fresh `/android` install opens on current
+  pages instead of 20 Nov's; its one native change is the 24 Nov `play`
+  switch, which leaves the sideload APK self-updating as before.
+- **The privacy policy Play requires** is `frontend/public/privacy.html`,
+  served whole and without login at
+  `https://production.safiacorporate.uz/privacy.html` (English, static — no
+  SPA, no auth). It names what the platform really does: the camera only for
+  proof photos, Verifix attendance (never passport / PINFL / wages), proof
+  photos and assistant questions to Gemini / Claude, Cloudflare, Telegram,
+  notifications polled from our own server. **A new data use — a permission,
+  a third party, an AI feature — changes this page and the Play Data safety
+  form together.**
+- **Two signing keys from 2026-11-25** (the operator chose Google's key over
+  uploading ours): the sideload APK is signed with our key (`4D:09:E1…`), the
+  Play copy with Google's Play App Signing key (`C4:7B:4E…`). Both are in
+  `ANDROID_ASSET_LINKS` (main.py). The two copies share the package but not
+  the signature, so **a phone moving from the APK to Play (or back) must
+  uninstall first** — its sign-in and downloaded pages go with it. Our key
+  stays the Play UPLOAD key (`bundlePlay` signs with it).
+- **The Google Play reviewer login (2026-11-25, v4.667.0).** Google's
+  reviewers must reach the app behind its login, and production data must not
+  be shown to them. A LEADER profile «Play Reviewer» (no unit, no cells, no
+  Verifix id) is created once (`startup.play_reviewer_profile`) and listed in
+  `exam.SETTING_DEMO` (`exam_demo_profiles`): `/api/exam/me` answers `demo`,
+  and `ExamContext` keeps that login in exam PRACTICE for good — no strip, no
+  band, no checks, re-entered whenever it is not on — so every page it opens
+  runs on the sandbox's fictional unit (cells 9901/9902). It is granted ONLY
+  the five pages the sandbox serves (tasks, concerns, cell-concerns,
+  idle-cell, leaders) and denied every other page key, so no edit of the
+  role × page matrix can open a page that reads real data. Checked locally as
+  that login (2026-11-25): every real call it makes answers generic content or
+  its own empty rows. An admin claims it in the bot (its browser password is
+  delivered by Telegram DM — a password session carries none of the holder
+  account's personal grants) and types the login into Play's «Sign in
+  details». **A page key added later is NOT denied to it by itself** — deny it
+  on the Permissions tab, or the reviewer may see it.
+  **The bot cannot claim it** (the name search lists only leaders standing in
+  a unit — `profiles.registration_options`), so a second one-shot
+  (`startup.play_reviewer_login`, v4.667.1) makes the operator's own Telegram
+  account (`REPORT_CHAT_BURKHON`) its holder — one more role on that account —
+  and issues its browser login the Users tab's way (`web_auth.dm_credentials`):
+  the password reaches the operator by DM and is never printed or logged.

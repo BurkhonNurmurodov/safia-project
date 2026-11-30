@@ -25,6 +25,7 @@ import CellPlacementPanel from "../components/staff/CellPlacementPanel";
 import LiveCloseCheck, { useLiveCloseCheck } from "../components/staff/LiveCloseCheck";
 import Button from "../components/ui/Button";
 import { useAuth } from "../context/AuthContext";
+import { useFactory } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTranslit, transliterate } from "../utils/transliterate";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
@@ -198,6 +199,9 @@ function isZagruzkaCalcRole(worker) {
   // it. Checked first: their «Должность» is whatever the HR export spells, and
   // a blank one would fall through to the hours rule below and be counted.
   if (worker.is_supervisor) return false;
+  // A live day's worker from a cell not counted in the загрузка, put to no
+  // counted work today (no role change, move or placement): listed only.
+  if (worker.off_load) return false;
   const title = String(worker.job_title ?? "").trim();
   if (title.startsWith(ZAGRUZKA_ROLE_PREFIX) || ZAGRUZKA_ROLE_EXACT.has(title)) return true;
   // A blank title only joins the load when the row carries hours — there is
@@ -4632,6 +4636,11 @@ function ApprovalsCalendar({ role, supervisors, liveFrom = null }) {
 
   const [selManagerId, setSelManagerId] = usePersistentState(S.pk("staff_approvals_manager_id"), null);
   const effManagerId = crossUnit ? selManagerId : auth?.role_id;
+  // A remembered pick the picker no longer offers (an off-загрузка unit) is dropped.
+  useEffect(() => {
+    if (supervisors.length && selManagerId != null
+        && !supervisors.some(s => s.manager_id === selManagerId)) setSelManagerId(null);
+  }, [supervisors, selManagerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = new Date();
   const [view, setView] = usePersistentState(S.pk("staff_approvals_month"), { year: now.getFullYear(), month: now.getMonth() });
@@ -4669,6 +4678,9 @@ function ApprovalsCalendar({ role, supervisors, liveFrom = null }) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: S.qk("staff-approvals-calendar") });
+    // A close rejects the day's drafts (`_reject_drafts_at_close`).
+    qc.invalidateQueries({ queryKey: S.qk("staff-documents") });
+    qc.invalidateQueries({ queryKey: S.qk("staff-documents-pending-count") });
     qc.invalidateQueries({ queryKey: S.qk("approved-cells") });
     qc.invalidateQueries({ queryKey: S.qk("daily-approval") });
     qc.invalidateQueries({ queryKey: TODAY_STAFF_API.qk("staff-approvals-calendar") });
@@ -4957,15 +4969,28 @@ export default function Staff() {
   const deleteToast = useToast();
 
   // Admins and shift-managers pick a supervisor to view. The backend scopes the
-  // list to the shift-manager's own shift (admins see everyone).
-  const isManagerView = role === "admin" || role === "shift-manager" || seesAllUnits;
+  // list to the shift-manager's own shift (admins see everyone). A top-manager
+  // pinned to one plant (`factory_scope.PLANT_BOUND_ROLES`) picks too, among
+  // that plant's units — the server lists no others, whatever their grant says.
+  const { locked: plantLocked } = useFactory();
+  const isManagerView = role === "admin" || role === "shift-manager" || seesAllUnits
+    || (role === "top-manager" && plantLocked);
 
-  const { data: supervisors = [] } = useQuery({
+  const { data: allSupervisors = [] } = useQuery({
     queryKey: B.qk("staff-supervisors"),
     queryFn: () => api.get(`${B.base}/supervisors`).then(r => r.data),
     enabled: isManagerView,
     staleTime: 120_000,
   });
+  // A unit whose загрузка is switched off (`zagruzka_on`) is not offered here
+  // (the operator, 2026-11-26) — the viewer's own unit excepted.
+  const supervisors = useMemo(
+    () => allSupervisors.filter(s => s.zagruzka_on !== false || s.manager_id === auth?.role_id),
+    [allSupervisors, auth?.role_id]);
+  useEffect(() => {
+    if (supervisors.length && selectedManagerId != null
+        && !supervisors.some(s => s.manager_id === selectedManagerId)) setSelectedManagerId(null);
+  }, [supervisors, selectedManagerId]); // eslint-disable-line react-hooks/exhaustive-deps
   // How many of this unit's workers still have no cell — the number the day
   // close will REFUSE on. It rides the day-state endpoint the close itself
   // consults (`needs_cell`), so the badge and the refusal can never disagree.

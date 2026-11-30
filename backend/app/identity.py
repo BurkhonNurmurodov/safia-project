@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Admin, Manager, ProfilePhoto, RoleProfile, TelegramUser, TelegramUserRole,
+    WebCredential,
 )
 
 # Roles whose role_id IS already the profile id — the key needs no lookup.
@@ -115,6 +116,11 @@ def _viewer_profile_key(db: Session, payload: dict) -> Optional[str]:
     if role == "admin":
         a = db.query(Admin).filter_by(telegram_id=int(payload["sub"])).first()
         return profile_key("admin", a.profile_id if a else None)
+    if payload.get("web") and int(payload.get("sub") or 0) < 0:
+        # a password session of a profile no Telegram account holds
+        # (web_auth.standin_id): its login names the profile exactly
+        cred = db.query(WebCredential.profile_key).filter_by(username=payload.get("wu")).first()
+        return cred[0] if cred else None
     if role in _DIRECT_ROLES:
         return profile_key(role, payload.get("role_id"))
     if role == "leader":

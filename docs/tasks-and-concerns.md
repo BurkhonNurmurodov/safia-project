@@ -193,7 +193,7 @@ each row, an analysis tab beside it.
   fourth "overdue" bucket on this page; the Concerns board still keeps its four
   disjoint buckets and has not been asked to change.
 - **The page-key merge is a startup fold, not a flag**
-  (`startup.merge_brigadir_tasks_page`): the saved Access matrix's
+  (`startup.merge_brigadir_tasks_page`): the saved role × page matrix's
   `brigadir-tasks` roles are unioned into `tasks` and the key removed; a
   personal `page.view.brigadir-tasks` GRANT is renamed to `page.view.tasks`
   where no such row exists (else dropped, the unique key forbids two); a DENY
@@ -262,9 +262,9 @@ top». So:
   manager's task for a brigadir also stays plain** — nothing a non-admin does
   changed before the announcement.
 - **Tasks are set on Liderlar → «Vazifalar».** A top-manager does not hold that
-  page by default, so on the first day the role is added to the stored Access
+  page by default, so on the first day the role is added to the stored role × page
   matrix's `tasks` list, once (`tb.open_page_to_top_managers`, flag
-  `tasks_page_top_managers_2026_11_v1` — a later untick on the Access tab
+  `tasks_page_top_managers_2026_11_v1` — a later untick on the org chart's «Ilovalar»
   stays unticked). It runs at startup, from the day read and before every
   page-access answer (`settings.page_access_payload` — each sign-in and each
   menu), because the first day may come with no deploy on it: the first person
@@ -314,7 +314,7 @@ top». So:
   reader who came through it alone reads no board (`_scope_units` answers `[]`
   unless they hold `tasks`). **To give top-managers the full register too
   (edit, delete, the flame, the analysis tab), tick «Vazifalar» for them on the
-  Access tab** — the block does not need it.
+  org chart's «Ilovalar»** — the block does not need it.
 - **`utils/taskTiers.js` is the tiers' one spelling in the browser**
   (`endpointFor`, `ASSIGNEE_FIELD`, `TIERS`), and
   **`components/tasks/TaskFormModal.jsx` is THE task form** — `/tasks` and the
@@ -532,6 +532,32 @@ comments the uploading the picture or file». Asked: the assignee keeps «to do�
   `task_reminder`'s answer row now asks for a reply with a photo or file
   instead of «set its status».
 
+## Finishing a leader's task asks a closing note, like a concern (2026-11-28)
+
+The operator: «make finishing a leader's task require a comment like concerns».
+
+- **The flip INTO «done» needs a note** — `PATCH /api/tasks/{id}/status`
+  takes `{status, note}` and refuses a blank note on that save («A closing
+  note is required», 400; ≤ 4000 characters). Whoever finishes writes it: the
+  leader on a task their brigadir set, the manager on a task from the top
+  (the status right is unchanged — `_status_choices`). Any other move, and a
+  done → done save, needs nothing. **Leader tasks only**: the brigadir and
+  shift-manager tiers (`/api/brigadir-tasks`, `/api/shift-manager-tasks`)
+  close as before.
+- **The note is a message in the task's thread**, `kind="resolution"` on
+  `leader_task_comments` (column added at boot, `add_task_comment_kind_column`)
+  — the thread shows it with the green ✓ «Yechim» tag (`CommentsModal`'s
+  built-in kind), it may be edited but **never deleted** (the delete answers
+  400), and it counts in `comment_count`. No `task_comment` DM for it: the
+  creator's `task_status_changed` notice carries it as a «📝 Izoh» row (the
+  other tiers send no `note`, so their row drops out).
+- **The UI asks first** — `components/tasks/DoneNoteModal.jsx` (`needsDoneNote`
+  is the one question: a leader-tier row going into done), opened by the pill
+  and the phone picker on `/tasks` and by the pill AND a drag into
+  «Bajarildi» on «Rahbariyat vazifalari»; the card moves once the note is
+  saved, and a refusal stays on the dialog. A tab from before this sends no
+  note and gets the 400 until it reloads.
+
 ## Every new concern to Umarbek Karimov — RETIRED 2026-11-16
 
 From 2026-11-11 Umarbek Karimov (shift manager) got EVERY new concern in
@@ -564,6 +590,38 @@ applied in the browser; «Tahlil» splits by status itself and never takes it.
   `factory_scope`), so the register and «Tahlil» stay one answer.
 - The search reaches «Tahlil» too (`q`, 300 ms after the last keystroke) and
   matches № · name · cell · text on both (`_search_text` is the twin).
+
+## A cell concern's NAME is picked from Verifix (`/cell-concerns`, 2026-11-23)
+
+The operator, 2026-11-23: workers typed their name and «Kim yozgan» split one
+person over many spellings («Мастура», «PARDAYEVA MASTURA»…) — «use a selector,
+we have the Verifix connection; match the old ones with the workers on the
+same day». This reverses the 2026-09-04 typing ruling.
+
+- **The form picks, never types.** Step «Ismingiz» is a searchable
+  `StyledSelect` over `GET /api/cell-concerns/workers?cell=&q=`: the cell's
+  people now (`kelish_placements`, open stints); 2+ letters list those it fits
+  first, then the plant's current workers it fits (`people.search_current`) — a
+  worker lent in from another cell must still find themself. The cell must be
+  one this PC may file for (`_leader_cells`).
+- **The filing carries the employee id** (`leader_concerns.worker_id`); the
+  server takes the NAME from Verifix (`concern_workers.person`), never from the
+  client, and writes it to `worker_name` / `concern_owner`, so the marker
+  (`worker_name IS NOT NULL`), the KPI, the notifications and the search are
+  unchanged. A tab on an older bundle sends only a typed name: it is matched to
+  the cell's (then the unit's) people now, else kept as typed.
+- **The matcher** (`concern_workers._pick`): every typed word is one of a single
+  person's own (a one-word entry only against the surname or first name),
+  else the surname + first-name scorer (`name_map._pair_score`, either word
+  order) with a winner 0.1 clear of the runner-up. Two who fit, or none →
+  the row stays as typed. Never a guess.
+- **«Kim yozgan» groups by `worker_id`**, a typed name nobody fits by its exact
+  string; the «approximate list» caveat and the «write your full name» hint are
+  gone. Names print through `tl()` on every tab. «Xodim kartasi» counts a
+  filing by its id where it has one (`people.concerns`).
+- **The filings typed before** were matched once — see `docs/data-fixes.md`.
+- The exam sandbox has the twin door (`/api/exam-sandbox/cell-concerns/workers`
+  over `sb.WORKERS`).
 
 ## On a phone (2026-11-20)
 

@@ -53,6 +53,7 @@ from app.models import (
 )
 from app.notify_ctx import notifications_suppressed
 from app.permissions import get_page_access, require_page
+from app.services import factory_scope
 from app.services import (
     action_log, close_window, live_day, live_projection, live_staff, shift_scope, verifix_live,
 )
@@ -95,6 +96,10 @@ def _adm(db: Session, caller: dict) -> bool:
 def _visible(db: Session, caller: dict) -> Optional[list[int]]:
     """Units the caller may read. None = every unit (admin / grant at "all")."""
     role, rid = caller.get("role"), caller.get("role_id")
+    # A top-manager pinned to one plant reads that plant's units (2026-11-26).
+    plant = factory_scope.viewer_unit_ids(db, caller)
+    if plant is not None:
+        return plant
     if role == "admin" or _sees_all(db, caller):
         return None
     if role == "supervisor":
@@ -187,7 +192,7 @@ def _build(db: Session, mid: int, d: Optional[date], force: bool = False):
     rd = verifix_live.day_read(db, mid, d, force=force)
     if rd.get("error"):
         raise _NoDay(rd)
-    ctx = live_staff.load(db, rd["day"], rd["directory"], rd["store"], rd["now"])
+    ctx = live_staff.load(db, rd["day"], rd["directory"], rd["store"], rd["now"], with_off=True)
     return rd, ctx, live_staff.unit_day(ctx, mid)
 
 
@@ -589,7 +594,7 @@ def get_attendance(attend_date: Optional[str] = None, manager_id: Optional[int] 
         return {"manager_id": mid, "manager_name": _unit_name(db, mid), "error": rd["error"],
                 "message": rd.get("message"), "workers": [], "cells": [], "extra_hours": 0}
     day = rd["day"]
-    ctx = live_staff.load(db, day, rd["directory"], rd["store"], rd["now"])
+    ctx = live_staff.load(db, day, rd["directory"], rd["store"], rd["now"], with_off=True)
     ud = live_staff.unit_day(ctx, mid)
     close_rec = _closed(db, mid, day)
     notice = (db.query(LiveAllLeftNotice)
@@ -636,6 +641,9 @@ def _scope_docs(q, caller: dict, db: Session):
     supervisor, shift ∩ plant for a shift-manager, everything for an admin, a
     top-manager (READ only — every write door checks its own rights, none of
     which a top-manager holds) or a documents grant at "all"."""
+    plant = factory_scope.viewer_unit_ids(db, caller)
+    if plant is not None:       # a top-manager pinned to one plant (2026-11-26)
+        return q.filter(LiveDocument.manager_id.in_(plant or [factory_scope.NO_UNIT]))
     if scope_is_all(db, caller, CAP_DOCUMENTS_APPROVE) or _adm(db, caller):
         return q
     role, rid = caller.get("role"), caller.get("role_id")
@@ -749,7 +757,10 @@ def _log_doc(doc: LiveDocument, changes: Optional[list] = None) -> dict:
 
 def _scope_deletions(caller: dict, db: Session) -> list:
     q = db.query(LiveDeletion)
-    if not (scope_is_all(db, caller, CAP_REQUESTS_APPROVE) or _adm(db, caller)):
+    plant = factory_scope.viewer_unit_ids(db, caller)
+    if plant is not None:       # a top-manager pinned to one plant (2026-11-26)
+        q = q.filter(LiveDeletion.manager_id.in_(plant or [factory_scope.NO_UNIT]))
+    elif not (scope_is_all(db, caller, CAP_REQUESTS_APPROVE) or _adm(db, caller)):
         role, rid = caller.get("role"), caller.get("role_id")
         if role == "supervisor":
             q = q.filter(LiveDeletion.manager_id == rid) if rid else \
@@ -1016,7 +1027,7 @@ def _ctx_for(db: Session, doc: LiveDocument, reads: Optional[dict] = None):
         return None
     reads[key] = rd
     db.flush()
-    return live_staff.load(db, rd["day"], rd["directory"], rd["store"], rd["now"])
+    return live_staff.load(db, rd["day"], rd["directory"], rd["store"], rd["now"], with_off=True)
 
 
 def _doc_list(ids) -> str:
@@ -1288,6 +1299,44 @@ def _tell_rejected(db: Session, doc: LiveDocument, caller: dict) -> None:
                 {"actor_name": _who(caller), "doc_type": doc.doc_type, "date": doc.day},
                 admins=False, profiles=(key,), actor=_tg(caller), subject=("live_doc", doc.id),
                 ntype="error")
+
+
+# The automatic close's actor (`_auto_close_one`) — the `DayApproval` it writes
+# says «System» with telegram id 0 too (`live_projection.close`).
+_SYSTEM = {"sub": 0, "full_name": "System", "role": "system"}
+
+
+def _reject_drafts_at_close(db: Session, mid: int, d: date, caller: dict) -> list:
+    """A document still a draft when its day closes is REJECTED by whoever
+    closed the day (the operator, 2026-11-26): a draft keeps a closed day from
+    being confirmed, so the day stayed off the /zagruzka tables for good
+    (Niyozov's 25.11, document #2350). Inside the close's own transaction, so
+    the day is confirmed the moment it closes; locked like every other decision
+    on a document, so an approval tapped in the same second either lands first
+    (and the document is no longer a draft here) or finds it rejected."""
+    docs = (db.query(LiveDocument)
+            .filter(LiveDocument.manager_id == mid, LiveDocument.day == d,
+                    LiveDocument.status == "draft")
+            .order_by(LiveDocument.id).with_for_update(of=LiveDocument).all())
+    for doc in docs:
+        _reject(doc, caller, db)
+    return docs
+
+
+def _tell_drafts_rejected(db: Session, docs: list, caller: dict) -> None:
+    """After the close's commit: the journal row, the filer's notice and the
+    retired approval cards — what `reject_document` does for one document."""
+    for doc in docs:
+        log = _log_doc(doc, [("status", "draft", "rejected")])
+        log["details"].append(("closed_by", _who(caller)))
+        if caller is _SYSTEM:
+            action_log.record_system("documents", "lab.live_document_rejected", db, **log)
+        else:
+            action_log.record(db, category="documents", action="lab.live_document_rejected",
+                              source="web" if caller.get("web") else "telegram",
+                              actor=caller, **log)
+        _tell_rejected(db, doc, caller)
+        _retire("live_document", doc.id, "rejected", _who(caller))
 
 
 @router.post("/documents", status_code=201)
@@ -2275,11 +2324,13 @@ def close_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict = 
         refuse("verifix_unreachable", 0,
                f"Verifix'ga ulanib bo'lmadi, oxirgi o'qish {CLOSE_READ_MAX_MIN} daqiqadan eski "
                f"({(out['read_at'] or '—')[11:16]}). Birozdan keyin qayta urinib ko'ring.")
+    rejected = _reject_drafts_at_close(db, mid, d, caller)
     db.add(LiveDayClose(manager_id=mid, day=d, closed_by_name=_who(caller)))
     copied = None
     if live:
         copied = live_projection.close(db, mid, ctx, _tg(caller), _who(caller))
     db.commit()
+    _tell_drafts_rejected(db, rejected, caller)
     if live:
         # A document decided while this close was being built re-copied the
         # CLOSED units it could see, and this one's close was not committed yet:
@@ -2305,6 +2356,15 @@ def close_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict = 
             "read_at": out["read_at"]}
 
 
+def _mark_auto_judged(db: Session, mid: int, d: date) -> None:
+    """Record that the platform's own close has had its one turn at this
+    unit-day (`live_day_notices` kind «auto_close»), uncommitted — the caller's
+    transaction carries it. Idempotent."""
+    from app.models import LiveDayNotice
+    if not db.query(LiveDayNotice.id).filter_by(kind="auto_close", manager_id=mid, day=d).first():
+        db.add(LiveDayNotice(kind="auto_close", manager_id=mid, day=d))
+
+
 def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
     """Close one unit-day on the platform's clock, whatever it still waits on
     (the operator, 2026-11-21 — «close it anyway and warn»). Reads the stored
@@ -2321,13 +2381,18 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
     if not (ud["counts"]["came"] or ud["counts"].get("extra_came")):
         _claim(db, "auto_close", mid, d)        # nobody came: no day to close
         return 0
+    rejected = _reject_drafts_at_close(db, mid, d, _SYSTEM)
     db.add(LiveDayClose(manager_id=mid, day=d, closed_by_name="System"))
+    # The once-only marker rides in the close's own transaction: without it a
+    # day an admin reopened was closed again by the next minute's pass.
+    _mark_auto_judged(db, mid, d)
     try:
         copied = live_projection.close(db, mid, ctx, None, "System")
         db.commit()
     except IntegrityError:                       # a brigadir closed it in the same second
         db.rollback()
         return 0
+    _tell_drafts_rejected(db, rejected, _SYSTEM)
     _recopy(db, d, only=mid)
     no_out, inside, no_cell = len(out["no_checkout"]), out["busy_count"], out["unplaced"]
     bad = no_out + inside + no_cell
@@ -2346,12 +2411,14 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
 
 
 def auto_close_due(db: Session, units: dict, with_cells: set) -> int:
-    """The platform's own close (`close_window.AUTO_AT`): shift-day D closes at
-    D+1 10:00 (S1) / 19:00 (S2) for every unit nobody closed by hand, from the
-    shift-day `AUTO_FROM`. The last 3 days are looked at, so a stopped job
-    catches up; each unit-day is judged ONCE (`live_day_notices` kind
-    «auto_close»), so a day an admin reopens stays open."""
+    """The platform's own close (`close_window.auto_at`): shift-day D closes at
+    D+1 10:00 (S1) / 19:00 (S2) — 21:00 for S2 when D+1 is a Friday — for every
+    unit nobody closed by hand, from the shift-day `AUTO_FROM`. The last 3 days
+    are looked at, so a stopped job catches up; each unit-day is judged ONCE
+    (`live_day_notices` kind «auto_close»), so a day an admin reopens stays open."""
     from app.models import LiveDayNotice
+    from app.startup import reopen_s2_nov26
+    reopen_s2_nov26()     # 27 Nov only, until 21:00 — in the jobs-lock holder, never an old worker
     now = datetime.now(verifix_live.TZ)
     n = 0
     for back in (1, 2, 3):
@@ -2393,6 +2460,9 @@ def reopen_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict =
         closer = row.closed_by_name if row else appr.approved_by_name
         if row:
             db.delete(row)
+        # A reopened day stays open: the automatic close never takes it again
+        # (days it closed before its own marker existed included).
+        _mark_auto_judged(db, body.manager_id, d)
         removed = None
         if live_day.is_live(d):
             # The copy goes with the close (ruling 1); the next close copies again.
@@ -2426,7 +2496,7 @@ def cell_placement(attend_date: Optional[str] = None, manager_id: Optional[int] 
     closed = _closed(db, mid, d)
 
     def w_json(r: dict) -> dict:
-        counted = is_direct_role(r.get("job_title"), r.get("hours_worked"), False)
+        counted = not r.get("off_load") and is_direct_role(r.get("job_title"), r.get("hours_worked"), False)
         return {"id": r["id"], "worker_name": r["worker_name"], "job_title": r.get("job_title") or "",
                 "hours": r.get("hours_worked") or 0.0, "clock_in_out": r.get("clock_in_out") or "",
                 "counted": counted, "hc_weight": r.get("hc_weight"), "split_of": r.get("split_of"),
@@ -2435,7 +2505,7 @@ def cell_placement(attend_date: Optional[str] = None, manager_id: Optional[int] 
                 "from_unit": (r.get("moved") or {}).get("unit") if (r.get("moved") or {}).get("dir") == "in" else None}
 
     def hc(r: dict) -> float:
-        if not is_direct_role(r.get("job_title"), r.get("hours_worked"), False):
+        if r.get("off_load") or not is_direct_role(r.get("job_title"), r.get("hours_worked"), False):
             return 0.0
         return 1.0 if r.get("hc_weight") is None else float(r["hc_weight"])
 
@@ -2510,7 +2580,7 @@ def save_cell_placement(body: PlacementBody, db: Session = Depends(get_db),
     _assert_open(db, mid, d)            # the day BUILT — an empty date means today
     by_id = {r["id"]: r for r in ud["workers"]}
     valid = {c["code"] for c in ctx.cells.values() if c["manager_id"] == mid} | \
-            {r["verifix_code"] for r in ud["workers"] if r.get("verifix_code")}
+            {r["verifix_code"] for r in ud["workers"] if r.get("verifix_code") and not r.get("off_load")}
 
     def row(att_id: int) -> dict:
         r = by_id.get(att_id)

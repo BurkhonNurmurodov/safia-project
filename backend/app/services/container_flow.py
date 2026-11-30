@@ -39,8 +39,17 @@ KEYS = hourly_containers.KEYS
 SEND_KEYS = ("send", "lid")
 ALL_KEYS = tuple(KEYS) + SEND_KEYS
 REASONS = ("short", "damaged", "wrong_type", "other")
-DRAFT_MIN = 120          # a request made this long before its hour is on time …
-LEAD_MIN = 60            # … and is due at the brigadirs this long before it
+# The hour's three clocks (2026-11-26, the operator: «we have to prepare two
+# hours before … for 8–9 AXO should see the containers at 6, the logistics at
+# 7, and around 8 the brigadir should receive it»). For the hour H:
+#   H−2  AXO sees the hour's figure and asks        (ASK_FROM_MIN)
+#   H−1  the request is with logistics — on time     (DRAFT_MIN)
+#   H    logistics has delivered it to the brigadirs (LEAD_MIN 0)
+# Until then a request was on time two hours ahead and due an hour ahead.
+ASK_FROM_MIN = 120       # AXO's window for the hour opens this long before it …
+DRAFT_MIN = 60           # … a request made this long before its hour is on time …
+LEAD_MIN = 0             # … and is due at the brigadirs this long before it (at the hour)
+DELIVER_MIN = 60         # a request made later gets this long to be delivered
 GRACE_MIN = 10           # slack before a request counts as made late
 TICK_MIN = 5
 # Telegram to the addressed logistics person on a new / cancelled request —
@@ -78,6 +87,18 @@ _NOTIFY_UNACCEPTED_KEY = "container_flow.notify_unaccepted"
 # the reminder, only once the step is open.
 _NOTIFY_ACCEPTED_KEY = "container_flow.notify_accepted"
 ACCEPT_REMIND_MIN = 30
+# AXO's own reminder, two hours before an hour (2026-11-26, the operator: «add
+# the telegram reminder to AXO two hours before»): at H−2 (`ASK_FROM_MIN`) the
+# AXO people (`axo_people`) hear what the hour still needs — what
+# «Tayyor so'rovlar» lists for it — with a button opening «Yangi so'rov» on that
+# hour. ON unless switched off (the operator asked for it). Once per hour: the
+# last hour reminded is kept in `_ASK_LAST_KEY` («YYYY-MM-DD|HH», claimed by a
+# compare-and-swap, so two workers never send it twice), and only inside
+# ASK_WINDOW_MIN of H−2 — a clock that was down never reminds about an hour
+# whose asking time is long gone.
+_NOTIFY_ASK_KEY = "container_flow.notify_axo_ask"
+_ASK_LAST_KEY = "container_flow.axo_ask_last"
+ASK_WINDOW_MIN = 30
 
 
 class FlowError(ValueError):
@@ -115,7 +136,7 @@ def settings(db: Session) -> dict:
     rows = {r.key: r.value for r in db.query(AppSetting).filter(
         AppSetting.key.in_([_NOTIFY_KEY, _NOTIFY_BRIG_KEY, _NOTIFY_AXO_KEY, _NOTIFY_SM_KEY,
                             _NOTIFY_EXTRA_KEY, _ACCEPT_KEY, _NOTIFY_UNACCEPTED_KEY,
-                            _NOTIFY_ACCEPTED_KEY])).all()}
+                            _NOTIFY_ACCEPTED_KEY, _NOTIFY_ASK_KEY])).all()}
     return {"notify": rows.get(_NOTIFY_KEY) == "1",
             "notify_brigadirs": rows.get(_NOTIFY_BRIG_KEY) == "1",
             "notify_axo": rows.get(_NOTIFY_AXO_KEY, "1") == "1",
@@ -123,14 +144,15 @@ def settings(db: Session) -> dict:
             "notify_extra": rows.get(_NOTIFY_EXTRA_KEY, "1") == "1",
             "accept_step": rows.get(_ACCEPT_KEY) == "1",
             "notify_unaccepted": rows.get(_NOTIFY_UNACCEPTED_KEY, "1") == "1",
-            "notify_accepted": rows.get(_NOTIFY_ACCEPTED_KEY, "1") == "1"}
+            "notify_accepted": rows.get(_NOTIFY_ACCEPTED_KEY, "1") == "1",
+            "notify_axo_ask": rows.get(_NOTIFY_ASK_KEY, "1") == "1"}
 
 
 def save_settings(db: Session, notify: Optional[bool] = None,
                   notify_brigadirs: Optional[bool] = None, notify_axo: Optional[bool] = None,
                   notify_managers: Optional[bool] = None, notify_extra: Optional[bool] = None,
                   accept_step: Optional[bool] = None, notify_unaccepted: Optional[bool] = None,
-                  notify_accepted: Optional[bool] = None) -> dict:
+                  notify_accepted: Optional[bool] = None, notify_axo_ask: Optional[bool] = None) -> dict:
     """A switch given as None stays as it is (a tab on an older bundle saves
     without it)."""
     vals = {}
@@ -150,6 +172,8 @@ def save_settings(db: Session, notify: Optional[bool] = None,
         vals[_NOTIFY_UNACCEPTED_KEY] = "1" if notify_unaccepted else "0"
     if notify_accepted is not None:
         vals[_NOTIFY_ACCEPTED_KEY] = "1" if notify_accepted else "0"
+    if notify_axo_ask is not None:
+        vals[_NOTIFY_ASK_KEY] = "1" if notify_axo_ask else "0"
     for k, v in vals.items():
         row = db.get(AppSetting, k)
         if row is None:
@@ -163,23 +187,25 @@ def save_settings(db: Session, notify: Optional[bool] = None,
 # ── deadlines and the clock ─────────────────────────────────────────────────
 
 def _due(hs: datetime, at: datetime) -> datetime:
-    """Delivery deadline: an hour before H for a request made in time, an hour
-    after it was made for one made later — it is judged from when it existed."""
+    """Delivery deadline: H itself for a request made in time (by H−1, AXO's
+    deadline), DELIVER_MIN after it was made for one made later — it is judged
+    from when it existed."""
     if at <= hs - timedelta(minutes=DRAFT_MIN - GRACE_MIN):
         return hs - timedelta(minutes=LEAD_MIN)
-    return at + timedelta(minutes=LEAD_MIN)
+    return at + timedelta(minutes=DELIVER_MIN)
 
 
 def tick() -> None:
     """The clock's pass (every TICK_MIN minutes): the brigadirs' reminder, the
-    overdue alert, the escalation and the «still not accepted» reminder — each
-    on its own, so one failing never stops the rest. Never raises."""
+    overdue alert, the escalation, the «still not accepted» reminder and AXO's
+    «time to ask» — each on its own, so one failing never stops the rest.
+    Never raises."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:
         for name, fn in (("reminder", remind_unconfirmed),
                          ("overdue alert", alert_overdue), ("escalation", escalate_unconfirmed),
-                         ("accept reminder", remind_unaccepted)):
+                         ("accept reminder", remind_unaccepted), ("axo ask reminder", remind_axo_ask)):
             try:
                 n = fn(db)
                 if n:
@@ -814,17 +840,28 @@ def receipts_of(db: Session, day: date, manager_id: Optional[int] = None) -> lis
     return out
 
 
-def requests_report(db: Session, d_from: date, d_to: date) -> dict:
+def _plant_parts(parts, units: Optional[set]):
+    """The split parts that went to `units` (a plant's), or every part when
+    nothing is narrowed (`units` None)."""
+    return parts if units is None else [p for p in parts if p.manager_id in units]
+
+
+def requests_report(db: Session, d_from: date, d_to: date, units: Optional[set] = None) -> dict:
     """The requests side of «Hisobot»: how many, how fast the logistics
     person opened and split them, on time against the deadline, short splits
-    by reason, and what the brigadirs confirmed against what was sent."""
+    by reason, and what the brigadirs confirmed against what was sent.
+
+    `units` (a plant's units, 2026-11-23) narrows the BRIGADIR side only — the
+    parts split to them, what they confirmed and received. A request, what AXO
+    asked, the logistics person's speed and the dispatch amount are the two
+    plants' shared flow and stay whole (`_plant_parts`)."""
     at = now()
     rows = db.query(ContainerRequest).filter(ContainerRequest.day >= d_from,
                                              ContainerRequest.day <= d_to).all()
     parts: dict = {}
     if rows:
-        for p in db.query(ContainerRequestPart).filter(
-                ContainerRequestPart.request_id.in_([r.id for r in rows])).all():
+        for p in _plant_parts(db.query(ContainerRequestPart).filter(
+                ContainerRequestPart.request_id.in_([r.id for r in rows])).all(), units):
             parts.setdefault(p.request_id, []).append(p)
     # `asked` / `given` are BOTH sides together (2026-11-19, the operator: «we have
     # to add them together»); `in_*` the brigadirs', `send_*` the dispatch areas'
@@ -920,7 +957,7 @@ def requests_report(db: Session, d_from: date, d_to: date) -> dict:
             "people": sorted(out_people, key=lambda p: p["name"] or "")}
 
 
-def day_need(db: Session, d_from: date, d_to: date) -> dict:
+def day_need(db: Session, d_from: date, d_to: date, units: Optional[set] = None) -> dict:
     """{(day, manager_id): {ctype: n}} — what each brigadir's unit NEEDS for a
     day, per container type: the «Konteynerlar» page's own per-brigadir figure
     (`/api/shift-report/containers` `by_unit` — `pp_containers.count` over every
@@ -929,7 +966,7 @@ def day_need(db: Session, d_from: date, d_to: date) -> dict:
     the part the hours can place."""
     from app.services import pp_containers, zagruzka_source
     keys = pp_containers.keys()
-    ids = flow_unit_ids(db)
+    ids = [i for i in flow_unit_ids(db) if units is None or i in units]
     out: dict = {}
     if not ids:
         return out
@@ -948,7 +985,8 @@ def day_need(db: Session, d_from: date, d_to: date) -> dict:
     return out
 
 
-def need_vs_got(db: Session, d_from: date, d_to: date, need: Optional[dict] = None) -> list:
+def need_vs_got(db: Session, d_from: date, d_to: date, need: Optional[dict] = None,
+                units: Optional[set] = None) -> list:
     """«Kerak va olingan» (2026-11-17, the operator: «a table — for a day, how
     many they have to get and how many they actually got»): one row per
     brigadir per day — what the day's plan needs (`day_need`), what logistics
@@ -956,7 +994,7 @@ def need_vs_got(db: Session, d_from: date, d_to: date, need: Optional[dict] = No
     on «Qabul»; `unconfirmed` is what was split and not yet confirmed, so a row
     still waiting is never read as a shortfall. Every unit that needed or got
     anything that day; per type under `types`."""
-    need = day_need(db, d_from, d_to) if need is None else need
+    need = day_need(db, d_from, d_to, units) if need is None else need
     rows: dict = {}
 
     def row(day, mid):
@@ -977,6 +1015,8 @@ def need_vs_got(db: Session, d_from: date, d_to: date, need: Optional[dict] = No
         ContainerRequest.day >= d_from, ContainerRequest.day <= d_to,
         ContainerRequest.status == "assigned")
     for day, p in q.all():
+        if units is not None and p.manager_id not in units:
+            continue
         r = row(day, p.manager_id)
         r["given"] += p.count
         typ(r, p.ctype)["given"] += p.count
@@ -999,21 +1039,23 @@ def need_vs_got(db: Session, d_from: date, d_to: date, need: Optional[dict] = No
     return out
 
 
-def analytics(db: Session, d_from: date, d_to: date) -> dict:
+def analytics(db: Session, d_from: date, d_to: date, units: Optional[set] = None) -> dict:
     """«Tahlil» (2026-11-15, the operator: «add more analytics with graphs»):
     the requests of a period cut the ways a chart needs — per day (the trend),
     per production hour (the peak), per container type, per brigadir (given →
     received, how fast they confirm, reminders), and the reasons. Everything
     `requests_report` answers rides along (`summary`, `reasons`, `people`), so
     the cards above the charts and the report's own agree by construction.
-    Cancelled requests count nowhere but in `summary.cancelled`."""
-    base = requests_report(db, d_from, d_to)
+    Cancelled requests count nowhere but in `summary.cancelled`. `units` (a
+    plant's) narrows the brigadir side as in `requests_report`: their parts,
+    need and asks; the requests themselves stay whole."""
+    base = requests_report(db, d_from, d_to, units)
     rows = db.query(ContainerRequest).filter(ContainerRequest.day >= d_from, ContainerRequest.day <= d_to,
                                              ContainerRequest.status != "cancelled").all()
     parts: dict = {}
     if rows:
-        for p in db.query(ContainerRequestPart).filter(
-                ContainerRequestPart.request_id.in_([r.id for r in rows])).all():
+        for p in _plant_parts(db.query(ContainerRequestPart).filter(
+                ContainerRequestPart.request_id.in_([r.id for r in rows])).all(), units):
             parts.setdefault(p.request_id, []).append(p)
     mids = {p.manager_id for ps in parts.values() for p in ps}
     names = {m.id: m for m in db.query(Manager).filter(Manager.id.in_(mids)).all()} if mids else {}
@@ -1095,13 +1137,13 @@ def analytics(db: Session, d_from: date, d_to: date) -> dict:
     s["confirm_pct"] = round(100 * s["confirmed"] / s["units"]) if s["units"] else None
     s["received_pct"] = round(100 * s["received"] / s["sent_confirmed"]) if s["sent_confirmed"] else None
     try:
-        nvg = need_vs_got(db, d_from, d_to)
+        nvg = need_vs_got(db, d_from, d_to, units=units)
     except Exception:
         logger.warning("container-flow: need vs got failed", exc_info=True)
         db.rollback()
         nvg = None      # the table says it could not be read; the rest of «Tahlil» stands
     try:
-        extras = extras_report(db, d_from, d_to)
+        extras = extras_report(db, d_from, d_to, units)
     except Exception:
         logger.warning("container-flow: extras report failed", exc_info=True)
         db.rollback()
@@ -1709,8 +1751,108 @@ def prepared(db: Session, day: date, at: Optional[datetime] = None) -> list:
             continue
         out.append({"hour": h, "need": {k: need[h][k] for k in ALL_KEYS if need[h].get(k)},
                     "asked": asked.get(h, {}), "counts": counts,
-                    "due_at": _iso(_due(hs, at)), "late": at > hs - timedelta(minutes=LEAD_MIN)})
+                    # late = past AXO's own deadline for the hour (H−1)
+                    "due_at": _iso(_due(hs, at)), "late": at > hs - timedelta(minutes=DRAFT_MIN)})
     return out
+
+
+# ── AXO: «time to ask» two hours before the hour (2026-11-26) ───────────────
+_TG_ASK = {
+    "uz": {"title": "⏰ Konteyner so'rash vaqti — {hour}", "by": "Logistikaga <b>{due}</b> gacha yuboring.",
+           "btn": "📦 So'rov yuborish"},
+    "uz_cyrl": {"title": "⏰ Контейнер сўраш вақти — {hour}", "by": "Логистикага <b>{due}</b> гача юборинг.",
+                "btn": "📦 Сўров юбориш"},
+    "ru": {"title": "⏰ Пора заявить контейнеры — {hour}", "by": "Отправьте логистике до <b>{due}</b>.",
+           "btn": "📦 Отправить заявку"},
+    "en": {"title": "⏰ Time to ask for containers — {hour}", "by": "Send it to logistics by <b>{due}</b>.",
+           "btn": "📦 Send the request"},
+}
+
+
+def ask_slot(at: datetime) -> tuple:
+    """(production day, hour, its start) AXO asks for at `at`: the clock hour
+    ASK_FROM_MIN ahead, on the production day it belongs to (hours 24–31 are
+    the night after it)."""
+    t0 = (at.astimezone(TZ) + timedelta(minutes=ASK_FROM_MIN)).replace(minute=0, second=0, microsecond=0)
+    d = production_day(t0)
+    return d, t0.hour + (24 if t0.date() != d else 0), t0
+
+
+def _claim_ask(db: Session, slot: str) -> bool:
+    """Take `slot` («YYYY-MM-DD|HH») as the last hour reminded — only if it is
+    later than the one stored. Committed; False when somebody had it."""
+    from sqlalchemy import update as _update
+    from sqlalchemy.exc import IntegrityError
+    for _attempt in (0, 1):
+        n = db.execute(_update(AppSetting).where(AppSetting.key == _ASK_LAST_KEY, AppSetting.value < slot)
+                       .values(value=slot)).rowcount
+        if n:
+            db.commit()
+            return True
+        if db.get(AppSetting, _ASK_LAST_KEY) is not None:
+            db.rollback()
+            return False
+        try:
+            db.add(AppSetting(key=_ASK_LAST_KEY, value=slot))
+            db.commit()
+            return True
+        except IntegrityError:
+            db.rollback()
+    return False
+
+
+def _ask_body(lang: str, hour: int, counts: dict, due: str) -> str:
+    from html import escape as _esc
+    t = _TG_ASK.get(lang) or _TG_ASK["uz"]
+    return "\n".join([f"<b>{_esc(t['title'].format(hour=hour_span(hour)), quote=False)}</b>", "",
+                      _esc(counts_text(counts, lang), quote=False), "", t["by"].format(due=_esc(due))])
+
+
+def _ask_markup(page: str):
+    def markup(lang: str):
+        from telebot import types
+        from app.config import settings as cfg
+        t = _TG_ASK.get(lang) or _TG_ASK["uz"]
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton(
+            t["btn"], web_app=types.WebAppInfo(url=f"{cfg.webapp_url.rstrip('/')}{page}")))
+        return kb
+    return markup
+
+
+def remind_axo_ask(db: Session, at: Optional[datetime] = None) -> int:
+    """AXO hears, two hours before an hour (ASK_FROM_MIN), what it still needs
+    — the brigadirs' and the dispatch areas' figure less what was already asked
+    (`prepared`) — and by when it must be with logistics (H − DRAFT_MIN). Only
+    inside ASK_WINDOW_MIN of that moment, once per hour, behind its own switch;
+    an hour fully asked for already is not mentioned. The button opens
+    «Yangi so'rov» on that hour (`?ask=<day>.<hour>`). Returns how many AXO
+    people were told."""
+    at = at or now()
+    if not settings(db)["notify_axo_ask"]:
+        return 0
+    day, hour, hs = ask_slot(at)
+    if at >= hs - timedelta(minutes=ASK_FROM_MIN - ASK_WINDOW_MIN):
+        return 0                                        # its asking time is past
+    item = next((x for x in prepared(db, day, at) if x["hour"] == hour), None)
+    keys = axo_people(db)
+    if item is None or not keys:
+        return 0
+    if not _claim_ask(db, f"{day.isoformat()}|{hour:02d}"):
+        return 0
+    from app.routers.staff import notify_profile
+    counts = item["counts"]
+    due = f"{(hs - timedelta(minutes=DRAFT_MIN)).astimezone(TZ):%H:%M}"
+    page = f"{NOTIFY_PAGE}?ask={day.isoformat()}.{hour}"
+    done: set = set()
+    for key in keys:
+        done |= notify_profile(
+            db, key, "container_ask_due",
+            {"hour": hour_span(hour), "counts": counts_text(counts), "due": due},
+            type="info", html_fn=lambda lang: _ask_body(lang, hour, counts, due),
+            markup_fn=_ask_markup(page), subject=("page", NOTIFY_PAGE), skip_accounts=done) or set()
+    db.commit()
+    return len(keys)
 
 
 def create_requests(db: Session, day: date, logistics_key: str, items: list, note, actor,
@@ -2057,8 +2199,9 @@ def escalate_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
 # ── the reminder (2026-11-15, the operator: «add a reminder for brigadirs who
 # don't confirm») ─────────────────────────────────────────────────────────────
 # ONE reminder per unit of a split request, while its containers are still not
-# confirmed: when the hour they are for BEGINS — by then they are on the line —
-# or REMIND_AFTER_MIN after the split if the split came later than that. Only
+# confirmed: REMIND_AFTER_MIN into the hour they are for — delivery is due AT
+# the hour since 2026-11-26 (it was an hour ahead, and the reminder came as the
+# hour began) — or REMIND_AFTER_MIN after the split if that is later. Only
 # inside REMIND_WINDOW_MIN of that moment, so a clock that was down (a deploy,
 # the first run of this code) never sends a burst about hours long gone. The
 # part is claimed (`reminded_at`) and committed BEFORE the card goes out, so
@@ -2070,7 +2213,8 @@ REMIND_WINDOW_MIN = 120
 def remind_at(r: ContainerRequest) -> Optional[datetime]:
     if r.assigned_at is None:
         return None
-    return max(hour_start(r.day, r.hour), r.assigned_at + timedelta(minutes=REMIND_AFTER_MIN))
+    after = timedelta(minutes=REMIND_AFTER_MIN)
+    return max(hour_start(r.day, r.hour) + after, r.assigned_at + after)
 
 
 def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
@@ -2361,8 +2505,13 @@ def cell_weights(db: Session, day: date, hour: int, exclude_request_id: Optional
         # «write the name of the workshop … remove the names, put just workshop
         # names» — it replaced the leader's name the same day)
         shops = cell_workshops(db, {c for e in out.values() for c in e["names"]})
+        # … and its BO'LIM — room, block, floor (2026-11-23), where the
+        # containers go
+        from app.services import bolims
+        places = bolims.cell_places(db, {c for e in out.values() for c in e["names"]})
         for e in out.values():
             e["workshops"] = {c: shops[c] for c in e["names"] if c in shops}
+            e["places"] = {c: places[c] for c in e["names"] if c in places}
         return out
     except Exception:
         logger.warning("container-flow: cell weights failed", exc_info=True)
@@ -3102,12 +3251,14 @@ def extra_later(kind: str, extra_id: int) -> None:
     threading.Thread(target=fn, args=(extra_id,), daemon=True).start()
 
 
-def extras_report(db: Session, d_from: date, d_to: date) -> dict:
+def extras_report(db: Session, d_from: date, d_to: date, units: Optional[set] = None) -> dict:
     """«Tahlil»: the period's asks — how many, how many containers asked and
     approved, AXO's answers, per brigadir and per reason. A brigadir who keeps
     asking is the sign that the plan's figures for their lines are wrong.
     Asks the brigadir withdrew count only in `cancelled`."""
-    rows = db.query(ContainerExtra).filter(ContainerExtra.day >= d_from, ContainerExtra.day <= d_to).all()
+    rows = [e for e in db.query(ContainerExtra).filter(ContainerExtra.day >= d_from,
+                                                       ContainerExtra.day <= d_to).all()
+            if units is None or e.manager_id in units]
     live = [e for e in rows if e.status != "cancelled"]
     tot = lambda o: sum(int(v or 0) for v in (o or {}).values())        # noqa: E731
     s = {"asks": len(live), "approved": sum(e.status == "approved" for e in live),

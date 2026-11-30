@@ -16,6 +16,8 @@ export function errText(e, t) {
   const d = e?.response?.data?.detail;
   const code = raw && typeof raw === "object" ? raw.code : null;
   if (code === "day_closed") return t("idleCell.dayClosedErr");
+  // A clock that has not come yet (2026-11-29) — written ahead of the wait.
+  if (code === "future_time") return t("idleCell.futureTimeErr");
   // The «Tozalovchilar» count (2026-09-29): missing, or more people than stood
   // in the cell that day. The limit rides on the refusal, because the cell's
   // number can have been typed after the form opened.

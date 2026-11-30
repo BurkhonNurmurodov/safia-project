@@ -115,6 +115,58 @@ def resolve_access(role: str, matrix: dict,
             "tabs": tabs}
 
 
+# ── «Shaxsiy vakolatlar»: a page row is YES or NO (2026-11-30) ────────────────
+# The role page («Sahifalar (rol bo'yicha)») is gone, so «the role decides» was
+# a state nobody could see from that tab. A row now shows what the target
+# really opens and a save stores an entry only where the wanted answer differs
+# from what it would open without one — the baseline below.
+MIXED = "mixed"   # a login's positions answer a page differently
+
+
+def page_baseline(role: str, matrix: dict,
+                  p_grants: Optional[dict] = None, p_denies: Optional[list] = None,
+                  a_grants: Optional[dict] = None, a_denies: Optional[list] = None,
+                  account: bool = False) -> dict[str, str]:
+    """``{page: "own" | "all"}`` a position — or a login acting as it — opens
+    WITHOUT its own ``page.view`` entries: its role, its other capabilities
+    and, for a login, the position's entries. Absent = closed."""
+    def strip(d):
+        return {k: v for k, v in (d or {}).items() if k not in _PAGE_OF}
+
+    def strip_l(seq):
+        return [k for k in (seq or ()) if k not in _PAGE_OF]
+
+    if account:
+        acc = resolve_access(role, matrix, p_grants, p_denies,
+                             strip(a_grants), strip_l(a_denies), account=True)
+    else:
+        acc = resolve_access(role, matrix, strip(p_grants), strip_l(p_denies))
+    return {r["page"]: ("all" if r["grant"] == "all" else DEFAULT_SCOPE)
+            for r in acc["pages"]}
+
+
+def merge_baselines(bases: list[dict]) -> dict[str, str]:
+    """One login holding several positions: a page they answer differently is
+    MIXED, so a save writes an explicit entry for it."""
+    out: dict[str, str] = {}
+    for p in set().union(*bases) if bases else ():
+        vals = {b.get(p) for b in bases}
+        out[p] = vals.pop() if len(vals) == 1 else MIXED
+    return out
+
+
+def page_entry(base: Optional[str], want: str, scoped: bool) -> tuple[str, Optional[str]]:
+    """The entry that makes a page answer ``want`` ("own" | "all" | "off") over
+    ``base`` (None closed · "own" / "all" open · MIXED): ``("revoke", None)``
+    where the base already answers it, else ``("grant", scope)`` / ``("deny", None)``."""
+    if want == "off":
+        return ("revoke", None) if base is None else ("deny", None)
+    scope = want if scoped else "all"
+    if base is None or base == MIXED:
+        return ("grant", scope)
+    return ("revoke", None) if not scoped or base == scope else ("grant", scope)
+
+
 def _entries(rows, key_of) -> tuple[dict, dict]:
     """``({target: {capability: scope}}, {target: [capability]})`` — grants and
     denies of one entry table, unknown capabilities dropped as the guards do."""

@@ -14,7 +14,8 @@ re-verifies it on every request. The second is a username + password at
   one login, exactly as they share everything else that profile owns.
 - **A browser session is not a different identity.** `web_auth.session_identity()`
   resolves the profile to the very same `(telegram_id, role, role_id, role_ref)`
-  tuple a Telegram login produces, so page grants, capabilities, factory locks
+  tuple a Telegram login produces (a stand-in one when nobody holds it in
+  Telegram — «A login without Telegram» below), so page grants, capabilities, factory locks
   and ownership behave identically — nothing to keep in sync. The one difference:
   `roles: []`, because the role-switcher would move the session to a profile the
   password was never issued for.
@@ -551,6 +552,53 @@ holder's personal grants — and those re-opened pages the profile had closed
 - Account DENIES still apply to a password session (the borrowed holder's):
   subtracting can only hide a page, never show one.
 
+## A login without Telegram (2026-11-28)
+
+The operator: «We're moving out of Telegram … even when the profile isn't
+connected to Telegram, it should be possible to get login and password, also
+should be possible to log in as that person. The login should be created
+automatically when the profile is created.»
+
+- **A profile nobody holds in Telegram signs in all the same.**
+  `web_auth.session_identity` falls back to a STAND-IN identity
+  (`_standin_identity`): `sub` and `role_ref` are `web_auth.standin_id(key)` — a
+  negative number hashed from the profile key, so never a Telegram id, a
+  `telegram_user_roles.id` or `ADMIN_ROLE_REF` (0), and the same after the login
+  is deleted and made again. `role_ref` must NOT be empty: a leader's
+  own-concerns filter compares it, and NULL would match every concern filed
+  without one. `identity._viewer_profile_key` reads a stand-in session's profile
+  off its login (`wu`), so a namesake leader in the same unit is never taken.
+  Once somebody claims the profile in Telegram the identity becomes theirs and
+  live tokens are re-issued (`stale_claims`).
+- **Who still cannot**: an ended leader (`ended_on`), an archived unit, and an
+  ADMIN profile with no `admins` row — every admin door checks that row by
+  Telegram id. These answer `no_holder` on create / «open as» and
+  `profile_unavailable` at sign-in, as before.
+- **Every new profile gets a login as it is made** — `web_auth.ensure_login`, in
+  a savepoint so a clash never fails the profile's own write: the admin form
+  (`POST /api/profiles/admin`), the Verifix sync's new leaders
+  (`cell_register.create_leader`) and new units (`verifix_sync._create_unit`).
+  Nothing is DM'd; an admin reads the password on the profile page (reveal /
+  copy) and hands it over. Admins get none. Profiles that existed
+  before got theirs the same way, once, on the operator's «yes, backfill all»
+  (`startup.web_logins_backfill_nov28`, v4.696.1: units not archived, leaders
+  not ended, top / shift managers, category owners; its count DM'd to admins).
+  **Guests were left out of that first pass and that was wrong** — a guest is a
+  real person (30 Nov: «Islom Alixo'jayev», `guest:477`, still answered «this
+  profile can't sign in»). From v4.701.0 a guest signs in like everyone else,
+  and `startup.web_logins_guests_nov30` gave every guest profile a login once —
+  except a bot sign-up still PENDING approval, which is a request, not a person.
+- **«Parolni unutdim» leaves a holder-less profile's password alone**
+  (`/api/auth/web/forgot`): a new password would reach nobody, and anybody who
+  typed the username could lock the person out. The answer is the same
+  `{"ok": true}` (no membership oracle) and the register says `no_holder`; the
+  screen's message tells a person without Telegram to ask an administrator.
+- **Consequence**: unlinking the last Telegram account no longer locks a login —
+  it signs out its sessions, but the password still works. To shut somebody out,
+  «Kirishni o'chirish» (disable), reset or delete the login.
+- The card's toast says «sent» only when a DM went out (`sent` in the answer),
+  else just «created».
+
 ## A profile photo is kept by the browser, at the size it is drawn (2026-11-14)
 
 Found on «Brigadirlar reytingi» (v4.511.0, measured on production 13 Nov): the
@@ -594,3 +642,52 @@ avatar drawn at 30 px. Every page that draws a `ProfileAvatar` paid the same.
   is `get_profile_photo` now (`tests/test_profile_photo_sizes` holds the name).
 - Not done: the Verifix people photos (`/api/people/:id/photo`, `photoUrl`) —
   their URL names no version, so they stay `no-store`.
+
+## «Yangilanish kerak» repairs the device before it gives up (2026-11-26)
+
+The operator's installed Safari app («Add to Dock») stood on «Yangilanish
+kerak — Ilovani yopib, qaytadan oching» through every reload and re-open, while
+the server, the build and the engine were all fine (every code file imported in
+a fresh WebKit, with and without the worker). That screen is `staleReload`
+(`frontend/index.html`) called twice within 30 s: a code file failed, a reload
+did not help. A reload that does not help means the failing answer is STORED ON
+THE DEVICE, and «close and reopen» reads the same store.
+
+- **The dead end repairs once, then reports** (`repairStored` in `index.html`):
+  for every code file and stylesheet the page asked for it notes the answer as
+  stored (`cache: 'force-cache'` — status, type and size) and whether the
+  worker's cache holds it, unregisters the worker and drops the `safia-*`
+  caches, asks the server for each again (`cache: 'reload'`, which overwrites
+  the stored answer), posts what it found to `/api/boot-report` (stage
+  `stale-reload`) and reloads. Only a failure within two minutes of that
+  repair shows the «close and reopen» text, and reports again. Nothing in
+  localStorage is touched, so nobody is signed out.
+- **How to read that report.** «Engine said» is the browser's own error for the
+  import (Vite's `vite:preloadError`; a script tag writes its own line). A file
+  line — «stored: 200 text/html 15 B (worker cache: yes), server: 200
+  application/javascript 9680 B» — names the bad copy and which store held it.
+  «Every file answered the same» with an engine error means the file loaded and
+  THREW, or was not among those checked.
+- **What happened on that Mac is NOT known.** Its first report (status only,
+  scripts only) read «worker in control: true — 68 files — every file answered
+  200, as stored and from the server», and the app opened after the repair. So
+  it was not a kept «not found». Left open: a stored copy answering 200 with
+  the wrong body, a stylesheet (not checked then), or the worker itself — two
+  new workers had been deployed between the stuck screen and that open, so the
+  old cache may have been on its way out anyway. macOS does not let the web
+  app's container be read, so the next report is the only evidence there is.
+- **A missing `/assets` file is answered `no-store`** (`ImmutableStaticFiles`
+  in `main.py`, `tests/test_missing_asset_not_cached.py`) — found on the way and
+  closed, not the cause above. Its 404 left with no Cache-Control, Cloudflare
+  stamped it `max-age=14400` and cached it at the edge, so a browser asking for
+  a chunk in a moment it is not on disk would keep «not found» for four hours.
+  Check after any change there: two `curl -I` of a made-up `/assets/x.js` must
+  both say `no-store` and never `cf-cache-status: HIT`.
+- **Not closed:** the worker's install stores whatever answers 200
+  (`cache.add` in `src/sw.js` skips `storable`), and nginx's restart fallback
+  answers a file missing from disk with `index.html`/200 — together a way to
+  park the shell under a code file's name. Nothing ties it to that Mac.
+- **Known mislabel:** a stall report from under that overlay says «the session
+  check»: the loader AuthGate rendered stays mounted (hidden) while the page's
+  code is awaited, and its clock keeps running. Read such a report as «a
+  page's code».

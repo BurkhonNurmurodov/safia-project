@@ -25,6 +25,7 @@ import FormField from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
 import CountStepper from "../ui/CountStepper";
 import ActionMenu from "../ui/ActionMenu";
+import Tooltip from "../ui/Tooltip";
 import TableCard, { Th, SectionHead } from "../ui/DataTable";
 import { SkeletonBlock } from "../ui/Skeleton";
 import { SplitBar, SplitLegend } from "../ui/Meter";
@@ -32,18 +33,23 @@ import { nameHue } from "../ui/ProfileAvatar";
 import { useTranslit } from "../../utils/transliterate";
 import { surnameInitial } from "../../utils/personName";
 import api from "../../utils/api";
+import { useLang } from "../../context/LangContext";
+import { useFactory, factoryName } from "../../context/FactoryContext";
 import {
   KEYS, span, hhmm, sum, fmt, errText, Chip, ReasonFields, reasonOk, fieldCls, fieldStyle,
   useNow, minsTo, hourStartMs, durText, DueText, countsText, CountPills, UNSEEN_WARN_MIN, STAGE_COLORS, SOON_MIN,
   refreshFlow, LIVE_LIST, requestsEvery, useExtras, ALL_KEY, useLogisticsPick, LogisticsField, toName,
   ALL_KEYS, SEND_KEYS, isSend, TypeName, TYPE_COLORS, useSendAreas, shiftName,
   defaultHour, COUNT_GRID, COUNT_PAIR,
-  CellList, cellBreakdown, cellsText,
+  CellList, cellBreakdown, cellsText, BolimSummary,
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
 
-const LEAD_MIN = 60;           // a request is due an hour before its hour
-const SOON_HOURS = 2;           // an hour with no request inside this window reads yellow
+// AXO's window for an hour (2026-11-26, the server's ASK_FROM_MIN / DRAFT_MIN):
+// it opens two hours before the hour (yellow while nothing is asked) and closes
+// an hour before it — logistics has the request then — red after that.
+const ASK_BY_MIN = 60;
+const ASK_FROM_MIN = 120;
 
 // A request still waiting that its addressee has not opened yet (2026-11-14,
 // the operator: Nuriddin aka must see which requests are new). Only for the
@@ -314,7 +320,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     </span>
   );
   const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu,
-    shops: logiSide ? q.data?.workshops : null };
+    shops: logiSide ? q.data?.workshops : null, places: logiSide ? q.data?.places : null };
 
   return (
     <div className="flex flex-col gap-4">
@@ -493,10 +499,20 @@ function RequestRow({ r, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAcc
         <span className="flex items-center gap-2.5 min-w-0">
           <FromTo r={r} t={t} tl={tl} />
           {r.accepted_at ? <AcceptMark r={r} t={t} tl={tl} me={me} /> : !addressee && <SeenMark r={r} t={t} now={now} />}
+          {/* AXO's comment opens on ONE click (2026-11-23, the operator: «make it
+              visible after one click and I want to see what kind of comment AXO
+              wrote») — it was a hover title, which a phone never shows */}
           {r.note && (
-            <span className="inline-flex shrink-0" title={r.note} aria-label={r.note}>
-              <MessageSquareText size={13} style={{ color: "var(--text-3)" }} />
-            </span>
+            <Tooltip icon={MessageSquareText} size={14} color="var(--text-2)" width="18rem"
+              label={`${t("cflow.comment")}: ${tx(r.note)}`}
+              text={(
+                <>
+                  <span className="block mb-1 font-semibold" style={{ color: "var(--text-1)" }}>
+                    {t("cflow.comment")} · {tl(r.created_by) || "—"}
+                  </span>
+                  <span className="block text-xs" style={{ color: "var(--text-1)" }}>{tx(r.note)}</span>
+                </>
+              )} />
           )}
         </span>
       </td>
@@ -641,7 +657,7 @@ const unitInk = (name) => `hsl(${nameHue(name || "")}, 58%, 55%)`;
 // own hue (2026-11-22, the operator: logistics must tell the brigadirs of a
 // split apart at a glance) — a soft tint, a coloured left edge, the name in
 // the hue through `.chat-ink`, so it reads on both themes.
-function PartBlock({ p, t, tl, shops }) {
+function PartBlock({ p, t, tl, shops, places }) {
   const got = p.received;
   const short = got && KEYS.some((k) => (got[k] ?? 0) < (p.counts[k] ?? 0));
   const ink = unitInk(p.unit);
@@ -656,6 +672,7 @@ function PartBlock({ p, t, tl, shops }) {
         <div className="min-w-0 flex-1">
           <div className="chat-ink text-[13px] font-semibold leading-snug break-words" style={{ "--ink": ink }}>{tl(p.unit) || "—"}</div>
           <div className="text-xs tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, p.counts)}</div>
+          <BolimSummary t={t} codes={Object.keys(p.cells ?? {})} places={places} className="mt-1" />
           {short && (
             <div className="text-xs tabular-nums font-medium" style={{ color: "var(--status-bad)" }}>
               {t("cflow.board.got").replace("{x}", countsText(t, got) || "0")}
@@ -668,7 +685,7 @@ function PartBlock({ p, t, tl, shops }) {
             : <Chip tone="ok" icon={Check}>{t("cflow.rcv.st.all")}</Chip>}
         </span>
       </div>
-      <CellList t={t} cells={p.cells} workshops={shops} />
+      <CellList t={t} cells={p.cells} workshops={shops} places={places} />
     </li>
   );
 }
@@ -677,7 +694,7 @@ function PartBlock({ p, t, tl, shops }) {
 // toggles it: one button laid under the head (a button cannot hold «Taqsimlash»
 // and ⋮ inside it), the head's own content drawn over it and letting the press
 // through, the two controls taking theirs.
-function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops }) {
+function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places }) {
   const fresh = isFresh(r, me, logi);
   const area = r.area_id != null;
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
@@ -761,7 +778,7 @@ function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, ma
           )}
           {r.status === "assigned" && r.parts.length > 0 && (
             <ul className="grid gap-3 pt-2.5 md:grid-cols-2 2xl:grid-cols-3" style={{ borderTop: "1px solid var(--border)" }}>
-              {r.parts.map((p) => <PartBlock key={p.manager_id} p={p} t={t} tl={tl} shops={shops} />)}
+              {r.parts.map((p) => <PartBlock key={p.manager_id} p={p} t={t} tl={tl} shops={shops} places={places} />)}
             </ul>
           )}
           {!area && r.status === "assigned" && r.given && sum(r.given) > 0 && (
@@ -898,8 +915,8 @@ function DayStrip({ t, day, list, loading, now, onPick }) {
   }, [need.data, list]);
   const stateOf = (e) => {
     if (e.asked > 0) return e.open ? (e.overdue ? "late" : "open") : "done";
-    const left = (hourStartMs(day, e.hour) - LEAD_MIN * 60_000 - now) / 60_000;
-    return left < 0 ? "missed" : left <= SOON_HOURS * 60 ? "soon" : "later";
+    const left = (hourStartMs(day, e.hour) - ASK_BY_MIN * 60_000 - now) / 60_000;
+    return left < 0 ? "missed" : left <= ASK_FROM_MIN - ASK_BY_MIN ? "soon" : "later";
   };
   const states = hours.map(stateOf);
   const missing = states.filter((s) => s === "missed" || s === "soon").length;
@@ -1224,7 +1241,9 @@ const blankRow = () => ({ id: rowSeq++, unit: null, counts: {}, need: null });
 // request, no limit, nobody confirms it. It starts as every dispatch container
 // and lid asked; a crate may go there too when the day needs it.
 function AssignModal({ t, r, onClose, onDone, onFail }) {
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
+  const { lang } = useLang();
+  const { factories } = useFactory();
   const types = KEYS.filter((k) => r.lines[k] != null);         // the brigadirs' rows: crates
   const allTypes = ALL_KEYS.filter((k) => r.lines[k] != null);  // everything the request carries
   // a request with no crates — dispatch only (a night hour, 2026-11-20): no
@@ -1284,17 +1303,26 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
   // the brigadir's cells by the hour's need (`cellSplit`, the server's twin stores
   // the same numbers at the split)
   const cellEntry = (unit) => hint.data?.cells?.[String(unit)];
+  // each brigadir's plant once the list spans more than one (Uchtepa · Almaty,
+  // 2026-11-23); a request is still split across both
+  const plantOf = (u) => {
+    if (new Set((units.data ?? []).map((x) => x.factory_id ?? null)).size < 2 || u.factory_id == null) return "";
+    const f = factories.find((x) => x.id === u.factory_id);
+    return f ? ` · ${tx(factoryName(f, lang))}` : "";
+  };
   const opts = (mine) => (units.data ?? []).filter((u) => u.id === mine || !taken.has(u.id))
     .map((u) => {
       const room = roomOf(u.id);
+      const plant = plantOf(u);
       return {
-        value: u.id, room,
-        label: `${tl(u.name)}${u.shift ? ` · S${u.shift}` : ""}`,
+        value: u.id, room, plant,
+        label: `${tl(u.name)}${u.shift ? ` · S${u.shift}` : ""}${plant}`,
         disabled: !hint.isLoading && room === 0 && u.id !== mine,
         title: room === 0 ? t("cflow.lim.noneLeft") : undefined,
       };
     })
-    .sort((a, b) => (b.room > 0) - (a.room > 0) || a.label.localeCompare(b.label));   // by the name as shown
+    // room first, then plant by plant, then by the name as shown
+    .sort((a, b) => (b.room > 0) - (a.room > 0) || a.plant.localeCompare(b.plant) || a.label.localeCompare(b.label));
   const set = (id, patch) => { setTouched(true); setRows((rs) => rs.map((x) => (x.id === id ? { ...x, ...patch } : x))); };
   const m = useMutation({
     mutationFn: () => api.post(`/api/container-flow/requests/${r.id}/assign`, {
@@ -1389,6 +1417,11 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
                   )}
                 </div>
               </FormField>
+              {/* WHERE this brigadir's teams are — their bo'lims, as soon as
+                  the brigadir is picked (2026-11-23) */}
+              {picked && (
+                <BolimSummary t={t} codes={cellEntry(row.unit)?.names} places={cellEntry(row.unit)?.places} />
+              )}
               <div className={`${COUNT_GRID} gap-2.5`}>
                 {types.map((k) => {
                   const cap = row.unit == null ? r.lines[k] : capOf(row.unit, k);
@@ -1414,7 +1447,7 @@ function AssignModal({ t, r, onClose, onDone, onFail }) {
               </div>
               {picked && (
                 <CellList t={t} cells={cellBreakdown(cellEntry(row.unit), row.counts, types)}
-                  workshops={cellEntry(row.unit)?.workshops} />
+                  workshops={cellEntry(row.unit)?.workshops} places={cellEntry(row.unit)?.places} />
               )}
             </div>
           );

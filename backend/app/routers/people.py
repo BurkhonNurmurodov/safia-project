@@ -28,6 +28,7 @@ from app.database import get_db
 from app.identity import viewer_leader_profile_ids, viewer_profile_key
 from app.models import Cell, EmployeeHonour, Manager
 from app.permissions import page_allowed, require_page
+from app.services import factory_scope
 from app.services import action_log, people, shift_scope
 from app.services import turnover as tv
 from app.services.day_state import confirmed_pairs
@@ -64,6 +65,10 @@ def _iso(d) -> Optional[str]:
 
 def _scope(db: Session, payload: dict) -> people.Scope:
     role = payload.get("role")
+    # A top-manager pinned to one plant reads that plant's people (2026-11-26).
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:
+        return people.Scope(units=plant)
     if role in ("admin", "top-manager") or page_scope_is_all(db, payload, "people"):
         return people.Scope(all_=True)
     if role == "supervisor":
@@ -170,8 +175,16 @@ def photo(eid: str, size: int = Query(default=96, ge=32, le=960),
     """The person's Verifix identification photo, squared (96) or a view
     (960) — `verifix_explore.photo`, the «Verifix (test)» door, served only
     for a person the viewer may read."""
-    from app.services import verifix_explore, verifix_org
     _person(db, payload, eid)
+    return photo_response(db, eid, size)
+
+
+def photo_response(db: Session, eid: str, size: int) -> Response:
+    """The Verifix photo of `eid`, as the answer. WHO may see it is the
+    caller's question, settled before this is called: «Xodim kartasi» asks
+    `_person`; «Nomzodlarni baholash» serves its own candidates' faces
+    (`routers/assessment.candidate_photo`)."""
+    from app.services import verifix_explore, verifix_org
     org, _ = verifix_org.stored(db)
     sha = (((org or {}).get("emps") or {}).get(str(eid)) or {}).get("photo")
     if not sha:

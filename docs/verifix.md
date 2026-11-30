@@ -356,7 +356,9 @@ once, and followed through the tie from then on; history is never affected.
   strict match narrowed by its Verifix workshop. Everything else is listed in
   «Bog'lanmaganlar», where the admin ties the pair by hand (`verifix_ties`, a
   hand tie wins over every rule). One person may head two units (the Suvonov
-  pair); one person on two PROFILES is followed for neither (`shared_tie`). The
+  pair); one person on two profiles of the SAME role is followed for neither
+  (`shared_tie`) — of different roles, each is followed (see «One person, one
+  row per role»). The
   boot seed promoted the 4–8 Oct ties (`leader_kind_meta.vfx.id`,
   `supervisor_kind_meta.vfx.id`), dropped ids shared by two profiles, opened
   archive spans for archived cells and marked the 5 Oct photos as the sync's.
@@ -643,6 +645,22 @@ the role opens. **Admin-only**, three ways (`adminOnly` nav entries,
   slot (`FetchedAt updating`), and `SectionNote` no longer prints a
   «qayta o'qilmoqda» line above the rows. «Hisobotlar»' stamp keeps its time
   the same way, and «Liderlar KPI»'s run on open no longer spins its button.
+- **…and the server always has something old to show** (same day: «Still» —
+  «Lavozimlar» opened on a skeleton after a deploy). `_Cache` and the register
+  feeds lived in the worker's memory only (60 keys / 40 lists), so after every
+  backend deploy, or once a key fell out, the page waited on Verifix. Every
+  answer is now also written to `kept_answers` (`kept_store.DbStore`,
+  «verifix-test» and «verifix-feeds», 7 days, on a thread — `vx.keep`: always
+  SCRUBBED first, so no passport, PINFL, tax, family or wage field is ever
+  written; a key at most once per 10 min; old rows pruned every 6 h;
+  `tests/test_vfx_kept.py`) and a key memory
+  lacks is served from there AT ONCE — with its own time on the stamp — and
+  read again behind it ONCE (`refreshing`), as «Hisobotlar» does. Only a key
+  never read anywhere still waits — and «Отчёт по посещениям», which opens on
+  YESTERDAY (a new key every morning), is read by the clock so it never does:
+  today's and yesterday's reports at 00:10 and 06:10 Tashkent, and after a boot
+  when the store holds neither (`warm_timesheet`, job `vfx-timesheet-warm`;
+  the operator: «Yes, add it»).
 - **Nothing heavy is held whole.** A list whose rows carry every line of a
   document (timebooks) is read a few documents per page (`PAGE_SIZE`) and kept
   as one SUMMARY row per document (`project`); a document's lines are read when
@@ -683,3 +701,27 @@ same GET returns the stored result (app setting
   month at a time, 800 people per request, only people who sat in a coded node
   at some point; a read cut short is stored `partial: true` and is not the
   whole.
+
+## One person, one row per role (2026-11-24)
+
+The operator's call, for Erkanboyev Zafarjon — officially a leader (Verifix
+«Лидер · 4112»), on trial in a second role, with two profiles on the platform.
+One Verifix person may now be tied to several rows **by hand**, one per role:
+
+- **The rule** (`verifix_sync.tie_by_hand`): a profile is refused only over
+  another profile of the SAME role (`taken_by` names it). A unit is the
+  brigadir's role, so it shares with any profile, and one brigadir still heads
+  two units (the Suvonov pair). Two leader profiles for one person stay
+  refused — rankings, turnover and KPI would count them twice.
+- **The database** holds it: `uq_role_profiles_vfx_employee_role` on
+  `role_profiles (vfx_employee_id, role)` replaced the one-profile index
+  (`startup._ensure_vfx_profile_unique`), so the pass and a brigadir's pick
+  still cannot both create a leader profile for one seat.
+- **The pass follows every row** (`profiles_by_emp`): name, photo, dismissal
+  on each. Only two profiles of one role are `shared_tie` (followed for
+  neither). The seats read the person's LEADER profile, so a leader who also
+  heads a unit keeps running their cell (the unit check is skipped for them),
+  and stays in the «Boshqaruvchi» picker (`cell_register` `pickable`).
+- **Automatic ties stay one person, one row**: the tie run, `_gone_leader`
+  and `create_leader` still skip anyone tied to anything. A second row is
+  always a person's decision.

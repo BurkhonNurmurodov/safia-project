@@ -34,7 +34,8 @@ class ExtApiTest(unittest.TestCase):
             for _ in range(ops_door.BAD_LIMIT):
                 ops_door.note_bad(ip)
             with mock.patch.object(ext_api.api_tokens, "use",
-                                   side_effect=lambda db, v: live if v == "sfx_good" else None):
+                                   side_effect=lambda db, v: live if v == "sfx_good" else None), \
+                    mock.patch.object(ext_api.api_tokens, "reaches", return_value=True):
                 self.assertEqual(ext_api._client(req("sfx_good"), tokens_exist), "Logistika · logistics")
                 with self.assertRaises(HTTPException) as e:
                     ext_api._client(req("sfx_wrong"), tokens_exist)
@@ -66,8 +67,14 @@ class ExtApiTest(unittest.TestCase):
         from app.services import ext_api_manual as m
         for lang in m.LANGS:
             self.assertEqual(set(m._S[lang]), set(m._S["en"]), lang)
-            self.assertEqual(len(m.manual(lang)["blocks"]), len(m.manual("en")["blocks"]))
+            for part in (None, *m.PARTS):
+                self.assertEqual(len(m.manual(lang, part)["blocks"]), len(m.manual("en", part)["blocks"]))
         self.assertEqual(m.manual("xx")["lang"], "ru")
+        # each tab's manual names its own endpoints only; the whole one names all four
+        heads = lambda part: [b["text"] for b in m.manual("en", part)["blocks"] if b["type"] == "heading" and b["text"].startswith("GET ")]
+        self.assertEqual(heads("equipment"), ["GET /equipment"])
+        self.assertNotIn("GET /equipment", heads("production"))
+        self.assertEqual(len(heads(None)), 4)
 
     def test_stored_clock(self):
         d = date(2026, 11, 7)
@@ -80,6 +87,105 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(ext_api._stored_clock(d, None), (None, None))
         self.assertEqual(ext_api._ts(datetime(2026, 11, 7, 7, 59)), "2026-11-07T07:59+05:00")
 
+    def test_equipment_follows_the_register(self):
+        from unittest import mock
+        from app.routers import equipment
+        from app.services import ext_api_manual as m
+        # the door sends the register's own columns, and the manual documents them, in that order
+        self.assertEqual(ext_api.EQUIPMENT_FIELDS, ("id", *equipment.FIELDS))
+        self.assertEqual([f for f, _t, _k in m._rows("equipment")], list(ext_api.EQUIPMENT_FIELDS))
+        row = SimpleNamespace(**{k: "" for k in ext_api.EQUIPMENT_FIELDS})
+        row.id, row.name_doc, row.status = 7, "Food Mixer", "c"
+        out = ext_api._equipment(row)
+        self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
+        # a column the register gains is listed at once, in the general words until its own are written
+        with mock.patch.object(ext_api, "EQUIPMENT_FIELDS", (*ext_api.EQUIPMENT_FIELDS, "room")):
+            for lang in m.LANGS:
+                eq = m.reference(lang, "equipment")["endpoints"][0]["groups"][0]["fields"]
+                self.assertEqual((eq[-1]["name"], eq[-1]["text"]), ("room", m._S[lang]["f_eq_any"]))
+
+    def test_every_endpoint_says_what_the_manual_says(self):
+        # each answer's keys are the manual's rows, in its order: a field added to an
+        # endpoint without its words (or words without the field) fails here
+        from unittest import mock
+        from app.services import ext_api_manual as m, pp_containers
+        names = lambda sec: [n for f, _t, _k in m._rows(sec) for n in f.split(", ")]
+
+        class Q:                                    # db.query(…)[.filter(…)].all()
+            def __init__(self, rows): self.rows = rows
+            def filter(self, *a): return self
+            def all(self): return self.rows
+        db = lambda rows: SimpleNamespace(query=lambda *a: Q(rows))
+        day = "2026-11-09"
+        cell = SimpleNamespace(id=1, verifix_code="9422", sap_code="A2894", wc_group="A")
+        line = {"work_center": "A2894", "wc_group": "A", "sap_code": "100", "name": "Non", "uom": "шт",
+                "plan_qty": 10, "actual_qty": 8, "total_labor": 30, **{c: 5 for c in pp_containers.CONTAINERS}}
+        with mock.patch.object(ext_api, "_cells", return_value=[(cell, 5, "Ali")]), \
+                mock.patch("app.routers.production._build_dashboard", return_value={"rows": [line]}), \
+                mock.patch.object(ext_api.zagruzka_source, "wc_group_labor", return_value={}), \
+                mock.patch.object(ext_api.zagruzka_source, "cell_labor", return_value={(1, day): (30, 24)}), \
+                mock.patch.object(ext_api.live_day, "is_live", return_value=False):
+            c = ext_api.cells(date=day, db=db([SimpleNamespace(id=5, name="Aripova", shift=1)]))["cells"][0]
+            p = ext_api.production(date=day, cell=None, db=None)["cells"][0]
+            a = ext_api.attendance(date=day, cell=None, db=db([SimpleNamespace(
+                manager_id=5, worker_name="Ali", job_title="Pekar", verifix_code="9422",
+                clock_in_out="07:59 - 16:59 (8.47)")]))["cells"][0]
+        self.assertEqual(list(c), names("cells"))
+        self.assertEqual(list(p), names("production"))
+        self.assertEqual(list(p["skus"][0]), names("sku"))
+        self.assertEqual(list(a) + list(a["workers"][0]), names("attendance"))
+        # every container type the door sends is named in each language's words
+        self.assertEqual(sorted(p["skus"][0]["containers"]), sorted(pp_containers.keys()))
+        for lang in m.LANGS:
+            self.assertEqual([k for k in pp_containers.keys() if k not in m._S[lang]["f_sku_cont"]], [], lang)
+
+    def test_the_page_reference_covers_every_endpoint_of_its_api(self):
+        from app.services import api_tokens, ext_api_manual as m
+        for lang in ("uz", "uz_cyrl", "ru", "en"):
+            for part, eps in api_tokens.APIS.items():
+                r = m.reference(lang, part)
+                self.assertEqual([e["path"] for e in r["endpoints"]], list(eps))
+                self.assertTrue(all(f["text"] for e in r["endpoints"] for g in e["groups"] for f in g["fields"]))
+        eq = m.reference("en", "equipment")
+        self.assertEqual([f["name"] for f in eq["endpoints"][0]["groups"][0]["fields"]], list(ext_api.EQUIPMENT_FIELDS))
+        self.assertEqual((eq["params"], [e["status"] for e in eq["errors"]]), ([], ["401", "403", "429"]))
+
+    def test_every_ext_route_is_in_the_registry(self):
+        from app.services import api_tokens
+        ends = {r.path.rsplit("/", 1)[-1] for r in ext_api.router.routes}
+        self.assertEqual(ends, set(api_tokens.ENDPOINT_API))
+        self.assertEqual(set(api_tokens.APIS), set(__import__("app.services.ext_api_manual",
+                                                               fromlist=["PARTS"]).PARTS))
+
+    def test_a_token_reaches_only_its_endpoints_under_its_owners_tabs(self):
+        from unittest import mock
+        from app.services import api_tokens as at
+        legacy = SimpleNamespace(owner_key=None, endpoints=None)
+        self.assertEqual(at.endpoints_of(legacy), at.LEGACY_ENDPOINTS)
+        with mock.patch.object(at, "_legacy_tabs", return_value=tuple(at.APIS)):   # an owner's
+            self.assertTrue(at.reaches(None, legacy, "production"))
+            self.assertFalse(at.reaches(None, legacy, "equipment"))
+        with mock.patch.object(at, "_legacy_tabs", return_value=()):               # anyone else's
+            self.assertFalse(at.reaches(None, legacy, "production"))
+        row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "equipment"])
+        with mock.patch.object(at, "tabs_for_key", return_value=("production",)):
+            self.assertTrue(at.reaches(None, row, "cells"))
+            self.assertFalse(at.reaches(None, row, "production"))    # not chosen
+            self.assertFalse(at.reaches(None, row, "equipment"))     # tab taken away
+            self.assertFalse(at.reaches(None, row, "nope"))
+        self.assertEqual(at.clean_endpoints(["equipment", "cells", "x"], ["production"]), ["cells"])
+
+    def test_the_door_refuses_an_endpoint_the_token_does_not_open(self):
+        from unittest import mock
+        req = SimpleNamespace(headers={"x-api-key": "sfx_good"}, client=None,
+                              url=SimpleNamespace(path="/api/ext/v1/equipment"))
+        live = SimpleNamespace(owner_name="3D", owner_tid=1, name="factory")
+        with mock.patch.object(ext_api.api_tokens, "use", return_value=live), \
+                mock.patch.object(ext_api.api_tokens, "reaches", return_value=False):
+            with self.assertRaises(HTTPException) as e:
+                ext_api._client(req, None)
+        self.assertEqual(e.exception.status_code, 403)
+        self.assertEqual(e.exception.detail["code"], "no_endpoint")
 
 if __name__ == "__main__":
     unittest.main()

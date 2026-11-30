@@ -29,7 +29,8 @@ log = logging.getLogger(__name__)
 
 def _state(db: Session) -> dict:
     cfg = tasker.config(db)
-    return {**cfg, "default_base": tasker.PROD_BASE, "last_test": tasker.last_test(db)}
+    return {**cfg, "default_base": tasker.PROD_BASE, "last_test": tasker.last_test(db),
+            "dept_cells": tasker.cells_view(db), "cells": tasker.cell_options(db)}
 
 
 @router.get("")
@@ -68,6 +69,29 @@ def save_tasker(body: TaskerIn, db: Session = Depends(get_db),
                       target_name="Tasker", details=details, changes=changes)
     log.info("tasker: %s saved the connection (%s)", _who(admin),
              ", ".join(sorted(changed)) or "no change")
+    return _state(db)
+
+
+class CellsIn(BaseModel):
+    branch_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=200)
+    cells: list[int] = Field(default_factory=list, max_length=400)
+
+
+@router.put("/cells")
+def save_cells(body: CellsIn, db: Session = Depends(get_db),
+               admin: dict = Depends(require_tab("tasker"))):
+    """One department's cells, replaced whole (`tasker.set_cells`)."""
+    try:
+        old, new = tasker.set_cells(db, body.branch_id, body.name, body.cells)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    codes = tasker.cell_codes(db)
+    fmt = lambda ids: ", ".join(codes.get(i, f"#{i}") for i in ids) or "—"  # noqa: E731
+    action_log.enrich(target_kind="setting", target_id=f"tasker:{body.branch_id}",
+                      target_name=body.name or body.branch_id, changes=[("cells", fmt(old), fmt(new))])
+    log.info("tasker: %s set %s's cells: %s → %s", _who(admin), body.branch_id, fmt(old), fmt(new))
     return _state(db)
 
 

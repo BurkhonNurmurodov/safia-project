@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutGrid, Plus, RefreshCw, Pencil, Trash2, Users, Flag, Hash,
   FileSpreadsheet, ShieldCheck, UserRound, UserCheck, Layers, AlertTriangle, Archive, ArchiveRestore, Gauge,
-  Workflow, Target, Tag,
+  Workflow, Target, Tag, MapPin,
 } from "lucide-react";
 import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import Layout from "../components/layout/Layout";
@@ -19,6 +19,8 @@ import KPICard from "../components/ui/KPICard";
 import useIsMobile from "../hooks/useIsMobile";
 import CellLink from "../components/ui/CellLink";
 import CellFormModal from "../components/CellFormModal";
+import BolimsModal from "../components/BolimsModal";
+import { bolimLine } from "../utils/bolim";
 import { CellManagerDialog, PendingChip, ManualMark } from "../components/CellManagerPicker";
 import GroupBadge from "../components/ui/GroupBadge";
 import { wcGroupLabel } from "../utils/wcGroup";
@@ -361,6 +363,10 @@ export default function Cells() {
   const cells = data?.cells ?? [];
   const units = (data?.supervisors ?? []).filter((s) => !s.archived);
   const leaders = data?.leaders ?? [];
+  // The bo'lims (room · block · floor, 2026-11-23) — a filter and the
+  // «Bo'limlar» editor; no column (the operator, the same day).
+  const bolims = data?.bolims ?? [];
+  const [bolimsOpen, setBolimsOpen] = useState(false);
 
   // Workshop name in the viewer's language, Russian as the fallback (shared
   // resolver — every language column is nullable, see utils/cellName). The
@@ -383,6 +389,8 @@ export default function Cells() {
   // «Jarayonlar»: "" all · "one" one process · "many" several.
   const [fProc, setFProc] = usePersistentState("cells_filter_proc", "");
   const procSel = ["", "one", "many"].includes(fProc) ? fProc : "";
+  // Bo'lim: "" all · "none" not placed · bolim id.
+  const [fBolim, setFBolim] = usePersistentState("cells_filter_bolim", "");
 
   // Set when the server narrowed the register to the viewer's OWN unit — a
   // supervisor who opens the page through their role (backend
@@ -415,6 +423,8 @@ export default function Cells() {
     || leaders.some((l) => String(l.id) === fLeader) ? fLeader : "";
   const ownerSel = !data || ["", "none", "differs"].includes(fOwner)
     || leaders.some((l) => String(l.id) === fOwner) ? fOwner : "";
+  const bolimSel = !data || fBolim === "" || fBolim === "none"
+    || bolims.some((b) => String(b.id) === fBolim) ? fBolim : "";
 
   // Per-column sort (desktop table headers) — key:null falls back to verifix.
   const [sort, setSort] = usePersistentState("cells_sort", { key: null, dir: "asc" });
@@ -506,7 +516,7 @@ export default function Cells() {
   // the search are cleared, the status set to active, then the card's own pick.
   const showOnly = (apply) => {
     setSearch(""); setFBrigadir(""); setFLeader(""); setFOwner("");
-    setFZag(""); setFProc(""); setFStatus("active");
+    setFZag(""); setFProc(""); setFBolim(""); setFStatus("active");
     apply();
   };
 
@@ -537,10 +547,11 @@ export default function Cells() {
       if (zagSel === "off" && c.in_load) return false;
       if (procSel === "one" && !c.one_process) return false;
       if (procSel === "many" && c.one_process) return false;
+      if (bolimSel === "none" ? c.bolim_id : bolimSel && String(c.bolim_id) !== bolimSel) return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cells, search, brigadirSel, leaderSel, ownerSel, statusSel, zagSel, procSel, lang, tl, tx]);
+  }, [cells, search, brigadirSel, leaderSel, ownerSel, statusSel, zagSel, procSel, bolimSel, lang, tl, tx]);
 
   // Sort by the clicked column; the default (no column picked) is a natural sort
   // by verifix code — the register's identity — shared by the table and cards.
@@ -610,6 +621,11 @@ export default function Cells() {
     { value: "", label: t("admin.profiles.cellStatusAll") },
     { value: "on", label: t("admin.profiles.cellZagOn") },
     { value: "off", label: t("admin.profiles.cellZagOff") },
+  ];
+  const bolimOpts = [
+    { value: "", label: t("admin.profiles.cellStatusAll") },
+    { value: "none", label: t("bolim.filterNone") },
+    ...bolims.map((b) => ({ value: String(b.id), label: bolimLine(t, tx, lang, b) })),
   ];
   const procOpts = [
     { value: "", label: t("admin.profiles.cellStatusAll") },
@@ -801,6 +817,15 @@ export default function Cells() {
                   ),
                 },
                 {
+                  key: "bolim", icon: MapPin, label: t("bolim.label"),
+                  active: bolimSel !== "",
+                  display: bolimSel !== "" ? (bolimOpts.find((o) => o.value === bolimSel)?.label || "") : "",
+                  onClear: () => setFBolim(""),
+                  render: ({ close } = {}) => (
+                    <PickFilter searchable close={close} opts={bolimOpts} value={bolimSel} onChange={setFBolim} />
+                  ),
+                },
+                {
                   key: "status", icon: Archive, label: t("admin.profiles.cellFilterStatus"),
                   active: statusSel !== "active",
                   display: statusSel !== "active" ? (statusOpts.find((o) => o.value === statusSel)?.label || "") : "",
@@ -812,6 +837,12 @@ export default function Cells() {
               ]}
             />
             <div className="ml-auto flex items-center gap-2">
+              {canEdit && (
+                <Button size="lg" variant="secondary" icon={<MapPin size={14} />} onClick={() => setBolimsOpen(true)}
+                  className="whitespace-nowrap">
+                  {t("bolim.manage")}
+                </Button>
+              )}
               {canEdit && (
                 <Button size="lg" icon={<Plus size={14} />} onClick={openAdd} className="whitespace-nowrap">
                   {t("admin.profiles.cellCreate")}
@@ -929,6 +960,11 @@ export default function Cells() {
           onClose={() => setModal(null)}
           onSaved={(msg) => { done(); if (msg) toast.success(msg); }}
         />
+      )}
+
+      {/* The bo'lims register (room · block · floor) */}
+      {bolimsOpen && (
+        <BolimsModal bolims={bolims} onClose={() => setBolimsOpen(false)} onChanged={done} />
       )}
 
       {/* A brigadir's pick of a cell's «Boshqaruvchi» — the picker alone */}

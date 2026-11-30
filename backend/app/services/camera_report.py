@@ -350,8 +350,10 @@ def verdict(cam) -> str:
             base = f"Opening the camera failed with {html.escape(err) or 'an unnamed error'}."
         return " ".join(x for x in (base, held) if x) + cut
 
-    if trig == "open_timeout":
-        parts = ["Opening the camera never finished; the page gave up after 45 s."]
+    if trig in ("open_timeout", "return_hung"):
+        parts = ["Opening the camera never finished; the page gave up after 45 s." if trig == "open_timeout" else
+                 "Opening the camera never finished: the request was still unanswered once the page was back on "
+                 "screen, and a second one would only have queued behind it, so the page gave up then."]
         _, start = _last_open(c)
         if held:
             parts.append(held)
@@ -470,6 +472,7 @@ def _message(c: dict, *, who: str, version: str, ua: str, repeats: int) -> str:
     what = {
         "no_frames": "the camera opened but no picture arrived (no frame for 6 s; the page had already re-opened it once)",
         "open_timeout": "opening the camera did not finish within 45 s",
+        "return_hung": "the camera request was still unanswered when the page came back on screen",
         "gum_error": f"opening failed with {_t(err.get('name'), 40) or '?'}"
                      + (f": {_t(err.get('message'), 140)}" if err.get("message") else ""),
     }.get(trig, _t(trig, 40) or "no check named")

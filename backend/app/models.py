@@ -297,6 +297,30 @@ class Admin(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class SuperAdmin(Base):
+    """The platform's OWNERS among the admins, by account (2026-11-27,
+    services/admin_guard.py). Never named to a regular admin: no screen lists
+    this table and no response to a non-owner carries it. Seeded once
+    (startup.seed_owners); a change is a deliberate edit, never a screen."""
+    __tablename__ = "super_admins"
+
+    telegram_id = Column(BigInteger, primary_key=True)
+    added_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AdminBlock(Base):
+    """A right an OWNER switched off for a regular admin (2026-11-27,
+    services/admin_guard.py): `target` is that admin's account id as text, or
+    "*" for every regular admin, later ones included; `capability` a catalog
+    key (`page.view.<page>` for any page). Never applies to an owner."""
+    __tablename__ = "admin_blocks"
+
+    target     = Column(String, primary_key=True)
+    capability = Column(String, primary_key=True)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class RegistrationNotice(Base):
     """One row per admin notification message sent for a pending registration.
     The stored text + message_id let the panel edit every admin's message with
@@ -553,6 +577,32 @@ class ProfilePhoto(Base):
                          onupdate=func.now())
 
 
+class Bolim(Base):
+    """2026-11-23: a BO'LIM — a room of the plant where teams work, named with
+    its block and floor («Pirog tayyorlash sexi · A blok · 2-qavat»). The
+    operator: logistics must know where each team is located, and one brigadir's
+    teams sit in different rooms, buildings and floors. A cell belongs to at
+    most one bo'lim (`cells.bolim_id`); the brigadir link is untouched. Seeded
+    once from the «Ichki logistika» floor plans (`services/bolims.py`), edited on
+    /cells afterwards. Read by the container split («Konteyner taqsimlash»),
+    which prints each cell's bo'lim under its workshop name."""
+    __tablename__ = "bolims"
+
+    id        = Column(Integer, primary_key=True, autoincrement=True)
+    name_uz      = Column(String, nullable=True)
+    name_uz_cyrl = Column(String, nullable=True)
+    name_ru      = Column(String, nullable=True)
+    name_en      = Column(String, nullable=True)
+    # The room's own number on the plan («2.07»), when it has one.
+    code      = Column(String(16), nullable=True)
+    block     = Column(String(8), nullable=True)      # «A», «B»
+    floor     = Column(Integer, nullable=True)        # −1 = basement
+    # The «Ichki logistika» room this row was seeded from («r9»), so a later
+    # read of the plan can find it again. NULL for a bo'lim added by hand.
+    sim_room  = Column(String(32), nullable=True, unique=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class Cell(Base):
     """A production cell, first-class entity: Verifix code (unique), optional
     SAP code and per-language workshop names, owned by a supervisor unit and,
@@ -639,6 +689,11 @@ class Cell(Base):
     # «Brigadirlar KPI»). HR's list of service / logistics cells; admin-only.
     # Read LIVE by every month, the frozen ones too (`turnover.with_kpi`).
     kpi          = Column(Boolean, nullable=False, server_default="true", default=True)
+    # 2026-11-23: the BO'LIM (room · block · floor) the cell works in — `Bolim`.
+    # NULL = not placed yet. Nothing is computed from it; the container split
+    # prints it so logistics knows where to carry the containers.
+    bolim_id     = Column(Integer, ForeignKey("bolims.id", ondelete="SET NULL"),
+                          nullable=True, index=True)
 
 
 class CellOjidaniya(Base):
@@ -3220,14 +3275,20 @@ class LeaderConcern(Base):
     # source column can disagree with it and every pre-existing row reads
     # correctly as not-worker-filed with nothing migrated.
     #
-    # It is free text by the operator's ruling (2026-09-04) — the shop floor
-    # types a name rather than picking off the day's cell roster — so one person
-    # may appear under several spellings and nothing here may be used as an
-    # identity key. `concern_owner` carries the same string, which is what the
-    # Owner column and the notifications print; owner_role/owner_profile_id stay
-    # NULL on these rows precisely so _serialize falls back to it instead of
-    # naming the leader whose session the PC happened to be logged in as.
+    # From 2026-11-23 it is the VERIFIX name the worker picked off their cell's
+    # list (`services/concern_workers.py`); before, it was typed by hand (the
+    # 2026-09-04 ruling) and the typed rows were matched to the people in the
+    # cell that day — a match replaced the name and kept the typing in
+    # `worker_typed`; a row nobody fits still holds what was typed.
+    # `concern_owner` carries the same string, which is what the Owner column
+    # and the notifications print; owner_role/owner_profile_id stay NULL on
+    # these rows precisely so _serialize falls back to it instead of naming the
+    # leader whose session the PC happened to be logged in as.
     worker_name         = Column(String, nullable=True, index=True)
+    # The worker's Verifix employee id — the identity «Kim yozgan» groups by.
+    # NULL on a typed name nobody fits, and on a match two namesakes share.
+    worker_id           = Column(String(32), nullable=True, index=True)
+    worker_typed        = Column(String(120), nullable=True)   # the name as typed, when a match replaced it
     concern_text        = Column(Text, nullable=False)            # Хавотир
     status              = Column(String, nullable=False, server_default="todo")  # todo | doing | done
     deadline_days       = Column(Integer, nullable=True)          # Срок (days)
@@ -3411,6 +3472,9 @@ class LeaderTaskComment(Base):
     text               = Column(Text, nullable=False)
     created_at         = Column(DateTime(timezone=True), server_default=func.now())
     edited_at          = Column(DateTime(timezone=True), nullable=True)  # set on every edit
+    # NULL for ordinary chat, "resolution" for the mandatory note written when
+    # a LEADER's task was marked done (routers/tasks.py), as on a concern.
+    kind               = Column(String(12), nullable=True)
 
 
 class LeaderTaskCommentFile(Base):
@@ -4274,6 +4338,14 @@ class EducationLesson(Base):
     # preview. Optional — a clear title is often the whole lesson.
     description_html = Column(Text, nullable=True)
     description_text = Column(Text, nullable=True)
+    # The lesson's LABEL — the subject it belongs to («SAP», «IMS», …), picked
+    # or typed by the admin who publishes it (2026-11-24). One per lesson, free
+    # text, and NULL is an ordinary state (a lesson nobody labelled). The set of
+    # labels is READ off the lessons, never kept in a table of its own: a label
+    # exists while some lesson carries it. A typed label that matches an
+    # existing one up to case is stored in the existing spelling
+    # (routers/education._clean_label), so «sap» never becomes a second «SAP».
+    label = Column(String(60), nullable=True)
     # The poster, RESOLVED once at publish time (services/education_video
     # .fetch_thumb) and stored, because Loom's and Vimeo's real thumbnail URLs
     # carry an opaque hash no amount of reading the share link yields. NULL is
@@ -6041,6 +6113,26 @@ class ApiToken(Base):
     expires_at   = Column(DateTime(timezone=True), nullable=False)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at   = Column(DateTime(timezone=True), nullable=True)
+    # 2026-11-27: the /api/ext/v1 endpoints it opens (NULL = made before they
+    # were chosen → the production ones, `api_tokens.LEGACY_ENDPOINTS`), the
+    # token sealed with the server key so its OWNER can copy it again (NULL =
+    # made before), and the admin who made it FOR this profile (NULL = its own).
+    endpoints    = Column(JSONB, nullable=True)
+    sealed       = Column(Text, nullable=True)
+    made_by      = Column(String, nullable=True)
+
+
+class ApiAccess(Base):
+    """Which API tabs a PROFILE has on the «API» page (2026-11-27), given on its
+    «Profillar» tab: the page opens to whoever holds the profile with those
+    tabs alone, and the profile's tokens reach only their endpoints
+    (services/api_tokens.py). No row = no page (admins excepted)."""
+    __tablename__ = "api_access"
+
+    profile_key = Column(String, primary_key=True)
+    tabs        = Column(JSONB, nullable=False, default=list)
+    granted_by  = Column(String, nullable=True)
+    granted_at  = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class KitchenHistory(Base):
@@ -6428,3 +6520,33 @@ class PanelAuditDay(Base):
     workshop = Column(String(300), nullable=True)
     rating = Column(Float, nullable=False)
     read_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class PanelAuditSection(Base):
+    """One inspection SECTION page of the panel (`/task-scheduler/view?id=`,
+    a «Минусы» row's `task_id`) as last read for its photos
+    (services/panel_audits.py «photos»). Kept apart from `panel_audit_rows`,
+    which a read replaces whole: a page is read once, again only while young."""
+    __tablename__ = "panel_audit_sections"
+
+    task_id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=True)
+    photos = Column(Integer, nullable=False, default=0)
+    read_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class PanelAuditPhoto(Base):
+    """One photo on a panel inspection question — `question_id` is the
+    question's item id, the same as a «Минусы» row's `question_id`; `path` is
+    the panel's own file (`/uploads/tasks/…`), served through
+    `/api/audits/photo/…`, never copied."""
+    __tablename__ = "panel_audit_photos"
+    __table_args__ = (Index("ix_panel_audit_photos_question", "question_id"),
+                      Index("ix_panel_audit_photos_task", "task_id"),
+                      Index("ix_panel_audit_photos_path", "path"))
+
+    id = Column(Integer, primary_key=True)
+    task_id = Column(Integer, nullable=False)
+    question_id = Column(Integer, nullable=False)
+    n = Column(Integer, nullable=False, default=0)   # its place among the question's photos
+    path = Column(String(200), nullable=False)

@@ -4,12 +4,12 @@
 // that search inside its phone drawer without an import loop). The comments on
 // each section and link stay beside the sidebar code that reads them.
 import {
-  FileClock, Activity, ArrowLeftRight, ArrowRightLeft, Award, BadgeCheck, BarChart2, BookMarked, BookOpenCheck, BotMessageSquare,
+  FileClock, History, Activity, ArrowLeftRight, ArrowRightLeft, Award, BadgeCheck, BarChart2, BookMarked, BookOpenCheck, BotMessageSquare,
   Briefcase, BriefcaseBusiness, CalendarCheck, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, TestTubes, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -59,6 +59,9 @@ export const ALL_LINKS = [
   { to: "/daily",    page: "daily",    key: "nav.daily",           icon: CalendarCheck, group: "prod" },
   { to: "/shift-daily", page: "shift-daily", key: "nav.shiftDaily", icon: ClipboardList, group: "prod" },
   { to: "/production", page: "production", key: "nav.production",    icon: Factory, group: "prod" },
+  // «SKU tarixi» — the «Zagruzka fayli» catalog's SKUs over time (new,
+  // removed, restored, re-coded). Admin-only until opened on the Access tab.
+  { to: "/sku-history", page: "sku-history", key: "nav.skuHistory", icon: History, group: "prod" },
   // «Konteynerlar» — the day's containers (totals · hour by hour · per
   // brigadir) laid out for a TV. Admin-only until opened on the Access tab.
   // On the launcher it is the first page of the «Konteynerlar» app (2026-11-14,
@@ -81,6 +84,7 @@ export const ALL_LINKS = [
   // split read cell by cell with its workshop name. Page key
   // `container-logistics` (Nuriddin aka, Yusuf aka) and admins.
   { to: "/containers/split", page: "container-logistics", key: "nav.containerSplit", icon: Split, group: "containers", app: "containers" },
+  { to: "/containers/bolims", page: "container-bolims", key: "nav.containerBolims", icon: MapPin, group: "containers", app: "containers" },
   // «Plan Bajarish» — out of the lab, beside the page whose ПЛАН/ФАКТ it reads.
   { to: "/plan",     page: "plan",     key: "nav.planFulfillment", icon: Target, group: "prod" },
   // «Plan Prognoz» — on the launcher the «Planning» app's page (2026-11-15,

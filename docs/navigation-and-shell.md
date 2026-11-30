@@ -138,7 +138,7 @@ untouched.
   Ovens screen in there» — `automation`, `Cpu`, hue `amber`, after the
   Laboratory) holds «Pechlar», moved out of the Laboratory app by its
   `app: "automation"` — page access unchanged, so the tile shows to admins
-  only until `ovens` is opened on the Access tab, and for everybody else the
+  only until `ovens` is opened on the org chart's «Ilovalar», and for everybody else the
   page stays in the Laboratory group; «Oshxona» (2026-11-12 — `kitchen`,
   `ChefHat`, hue `red`, after automation) holds «Ishdagilar soni»
   (docs/kitchen.md; for everybody else the row sits in the People group);
@@ -432,7 +432,7 @@ plan, and the alternative not taken, is `docs/plan-admin-app.md`.
   path is followed — the sidebar rows, the logo, the launcher button, the
   bell, a link inside the page — and `useGuardedNavigate()` does the same for
   code that navigates (the header search). Thirteen admin pages call it (the
-  page-access matrix, translations, permissions, broadcast…); any page holding
+  org chart (the page-access matrix until 2026-11-16), translations, permissions, broadcast…); any page holding
   a local draft must. Not covered, as before: the back gesture (it needs a
   data router's `useBlocker`) and closing the tab.
 - **Links into the app** use `/panel/<id>` everywhere — the frontend's deep

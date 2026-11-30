@@ -61,6 +61,7 @@ import {
   StackLegend, RankedList,
 } from "../components/ui/AnalysisBoard";
 import TaskFormModal from "../components/tasks/TaskFormModal";
+import DoneNoteModal, { needsDoneNote } from "../components/tasks/DoneNoteModal";
 import { ROLE_LABEL_KEYS } from "../config/pages";
 import { isExamOn } from "../utils/examMode";
 import api from "../utils/api";
@@ -166,6 +167,7 @@ export default function Tasks() {
   // from (a tier and a person for a new task, a row for an edit).
   const [formInit, setFormInit] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [doneRow, setDoneRow] = useState(null);   // a leader's task waiting for its closing note
   const [commentsTask, setCommentsTask] = useState(null);
   const [moreList, setMoreList] = useState(null);   // "creators" | "assignees" | null
 
@@ -495,9 +497,15 @@ export default function Tasks() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ row, status }) => api.patch(`${endpointFor(row.assignee_kind)}/${row.id}/status`, { status }).then((r) => r.data),
-    onSuccess: invalidate,
+    mutationFn: ({ row, status, note }) => api.patch(`${endpointFor(row.assignee_kind)}/${row.id}/status`, { status, note }).then((r) => r.data),
+    onSuccess: () => { invalidate(); setDoneRow(null); },
   });
+  // A leader's task asks for its closing note first (DoneNoteModal).
+  const requestStatus = (row, status) => {
+    if (!needsDoneNote(row.assignee_kind, row.status, status)) return statusMutation.mutate({ row, status });
+    statusMutation.reset();
+    setDoneRow(row);
+  };
   const savingStatusId = statusMutation.isPending ? statusMutation.variables?.row?.id : null;
 
   const urgentMutation = useMutation({
@@ -676,7 +684,7 @@ export default function Tasks() {
               saving={savingStatusId === r.id}
               editable={!!r.can_status}
               options={r.status_options || STATUSES}
-              onChange={(s) => statusMutation.mutate({ row: r, status: s })}
+              onChange={(s) => requestStatus(r, s)}
             />
           </td>
         );
@@ -992,7 +1000,7 @@ export default function Tasks() {
           {r.can_status ? (
             <StyledSelect
               value={r.status}
-              onChange={(st) => st !== r.status && statusMutation.mutate({ row: r, status: st })}
+              onChange={(st) => st !== r.status && requestStatus(r, st)}
               options={statusOpts(r)}
               disabled={savingStatusId === r.id}
               className="min-w-[11rem]"
@@ -1377,6 +1385,16 @@ export default function Tasks() {
             ? <RankedList rows={creatorRows} max={creatorMax} parts={STACK_PARTS} unit={unit} badge={creatorBadge} extra={overdueMark} />
             : <RankedList rows={assigneeRows} max={assigneeMax} parts={STACK_PARTS} unit={unit} badge={assigneeBadge} extra={overdueMark} />}
         </Modal>
+      )}
+
+      {doneRow && (
+        <DoneNoteModal
+          text={doneRow.task_text}
+          saving={statusMutation.isPending}
+          error={statusMutation.error ? (statusMutation.error.response?.data?.detail || t("tasks.saveError")) : null}
+          onClose={() => setDoneRow(null)}
+          onSubmit={(note) => statusMutation.mutate({ row: doneRow, status: "done", note })}
+        />
       )}
 
       {/* Delete confirm */}

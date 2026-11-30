@@ -27,9 +27,10 @@ class OpsDoorKeyTests(unittest.TestCase):
             self.assertFalse(ops_door.key_ok(mac))
             self.assertFalse(ops_door.key_ok(""))
 
-    def test_the_shipped_digests_are_two_sha256_and_never_keys(self):
-        both = (ops_door.KEY_SHA256, ops_door.KEY_SHA256_MAC)
-        self.assertEqual(len(set(both)), 2)
+    def test_the_shipped_digests_are_sha256_and_never_keys(self):
+        both = (ops_door.KEY_SHA256, ops_door.KEY_SHA256_MAC,
+                ops_door.KEY_SHA256_NOZIMJON_MAC)
+        self.assertEqual(len(set(both)), 3)
         for k in both:
             self.assertRegex(k, r"^[0-9a-f]{64}$")
             # the fingerprint pasted in place of the key must not open the door

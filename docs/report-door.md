@@ -24,7 +24,9 @@ person's half.
   resume. Exit codes: 0 answered · 1 ran and failed · 2 refused / denied /
   expired · 3 still waiting · 4 network.
 - **Ask WHO every time, never both** — the standing rule above; `--to` is
-  `burkhon` or `abbos` (`startup.REPORT_CHAT_*`), and only the person the card
+  `burkhon`, `abbos` or — from 2026-11-27, on the operator's word —
+  `nozimjon` (`startup.REPORT_CHAT_*`, `ops_door.approvers` is the one list),
+  and only the person the card
   went to can answer it (checked against the ROW, never the chat).
 - **The ask key asks and nothing else.** `~/.safia/ops.key` on the computer it
   was made on (mode 600, never in git), sent as `X-Ops-Key` or
@@ -44,6 +46,8 @@ person's half.
   there are the fingerprint, never a key.) To replace a key: make one, put its
   SHA-256 in its constant, deploy, then save the key where it is used (never
   in chat, never in git); a blanked digest cuts that computer off.
+  **A third key, Nozimjon's Mac (2026-11-27, «Yes, make a key»)**: made
+  there in `~/.safia/ops.key`, its digest `ops_door.KEY_SHA256_NOZIMJON_MAC`.
   **A refused key says WHICH refusal** (the same day): «No ask key arrived»
   — the environment's credential is not being added to the request — or «An
   ask key arrived, but it is not the door's: N characters, SHA-256 starting

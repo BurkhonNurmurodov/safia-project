@@ -208,7 +208,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("sql", "get"):
         p = sub.add_parser(name)
-        p.add_argument("--to", required=True, choices=["burkhon", "abbos"])
+        p.add_argument("--to", required=True, choices=["burkhon", "abbos", "nozimjon"])
         p.add_argument("--why", default="")
         p.add_argument("--out")
         p.add_argument("--wait", type=int, default=540)

@@ -219,8 +219,8 @@ for byte**; only where three numbers come from changes.
   with no `onClear`. **`_cell_label` is now the verifix CODE alone** — it used
   to append the workshop name, which is exactly the regression «A cell is its
   CODE» exists to prevent. Page access is UNCHANGED: `zagruzka-cell` still
-  defaults to no roles (admin-only) and is opened per profile on Access /
-  Permissions — widening the units it covers is not the same decision as
+  defaults to no roles (admin-only) and is opened per profile on the org chart's «Ilovalar» /
+  «Shaxsiy vakolatlar» — widening the units it covers is not the same decision as
   widening who may open it.
 
 ## The загрузка's Google Sheets are DISCONNECTED (2026-11-17)

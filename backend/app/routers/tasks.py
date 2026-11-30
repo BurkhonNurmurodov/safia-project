@@ -236,7 +236,10 @@ def list_tasks(
     # this a supervisor's own board would silently absorb the tasks their shift
     # manager set them — rows this page can neither name nor reorder.
     q = db.query(LeaderTask).filter(LeaderTask.assignee_kind == tb.KIND_LEADER)
-    if role == "supervisor" and not sees_all:
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:       # a top-manager pinned to one plant (2026-11-26)
+        q = q.filter(LeaderTask.supervisor_manager_id.in_(plant or [factory_scope.NO_UNIT]))
+    elif role == "supervisor" and not sees_all:
         q = q.filter(LeaderTask.supervisor_manager_id == payload.get("role_id"))
     elif role == "leader" and not sees_all:
         # The person's whole queue, from whichever account they logged in with.
@@ -324,7 +327,15 @@ def board(
     is_admin = tb.admin(db, payload)
     sees_all = is_admin or page_scope_is_all(db, payload, "tasks")
     q = db.query(LeaderTask)
-    if not sees_all:
+    # A top-manager pinned to one plant reads that plant's units' tasks — and
+    # every task they set themselves (a shift manager's belongs to no unit)
+    # (`factory_scope.viewer_unit_ids`, 2026-11-26).
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:
+        mine = identity.viewer_profile_key(db, payload)
+        q = q.filter(or_(LeaderTask.supervisor_manager_id.in_(plant or [factory_scope.NO_UNIT]),
+                         LeaderTask.created_by_profile == mine))
+    elif not sees_all:
         if role == "shift-manager":
             units = shift_scope.unit_ids(db, payload.get("role_id"), include_archived=True)
             # …and what was set for THEM: a shift manager's own task belongs to
@@ -689,6 +700,9 @@ def list_assignable_leaders(
     profiles = identity.list_leader_profiles(
         db, payload.get("role_id") if pinned else None
     )
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:       # a top-manager pinned to one plant (2026-11-26)
+        profiles = [p for p in profiles if p.manager_id in set(plant)]
     mgr_names = {m.id: m.name for m in db.query(Manager).all()}
     return [
         {
@@ -913,6 +927,10 @@ def delete_task(
 
 class StatusIn(BaseModel):
     status: str
+    # The CLOSING NOTE, required by the save that flips a task to done (the
+    # operator, 2026-11-28: «make finishing a leader's task require a comment
+    # like concerns»). It becomes a "resolution" message in the task's thread.
+    note: Optional[str] = None
 
 
 @router.patch("/{task_id}/status")
@@ -928,6 +946,12 @@ def set_status(
     _assert_can_set_status(db, payload, t, body.status)
 
     old = t.status
+    note = (body.note or "").strip()
+    closing = body.status == "done" and old != "done"
+    if closing and not note:
+        raise HTTPException(status_code=400, detail="A closing note is required")
+    if len(note) > 4000:
+        raise HTTPException(status_code=400, detail="Comment is too long")
     if body.status != old:
         # The flame is deliberately untouched: it says the work was urgent, and
         # that stays true once the work is done (and once it is reopened).
@@ -936,12 +960,16 @@ def set_status(
         elif old == "done":
             t.completed_at = None
         t.status = body.status
+        if closing:
+            # No `task_comment` DM: the status notice below carries the note.
+            tb.add_comment(db, payload, t, note, [], kind="resolution")
 
         sub = int(payload["sub"])
         params = {
             "actor_name": payload.get("full_name"),
             "task_status": body.status,
             "task": _snippet(t.task_text),
+            "note": note if closing else "",
         }
         if t.created_by_profile:
             # Everyone working as the brigadir who set the task hears about it.
@@ -1179,6 +1207,9 @@ def delete_task_comment(
 ):
     t = _get_visible_task(task_id, payload, db)
     c = _get_own_comment(task_id, comment_id, payload, db)
+    # The note the task was closed with is its record of how; edits stay open.
+    if c.kind == "resolution":
+        raise HTTPException(status_code=400, detail="The closing note cannot be deleted")
     gone_id, gone_text = c.id, c.text
     db.delete(c)
     db.commit()

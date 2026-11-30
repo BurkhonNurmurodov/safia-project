@@ -24,7 +24,7 @@ from app import web_auth
 from app.config import settings
 from app.routers.auth import with_boot
 from app.database import get_db
-from app.identity import photo_versions, profile_display_name, viewer_profile_key
+from app.identity import photo_versions, profile_display_name, profile_holders, viewer_profile_key
 from app.models import Admin, TelegramUser, WebCredential
 from app.services import action_log
 
@@ -246,7 +246,8 @@ def _reset_too_recent(cred: WebCredential) -> bool:
 
 @router.post("/forgot")
 def web_forgot(body: ForgotBody, request: Request, db: Session = Depends(get_db)):
-    """Issue a fresh password and DM it to the profile's Telegram holders.
+    """Issue a fresh password and DM it to the profile's Telegram holders —
+    only when it has some; with none the password is left as it is.
 
     Always answers ``{"ok": true}``. Whether the username exists, whether the
     profile still has a holder, whether the DM reached anyone — none of it is
@@ -267,6 +268,15 @@ def web_forgot(body: ForgotBody, request: Request, db: Session = Depends(get_db)
                  cred.username, cred.profile_key, ip)
         action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
                           details=[("login", cred.username), ("status", "cooldown")])
+    elif cred and cred.enabled and not profile_holders(db, cred.profile_key):
+        # No Telegram account to receive a new password (2026-11-28, «A login
+        # without Telegram»): resetting would hand it to nobody, and anybody who
+        # typed the name could lock the person out. The password stays; they ask
+        # an admin, who reads it on the profile page.
+        log.info("WEB-LOGIN self_reset_skipped | login=%s | profile=%s | ip=%s | reason=no_holder",
+                 cred.username, cred.profile_key, ip)
+        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
+                          details=[("login", cred.username), ("status", "no_holder")])
     elif cred and cred.enabled:
         password = web_auth.generate_password()
         web_auth.set_password(cred, password)

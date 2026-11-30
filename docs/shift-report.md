@@ -374,7 +374,7 @@ everything about containers: the day's totals, hour by hour, and per
 supervisor; and it hangs on a TV, so designed for one.
 
 - **Page key `containers`** (`permissions.PAGE_KEYS`, default `[]` = admin-only;
-  open it on the Access tab or per person with `page.view.containers`). Nav
+  open it on the org chart's «Ilovalar» or per person with `page.view.containers`). Nav
   row in «Ishlab chiqarish» after «Zagruzka fayli» (`navLinks.js`, icon Package).
 - **On the launcher it is a page of the «Konteynerlar» app** (2026-11-14, the
   operator: «bring the containers row from production and move it into the

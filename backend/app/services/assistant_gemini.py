@@ -1,4 +1,4 @@
-"""The assistant's Gemini transport — chat with function calling, and voice → text.
+"""The assistant's Gemini transport — chat with function calling, voice → text and text → voice.
 
 Kept apart from ``services/gemini.py`` on purpose: that module is the proof
 reviewer's (vision + JSON, synchronous, run by a drain thread) and is tuned for
@@ -14,10 +14,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import struct
 import time
 from dataclasses import dataclass, field
 
 import httpx
+
+from app.services.gemini import SPEECH_SHAPES, speech_body
 
 log = logging.getLogger(__name__)
 
@@ -136,8 +139,35 @@ async def _told(on_retry, attempt: int, why: str) -> None:
         log.warning("assistant: could not record a retry", exc_info=True)
 
 
+# A fast turn (a question spoken to the voice orb) asks the model to think
+# LESS: its steps are «which endpoint, then say the figure», and the seconds a
+# model spends deliberating over each are the wait the speaker hears. The field
+# is Gemini 3's; an older model refuses it with a 400 naming it — asked again
+# without it, once, and not sent again by this process.
+_THINK_LESS = {"thinkingConfig": {"thinkingLevel": "low"}}
+_think_less = True
+
+
+async def _post_fast(mdl: str, body: dict, key: str, on_retry=None) -> dict:
+    """`_post` with the thinking turned down (see `_THINK_LESS`)."""
+    global _think_less
+    if not _think_less:
+        return await _post(mdl, body, key, on_retry)
+    lean = {**body, "generationConfig": {**(body.get("generationConfig") or {}), **_THINK_LESS}}
+    try:
+        return await _post(mdl, lean, key, on_retry)
+    except AssistantAIError as exc:
+        if not exc.message.startswith("Gemini 400") or "thinking" not in exc.message.lower():
+            raise
+        log.warning("assistant: %s does not take a thinking level — not sent again (%s)",
+                    mdl, exc.message[:200])
+        _think_less = False
+        return await _post(mdl, body, key, on_retry)
+
+
 async def generate(*, system: str, contents: list[dict], tools: list[dict] | None,
-                   mode: str = "AUTO", model: str, key: str, on_retry=None) -> Reply:
+                   mode: str = "AUTO", model: str, key: str, on_retry=None,
+                   fast: bool = False) -> Reply:
     """One turn of the conversation. ``contents`` is the Gemini transcript
     (user / model turns, function responses as user parts); the model content
     that comes back is returned VERBATIM so the caller can append it — Gemini 3
@@ -155,7 +185,7 @@ async def generate(*, system: str, contents: list[dict], tools: list[dict] | Non
         body["tools"] = [{"functionDeclarations": tools}]
         body["toolConfig"] = {"functionCallingConfig": {"mode": mode}}
 
-    payload = await _post(mdl, body, key, on_retry)
+    payload = await (_post_fast if fast else _post)(mdl, body, key, on_retry)
     cands = payload.get("candidates") or []
     usage = payload.get("usageMetadata") or {}
     if not cands:
@@ -185,9 +215,10 @@ _VOICE_PROMPT = (
 
 
 async def transcribe(audio: bytes, mime: str, lang: str = "uz", *, model: str,
-                     key: str, usage: dict | None = None) -> str:
+                     key: str, usage: dict | None = None, fast: bool = False) -> str:
     """Voice → text. Raises AssistantAIError. ``usage`` receives Gemini's
-    `usageMetadata`."""
+    `usageMetadata`. ``fast`` — the voice orb's question: writing down what
+    was said needs no deliberation, and the speaker is waiting."""
     if not key:
         raise AssistantAIError("no_key", "No Gemini API key is configured")
     script = "Cyrillic" if lang == "uz_cyrl" else "Latin"
@@ -199,11 +230,53 @@ async def transcribe(audio: bytes, mime: str, lang: str = "uz", *, model: str,
         ]}],
         "generationConfig": {"temperature": 0},
     }
-    payload = await _post((model or "gemini-flash-latest").strip(), body, key)
+    payload = await (_post_fast if fast else _post)((model or "gemini-flash-latest").strip(), body, key)
     if usage is not None:
         usage.update(payload.get("usageMetadata") or {})
     try:
         parts = ((payload.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     except (IndexError, AttributeError):
         parts = []
-    return "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    return "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
+
+
+def _wav(pcm: bytes, rate: int = 24000) -> bytes:
+    """Headerless 16-bit mono PCM in a RIFF header — what the older TTS models
+    return; a browser decodes a WAV, not a bare stream."""
+    return (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt "
+            + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16)
+            + b"data" + struct.pack("<I", len(pcm)) + pcm)
+
+
+_speech_shape = 0       # the request shape this process found the model takes
+
+
+async def speak(text: str, *, model: str, key: str, usage: dict | None = None) -> bytes:
+    """Text → a WAV of it spoken (24 kHz mono). Raises AssistantAIError."""
+    global _speech_shape
+    if not key:
+        raise AssistantAIError("no_key", "No Gemini API key is configured")
+    while True:
+        try:
+            payload = await _post((model or "").strip(), speech_body(text, _speech_shape), key)
+            break
+        except AssistantAIError as exc:
+            # A 400 is the model refusing the REQUEST (`gemini.SPEECH_SHAPES`):
+            # the next spelling is tried, and the one that works is kept.
+            if not exc.message.startswith("Gemini 400") or _speech_shape >= len(SPEECH_SHAPES) - 1:
+                raise
+            log.warning("assistant speech: shape %d refused — trying the next (%s)",
+                        _speech_shape, exc.message[:200])
+            _speech_shape += 1
+    if usage is not None:
+        usage.update(payload.get("usageMetadata") or {})
+    try:
+        parts = ((payload.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+        blob = next((b for b in ((p.get("inlineData") or p.get("inline_data"))
+                                 for p in parts if isinstance(p, dict)) if b and b.get("data")), None)
+        audio = base64.b64decode(blob["data"]) if blob else b""
+    except (IndexError, AttributeError, ValueError):
+        audio = b""
+    if not audio:
+        raise AssistantAIError("empty", "Gemini returned no audio")
+    return audio if audio[:4] == b"RIFF" else _wav(audio)

@@ -120,6 +120,50 @@ containers row from production and move it into the new button».
     request and every day, never one handed out by position in a split. It is
     an identity, not a status: the receipt chip beside it stays the one
     verdict.
+  - **Every split cell names its BO'LIM** (2026-11-23, the operator: «we have
+    to give logistics that kind of information — about the team, they have to
+    know where it is located»): under the workshop name, a pinned line «Pirog
+    tayyorlash sexi · 2.07 · A blok · 2-qavat» — on the board's `PartBlock`
+    and in the split dialog («Taqsimlash»), from `places` on the requests
+    answer and on the split hint (`services/bolims.cell_places`). A cell with
+    no bo'lim prints no line. The brigadir's Telegram card is unchanged (a
+    brigadir knows where their team is). The record of bo'lims is in
+    `docs/cells-and-org.md`, «Bo'lims».
+  - **…and at the BRIGADIR** (the same day, the operator chose «brigadir level
+    in split»): under a brigadir's name — on the board's card, and in the
+    dialog as soon as the brigadir is picked, before any count — one pinned
+    line per bo'lim their cells work in, the cells in brackets: «Pirog
+    tayyorlash sexi · 2.07 · A blok · 2-qavat (7411, 7416)» (`BolimSummary`
+    in `flowUtil.jsx`). The per-cell line stays.
+  - **«Bo'limlar» `/containers/bolims` — each team's room, set by HAND**
+    (the same day, the operator: «open another row after container split …
+    most of teams location written is incorrect, i want to change it by hand,
+    so make it possible and easy»; «just for me»): a menu row of its own after
+    «Konteyner taqsimlash», page key `container-bolims`, ADMIN-ONLY until the
+    operator grants it (`pages/ContainerBolims.jsx`). Every live cell of the
+    brigadirs the flow serves (`flow_units`), grouped by brigadir.
+    «Hammasi / Bo'limsiz · N» narrows to the teams with no room;
+    «Xonalar ro'yxati» renames or moves rooms (no delete here). **Typed
+    like a spreadsheet** (the operator, the same day: «edit it by hand in
+    the easiest way possible» — chosen over ticking many teams at once):
+    each team has three fields, Room · Block · Floor. The room field lists
+    the rooms that match what is typed (the page's own list under the field,
+    ↑ ↓ Enter or a click — the browser's `datalist` was tried and dropped:
+    it looks different in every browser and in Telegram); a picked room
+    fills its block and floor and saves at once. A row saves when focus
+    leaves it or on Enter, and Enter moves to the next team; Escape puts the
+    row back. What was typed goes to `PUT …/bolims/cell/{cid}/place`: the
+    page sends the room's id when name · block · floor match one it lists,
+    else the typed three, which the server FINDS (any language, any case,
+    the same block and floor) or MAKES — one new room, named in `name_ru`
+    when typed in Cyrillic, else `name_uz`; the same name on another floor
+    is another room. A blank room takes the team out of every room. The
+    page always reads fresh on open (`refetchOnMount: "always"`) — the
+    kept query cache once opened it on a copy from before a save. The operator's answers: PICK a room from one list (one spelling
+    per room — renaming a room fixes every team in it), never free text; the
+    flow's teams only. The rooms are the same `bolims` /cells reads; its
+    door is `/api/container-flow/bolims` (`BOL` = `require_page
+    ("container-bolims")`), each change in «Jurnal».
   - **The split dialog reads in the order it is filled** (`AssignModal`, the
     same release; nothing in what it sends changed). **How much is handed out
     is PINNED to the top** — one chip per type, «To'rtburchak 187 / 232 · qoldi
@@ -137,7 +181,7 @@ containers row from production and move it into the new button».
     контейнеров» · «Container split». The Russian is NOT «Распределение
     контейнеров»: that is 201px and the sidebar cut it to «Распределение
     контейне…» — measured, do not lengthen it. The same key names the
-    `container-logistics` row on the Access tab (`config/pages.js`).
+    `container-logistics` screen on the org chart's «Ilovalar» (`config/pages.js`).
   - **Telegram**: a card to a logistics person (a new / changed / moved /
     cancelled request, «N ta so'rov») opens `/containers/split`
     (`LOGISTICS_PAGE`, `_logi_markup`); AXO's and the managers' alerts and the
@@ -232,6 +276,15 @@ containers row from production and move it into the new button».
     docs/data-fixes.md. With two, AXO picks the addressee on «Yangi so'rov»;
     the form starts on whoever that device sent to last (`cflow_last_logistics`),
     and each logistics person sees only the requests addressed to them.
+  - **Umarbek Karimov (shift manager) holds every page of the app** (2026-11-25,
+    the operator: «open container app for Umarbek Karimov shift manager all
+    page»; told that the split page makes him a logistics person — every
+    AXO request, its Telegram card, the 30-minute re-send — and AXO's page an
+    AXO, chose «All 4, full powers»): personal grants of `containers`,
+    `container-flow`, `container-logistics` and `container-bolims` on his
+    profile (`startup.umarbek_containers_all`, once, flag
+    `oneshot:umarbek_containers_all_nov25`). `container-receive` and
+    `container-extra` are a brigadir's keys and were left alone.
   - **`container-receive` is a brigadir's «Qabul»** (2026-11-14): confirming
     what reached their line from a split request — their OWN unit only (a
     supervisor's `role_id` is the unit), admins any. **Open to the brigadir
@@ -598,6 +651,13 @@ After a review of the app the operator answered «make it» to two points:
     (no button, no reminder, the old card); a request an ADMIN accepted is
     that admin's, so test on a request made for the test. **Switch it on only
     on the operator's word** — it obliges Nuriddin aka and Yusuf aka.
+  - **ON for every logistics person since 2026-11-24** — the operator's word,
+    on «Konteyner taqsimlash»: «can you make it visible for logistics, they
+    have to accept when AXO gives them the containers». Switched by the
+    one-shot `startup.container_accept_step_on` (flag
+    `oneshot:container_accept_step_on_nov24`), which reports to the admins the
+    logistics people and the three message switches; an admin's later «off»
+    on «Sozlamalar» sticks — the step never turns it back on.
   - **An edit keeps the acceptor.** `PUT /requests/{id}` sends every edited
     request to everybody; `edit_request` ignores that for an accepted one —
     it stays with whoever accepted it, they are told «o'zgartirildi» and it
@@ -862,11 +922,11 @@ and only by the approved amount; admin-only until he announces it.
   `startup.container_extra_brigadirs`), and **CLOSED to them again that
   afternoon** (the operator: «remove for supervisors the ask-for-more option
   for now, we will add this thing later»; `startup.container_extra_brigadirs_off`,
-  once under its own flag, so a reopen on the Access tab later sticks; the
+  once under its own flag, so a reopen on the org chart's «Ilovalar» later sticks; the
   default is back to `[]`). Nothing was taken out: brigadirs simply no longer
   see «Qo'shimcha so'rash» or their list, and get no answer in Telegram; asks
   already made stay on AXO's «So'rovlar». Reopening = ticking «supervisor»
-  for «Konteyner berish — qo'shimcha so'rov» on the Access tab. It joins
+  for «Konteyner berish — qo'shimcha so'rov» on the org chart's «Ilovalar». It joins
   `WHO` (the page's roles) and shows «Qabul» to its holder. Table `container_extras` (`ContainerExtra`,
   from `create_all`): `asked` → `approved` (with `approved` counts and the
   `request_id` it became) / `rejected` (AXO's note) / `cancelled` (the
@@ -1230,6 +1290,164 @@ which has its own AXO; these containers move inside Uchtepa.
   is one unit, Akramova Munisa's («Brigadir o'rnida», `docs/data-fixes.md`).
   Keles — and any plant not named here — stays out. The AXO and the logistics
   people are the same ones; nothing about who asks or splits changed.
+
+### The plant on the flow's pages — «Zavod» (2026-11-23)
+
+The operator, once Almaty's unit was on the flow: «put the factories too»;
+asked how, «Plant filter + label». The flow serves two plants
+(`settings.factories` = `flow_factory_ids`) with ONE AXO and the same logistics
+people, so **a request stays the plants' shared one**, and **a picked plant
+narrows the BRIGADIR side only**:
+
+- **Where**: the plant switcher (`useFactorySection({ only })`, THE template,
+  offering only the flow's plants — a plant picked elsewhere that the flow
+  does not serve, Keles, reads as «Hammasi» here) sits after the period on
+  «Tahlil» and «Hisobot», and after the day on «Qabul» for those who read
+  every brigadir's (admins, the managers watching, AXO) — never for a
+  brigadir, whose «Qabul» is their own unit. Not on «So'rovlar»: a request is
+  shared. The pick is the platform's ONE plant choice (`FactoryContext`).
+- **What it narrows** (`factory` on `/analytics`, `/report`, `/report.xlsx`,
+  through `_plant_units` → `requests_report` / `analytics` / `need_vs_got` /
+  `day_need` / `extras_report` `units`): the parts split to that plant's units
+  (`_plant_parts`) — given to brigadirs, confirmed, received, missing, the
+  brigadirs' table, «Kerak va olingan» and its brigadir list, the asks for
+  extra. **What stays whole**: the requests (how many, waiting, overdue), what
+  AXO asked, logistics' speed and on-time, the dispatch amount and «Jo'natish»,
+  AXO's stock. Under a picked plant the bar says so
+  (`cflow.an.scopePlant`). A locked viewer's own plant wins
+  (`factory_scope.resolve_factory`); a unit with no plant is in no plant's cut
+  (`factory_manager_ids`).
+- **«Qabul»** filters on the page: `/receipts` and `/extras` tag each row with
+  its unit's `factory_id` (`_tag_plant`), so the «So'rovlar» badge (the same
+  extras read) still counts every plant.
+- **The split dialog names each brigadir's plant** («… · S1 · Olmaota») once
+  `/units` (now with `factory_id`) spans more than one, and lists them plant by
+  plant after those with room. A request is still split across both.
+
+### AXO's comment opens on ONE click (2026-11-23)
+
+The operator, pointing at
+the note icon on «Konteyner so'rovlari»: «make it visible after one click and
+I want to see what kind of comment AXO wrote». The icon was a hover `title`,
+which a phone never shows and a laptop shows only after a pause. It is now
+the `Tooltip` template (`icon={MessageSquareText}`): a click opens a small
+card — «Izoh · <who wrote it>» and the comment — and it stays open until the
+next click, a click elsewhere, Escape or a scroll. The template itself
+learned this: a click PINS it (it used to toggle, so a mouse already hovering
+closed it on the click), and it takes `icon` / `color` / `label`. The phone
+cards were already printing the comment in full under each request.
+
+### A plan written the day before gives the 06:00 figures (2026-11-24)
+
+The operator: the brigadirs write their plan the day before, and AXO starts at
+06:00 to ask for the 08:00 containers — two hours ahead, which is already the
+on-time rule (`DRAFT_MIN` 120; delivery due an hour before, `LEAD_MIN`). But
+the hour's figure came from each team's typed «Bugungi fakt» headcount, typed
+when the people arrive, so at 06:00 «Kun rejasi», «Tayyor so'rovlar» and the
+counts in «Yangi so'rov» were empty for every untyped team (Talipova Mamura:
+1 team of 5 typed, «Soatlik» 2 against 1,113 on «Konteynerlar»). Now an untyped
+team is timed with the people its plan needs (`hourly_containers.team_people`,
+docs/production-quantities.md «Hourly containers»), so every hour the plan
+fills has its figure from the moment the plan is written; it firms up when the
+headcount is typed. Still open (asked, not answered): the page's day turns at
+08:00, so at 06:00 AXO presses › once to reach the new day.
+
+### The hour's three clocks — AXO at H−2, logistics at H−1, the brigadir at H (2026-11-26)
+
+The operator, on the «Konteynerlar» board (which showed «Hozirgi soat» and
+«Keyingi soat — hozir tayyorlang», one hour ahead): «we have to prepare two
+hours before, and show to AXO like this … for 8–9 AXO should see the
+containers at 6am, and the logistics at 7, and the final around 8am brigadir
+should receive it». For the hour H:
+
+| | was | now |
+|---|---|---|
+| AXO sees the hour and asks | — | **H−2** (06:00 for 08:00) — `ASK_FROM_MIN` 120 |
+| a request is on time if made by | H−2 (+10 min grace) | **H−1** (+10) — `DRAFT_MIN` 60 |
+| logistics delivers it by (`due_at`) | H−1 | **H** — `LEAD_MIN` 0 |
+| a late request is due | an hour after it was made | the same — `DELIVER_MIN` 60 |
+| the brigadir's «Qabul» reminder | as H begins | **H + 30 min** (or 30 min after a later split) |
+
+- **Server** (`services/container_flow.py`): `_due`, «Tayyor so'rovlar»'s
+  `late` (now: past AXO's own deadline, H−1), `remind_at`. Everything keyed off
+  `due_at` follows by itself — the overdue alert to AXO (unsplit at H), the
+  unaccepted reminder's window, `late` on a split and «Hisobot»'s «O'z
+  vaqtida». Requests made before keep the deadline they were made with.
+- **Each side's page turns to the new production day when its first hour
+  reaches it** (`flowUtil.liveDay(now, lead)`): AXO's «So'rovlar» at 06:00
+  (`ASK_LEAD_MIN`), «Konteyner taqsimlash» at 07:00 (`SPLIT_LEAD_MIN`),
+  «Qabul», «Hisobot», «Tahlil» at 08:00 — at 06:00 AXO opens straight on the
+  new day's 08:00, and «Yangi so'rov» opens on the hour two ahead
+  (`defaultHour`).
+- **«Kun rejasi»** (AXO's day strip): an hour with no request turns yellow
+  «So'rov yo'q — so'rash vaqti» at H−2 and red «muddat o'tdi» past H−1 (was
+  yellow from H−3).
+- **The «Konteynerlar» board** went through three shapes that evening: three
+  cards (brigadirs H · logistics H+1 · AXO H+2), then — «remove the logistics
+  from here, just put 2 hours before» — two (H and a gold AXO H+2), then the
+  hour shift below, which is how it stands. Elsewhere (the totals card,
+  «Soatlik» on «Zagruzka fayli», «Smena kunligi») the brigadirs' one-hour
+  «tayyorlang» is unchanged.
+- **…and every figure on the board TWO hours before its use — the hour it is
+  prepared in** (2026-11-26, the same evening; `BRING` = 2 in
+  `pages/Containers.jsx`, `HourlyTable bring`). The operator first sent a
+  video of the board on the floor's screen: «put the numbers one hour before —
+  the amount of containers at 22–23 should appear at 21–22» (shipped as a
+  one-hour shift, v4.676.0, with a gold «AXO» column after «HOZIR»), then: «open
+  one hour here for logistics … they have to prepare it two hours before» and,
+  settling it, «hozir should be 20–21 for 22–23 … put for all hours». So on
+  «Konteynerlar» a column, a bar and a card name the hour the containers are
+  PREPARED; the figure is the use two hours later:
+  - the table: numbers, shift windows and the shift line move two hours left;
+    «HOZIR» is the gold column (the hour to act on — AXO asks for its use
+    hour now), under «20:00 da tayyorlang — 22:00–23:00 uchun kerak» and a
+    permanent line explaining the columns; no separate «AXO» or «Logistika»
+    mark;
+  - the chart reads the same hours (its subtitle says so);
+  - two cards: «Hozir tayyorlang» (gold — this hour, for the use two ahead)
+    and «Keyingi soat» (the next one), each with «… uchun» under its hour;
+  - «Hozir tayyorlang — brigadirlar bo'yicha» (was «Keyingi soat»): the
+    prepare-now figure per brigadir, the next hour beside it.
+  The board turns to the new production day at 06:00, when the day's first
+  hour (08:00) is prepared. AXO's «Konteyner berish», the requests and every
+  deadline stay in USE hours — and agree with the board: AXO's page opens two
+  hours ahead from 06:00 (`ASK_LEAD_MIN`), and a request «22:00–23:00» is the
+  board's «HOZIR 20–21».
+
+### AXO's «time to ask» — a Telegram reminder two hours before the hour (2026-11-26)
+
+The operator: «add the telegram reminder to AXO two hours before, and give the
+logistics too after the requests». `container_flow.remind_axo_ask`, on the
+clock's pass (`tick`, every 5 minutes):
+
+- **When**: at H−2 (`ASK_FROM_MIN`) — `ask_slot(at)` is the clock hour two
+  ahead on the production day it belongs to (05:00 → the night's hour 31,
+  06:00 → the new day's 08:00) — and only inside `ASK_WINDOW_MIN` (30) of that
+  moment, so a clock that was down never reminds about an hour whose asking
+  time is gone.
+- **What**: exactly what «Tayyor so'rovlar» still lists for H (`prepared` —
+  the brigadirs' figure and the dispatch areas', less every request already
+  made for it, extras aside). An hour asked for in full is not mentioned; a
+  part asked is reminded with what is left. The card: «⏰ Konteyner so'rash
+  vaqti — 08:00–09:00», the counts, «Logistikaga 07:00 gacha yuboring» (H−1,
+  `DRAFT_MIN` — the on-time line), and a «📦 So'rov yuborish» button to
+  `/containers/flow?ask=<day>.<hour>`: the page (`useOpenParam("ask")`, one
+  param so the link is read and cleared in one step) opens «So'rovlar» of that
+  day with «Yangi so'rov» on that hour — for AXO; anyone else just loses the
+  param. Bell key `container_ask_due` (category «other»).
+- **Who**: `axo_people` — every profile holding AXO's page
+  (`page.view.container-flow`) personally: Fozilova Dilafruz.
+- **Once per hour**: the last hour reminded is ONE `app_settings` row,
+  `container_flow.axo_ask_last` = «YYYY-MM-DD|HH», taken by a compare-and-swap
+  (`_claim_ask`: only a LATER slot replaces it) and committed before the card
+  goes out — two workers never send it twice.
+- **Switch**: «Sozlamalar» → «AXOga so'rash vaqti» (`notify_axo_ask`), ON
+  unless switched off — the operator asked for it.
+- **«…and give the logistics too after the requests»** was already so, and
+  nothing was added: AXO's request reaches EVERY logistics person in Telegram
+  the moment it is sent (`notify_request(…, "new")`, switch `notify`, ON since
+  15 Nov), and while nobody has accepted it the card comes again every 30
+  minutes (`remind_unaccepted`, «Qabul qilish» ON since 24 Nov).
 
 ### Not built (the plan's remaining parts — ask first)
 

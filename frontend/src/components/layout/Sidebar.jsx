@@ -137,7 +137,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
   // The admin app's pages this viewer may open — every one for an admin, the
   // pages their grants name for anybody else (a grantee has no launcher, so
   // these rows ARE their way in; the footer's single «Admin» row is gone).
-  const adminRows = ADMIN_PAGE_LINKS.filter(l => isAdmin || capTabs.includes(l.capKey ?? l.tab));
+  const adminRows = ADMIN_PAGE_LINKS.filter(l => (isAdmin && !capTabs.length) || capTabs.includes(l.capKey ?? l.tab));
   const links = app
     ? appLinks
     : [

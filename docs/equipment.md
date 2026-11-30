@@ -3,7 +3,7 @@
 `/equipment`, a page of the «Avtomatizatsiya» app (`navLinks.js`: `page: "equipment"`,
 `app: "automation"`). **Grantable since 2026-11-17** (the operator wanted to give
 one person the page): page key `equipment`, no role holds it by default, so
-admins plus whoever is granted it on the Access tab; `RequirePage` on the route,
+admins plus whoever is granted it on the org chart's «Ilovalar»; `RequirePage` on the route,
 `require_page("equipment")` on every `/api/admin/equipment` route.
 
 - **What it is**: the operator's workbook «Uskunalar ro'yxati SAFIA.xlsx» as a
@@ -52,3 +52,12 @@ admins plus whoever is granted it on the Access tab; `RequirePage` on the route,
   page (admins + personal grants) — the operator asked for the Verifix picker
   here; it shows no more than the dropdown prints, and the card a name opens
   still applies its own reach (`docs/laboratory.md`).
+
+## Read from outside (`GET /api/ext/v1/equipment`, 2026-11-27)
+
+The register is on the external read API — every row, blank columns as
+`null`, for a personal token whose owner may also open this page (else 403).
+The record is in `docs/ext-api.md`, «The equipment register on the API». A
+column added, renamed or removed here is on the API — and in its manual — at
+once (2026-11-30): the API's columns are this page's form,
+`routers/equipment.FIELDS`.

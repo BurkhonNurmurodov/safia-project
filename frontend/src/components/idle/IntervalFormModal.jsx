@@ -12,6 +12,10 @@ import api from "../../utils/api";
 import { errText } from "../../utils/idleErrors";
 import { CATS, iconFor, catByName, catColor } from "./categories";
 import { DAY, toMin, fmtDur, durationOf, crossesMidnight } from "../../utils/idleTime";
+
+// The server's allowance for a phone clock a few minutes fast
+// (`idle_cell.FUTURE_GRACE_MIN`).
+const FUTURE_GRACE_MIN = 5;
 import { useLang } from "../../context/LangContext";
 import CategoryLegendModal from "../ui/CategoryLegendModal";
 import useIsMobile from "../../hooks/useIsMobile";
@@ -99,8 +103,20 @@ export default function IntervalFormModal({
   useEffect(() => { if (lockedStopped) setStopped(true); }, [lockedStopped]);
 
   const startMin = toMin(start);
+  // Nothing that has not HAPPENED yet (2026-11-29: at 14:00 a 16:52–17:00 stop
+  // was filed for today). `cap` = minutes from the entry day's midnight to the
+  // plant's clock now (+ the server's 5-minute grace), so an end the wheel can
+  // reach has passed — the same rule `_ends_in_future` applies in Python.
+  // Read at every render: a dialog left open keeps up with the clock.
+  const cap = /^\d{4}-\d{2}-\d{2}$/.test(date || "")
+    ? Math.floor((Date.now() - Date.parse(`${date}T00:00:00+05:00`)) / 60000) + FUTURE_GRACE_MIN
+    : Infinity;
+  const startHi = Math.min(DAY - 1, cap - 1);
   // The end's whole legal range, expressed as the wheel's bounds.
-  const endWindow = startMin == null ? null : { lo: startMin + 1, hi: startMin + DAY - 1 };
+  const endWindow = startMin == null ? null
+    : { lo: startMin + 1, hi: Math.min(startMin + DAY - 1, cap) };
+  const endMinAbs = start && end ? startMin + durationOf(start, end) : null;
+  const ahead = (startMin != null && startMin > startHi) || (endMinAbs != null && endMinAbs > cap);
   const minutes = start && end ? durationOf(start, end) : 0;
   const nextDay = start && end && crossesMidnight(start, end);
   const longRun = minutes > 8 * 60;
@@ -126,7 +142,7 @@ export default function IntervalFormModal({
     [t],
   );
 
-  const valid = !!category && !!start && !!end && note.trim().length > 0 && crewOk;
+  const valid = !!category && !!start && !!end && note.trim().length > 0 && crewOk && !ahead;
 
   const save = useMutation({
     mutationFn: () => {
@@ -279,7 +295,7 @@ export default function IntervalFormModal({
           className="rounded-xl px-3 py-2.5 flex items-center gap-2.5"
           style={{
             background: "var(--bg-inner)",
-            border: `1px solid ${longRun ? "#eab308" : "var(--border)"}`,
+            border: `1px solid ${ahead ? "#ef4444" : longRun ? "#eab308" : "var(--border)"}`,
           }}
         >
           <Timer size={16} style={{ color: minutes ? "var(--text-2)" : "var(--text-4)", flexShrink: 0 }} />
@@ -303,6 +319,12 @@ export default function IntervalFormModal({
                   </span>
                 )}
               </div>
+              {ahead && (
+                <div className="flex items-start gap-1.5 mt-1 text-[11px] leading-snug" style={{ color: "#ef4444" }}>
+                  <AlertTriangle size={12} className="flex-shrink-0 mt-px" />
+                  <span>{t("idleCell.futureTimeErr")}</span>
+                </div>
+              )}
               {longRun && (
                 <div className="flex items-start gap-1.5 mt-1 text-[11px] leading-snug" style={{ color: "#eab308" }}>
                   <AlertTriangle size={12} className="flex-shrink-0 mt-px" />
@@ -374,7 +396,7 @@ export default function IntervalFormModal({
       <TimeWheelPicker
         open={picker === "start"}
         lo={0}
-        hi={DAY - 1}
+        hi={startHi}
         value={start}
         title={t("idleCell.startTime")}
         onConfirm={(v) => {
@@ -390,7 +412,7 @@ export default function IntervalFormModal({
           renders extended hours as wall clock, so scrolling past 23:59 simply
           continues into the next morning. */}
       <TimeWheelPicker
-        open={picker === "end" && !!endWindow}
+        open={picker === "end" && !!endWindow && endWindow.hi >= endWindow.lo}
         lo={endWindow?.lo}
         hi={endWindow?.hi}
         value={end}

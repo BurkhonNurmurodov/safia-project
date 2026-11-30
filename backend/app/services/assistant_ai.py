@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 
 from app.services import ai_features
 from app.services import assistant_claude as claude
@@ -28,6 +29,9 @@ log = logging.getLogger(__name__)
 
 FEATURE = "assistant"
 VOICE = "voice"
+SPEECH = "speech"
+ORB = "orb"
+MAX_SPEECH = 600
 # No one model step — the provider's own retries included — outlasts this.
 # A step that sends nothing for this long is not going to answer well either;
 # the user gets «slow» and a Retry button instead of a clock ticking for 8 min.
@@ -39,10 +43,29 @@ _KIND = {"quota": "quota", "unavailable": "unavailable", "key": "key", "model": 
          "thinking_binding": "other", "slow": "slow"}
 
 
-def current() -> ai_features.Assign:
+def _fast() -> ai_features.Assign | None:
+    """The voice orb's assignment: its OWN row (feature «orb» — a fast model,
+    Flash by default), else the voice feature's. The orb had the voice row
+    alone until 2026-11-27, when production's stopwatch showed that row on
+    Gemini Pro: 8.4 s to write down a 7-second question and 4.6–8 s to answer
+    it. A row somebody tuned for careful transcription of chat voice messages
+    is the wrong brain for somebody waiting to HEAR an answer."""
+    for feature in (ORB, VOICE):
+        a = ai_features.resolve(feature)
+        if a.key:
+            return a
+    return None
+
+
+def current(fast: bool = False) -> ai_features.Assign:
     """The chat's assignment now (cached 30 s by `ai_features`). Synchronous —
-    an async caller runs it in a thread on a cache miss."""
-    return ai_features.resolve(FEATURE)
+    an async caller runs it in a thread on a cache miss.
+
+    ``fast`` — a question SPOKEN to the voice orb: answered on the orb's fast
+    model (`_fast`), not the chat's — somebody who asked aloud is waiting
+    with nothing to read. The chat's own model answers it where neither the
+    orb's row nor the voice row has a key."""
+    return (_fast() if fast else None) or ai_features.resolve(FEATURE)
 
 
 def available() -> bool:
@@ -106,24 +129,77 @@ async def _call(a, system, contents, tools, mode, on_retry=None) -> Reply:
         return await claude.generate(system=system, contents=contents, tools=tools,
                                      mode=mode, model=a.model, key=a.key)
     return await gemini_t.generate(system=system, contents=contents, tools=tools,
-                                   mode=mode, model=a.model, key=a.key, on_retry=on_retry)
+                                   mode=mode, model=a.model, key=a.key, on_retry=on_retry,
+                                   fast=a.feature in (ORB, VOICE))      # `current(fast=True)`
 
 
-async def transcribe(audio: bytes, mime: str, lang: str = "uz") -> str:
-    """Voice → text on the voice feature's key and model. Raises AssistantAIError."""
-    a = await asyncio.to_thread(ai_features.resolve, VOICE)
+async def transcribe(audio: bytes, mime: str, lang: str = "uz", fast: bool = False) -> str:
+    """Voice → text on the voice feature's key and model — or, for the voice
+    orb (``fast``), on its own fast row. Raises AssistantAIError."""
+    a = (await asyncio.to_thread(_fast) if fast else None) \
+        or await asyncio.to_thread(ai_features.resolve, VOICE)
     if not a.key:
         raise AssistantAIError("no_key", "No AI key is chosen for voice messages")
     if a.provider != "gemini":
         raise AssistantAIError("rejected", "Voice messages need a Gemini key")
     usage: dict = {}
     try:
-        text = await gemini_t.transcribe(audio, mime, lang, model=a.model, key=a.key, usage=usage)
+        text = await gemini_t.transcribe(audio, mime, lang, model=a.model, key=a.key, usage=usage,
+                                         fast=fast)
     except AssistantAIError as exc:
         await _record(a, ok=False, err=exc)
         raise
     await _record(a, ok=True, usage=usage)
     return text
+
+
+_UZ_CYRL = re.compile("[ўқғҳЎҚҒҲ]")
+_RU_ONLY = re.compile("[ыщЫЩ]")
+# Uzbek Latin is typed with whatever apostrophe the keyboard gave (' ’ ‘ ` ´ ʼ);
+# the voice gets the alphabet's own two: ʻ in oʻ gʻ, ʼ for the stop (maʼno).
+_APOS = "'’‘`´ʼʻ"
+_OG = re.compile(f"(?<=[oOgG])[{_APOS}]")
+_STOP = re.compile(f"(?<=[A-Za-z])(?<![oOgG])[{_APOS}](?=[A-Za-z])")
+
+
+def speech_text(text: str, lang: str = "uz") -> str:
+    """What is sent to be spoken: plain words on one line, capped. Uzbek
+    written in Cyrillic is Latinised first — the TTS model detects the
+    language from the text, and Cyrillic Uzbek reads as Russian to it. The
+    four letters Russian does not have are the tell — but never for a reader
+    in Russian (``lang``), nor for a line carrying ы or щ, which Uzbek does
+    not have (the assistant answers in the language of the QUESTION, whatever
+    the reader's interface is in): a Russian answer names Uzbek people in
+    those very letters, and Latinising it whole would wreck the sentence
+    around the name.
+    shortcut: an Uzbek-Cyrillic line with none of ў қ ғ ҳ goes as written;
+    upgrade to a word-level check if such lines are heard mispronounced."""
+    s = " ".join((text or "").split())[:MAX_SPEECH]
+    if lang != "ru" and _UZ_CYRL.search(s) and not _RU_ONLY.search(s):
+        from app.translit import transliterate_text
+        s = transliterate_text(s, "uz")
+    if lang != "en":            # an English «it's» keeps its own
+        s = _STOP.sub("ʼ", _OG.sub("ʻ", s))
+    return s
+
+
+async def speak(text: str) -> bytes:
+    """Text → a WAV on the speech feature's key and model. Raises AssistantAIError."""
+    a = await asyncio.to_thread(ai_features.resolve, SPEECH)
+    if not a.key:
+        raise AssistantAIError("no_key", "No AI key is chosen for the spoken answer")
+    usage: dict = {}
+    try:
+        audio = await gemini_t.speak(text, model=a.model, key=a.key, usage=usage)
+    except AssistantAIError as exc:
+        await _record(a, ok=False, err=exc)
+        raise
+    await _record(a, ok=True, usage=usage)
+    return audio
+
+
+def speech_available() -> bool:
+    return bool(ai_features.resolve(SPEECH).key)
 
 
 def voice_current() -> ai_features.Assign:

@@ -12,8 +12,8 @@ names change.
 
 - **The app** is `kitchen` in `config/navLinks.js` `APPS` (`ChefHat`, hue `red`,
   after automation), a one-page app. The page is «Ishdagilar soni» at
-  `/kitchen`, page key `kitchen`, **admin-only until opened on the Access
-  tab**; for a role without the launcher its row sits in the People group.
+  `/kitchen`, page key `kitchen`, **admin-only until opened on the org chart's
+  «Ilovalar»**; for a role without the launcher its row sits in the People group.
 - **Counts and department names only — never a person**, so the page may be
   opened to a kitchen role without showing anybody's attendance.
 - **Who is counted: everybody in the Verifix organization** the platform is
@@ -64,8 +64,8 @@ names change.
   past 10 minutes the page says Verifix is silent and the live dot turns amber.
   Nobody on the page = no Verifix calls at all.
 - **Not built:** a split by plant (only brigadirs hang on a plant), meal times
-  or portions, names, past days, an export, sortable columns, arrivals and
-  departures per hour, a forecast past midnight.
+  or portions, names, an export, sortable columns, arrivals and departures per
+  hour. (Past days and tomorrow's forecast came on 2026-11-25 — «Another day».)
 
 ## The page redesigned — one roster, four colours (2026-11-14)
 
@@ -213,3 +213,69 @@ after a day-by-day check on 50 random normal and 50 holiday days.
   kuni»); a ± range on the page.
 - The page's text changed in one place: the «Soatlar bo'yicha» subtitle
   (`hoursSub`, 4 languages) now says what the dashed figures are learned from.
+
+## Another day — the past from the clocks, tomorrow forecast (2026-11-25)
+
+The operator: «add a date selector on this page. It should show the history
+also, and one day future forecast also … today is 25th they must be able to
+select 26th day and see the forecast also but it's the maximum into the
+future».
+
+- **The page**: THE `DayStepper` above the cards, `max` = tomorrow in
+  Tashkent (`tashkentNow`); `picked ?? live` (the Containers pattern), so an
+  untouched page rolls to the next day at midnight. Today reads exactly as
+  before — `/api/kitchen/now` with no `day` answers as it always did.
+- **`GET /api/kitchen/now?day=YYYY-MM-DD`**: today (or no `day`) → the live
+  snapshot; any other day → `kitchen.other_day`; past tomorrow → 400
+  `future`. Another day is the SAME `_build` → `tally` over the day before it
+  and the day itself (for tomorrow that is today — tonight's shift fills its
+  morning), so its counts follow `_person` like today's.
+- **A past day** is every hour from the clocks (no forecast at all); its
+  headline is «Kelganlar» (came that day) with the peak hour under it; its
+  roster drops «Hali kelmagan» and shows «Ishda» only while somebody of it is
+  still in; the department table is Keldi · Ketdi · Kelmadi.
+- **Tomorrow** is every hour forecast by `kitchen_forecast.expect(…, target)`
+  — tomorrow's schedules from Verifix plus tonight's shift as it stands now.
+  Verifix DOES return future days in «Отчёт по посещениям» (`day_kind`,
+  `begin_time`, `end_time` filled, asked through the report door on
+  2026-11-25 for 26–27 Nov). Nobody counts «inside» tomorrow; its headline is
+  the busiest hour («Ertaga eng ko'p»), its roster the people scheduled
+  («Jadvalda» = not in yet + did not come, the latter being a shift whose
+  schedule names no hours), the table that count per department.
+  **Today's own factor is NOT applied to tomorrow's shifts** (1.0 there) and
+  `holidays` now also covers tomorrow. **Not measured**: how good a forecast
+  made a day ahead is — the 2.6 % above is same-day hours only.
+- **Each other day is a plant-wide Verifix read**: kept per day in memory
+  (`_days`, up to `DAY_KEEP` 60) for 10 minutes (yesterday, tomorrow — they
+  still move) or 6 hours (older); ONE such read at a time
+  (`_day_lock`, never the live `_lock`); a failed re-read serves the kept one.
+- **A past day loads at once after its first read (2026-11-25, the operator:
+  «previous days are taking so long to load»).** The wait was ~30 Verifix
+  report pages read one after another (~25–30 s, estimated — the counting
+  itself is ~60 ms for 3,000 people, measured), paid again for every day and
+  again after every deploy, since the snapshots lived in memory only. Now:
+  - **A settled day (2+ days old — `kitchen_history`'s rule) is FINAL and kept
+    in the database** (`live_verifix_reads`, key `kitchen:YYYY-MM-DD`, with
+    `FORMAT` — bump it when a snapshot's shape changes; `ms` = the read's
+    time), so it survives deploys. Before, it was re-read after 6 h, so a late
+    Verifix correction or a department move would have shown; now it does not.
+  - **One read fills the week**: the report pages by EMPLOYEE, not by day, so
+    a read of a day also asks for the settled days of the six before it not
+    kept yet (`WEEK_D`), each counted on its own two-day slice (`_slice` — the
+    same numbers as a read of that day alone). Stepping back costs one read a
+    week, not one a day; stepping FORWARD from an old day still reads each.
+  - A past day skips `kitchen_forecast.load` — only today and tomorrow forecast.
+  - **Yesterday rides on the live read**: the live snapshot (every 120 s while
+    the page is open) reads yesterday's day before too and keeps yesterday's
+    snapshot in memory (`_build`), so the first ‹ from today answers at once.
+    Yesterday still moves (late check-outs), so it is never stored.
+  The page waits 350 ms after the last ‹ › before it asks, so steps clicked in
+  a row cost one read; a past day is not re-asked, tomorrow every 5 minutes,
+  and a failed other day is not retried by itself. A request that waits
+  `DAY_WAIT_S` (45 s) for another day's read is answered 424 `busy` (424,
+  never 502 — the client reads a 502 as a restart).
+- **The minute job's stored read counts only from yesterday on**; an older
+  day is the report alone, which by then has Verifix's late check-outs.
+- **A department is the directory's, else the report row's own
+  `division_id`** — somebody who has left since is still placed on an old day.
+

@@ -584,6 +584,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("DELETE",), "/api/admin/ai/keys/{}",                     "config", "config.ai_key_deleted"),
     (("PUT",),    "/api/admin/ai/features/{}",                 "config", "config.ai_feature_set"),
     (("PUT",),    "/api/admin/verifix",                        "config", "config.verifix_saved"),
+    (("PUT",),    "/api/admin/tasker/cells",                   "config", "config.tasker_cells_set"),
 
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),
@@ -636,7 +637,7 @@ _SKIP = (
     # «Yordamchi»: talking to the assistant changes nothing by itself — every
     # change it makes is its own request, recorded with source "assistant".
     "/api/assistant/messages", "/api/assistant/runs/", "/api/assistant/files",
-    "/api/assistant/threads", "/api/assistant/transcribe",
+    "/api/assistant/threads", "/api/assistant/transcribe", "/api/assistant/speak",
     # The report door writes its own rows (routers/ops_door.py): the asker,
     # the approver and what was read, none of which this middleware can see.
     "/api/ops/",

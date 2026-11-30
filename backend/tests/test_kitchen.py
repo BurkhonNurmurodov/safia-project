@@ -46,12 +46,103 @@ class TallyTest(unittest.TestCase):
                           hours["23:00"]), (1, 1, 0, 0, 1, 1))
         self.assertEqual([h["plan"] for h in out["hours"]], [False] * 11 + [True] * 13)
 
+    def test_a_past_day_is_all_clocks(self):
+        """Yesterday picked: every hour from the clocks, nothing forecast."""
+        before = YDAY - timedelta(days=1)
+        report = {"1": {YDAY: row(YDAY, "08:00", "17:00", came="07:55", left="17:05")},
+                  "2": {YDAY: row(YDAY, "08:00", "17:00")}}
+        report["2"][YDAY]["div"] = "d9"                    # gone from the directory: the report's own division
+        out = kitchen.tally(NOW, [before, YDAY], report, {}, {"divs": {"d9": {"name": "Ombor"}}})
+        self.assertEqual((out["came"], out["left"], out["absent"], out["inside"]), (1, 1, 1, 0))
+        self.assertEqual({r["name"] for r in out["departments"]}, {"", "Ombor"})
+        self.assertFalse(any(h["plan"] for h in out["hours"]))
+        hours = {h["t"]: h["n"] for h in out["hours"]}
+        self.assertEqual((hours["07:00"], hours["08:00"], hours["17:00"], hours["18:00"]), (0, 1, 1, 0))
+
+    def test_tomorrow_is_all_forecast(self):
+        """Tomorrow picked: 24 forecast hours; tonight's shift fills its morning,
+        and nobody in the building today counts as «inside»."""
+        tmrw = TODAY + timedelta(days=1)
+        report = {"1": {TODAY: row(TODAY, "08:00", "17:00", came="07:55")},              # in now, not tomorrow
+                  "2": {TODAY: row(TODAY, "20:00", "08:00", next_day=True)},             # tonight
+                  "3": {tmrw: row(tmrw, "08:00", "17:00")}}                              # tomorrow's day shift
+        out = kitchen.tally(NOW, [TODAY, tmrw], report, {}, {})
+        self.assertEqual((out["inside"], out["night"], out["not_yet"]), (0, 0, 1))
+        self.assertTrue(all(h["plan"] for h in out["hours"]))
+        hours = {h["t"]: h["n"] for h in out["hours"]}
+        self.assertEqual((hours["00:00"], hours["07:00"], hours["08:00"], hours["16:00"], hours["17:00"]),
+                         (1, 1, 1, 1, 0))
+
     def test_stored_read_wins(self):
         """The minute job's entry (with a door mark out) replaces the report's row."""
         report = {"1": {TODAY: row(TODAY, "06:00", "10:00", came="06:00")}}
         stored = {TODAY: {"1": {"ts": report["1"][TODAY], "m": [["2026-11-12T10:10:00", "O"]]}}}
         out = kitchen.tally(NOW, [TODAY], report, stored, {})
         self.assertEqual((out["inside"], out["left"]), (0, 1))
+
+
+class _NoRows:
+    """A session whose database keeps nothing (`kitchen._kept` asks it)."""
+    def query(self, *a): return self
+    def filter(self, *a): return self
+    def __iter__(self): return iter(())
+    def rollback(self): pass
+
+
+class OtherDayTest(unittest.TestCase):
+    def test_a_week_read_counts_each_day_as_its_own_read(self):
+        """One wide read sliced per day = what a two-day read of that day counts."""
+        span = [TODAY - timedelta(days=i) for i in range(8, -1, -1)]
+        wide = {str(i): {d: row(d, "20:00", "08:00", came="19:50" if (i + d.day) % 3 else "",
+                                left="08:05" if i % 2 else "", next_day=True)
+                         for d in span if (i * d.day) % 4} for i in range(40)}
+        for t in span[1:]:
+            days = [t - timedelta(days=1), t]
+            narrow = {e: {d: r for d, r in rows.items() if d in days} for e, rows in wide.items()}
+            narrow = {e: r for e, r in narrow.items() if r}
+            self.assertEqual(kitchen.tally(NOW, days, kitchen._slice(wide, days), {}, {}),
+                             kitchen.tally(NOW, days, narrow, {}, {}))
+
+    def test_stepping_back_reads_verifix_once_a_week(self):
+        reads = []
+
+        def build(db, cfg, targets):
+            reads.append(sorted(targets))
+            return {d: {"configured": True, "came": d.day} for d in targets}, 1
+        saved = (kitchen._build_days, kitchen._store, kitchen.verifix.config,
+                 kitchen.verifix_live._configured, kitchen.verifix_live.now_local)
+        kitchen._build_days, kitchen._store = build, lambda *a: None
+        kitchen.verifix.config = lambda *a, **k: {}
+        kitchen.verifix_live._configured = lambda cfg: True
+        kitchen.verifix_live.now_local = lambda: NOW
+        kitchen._days.clear()
+        try:
+            day = TODAY - timedelta(days=3)
+            got = [kitchen.other_day(_NoRows(), day - timedelta(days=i))["came"] for i in range(7)]
+        finally:
+            (kitchen._build_days, kitchen._store, kitchen.verifix.config,
+             kitchen.verifix_live._configured, kitchen.verifix_live.now_local) = saved
+            kitchen._days.clear()
+        self.assertEqual(got, [(day - timedelta(days=i)).day for i in range(7)])
+        self.assertEqual(reads, [[day - timedelta(days=i) for i in range(6, -1, -1)]])
+
+    def test_the_live_read_brings_yesterday(self):
+        """The live snapshot's read also keeps yesterday: the first ‹ reads nothing."""
+        reads = []
+
+        def build(db, cfg, targets):
+            reads.append(sorted(targets))
+            return {d: {"configured": True, "came": d.day} for d in targets}, 1
+        saved = (kitchen._build_days, kitchen.verifix_live.now_local)
+        kitchen._build_days, kitchen.verifix_live.now_local = build, lambda: NOW
+        kitchen._days.clear()
+        try:
+            self.assertEqual(kitchen._build(None, {})["came"], TODAY.day)
+            self.assertEqual(kitchen.other_day(_NoRows(), YDAY)["came"], YDAY.day)
+        finally:
+            kitchen._build_days, kitchen.verifix_live.now_local = saved
+            kitchen._days.clear()
+        self.assertEqual(reads, [[YDAY, TODAY]])
 
 
 class ForecastTest(unittest.TestCase):

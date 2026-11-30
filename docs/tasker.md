@@ -45,8 +45,10 @@ Tasker yet.**
   `Retry-After` / 503). 70 s budget, inside Cloudflare's 100 s.
 - **A department's cell is a SUGGESTION**, by the audit KPI's rule
   (`tech_audit.division_key` against `turnover.cell_map`: the leading code,
-  else the four digits the name ends with). It is listed on the card for a
-  person to confirm and nothing scores by it. Expect wrong or missing ones:
+  else the four digits the name ends with). The test still computes it (each
+  department's `cell` in the stored test), but from 27 Nov the card shows the
+  STORED cells instead (below), and the departments step counts the tested
+  departments that have stored cells. Expect wrong or missing guesses:
   Tasker's names mix verifix codes («8121 холодный цех»), SAP work centres
   with a Cyrillic or Latin letter («А2704», «A2743» — the trailing digits can
   hit an unrelated cell), duplicate codes («А2733», «2.21» twice), two codes
@@ -58,6 +60,50 @@ Tasker yet.**
   2 decimals half up. **A day without an inspection is ABSENT, not 0.** A day's
   `value` arrives as a string («38.0»), `average` as a number, names with
   trailing spaces.
+
+## Each department's cells — STORED (`tasker_cells`, 2026-11-27)
+
+The operator, 27 Nov («Yes, store it»): every Tasker department carries the
+cells it inspects — **a department holds several cells (both shifts), a cell
+sits in ONE department**. Nothing is scored from it yet; it is the map phase 2
+would read a department's score through.
+
+- **Where**: `app_settings` key `tasker_cells`, JSON `{branch_id: {"name",
+  "cells": [cells.id…]}}` — `tasker.cells_map` / `set_cells` / `cells_view`.
+  Apart from `tasker_last_test` on purpose: saving the token clears the test,
+  never this, and the card lists a stored department even when no test is
+  standing (its name comes from the map).
+- **The rule is `tasker.cells_problem`**: an ADDED cell must be live; a cell
+  stored before it was archived stays until somebody removes it; a cell in
+  another department is refused (409, naming that department). The picker
+  shows such a cell dimmed with the department in its tooltip. A save locks the
+  setting's row, so two admins at once cannot drop each other's department.
+- **The door**: `PUT /api/admin/tasker/cells` `{branch_id, name, cells}` — one
+  department replaced whole, an empty list takes it off the map; the action
+  register writes `config.tasker_cells_set` with the codes before → after. On
+  the card (`/panel/tasker`, «Bo'limlar va yacheykalar») each row's ⋮ opens the
+  picker — every live cell as `cellLabel(code, leader)`.
+- **The seed** (`startup.tasker_cells_seed`, once, both entrypoints; data in
+  `services/tasker_cells_seed.py`): the 123 cells that owed a checklist with
+  task 4 on 25–26 Nov (102 leaders, read off the brigadirs' digests,
+  `leader_unit_reports`), each under one of 46 departments. The operator's two
+  workbooks decided («Ячейки.xlsx» — 46 departments, 97 cells; «Bolimsiz
+  yacheykalar to'ldirilgani.xlsx» — 48 more cells, three «Obxod qilinmaydi»),
+  with two cells moved as that file's own «Tekshirish» sheet said (4221 → «Цех
+  приготовления кремов 1.22», 7521 → «Кекс отдел А2751») and 1613 placed by its
+  plant (Keles has one department). A map already saved is left alone. The
+  admins get a DM naming any code it could not find.
+- **Not in the seed**: the ~31 other cells the workbooks place (no leader
+  owing that day — 2611/2612 «Спец Заказ», the Keles cells without a leader…),
+  the open questions (Сдоба vs Слойка on B2942/B2943, the four «Ichki
+  logistika» departments, «Цех приготовления теста 2.21», «Фабрика "Кухня"»)
+  — added on the card.
+- **What the clues were**: Verifix names no department (a cell's parent is its
+  brigadir's «Цех - N», the grandparent the shift); the leader, the SAP work
+  centre, the brigadir and the platform's «Bo'lim» decided the doubtful ones.
+- Shortcut: the map is not dated — a change counts for every day it is read
+  for. Phase 2 needs it dated (the catalog's «from now on» rule) before any
+  score is read through it.
 
 ## Phase 2 — task 4 decided by the platform (NOT built)
 

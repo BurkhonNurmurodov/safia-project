@@ -68,6 +68,7 @@ from app.capabilities import (
 from app.capability_alerts import alert_grant_use, page_grant_used
 from app.permissions import require_page
 from app.security import require_auth
+from app.services import factory_scope
 from app.services import (action_log, cell_archive, cell_links, idle_intervals, idle_lock,
                           idle_scope)
 from app.services.sheets_reader import CLEANERS_CATS
@@ -129,6 +130,10 @@ def _scoped_cells(db: Session, payload: dict, *pages: str) -> list[Cell]:
     role = payload.get("role")
     page_list = pages or (PAGE,)
     q = db.query(Cell)
+    # A top-manager pinned to one plant: that plant's cells (2026-11-26).
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:
+        return q.filter(Cell.manager_id.in_(plant or [factory_scope.NO_UNIT])).all()
     if role in ("admin", "top-manager") or any(page_scope_is_all(db, payload, p) for p in page_list):
         return q.all()
     if role == "leader":
@@ -182,6 +187,9 @@ def _reaches_unit(db: Session, payload: dict, unit_id: int) -> bool:
     """Does the caller's `_scoped_cells` reach cover a whole unit — the same
     ladder, asked of one unit (a leader's reach is cells, never a unit)."""
     role = payload.get("role")
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:
+        return unit_id in plant
     if role in ("admin", "top-manager") or page_scope_is_all(db, payload, PAGE):
         return True
     if role == "leader":
@@ -229,6 +237,12 @@ def _decider(db: Session, payload: dict) -> dict:
     role = payload.get("role")
     ctx = {"role": role, "all": role in ("admin", "top-manager") or page_admin(db, payload, PAGE),
            "own_units": set(), "granted_units": set()}
+    # A top-manager pinned to one plant corrects that plant's cells only.
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None:
+        ctx["all"] = False
+        ctx["own_units"] = set(plant)
+        return ctx
     if ctx["all"]:
         return ctx
 
@@ -435,7 +449,8 @@ def list_supervisors(
         return []
     mgrs = db.query(Manager).filter(Manager.id.in_(ids), Manager.archived == False).all()  # noqa: E712
     mgrs.sort(key=lambda m: (m.shift or 0, (m.name or "").lower()))
-    return [{"id": m.id, "name": m.name, "shift": m.shift} for m in mgrs]
+    return [{"id": m.id, "name": m.name, "shift": m.shift, "zagruzka_on": bool(m.zagruzka_on)}
+            for m in mgrs]
 
 
 @router.get("/cells")
@@ -564,6 +579,9 @@ def day_summary(
     if not _valid_date(date):
         raise HTTPException(status_code=400, detail="Invalid date")
     role = payload.get("role")
+    plant = factory_scope.viewer_unit_ids(db, payload)
+    if plant is not None and manager_id not in plant:
+        raise HTTPException(status_code=403, detail="Not your plant")
     if role not in ("admin", "top-manager") and not page_admin(db, payload, PAGE):
         if role != "supervisor":
             raise HTTPException(status_code=403, detail="Not allowed")
@@ -622,6 +640,19 @@ class IntervalIn(BaseModel):
     client_key: Optional[str] = None
 
 
+FUTURE_GRACE_MIN = 5
+
+
+def _ends_in_future(day: str, start_min: int, minutes: int,
+                    now: Optional[datetime] = None) -> bool:
+    """True when a stop filed on ``day`` from ``start_min`` for ``minutes``
+    ends later than the plant's wall clock now (+ the grace)."""
+    now = now or datetime.now(_TASHKENT)
+    end = (datetime.combine(date_t.fromisoformat(day), datetime.min.time(), _TASHKENT)
+           + timedelta(minutes=start_min + minutes))
+    return end > now + timedelta(minutes=FUTURE_GRACE_MIN)
+
+
 def _validate(body: IntervalIn, db: Session, payload: dict) -> tuple[str, bool, int]:
     """Everything an ojidaniya must satisfy, in one place — both writers call it.
     The UI makes each of these unpickable rather than merely rejected, but the
@@ -645,7 +676,19 @@ def _validate(body: IntervalIn, db: Session, payload: dict) -> tuple[str, bool, 
     # outside the register's only guarantee for good.
     if date_t.fromisoformat(body.date) > date_t.today():
         raise HTTPException(status_code=400, detail="Cannot file a future date")
-    scoped = {c.id: c for c in _scoped_cells(db, payload)}
+    # …nor a future TIME (the operator, 2026-11-29: at 14:00 a brigadir filed
+    # today's 16:52–17:00 Tozalash — a wait that had not happened). The range's
+    # end, carried past midnight like everywhere else, must have passed on the
+    # plant's wall clock. Reading the clock against the row's own date can only
+    # make a time look EARLIER than it was, never later, so a night shift's stop
+    # is never refused by it. `FUTURE_GRACE_MIN` absorbs a phone clock a few
+    # minutes fast.
+    if _ends_in_future(body.date, s, idle_intervals.duration(body.start, body.end)):
+        raise HTTPException(status_code=400, detail={
+            "code": "future_time",
+            "message": "Cannot file a time that has not happened yet",
+        })
+    scoped ={c.id: c for c in _scoped_cells(db, payload)}
     if body.cell_id not in scoped:
         raise HTTPException(status_code=403, detail="This cell is not in your scope")
     if not cell_archive.alive(scoped[body.cell_id], body.date):

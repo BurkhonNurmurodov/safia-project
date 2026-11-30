@@ -7,10 +7,12 @@ import DayStepper from "../components/ui/DayStepper";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
+import { FilterPanel } from "../components/ui/ColumnFilter";
+import { useFactorySection, useFactoryIn } from "../components/ui/FactorySelect";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { tashkentNow } from "../components/production/HourlyContainers";
-import { errText, refreshFlow, LIVE_LIST, requestsEvery, useExtras, extraWaiting, liveDay } from "../components/containers/flowUtil";
+import { errText, refreshFlow, LIVE_LIST, requestsEvery, useExtras, extraWaiting, liveDay, ASK_LEAD_MIN, SPLIT_LEAD_MIN } from "../components/containers/flowUtil";
 import FlowReport from "../components/containers/FlowReport";
 import FlowSettings from "../components/containers/FlowSettings";
 import { RequestsTab, NewRequestModal, PreparedModal, isFresh } from "../components/containers/FlowRequests";
@@ -70,6 +72,10 @@ export default function ContainerFlow({ side = "flow" }) {
   // «Qabul» on that request's card (`flow._brig_markup`)
   const [tabParam, tabDone] = useOpenParam("tab");
   const [rcv, rcvDone] = useOpenParam("rcv");
+  // AXO's «time to ask» card (2026-11-26, `flow.remind_axo_ask`):
+  // ?ask=<day>.<hour> opens «Yangi so'rov» on that hour of that day — ONE
+  // param, so the link is read and cleared in one step
+  const [askParam, askDone] = useOpenParam("ask");
   useEffect(() => { if (tabParam) { setTab(tabParam); tabDone(); } }, [tabParam, setTab, tabDone]);
   const roleAdmin = useAuth()?.auth?.role === "admin";
   const [picked, setPicked] = useState(null);
@@ -78,8 +84,6 @@ export default function ContainerFlow({ side = "flow" }) {
     const id = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(id);
   }, []);
-  const live = liveDay(tashkentNow());
-  const day = picked ?? live;
   // null = closed; {hour} = open (hour null → the next hour)
   const [newOpen, setNewOpen] = useState(null);
   const openNew = (hour = null) => setNewOpen({ hour });
@@ -92,6 +96,13 @@ export default function ContainerFlow({ side = "flow" }) {
   // (`_roles`), since a grant is not in the token.
   const isAdmin = roleAdmin || !!settings.data?.admin;
   const has = (k) => isAdmin || !!settings.data?.[k];
+  // The plant (2026-11-23, the operator: «put the factories too»): the flow
+  // serves Uchtepa and Almaty (`settings.factories`) with one AXO and the same
+  // logistics people, so a request stays shared and the plant narrows the
+  // BRIGADIR side — «Qabul»'s list, «Tahlil» and «Hisobot». docs/containers-flow.md.
+  const flowPlants = settings.data?.factories ?? [];
+  const plantSection = useFactorySection({ only: flowPlants });
+  const plant = useFactoryIn(flowPlants);
   // each row is ONE side of the flow: the split lives on the logistics row
   // only, and that row carries nothing of AXO's or a brigadir's
   const roles = logiSide
@@ -102,7 +113,32 @@ export default function ContainerFlow({ side = "flow" }) {
     && !(roles.axo || roles.receive || roles.watch || roles.extra);
   // a brigadir holding only «Qabul» reads nothing of the AXO / logistics side
   const flowSide = roles.axo || roles.logistics || roles.watch;
+  // who reads every brigadir's «Qabul» (a brigadir reads their own unit only)
+  const seesAll = isAdmin || roles.watch || roles.axo;
   const tabs = tabsFor(roles, logiSide);
+  // a tab remembered from before «Partiyalar» was removed falls back to the first
+  const tab = tabs.includes(tabSaved) ? tabSaved : tabs[0];
+  // The day this side works on NOW (2026-11-26, `liveDay`): AXO's «So'rovlar»
+  // turns to the new production day at 06:00 — it asks for 08:00 then —, the
+  // logistics row at 07:00, «Qabul» and the rest at 08:00.
+  const lead = logiSide ? SPLIT_LEAD_MIN : tab === "requests" ? ASK_LEAD_MIN : 0;
+  const live = liveDay(tashkentNow(), lead);
+  const day = picked ?? live;
+  // the «time to ask» link: once the viewer's roles are known, AXO lands on
+  // «So'rovlar» of that day with «Yangi so'rov» open on the hour; anybody else
+  // just has the param cleared
+  useEffect(() => {
+    if (!askParam || !settings.data) return;
+    const m = /^(\d{4}-\d{2}-\d{2})\.(\d{1,2})$/.exec(askParam);
+    if (m && roles.axo) {
+      setTab("requests");
+      // a link read once from the URL (an external event), then cleared
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPicked(m[1] === liveDay(tashkentNow(), ASK_LEAD_MIN) ? null : m[1]);
+      setNewOpen({ hour: Number(m[2]) });
+    }
+    askDone();
+  }, [askParam, settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // The «So'rovlar» tab counts the requests its viewer has not opened yet
   // (the same query the tab reads — fetched once).
   const reqs = useQuery({
@@ -131,8 +167,6 @@ export default function ContainerFlow({ side = "flow" }) {
   const prepHours = [...(prep.data?.hours ?? []), ...(prep.data?.send ?? [])]
     .sort((a, b) => a.hour - b.hour || (a.area_id != null) - (b.area_id != null));
   const [prepOpen, setPrepOpen] = useState(false);
-  // a tab remembered from before «Partiyalar» was removed falls back to the first
-  const tab = tabs.includes(tabSaved) ? tabSaved : tabs[0];
   const fail = (e) => toast.error(errText(t, e));
 
   if (toSplit) return <Navigate to={`/containers/split${location.search}`} replace />;
@@ -158,6 +192,8 @@ export default function ContainerFlow({ side = "flow" }) {
             ) : t(`cflow.tab.${k}`),
           }))} />}
         {!["report", "analytics"].includes(tab) && <DayStepper value={day} onChange={(d) => setPicked(d === live ? null : d)} />}
+        {/* «Qabul» of every brigadir (not a brigadir's own) is read per plant */}
+        {tab === "receive" && plantSection && seesAll && <FilterPanel sections={[plantSection]} />}
         {roles.axo && tab === "requests" && (
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {/* always drawn, with its count, so the bar never shifts */}
@@ -178,6 +214,7 @@ export default function ContainerFlow({ side = "flow" }) {
         : tab === "requests" ? <RequestsTab t={t} day={day} roles={roles} toast={toast} onNew={openNew} logiSide={logiSide} />
         : tab === "receive" ? (
           <FlowReceive t={t} day={day} toast={toast} isAdmin={isAdmin} openId={rcv} onOpened={rcvDone}
+            factory={seesAll ? plant : null}
             canReceive={roles.receive || roles.watch}
             extra={{
               // a brigadir asks for their own unit, an admin names one; the managers watching read
@@ -186,8 +223,8 @@ export default function ContainerFlow({ side = "flow" }) {
               unit: isAdmin ? null : settings.data?.unit ?? null,
             }} />
         )
-        : tab === "analytics" ? <FlowAnalytics t={t} canStock={roles.axo} toast={toast} />
-        : tab === "report" ? <FlowReport t={t} toast={toast} />
+        : tab === "analytics" ? <FlowAnalytics t={t} canStock={roles.axo} toast={toast} factory={plant} plantSection={plantSection} />
+        : tab === "report" ? <FlowReport t={t} toast={toast} factory={plant} plantSection={plantSection} />
         : <FlowSettings t={t} toast={toast} day={day} data={settings.data} loading={settings.isLoading} isAdmin={roles.admin}
             onSaved={() => qc.invalidateQueries({ queryKey: ["cflow-settings"] })} />}
 

@@ -186,8 +186,8 @@ Everything below is the ENGINE, and it is what /staff's live days run on.
   the receiver's same-date day (/staff's rule, kept).
 - **Notifications** (bell + Telegram, `live_*` templates, category approvals /
   day) reach only people who can open /staff — `live_staff.can_open`, which is
-  `require_page("staff")` asked of a PROFILE: an admin, the role on the Access
-  tab, the page grant, or a capability carrying the page (approving documents or
+  `require_page("staff")` asked of a PROFILE: an admin, the role on the org chart's
+  «Ilovalar», the page grant, or a capability carrying the page (approving documents or
   requests, editing or deleting attendance, reopening a day), with no personal
   deny.
 - **A worker belongs to the brigadir (on /cells) of the cell their Verifix ORG
@@ -673,11 +673,23 @@ at 10:00, S2 of 21.11 at 19:00.» **Shift-day D closes on D+1: S1 at 10:00, S2 a
 one exception to «A day closes BY HAND only» above; the manual close and its
 12:00 / 23:00 lock (`close_window.lock`) are unchanged.
 
+- **On a Friday an S2 day closes at 21:00** (the operator, Friday 2026-11-27:
+  «On Fridays for 2nd shift units the day should be closed at 9PM not 7PM …
+  today Thursday's day will be automatically closed. That Thursday should be
+  closed at 9pm on Friday»). Judged by the CLOSING date: S2 shift-day D with
+  D+1 a Friday closes at D+1 21:00 (`close_window.AUTO_AT_FRI_S2`,
+  `close_window.auto_at` is THE moment). S1, and S2 on every other day, keep
+  10:00 / 19:00. That same evening the 19:00 close of 26.11 was taken back for
+  S2 (`startup.reopen_s2_nov26`, docs/data-fixes.md).
+
 - **One job, no new schedule.** `staff_live.auto_close_due` runs at the end of
   the minute pass (`verifix_live._pass`). It looks at the last 3 days (a stopped
   job catches up), skips units a brigadir already closed, and judges each
   unit-day ONCE (`live_day_notices` kind `auto_close`) — so a day an admin
-  REOPENS stays open. `AUTO_FROM` / `AUTO_AT` are ONE pair of constants in
+  REOPENS stays open. **The marker is written IN the close itself and by every
+  reopen** (2026-11-27 — until then a successful automatic close wrote none, so
+  a reopened day was closed again by the next minute's pass: Raximova Kamola's
+  26.11). `AUTO_FROM` / `AUTO_AT` are ONE pair of constants in
   `services/close_window.py`, no setting and no browser twin.
 - **It closes anyway** (the operator's ruling: «close it anyway and warn»):
   somebody still inside, a missing check-out answer, a worker with no cell do
@@ -693,3 +705,85 @@ one exception to «A day closes BY HAND only» above; the manual close and its
   per-shift setting for the two clocks; a worker still shown inside keeps the
   hours the stored read gave them.
 
+## A close REJECTS the day's draft documents (`_reject_drafts_at_close`, 2026-11-26)
+
+The operator, after Niyozov Izzatilla's 25.11 stayed ⏳ on /zagruzka although
+he had closed it: «If it's not approved by the closure, the document should be
+marked as rejected by the one who closed the day.» A draft document (transfer
+#2350 to Yogmirov Feruz) keeps a closed day «closed» instead of «confirmed»
+(`day_state.confirmed_pairs`), and the /zagruzka tables show only confirmed
+days — while the heatmap's own figures need only the close (`_closed_pairs`),
+so the page had the numbers and hid them behind a ⏳ that said «not closed».
+
+- **Both closes do it**: a person's (`close_day` — /staff, Kunlik, an admin
+  on a brigadir's behalf) and the platform's (`_auto_close_one`, «System»).
+  Every draft (`people_exchange`, `role_change`) of THAT unit-day becomes
+  `rejected`, decided by the closer (name, telegram id, a «rejected» history
+  row) — inside the close's own transaction, so the day is confirmed the
+  moment it closes, and a close refused or lost to a same-second close rejects
+  nothing. The rows are locked like every other decision on a document
+  (`FOR UPDATE`, documents before the day), so an approval tapped in the same
+  second either lands first or finds the document rejected.
+- **After the commit, what a reject always does**: a Jurnal
+  row (`lab.live_document_rejected`, details naming `closed_by`; source
+  «system» for the automatic close), the filer's notice (`_tell_rejected` —
+  never to the closer themself) and the admins' one-tap cards retired.
+- **Not covered**: pending DELETION requests (`live_deletions`) still hold a
+  closed day back, and so do drafts on days closed before this rule (it acts
+  at the close only). /staff's documents list and badge re-read after a close.
+
+
+## A unit's cells NOT counted in the загрузка are on its /staff list too (`live_staff.load(with_off)`, 2026-11-24)
+
+The operator, after Verifix's Almaty plant listed 17 working people and /staff
+7: «show the all workers of the unit even they're not on the workload. Because
+the supervisor might use one of these workers to job which is counted on
+workload (creating role change document for a day)». The read behind it (8
+minutes old, so not a sync behind Verifix): 17 = 7 in 6866 · 8898 · 9888 + 4 in
+6668 (the cold room, «Zagruzka hisoblanadi» off) + 6 on «Алмата Фабрика»
+itself: the unit's brigadir Karimov Islombek and five people Verifix puts in
+no cell. Those five stay off every page until HR places them in a cell.
+
+**…and the people on the unit's own division, in no cell (the same day, the
+operator: «List them anyway»).** `verifix_live._floor`: a division right
+above ONE unit's cells (counted or not) and itself no cell of ours is that
+unit's own division; the people Verifix puts on it are listed exactly like an
+off-load cell's people (`_listed_only` joins the two), with no cell in
+«Yacheyka». Never a brigadir: anyone a unit is tied to
+(`managers.vfx_employee_id`) or on a brigadir's job is left out, so Uchtepa's
+workshop divisions — each holding only its brigadir on 2026-11-24 — add
+nobody, and a workshop over two units' cells («Цех - 4») is nobody's floor.
+The directory read now keeps each division's `parent` (the stored «dir» read
+gains it at its next 10-minute read). Put to counted work, such a person is
+placed into a counted cell like an arrival; the external API's live answer
+lists nobody under no cell.
+
+- **Listed, counted nowhere.** `verifix_live._off_cells` is `_registry`'s other
+  half (live cells with `in_load` off); the minute job and a unit's own read
+  read their people too. The page's own reads — GET `/attendance`, `_build`
+  (filing, editing, placements, deletion requests) and `_ctx_for` (approval
+  checks) — load with `with_off=True`: those people are rows with
+  `off_load: true` and their own cell's code in «Yacheyka». The
+  «Загрузкада ҳисобланган» card skips them (`isZagruzkaCalcRole`), the
+  placement panel marks them «not counted», and the day's `counts`, `busy`,
+  `unplaced`, `unanswered_no_out` and `last_exit` leave them out — the close,
+  its missing-check-out questions and «everybody left» never wait on them.
+- **Put to counted work, counted like anybody.** An approved role change or
+  move naming them, or a placement on their own unit, makes them the unit's
+  in EVERY read (`load` puts them into `homes`): counted by title, copied into
+  `attendance` by the close, on «Davomat» and /workers. Their row then has no
+  cell, so the close names them until the brigadir places them into a counted
+  cell (a placement never names an off-load cell: `valid` skips the codes of
+  `off_load` rows).
+- **Every other reader is unchanged**: the close and its copy
+  (`live_projection`), «everybody left», «Davomat» on «Smena hisoboti»
+  (`unit_people`), /workers' live day, the external API and «Xodim kartasi»
+  load without `with_off` and read exactly the day they read before. The
+  page lists such a worker only once the read holds them (`e in store`): a
+  past day read before 2026-11-24 never read them, and would print them all
+  «Келмаган».
+- The minute job reads more people: on 2026-11-24 the plant's off-load cells
+  held ~550 working people beside the ~1,600 in counted ones. «Oshxona»
+  (`kitchen`), which lays the stored read over its own report, simply finds
+  fresher marks for them.
+- Tests: `tests/test_live_off_load.py`.

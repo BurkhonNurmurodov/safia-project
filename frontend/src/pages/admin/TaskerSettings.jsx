@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ScanSearch, PlugZap, CheckCircle2, XCircle, AlertTriangle, Info, Loader2 } from "lucide-react";
+import { ScanSearch, PlugZap, CheckCircle2, XCircle, AlertTriangle, Info, Loader2, Pencil } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -9,15 +9,20 @@ import Button from "../../components/ui/Button";
 import FormField from "../../components/ui/FormField";
 import TableCard, { SectionHead, Th } from "../../components/ui/DataTable";
 import CellLink from "../../components/ui/CellLink";
+import ActionMenu from "../../components/ui/ActionMenu";
+import Modal from "../../components/ui/Modal";
+import StyledSelect from "../../components/ui/StyledSelect";
+import { cellLabel } from "../../utils/cellName";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { fill, fmtAt } from "./VerifixParity";
 
 /**
  * «Tasker» — the connection to the Service Desk «Задачник (фабрика)» API
- * (docs/tasker.md). Phase 1: the token and a connection TEST that counts what
- * the API returns for yesterday and suggests which of its departments name one
- * of our cells. Nothing here scores anything — task 4 stays a screenshot.
+ * (docs/tasker.md). Phase 1: the token, a connection TEST that counts what
+ * the API returns for yesterday, and each department's CELLS — stored, edited
+ * per row (a department holds several cells, a cell sits in one). Nothing here
+ * scores anything — task 4 stays a screenshot.
  *
  * The token is stored sealed and SHOWN here in plain text — the operator's call
  * (2026-11-12): a masked token can't be checked against the one Tasker issued.
@@ -32,11 +37,11 @@ const toneOf = (v) => (v === "ok" ? "#22c55e" : v === "partial" || v === "no_dep
   : v === "no_token" ? "#94a3b8" : "#ef4444");
 const pct = (v) => (v == null ? "—" : `${Number(v).toFixed(2).replace(/\.?0+$/, "")}%`);
 
-function StepRow({ s, t, tx }) {
+function StepRow({ s, t, tx, matched }) {
   // A step's own wording for its error, then a generic line.
   const pick = (...keys) => keys.map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1];
   let figures = "";
-  if (s.ok && s.key === "departments") figures = fill(t("tasker.f.departments"), { total: s.total, matched: s.matched });
+  if (s.ok && s.key === "departments") figures = fill(t("tasker.f.departments"), { total: s.total, matched: matched ?? s.matched });
   if (s.ok && s.key === "daily") {
     figures = fill(t("tasker.f.daily"), { n: s.with_value, rev: s.revisions, avg: pct(s.avg), min: pct(s.min) });
   }
@@ -86,9 +91,50 @@ function StepRow({ s, t, tx }) {
   );
 }
 
+function CellsDialog({ dept, data, t, tl, tx, onClose, onSaved, toast }) {
+  const own = (data.dept_cells || []).find((d) => d.id === dept.id);
+  const [picked, setPicked] = useState(() => (own?.cells || []).map((c) => String(c.id)));
+  const takenBy = {};
+  for (const d of data.dept_cells || []) {
+    if (d.id !== dept.id) for (const c of d.cells) takenBy[c.id] = d.name;
+  }
+  const options = (data.cells || []).map((c) => ({
+    value: String(c.id),
+    label: cellLabel(c.code, c.leader ? tl(c.leader) : ""),
+    disabled: !!takenBy[c.id],
+    title: takenBy[c.id] ? fill(t("tasker.cellTaken"), { dept: tx(takenBy[c.id]) }) : undefined,
+  }));
+  const codeOf = Object.fromEntries([...(data.cells || []), ...(own?.cells || [])].map((c) => [String(c.id), c.code]));
+  const save = useMutation({
+    mutationFn: () => api.put("/api/admin/tasker/cells", {
+      branch_id: dept.id, name: dept.name, cells: picked.map(Number),
+    }).then((r) => r.data),
+    onSuccess: onSaved,
+    onError: (e) => toast(e?.response?.data?.detail || String(e?.message || e), "error"),
+  });
+  return (
+    <Modal open onClose={onClose} title={tx(dept.name)} icon={Pencil}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t("common.save")}</Button>
+        </>
+      )}>
+      <FormField label={t("tasker.cells")}>
+        <StyledSelect multiple searchable hideSelectAll value={picked} onChange={setPicked} options={options}
+          allLabel={t("tasker.noCells")} countLabel={(n) => fill(t("tasker.nCells"), { n })}
+          searchPlaceholder={t("common.search")} />
+      </FormField>
+      <div className="text-sm font-mono break-words" style={{ color: "var(--text-2)" }}>
+        {picked.map((v) => codeOf[v] || v).sort().join(", ") || "—"}
+      </div>
+    </Modal>
+  );
+}
+
 export default function TaskerSettings() {
   const { t } = useLang();
-  const { tx } = useTranslit();
+  const { tx, tl } = useTranslit();
   const qc = useQueryClient();
   const { show: toast, node: toastNode } = useToast({ position: "bottom" });
 
@@ -103,6 +149,7 @@ export default function TaskerSettings() {
   const [tokenDraft, setToken] = useState(null);
   const token = tokenDraft ?? (data?.token || "");
   const [result, setResult] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const tokenEdited = !!data && token.trim() !== (data.token || "");
   const dirty = !!data && ((base.trim() || data.default_base) !== (data.base || data.default_base) || tokenEdited);
@@ -143,7 +190,11 @@ export default function TaskerSettings() {
   const shown = result || data.last_test || null;
   const byKey = Object.fromEntries((shown?.steps || []).map((s) => [s.key, s]));
   const steps = STEPS.map((k) => byKey[k]).filter(Boolean);
-  const deps = shown?.departments || [];
+  // The test's departments, plus any stored one a cleared test no longer lists.
+  const stored = Object.fromEntries((data.dept_cells || []).map((d) => [d.id, d]));
+  const tested = shown?.departments || [];
+  const deps = [...tested, ...(data.dept_cells || []).filter((d) => !tested.some((x) => x.id === d.id))
+    .map((d) => ({ id: d.id, name: d.name }))].sort((a, b) => a.name.localeCompare(b.name));
   const verdict = shown?.verdict;
   const vColor = toneOf(verdict);
   const vText = t(`tasker.v.${verdict}`) !== `tasker.v.${verdict}` ? t(`tasker.v.${verdict}`) : t("tasker.v.partial");
@@ -217,7 +268,8 @@ export default function TaskerSettings() {
                 </div>
               </div>
             </div>
-            {steps.length > 0 && <ul className="pb-1">{steps.map((s) => <StepRow key={s.key} s={s} t={t} tx={tx} />)}</ul>}
+            {steps.length > 0 && <ul className="pb-1">{steps.map((s) => <StepRow key={s.key} s={s} t={t} tx={tx}
+              matched={tested.filter((d) => stored[d.id]?.cells?.length).length} />)}</ul>}
           </>
         )}
         {!shown && !test.isPending && configured && !dirty && (
@@ -225,7 +277,7 @@ export default function TaskerSettings() {
         )}
       </div>
 
-      {/* ── departments ↔ our cells (suggested by code, never scored) ──── */}
+      {/* ── departments ↔ our cells (stored, never scored) ──────────────── */}
       {deps.length > 0 && !test.isPending && (
         <TableCard icon={ScanSearch} title={t("tasker.deps")} subtitle={t("tasker.depsHint")} headSize="lg"
           right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{deps.length}</span>}>
@@ -233,26 +285,40 @@ export default function TaskerSettings() {
             <tr>
               <Th label={t("tasker.col.dept")} />
               <Th label={t("tasker.col.cell")} />
-              <Th label={fill(t("tasker.col.value"), { day: shown.day || "" })} align="right" />
+              <Th label={fill(t("tasker.col.value"), { day: shown?.day || "" })} align="right" />
               <Th label={t("tasker.col.revisions")} align="right" />
               <Th label={t("tasker.col.checklists")} align="right" />
+              <Th label="" />
             </tr>
           </thead>
           <tbody>
             {deps.map((d) => (
               <tr key={d.id}>
                 <td className="px-3 py-2 max-w-[320px] truncate" title={tx(d.name)}>{tx(d.name)}</td>
-                <td className="px-3 py-2 font-mono">
-                  {d.cell ? <CellLink id={d.cell_id}>{d.cell}</CellLink>
-                    : <span style={{ color: "var(--text-3)" }}>{t("tasker.unmatched")}</span>}
+                <td className="px-3 py-2 font-mono max-w-[280px] truncate"
+                  title={(stored[d.id]?.cells || []).map((c) => c.code).join(", ") || undefined}>
+                  {stored[d.id]?.cells?.length ? stored[d.id].cells.map((c, i) => (
+                    <span key={c.id}>{i ? ", " : ""}<CellLink id={c.id}>{c.code}</CellLink></span>
+                  )) : <span style={{ color: "var(--text-3)" }}>{t("tasker.unmatched")}</span>}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{pct(d.value)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{d.revisions ?? "—"}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{d.checklists ?? "—"}</td>
+                <td className="px-1 py-1 w-10">
+                  <ActionMenu label={tx(d.name)} items={[
+                    { key: "cells", label: t("tasker.editCells"), icon: Pencil, onSelect: () => setEditing(d) },
+                  ]} />
+                </td>
               </tr>
             ))}
           </tbody>
         </TableCard>
+      )}
+
+      {editing && (
+        <CellsDialog dept={editing} data={data} t={t} tl={tl} tx={tx} toast={toast}
+          onClose={() => setEditing(null)}
+          onSaved={(res) => { qc.setQueryData(QK, res); setEditing(null); toast(t("tasker.cellsSaved"), "success"); }} />
       )}
 
       {toastNode}

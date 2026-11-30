@@ -57,6 +57,7 @@ from app.identity import (
     profile_holders, profile_key, viewer_profile_key,
 )
 from app.permissions import require_page
+from app.services import admin_guard, factory_scope
 from app.services import (
     action_log, cell_hours, cell_links, cell_register, hr_contact, kept_answer, leader_kind,
     leader_shift, profile_photo, supervisor_kind, wc_group,
@@ -64,7 +65,7 @@ from app.services import (
 from app.services.cell_lookup import norm_code
 from app.services.latin_code import latin_code
 from app.models import (
-    Admin, Cell, CellAttendance, CellOjidaniya, CellPerenaladka, Factory,
+    Admin, Bolim, Cell, CellAttendance, CellOjidaniya, CellPerenaladka, Factory,
     LeaderConcern, LeaderTask, Manager, PPDaily, ProfilePhoto, RoleProfile,
     TelegramUser, TelegramUserRole, Translation, WebCredential,
 )
@@ -658,6 +659,9 @@ def admin_list_profiles(db: Session = Depends(get_db),
                 "name_ru": p.name_ru, "name_en": p.name_en}
         if p.role == "top-manager":
             item["bindings"] = [binding(r) for r in by_key.get(("top-manager", p.id), [])]
+            # The plant this top-manager is pinned to, or null for every plant
+            # (`factory_scope.PLANT_BOUND_ROLES`, 2026-11-26) — the «Zavod» picker.
+            item["factory_id"] = p.factory_id
             out["top_managers"].append(item)
         elif p.role == "guest":
             item["bindings"] = [binding(r) for r in by_key.get(("guest", p.id), [])]
@@ -750,6 +754,8 @@ class CreateProfilePayload(BaseModel):
 def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(get_db),
                          caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, payload.role)
+    if payload.role == "admin":
+        admin_guard.guard_make_admin(db, caller)
     role = payload.role
     name = (payload.name or "").strip()
     if role not in PROFILE_TYPES:
@@ -767,6 +773,8 @@ def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(ge
         zon = bool(payload.zagruzka_on)
         db.add(Manager(id=payload.verifix_id, name=name, shift=payload.shift, archived=False,
                        zagruzka_on=zon))
+        db.flush()
+        web_auth.ensure_login(db, profile_key("supervisor", payload.verifix_id))
         db.commit()
         _links_changed()
         alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.created",
@@ -816,9 +824,10 @@ def admin_create_profile(payload: CreateProfilePayload, db: Session = Depends(ge
 
     _apply_name_columns(p, payload)
     db.add(p)
+    db.flush()  # p.id must exist before cells and the login can point at it
     if role == "leader" and payload.cells:
-        db.flush()  # p.id must exist before cells can point at it
         _set_leader_cells(db, p.id, payload.cells, by=caller.get("full_name"))
+    web_auth.ensure_login(db, profile_key(role, p.id))
     db.commit()
     _links_changed()
     create_details = [("role", tv("role." + role)), ("name", name)]
@@ -874,6 +883,9 @@ class CellPayload(BaseModel):
     # «KPI hisoblanadi» (cells.kpi, 2026-11-16): False takes the cell out of
     # every leaders' KPI. None = untouched; only an ADMIN may change it.
     kpi:                   Optional[bool] = None
+    # The BO'LIM the cell works in (cells.bolim_id, 2026-11-23): 0 = clear,
+    # None = untouched — so a tab from before the field leaves it as it stands.
+    bolim_id:              Optional[int] = None
     # Cells of the same unit and work centre that change brigadir WITH this one
     # («Birga ko'chirish», 2026-10-26): a team leaving together takes the
     # positions it shares along (`services/catalog_refusal.py`). Read only with
@@ -1080,6 +1092,10 @@ def _apply_cell_fields(db: Session, row: Cell, payload: CellPayload,
         row.one_process = bool(payload.one_process)
     if payload.kpi is not None:
         row.kpi = bool(payload.kpi)
+    if payload.bolim_id is not None:
+        if payload.bolim_id and not db.query(Bolim.id).filter_by(id=payload.bolim_id).first():
+            raise HTTPException(status_code=400, detail="Bo'lim not found")
+        row.bolim_id = payload.bolim_id or None
     return pend
 
 
@@ -1214,7 +1230,12 @@ def admin_list_cells(db: Session = Depends(get_db),
                        .order_by(RoleProfile.id).all())
     prof_names = {p.id: p.name for p in leader_profiles}
     prof_units = {p.id: p.manager_id for p in leader_profiles}
-    if not narrowed:
+    plant = factory_scope.viewer_unit_ids(db, caller)
+    if plant is not None:
+        # A top-manager pinned to one plant reads that plant's cells (2026-11-26).
+        cell_rows = (db.query(Cell).filter(Cell.manager_id.in_(plant or [factory_scope.NO_UNIT]))
+                     .order_by(Cell.verifix_code).all())
+    elif not narrowed:
         cell_rows = db.query(Cell).order_by(Cell.verifix_code).all()
     elif unit_id is None:
         cell_rows = []
@@ -1277,6 +1298,7 @@ def admin_list_cells(db: Session = Depends(get_db),
             "in_load": bool(c.in_load),
             "one_process": bool(c.one_process),
             "kpi": c.kpi is not False,
+            "bolim_id": c.bolim_id,
             "archived_at": c.archived_at.isoformat() if c.archived_at else None,
             "archived_by": c.archived_by,
             # The Verifix live sync (2026-10-12): tied to a Verifix subdivision,
@@ -1298,7 +1320,108 @@ def admin_list_cells(db: Session = Depends(get_db),
         } for c in cell_rows],
         # Whether this viewer may pick a «Boshqaruvchi» anywhere on the page.
         "can_pick_manager": pick_all or own_unit is not None,
+        # The bo'lims (2026-11-23) — the register's column, filter and form.
+        "bolims": _bolims_list(db),
     }
+
+
+# ── Bo'lims: the rooms the teams work in (2026-11-23, services/bolims.py) ─────
+#
+# Read with the page, written with the cells-manage power — the same split as
+# the cells themselves. Deleting a bo'lim un-places its cells (ON DELETE SET
+# NULL) and deletes nothing else.
+
+def _bolims_list(db: Session) -> list:
+    from sqlalchemy import func as _f
+    from app.services import bolims as _bolims
+    counts = dict(db.query(Cell.bolim_id, _f.count(Cell.id))
+                  .filter(Cell.bolim_id.isnot(None), Cell.archived_at.is_(None))
+                  .group_by(Cell.bolim_id).all())
+    rows = db.query(Bolim).order_by(Bolim.block, Bolim.floor.desc(), Bolim.name_ru, Bolim.id).all()
+    return [_bolims.bolim_out(b, counts.get(b.id, 0)) for b in rows]
+
+
+def _bolim_label(db: Session, bid: Optional[int]) -> Optional[str]:
+    if not bid:
+        return None
+    b = db.query(Bolim).filter_by(id=bid).first()
+    if not b:
+        return None
+    where = " · ".join(x for x in (b.block and f"{b.block}", b.floor is not None and f"{b.floor}") if x)
+    return f"{b.name_ru or b.name_uz or b.name_en or b.id}{f' ({where})' if where else ''}"
+
+
+class BolimPayload(BaseModel):
+    name_uz:      Optional[str] = None
+    name_uz_cyrl: Optional[str] = None
+    name_ru:      Optional[str] = None
+    name_en:      Optional[str] = None
+    code:         Optional[str] = None
+    block:        Optional[str] = None
+    floor:        Optional[int] = None
+
+
+def _apply_bolim(row: Bolim, p: BolimPayload) -> None:
+    for f in ("name_uz", "name_uz_cyrl", "name_ru", "name_en", "code"):
+        v = getattr(p, f)
+        if v is not None:
+            setattr(row, f, " ".join(v.split()) or None)
+    if p.block is not None:
+        row.block = latin_code(" ".join(p.block.split())).upper() or None
+    row.floor = p.floor
+    if not any((row.name_uz, row.name_uz_cyrl, row.name_ru, row.name_en)):
+        raise HTTPException(status_code=400, detail="A bo'lim needs a name")
+    if row.floor is not None and not -5 <= row.floor <= 30:
+        raise HTTPException(status_code=400, detail="Floor out of range")
+
+
+@router.get("/admin/bolims")
+def admin_list_bolims(db: Session = Depends(get_db),
+                      caller: dict = Depends(require_page("cells"))):
+    return {"bolims": _bolims_list(db)}
+
+
+@router.post("/admin/bolims")
+def admin_create_bolim(payload: BolimPayload, db: Session = Depends(get_db),
+                       caller: dict = Depends(require_cap(CAP_CELLS_MANAGE, page_admin_cap("cells")))):
+    row = Bolim()
+    _apply_bolim(row, payload)
+    db.add(row)
+    db.commit()
+    action_log.enrich(target_kind="bolim", target_id=row.id, target_name=row.name_ru or row.name_uz,
+                      details=[("block", row.block), ("floor", row.floor)])
+    return {"ok": True, "id": row.id}
+
+
+@router.put("/admin/bolims/{bid}")
+def admin_update_bolim(bid: int, payload: BolimPayload, db: Session = Depends(get_db),
+                       caller: dict = Depends(require_cap(CAP_CELLS_MANAGE, page_admin_cap("cells")))):
+    row = db.query(Bolim).filter_by(id=bid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Bo'lim not found")
+    old = _bolim_label(db, bid)
+    _apply_bolim(row, payload)
+    db.commit()
+    new = _bolim_label(db, bid)
+    action_log.enrich(target_kind="bolim", target_id=bid, target_name=row.name_ru or row.name_uz,
+                      changes=[("bolim", old, new)] if old != new else [])
+    return {"ok": True, "id": bid}
+
+
+@router.delete("/admin/bolims/{bid}")
+def admin_delete_bolim(bid: int, db: Session = Depends(get_db),
+                       caller: dict = Depends(require_cap(CAP_CELLS_MANAGE, page_admin_cap("cells")))):
+    row = db.query(Bolim).filter_by(id=bid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Bo'lim not found")
+    label = _bolim_label(db, bid)
+    freed = db.query(Cell).filter(Cell.bolim_id == bid).update({Cell.bolim_id: None},
+                                                                 synchronize_session=False)
+    db.delete(row)
+    db.commit()
+    action_log.enrich(target_kind="bolim", target_id=bid, target_name=label,
+                      details=[("cells", freed)])
+    return {"ok": True, "freed": freed}
 
 
 # ── /cells register → formatted Excel report ──────────────────────────────────
@@ -1664,7 +1787,7 @@ def admin_update_cell(cid: int, payload: CellPayload, db: Session = Depends(get_
            "wc_group": row.wc_group, "in_load": bool(row.in_load),
            "one_process": bool(row.one_process), "kpi": row.kpi is not False,
            "manager_id": row.manager_id, "leader_id": row.leader_id,
-           "owner_id": row.owner_id,
+           "owner_id": row.owner_id, "bolim": _bolim_label(db, row.bolim_id),
            **{k: getattr(row, c) for k, c in _CELL_NAME_DIFF.items()}}
     before = _placement(row)
     if payload.verifix_code is not None:
@@ -1684,12 +1807,12 @@ def admin_update_cell(cid: int, payload: CellPayload, db: Session = Depends(get_
            "wc_group": row.wc_group, "in_load": bool(row.in_load),
            "one_process": bool(row.one_process), "kpi": row.kpi is not False,
            "manager_id": row.manager_id, "leader_id": row.leader_id,
-           "owner_id": row.owner_id,
+           "owner_id": row.owner_id, "bolim": _bolim_label(db, row.bolim_id),
            **{k: getattr(row, c) for k, c in _CELL_NAME_DIFF.items()}}
     db.commit()
     diff = [(k, old[k], new[k])
             for k in ("verifix_code", "sap_code", "wc_group", "in_load", "one_process", "kpi",
-                      *_CELL_NAME_DIFF)
+                      "bolim", *_CELL_NAME_DIFF)
             if old[k] != new[k]]
     if "manager_id" in pend:
         to = (waiting.get("manager_id") or {}).get("value")
@@ -1914,6 +2037,10 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
     c = db.query(Cell).filter_by(id=cid).first()
     if not c:
         raise HTTPException(status_code=404, detail="Cell not found")
+    # A top-manager pinned to one plant opens that plant's cells only (2026-11-26).
+    plant = factory_scope.viewer_unit_ids(db, caller)
+    if plant is not None and c.manager_id not in plant:
+        raise HTTPException(status_code=404, detail="Cell not found")
 
     mgr = db.query(Manager).filter_by(id=c.manager_id).first() if c.manager_id else None
     leader = (db.query(RoleProfile).filter_by(id=c.leader_id, role="leader").first()
@@ -2058,6 +2185,9 @@ class UpdateProfilePayload(BaseModel):
     checklist_shift: Optional[int] = None       # leader → 1 | 2: the shift their checklist runs on from tomorrow
     supervisor_kind: Optional[str] = None       # supervisor → "supervisor" | "acting" (None = untouched)
     zagruzka_on:    Optional[bool] = None       # supervisor → is the unit's загрузка calculated
+    # top-manager → the plant every page answers them for (2026-11-26,
+    # `factory_scope.PLANT_BOUND_ROLES`); 0 = every plant again, None = untouched
+    factory_id:     Optional[int] = None
 
 
 _NAME_LANG_COLS = ("name_uz_cyrl", "name_ru", "name_en")
@@ -2101,6 +2231,7 @@ def admin_update_profile(ptype: str, pid: int, payload: UpdateProfilePayload,
                          db: Session = Depends(get_db),
                          caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, ptype)
+    admin_guard.guard_admin_profile(db, caller, ptype, pid)
     if ptype not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile type")
 
@@ -2168,15 +2299,26 @@ def admin_update_profile(ptype: str, pid: int, payload: UpdateProfilePayload,
     if payload.checklist_shift is not None and (ptype != "leader"
                                                 or payload.checklist_shift not in (1, 2)):
         raise HTTPException(status_code=400, detail="Invalid checklist shift")
+    if payload.factory_id is not None:
+        if ptype != "top-manager":
+            raise HTTPException(status_code=400, detail="Only a top-manager is pinned to a plant here")
+        if payload.factory_id and not db.query(Factory.id).filter(
+                Factory.id == payload.factory_id).first():
+            raise HTTPException(status_code=400, detail="Factory not found")
 
     old = {"name": p.name, "shift": p.shift, "manager_id": p.manager_id,
            "leader_kind": p.leader_kind}
+    old_factory = p.factory_id
     cl_old = _checklist_shift_word(db, p)
     if payload.name is not None:
         _rename_profile(db, ptype, pid, payload.name)
     _apply_name_columns(p, payload)
     if ptype == "shift-manager" and payload.shift in (1, 2):
         p.shift = payload.shift
+    if payload.factory_id is not None:
+        # A top-manager's plant: every page answers them for it from their next
+        # request on — the lock is read live (`factory_scope.viewer_factory_id`).
+        p.factory_id = payload.factory_id or None
     if ptype == "leader" and payload.manager_id and payload.manager_id != p.manager_id:
         mgr = db.query(Manager).filter_by(id=payload.manager_id).first()
         if not mgr:
@@ -2214,6 +2356,11 @@ def admin_update_profile(ptype: str, pid: int, payload: UpdateProfilePayload,
     leader_shift.forget()
     cl_new = _checklist_shift_word(db, p)
     diff = [(k, old[k], new_vals[k]) for k in ("name", "shift") if old[k] != new_vals[k]]
+    if old_factory != p.factory_id:
+        def _fname(fid):
+            f = db.query(Factory).filter_by(id=fid).first() if fid else None
+            return (f.name_ru or f.code) if f else None
+        diff.append(("factory", _fname(old_factory), _fname(p.factory_id)))
     if old["manager_id"] != new_vals["manager_id"]:
         diff.append(("unit", unit_name(db, old["manager_id"]),
                      unit_name(db, new_vals["manager_id"])))
@@ -2350,6 +2497,9 @@ def admin_switch_role(payload: SwitchRolePayload, db: Session = Depends(get_db),
     # Both ends: a grantee may neither demote an admin nor promote anyone into
     # one — the latter is the self-promotion path this guard exists to close.
     _deny_admin_profile(caller, ptype, new_role)
+    if "admin" in (ptype, new_role):
+        admin_guard.guard_make_admin(db, caller)
+        admin_guard.guard_admin_profile(db, caller, ptype, payload.pid)
     if ptype == new_role:
         raise HTTPException(status_code=400, detail="Profile already has this role")
 
@@ -2584,6 +2734,7 @@ def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
     ...counts} and the caller re-sends it with ?confirm=1, so an admin is told
     what the button costs BEFORE it costs it instead of after."""
     _deny_admin_profile(caller, ptype)
+    admin_guard.guard_admin_profile(db, caller, ptype, pid)
     if ptype not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile type")
 
@@ -2711,6 +2862,7 @@ class UnassignPayload(BaseModel):
 def admin_unassign_profile(payload: UnassignPayload, db: Session = Depends(get_db),
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     _deny_admin_profile(caller, payload.ptype)
+    admin_guard.guard_admin_profile(db, caller, payload.ptype, payload.pid)
     if payload.ptype == "admin":
         holder = db.query(Admin).filter_by(telegram_id=payload.telegram_id,
                                            profile_id=payload.pid).first()
@@ -2754,9 +2906,11 @@ def admin_unassign_profile(payload: UnassignPayload, db: Session = Depends(get_d
 #
 # A browser login belongs to the PROFILE, so it is managed here, in the row of
 # the person it belongs to — not in a separate register that would drift out of
-# step with the profiles it describes. A generated password is still DM'd to the
-# profile's Telegram holders — that is how the person receives it — and no
-# create/reset/bulk response carries it back.
+# step with the profiles it describes. Every new profile gets one as it is made
+# (`web_auth.ensure_login`), and a profile with no Telegram holder signs in all
+# the same (2026-11-28). A generated password is DM'd to the holders there are;
+# with none, an admin reads it here and hands it over. No create/reset/bulk
+# response carries it back.
 #
 # Reading one is a separate, deliberate act: `/admin/web-login/reveal`, one
 # profile per call, ADMINS only, and audited. So running this tab still does not
@@ -2773,7 +2927,7 @@ class WebLoginBulkPayload(BaseModel):
     profile_keys: list[str]
 
 
-def _web_guard(caller: dict, key: str) -> tuple[str, int]:
+def _web_guard(caller: dict, key: str, db: Optional[Session] = None) -> tuple[str, int]:
     """Resolve + authorize one profile key for web-login management.
 
     Reuses the escalation stop: someone running this tab through a grant may
@@ -2784,6 +2938,10 @@ def _web_guard(caller: dict, key: str) -> tuple[str, int]:
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    if db is not None:
+        # another admin's login — reveal, reset, impersonate, disable — is never
+        # a regular admin's to touch (services/admin_guard.py)
+        admin_guard.guard_admin_profile(db, caller, role, ref)
     return role, ref
 
 
@@ -2795,9 +2953,8 @@ def _web_row(db: Session, key: str) -> WebCredential:
 
 
 def _web_state(db: Session, cred: WebCredential, key: str) -> dict:
-    """One profile's web-login state, including whether it can be DELIVERED.
-    A profile with no Telegram holder cannot receive its own password, so the
-    admin sees that instead of a login that would never arrive."""
+    """One profile's web-login state. `deliverable`: a holder exists for the
+    password to be DM'd to (with none, an admin hands it over)."""
     return {
         "username":      cred.username,
         "enabled":       bool(cred.enabled),
@@ -2812,9 +2969,11 @@ def _web_state(db: Session, cred: WebCredential, key: str) -> dict:
 def admin_set_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
                         caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     """Create a browser login for a profile, or reset the password of an
-    existing one. Either way the credential is DM'd to every holder."""
+    existing one. Either way the credential is DM'd to every holder there is.
+    `no_holder` now means only a profile nothing can sign in as
+    (`web_auth.session_identity`)."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
 
     name = profile_display_name(db, key)
     if not name:
@@ -2891,7 +3050,7 @@ def admin_reveal_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
     reset, which is the honest state. It never guesses.
     """
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     if caller.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin_only")
     cred = _web_row(db, key)
@@ -2934,7 +3093,7 @@ def admin_impersonate_web_login(payload: WebLoginPayload, db: Session = Depends(
     shortcut past that decision.
     """
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     if caller.get("role") != "admin":
         raise HTTPException(status_code=403, detail="admin_only")
     cred = _web_row(db, key)
@@ -2973,6 +3132,8 @@ def admin_bulk_web_login(payload: WebLoginBulkPayload, db: Session = Depends(get
     for key in payload.profile_keys:
         role, ref = parse_profile_key(key)
         if not role or not ref or role not in PROFILE_TYPES:
+            continue
+        if role == "admin" and not admin_guard.may_touch_admin_profile(db, caller, ref):
             continue
         if role == "admin" and caller.get("role") != "admin":
             continue
@@ -3015,7 +3176,7 @@ def admin_rename_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     """Change the username without touching the password."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
 
     username = web_auth.normalize_username(payload.username or "")
@@ -3050,7 +3211,7 @@ def admin_toggle_web_login(payload: WebLoginPayload, db: Session = Depends(get_d
     """Enable/disable browser access without destroying the credential — the
     reversible half of «this person should not be logging in from home»."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     cred.enabled = not cred.enabled
     if not cred.enabled:
@@ -3076,7 +3237,7 @@ def admin_revoke_web_sessions(payload: WebLoginPayload, db: Session = Depends(ge
     """Sign out every browser holding this login, keeping the password valid —
     the answer to a laptop left logged in somewhere."""
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     cred.token_version = (cred.token_version or 1) + 1
     db.commit()
@@ -3093,7 +3254,7 @@ def admin_revoke_web_sessions(payload: WebLoginPayload, db: Session = Depends(ge
 def admin_delete_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
     key = payload.profile_key
-    _web_guard(caller, key)
+    _web_guard(caller, key, db)
     cred = _web_row(db, key)
     username = cred.username
     pname = profile_display_name(db, key) or ""
@@ -3194,6 +3355,7 @@ def admin_set_photo(profile_key: str = Form(...), file: UploadFile = File(...),
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    admin_guard.guard_admin_profile(db, caller, role, ref)
     name = profile_display_name(db, profile_key)
     if not name:
         raise HTTPException(status_code=404, detail="Profile not found")
@@ -3251,6 +3413,7 @@ def admin_delete_photo(payload: PhotoDeletePayload, db: Session = Depends(get_db
     if not role or not ref or role not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile")
     _deny_admin_profile(caller, role)
+    admin_guard.guard_admin_profile(db, caller, role, ref)
     row = db.query(ProfilePhoto).filter_by(profile_key=payload.profile_key).first()
     if not row:
         raise HTTPException(status_code=404, detail="No photo")
@@ -3638,6 +3801,8 @@ def my_profile_details(caller: dict = Depends(_caller), db: Session = Depends(ge
                             "en": p.name_en or ""}
             if ptype == "shift-manager":
                 out["shift"] = p.shift
+            if ptype == "top-manager" and p.factory_id:
+                factory_id = p.factory_id       # the plant they are pinned to
             if ptype == "leader" and p.manager_id:
                 m = db.query(Manager).filter_by(id=p.manager_id).first()
                 if m:

@@ -10,6 +10,7 @@ import { FactoryProvider } from "./context/FactoryContext";
 import { ExamProvider } from "./context/ExamContext";
 import { AssistantProvider } from "./context/AssistantContext";
 import AssistantPanel from "./components/assistant/AssistantPanel";
+import VoiceOrb from "./components/assistant/VoiceOrb";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { GhostProvider } from "./context/GhostContext";
@@ -64,9 +65,11 @@ const Ontime = lazyWithReload(() => import("./pages/Ontime"));
 const Reports = lazyWithReload(() => import("./pages/Reports"));
 const Ovens = lazyWithReload(() => import("./pages/Ovens"));
 const Kitchen = lazyWithReload(() => import("./pages/Kitchen"));
+const SkuHistory = lazyWithReload(() => import("./pages/SkuHistory"));
 const Containers = lazyWithReload(() => import("./pages/Containers"));
 // «Konteynerlar oqimi» — AXO → Logistics → Leader (admins only while tried out).
 const ContainerFlow = lazyWithReload(() => import("./pages/ContainerFlow"));
+const ContainerBolims = lazyWithReload(() => import("./pages/ContainerBolims"));
 const ApiAccess = lazyWithReload(() => import("./pages/ApiAccess"));
 const Assessment = lazyWithReload(() => import("./pages/Assessment"));
 const AssessmentGrade = lazyWithReload(() => import("./pages/AssessmentGrade"));
@@ -146,7 +149,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -425,7 +428,7 @@ function RequireRoles({ roles, cap, children }) {
 function RequireTab({ tab, children }) {
   const { auth } = useAuth();
   const { capTabs, isLoading } = useCapabilities();
-  if (auth?.role === "admin") return children;
+  if (auth?.role === "admin" && (isLoading || !capTabs.length)) return children;
   if (isLoading) return <PageLoader where="caps" />;
   if (capTabs.includes(tab)) return children;
   return <Navigate to="/" replace />;
@@ -434,7 +437,7 @@ function RequireTab({ tab, children }) {
 function RequireProfilesManage({ children }) {
   const { auth } = useAuth();
   const { capTabs, isLoading } = useCapabilities();
-  if (auth?.role === "admin") return children;
+  if (auth?.role === "admin" && (isLoading || !capTabs.length)) return children;
   if (isLoading) return <PageLoader where="caps" />;
   if (capTabs.includes("profiles")) return children;
   return <Navigate to="/profile" replace />;
@@ -742,6 +745,7 @@ function AppWithLang() {
               it for the length of an exam. */}
           <AssistantProvider>
           <AssistantPanel />
+          <VoiceOrb />
           {/* Scoped ABOVE the routes and BELOW the shell: a page that throws
               is caught here, keeps the session alive, and clears itself the
               moment the user navigates somewhere else — no reload, nothing
@@ -771,6 +775,7 @@ function AppWithLang() {
             <Route path="/workers/composition" element={<AuthGate><RequirePage page="workers-composition"><WorkersComposition /></RequirePage></AuthGate>} />
             <Route path="/doc-audit" element={<AuthGate><RequirePage page="doc-audit"><DocAudit /></RequirePage></AuthGate>} />
             <Route path="/plan" element={<AuthGate><RequirePage page="plan"><PlanFulfillment /></RequirePage></AuthGate>} />
+            <Route path="/sku-history" element={<AuthGate><RequirePage page="sku-history"><SkuHistory /></RequirePage></AuthGate>} />
             <Route path="/ontime" element={<AuthGate><RequirePage page="ontime"><Ontime /></RequirePage></AuthGate>} />
             {/* «Trello tahlili» — ADMINS ONLY, not grantable (no page key). */}
             <Route path="/trello" element={<AuthGate><RequirePage page="trello"><TrelloAnalytics /></RequirePage></AuthGate>} />
@@ -803,6 +808,7 @@ function AppWithLang() {
             {/* «Konteyner taqsimlash» — the logistics side as its own page (2026-11-21); a
                 logistics-only viewer opening /containers/flow is sent here by the page. */}
             <Route path="/containers/split" element={<AuthGate><RequirePage page="container-logistics"><ContainerFlow side="logistics" /></RequirePage></AuthGate>} />
+            <Route path="/containers/bolims" element={<AuthGate><RequirePage page="container-bolims"><ContainerBolims /></RequirePage></AuthGate>} />
             <Route path="/production" element={<AuthGate><RequirePage page="production"><Production /></RequirePage></AuthGate>} />
             <Route path="/trudoyomkost" element={<AuthGate><RequirePage page="trudoyomkost"><Trudoyomkost /></RequirePage></AuthGate>} />
             <Route path="/leaders" element={<AuthGate><RequirePage page="leaders"><LeadersRoute /></RequirePage></AuthGate>} />

@@ -349,7 +349,7 @@ class AcrossADeploy(unittest.TestCase):
         self.assertEqual(self.ask(old)["n"], 1)
         with self.Session() as s:
             row = s.query(KeptAnswerRow).one()
-            self.assertEqual((row.name, row.label), ("leaderboard", "(1, 'week', '2026-11-09')"))
+            self.assertEqual((row.name, row.label), ("leaderboard", f"({lb.FORMAT}, 'week', '2026-11-09')"))
 
         new = self.process()                                        # the deploy
         got = self.ask(new)

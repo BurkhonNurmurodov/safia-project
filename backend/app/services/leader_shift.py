@@ -36,6 +36,14 @@ ITS day, so switching a leader re-scores nothing that was filed before.
 
 A leader with no timeline — everybody else — short-circuits on the first line
 of every function here and reads exactly what they read before.
+
+**A plant with its own clock** (`leader_ai.PLANT_CLOCK`, Almaty from
+2026-11-27): every leader of such a plant's units carries a timeline nobody
+typed — that clock from `PLANT_CLOCK_FROM` on (`_overrides`) — so all of the
+above follows the plant's hours while the unit keeps its shift NUMBER. The
+«shift's standard» of a plant clock is the plant's own units (`standard`), and
+their example photos stay theirs (`foreign`): the unit's rules were written
+for that clock.
 """
 from __future__ import annotations
 
@@ -50,6 +58,10 @@ from app.models import LeaderTaskDef, Manager, RoleProfile
 
 TZ = timezone(timedelta(hours=5))
 SHIFTS = (1, 2)
+# Every clock a checklist day can run on: the two shifts and the plant clocks
+# (`leader_ai.PLANT_CLOCK` — tests/test_plant_clock.py holds the two together;
+# leader_ai imports this module, so it is not read from there at import).
+CLOCKS = (1, 2, 3)
 
 # Overrides are read once and kept briefly: a switch takes effect from a FUTURE
 # date (tomorrow at the earliest), so a 30-second lag is never a wrong answer,
@@ -60,6 +72,7 @@ _OVER: dict = {"at": 0.0, "map": {}}
 _TPL: dict[int, tuple[float, dict]] = {}
 _TPL_TTL_S = 60.0
 _UNITS: dict = {"at": 0.0, "map": {}}
+_PLANT: dict = {"at": 0.0, "map": {}}
 
 
 def forget() -> None:
@@ -67,6 +80,7 @@ def forget() -> None:
     _OVER["at"] = 0.0
     _TPL.clear()
     _UNITS["at"] = 0.0
+    _PLANT["at"] = 0.0
 
 
 def _norm(shift) -> int:
@@ -130,6 +144,12 @@ def _overrides(db: Session) -> dict[int, list[dict]]:
             tl = timeline(val)
             if any(e["shift"] is not None for e in tl):
                 out[int(pid)] = tl
+        # The plant clocks' leaders: a dated entry nobody typed, ahead of any
+        # the profile carries (a later typed entry still wins from its date).
+        from app.services import leader_ai
+        for pid, clock in _plant_leaders(own).items():
+            first = {"from": leader_ai.PLANT_CLOCK_FROM, "shift": clock, "plant": True}
+            out[pid] = sorted([first] + out.get(pid, []), key=lambda e: e["from"])
     except Exception:
         # A box whose migration has not run reads as "nobody moved" — the
         # behaviour every leader had before this existed.
@@ -138,6 +158,77 @@ def _overrides(db: Session) -> dict[int, list[dict]]:
         own.close()
     _OVER["map"], _OVER["at"] = out, now
     return out
+
+
+def _plant_units(own: Session) -> dict[int, int]:
+    """manager id → clock, for the live units of a plant with its own clock."""
+    from app.services import leader_ai
+    from app.models import Factory
+    codes = list(leader_ai.PLANT_CLOCK)
+    return {int(mid): leader_ai.PLANT_CLOCK[code] for mid, code in
+            own.query(Manager.id, Factory.code)
+            .join(Factory, Factory.id == Manager.factory_id)
+            .filter(Factory.code.in_(codes), Manager.archived.is_(False)).all()}
+
+
+def _plant_leaders(own: Session) -> dict[int, int]:
+    """leader profile id → clock: the leaders of a plant clock's units — by
+    their profile's unit, or by a live cell of such a unit that they lead."""
+    from app.models import Cell
+    units = _plant_units(own)
+    if not units:
+        return {}
+    out: dict[int, int] = {}
+    for pid, mid in (own.query(Cell.leader_id, Cell.manager_id)
+                     .filter(Cell.manager_id.in_(units), Cell.leader_id.isnot(None),
+                             Cell.archived_at.is_(None)).all()):
+        out[int(pid)] = units[mid]
+    for pid, mid in (own.query(RoleProfile.id, RoleProfile.manager_id)
+                     .filter(RoleProfile.role == "leader",
+                             RoleProfile.manager_id.in_(units)).all()):
+        out[int(pid)] = units[mid]
+    return out
+
+
+def plant_units(db: Session) -> dict[int, int]:
+    """manager id → clock for the units of a plant with its own clock, kept
+    `_TTL_S` like `_overrides` (its own session, for the same reason)."""
+    now = time.monotonic()
+    if now - _PLANT["at"] < _TTL_S:
+        return _PLANT["map"]
+    from app.database import SessionLocal
+    own = SessionLocal()
+    try:
+        out = _plant_units(own)
+    except Exception:
+        return _PLANT["map"]
+    finally:
+        own.close()
+    _PLANT["map"], _PLANT["at"] = out, now
+    return out
+
+
+def unit_clock(db: Session, manager_id, shift=None) -> int:
+    """The clock a unit's checklist rules are written in: its plant's clock,
+    else its shift (`shift` when the caller holds it). For the config page's
+    fit check and defaults — a checklist DAY asks `shift_on`, which is dated."""
+    try:
+        got = plant_units(db).get(int(manager_id)) if manager_id else None
+    except (TypeError, ValueError):
+        got = None
+    if got:
+        return got
+    return _norm(shift) if shift is not None else unit_shift(db, manager_id)
+
+
+def foreign(db: Session, leader_id, day, manager_id) -> bool:
+    """Is this leader-day on another clock than the one its UNIT's rules were
+    written for — so the unit's example photos describe somebody else's hours?
+    False for everybody unmoved, and for a plant clock's own leaders."""
+    if not leader_id or not moved(db, leader_id):
+        return False
+    sh = shifted(db, leader_id, day, unit_shift(db, manager_id))
+    return sh is not None and sh != unit_clock(db, manager_id)
 
 
 def has_any(db: Session) -> bool:
@@ -200,7 +291,7 @@ def shift_on(db: Session, leader_id, day, unit_sh) -> int:
     if not tl:
         return unit
     got = own_shift(tl, day)
-    return got if got in SHIFTS else unit
+    return got if got in CLOCKS else unit
 
 
 def day_shift(db: Session, leader_id, day, unit_sh):
@@ -249,7 +340,7 @@ def current(db: Session, prof, now: datetime | None = None) -> tuple[int, str]:
     now = now or datetime.now(timezone.utc)
     here = now.astimezone(TZ)
     cands = []
-    for sh in SHIFTS:
+    for sh in CLOCKS:
         d = leader_tasks.effective_date(sh, now)
         if shift_on(db, prof.id, d, unit) == sh:
             cands.append((_opens(sh, d), sh, d))
@@ -284,11 +375,22 @@ def standard(db: Session, shift: int) -> dict[int, SimpleNamespace]:
     if hit and now - hit[0] < _TPL_TTL_S:
         return hit[1]
     from app.services import leader_tasks
-    units = (db.query(Manager.id)
-             .filter(Manager.shift == shift, Manager.archived.is_(False))
-             .order_by(Manager.id).all())
+    # A plant clock's standard is its plant's own units; the two shifts' leave
+    # those units out — their rules are written in the plant's hours.
+    plant = plant_units(db)
+    if shift in plant.values():
+        units = [(mid,) for mid in sorted(m for m, c in plant.items() if c == shift)]
+    else:
+        units = [(mid,) for (mid,) in (db.query(Manager.id)
+                 .filter(Manager.shift == shift, Manager.archived.is_(False))
+                 .order_by(Manager.id).all()) if mid not in plant]
     defs = db.query(LeaderTaskDef).all()
     out: dict[int, SimpleNamespace] = {}
+    # A plant clock with ONE unit: its standard IS that unit's row, so it is
+    # handed back as the unit's — `leader_rule_eras.levels` then undoes the
+    # unit's dated hour changes for a day before them, as on any unit's row.
+    # shortcut: a plant with several units keeps the shared (undated) answer.
+    own_unit = units[0][0] if (shift in plant.values() and len(units) == 1) else None
     if units:
         raws = [leader_tasks.effective_settings(db, mid, day=None) for (mid,) in units]
         for td in defs:
@@ -304,7 +406,7 @@ def standard(db: Session, shift: int) -> dict[int, SimpleNamespace]:
                 pick[f] = json.loads(best)
             names = pick.pop("names", None) or {}
             out[td.id] = SimpleNamespace(
-                task_id=td.id, manager_id=None, standard_shift=shift,
+                task_id=td.id, manager_id=own_unit, standard_shift=shift,
                 **{f"name_{l}": names.get(l) for l in _NAME_LANGS}, **pick)
     _TPL[shift] = (now, out)
     return out

@@ -206,6 +206,48 @@ class SapGuard(_PG):
                                      date=D.isoformat(), mode="both", file_type=None,
                                      _={}, db=self.db)
 
+    def _gap_upload(self, targets):
+        """D's file carries O1's step dated the day BEFORE (O1 still due D)."""
+        sl = _slices(D)
+        sl["faza"]["raw"][0]["date"] = (D - timedelta(days=1)).isoformat()
+        f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="sap.xlsx")
+        with mock.patch.object(prod, "validate_spreadsheet"), \
+                mock.patch.object(prod, "read_workbook_slices", return_value=sl):
+            return prod.upload_phase(files=[f], manager_id=None, manager_ids=targets,
+                                     date=D.isoformat(), mode="both", file_type=None,
+                                     _={}, db=self.db)
+
+    def _faza_orders(self, day):
+        from app.models import PPUpload
+        up = self.db.query(PPUpload).filter(PPUpload.date == day,
+                                            PPUpload.file_type == "faza").first()
+        return None if up is None else sorted(r[0] for r in up.rows)
+
+    def test_a_step_dated_an_unuploaded_day_fills_that_day(self):
+        """2026-11-30: order 1849635 did its A1461 step «on» Sunday 29.11, no
+        29.11 file came, and the 30.11 file's copy was cut away — «SAP reja» «—».
+        The earlier date with no фаза of its own now takes it, and D counts it."""
+        self._units(47)
+        self._line(47, "F001", "Tort")
+        self._settle()
+        self._gap_upload([47])
+        self.db.expire_all()
+        self.assertEqual(self._faza_orders(D - timedelta(days=1)), ["O1"])
+        self.assertEqual(self._faza_orders(D), ["O2", "O3"])
+        self.assertEqual(self._daily(47, D), [("F001", C, 100.0, 90.0)])
+
+    def test_a_day_with_its_own_file_is_never_overwritten(self):
+        from app.models import PPUpload
+        self._units(48)
+        self._line(48, "F001", "Tort")
+        self.db.add(PPUpload(manager_id=None, date=D - timedelta(days=1), file_type="faza",
+                             columns=prod.FAZA_COLUMNS, row_count=1, filename="own.xlsx",
+                             rows=[["O9", "0010", C, "F001", "", 5, "", "", 0]]))
+        self._settle()
+        self._gap_upload([48])
+        self.db.expire_all()
+        self.assertEqual(self._faza_orders(D - timedelta(days=1)), ["O9"])
+
     def test_t13_a_unit_with_no_line_receives_nothing(self):
         from app.models import PPDaily
         db = self.db

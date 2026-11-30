@@ -28,6 +28,7 @@ import EmptyState from "../components/ui/EmptyState";
 import { useToast } from "../components/ui/Toast";
 import { copyText } from "../utils/copyText";
 import { useLang } from "../context/LangContext";
+import { useFactory, factoryName } from "../context/FactoryContext";
 import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
 import { useExam } from "../context/ExamContext";
@@ -865,6 +866,7 @@ function sameProfileForm(a, b) {
   if ((a.checklist_shift ?? null) !== (b.checklist_shift ?? null)) return false;
   if ((a.supervisor_kind ?? null) !== (b.supervisor_kind ?? null)) return false;
   if ((a.zagruzka_on ?? null) !== (b.zagruzka_on ?? null)) return false;
+  if ((a.factory_id ?? null) !== (b.factory_id ?? null)) return false;
   return NAME_LANGS.every((l) => (a.overrides?.[l] || "").trim() === (b.overrides?.[l] || "").trim());
 }
 
@@ -890,7 +892,7 @@ function EditCard({ ptype, item, data, notify, onDone }) {
     item.id, item.name, item.shift ?? null, item.manager_id ?? null,
     item.cells ?? null, item.name_uz_cyrl ?? null, item.name_ru ?? null, item.name_en ?? null,
     item.leader_kind ?? null, item.supervisor_kind ?? null, item.zagruzka_on ?? null,
-    item.checklist_shift ?? null,
+    item.checklist_shift ?? null, item.factory_id ?? null,
   ]);
   useEffect(() => {
     const ov = {};
@@ -910,6 +912,8 @@ function EditCard({ ptype, item, data, notify, onDone }) {
       // A brigadir unit only; a bundle reading an older payload has no field
       // and must not offer to switch a unit off by accident.
       zagruzka_on: ptype === "supervisor" ? item.zagruzka_on !== false : null,
+      // A top-manager's plant (null = every plant) — factory_scope.PLANT_BOUND_ROLES.
+      factory_id: ptype === "top-manager" ? (item.factory_id ?? null) : null,
       overrides: ov,
     };
     setForm(seeded);
@@ -922,6 +926,7 @@ function EditCard({ ptype, item, data, notify, onDone }) {
   formRef.current = form;
 
   const units = (data?.supervisors ?? []).filter((s) => !s.archived);
+  const { factories } = useFactory();
   const roleChanged = form.role && form.role !== ptype;
   const effType = roleChanged ? form.role : ptype;
   const cellList = form.cells || [];
@@ -1082,6 +1087,10 @@ function EditCard({ ptype, item, data, notify, onDone }) {
     if (ptype === "supervisor" && form.zagruzka_on !== (item.zagruzka_on !== false)) {
       body.zagruzka_on = form.zagruzka_on;
     }
+    // Sent only when it moved; 0 = every plant again.
+    if (ptype === "top-manager" && (form.factory_id ?? null) !== (item.factory_id ?? null)) {
+      body.factory_id = form.factory_id ?? 0;
+    }
     updateMut.mutate(body);
   }
 
@@ -1143,6 +1152,19 @@ function EditCard({ ptype, item, data, notify, onDone }) {
               onChange={(v) => setForm((f) => ({ ...f, shift: v }))}
               options={[{ value: "1", label: "1" }, { value: "2", label: "2" }]}
               placeholder={roleChanged ? t("admin.users.selectPlaceholder") : undefined}
+            />
+          </FormField>
+        )}
+
+        {ptype === "top-manager" && !roleChanged && (
+          <FormField alignTop label={t("profile.factory")} hint={t("admin.profiles.plantHint")}>
+            <StyledSelect
+              value={form.factory_id == null ? "" : String(form.factory_id)}
+              onChange={(v) => setForm((f) => ({ ...f, factory_id: v ? Number(v) : null }))}
+              options={[
+                { value: "", label: t("factory.all") },
+                ...factories.map((f) => ({ value: String(f.id), label: factoryName(f, lang) })),
+              ]}
             />
           </FormField>
         )}
@@ -1477,7 +1499,6 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
     setPwError("");
   }, [web?.username, item.profile_key, resetSignal]);
 
-  const deliverable = web ? web.deliverable : true;
   // Reading a password back is admins-only, server-side too: every other action
   // on this card CHANGES the login, which the owner sees (a reset arrives as a
   // DM, a disable stops their access), so those are safe to delegate through
@@ -1505,8 +1526,9 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
       username: username.trim() || undefined,
       password: password.trim() || undefined,
     }),
-    onSuccess: () => {
-      onDone(); notify(t("weblogin.sent"), "success");
+    // No Telegram holder: nothing was DM'd — the admin reads the password here.
+    onSuccess: (r) => {
+      onDone(); notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.created"), "success");
       setPassword(""); setShownPw("");
     },
     onError: fail,
@@ -1519,11 +1541,12 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   });
   const resetMut = useMutation({
     mutationFn: () => post("/api/profiles/admin/web-login", {}),
-    onSuccess: () => {
+    onSuccess: (r) => {
       // The password on screen is now the OLD one — drop it rather than let it
       // sit there looking current.
       setShownPw("");
-      setConfirmReset(false); onDone(); notify(t("weblogin.sent"), "success");
+      setConfirmReset(false); onDone();
+      notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.resetDone"), "success");
     },
     onError: (e) => { setConfirmReset(false); fail(e); },
   });
@@ -1626,14 +1649,6 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   return (
     <Card icon={Globe} color={HUE.web} title={t("weblogin.formTitle")} right={<WebLoginStatus web={web} />}>
       <div className="space-y-4">
-        {!deliverable && (
-          <div className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs leading-snug"
-               style={{ background: "rgba(234,179,8,0.10)", border: "1px solid rgba(234,179,8,0.25)", color: "var(--text-1)" }}>
-            <Ban size={14} className="flex-shrink-0 mt-px" style={{ color: AMBER }} />
-            <span>{t("weblogin.noHolder")}</span>
-          </div>
-        )}
-
         {/* Login beside password on a wide card — the pair read together. */}
         <div className="grid grid-cols-1 @xl:grid-cols-2 gap-x-5 gap-y-4">
         <FormField
@@ -1715,7 +1730,7 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
         {!web && (
           <div className="flex justify-end">
             <Button size="lg" icon={<Plus size={14} />} onClick={() => createMut.mutate()}
-                    loading={createMut.isPending} disabled={busy || !deliverable}>
+                    loading={createMut.isPending} disabled={busy}>
               {t("weblogin.create")}
             </Button>
           </div>

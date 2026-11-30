@@ -389,6 +389,30 @@ def task_examples(db: Session, task_id: int, manager_id: int | None = None,
 SHIFT_WINDOW = {
     1: ("07:00", "20:00"),   # same day
     2: ("17:00", "09:00"),   # crosses midnight
+    3: ("12:00", "04:00"),   # Almaty's own day — PLANT_CLOCK below
+}
+
+# A plant whose checklist day is its OWN (2026-11-27, the operator: Almaty
+# «keeps Shift 1, but their shift-1 is not same as our shift-1» — «set Almaty's
+# shift window properly based on the tasks' times»). Its units keep their shift
+# NUMBER for every scope and filter; only a checklist there runs on this clock,
+# from `PLANT_CLOCK_FROM` on (`leader_shift` routes the plant's leaders onto it).
+# Clock 3 is the span of Almaty's own task hours: Siryo opens at 12:00, the
+# night's last tasks close at 04:00 (its crew clocks in at 17:00 and out
+# around 02:00–04:00 in Verifix).
+PLANT_CLOCK = {"Almaty": 3}
+PLANT_CLOCK_FROM = "2026-11-27"
+
+# The clocks whose checklist date runs past midnight: the hour that date STARTS
+# (`leader_tasks.day_of` — before it, a moment belongs to the date before), the
+# hour it stops accepting work (`deadline_hhmm`), and the hour its late door
+# shuts on the next date (`leader_late_proof.late_until`). Every other clock is
+# the calendar day, filed until 23:59, late until 24:00. Stated per clock, never
+# derived from SHIFT_WINDOW: shift 2's window ends at 09:00 but its late door at
+# 12:00, and shift 1's window ends at 20:00 while its day runs to 23:59.
+NIGHT_CLOCK = {
+    2: {"starts": 17, "files_until": "09:00", "late_until": 12},
+    3: {"starts": 12, "files_until": "04:00", "late_until": 12},
 }
 # An unknown shift is treated as shift 1: the stricter reading, and unknown-shift
 # rows are rare (an unmatched supervisor name).
@@ -1868,8 +1892,7 @@ def review_one(db: Session, rev: LeaderAiReview) -> str:
     # is shown — and judged by — no unit-level example: the unit's describe the
     # unit's shift.
     ex_mid = rev.manager_id
-    if rev.leader_id and leader_shift.moved(db, rev.leader_id) and leader_shift.shifted(
-            db, rev.leader_id, rev.date, leader_shift.unit_shift(db, rev.manager_id)):
+    if leader_shift.foreign(db, rev.leader_id, rev.date, rev.manager_id):
         ex_mid = None
     examples = task_examples(db, rev.task_id, ex_mid, rev.leader_id)
     # Resolved BEFORE the call, not just after it: the rule decides what the
@@ -3642,7 +3665,8 @@ def _refs_of(uids: set[str]):
 # the day-report page). A second spelling of "is this automatic" would show a
 # leader a red badge on a day their score never moved, or the reverse.
 AUTO_FROM = "2026-08-13"        # first REPORTED day judged automatically
-AUTO_SHIFTS = (1, 2)            # both shifts (user, 2026-08-22) — flags cost
+AUTO_SHIFTS = (1, 2, 3)         # both shifts (user, 2026-08-22) and Almaty's
+                                # clock (PLANT_CLOCK, 2026-11-27) — flags cost
                                 # points and the day report is DMed. Whether a
                                 # shift is LOOKED AT at all is the separate
                                 # REVIEW_PAUSED_SHIFTS below, now empty.
