@@ -434,6 +434,8 @@ async def lifespan(app: FastAPI):
     later(play_reviewer_profile)                # 25 Nov: the Google Play reviewer login (once)
     from app.startup import play_reviewer_login
     later(play_reviewer_login)                  # 25 Nov: its holder + browser login, DM'd to Burkhon (once)
+    from app.startup import operator_account_grants_nov30
+    later(operator_account_grants_nov30)        # 30 Nov: Burkhon's 12 Aug account grants cleared (once)
     from app.startup import web_logins_backfill_nov28
     later(web_logins_backfill_nov28)            # 28 Nov: a site login for every profile without one (once)
     from app.startup import web_logins_guests_nov30

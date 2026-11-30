@@ -1181,3 +1181,24 @@ resend the notification as brand new. also open their days until 9pm.»
   the jobs lock — a `later` step could run while the old worker (19:00 clock)
   still passes and re-closes the days. A no-op from 21:00 on 27.11, flag
   `oneshot:reopen_s2_nov26_until_21`; the admins get a DM with the list.
+
+## The operator's own account loses its 12 Aug personal grants (`startup.operator_account_grants_nov30`, 2026-11-30)
+
+The operator set Islom Alixo'jayev's guest profile (guest:477) to «Uskunalar»
+alone, 54 pages denied, then switched into it from his own Telegram account
+(which holds guest:477 and «Play Reviewer») and still saw «Lider nazorati»,
+«Yacheykalar», «Sifat va shikoyatlar» and «Xavotirlar». Not a resolver bug: his
+ACCOUNT carried five grants from 12 Aug — `page.view.leaders` (own),
+`page.view.cells`, `page.view.quality`, `page.view.concerns` (all) and
+`admin.cells.manage` — and an account grant follows the login into every
+profile it switches to, re-opening a page that profile denies (the escape
+hatch in `capabilities.caller_denied_pages`). Islom's own browser login reads
+profile grants only, so it never saw them. Asked to clear them or change the
+rule, the operator: «Just clear them».
+
+- **What it does:** removes those five rows from `user_capabilities` for
+  `REPORT_CHAT_BURKHON` through `capabilities.apply_caps` (revokes), so the
+  Permissions audit names each one as revoked by Burxon Nurmurodov.
+- **Left alone:** the rule itself, every other account, every profile entry.
+- Once, flag `oneshot:operator_account_grants_nov30`; the admins get a DM with
+  what was removed.

@@ -13855,6 +13855,7 @@ OPERATOR_GRANTS = ("page.view.leaders", "page.view.cells", "page.view.quality",
 
 def operator_account_grants_nov30() -> None:
     from app.capabilities import apply_caps
+    from app.models import UserCapability
 
     title = "Shaxsiy vakolatlar · Burxon hisobi"
     db = SessionLocal()
