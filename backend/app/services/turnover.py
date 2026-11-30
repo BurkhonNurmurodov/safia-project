@@ -430,12 +430,13 @@ def owned(c: dict) -> bool:
 
 
 def ranked(c: dict) -> bool:
-    """A cell the leaders' KPI rankings list: standing on the day, owner or
-    not — the operator, 2026-11-12 («all 80»: HR's file lists the cells with no
-    owner too). Its figure still counts toward nobody while it has no owner.
+    """A cell the leaders' KPI rankings list: OWNED on the day (`owned` — the
+    leader Verifix seats in it, standing on that day). The operator,
+    2026-11-30: «do not show the leaderless cells until Verifix seats a leader
+    for them» — reversing 2026-11-12's «all 80», which listed them with «—».
     A cell switched out of the KPI (`kpi` False, 2026-11-16) is on no ranking
     and no board row."""
-    return not c.get("archived") and c.get("kpi") is not False
+    return owned(c) and c.get("kpi") is not False
 
 
 OWNER_FIELDS = ("owner_id", "owner", "owner_kind")
@@ -921,10 +922,10 @@ def aggregate(roster: list[dict], leavers: list[dict], cmap: dict[str, dict], r:
         return [{"key": c["key"], "id": c["id"], "code": c["code"], "working": c["working"],
                  "left": c["left"], "archived": c.get("archived")} for c in cs]
 
-    # The ranking: one row per cell standing on the month's last day (`ranked`
-    # — with no owner too, from 2026-11-12; owned cells only until then), its
-    # own rate and score, credited to its owner if it has one. Worst rate
-    # first, the order HR reads it in.
+    # The ranking: one row per cell OWNED on the month's last day (`ranked`;
+    # leaderless cells were listed too from 2026-11-12 to 2026-11-30), its own
+    # rate and score, credited to its owner. Worst rate first, the order HR
+    # reads it in.
     ranking = []
     for k, c in cmap.items():
         if not ranked(c):

@@ -235,9 +235,9 @@ def aggregate(rows: list[dict], cmap: dict[str, dict], r: dict, scope: Optional[
                 "count": p["count"], "all": p["all"], "kinds": dict(p["kinds"]),
                 "score": sc, "points": points_of(sc, r)}
 
-    # The ranking: one row per cell standing on the month's last day, owner or
-    # not (`turnover.ranked`, 2026-11-12). Worst first: the most complaints,
-    # then the code, the order HR reads it in.
+    # The ranking: one row per cell owned on the month's last day
+    # (`turnover.ranked`, 2026-11-30). Worst first: the most complaints, then
+    # the code, the order HR reads it in.
     ranking = []
     for k, c in cmap.items():
         if not ranked(c) or (any_scope and not _in_scope(c, scope)):

@@ -39,8 +39,17 @@ class KpiOffTurnoverTest(unittest.TestCase):
         self.assertEqual(out["unregistered"], [])
 
     def test_frozen_map_without_the_switch_still_counts(self):
-        self.assertTrue(turnover.ranked({"code": "0010"}))
-        self.assertFalse(turnover.ranked({"code": "0010", "kpi": False}))
+        self.assertTrue(turnover.ranked({"code": "0010", "owner_id": 5}))
+        self.assertFalse(turnover.ranked({"code": "0010", "owner_id": 5, "kpi": False}))
+
+    def test_leaderless_cell_is_on_no_ranking(self):
+        # 2026-11-30: a cell with no Verifix-seated owner is listed nowhere.
+        self.assertFalse(turnover.ranked({"code": "0010"}))
+        self.assertFalse(turnover.ranked({"code": "0010", "owner_id": 5, "archived": True}))
+        cmap = {turnover.code_key("0010"): {"id": 1, "code": "0010", "owner_id": 5, "owner": "A"},
+                turnover.code_key("0030"): {"id": 3, "code": "0030", "leader_id": 7}}
+        out = turnover.aggregate([{"code": "0010"}, {"code": "0030"}], [], cmap, turnover.DEFAULT_RULE)
+        self.assertEqual([x["code"] for x in out["ranking"]], ["0010"])
 
 
 @unittest.skipUnless(SERVER, "SAFIA_TEST_PG is not set")

@@ -34,13 +34,16 @@ tasks 40/41 name it.
   (`turnover.cell_map` + `turnover.owned` on the month's LAST day, the 14 Oct
   reading all three KPIs already listed by). One row per cell standing on
   that day, in scope — the owner named on the row, an owner of three cells
-  three rows. **A cell with no «Egasi» is a row too** (2026-11-12, the
-  operator, «all 80», after HR's October file listed 80 cells our board did
-  not; until then «do not include the ones without owner», 14 Oct):
-  `turnover.ranked` (standing, owner or not) is what all five rankings and the
-  board list by, while `owned` still decides who a figure counts toward — such
-  a row's owner is «—», its figure counts toward nobody, and the «N ta egasi»
-  counts skip it. 1711, 1811, 4712–4714 and 4721–4727 were not on /cells at
+  three rows. **A cell with no «Egasi» is NO row** (2026-11-30, the
+  operator, after the October check against HR's file: «do not show the
+  leaderless cells until Verifix seats a leader for them»; the same day HR
+  confirmed ONE leader per cell, so 0822 is Qanoatov's alone):
+  `turnover.ranked` = `owned` + «KPI hisoblanadi» is what all five rankings and
+  the board list by, every month alike, closed ones included — a cell joins
+  the month whose last day finds its Verifix seat. (2026-11-12 → 11-30 such a
+  cell was a row with owner «—», «all 80»; until 11-12, 14 Oct's «do not
+  include the ones without owner».) Their leavers, complaints and audits are
+  still counted on each tab as «egasi yo'q» — for nobody. 1711, 1811, 4712–4714 and 4721–4727 were not on /cells at
   all — Verifix holds each twice and the cell sync took the closed coded
   record; from v4.497.0 it takes the open one and creates them (docs/verifix.md,
   «A unit Verifix re-made is the OPEN record»). For October their six
