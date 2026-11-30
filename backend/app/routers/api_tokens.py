@@ -213,7 +213,7 @@ def _access_list(db: Session) -> list[dict]:
         if r.owner_key and api_tokens.state(r) == "active":
             counts[r.owner_key] = counts.get(r.owner_key, 0) + 1
     out = []
-    for key, tabs in api_tokens.access_rows(db).items():
+    for key, tabs in api_tokens.access_rows(db, every=True).items():
         role, _ref = parse_profile_key(key)
         out.append({"key": key, "name": identity.profile_display_name(db, key) or key,
                     "role": role, "tabs": list(tabs), "tokens": counts.get(key, 0)})

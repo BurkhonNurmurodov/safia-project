@@ -6,7 +6,8 @@ that profile, showing only those tabs, and they make tokens for themselves —
 or an admin makes one for them. A token names the ENDPOINTS it opens (within
 its owner's tabs) and when it expires; it reaches an endpoint only while its
 owner profile still has that endpoint's tab, so taking a tab away stops the
-endpoints at once and giving it back brings them back.
+endpoints at once and giving it back brings them back — and while the profile
+itself still stands: deleted, ended or an archived unit, its tokens stop too.
 
 A token is kept as a SHA-256 digest (what a call is checked against) AND
 sealed with the server's key (`web_auth.seal_password`), so its owner can copy
@@ -24,7 +25,7 @@ from typing import Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app import identity
-from app.models import Admin, ApiAccess, ApiToken
+from app.models import Admin, ApiAccess, ApiToken, Manager, RoleProfile
 
 PAGE = "api"
 DAYS = (30, 90, 365, 0)   # 0 = never expires (the operator's call, 2026-11-11)
@@ -79,19 +80,41 @@ def clean_endpoints(endpoints: Iterable[str], tabs: Iterable[str]) -> list[str]:
 
 # ── who has which tabs ───────────────────────────────────────────────────────
 
-_access_cache: dict = {"at": 0.0, "rows": {}}
+_access_cache: dict = {"at": 0.0, "rows": {}, "every": {}}
 _ACCESS_TTL = 30.0
 
 
-def access_rows(db: Session) -> dict[str, tuple[str, ...]]:
-    """{profile_key: tabs} for every profile «Profillar» lists — read at most
-    every 30 s: `capability_pages` asks on every request through a page guard."""
+def _standing(db: Session, keys: Iterable[str]) -> set[str]:
+    """The keys whose profile still stands: a `role_profiles` row not ended (a
+    leader Verifix dismissed is), or — a brigadir — a unit not archived. A
+    deleted profile, or a key that names none, stands for nothing."""
+    parsed = {k: identity.parse_profile_key(k) for k in keys}
+    units = sorted({ref for role, ref in parsed.values() if role == "supervisor" and ref})
+    profs = sorted({ref for role, ref in parsed.values() if role and role != "supervisor" and ref})
+    ok_units = {i for (i,) in db.query(Manager.id).filter(
+        Manager.id.in_(units), Manager.archived.is_(False))} if units else set()
+    ok_profs = {i for (i,) in db.query(RoleProfile.id).filter(
+        RoleProfile.id.in_(profs), RoleProfile.ended_on.is_(None))} if profs else set()
+    return {k for k, (role, ref) in parsed.items()
+            if ref in (ok_units if role == "supervisor" else ok_profs)}
+
+
+def access_rows(db: Session, every: bool = False) -> dict[str, tuple[str, ...]]:
+    """{profile_key: tabs} for every profile «Profillar» lists that still
+    stands (`_standing`): a person who left takes their tabs — and so their
+    tokens — with them, and gets them back if they return. `every` = the rows
+    as stored, standing or not, for «Profillar» itself to list and remove.
+    Read at most every 30 s: `capability_pages` asks on every request through
+    a page guard."""
     now = time.monotonic()
     if now - _access_cache["at"] > _ACCESS_TTL:
-        _access_cache["rows"] = {r.profile_key: tuple(t for t in (r.tabs or []) if t in APIS)
-                                 for r in db.query(ApiAccess).all()}
+        rows = {r.profile_key: tuple(t for t in (r.tabs or []) if t in APIS)
+                for r in db.query(ApiAccess).all()}
+        standing = _standing(db, rows)
+        _access_cache["every"] = rows
+        _access_cache["rows"] = {k: v for k, v in rows.items() if k in standing}
         _access_cache["at"] = now
-    return _access_cache["rows"]
+    return _access_cache["every" if every else "rows"]
 
 
 def forget_access() -> None:

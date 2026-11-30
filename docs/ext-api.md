@@ -155,14 +155,19 @@ documentation as MD file in their selected languages».
   at most ten active per owner. `last_used_at` is stamped at most once a
   minute, and every accepted call writes an `[EXT]` log line naming the owner
   and the token.
-- **A token is its owner's, and is asked about on every call**
-  (`api_tokens.owner_ok`): the row keeps the owner's session as it stood
-  (`payload`) and their profile key, and each call checks that the account
-  still holds that profile (`identity.profile_holders`) and that the profile
-  may still open the page (`role_can_access`, grants and personal denials
-  included). Taking the page or the profile away stops the tokens at once;
-  nothing has to be revoked by hand. A permanent system link should therefore
-  be a token made by an admin and named after the system.
+- **A token is its owner PROFILE's, and is asked about on every call**
+  (`api_tokens.owner_ok`): the row keeps the maker's session as it stood
+  (`payload`) and the owner profile's key. The per-call «does the account
+  still hold that profile» check of 11 Nov went with tokens made FOR other
+  profiles (v4.685.0 — the maker never holds those); each call now asks that
+  the profile still has the tab (see «Profillar» below) **and that the
+  profile still stands** (2026-11-30, after the API security review): a
+  profile deleted, ended (`role_profiles.ended_on` — a leader Verifix
+  dismissed) or a brigadir's unit archived stops its tokens at once
+  (`api_tokens._standing`, inside the 30 s `access_rows` cache), and a leader
+  Verifix brings back gets them back. «Profillar» still lists such a row
+  (`access_rows(every=True)`) so a manager can remove it. A person unbound from
+  a profile that stays leaves its tokens with the profile's other holders.
 - **Revoking** is the row's ⋮ → «Bekor qilish» (asks first): the owner, or an
   admin, who also sees everybody's tokens with an «Egasi» column. A revoked
   token leaves the list; an expired one stays, red, until revoked.

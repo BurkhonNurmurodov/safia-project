@@ -106,6 +106,33 @@ class ApiAccessFlow(unittest.TestCase):
             self.assertNotIn("api", caller_denied_pages(db, self.reg))
             self.assertEqual(at.tabs_for(db, self.reg), ("equipment",))
 
+    def test_profile_that_left(self):
+        """A profile that ended (a leader Verifix dismissed) or an archived unit
+        stops its tokens; «Profillar» still lists it; a return brings them back."""
+        from datetime import date
+        from app.models import Manager, RoleProfile
+        db, at = self.db, self.at
+        lp = RoleProfile(role="leader", name="Lider Bir")
+        unit = Manager(id=9101, name="Brigada", shift=1)
+        db.add_all([lp, unit])
+        db.commit()
+        keys = (f"leader:{lp.id}", "supervisor:9101")
+        for key in keys:
+            at.set_access(db, key, ["production"], by="test")
+        _, row = at.mint(db, self.tm, "x", 0, ["cells"], owner_key=keys[0], owner_name="Lider Bir")
+        _, unit_row = at.mint(db, self.tm, "y", 0, ["cells"], owner_key=keys[1], owner_name="Brigada")
+        self.assertTrue(at.owner_ok(db, row) and at.owner_ok(db, unit_row))
+        lp.ended_on, unit.archived = date.today(), True
+        db.commit()
+        at.forget_access()
+        self.assertFalse(at.owner_ok(db, row))
+        self.assertFalse(at.reaches(db, unit_row, "cells"))
+        self.assertIn(keys[0], at.access_rows(db, every=True))
+        lp.ended_on = None
+        db.commit()
+        at.forget_access()
+        self.assertTrue(at.reaches(db, row, "cells"))
+
 
 if __name__ == "__main__":
     unittest.main()
