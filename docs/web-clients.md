@@ -583,11 +583,16 @@ automatically when the profile is created.»
   before got theirs the same way, once, on the operator's «yes, backfill all»
   (`startup.web_logins_backfill_nov28`, v4.696.1: units not archived, leaders
   not ended, top / shift managers, category owners; its count DM'd to admins).
+- **«Parolni unutdim» leaves a holder-less profile's password alone**
+  (`/api/auth/web/forgot`): a new password would reach nobody, and anybody who
+  typed the username could lock the person out. The answer is the same
+  `{"ok": true}` (no membership oracle) and the register says `no_holder`; the
+  screen's message tells a person without Telegram to ask an administrator.
 - **Consequence**: unlinking the last Telegram account no longer locks a login —
   it signs out its sessions, but the password still works. To shut somebody out,
   «Kirishni o'chirish» (disable), reset or delete the login.
 - The card's toast says «sent» only when a DM went out (`sent` in the answer),
-  else «created — the password is here».
+  else just «created».
 
 ## A profile photo is kept by the browser, at the size it is drawn (2026-11-14)
 

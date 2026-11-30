@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 try:
     from tests.pg_scratch import SERVER, ScratchDB
@@ -111,6 +111,38 @@ class StandinLogin(unittest.TestCase):
         self.assertEqual(db.query(WebCredential).filter_by(profile_key=f"top-manager:{top_id}")
                          .one().password_hash, kept_hash)   # an existing login untouched
         self.assertTrue(db.query(AppSetting).filter_by(key=startup.WEB_LOGINS_BACKFILL_FLAG).first())
+        db.close()
+
+    def test_forgot_leaves_a_password_nobody_would_receive(self):
+        from unittest import mock
+        from starlette.requests import Request
+        from app import web_auth
+        from app.models import Manager, RoleProfile, TelegramUserRole
+        from app.routers import web_login
+
+        db = self.pg.Session()
+        db.add(Manager(id=921, name="Unit 921", archived=False))
+        p = RoleProfile(role="leader", name="No Telegram", manager_id=921)
+        db.add(p)
+        db.flush()
+        key = f"leader:{p.id}"
+        cred = web_auth.ensure_login(db, key)
+        db.commit()
+        before = cred.password_hash
+        req = Request({"type": "http", "method": "POST", "path": "/api/auth/web/forgot",
+                       "headers": [], "client": ("10.9.9.9", 1)})
+        with mock.patch.object(web_auth, "dm_credentials", return_value=1):
+            web_login.web_forgot(web_login.ForgotBody(username=cred.username), req, db)
+            db.refresh(cred)
+            self.assertEqual(cred.password_hash, before)            # no holder: untouched
+
+            db.add(TelegramUserRole(telegram_id=5552, role="leader", role_id=921, status="approved",
+                                    full_name="No Telegram", profile_key=key))
+            cred.password_set_at = datetime.now(timezone.utc) - timedelta(hours=1)   # past the cooldown
+            db.commit()
+            web_login.web_forgot(web_login.ForgotBody(username=cred.username), req, db)
+            db.refresh(cred)
+            self.assertNotEqual(cred.password_hash, before)         # a holder: reset and DM'd
         db.close()
 
 
