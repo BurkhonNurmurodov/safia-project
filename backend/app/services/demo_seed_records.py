@@ -27,7 +27,7 @@ TZ = ZoneInfo("Asia/Tashkent")
 # Invented snapshot names — checked against the real people (30 Nov 2026).
 LOGISTICS_NAME = "Karimov Ilhom"
 LOGISTICS_KEY = "logistics:demo"        # resolves to nobody; the name snapshot is what prints
-AXO_NAME = "Sobirova Nilufar"
+AXO_NAME = "Olimjonova Dilnoza"
 
 # ── «Vazifalar» ──────────────────────────────────────────────────────────────
 # (team, task, status, urgent, created (days ago, "HH:MM"), due (days from today),
@@ -41,8 +41,8 @@ TASKS = (
      (0, "08:20"), 0, None,
      [("b", 0, "08:22", "Bugun sifat auditi bo'ladi, jurnal to'liq bo'lsin")], None),
     (2, "Pech №2 harorat datchigini texnikka ko'rsatish", "todo", False,
-     (6, "09:40"), -2, None,
-     [("l", 5, "11:05", "Texnik ertaga kelaman dedi"),
+     (5, "09:40"), -2, None,
+     [("l", 4, "11:05", "Texnik ertaga kelaman dedi"),
       ("b", 2, "09:15", "Hali ham kelmadimi? Bugun qayta chaqiring, men ham yozaman")], None),
     (3, "Qadoqlash liniyasida markirovka yorliqlarini tekshirish", "doing", False,
      (3, "08:45"), 1, None,
@@ -54,8 +54,8 @@ TASKS = (
      (5, "08:50"), -3, (4, "16:20"),
      [("b", 5, "08:55", "Eski sanalilar oldinga, yangilari orqaga")],
      "Hamma javonlar sana bo'yicha joylashtirildi, yorliqlar yopishtirildi"),
-    (2, "Yangi ishchi {w} ga xavfsizlik texnikasi bo'yicha yo'riqnoma o'tkazish", "done", False,
-     (6, "10:00"), -4, (3, "11:00"),
+    (2, "Yangi ishchi {w} bilan xavfsizlik texnikasi bo'yicha yo'riqnoma o'tkazish", "done", False,
+     (5, "10:00"), -3, (2, "11:00"),
      [("l", 4, "17:10", "Ishchi kasal bo'lib qoldi, chiqqanda o'tkazaman")],
      "Yo'riqnoma o'tkazildi, jurnalga imzo qo'ydirildi"),
     (3, "Ish joyini 5S bo'yicha tartibga keltirish va rasmga olish", "done", False,
@@ -81,14 +81,14 @@ CONCERNS = (
      [("b", 2, "09:00", "Yuvish bo'limi boshlig'i bilan gaplashdim, navbat belgilanadi"),
       ("l", 1, "16:40", "Kecha yaxshiroq bo'ldi, lekin kechki soatlarda yana kechikdi")], None),
     ("c3", 2, "raw_material", "Oxirgi partiya un sifati past, xamir yaxshi ko'tarilmayapti",
-     (6, "08:50"), "doing", (2, 5), None,
-     [("b", 5, "09:30", "Laboratoriyaga namuna berdik, xulosani kutamiz")], None),
+     (4, "08:50"), "doing", (2, 3), None,
+     [("b", 3, "09:30", "Laboratoriyaga namuna berdik, xulosani kutamiz")], None),
     ("c4", 3, "warehouse", "Skladdan kartonlar har kuni smena boshlangandan keyin keladi",
-     (8, "08:40"), "done", (2, 7), (4, "15:00"),
-     [("b", 7, "10:00", "Sklad mudiri bilan uchrashuv belgilandi")],
+     (5, "08:40"), "done", (2, 4), (3, "15:00"),
+     [("b", 4, "10:00", "Sklad mudiri bilan uchrashuv belgilandi")],
      ("b", "Sklad bilan kelishildi: kartonlar smena boshlanishidan 30 daqiqa oldin keltiriladi")),
     ("c5", 0, "it", "Planshet tez-tez o'chib qolyapti, chek-listni yuborib bo'lmayapti",
-     (7, "13:15"), "done", (2, 6), (5, "11:30"), [],
+     (4, "13:15"), "done", (2, 3), (2, "11:30"), [],
      ("b", "IT bo'limi planshetni almashtirdi, yangisi ishlayapti")),
     ("c7", 2, "technologist", "Yangi xachapuri retsepti bo'yicha texnolog hali ko'rsatma bermadi",
      (0, "08:30"), "todo", None, None, [], None),
@@ -157,9 +157,8 @@ SOLUTIONS = {
     "Cat E": "Ichki logistika bilan soatlik yetkazish grafigi kelishildi",
     "Cat F": "Yangi retseptlar texnolog bilan bir kun oldin tasdiqlanadi",
     "Cat G": "Kunlik plan 07:30 gacha olinadigan bo'ldi",
-    "Cat H": "Tozalash tushlik tanaffusiga ko'chirildi",
     "Cat I": "Oldingi smena bilan topshirish vaqti 07:50 qilib kelishildi",
-}
+}       # no «Cat H»: cleaning is not a problem the page asks about (`idle_solutions.EXCLUDED`)
 UNANSWERED = 2          # the newest stopped stops left for the video
 
 STANDARDS = ((20, "Tort turi almashganda forma va krem almashtiriladi"),
@@ -217,7 +216,9 @@ def seed(db: Session, world) -> dict:
         return f"leader:{teams[i].leader.id}"
 
     def who(w: str, i: int) -> tuple:
-        """(profile key, stand-in telegram id, name) of the brigadir or team i's leader."""
+        """(profile key, stand-in telegram id, name) of the brigadir or team i's leader.
+        A comment's `author_role_ref` stays NULL: a stand-in id does not fit that
+        Integer column, and `author_profile` is the ownership key anyway."""
         key = bkey if w == "b" else lkey(i)
         name = bname if w == "b" else teams[i].leader.name
         return key, web_auth.standin_id(key), name
@@ -245,7 +246,7 @@ def seed(db: Session, world) -> dict:
             thread.append(("l", at(*done), resolution, "resolution"))
         for w, when, body, kind in thread:
             key, sid, name = who(w, i)
-            db.add(LeaderTaskComment(task_id=t.id, author_telegram_id=sid, author_role_ref=sid,
+            db.add(LeaderTaskComment(task_id=t.id, author_telegram_id=sid,
                                      author_profile=key, author_name=name, text=body,
                                      created_at=when, kind=kind))
             n_comments += 1
@@ -261,7 +262,7 @@ def seed(db: Session, world) -> dict:
         seq[0] += 1
         lead = teams[i].leader
         created = at(*entered)
-        lk, lsid, _ = who("l", i)
+        _, lsid, _ = who("l", i)
         c = LeaderConcern(
             seq=seq[0], leader_profile_id=lead.id, leader_name=lead.name,
             brigadir_manager_id=unit.id, brigadir_name=bname, cell_code=teams[i].code,
@@ -287,7 +288,7 @@ def seed(db: Session, world) -> dict:
         for w, when, body, kind in rows:
             key, sid, name = who(w, i)
             db.add(LeaderConcernComment(concern_id=c.id, author_telegram_id=sid,
-                                        author_role_ref=sid, author_profile=key,
+                                        author_profile=key,
                                         author_name=name, text=body, created_at=when, kind=kind))
         return len(rows)
 
@@ -333,8 +334,10 @@ def seed(db: Session, world) -> dict:
             if rnd.random() > 0.6:
                 continue
             clock = 8 * 60 + rnd.randint(20, 120)
-            for _ in range(rnd.choice((1, 1, 2))):
+            for j in range(rnd.choice((1, 1, 2))):
                 cat = rnd.choices(cats, weights)[0]
+                if cat == "Cat I" and j:            # the last shift's overrun opens the day only
+                    cat = "Cat B"
                 _w, lo, hi, notes = CAUSES[cat]
                 start = 8 * 60 + rnd.randint(0, 15) if cat == "Cat I" else clock
                 length = rnd.randint(lo, hi)
@@ -344,13 +347,13 @@ def seed(db: Session, world) -> dict:
                     break
                 stopped = cat == "Cat H" or rnd.random() > 0.2
                 author = bkey if rnd.random() < 0.2 else lkey(k)
+                filed = min(ends + timedelta(minutes=rnd.randint(3, 40)), now)
                 e = CellOjidaniyaInterval(
                     cell_id=team.cell.id, date=day.isoformat(), category=cat,
                     start=f"{start // 60:02d}:{start % 60:02d}", end=f"{end // 60:02d}:{end % 60:02d}",
                     stopped=stopped, cleaners=rnd.randint(1, 3) if cat == "Cat H" else None,
                     note=rnd.choice(notes), entered_by_profile=author, status="approved",
-                    created_at=min(ends + timedelta(minutes=rnd.randint(3, 40)), now),
-                    updated_at=min(ends + timedelta(minutes=rnd.randint(3, 40)), now))
+                    created_at=filed, updated_at=filed)
                 db.add(e)
                 stops.append((e, ends))
                 clock = end + rnd.randint(60, 180)
@@ -358,7 +361,8 @@ def seed(db: Session, world) -> dict:
     out["stops"] = len(stops)
 
     # ── «Kutish yechimlari»: the brigadir answers every stopped stop but the newest
-    stopped = sorted((s for s in stops if s[0].stopped), key=lambda s: s[1], reverse=True)
+    stopped = sorted((s for s in stops if s[0].stopped and s[0].category in SOLUTIONS),
+                     key=lambda s: s[1], reverse=True)
     n_sol = 0
     for e, ends in stopped[UNANSWERED:]:
         ago = (T - ends.date()).days
@@ -412,9 +416,9 @@ def seed(db: Session, world) -> dict:
     waiting = None
     for ago in range(FLOW_DAYS, -1, -1):
         day = T - timedelta(days=ago)
-        due_today = [h for h in FLOW_HOURS
-                     if datetime.combine(day, time(h), TZ) - timedelta(minutes=50) <= now]
-        for h in due_today:
+        hours = [h for h in FLOW_HOURS       # split by now: ~50 minutes before the hour
+                 if datetime.combine(day, time(h), TZ) - timedelta(minutes=50) <= now]
+        for h in hours:
             hs = datetime.combine(day, time(h), TZ)
             lines = {k: rnd.randint(lo, hi) for k, (lo, hi) in FLOW_TYPES.items()}
             made = hs - timedelta(minutes=rnd.randint(100, 130))
@@ -430,13 +434,14 @@ def seed(db: Session, world) -> dict:
             db.flush()
             n_req += 1
             # the newest split of today stays unconfirmed: «Qabul qilish» for the video
-            last = ago == 0 and h == due_today[-1]
-            got_at = hs + timedelta(minutes=rnd.randint(5, 25))
-            short = not last and rnd.random() < 0.08
+            last = ago == 0 and h == hours[-1]
+            got_at = max(hs, split_at) + timedelta(minutes=rnd.randint(5, 25))
+            short = (ago, h) == (2, 12)         # one delivery that came short, with its reason
             for k, n in lines.items():
-                cut = sorted(rnd.sample(range(1, n), len(codes) - 1)) if n >= len(codes) else []
-                cells = {c: b - a for c, a, b in zip(codes, [0] + cut, cut + [n]) if b - a} \
-                    if cut else {codes[0]: n}
+                w = [rnd.uniform(0.7, 1.3) for _ in codes]
+                shares = [int(n * x / sum(w)) for x in w]
+                shares[0] += n - sum(shares)
+                cells = {c: s for c, s in zip(codes, shares) if s}
                 part = ContainerRequestPart(request_id=r.id, manager_id=unit.id, ctype=k,
                                             count=n, cells=cells)
                 if not last and got_at <= now:

@@ -51,8 +51,9 @@ SETTINGS = {
     13: dict(weight=5, date_check=True, time_check=True, day_check=False),
 }
 AUTO_CHECK = {1: "plan_staffing", 8: "concerns", 9: "plan_pct", 11: "staff_list"}
-AUTO_FAIL = {1: ("no_plan", "no_staffing"), 8: ("no_concern",),
-             9: ("under_target", "no_plan"), 11: ("not_filled",)}
+# #11 never fails here: its report dialog re-reads the «Ish grafigi» marks
+# `demo_seed_load` wrote, and «not filled» over a filled list would contradict.
+AUTO_FAIL = {1: ("no_plan", "no_staffing"), 8: ("no_concern",), 9: ("under_target",)}
 OWN_REASON = {6: "Bugun ichki logistika mashinasi kelmadi",
               7: "Stend ta'mirda, yangisini kutyapmiz",
               10: "SAP ochilmadi, rejani yopib bo'lmadi",
@@ -99,7 +100,7 @@ MISSED_DAYS = {1: (4,), 2: (9,), 3: (2, 7)}
 # below hang off these, so they never depend on the random stream.
 PINNED = {
     (0, -1, 3): "flagged",       # objection waiting on the brigadir (AI)
-    (2, -2, 9): "auto_fail:under_target",   # objection waiting on the brigadir (auto)
+    (2, -2, 1): "auto_fail:no_staffing",    # objection waiting on the brigadir (auto)
     (3, -3, 12): "flagged",      # objection the brigadir already refused
     (1, -1, 5): "missed",        # late proof waiting on the brigadir
     (3, -6, 4): "flagged",
@@ -158,7 +159,8 @@ def _review(db, rnd, e, day, team, unit_id: int, status: str) -> LeaderAiReview:
     lo = s.get("win_from") or "08:00"
     hi = s.get("win_to") or "18:00"
     span = max(5, (_at(day, hi) - _at(day, lo)).seconds // 60 - 5)
-    shots = sorted(_at(day, lo, rnd.randint(1, span)) for _ in range(n))
+    shots = sorted(_at(day, lo, rnd.randint(1, span)) + timedelta(seconds=rnd.randint(0, 59))
+                   for _ in range(n))
     cam = s.get("proof_kind") == "camera"
     raw = [f"Safia · {t:%d.%m.%Y  %H:%M:%S}" if cam else f"{t:%H:%M}" for t in shots]
     text = (OK_TEXT[rnd.randrange(len(OK_TEXT))] if status == "ok"
@@ -183,7 +185,7 @@ def _day(db, rnd, world, ti: int, team, day, k: int, settings: dict):
     lo, hi = FAILS_PER_DAY[ti]
     pinned = {tid: how for (t, off, tid), how in PINNED.items()
               if t == ti and len(world.days) + off == k}
-    pool = [t for t in SETTINGS if t not in pinned]
+    pool = [t for t in SETTINGS if t not in pinned and t != 11]
     fails = dict(pinned)
     for tid in rnd.sample(pool, max(0, rnd.randint(lo, hi) - len(pinned))):
         if tid in AUTO_CHECK:
@@ -191,9 +193,8 @@ def _day(db, rnd, world, ti: int, team, day, k: int, settings: dict):
         else:
             fails[tid] = rnd.choice(["missed", "missed", "flagged"]
                                     + (["own"] if tid in OWN_REASON else []))
-    late = any(h == "missed" for h in fails.values())
-    closed = _at(day, "20:00", rnd.randint(1, 9)) if late else \
-        _at(day, "18:30", rnd.randint(0, 85))
+    # Closed after the last automatic check (#11 at 20:00) has written its verdict.
+    closed = _at(day, "20:00", rnd.randint(2, 14))
     d = LeaderTaskDay(leader_id=team.leader.id, manager_id=unit_id, date=day.isoformat(),
                       closed_at=closed)
     db.add(d)
@@ -281,9 +282,9 @@ def _appeals(db, world, made: dict) -> dict:
     dispute(k, "Hamma ishchilar narukavnikda edi, 2-rasmda yeng faqat bir lahzaga "
                "ko'tarilgan. Boshqa rasmlarda bilaklar yopiq.",
             _at(days[-1], "20:40"))
-    k = (2, -2, 9)
-    dispute(k, "Soat 14:00 da reja ortda edi, chunki xamir mashinasi 40 daqiqa "
-               "to'xtab turdi. Smena oxirida reja to'liq bajarildi.",
+    k = (2, -2, 1)
+    dispute(k, "Odam sonini 09:40 da kiritgandim, lekin internet uzilib saqlanmay "
+               "qolgan ekan. 10:15 da qayta kiritdim, hammasi to'g'ri.",
             _at(days[-2], "15:10"))
     k = (3, -3, 12)
     dispute(k, "Zam lider tekshiruvni qildi, varaqni stendga ilib qo'ydim, rasmga tushmay qolgan.",
@@ -345,5 +346,6 @@ def seed(db: Session, world) -> dict:
                 if t == ti and len(world.days) + off == k:
                     made[(t, off, tid)] = (d, entries[tid], reviews.get(tid))
 
+    assert set(made) == set(PINNED), "a pinned task landed on a day nobody filed"
     return {"days": n_days, "reviews": n_reviews, **_appeals(db, world, made),
             "exams": _exams(db, world)}
