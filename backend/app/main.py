@@ -814,6 +814,9 @@ async def lifespan(app: FastAPI):
     # with no unit enrolled a tick reads one setting).
     from app.services.container_flow import register_jobs as register_container_flow_jobs
     run(register_container_flow_jobs)
+    # The demo world rebuilt each morning from that day (docs/demo-brigadir.md).
+    from app.services.demo_world import register_jobs as register_demo_world_jobs
+    run(register_demo_world_jobs)
     # The Verifix live sync (2026-10-12): the org read + pass, and the dated
     # cell links landing at each unit's shift opening.
     from app.services.verifix_sync import register_jobs as register_verifix_sync_jobs

@@ -228,6 +228,37 @@ def ensure() -> None:
     run_rebuild()
 
 
+FRESH_FROM_HOUR = 5   # Tashkent: the morning's rebuild, before any recording
+
+
+def keep_fresh() -> None:
+    """Hourly job of the real worker: a world built on an earlier Tashkent day is
+    rebuilt once that day's morning comes — its dates are relative to the build
+    day, so every recording day opens on «today» with 14 closed days behind it."""
+    from zoneinfo import ZoneInfo
+    from app.database import SessionLocal
+    now = datetime.now(ZoneInfo("Asia/Tashkent"))
+    if now.hour < FRESH_FROM_HOUR:
+        return
+    db = SessionLocal()
+    try:
+        stamp = _comment(db)
+    finally:
+        db.close()
+    built = (stamp or {}).get("built_at")
+    if not built:
+        return  # removed on purpose, or never built: `ensure` builds at boot
+    built_day = datetime.fromisoformat(built).astimezone(ZoneInfo("Asia/Tashkent")).date()
+    if built_day < now.date():
+        run_rebuild()
+
+
+def register_jobs() -> None:
+    """Hourly (mirrored in passenger_wsgi.py)."""
+    from app.scheduler import schedule_interval
+    schedule_interval("demo-world-fresh", keep_fresh, minutes=60)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "rebuild":
         try:

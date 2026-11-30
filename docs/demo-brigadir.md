@@ -78,6 +78,10 @@ Verifix id.
   added to production reaches the demo world on the next deploy, and so does a
   changed seed (bump `SEED_VERSION`). **A rebuild erases whatever was done in
   the demo since**: there is no partial reset and no column diffing;
+- `keep_fresh` (job `demo-world-fresh`, hourly, in the real worker): a world
+  built on an earlier Tashkent day is rebuilt once that day reaches 05:00 —
+  its dates are relative to the build day, so every recording day opens on
+  «today» with 14 closed days behind it (and yesterday's recording is gone);
 - «Demo brigadir» `/panel/demo` (`admin.tab.demo`, `routers/demo_world.py`):
   the status, the login and its password in plain text with copy buttons,
   «Qayta yaratish» (from today) and «O'chirish» (the child stopped, the schema
