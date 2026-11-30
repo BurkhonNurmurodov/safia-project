@@ -275,8 +275,8 @@ def set_member(db: Session, telegram_id: int, entry: Optional[dict]) -> Optional
 
 
 def has_real_account(db: Session, telegram_id: int) -> bool:
-    """An admin, or an approved role on a real profile: that account is somebody
-    on the platform, and their own profile always wins over the demo."""
+    """An admin, or an approved role on a real profile: the account has a
+    profile of its own to go back to from the demo."""
     from app.models import Admin, TelegramUserRole
     return bool(db.query(Admin.id).filter_by(telegram_id=telegram_id).first()
                 or db.query(TelegramUserRole.id).filter_by(telegram_id=telegram_id,
@@ -284,23 +284,63 @@ def has_real_account(db: Session, telegram_id: int) -> bool:
 
 
 def member_route(telegram_id: int) -> Optional[str]:
-    """Where this account's Telegram sign-in goes: "demo" (approved, the world
-    built), "pending" (asked, not decided), or None — the real sign-in."""
+    """Where this account's Telegram sign-in goes: "demo", "pending", or None —
+    the real sign-in. The demo is one more profile of the account: an account
+    with a profile of its own enters it from the switcher (`active`, set by
+    `enter`) and leaves the same way; an account with none is always in it."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:
-        status_ = (members(db).get(str(telegram_id)) or {}).get("status")
-        if status_ not in ("approved", "pending") or has_real_account(db, telegram_id):
+        entry = members(db).get(str(telegram_id)) or {}
+        if entry.get("status") not in ("approved", "pending"):
             return None
-        if status_ == "approved" and not exists(db):
-            return None  # removed: the account is nobody again until it is rebuilt
-        return "demo" if status_ == "approved" else "pending"
+        real = has_real_account(db, telegram_id)
+        if entry["status"] == "pending":
+            return None if real else "pending"
+        if (entry.get("active") or not real) and exists(db):
+            return "demo"
+        return None
+    finally:
+        db.close()
+
+
+def enter(telegram_id: int) -> bool:
+    """«Demo brigadir» picked in the switcher: the next sign-in opens the demo."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        entry = members(db).get(str(telegram_id))
+        if not entry or entry.get("status") != "approved" or not exists(db):
+            return False
+        set_member(db, telegram_id, {**entry, "active": True})
+        return True
+    finally:
+        db.close()
+
+
+def leave(telegram_id: int, role_ref: Optional[int]) -> None:
+    """One of the account's own profiles picked in the demo's switcher: the
+    next sign-in is that profile (when it is really the account's)."""
+    from app.database import SessionLocal
+    from app.models import Admin, TelegramUser, TelegramUserRole
+    db = SessionLocal()
+    try:
+        entry = members(db).get(str(telegram_id))
+        if entry:
+            set_member(db, telegram_id, {**entry, "active": False})
+        user = db.query(TelegramUser).filter_by(telegram_id=telegram_id).first()
+        ok = (role_ref == 0 and db.query(Admin.id).filter_by(telegram_id=telegram_id).first()) or \
+            (role_ref and db.query(TelegramUserRole.id).filter_by(
+                id=role_ref, telegram_id=telegram_id, status="approved").first())
+        if user and ok:
+            user.active_role_ref = role_ref
+            db.commit()
     finally:
         db.close()
 
 
 def drop_member(telegram_id: int) -> None:
-    """«Chiqish» in a demo Telegram session: the account leaves the demo."""
+    """«Chiqish» on «Demo brigadir»: the account no longer holds the demo."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:

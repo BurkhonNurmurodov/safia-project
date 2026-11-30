@@ -69,38 +69,51 @@ demo to ONE Telegram account an admin picked, where a password works from any.
   (`DEMO_ENTRY`), never in the options list, so browsing by unit never lists
   it and nobody searching their name meets it. Confirming sends
   `{role: "demo"}` through `sendData`, like any claim.
-- **The request** (`telegram_bot._demo_request`): no profile is claimed and
-  no user or role row is made in `public`. The account goes on ONE `public`
-  setting, `demo_world_members` (`services/demo_world.py` — tid → status,
-  Telegram name, @username, time), as `pending`; the person gets
-  «waiting_approval»; every admin gets «🎬 Demo brigadir so'rovi» with the
-  Telegram profile, ✅ / ❌ (`ap:demo:a|r:<tid>`, `_decide_demo`) and a button
-  to «Demo brigadir». Turned away: an account that is somebody on the platform
-  (an admin, or an approved real role — `has_real_account`, «demo_own_account»:
-  the demo needs an account of its own), and a request while the world is not
-  built («claim_failed»). Approved stays on the list; refused leaves it; both
+- **ONE MORE PROFILE of the account, never a separate account.** The second
+  build turned away an account that already held a profile («Demo brigadir
+  uchun alohida Telegram akkaunt kerak»), and the operator — an admin asking
+  from his own account through /register — answered «Bro are you aware of what
+  you're doing. Wtf?» (30 Nov). An account holds several profiles on this
+  platform; the demo is one of them, in the same switcher.
+- **The request** (`telegram_bot._demo_request`): no profile row is claimed in
+  `public`. The account goes on ONE `public` setting, `demo_world_members`
+  (`services/demo_world.py` — tid → status, Telegram name, @username, time,
+  `active`). An admin's request is approved on the spot («admin_role_added»,
+  as every role an admin adds); anybody else's is `pending` — the person gets
+  «waiting_approval», every admin «🎬 Demo brigadir so'rovi» with the Telegram
+  profile, ✅ / ❌ (`ap:demo:a|r:<tid>`, `_decide_demo`) and a button to «Demo
+  brigadir». Refused while the world is not built («claim_failed»). Decisions
   are DMed and written to «Jurnal» as identity approvals / rejections.
+- **The switcher.** An account holding the demo gets «Demo brigadir»
+  (`routers/auth.DEMO_ROLE_REF` = −9,000,001, `demo_switch_row`) as one more row
+  of its own sign-in's switcher (`with_demo_row`; an admin with no other
+  profile gets the admin row listed beside it). Picking it is POST
+  `/api/auth/switch-role` with that ref, answered by the forwarder
+  (`demo_world_proc._switch` → `demo_world.enter`: `active` = true, no token —
+  the client reloads). Inside the demo the switcher is the account's OWN
+  profiles plus «Demo brigadir», active (`demo_signin_switcher`, patched onto
+  the demo process's answer by the forwarder); picking an own profile is
+  `demo_world.leave` — `active` = false and that profile becomes the one the
+  next sign-in opens. Identity in both is the request's verified initData.
 - **The route** (`demo_world_proc._webapp`, ahead of the bearer check): a
-  Telegram sign-in POST `/api/auth/webapp` with VALID initData is looked up
-  (`demo_world.member_route`, in a thread): approved and the world built →
-  forwarded to the demo process with `x-demo-member: 1` (set by the forwarder
-  alone, stripped from everything it forwards); pending → answered
-  `{"status": "pending"}` there; anything else — and an account that has a real
-  role or is an admin, whose own profile always wins — goes to the real
-  handler. Ahead of the bearer check because a launch carries its last
-  session's token: a removed member's old demo token must not carry them back.
+  Telegram sign-in with VALID initData goes to the demo process (with
+  `x-demo-member: 1`, set by the forwarder alone and stripped from everything
+  it forwards) when the account holds the demo AND it is active or the account
+  has no profile of its own (`member_route` — such an account opens straight
+  into it); a waiting account with no profile of its own is answered
+  `{"status": "pending"}`; everything else is the real sign-in. Ahead of the
+  bearer check because a launch carries the last session's token.
 - **The demo process** (`routers/auth.webapp_login` → `demo_world.ensure_member`,
   only under `demo_mode.PROCESS` and the mark): the account's `telegram_users`
   and `telegram_user_roles` rows are made in `demo` — supervisor of the demo
   unit, approved — and the ordinary Telegram sign-in mints the session. A
-  rebuild drops them; the next launch makes them again, so the account stays
-  in through the 05:00 rebuild.
-- **Leaving.** «Chiqish» inside Telegram (DELETE `/api/auth/roles/…` with a
-  demo token) takes the account off the list in the forwarder before the demo
-  process deletes its rows — its next launch is the real sign-in. An admin
-  removes an account (approved or waiting) on «Demo brigadir»'s «Telegram
-  orqali kiradiganlar» list (DELETE `/api/admin/demo-world/members/{tid}`,
-  `admin.tab.demo`).
+  rebuild drops them; the next launch makes them again.
+- **Leaving.** «Chiqish» on «Demo brigadir» (DELETE
+  `/api/auth/roles/-9000001`, answered by the forwarder — `_leave_demo`) takes
+  the account off the list; its next launch is its own profile, or the
+  sign-in page when it has none. An admin removes an account on «Demo
+  brigadir»'s «Telegram orqali kiradiganlar» list (DELETE
+  `/api/admin/demo-world/members/{tid}`, `admin.tab.demo`).
 
 «Shu yerda ochish» on the card stays: it opens the demo in THIS tab for an
 admin (`session.openDemoTab`, `tab: true`), and the boot takes the browser path

@@ -36,7 +36,7 @@ def _run(body: dict, route, extra_headers=()):
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"{}"})
 
-    async def fake_forward(scope, raw, send, member=False):
+    async def fake_forward(scope, raw, send, member=False, patch=None):
         seen["forwarded"] = member
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"{}"})
@@ -121,6 +121,55 @@ class DemoTelegramRoute(unittest.TestCase):
                 await proc._forward(scope, b"", send)
         asyncio.run(go())
         self.assertNotIn(MEMBER_HEADER, [k.lower() for k, _ in captured["headers"]])
+
+
+class DemoSwitch(unittest.TestCase):
+    """The switcher: «Demo brigadir» (DEMO_ROLE_REF) enters the demo, a real
+    profile picked from inside it leaves, everything else is the real switch."""
+
+    def _switch(self, role_ref, demo_bearer: bool):
+        from app import demo_world_proc as proc
+        from app.routers.auth import DEMO_ROLE_REF  # noqa: F401
+        calls = {"enter": [], "leave": [], "real": False}
+
+        async def real_app(scope, receive, send):
+            calls["real"] = True
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"{}"})
+        raw = json.dumps({"role_ref": role_ref}).encode()
+
+        async def receive():
+            return {"type": "http.request", "body": raw, "more_body": False}
+        sent = []
+
+        async def send(m):
+            sent.append(m)
+        scope = {"type": "http", "method": "POST", "path": "/api/auth/switch-role",
+                 "headers": [(b"x-telegram-init-data", _init_data(77).encode()),
+                             (b"authorization", b"Bearer tok")]}
+        with mock.patch("app.services.demo_world.enter", lambda t: calls["enter"].append(t) or True), \
+             mock.patch("app.services.demo_world.leave", lambda t, r: calls["leave"].append((t, r))), \
+             mock.patch.object(proc, "_demo_bearer", lambda scope: {"sub": "77"} if demo_bearer else None), \
+             mock.patch("app.config.settings.telegram_bot_token", TOKEN):
+            asyncio.run(proc.DemoWorldMiddleware(real_app)(scope, receive, send))
+        return calls, sent
+
+    def test_into_the_demo(self):
+        from app.routers.auth import DEMO_ROLE_REF
+        calls, sent = self._switch(DEMO_ROLE_REF, demo_bearer=False)
+        self.assertEqual(calls["enter"], [77])
+        self.assertFalse(calls["real"])
+        self.assertEqual(sent[0]["status"], 200)
+
+    def test_back_to_an_own_profile(self):
+        calls, _ = self._switch(12, demo_bearer=True)
+        self.assertEqual(calls["leave"], [(77, 12)])
+        self.assertFalse(calls["real"])
+
+    def test_a_real_switch_is_left_alone(self):
+        calls, _ = self._switch(12, demo_bearer=False)
+        self.assertTrue(calls["real"])
+        self.assertEqual((calls["enter"], calls["leave"]), ([], []))
 
 
 if __name__ == "__main__":

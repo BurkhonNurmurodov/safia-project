@@ -139,7 +139,6 @@ _MESSAGES = {
             "ro'yxatida turadi.\n"
             "Boshqa profil qo'shish uchun /register buyrug'ini yuboring."
         ),
-        "demo_own_account": "🎬 Demo brigadir uchun alohida Telegram akkaunt kerak — bu akkauntda platformadagi o'z profilingiz bor.",
         "claim_failed": (
             "❌ Bu profilni topib bo'lmadi, shuning uchun so'rov "
             "yuborilmadi.\n"
@@ -252,7 +251,6 @@ _MESSAGES = {
             "рўйхатида туради.\n"
             "Бошқа профил қўшиш учун /register буйруғини юборинг."
         ),
-        "demo_own_account": "🎬 Демо бригадир учун алоҳида Telegram аккаунт керак — бу аккаунтда платформадаги ўз профилингиз бор.",
         "claim_failed": (
             "❌ Бу профилни топиб бўлмади, шунинг учун сўров юборилмади.\n"
             "Рўйхат ўзгарган бўлиши мумкин — /register буйруғини қайта "
@@ -367,7 +365,6 @@ _MESSAGES = {
             "приложении.\n"
             "Чтобы добавить другой профиль, отправьте команду /register."
         ),
-        "demo_own_account": "🎬 Для демо-бригадира нужен отдельный аккаунт Telegram — на этом аккаунте уже есть ваш профиль на платформе.",
         "claim_failed": (
             "❌ Этот профиль не найден, поэтому заявка не отправлена.\n"
             "Список мог измениться — отправьте /register снова и выберите "
@@ -482,7 +479,6 @@ _MESSAGES = {
             "profile list.\n"
             "To add a different profile, send /register."
         ),
-        "demo_own_account": "🎬 The demo brigadir needs a Telegram account of its own — this account already holds your own profile on the platform.",
         "claim_failed": (
             "❌ That profile could not be found, so no request was filed.\n"
             "The list may have changed — send /register again and pick the "
@@ -1376,19 +1372,19 @@ def _webapp_data(message: types.Message):
 
 
 def _demo_request(message: types.Message) -> None:
-    """«Demo brigadir» picked on the sign-in page (docs/demo-brigadir.md). No
-    profile is claimed and no user row is made: the account waits on the demo's
-    own list until an admin approves it here, and from then on its launches are
-    routed into the demo world. An account that is somebody on the platform is
-    turned away — its own profile would always win over the demo."""
+    """«Demo brigadir» picked on the sign-in page (docs/demo-brigadir.md) —
+    reached by /register like any other profile, so any account may hold it
+    beside its own. No profile row is claimed in `public`: the account goes on
+    the demo's own list; an admin's request is approved on the spot, as every
+    role an admin adds, anybody else's waits for an admin here. Held, it is one
+    more row of the account's switcher («Demo brigadir»); an account with no
+    profile of its own opens straight into it."""
     from app.services import demo_world
     u = message.from_user
     tid, lang = u.id, _get_lang(u.id)
     name = _tg_account_name(u) or (f"@{u.username}" if u.username else str(tid))
+    is_admin = tid in _admin_ids()
     with SessionLocal() as db:
-        if demo_world.has_real_account(db, tid):
-            bot.send_message(tid, _msg(lang, "demo_own_account"))
-            return
         if not demo_world.exists(db):
             bot.send_message(tid, _msg(lang, "claim_failed"))
             return
@@ -1396,19 +1392,23 @@ def _demo_request(message: types.Message) -> None:
         if was == "approved":
             bot.send_message(tid, _msg(lang, "already_approved"), reply_markup=_dashboard_kb(lang))
             return
-        if was == "pending":
+        if was == "pending" and not is_admin:
             bot.send_message(tid, _msg(lang, "already_pending"))
             return
+        new_status = "approved" if is_admin else "pending"
         demo_world.set_member(db, tid, {
-            "status": "pending", "name": name, "username": u.username,
+            "status": new_status, "name": name, "username": u.username,
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         })
     action_log.record_bot(
         None, tid, "identity", "registration.claimed",
         actor_name=name, target_kind="user", target_id=tid, target_name=name,
         details=[("role", "demo"), ("language", lang)],
-        changes=[("status", None, "pending")],
+        changes=[("status", None, new_status)],
     )
+    if is_admin:
+        bot.send_message(tid, _msg(lang, "admin_role_added"), reply_markup=_dashboard_kb(lang))
+        return
     bot.send_message(tid, _msg(lang, "waiting_approval"), reply_markup=types.ReplyKeyboardRemove())
 
     handle = f" (@{u.username})" if u.username else ""

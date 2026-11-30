@@ -26,6 +26,10 @@ VALID_ROLES = {"top-manager", "shift-manager", "supervisor", "leader", "guest",
 # Sentinel role_ref for the admin's own "admin" profile in the role switcher.
 # Real telegram_user_roles ids autoincrement from 1, so 0 never collides.
 ADMIN_ROLE_REF = 0
+# «Demo brigadir» in the profile switcher (docs/demo-brigadir.md): not a
+# telegram_user_roles row in `public` — the demo world's forwarder answers a
+# switch to it and every launch while it is the active one.
+DEMO_ROLE_REF = -9_000_001
 
 _oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/webapp")
 
@@ -138,6 +142,63 @@ def _switcher_rows(db: Session, rows, first: list[dict] | None = None) -> list[d
     return out
 
 
+def demo_switch_row() -> dict:
+    return {"id": DEMO_ROLE_REF, "role": "supervisor", "role_id": None,
+            "full_name": "Demo brigadir", "status": "approved", "profile_key": None,
+            "photo_ver": None, "demo": True}
+
+
+def account_switcher(db: Session, telegram_id: int) -> tuple[list[dict], int | None]:
+    """The account's OWN profiles as the switcher lists them (the admin profile
+    first for an admin), and the one it last used — read-only."""
+    admin_row = db.query(Admin).filter_by(telegram_id=telegram_id).first()
+    user = db.query(TelegramUser).filter_by(telegram_id=telegram_id).first()
+    rows = (db.query(TelegramUserRole).filter_by(telegram_id=telegram_id)
+            .order_by(TelegramUserRole.id).all()) if user else []
+    rows = [r for r in rows if r.status != "rejected" and r.role != "admin"]
+    first = []
+    if admin_row:
+        first = [{"id": ADMIN_ROLE_REF, "role": "admin", "role_id": None,
+                  "full_name": _admin_profile_name(db, admin_row) or "Admin",
+                  "status": "approved",
+                  "profile_key": profile_key("admin", admin_row.profile_id)}]
+    out = _switcher_rows(db, rows, first=first)
+    refs = {e["id"] for e in out if e.get("status") == "approved"}
+    last = user.active_role_ref if user and user.active_role_ref in refs else None
+    return out, (last if last is not None else (ADMIN_ROLE_REF if admin_row else None))
+
+
+def with_demo_row(db: Session, out):
+    """Real worker: an approved sign-in of an account that holds the demo gets
+    «Demo brigadir» as one more row of its switcher."""
+    from app import demo_mode
+    from app.services import demo_world
+    if demo_mode.PROCESS or not isinstance(out, dict) or out.get("status") != "approved":
+        return out
+    tid = out.get("telegram_id")
+    if not tid or (demo_world.members(db).get(str(tid)) or {}).get("status") != "approved":
+        return out
+    if not out.get("roles"):            # an admin with no other profile: list it too
+        out["roles"], _ = account_switcher(db, tid)
+        out.setdefault("active_role_ref", ADMIN_ROLE_REF)
+    out["roles"] = [*out["roles"], demo_switch_row()]
+    return out
+
+
+def demo_signin_switcher(telegram_id: int, out: dict) -> dict:
+    """Real worker, on the demo process's answer to a member's sign-in: its
+    switcher is the account's own profiles plus «Demo brigadir», the active one."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        rows, _ = account_switcher(db, telegram_id)
+    finally:
+        db.close()
+    out["roles"] = [*rows, demo_switch_row()]
+    out["active_role_ref"] = DEMO_ROLE_REF
+    return out
+
+
 class WebAppLoginRequest(BaseModel):
     init_data: str
 
@@ -168,7 +229,7 @@ def webapp_login(body: WebAppLoginRequest, request: Request, db: Session = Depen
     # Only the real worker's forwarder sets it, and only in the demo process
     # does it mean anything: an approved demo member (docs/demo-brigadir.md).
     member = demo_mode.PROCESS and request.headers.get(MEMBER_HEADER) == "1"
-    return with_boot(db, _webapp_login(body, db, demo_member=member))
+    return with_boot(db, with_demo_row(db, _webapp_login(body, db, demo_member=member)))
 
 
 def _webapp_login(body: WebAppLoginRequest, db: Session, demo_member: bool = False):
