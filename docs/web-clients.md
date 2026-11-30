@@ -570,8 +570,8 @@ automatically when the profile is created.»
   off its login (`wu`), so a namesake leader in the same unit is never taken.
   Once somebody claims the profile in Telegram the identity becomes theirs and
   live tokens are re-issued (`stale_claims`).
-- **Who still cannot**: an ended leader (`ended_on`), an archived unit, a guest,
-  and an ADMIN profile with no `admins` row — every admin door checks that row by
+- **Who still cannot**: an ended leader (`ended_on`), an archived unit, and an
+  ADMIN profile with no `admins` row — every admin door checks that row by
   Telegram id. These answer `no_holder` on create / «open as» and
   `profile_unavailable` at sign-in, as before.
 - **Every new profile gets a login as it is made** — `web_auth.ensure_login`, in
@@ -579,10 +579,15 @@ automatically when the profile is created.»
   (`POST /api/profiles/admin`), the Verifix sync's new leaders
   (`cell_register.create_leader`) and new units (`verifix_sync._create_unit`).
   Nothing is DM'd; an admin reads the password on the profile page (reveal /
-  copy) and hands it over. Guests and admins get none. Profiles that existed
+  copy) and hands it over. Admins get none. Profiles that existed
   before got theirs the same way, once, on the operator's «yes, backfill all»
   (`startup.web_logins_backfill_nov28`, v4.696.1: units not archived, leaders
   not ended, top / shift managers, category owners; its count DM'd to admins).
+  **Guests were left out of that first pass and that was wrong** — a guest is a
+  real person (30 Nov: «Islom Alixo'jayev», `guest:477`, still answered «this
+  profile can't sign in»). From v4.701.0 a guest signs in like everyone else,
+  and `startup.web_logins_guests_nov30` gave every guest profile a login once —
+  except a bot sign-up still PENDING approval, which is a request, not a person.
 - **«Parolni unutdim» leaves a holder-less profile's password alone**
   (`/api/auth/web/forgot`): a new password would reach nobody, and anybody who
   typed the username could lock the person out. The answer is the same

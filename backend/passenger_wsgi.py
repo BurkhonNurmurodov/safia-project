@@ -406,6 +406,8 @@ try:
     play_reviewer_login()               # 25 Nov: its holder + browser login (once)
     from app.startup import web_logins_backfill_nov28
     web_logins_backfill_nov28()         # 28 Nov: a site login for every profile without one (once)
+    from app.startup import web_logins_guests_nov30
+    web_logins_guests_nov30()           # 30 Nov: the same for guest profiles (once)
     from app.startup import reject_drafts_on_closed_days
     reject_drafts_on_closed_days()      # 26 Nov: #2350 rejected by its day's closer (once)
     from app.startup import almaty_top_manager_plant

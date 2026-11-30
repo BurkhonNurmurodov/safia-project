@@ -61,7 +61,7 @@ class StandinLogin(unittest.TestCase):
         self.assertIsNone(web_auth.session_identity(db, f"leader:{b.id}"))
         db.close()
 
-    def test_archived_unit_and_guest_cannot(self):
+    def test_archived_unit_cannot_and_a_guest_can(self):
         from app import web_auth
         from app.models import Manager, RoleProfile
 
@@ -71,7 +71,36 @@ class StandinLogin(unittest.TestCase):
         db.add(g)
         db.commit()
         self.assertIsNone(web_auth.session_identity(db, "supervisor:902"))
-        self.assertIsNone(web_auth.ensure_login(db, f"guest:{g.id}"))
+        self.assertIsNotNone(web_auth.ensure_login(db, f"guest:{g.id}"))   # 30 Nov: guests too
+        db.commit()
+        ident = web_auth.session_identity(db, f"guest:{g.id}")
+        self.assertEqual((ident["role"], ident["role_id"]), ("guest", g.id))
+        db.close()
+
+    def test_guest_backfill_skips_a_pending_signup(self):
+        from unittest import mock
+        from app import startup
+        from app.models import RoleProfile, TelegramUserRole, WebCredential
+
+        db = self.pg.Session()
+        made_by_admin = RoleProfile(role="guest", name="Islom Test")
+        asked_in_bot = RoleProfile(role="guest", name="Bot Request")
+        db.add_all([made_by_admin, asked_in_bot])
+        db.flush()
+        db.add(TelegramUserRole(telegram_id=5553, role="guest", role_id=asked_in_bot.id,
+                                status="pending", full_name="Bot Request"))
+        db.commit()
+        a, b = made_by_admin.id, asked_in_bot.id
+        db.close()
+
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_report"):
+            startup.web_logins_guests_nov30()
+
+        db = self.pg.Session()
+        keys = {k for (k,) in db.query(WebCredential.profile_key)}
+        self.assertIn(f"guest:{a}", keys)
+        self.assertNotIn(f"guest:{b}", keys)
         db.close()
 
     def test_backfill_gives_the_missing_ones_a_login_once(self):

@@ -361,7 +361,7 @@ def session_identity(db: Session, key: str) -> Optional[dict]:
     A profile NO Telegram account holds still signs in (2026-11-28, «we're
     moving out of Telegram»): it gets a stand-in identity (`_standin_identity`).
     None only for a profile nothing can sign in as — gone, an ended leader, an
-    archived unit, a guest, or an admin profile without an `admins` row.
+    archived unit, or an admin profile without an `admins` row.
     """
     role, ref = parse_profile_key(key)
     if not role or not ref:
@@ -418,9 +418,8 @@ def _standin_identity(db: Session, role: str, ref: int, key: str) -> Optional[di
         if not m or m.archived:
             return None
         name, role_id = m.name, ref
-    elif role in ("admin", "guest"):
-        # admin: every admin door checks an `admins` row by Telegram id;
-        # guest: a bot-made placeholder with no pages
+    elif role == "admin":
+        # every admin door checks an `admins` row by Telegram id
         return None
     else:
         p = db.query(RoleProfile).filter_by(id=ref, role=role).first()
@@ -439,7 +438,7 @@ def ensure_login(db: Session, key: str) -> Optional[WebCredential]:
     write (the Verifix sync makes profiles inside its pass). Caller commits."""
     from app.identity import profile_display_name
     role, _ = parse_profile_key(key)
-    if role in (None, "admin", "guest"):
+    if role in (None, "admin"):
         return None
     if db.query(WebCredential.id).filter_by(profile_key=key).first():
         return None

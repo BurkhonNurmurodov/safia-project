@@ -13843,6 +13843,22 @@ def play_reviewer_login() -> None:
         db.close()
 
 
+def _make_logins(db, keys: list, have: set) -> tuple[int, int]:
+    """`web_auth.ensure_login` for every key without a login — (made, not made)."""
+    from app import web_auth
+    made, failed = 0, 0
+    for key in keys:
+        if key in have:
+            continue
+        if web_auth.ensure_login(db, key):
+            made += 1
+        else:
+            failed += 1
+        if (made + failed) % 25 == 0:
+            db.commit()
+    return made, failed
+
+
 WEB_LOGINS_BACKFILL_FLAG = "oneshot:web_logins_backfill_nov28"
 
 
@@ -13852,9 +13868,9 @@ def web_logins_backfill_nov28() -> None:
     same login a new profile gets (`web_auth.ensure_login`): a username from the
     name, a random password, nothing DM'd — an admin reads it on the profile
     page. Units not archived, leaders not ended, top / shift managers and
-    category owners; guests and admins never. Idempotent, so a boot cut short
-    carries on where it stopped; the flag is written only when the pass ends."""
-    from app import web_auth
+    category owners; guests and admins never (guests: `web_logins_guests_nov30`).
+    Idempotent, so a boot cut short carries on where it stopped; the flag is
+    written only when the pass ends."""
     from app.models import WebCredential
 
     title = "Sayt loginlari · barcha profillarga"
@@ -13870,16 +13886,7 @@ def web_logins_backfill_nov28() -> None:
                  .filter(RoleProfile.role.in_(("top-manager", "shift-manager", "leader", "idle-owner")),
                          RoleProfile.ended_on.is_(None))
                  .order_by(RoleProfile.id)]
-        made, failed = 0, 0
-        for key in keys:
-            if key in have:
-                continue
-            if web_auth.ensure_login(db, key):
-                made += 1
-            else:
-                failed += 1
-            if (made + failed) % 25 == 0:
-                db.commit()
+        made, failed = _make_logins(db, keys, have)
         db.add(AppSetting(key=WEB_LOGINS_BACKFILL_FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         print(f"[startup] web logins backfill: {made} made, {failed} not made, "
@@ -13894,6 +13901,47 @@ def web_logins_backfill_nov28() -> None:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] web logins backfill failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
+WEB_LOGINS_GUESTS_FLAG = "oneshot:web_logins_guests_nov30"
+
+
+def web_logins_guests_nov30() -> None:
+    """The 28 Nov backfill left GUEST profiles out, and a guest is a real
+    person too (30 Nov: «Islom Alixo'jayev», guest:477, still could not get a
+    login). Every guest profile without one gets it now — except a sign-up the
+    bot is still waiting on (a PENDING guest role row): that is a request, not
+    a person yet. No DM; the count goes to admins."""
+    from app.models import WebCredential
+
+    title = "Sayt loginlari · mehmon profillar"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=WEB_LOGINS_GUESTS_FLAG).first():
+            return
+        have = {k for (k,) in db.query(WebCredential.profile_key).all()}
+        pending = {i for (i,) in db.query(TelegramUserRole.role_id).filter(
+            TelegramUserRole.role == "guest", TelegramUserRole.status == "pending")}
+        keys = [f"guest:{i}" for (i,) in db.query(RoleProfile.id)
+                .filter(RoleProfile.role == "guest").order_by(RoleProfile.id) if i not in pending]
+        made, failed = _make_logins(db, keys, have)
+        db.add(AppSetting(key=WEB_LOGINS_GUESTS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] guest web logins: {made} made, {failed} not made, {len(keys)} looked at")
+        _dm_report("ok" if not failed else "fail", title,
+                   status=f"{made} ta mehmon profilga login yaratildi",
+                   rows=[("👥", "Ko'rilgan profillar", len(keys)),
+                         ("✅", "Login bor edi", len(keys) - made - failed),
+                         ("➕", "Yangi login", made),
+                         ("⚠️", "Yaratilmadi", failed),
+                         ("⏳", "Kutilayotgan so'rovlar (o'tkazildi)", len(pending))],
+                   notes=[("ℹ️", "Parollar hech kimga yuborilmadi — profil sahifasida, «Parol» maydonida.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guest web logins failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
