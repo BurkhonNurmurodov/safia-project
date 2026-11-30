@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  ArrowLeft, Briefcase, ChevronRight, Headset, SearchX, ShieldAlert, UserRound, Users,
+  ArrowLeft, Briefcase, ChevronRight, Clapperboard, Headset, SearchX, ShieldAlert, UserRound, Users,
 } from "lucide-react";
 import api from "../utils/api";
 import { useLang } from "../context/LangContext";
@@ -25,6 +25,9 @@ if (tg) {
 const SUPPORT_URL  = "https://t.me/burkhon_n";
 const MIN_QUERY    = 2;
 const MAX_RESULTS  = 50;
+// The demo world's login (twin of backend demo_world.LOGIN_USERNAME): typing
+// «demo» — or any start of it — on the search offers it (docs/demo-brigadir.md).
+const DEMO_LOGIN   = "demo.brigadir";
 
 const ROLE_TKEY = {
   "top-manager":   "login.chooseRole.top",
@@ -170,6 +173,10 @@ function DemoSignIn({ username, t }) {
       className="rounded-xl p-3 space-y-3"
       style={{ border: "1px solid var(--border-md)", background: "var(--bg-inner)" }}
     >
+      <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+        <Clapperboard size={15} style={{ color: "var(--text-3)" }} />
+        <span className="font-mono truncate">{username}</span>
+      </div>
       <FormField label={t("weblogin.password")} error={error || undefined}>
         <input
           type="password"
@@ -261,7 +268,9 @@ export default function Login() {
   })), [entries]);
 
   const q = fold(query);
-  const demoLogin = query.trim().toLowerCase().startsWith("demo.");
+  const typedLogin = query.trim().toLowerCase().replace(/\s+/g, ".");
+  const demoLogin = typedLogin.length >= 4 && DEMO_LOGIN.startsWith(typedLogin) ? DEMO_LOGIN
+    : typedLogin.startsWith("demo.") ? typedLogin : "";
   const results = useMemo(() => {
     if (q.length < MIN_QUERY) return [];
     const hits = indexed.filter(e => e.folds.some(f => f.includes(q)));
@@ -417,7 +426,7 @@ export default function Login() {
                 is the one screen an employee who cannot find themselves has to
                 read in full, and its escape hatch must never sit below a fold. */}
             {demoLogin ? (
-              <DemoSignIn username={query.trim()} t={t} />
+              <DemoSignIn username={demoLogin} t={t} />
             ) : !loading && q.length >= MIN_QUERY && results.length === 0 ? (
               <div
                 className="rounded-xl"

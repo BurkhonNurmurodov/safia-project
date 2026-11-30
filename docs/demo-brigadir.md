@@ -59,9 +59,11 @@ Two doors, both ending in the same TAB-SCOPED password session
 (`session.openDemoTab` — `tab: true`, like an impersonation):
 
 - the sign-in page «Ismingizni toping» (`pages/Login.jsx`, reached by an
-  account not registered yet): a search text starting `demo.` — the server's
-  own rule, so nobody looking for their name ever meets it — swaps the results
-  for a password field; the typed text is the login;
+  account not registered yet): typing «demo» — or any start of
+  `demo.brigadir`, spaces read as the dot (`DEMO_LOGIN`, the twin of
+  `demo_world.LOGIN_USERNAME`) — or any other `demo.` login swaps the results
+  for that login and a password field (the operator typed «demo» and «it
+  didn't appear on the search»: the first build answered only a full `demo.`);
 - «Shu yerda ochish» on «Demo brigadir» (`/panel/demo`) for a registered admin,
   who never sees that page: it signs in with the card's own login and password.
 
