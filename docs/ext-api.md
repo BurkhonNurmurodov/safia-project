@@ -171,8 +171,9 @@ then «on that page they also should be able to download the manual pdf and
 documentation as MD file in their selected languages».
 
 - **The permission is the page.** Page key `api` (route `/tokens` — a path
-  beginning `/api` would look like an API call), admin-only until opened on
-  the Access tab or granted to one person (`page.view.api`). Whoever may open
+  beginning `/api` would look like an API call), admin-only until opened to
+  a role or granted to one person (`page.view.api`) — superseded on 2026-11-27:
+  it opens per profile on «Profillar» alone (below). Whoever may open
   it makes tokens for THEMSELVES there; nobody makes one for somebody else.
 - **A token** (`services/api_tokens.py`, table `api_tokens`): `sfx_` + 32
   random bytes, shown ONCE in the dialog that made it and kept as a SHA-256

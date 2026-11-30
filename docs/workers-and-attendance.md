@@ -176,7 +176,7 @@ rows (group `people`, in that order): `/workers/attendance`
 (`WorkersMovements.jsx`), `/workers/composition` (`WorkersComposition.jsx`,
 `RequireAdmin`, an `adminOnly` row — its endpoint answers admins only).
 - The first two stay on the ONE page key `workers` — a grant opens both, the
-  Access tab still names it «Odam Soni» (`nav.workers`), and `PAGES` lands on
+  org chart's «Ilovalar» still names it «Odam Soni» (`nav.workers`), and `PAGES` lands on
   `/workers/attendance`. `/workers` itself redirects there (`WorkersRedirect`
   in App.jsx, query kept), so old links, bot buttons and remembered home
   routes keep working.

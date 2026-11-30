@@ -396,13 +396,13 @@ From **2026-09-14** (the operator's directive) the cells register opens to the
   (whoever manages the register needs all of it) and `page.view.cells`, stored
   at "all". «cells» deliberately stays out of `SCOPED_PAGES` — "own" would only
   restate a supervisor's role default and narrow nothing for any other role,
-  and those keep reading the whole register when opened on the Access tab.
+  and those keep reading the whole register when opened on the org chart's «Ilovalar».
 - **`/cells/:id` is unchanged** — still auth-only for every session, because a
   cell is pressable from pages that are not this one.
 - A stored matrix shadows `DEFAULT_PAGE_ACCESS`, so
   `startup.open_cells_page_to_supervisors` (flag
   `cells_page_supervisor_2026_09_14_v1`) ADDS the role to the stored `cells`
-  list once; the flag is what protects a later uncheck on the Access tab, and
+  list once; the flag is what protects a later uncheck on the org chart's «Ilovalar», and
   changing what it does needs a NEW flag key.
 
 ## A closed cell is ARCHIVED, not deleted (`/cells`)

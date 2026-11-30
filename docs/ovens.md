@@ -7,7 +7,7 @@ Moved word for word from the repo-root `CLAUDE.md` on 2026-11-06; the index of e
 The operator: show everything the Windows «Revent Oven Manager» shows — live
 board, bakes, utilisation, alarms and door — on the platform; test with the
 laptop on the production block first, find an always-on device later. Page key
-**`ovens`**, Laboratory, **ADMIN-ONLY until opened on the Access tab**; the
+**`ovens`**, Laboratory, **ADMIN-ONLY until opened on the org chart's «Ilovalar»**; the
 register is `/panel/ovens` (tools group, no capKey).
 
 **On the launcher it is the «Avtomatika» app's page, not a Laboratory one**

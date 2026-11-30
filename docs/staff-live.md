@@ -186,8 +186,8 @@ Everything below is the ENGINE, and it is what /staff's live days run on.
   the receiver's same-date day (/staff's rule, kept).
 - **Notifications** (bell + Telegram, `live_*` templates, category approvals /
   day) reach only people who can open /staff — `live_staff.can_open`, which is
-  `require_page("staff")` asked of a PROFILE: an admin, the role on the Access
-  tab, the page grant, or a capability carrying the page (approving documents or
+  `require_page("staff")` asked of a PROFILE: an admin, the role on the org chart's
+  «Ilovalar», the page grant, or a capability carrying the page (approving documents or
   requests, editing or deleting attendance, reopening a day), with no personal
   deny.
 - **A worker belongs to the brigadir (on /cells) of the cell their Verifix ORG

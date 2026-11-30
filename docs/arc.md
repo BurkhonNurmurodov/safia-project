@@ -79,7 +79,7 @@ tickets in the same table but «stop the old app's sync». So:
 A mirror of «АРС Фабрика» from IT's **internal read-only API**
 (`api.service.safiabakery.uz/api/internal`, one key in `X-Internal-Key`,
 GET only, paginated `/arc/factory/requests`). Admin-only by default; open it
-from Access / Permissions. `services/arc_client.py` (key auth, page walk,
+from the org chart's «Ilovalar» or «Shaxsiy vakolatlar». `services/arc_client.py` (key auth, page walk,
 normalisation) · `services/arc_sync.py` (background thread + DB claim, per-page
 `ON CONFLICT` upsert into `arc_requests`, quick pass every 15 min = first 30
 pages, full walk nightly 03:15 + on Refresh + 60 s after boot, then a bounded

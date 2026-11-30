@@ -851,7 +851,7 @@ page was lying.
 («Mening toifam», `/idle-owner`) was built and WITHDRAWN the same day, on the
 operator's call: narrowing the two pages people already know beat teaching them
 a third. `routers/idle_owner.py` survives with the ADMIN register alone, and
-the `idle-owner` PAGE KEY is gone from `PAGE_KEYS` — a stored Access matrix
+the `idle-owner` PAGE KEY is gone from `PAGE_KEYS` — a stored role × page matrix
 still naming it is dropped harmlessly by `get_page_access`, which walks
 `PAGE_KEYS`, so no migration was needed. Do not resurrect the page without a
 new decision; the two locks below are the feature.

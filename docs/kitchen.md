@@ -12,8 +12,8 @@ names change.
 
 - **The app** is `kitchen` in `config/navLinks.js` `APPS` (`ChefHat`, hue `red`,
   after automation), a one-page app. The page is «Ishdagilar soni» at
-  `/kitchen`, page key `kitchen`, **admin-only until opened on the Access
-  tab**; for a role without the launcher its row sits in the People group.
+  `/kitchen`, page key `kitchen`, **admin-only until opened on the org chart's
+  «Ilovalar»**; for a role without the launcher its row sits in the People group.
 - **Counts and department names only — never a person**, so the page may be
   opened to a kitchen role without showing anybody's attendance.
 - **Who is counted: everybody in the Verifix organization** the platform is

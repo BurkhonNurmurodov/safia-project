@@ -39,7 +39,7 @@ links to.
   profile: for the POSITION (what a browser login, or any login without entries
   of its own, opens) and for each LOGIN that has entries (`account=True` — the
   login's grants on top, its denies standing, its page grant re-opening a
-  position's deny). Each open page says why: `role` (the Access matrix),
+  position's deny). Each open page says why: `role` (the role × page matrix),
   `grant` (a `page.view` scope; «all» where `leaders.admin` /
   `production.catalog.sap` read the page whole), `caps` (action capabilities
   implying it). **A rule changed in `capabilities.py` must be repeated there**;
@@ -151,7 +151,7 @@ and `pages/admin/OrgApps.jsx`.
   never lost**: removing a menu tab leaves its screens in the app, removing an
   app asks where they go (`RemoveAppModal`), and the Admin app cannot be
   removed. «Standart tuzilma» goes back to what the code ships.
-- **Who sees a screen** — on the screen's panel: one tick per ROLE (the Access
+- **Who sees a screen** — on the screen's panel: one tick per ROLE (the role × page
   matrix's row for its page key; a screen answering to several keys shows each)
   and the PEOPLE it was opened for or closed to one by one (`page.view.<key>`
   entries on a position — or a login's, which can be removed here and are added
@@ -174,7 +174,7 @@ and `pages/admin/OrgApps.jsx`.
   `PUT /admin/page-access` (the matrix read FRESH with only the ticks changed
   here applied — it never undoes a tick saved meanwhile from another tab;
   «Sahifa ruxsatlari» itself was retired on 2026-11-16), and one `PUT /admin/capabilities` diff per person. Taking a page
-  away from a role is read back first, in the Access matrix's own dialog. A
+  away from a role is read back first, in a confirm dialog of its own. A
   failed step keeps the rest of the draft and shows the reason.
 - **Access rules are not repeated here**: the ticks are the matrix's, the
   personal entries are capabilities, both saved through the endpoints the two

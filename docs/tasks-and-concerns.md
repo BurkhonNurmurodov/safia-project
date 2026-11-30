@@ -193,7 +193,7 @@ each row, an analysis tab beside it.
   fourth "overdue" bucket on this page; the Concerns board still keeps its four
   disjoint buckets and has not been asked to change.
 - **The page-key merge is a startup fold, not a flag**
-  (`startup.merge_brigadir_tasks_page`): the saved Access matrix's
+  (`startup.merge_brigadir_tasks_page`): the saved role × page matrix's
   `brigadir-tasks` roles are unioned into `tasks` and the key removed; a
   personal `page.view.brigadir-tasks` GRANT is renamed to `page.view.tasks`
   where no such row exists (else dropped, the unique key forbids two); a DENY
@@ -262,9 +262,9 @@ top». So:
   manager's task for a brigadir also stays plain** — nothing a non-admin does
   changed before the announcement.
 - **Tasks are set on Liderlar → «Vazifalar».** A top-manager does not hold that
-  page by default, so on the first day the role is added to the stored Access
+  page by default, so on the first day the role is added to the stored role × page
   matrix's `tasks` list, once (`tb.open_page_to_top_managers`, flag
-  `tasks_page_top_managers_2026_11_v1` — a later untick on the Access tab
+  `tasks_page_top_managers_2026_11_v1` — a later untick on the org chart's «Ilovalar»
   stays unticked). It runs at startup, from the day read and before every
   page-access answer (`settings.page_access_payload` — each sign-in and each
   menu), because the first day may come with no deploy on it: the first person
@@ -314,7 +314,7 @@ top». So:
   reader who came through it alone reads no board (`_scope_units` answers `[]`
   unless they hold `tasks`). **To give top-managers the full register too
   (edit, delete, the flame, the analysis tab), tick «Vazifalar» for them on the
-  Access tab** — the block does not need it.
+  org chart's «Ilovalar»** — the block does not need it.
 - **`utils/taskTiers.js` is the tiers' one spelling in the browser**
   (`endpointFor`, `ASSIGNEE_FIELD`, `TIERS`), and
   **`components/tasks/TaskFormModal.jsx` is THE task form** — `/tasks` and the

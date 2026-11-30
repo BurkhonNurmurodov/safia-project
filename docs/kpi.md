@@ -16,10 +16,10 @@ onto their own tab (`/worker-concerns` → `?tab=concerns`, `/turnover` →
 `KpiTabRedirect` in App.jsx), their page files, text bundle
 (`workerConcernsText.js`) and three export modules are deleted, and their page
 keys are gone from `PAGE_KEYS` — `startup.merge_leader_kpi_pages` (no flag:
-the trigger state cannot recur) drops them from a stored Access matrix,
+the trigger state cannot recur) drops them from a stored role × page matrix,
 renames a personal `page.view.<old>` grant to `page.view.leaders-kpi` where no
 row exists (else drops it) and drops a deny. **Admin-only until the operator
-opens it on the Access tab** — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
+opens it on the org chart's «Ilovalar»** — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
 concerns page's supervisor / leader roles were deliberately NOT carried over.
 `leaders-kpi` sits in `capabilities.SCOPED_PAGES` (a «see all» grant at "all"
 widens a supervisor's or leader's reach as it did on the concerns page); exam
@@ -306,7 +306,7 @@ tasks 40/41 name it.
   `/api/worker-concerns/list` is the concerns register.
 - **Consequence to know**: a supervisor or leader who could open
   `/worker-concerns` cannot open the merged page until the operator ticks
-  their role on the Access tab (their personal `page.view.worker-concerns`
+  their role on the org chart's «Ilovalar» (their personal `page.view.worker-concerns`
   grant, if any, was renamed and still opens it).
 
 The three sections below describe the KPIs' figures and rules, which did not
@@ -1121,7 +1121,7 @@ IMS, check our resources Verifix and sheets for their data to load.» HR's rule:
 four pass / fail criteria at 25% each, result = passed ÷ 4, payout = passed ×
 (daily rate × 26 + allowance) × 20% ÷ 4. Page key **`brigadirs-kpi`**,
 «Liderlar» nav group after «Liderlar KPI», **admin-only until the operator
-opens it on the Access tab** (in `SCOPED_PAGES`: a supervisor reads their own
+opens it on the org chart's «Ilovalar»** (in `SCOPED_PAGES`: a supervisor reads their own
 unit, a shift-manager shift ∩ plant, a leader nothing — `routers/brigadirs_kpi
 ._lock`). `services/brigadirs_kpi.py` is THE rule, `routers/brigadirs_kpi.py`
 the door (`GET /api/brigadirs-kpi?month&factory&shift&managers`, one request

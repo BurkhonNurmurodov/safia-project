@@ -8,7 +8,7 @@ The operator's request: a screen Judges use to grade a candidate for the
 Supervisor role during a live, verbal assessment. Page key **`assessment`**,
 Laboratory nav group (on the launcher a page of the «HR» app from
 2026-11-20 — `docs/navigation-and-shell.md` «Ilovalar»), **ADMIN-ONLY until the operator opens it** (to the
-judges) on the Access / Permissions tab. `services/assessment.py` is THE rule,
+judges) on the org chart's «Ilovalar» / «Shaxsiy vakolatlar». `services/assessment.py` is THE rule,
 `routers/assessment.py` (`/api/assessment`) the door, `pages/Assessment.jsx`
 (the list, tickets, bank and materials tabs) and `pages/AssessmentGrade.jsx` (`/assessment/:id`, the
 Judge Grading Dashboard) + `components/assessment/` the page, words in
@@ -448,7 +448,7 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
 The operator's request: one page that shows everything Safia IMS knows about
 ONE person — a worker, a leader or a brigadir — in the freelancer-profile
 shape: a hero card, a tab strip, the rest below. Page key **`people`**,
-Laboratory, **ADMIN-ONLY until the operator opens it on the Access tab**
+Laboratory, **ADMIN-ONLY until the operator opens it on the org chart's «Ilovalar»**
 (`DEFAULT_PAGE_ACCESS["people"] = []`). `services/people.py` folds,
 `routers/people.py` (`/api/people`) scopes, `pages/People.jsx` +
 `components/people/` + `pages/peopleText.js` (four languages) draw it.
@@ -573,7 +573,7 @@ picked three of the offered views — the workflow snapshot, the cards open the
 longest, the flow over time — and «build generic now» (the page works for any
 board). In the Laboratory, **ADMINS ONLY and not grantable** (the operator,
 the same day: «make Trello tahlili screen only visible to admin»): there is no
-page key, so no Access-tab tick or personal grant can open it — an
+page key, so no role tick or personal grant can open it — an
 `adminOnly` nav row, `RequireAdmin` on the route (an «open as» tab is the
 other person and is turned away) and `verify_admin` on every `/api/trello`
 endpoint, the «Verifix (test)» model. `services/trello.py` (credential,
@@ -677,7 +677,7 @@ the Safia IMS» plus «one settings page, only visible for the admins». Rulings
 asked one by one: the reminders move onto the IMS server AND a read-only tasks
 page; the same bot (@Safia_Tracker_agent); the team stays «Notion name →
 @username»; /tasks, /id, /help come back in the group; the page admin-only
-until opened on the Access tab; read-only («Open in Notion» to change); the
+until opened on the org chart's «Ilovalar»; read-only («Open in Notion» to change); the
 settings an admin-panel tab; the group messages stay Russian; one tool,
 «Preview to my Telegram»; the TEST group first, the work group switched on
 later. The GitHub workflow was disabled the same day (`gh workflow disable

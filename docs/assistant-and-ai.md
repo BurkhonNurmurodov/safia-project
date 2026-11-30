@@ -11,7 +11,7 @@ model the «AI kalitlari» tab gives feature «assistant» (Gemini or Claude) an
 turns voice into text on feature «voice» (Gemini only); until 2026-10-19 both
 were fixed — Gemini Pro and Gemini Flash. Page key `assistant`, **admins and — from 2026-11-26 — top-managers**
 (the operator, approving the voice orb: «Admin + top management»; the stored
-Access matrix got the role through `startup.assistant_top_managers`, once,
+role × page matrix got the role through `startup.assistant_top_managers`, once,
 so unticking it later sticks; admin-only before that) — plus any
 tab an admin opened AS somebody else (the `imp` claim), which is how it is
 tested inside another person's permissions. Never during an exam (the client

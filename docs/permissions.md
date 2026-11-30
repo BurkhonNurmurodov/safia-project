@@ -118,9 +118,10 @@ third state «Rol hal qiladi» pointed at a page nobody could see from here.
 - Gone from the page: the three-state toggle, the red «Roli ochsa ham…» line,
   the per-row page hints, both footnotes about blocking and the box repeating
   the axis line. The draft forgets a row that lands back on its saved answer.
-- **«the Access tab» in older records**: from 2026-11-16 a role's pages are
-  ticked on the org chart («Tashkiliy tuzilma» → «Ilovalar»), one person's on
-  «Shaxsiy vakolatlar».
+- **«the Access tab»** (retired 2026-11-16): the older records were reworded
+  on 2026-11-30 — a role's pages are ticked on the org chart («Tashkiliy
+  tuzilma» → «Ilovalar»), one person's on «Shaxsiy vakolatlar»; «the role ×
+  page matrix» is the stored data those role ticks write.
 
 ## On a phone (2026-11-20)
 

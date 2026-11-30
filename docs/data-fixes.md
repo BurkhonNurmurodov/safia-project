@@ -439,7 +439,7 @@ remove these pages — make it just one containers». A second one-shot (flag
 `oneshot:guest_dilafruz_containers_nov13`, `later`, after the first) on her
 guest profile, through `apply_profile_perms`: grants `page.view.containers`;
 revokes the two grants above; and DENIES `page.view.downtime` — «Ojidaniya»
-reached her outside those grants (the guest role's Access row or an older
+reached her outside those grants (the guest role's row on the role × page matrix or an older
 grant), so it is closed for her profile alone and every other guest keeps
 what the role opens. The deny shows on the Permissions tab like any entry;
 taking it off there gives the page back. Same «exactly one match» rule and
@@ -502,11 +502,11 @@ bell row only). Once: an admin who switches it off later is not overridden.
 
 The operator: «add tv mode for shift managers and top managers». The board
 (`/containers`, its «TV rejimi» — docs/shift-report.md) was admin-only. The
-Access tab's STORED matrix names every page, so moving the default
+STORED role × page matrix names every page, so moving the default
 (`DEFAULT_PAGE_ACCESS["containers"]` is now `["top-manager", "shift-manager"]`)
 would not reach production by itself: a one-shot (flag
 `oneshot:containers_tv_managers_nov15`, `later`) adds the two roles to the
-stored `containers` list, as ticking them on the Access tab would, and DMs the
+stored `containers` list, as ticking them on the org chart's «Ilovalar» would, and DMs the
 admins what it added. Once: unticking them later sticks.
 
 ## «Qabul» for the brigadirs, and their card (`startup.container_receive_brigadirs`, 2026-11-15)
@@ -828,7 +828,7 @@ the ask-for-more option for now, we will add this thing later». A one-shot
 (flag `oneshot:container_extra_brigadirs_off_nov18`, `later`, wired right after
 the opening one so a fresh database ends closed) takes `supervisor` out of the
 STORED access of `container-extra` (the default goes back to `[]`) and DMs the
-admins. Once: a reopen on the Access tab later sticks. The feature itself is
+admins. Once: a reopen on the org chart's «Ilovalar» later sticks. The feature itself is
 untouched. docs/containers-flow.md.
 
 ## Extra container requests open to the brigadirs (`startup.container_extra_brigadirs`, 2026-11-18)

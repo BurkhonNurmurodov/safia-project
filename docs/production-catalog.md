@@ -671,7 +671,7 @@ SKUs, removed SKUs, and restored SKUs. When? The progress». «Zagruzka fayli»
 itself shows only the catalog of one day (and its «Arxiv» card); the history
 lives in the dated catalog, so the page reads `pp_catalog.spans` and nothing
 else (`services/sku_history.py`, `GET /api/sku-history`, page key
-`sku-history`, ADMIN-ONLY until opened on the Access tab, Production group).
+`sku-history`, ADMIN-ONLY until opened on the org chart's «Ilovalar», Production group).
 
 - **An SKU is `pp_calc.daily_key`** — the SAP code, or «~name» for a code-less
   line. It is IN a scope (plant → shift → brigadir, resolved as on /plan) on a

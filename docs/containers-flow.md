@@ -181,7 +181,7 @@ containers row from production and move it into the new button».
     контейнеров» · «Container split». The Russian is NOT «Распределение
     контейнеров»: that is 201px and the sidebar cut it to «Распределение
     контейне…» — measured, do not lengthen it. The same key names the
-    `container-logistics` row on the Access tab (`config/pages.js`).
+    `container-logistics` screen on the org chart's «Ilovalar» (`config/pages.js`).
   - **Telegram**: a card to a logistics person (a new / changed / moved /
     cancelled request, «N ta so'rov») opens `/containers/split`
     (`LOGISTICS_PAGE`, `_logi_markup`); AXO's and the managers' alerts and the
@@ -922,11 +922,11 @@ and only by the approved amount; admin-only until he announces it.
   `startup.container_extra_brigadirs`), and **CLOSED to them again that
   afternoon** (the operator: «remove for supervisors the ask-for-more option
   for now, we will add this thing later»; `startup.container_extra_brigadirs_off`,
-  once under its own flag, so a reopen on the Access tab later sticks; the
+  once under its own flag, so a reopen on the org chart's «Ilovalar» later sticks; the
   default is back to `[]`). Nothing was taken out: brigadirs simply no longer
   see «Qo'shimcha so'rash» or their list, and get no answer in Telegram; asks
   already made stay on AXO's «So'rovlar». Reopening = ticking «supervisor»
-  for «Konteyner berish — qo'shimcha so'rov» on the Access tab. It joins
+  for «Konteyner berish — qo'shimcha so'rov» on the org chart's «Ilovalar». It joins
   `WHO` (the page's roles) and shows «Qabul» to its holder. Table `container_extras` (`ContainerExtra`,
   from `create_all`): `asked` → `approved` (with `approved` counts and the
   `request_id` it became) / `rejected` (AXO's note) / `cancelled` (the

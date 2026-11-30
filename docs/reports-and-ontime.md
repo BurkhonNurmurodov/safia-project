@@ -9,7 +9,7 @@ reads a PERIOD the way a management report reads it — a list of sections down
 the side, each a table of figures with the period and the ones before it side
 by side — «downloadable as professional document». Page key **`reports`**, in
 the Laboratory nav group, **ADMIN-ONLY until the operator opens it on the
-Access tab** (`DEFAULT_PAGE_ACCESS["reports"] = []`, the /ontime and /live
+org chart's «Ilovalar»** (`DEFAULT_PAGE_ACCESS["reports"] = []`, the /ontime and /live
 rule — every section reads the whole plant). `services/reports.py` folds,
 `routers/reports.py` fetches and delivers, `pages/Reports.jsx` +
 `pages/reportsText.js` + `components/reports/` draw it.
@@ -596,8 +596,8 @@ computes the four itself (the operator's pick, asked).
   shares the sheet as Viewer with the service-account e-mail shown there. A
   copy with «заявки» removed cannot be the source.
 - **The page** — `pages/Ontime.jsx` + `components/ontime/` + `pages/ontimeText.js`
-  (4 languages); page key `ontime`, **admin-only until opened on the Access
-  tab**; «Ishlab chiqarish» nav group.
+  (4 languages); page key `ontime`, **admin-only until opened on the org chart's
+  «Ilovalar»**; «Ishlab chiqarish» nav group.
   - Three tabs over ONE request (`GET /api/ontime/analysis`):
     - «Umumiy»: KPIs against the previous period of equal length; the daily
       trend with the green edge; each wave; groups by late quantity or %;
