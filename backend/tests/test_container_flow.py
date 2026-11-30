@@ -408,6 +408,11 @@ class FlowTest(unittest.TestCase):
             self.assertEqual(flow.on_shift(self.db, 9101, at), one, (hh, mm))
             self.assertEqual(flow.on_shift(self.db, 9102, at), two, (hh, mm))
             self.assertTrue(flow.on_shift(self.db, 9103, at))
+        # the reminder: inside the shift only — no early window
+        self.assertFalse(flow.on_shift(self.db, 9101, self.at(7, 59), early=0))
+        self.assertTrue(flow.on_shift(self.db, 9101, self.at(8), early=0))
+        self.assertFalse(flow.on_shift(self.db, 9102, self.at(19, 30), early=0))
+        self.assertTrue(flow.on_shift(self.db, 9102, self.at(23), early=0))
 
     def test_cancel_after_split_and_the_reminder(self):
         """A split request can still be withdrawn (its brigadirs told, the bot

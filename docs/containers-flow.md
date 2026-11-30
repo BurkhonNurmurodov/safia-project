@@ -351,8 +351,13 @@ containers row from production and move it into the new button».
   shift 1 08–20, shift 2 20–08), opened `ON_SHIFT_EARLY_MIN` (120) before it
   starts, because the first hours' containers are split before the shift
   (`on_shift`). Off shift the message is simply not sent — the request still
-  waits on «Qabul»; a reminder due off shift may still go once the window
-  opens inside `REMIND_WINDOW_MIN`. A unit with no shift is never gated.
+  waits on «Qabul». **The reminder is stricter — inside the shift itself,
+  no early window** (`on_shift(…, early=0)`; the operator, the same day:
+  «don't remind for brigadir at the night or not in their shift»): a
+  reminder due before the shift starts waits for it and goes then only if
+  still inside `REMIND_WINDOW_MIN` of its due time, else never. A night
+  shift's brigadir IS reminded at night — that is their shift. A unit with
+  no shift is never gated.
 - **Cancelling after the split** (2026-11-15, the operator: «open an option to
   cancel the request after all»): AXO / an admin may withdraw a request while
   it waits OR after its split, **until a brigadir confirms containers
