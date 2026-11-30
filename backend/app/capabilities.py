@@ -4,8 +4,8 @@ Per-profile admin capabilities.
 The platform has two independent permission axes:
 
   * **pages × roles** (``app/permissions.py``) — which PAGES a ROLE may open.
-    Coarse, shared by everyone holding that role, edited on the admin Access
-    tab.
+    Coarse, shared by everyone holding that role, edited as the role ticks on
+    the org chart's «Ilovalar» (the Access tab was retired on 2026-11-16).
   * **capabilities × profiles** (this module) — which admin-only ACTIONS ONE
     person may perform, and which PAGES ONE person may open and how much of
     each page's data they see. Fine-grained, per individual, edited on the
@@ -22,7 +22,7 @@ THE RULES, in one place:
 
    PAGE access is the one place a subtraction exists: a ``page.view.*`` entry
    may carry ``mode="deny"``, which CLOSES a page the person's role opens on
-   the Access matrix. It is deliberately confined to the page family, because a
+   the role × page matrix. It is deliberately confined to the page family, because a
    page is gated in exactly two places (``require_page`` here, ``canAccessPage``
    on the client) while a role-native action is gated by hardcoded checks
    scattered across every router — a deny list those checks never consult would
@@ -898,7 +898,8 @@ def apply_caps(db: Session, telegram_ids: list[int],
                revokes: list[str] | None = None,
                denies: list[str] | None = None,
                actor_name: str | None = None,
-               actor_telegram_id: int | None = None) -> dict[int, dict[str, str]]:
+               actor_telegram_id: int | None = None,
+               commit: bool = True) -> dict[int, dict[str, str]]:
     """Apply a DIFF — grant/rescope ``grants``, block ``denies``, clear
     ``revokes`` — to every listed Telegram account, leaving their other
     capabilities untouched.
@@ -908,10 +909,11 @@ def apply_caps(db: Session, telegram_ids: list[int],
     grants. Replacing would silently wipe whatever the admin wasn't looking at.
     With a diff, ticking one box for five people means exactly that.
 
-    The three directions are the row's three states: a grant row, a deny row, or
-    no row at all ("inherit" — the role × page matrix decides). ``revokes``
-    therefore clears a deny just as it clears a grant; which one it was is what
-    the audit action records.
+    Three directions: a grant row, a deny row, or no row at all (the role ×
+    page matrix — the org chart's role ticks — decides). ``revokes`` therefore
+    clears a deny just as it clears a grant; which one it was is what the audit
+    action records. The Permissions tab shows a page as YES / NO and stores
+    only the entry that differs from that baseline (``admin_set_capabilities``).
 
     Returns the resulting {telegram_id: {capability: scope}}. The audit log
     records each capability separately, so history reads as individual grants
@@ -968,6 +970,9 @@ def apply_caps(db: Session, telegram_ids: list[int],
                 db.delete(row)
                 _audit(tid, capability, "undenied" if was_deny else "revoked", None)
 
+    if not commit:   # the caller commits several diffs as one save
+        db.flush()
+        return {tid: caps_for_user(db, tid) for tid in telegram_ids}
     db.commit()
     _menus_follow(clean, drop)
     return {tid: caps_for_user(db, tid) for tid in telegram_ids}
@@ -980,7 +985,7 @@ def perms_for_profile(db: Session, key: Optional[str]) -> dict[str, dict]:
 
     What the Permissions tab reads back to render a profile target. Both kinds
     of entry come back together because they occupy the same row and the same
-    three-state control. Guards read the same rows through
+    YES / NO row. Guards read the same rows through
     :func:`caps_for_profile` and :func:`denied_pages_for_profile`."""
     if not key:
         return {}
@@ -999,7 +1004,8 @@ def apply_profile_perms(db: Session, profile_keys: list[str],
                         revokes: list[str] | None = None,
                         denies: list[str] | None = None,
                         actor_name: str | None = None,
-                        actor_telegram_id: int | None = None) -> dict[str, dict]:
+                        actor_telegram_id: int | None = None,
+                        commit: bool = True) -> dict[str, dict]:
     """The :func:`apply_caps` diff, applied to PROFILES instead of accounts.
 
     Same three directions, same meaning, one different subject: what lands here
@@ -1060,6 +1066,9 @@ def apply_profile_perms(db: Session, profile_keys: list[str],
                 db.delete(row)
                 _audit(key, capability, "undenied" if was_deny else "revoked", None)
 
+    if not commit:   # the caller commits several diffs as one save
+        db.flush()
+        return {key: perms_for_profile(db, key) for key in profile_keys}
     db.commit()
     _menus_follow(clean, drop)
     return {key: perms_for_profile(db, key) for key in profile_keys}

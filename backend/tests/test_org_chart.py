@@ -69,5 +69,39 @@ class ResolveAccess(unittest.TestCase):
         self.assertEqual(got["caps"], {})
 
 
+class YesNoPageRows(unittest.TestCase):
+    """«Shaxsiy vakolatlar» shows a page as YES / NO and stores an entry only
+    where the answer differs from the baseline (2026-11-30)."""
+
+    def test_baseline_ignores_the_targets_own_page_entries(self):
+        from app.services.org_chart import page_baseline
+        base = page_baseline("supervisor", MATRIX, {"page.view.cells": "all"},
+                             ["page.view.staff"])
+        self.assertEqual(base, {"staff": "own", "zagruzka": "own"})
+
+    def test_login_baseline_keeps_its_positions_entries(self):
+        from app.services.org_chart import page_baseline
+        base = page_baseline("supervisor", MATRIX, None, ["page.view.staff"],
+                             {"page.view.staff": "all"}, None, account=True)
+        self.assertEqual(base, {"zagruzka": "own"})
+
+    def test_entry_only_where_it_differs(self):
+        from app.services.org_chart import MIXED, page_entry
+        self.assertEqual(page_entry("own", "own", True), ("revoke", None))
+        self.assertEqual(page_entry("own", "all", True), ("grant", "all"))
+        self.assertEqual(page_entry("own", "all", False), ("revoke", None))
+        self.assertEqual(page_entry(None, "own", False), ("grant", "all"))
+        self.assertEqual(page_entry("own", "off", True), ("deny", None))
+        self.assertEqual(page_entry(None, "off", True), ("revoke", None))
+        self.assertEqual(page_entry(MIXED, "off", True), ("deny", None))
+        self.assertEqual(page_entry(MIXED, "own", True), ("grant", "own"))
+
+    def test_positions_that_disagree_are_mixed(self):
+        from app.services.org_chart import MIXED, merge_baselines
+        self.assertEqual(merge_baselines([{"staff": "own"}, {"staff": "own", "cells": "all"}]),
+                         {"staff": "own", "cells": MIXED})
+        self.assertEqual(merge_baselines([]), {})
+
+
 if __name__ == "__main__":
     unittest.main()
