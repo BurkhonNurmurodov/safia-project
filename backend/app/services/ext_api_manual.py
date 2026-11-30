@@ -433,8 +433,7 @@ def manual(lang: str, part: str | None = None) -> dict:
     if prod:
         blocks += [
             h(s["h_params"]),
-            {"type": "table", "columns": s["cols_p"],
-             "rows": [["date", "YYYY-MM-DD", s["p_date"]], ["cell", "9422", s["p_cell"]]]},
+            {"type": "table", "columns": s["cols_p"], "rows": [[n, ex, s[k]] for n, ex, k in _PARAMS]},
             h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
             h("GET /production"), {"type": "paragraph", "text": s["production"]},
             fields("production"), fields("sku", s["sku_cap"]),
@@ -442,8 +441,7 @@ def manual(lang: str, part: str | None = None) -> dict:
         ]
     if eq:
         blocks += [h("GET /equipment"), {"type": "paragraph", "text": s["equipment"]}, fields("equipment")]
-    errors = ([["400", "bad_date", s["e_400"]]] if prod else []) + [["401", "bad_token", s["e_401"]]] \
-        + [["403", "no_endpoint", s["e_403"]], ["429", "throttled", s["e_429"]]]
+    errors = [[st, code, s[k]] for st, code, k in _errors(prod)]
     # the first two rules are the token's; the rest speak of dated cell data
     rules = (s["rules"] if prod else s["rules"][:2]) + ([s["rule_equipment"]] if eq else [])
     blocks += [
@@ -451,3 +449,36 @@ def manual(lang: str, part: str | None = None) -> dict:
         h(s["h_rules"]), {"type": "bullets", "items": rules},
     ]
     return {"lang": lang, "part": part, "title": s["title"], "subtitle": s["subtitle" + sfx], "blocks": blocks}
+
+
+# Shared by the manual and the page's reference.
+_PARAMS = [("date", "YYYY-MM-DD", "p_date"), ("cell", "9422", "p_cell")]
+# endpoint → [(caption key or "", _FIELDS section)]: what each endpoint returns
+_GROUPS = {"cells": [("", "cells")], "production": [("", "production"), ("sku_cap", "sku")],
+           "attendance": [("", "attendance")], "equipment": [("", "equipment")]}
+
+
+def _errors(prod: bool) -> list[tuple[str, str, str]]:
+    return ([("400", "bad_date", "e_400")] if prod else []) + [
+        ("401", "bad_token", "e_401"), ("403", "no_endpoint", "e_403"), ("429", "throttled", "e_429")]
+
+
+def reference(lang: str, part: str) -> dict:
+    """One API as the «API» page's tab shows it (2026-11-30): its endpoints,
+    what each returns, its parameters and errors — the manual's own words, so
+    the page and the PDF never disagree. `part` is a key of APIS."""
+    lang = lang if lang in _S else "ru"
+    s = _S[lang]
+    prod = part == "production"
+
+    def fields(key: str) -> list[dict]:
+        return [{"name": n, "type": t, "text": s[k]} for n, t, k in _FIELDS[key]]
+
+    return {
+        "lang": lang, "base_url": BASE_URL, "subtitle": s["subtitle_" + part],
+        "h_params": s["h_params"], "h_errors": s["h_errors"],
+        "endpoints": [{"path": e, "groups": [{"caption": s[c] if c else "", "fields": fields(f)}
+                                             for c, f in _GROUPS[e]]} for e in APIS[part]],
+        "params": [{"name": n, "example": ex, "text": s[k]} for n, ex, k in _PARAMS] if prod else [],
+        "errors": [{"status": st, "code": code, "text": s[k]} for st, code, k in _errors(prod)],
+    }

@@ -281,6 +281,19 @@ def profile_tree(payload: dict = Depends(require_page(api_tokens.PAGE)), db: Ses
     } for b in _profile_holders(db)]}
 
 
+@router.get("/reference")
+def reference(part: str = Query(...), lang: str = Query("ru"),
+              payload: dict = Depends(require_page(api_tokens.PAGE)), db: Session = Depends(get_db)):
+    """One API's endpoints, fields, parameters and errors for the page's tab —
+    the manual's words (`ext_api_manual.reference`), only for an API this
+    profile has, like the manual's `part`."""
+    if part not in ext_api_manual.PARTS:
+        raise _refuse(400, "bad_part", "production or equipment.")
+    if part not in api_tokens.tabs_for(db, payload):
+        raise _refuse(403, "no_tab", "This API is not open to this profile.")
+    return ext_api_manual.reference(lang, part)
+
+
 @router.get("/manual")
 def manual(request: Request, lang: str = Query("ru"), format: str = Query("pdf"),  # noqa: A002
            part: Optional[str] = Query(None),

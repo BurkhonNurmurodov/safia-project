@@ -14,6 +14,7 @@ import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
 import FormField from "../components/ui/FormField";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
+import StyledSelect from "../components/ui/StyledSelect";
 import SearchInput from "../components/ui/SearchInput";
 import ActionMenu from "../components/ui/ActionMenu";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
@@ -21,6 +22,7 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { ToggleChip, EndpointTags, ApiTags, EndpointPicker, ProfilePicker } from "../components/api/ApiPieces";
 import { API_META, EP_DESC, metaOf, apiOfMap } from "../components/api/apiMeta";
+import { CATEGORY_COLORS } from "../utils/chartPalette";
 
 /**
  * «API» (/tokens) — tokens for the external read API, per profile and per API
@@ -131,10 +133,11 @@ export default function ApiAccess() {
     }
   };
 
-  const openCreate = () => {
+  // `eps`: preselected endpoints (an API tab offers its own); none = all of mine
+  const openCreate = (eps) => {
     create.reset();
     setForm({ name: "", days: 90, who: "me", profiles: [],
-      endpoints: apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints) });
+      endpoints: eps || apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints) });
   };
   const dayOptions = (data?.days || [30, 90, 365, 0]).map((d) =>
     [d, d === 0 ? t("apiAccess.never") : d === 365 ? t("apiAccess.year") : t("apiAccess.days").replace("{n}", d)]);
@@ -146,7 +149,7 @@ export default function ApiAccess() {
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedToggle asTabs options={tabs} value={tab} onChange={setTab} />
           {tab === "tokens" && (
-            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={openCreate}>
+            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={() => openCreate()}>
               {t("apiAccess.create")}
             </Button>
           )}
@@ -229,44 +232,39 @@ export default function ApiAccess() {
 
         {tab === "profiles" && manages && <ProfilesTab apis={apis} toast={toast} />}
 
-        {API_META[tab] && myTabs.includes(tab) && (() => {
-          const a = apis.find((x) => x.key === tab);
-          const m = metaOf(tab);
-          return (
-            <>
-              <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-                <SectionHead icon={m.icon} color={m.color} title={t(m.title)} />
-                <ul>
-                  {(a?.endpoints || []).map((e) => (
-                    <li key={e} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5"
-                      style={{ borderTop: "1px solid var(--border)" }}>
-                      <code className="text-sm font-mono" style={{ color: "var(--text-1)" }}>
-                        <span className="font-semibold" style={{ color: m.color }}>GET</span> /api/ext/v1/{e}
-                      </code>
-                      <span className="text-sm" style={{ color: "var(--text-3)" }}>{t(EP_DESC[e] || e)}</span>
-                    </li>
-                  ))}
-                </ul>
+        {API_META[tab] && myTabs.includes(tab) && (
+          <ApiTab
+            apiKey={tab}
+            endpoints={apis.find((x) => x.key === tab)?.endpoints || []}
+            tokens={rows}
+            copying={copying}
+            onCopyToken={copyRow}
+            onCreate={openCreate}
+            manualHead={(
+              <div className="flex flex-wrap items-center gap-2">
+                <StyledSelect
+                  value={docLang}
+                  onChange={setDocLang}
+                  ariaLabel={t("apiAccess.manual")}
+                  triggerClassName="px-2.5 py-1.5 text-xs"
+                  options={MANUAL_LANGS.map(([value, label]) => ({
+                    value, label,
+                    short: <span className="inline-flex items-center gap-1.5"><BookOpen size={13} aria-hidden="true" />{label}</span>,
+                  }))}
+                />
+                <Button variant="secondary" icon={Download} loading={busy === "pdf"} disabled={!!busy}
+                  title={t("apiAccess.pdf")} aria-label={t("apiAccess.pdf")} onClick={() => manual("pdf")}>
+                  PDF
+                </Button>
+                <Button variant="secondary" icon={Download} loading={busy === "md"} disabled={!!busy}
+                  title={t("apiAccess.md")} aria-label={t("apiAccess.md")} onClick={() => manual("md")}>
+                  MD
+                </Button>
               </div>
-              <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-                <SectionHead icon={BookOpen} title={t("apiAccess.manual")} />
-                <div className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SegmentedToggle options={MANUAL_LANGS} value={docLang} onChange={setDocLang} />
-                    <Button size="lg" variant="secondary" icon={Download} loading={busy === "pdf"} disabled={!!busy}
-                      onClick={() => manual("pdf")}>
-                      {t("apiAccess.pdf")}
-                    </Button>
-                    <Button size="lg" variant="secondary" icon={Download} loading={busy === "md"} disabled={!!busy}
-                      onClick={() => manual("md")}>
-                      {t("apiAccess.md")}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </>
-          );
-        })()}
+            )}
+            toast={toast}
+          />
+        )}
       </div>
 
       {form && (() => {
@@ -364,6 +362,159 @@ export default function ApiAccess() {
       )}
       {toast.node}
     </Layout>
+  );
+}
+
+// A field's type in its own ink, like code: text blue, numbers teal, a list of
+// allowed values purple, arrays/objects indigo; «| null» stays quiet.
+const TYPE_HUE = { string: CATEGORY_COLORS[2], integer: CATEGORY_COLORS[6], number: CATEGORY_COLORS[6],
+  boolean: CATEGORY_COLORS[7], array: CATEGORY_COLORS[8], object: CATEGORY_COLORS[8] };
+function TypeInk({ type }) {
+  if (!type) return null;
+  const parts = type.split(" | ");
+  const nullable = parts.length > 1 && parts[parts.length - 1] === "null";
+  const core = nullable ? parts.slice(0, -1) : parts;
+  return (
+    <>
+      <span className="chat-ink" style={{ "--ink": TYPE_HUE[core[0]] || CATEGORY_COLORS[5] }}>{core.join(" | ")}</span>
+      {nullable && <span style={{ color: "var(--text-3)" }}> | null</span>}
+    </>
+  );
+}
+
+const LINE = { borderTop: "1px solid var(--border)" };
+const ROW = "grid grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[minmax(0,190px)_minmax(0,150px)_minmax(0,1fr)] gap-x-3.5 gap-y-0.5 items-baseline py-2 pr-3 sm:pr-6";
+
+/** One reference row: a name, its type (or example), what it means. */
+function RefRow({ name, kind, text, indent, nameStyle }) {
+  return (
+    <li className={`${ROW} ${indent ? "pl-7 sm:pl-10" : "pl-3 sm:pl-6"}`} style={LINE}>
+      <code className="text-[13px] font-mono break-words" style={nameStyle || { color: "var(--text-1)" }}>{name}</code>
+      <code className="text-xs font-mono break-words" style={{ color: "var(--text-3)" }}>{kind}</code>
+      <span className="col-span-2 md:col-span-1 text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>{text}</span>
+    </li>
+  );
+}
+
+function RefHead({ children }) {
+  return <div className="px-3 sm:px-6 pt-4 pb-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5" style={LINE}>{children}</div>;
+}
+
+/**
+ * One API's tab (2026-11-30): the request with its header and the reader's own
+ * token, then what each endpoint returns, its parameters and errors — read
+ * from the manual's words (GET /api/api-tokens/reference), so the page and
+ * the PDF never disagree. The manual's downloads sit in the card's head.
+ */
+function ApiTab({ apiKey, endpoints, tokens, copying, onCopyToken, onCreate, manualHead, toast }) {
+  const { t, lang } = useLang();
+  const m = metaOf(apiKey);
+  const { data: ref, isLoading, isError } = useQuery({
+    queryKey: ["api-reference", apiKey, lang],
+    queryFn: () => api.get("/api/api-tokens/reference", { params: { part: apiKey, lang } }).then((r) => r.data),
+    staleTime: 10 * 60 * 1000,
+  });
+
+  // the reader's live token that reaches this API — the one used last
+  const tok = tokens
+    .filter((r) => r.mine && r.state !== "expired" && (r.endpoints || []).some((e) => endpoints.includes(e)))
+    .sort((a, b) => (b.last_used_at || b.created_at).localeCompare(a.last_used_at || a.created_at))[0];
+
+  const copyUrl = async (url) => {
+    if (await copyText(url)) toast.success(t("apiAccess.copied"));
+    else toast.error(t("apiAccess.copyFailed"));
+  };
+  const base = ref?.base_url || "";
+
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+      <SectionHead size="lg" icon={m.icon} color={m.color} title={t(m.title)} subtitle={ref?.subtitle} right={manualHead} />
+
+      <div className="m-3 sm:mx-6 sm:my-4 rounded-xl overflow-hidden font-mono text-[13px]"
+        style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
+        {endpoints.map((e) => (
+          <div key={e} className="flex items-center gap-2.5 pl-3.5 pr-1.5 py-1.5" style={{ minHeight: 44 }}>
+            <span className="font-semibold flex-shrink-0" style={{ color: m.color }}>GET</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]" style={{ color: "var(--text-1)" }}>
+              {base ? `${base}/${e}` : `/api/ext/v1/${e}`}
+            </span>
+            <Button variant="ghost" icon={Copy} disabled={!base} className="flex-shrink-0"
+              aria-label={`${t("apiAccess.copyUrl")}: /${e}`} title={t("apiAccess.copyUrl")}
+              onClick={() => copyUrl(`${base}/${e}`)} />
+          </div>
+        ))}
+        <div className="px-3.5 pt-1 pb-3 [overflow-wrap:anywhere]" style={{ color: "var(--text-3)" }}>
+          Authorization: <span className="chat-ink" style={{ "--ink": CATEGORY_COLORS[5] }}>Bearer</span>{" "}
+          <span style={{ color: "var(--text-2)" }}>{tok ? `${tok.prefix}…` : "<token>"}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3.5 py-2.5 font-sans text-sm" style={LINE}>
+          {tok ? (
+            <>
+              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: "#22c55e" }} aria-hidden="true" />
+              <span className="min-w-0 truncate" style={{ color: "var(--text-1)" }}>
+                {t("apiAccess.yourToken").replace("{name}", tok.name)}
+              </span>
+              <span className="tabular-nums" style={{ color: "var(--text-3)" }}>
+                {tok.last_used_at ? t("apiAccess.usedAt").replace("{t}", stamp(tok.last_used_at)) : t("apiAccess.neverUsed")}
+              </span>
+              <Button variant="secondary" icon={Copy} className="ml-auto" loading={copying === tok.id}
+                disabled={!tok.copyable} title={tok.copyable ? undefined : t("apiAccess.notSealed")}
+                onClick={() => onCopyToken(tok)}>
+                {t("apiAccess.copy")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ border: "1.5px solid #94a3b8" }} aria-hidden="true" />
+              <span style={{ color: "var(--text-2)" }}>{t("apiAccess.noTokenFor")}</span>
+              <Button icon={Plus} className="ml-auto" onClick={() => onCreate(endpoints)}>{t("apiAccess.create")}</Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="px-3 sm:px-6 pb-5 space-y-3">
+          {[...Array(6)].map((_, i) => <SkeletonBlock key={i} className="h-4 w-full" />)}
+        </div>
+      ) : isError || !ref ? (
+        <div className="px-3 sm:px-6 pb-5 text-sm" style={{ color: "var(--text-3)" }}>{t("apiAccess.failed")}</div>
+      ) : (
+        <>
+          {ref.params.length > 0 && (
+            <>
+              <RefHead><span className="text-[13px] font-semibold">{ref.h_params}</span></RefHead>
+              <ul>{ref.params.map((p) => <RefRow key={p.name} name={p.name} kind={p.example} text={p.text} />)}</ul>
+            </>
+          )}
+          {ref.endpoints.map((ep) => (
+            <div key={ep.path}>
+              <RefHead>
+                <code className="text-[13px] font-mono font-semibold" style={{ color: "var(--text-1)" }}>/{ep.path}</code>
+                <span className="text-sm" style={{ color: "var(--text-3)" }}>{t(EP_DESC[ep.path] || ep.path)}</span>
+              </RefHead>
+              {ep.groups.map((g, gi) => (
+                <ul key={gi}>
+                  {g.caption && (
+                    <li className="pl-3 sm:pl-6 pr-3 pt-3 pb-1.5 text-xs font-semibold" style={{ ...LINE, color: "var(--text-2)" }}>{g.caption}</li>
+                  )}
+                  {g.fields.map((f) => (
+                    <RefRow key={f.name} name={f.name} kind={<TypeInk type={f.type} />} text={f.text} indent={!!g.caption} />
+                  ))}
+                </ul>
+              ))}
+            </div>
+          ))}
+          <RefHead><span className="text-[13px] font-semibold">{ref.h_errors}</span></RefHead>
+          <ul className="pb-2">
+            {ref.errors.map((er) => (
+              <RefRow key={er.status} name={er.status} kind={er.code} text={er.text}
+                nameStyle={{ color: "#ef4444", fontWeight: 600 }} />
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

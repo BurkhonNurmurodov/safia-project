@@ -110,6 +110,30 @@ tab per API: **«Tokenlar» · «Ishlab chiqarish» · «Uskunalar»**
 - The manual card's how-to sentence (`apiAccess.manualHint`) went with the
   split: the endpoint list says what the manual covers.
 
+## An API's tab IS its reference (2026-11-30)
+
+The operator, on the «Uskunalar» tab: «the page is too empty». The tab showed
+one endpoint line and a manual card, while everything an integrator needs sat
+only inside the PDF. Now the tab is the reference itself, one card
+(`ApiTab` in `pages/ApiAccess.jsx`):
+
+- **The request**: every endpoint as a full URL with a copy button, the
+  `Authorization: Bearer` line, and the reader's OWN token that reaches this
+  API (the one used last — name, last use, «Nusxalash»), or, with none, a
+  «Yaratish» that opens the create dialog with this API's endpoints ticked.
+- **What comes back**: per endpoint its fields (name · type · meaning), a
+  nested part (`skus`) under its caption; the production tab's `date` /
+  `cell` parameters; the errors with what to do.
+- **The words are the manual's** — `GET /api/api-tokens/reference?part=&lang=`
+  → `ext_api_manual.reference`, built from the same `_FIELDS` / `_S` /
+  `_PARAMS` / `_errors` the PDF uses, in the READER's language; only an API
+  the profile has (403 otherwise, like the manual's `part`). Never a field
+  list typed in the page: a field added to the API reaches the tab by the
+  rule that already reaches the manual.
+- The manual's downloads moved into the card's head (a language picker +
+  «PDF» · «MD»); the separate «Qo'llanma» card is gone. A type wears its ink
+  like code (text blue, numbers teal, allowed values purple, `| null` quiet).
+
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
 The operator, the same day: «Can we use auth token just like GitHub? The users

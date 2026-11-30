@@ -96,6 +96,17 @@ class ExtApiTest(unittest.TestCase):
         out = ext_api._equipment(row)
         self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
 
+    def test_the_page_reference_covers_every_endpoint_of_its_api(self):
+        from app.services import api_tokens, ext_api_manual as m
+        for lang in ("uz", "uz_cyrl", "ru", "en"):
+            for part, eps in api_tokens.APIS.items():
+                r = m.reference(lang, part)
+                self.assertEqual([e["path"] for e in r["endpoints"]], list(eps))
+                self.assertTrue(all(f["text"] for e in r["endpoints"] for g in e["groups"] for f in g["fields"]))
+        eq = m.reference("en", "equipment")
+        self.assertEqual([f["name"] for f in eq["endpoints"][0]["groups"][0]["fields"]], list(ext_api.EQUIPMENT_FIELDS))
+        self.assertEqual((eq["params"], [e["status"] for e in eq["errors"]]), ([], ["401", "403", "429"]))
+
     def test_every_ext_route_is_in_the_registry(self):
         from app.services import api_tokens
         ends = {r.path.rsplit("/", 1)[-1] for r in ext_api.router.routes}
