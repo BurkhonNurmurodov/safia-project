@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import ApiToken, Attendance, Equipment, Manager
+from app.routers import equipment as equipment_register
 from app.routers.ovens import _ip, _refuse
 from app.services import (api_tokens, cell_lookup, live_day, live_staff, ops_door, pp_containers,
                           verifix_live, wc_group, zagruzka_source)
@@ -244,15 +245,17 @@ def attendance(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
     }
 
 
-# The register's columns as this door names them — the manual's `_FIELDS["equipment"]`
-# lists the same, in this order (a test holds the two together).
-EQUIPMENT_FIELDS = ("id", "name_real", "name_doc", "serial", "status", "inv_code", "department",
-                    "brigadir", "leader", "cell_code", "responsible", "responsible_id")
+# The register's OWN columns — the page's form (`routers/equipment.FIELDS`), so a
+# column added, renamed or removed there is this door's at once (the operator,
+# 2026-11-30: «every API endpoint should be in sync with the structure itself»).
+# The manual reads this same tuple (`ext_api_manual._rows`).
+EQUIPMENT_FIELDS = ("id", *equipment_register.FIELDS)
 
 
 def _equipment(e) -> dict:
     """One register row; a blank column is null, as everywhere on this API."""
-    return {k: getattr(e, k) or None for k in EQUIPMENT_FIELDS}
+    row = {k: getattr(e, k) for k in EQUIPMENT_FIELDS}
+    return {k: None if v == "" else v for k, v in row.items()}
 
 
 @router.get("/equipment")

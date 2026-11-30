@@ -4,7 +4,9 @@ ONE document: `manual(lang)` hands `assistant_documents` its blocks, which
 lays them out as the PDF or the Markdown file the «API» page offers
 (routers/api_tokens.py). The structure (endpoints, field names, types, the
 example) is written once here; only the words are per language. A field
-added to routers/ext_api.py gets a row in `_FIELDS` and a line in each `_S`.
+added to /cells · /production · /attendance gets a row in `_FIELDS` and a line
+in each `_S` in the SAME change (tests/test_ext_api.py fails otherwise); the
+equipment register's rows follow its columns by themselves (`_rows`).
 """
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ BASE_URL = "https://production.safiacorporate.uz/api/ext/v1"
 EXAMPLE = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/production?date=2026-11-09&cell=9422"'
 EXAMPLE_EQUIPMENT = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/equipment"'
 # The «API» page's tabs, one manual each: /cells · /production · /attendance, and /equipment.
+from app.routers import ext_api
 from app.services.api_tokens import APIS
 
 PARTS = tuple(APIS)   # one manual per tab of the «API» page
@@ -33,14 +36,26 @@ _FIELDS = {
                    ("employee_id", "string | null", "f_emp"), ("name", "string", "f_name"),
                    ("job", "string | null", "f_job"), ("clock_in", "string | null", "f_in"),
                    ("clock_out", "string | null", "f_out")],
-    "equipment": [("id", "integer", "f_eq_id"), ("name_real", "string | null", "f_eq_real"),
-                  ("name_doc", "string | null", "f_eq_doc"), ("serial", "string | null", "f_eq_serial"),
-                  ("status", "a | b | c | null", "f_eq_status"), ("inv_code", "string | null", "f_eq_inv"),
-                  ("department", "string | null", "f_eq_dept"), ("brigadir", "string | null", "f_eq_brigadir"),
-                  ("leader", "string | null", "f_eq_leader"), ("cell_code", "string | null", "f_eq_cell"),
-                  ("responsible", "string | null", "f_eq_resp"),
-                  ("responsible_id", "string | null", "f_eq_resp_id")],
 }
+
+# The equipment register's rows are READ off the door's own columns
+# (`ext_api.EQUIPMENT_FIELDS` = the register's form), so a column added, renamed
+# or removed on «Uskunalar» is documented the moment it is served: in words of
+# its own where `_EQ_WORDS` names them, else `f_eq_any`. Every register column
+# is text (models.Equipment), blank = null.
+_EQ_TYPE = {"id": "integer", "status": "a | b | c | null"}
+_EQ_WORDS = {"id": "f_eq_id", "name_real": "f_eq_real", "name_doc": "f_eq_doc", "serial": "f_eq_serial",
+             "status": "f_eq_status", "inv_code": "f_eq_inv", "department": "f_eq_dept",
+             "brigadir": "f_eq_brigadir", "leader": "f_eq_leader", "cell_code": "f_eq_cell",
+             "responsible": "f_eq_resp", "responsible_id": "f_eq_resp_id"}
+
+
+def _rows(key: str) -> list[tuple[str, str, str]]:
+    """A section's [(field, type, key of its meaning in _S)]."""
+    if key != "equipment":
+        return _FIELDS[key]
+    return [(c, _EQ_TYPE.get(c, "string | null"), _EQ_WORDS.get(c, "f_eq_any"))
+            for c in ext_api.EQUIPMENT_FIELDS]
 
 _S = {
     "en": {
@@ -110,6 +125,7 @@ _S = {
         "f_eq_cell": "Responsible cell's Verifix code.",
         "f_eq_resp": "Responsible person's full name.",
         "f_eq_resp_id": "That person's Verifix id; null when the name was typed by hand or nobody is set.",
+        "f_eq_any": "A column of the «Uskunalar» register, as the page shows it; blank = null.",
         "subtitle_production": "Read-only access to cells, plans, SKUs and attendance",
         "subtitle_equipment": "Read-only access to the «Uskunalar» equipment register",
         "what_production": "Three read-only requests return the production cells, each cell's plan and SKUs "
@@ -198,6 +214,7 @@ _S = {
         "f_eq_cell": "Код Verifix ответственной ячейки.",
         "f_eq_resp": "ФИО ответственного лица.",
         "f_eq_resp_id": "ID этого человека в Verifix; null, если имя введено вручную или никто не указан.",
+        "f_eq_any": "Колонка реестра «Uskunalar», как на странице; пусто = null.",
         "subtitle_production": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
         "subtitle_equipment": "Доступ только для чтения: реестр оборудования «Uskunalar»",
         "what_production": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
@@ -287,6 +304,7 @@ _S = {
         "f_eq_cell": "Mas'ul yacheykaning Verifix kodi.",
         "f_eq_resp": "Mas'ul shaxsning to'liq ismi.",
         "f_eq_resp_id": "O'sha odamning Verifix ID raqami; ism qo'lda yozilgan yoki hech kim belgilanmagan bo'lsa null.",
+        "f_eq_any": "«Uskunalar» reyestridagi ustun, sahifadagidek; bo'sh bo'lsa null.",
         "subtitle_production": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
         "subtitle_equipment": "Faqat o'qish uchun: «Uskunalar» uskunalar reyestri",
         "what_production": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
@@ -377,6 +395,7 @@ _S = {
         "f_eq_cell": "Масъул ячейканинг Verifix коди.",
         "f_eq_resp": "Масъул шахснинг тўлиқ исми.",
         "f_eq_resp_id": "Ўша одамнинг Verifix ID рақами; исм қўлда ёзилган ёки ҳеч ким белгиланмаган бўлса null.",
+        "f_eq_any": "«Uskunalar» реестридаги устун, саҳифадагидек; бўш бўлса null.",
         "subtitle_production": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
         "subtitle_equipment": "Фақат ўқиш учун: «Uskunalar» ускуналар реестри",
         "what_production": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
@@ -418,7 +437,7 @@ def manual(lang: str, part: str | None = None) -> dict:
 
     def fields(key: str, caption: str = "") -> dict:
         return {"type": "table", "columns": s["cols_f"], "caption": caption,
-                "rows": [[name, typ, s[k]] for name, typ, k in _FIELDS[key]]}
+                "rows": [[name, typ, s[k]] for name, typ, k in _rows(key)]}
 
     def h(text: str) -> dict:
         return {"type": "heading", "level": 1, "text": text}
@@ -472,7 +491,7 @@ def reference(lang: str, part: str) -> dict:
     prod = part == "production"
 
     def fields(key: str) -> list[dict]:
-        return [{"name": n, "type": t, "text": s[k]} for n, t, k in _FIELDS[key]]
+        return [{"name": n, "type": t, "text": s[k]} for n, t, k in _rows(key)]
 
     return {
         "lang": lang, "base_url": BASE_URL, "subtitle": s["subtitle_" + part],

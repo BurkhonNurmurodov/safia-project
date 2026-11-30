@@ -81,12 +81,41 @@ register (`docs/equipment.md`). A fourth GET on the same router, same token.
   would have opened it to everybody holding the API page. Otherwise
   **`403 no_page`**; the first key (`KEYS`, no owner) never reads it. `_client`
   hands the token row on as `request.state.ext_token`.
-- **The columns are listed ONCE, `ext_api.EQUIPMENT_FIELDS`** — never the
-  page's form (`routers/equipment.FIELDS`), so a column added to the page does
-  not leave through this door undocumented. The manual's `_FIELDS["equipment"]`
-  names the same, in the same order (`tests/test_ext_api.py` holds them).
+- **The columns ARE the register's** (2026-11-30, superseding «listed once,
+  never the page's form»): `ext_api.EQUIPMENT_FIELDS = ("id",
+  *routers/equipment.FIELDS)`, the page's own form, so a column added, renamed
+  or removed on «Uskunalar» is on the API the moment it deploys — and in the
+  manual and the «API» page's tab, which read the same tuple
+  (`ext_api_manual._rows`). A column whose words are not written yet reads the
+  general `f_eq_any` («a column of the register, as the page shows it») until
+  `_EQ_WORDS` names its own. See «Every endpoint follows its structure» below.
 - Read-only, like the rest: adding or changing equipment from outside was not
   asked for.
+
+## Every endpoint follows its structure, unasked (2026-11-30)
+
+The operator: «I don't want to tell you every time when the change is made.
+Adjust API endpoints also when the original structure is changed. Every API
+endpoint should be in sync with the structure itself.» Two halves:
+
+- **`/equipment` follows by itself** — its columns are the register's form
+  (above). A rename or removal there renames or removes the field for every
+  system reading it, with no warning: that is the asked-for behaviour.
+- **`/cells` · `/production` · `/attendance` follow by RULE** — they are
+  assembled from several sources (the cells of the day, the «Zagruzka fayli»
+  rows, the closed day or the live Verifix read), so no one table can be
+  mirrored, and copying their internals out wholesale would push internal ids
+  and half-built fields — and the passport / PINFL rule — to other systems.
+  **A change to what one of them is built from updates the endpoint and its
+  manual (`_FIELDS` + every `_S`) in the SAME change, without the operator
+  asking**: a field renamed at the source is renamed here, a removed one
+  removed, a new one the endpoint's subject carries added.
+- **`tests/test_ext_api.py` holds each answer to its manual**:
+  `test_every_endpoint_says_what_the_manual_says` calls the four handlers and
+  fails when an answer's keys and the manual's rows differ, or a container type
+  the door sends is not named in every language. Not held by any test: a
+  `_build_dashboard` row key renamed under `/production` (`r.get("uom")` would
+  turn `null` silently) — the rule above is what catches that.
 
 ## The «API» page in three tabs (2026-11-27)
 

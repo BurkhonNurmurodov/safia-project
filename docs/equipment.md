@@ -58,5 +58,6 @@ admins plus whoever is granted it on the Access tab; `RequirePage` on the route,
 The register is on the external read API — every row, blank columns as
 `null`, for a personal token whose owner may also open this page (else 403).
 The record is in `docs/ext-api.md`, «The equipment register on the API». A
-column added here reaches the API only once it is added to
-`ext_api.EQUIPMENT_FIELDS` and the manual.
+column added, renamed or removed here is on the API — and in its manual — at
+once (2026-11-30): the API's columns are this page's form,
+`routers/equipment.FIELDS`.

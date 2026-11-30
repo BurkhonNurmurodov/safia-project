@@ -87,14 +87,57 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(ext_api._stored_clock(d, None), (None, None))
         self.assertEqual(ext_api._ts(datetime(2026, 11, 7, 7, 59)), "2026-11-07T07:59+05:00")
 
-    def test_equipment_says_what_the_manual_says(self):
+    def test_equipment_follows_the_register(self):
+        from unittest import mock
+        from app.routers import equipment
         from app.services import ext_api_manual as m
-        # the manual documents exactly the columns the door sends, in its order
-        self.assertEqual([f for f, _t, _k in m._FIELDS["equipment"]], list(ext_api.EQUIPMENT_FIELDS))
+        # the door sends the register's own columns, and the manual documents them, in that order
+        self.assertEqual(ext_api.EQUIPMENT_FIELDS, ("id", *equipment.FIELDS))
+        self.assertEqual([f for f, _t, _k in m._rows("equipment")], list(ext_api.EQUIPMENT_FIELDS))
         row = SimpleNamespace(**{k: "" for k in ext_api.EQUIPMENT_FIELDS})
         row.id, row.name_doc, row.status = 7, "Food Mixer", "c"
         out = ext_api._equipment(row)
         self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
+        # a column the register gains is listed at once, in the general words until its own are written
+        with mock.patch.object(ext_api, "EQUIPMENT_FIELDS", (*ext_api.EQUIPMENT_FIELDS, "room")):
+            for lang in m.LANGS:
+                eq = m.reference(lang, "equipment")["endpoints"][0]["groups"][0]["fields"]
+                self.assertEqual((eq[-1]["name"], eq[-1]["text"]), ("room", m._S[lang]["f_eq_any"]))
+
+    def test_every_endpoint_says_what_the_manual_says(self):
+        # each answer's keys are the manual's rows, in its order: a field added to an
+        # endpoint without its words (or words without the field) fails here
+        from unittest import mock
+        from app.services import ext_api_manual as m, pp_containers
+        names = lambda sec: [n for f, _t, _k in m._rows(sec) for n in f.split(", ")]
+
+        class Q:                                    # db.query(…)[.filter(…)].all()
+            def __init__(self, rows): self.rows = rows
+            def filter(self, *a): return self
+            def all(self): return self.rows
+        db = lambda rows: SimpleNamespace(query=lambda *a: Q(rows))
+        day = "2026-11-09"
+        cell = SimpleNamespace(id=1, verifix_code="9422", sap_code="A2894", wc_group="A")
+        line = {"work_center": "A2894", "wc_group": "A", "sap_code": "100", "name": "Non", "uom": "шт",
+                "plan_qty": 10, "actual_qty": 8, "total_labor": 30, **{c: 5 for c in pp_containers.CONTAINERS}}
+        with mock.patch.object(ext_api, "_cells", return_value=[(cell, 5, "Ali")]), \
+                mock.patch("app.routers.production._build_dashboard", return_value={"rows": [line]}), \
+                mock.patch.object(ext_api.zagruzka_source, "wc_group_labor", return_value={}), \
+                mock.patch.object(ext_api.zagruzka_source, "cell_labor", return_value={(1, day): (30, 24)}), \
+                mock.patch.object(ext_api.live_day, "is_live", return_value=False):
+            c = ext_api.cells(date=day, db=db([SimpleNamespace(id=5, name="Aripova", shift=1)]))["cells"][0]
+            p = ext_api.production(date=day, cell=None, db=None)["cells"][0]
+            a = ext_api.attendance(date=day, cell=None, db=db([SimpleNamespace(
+                manager_id=5, worker_name="Ali", job_title="Pekar", verifix_code="9422",
+                clock_in_out="07:59 - 16:59 (8.47)")]))["cells"][0]
+        self.assertEqual(list(c), names("cells"))
+        self.assertEqual(list(p), names("production"))
+        self.assertEqual(list(p["skus"][0]), names("sku"))
+        self.assertEqual(list(a) + list(a["workers"][0]), names("attendance"))
+        # every container type the door sends is named in each language's words
+        self.assertEqual(sorted(p["skus"][0]["containers"]), sorted(pp_containers.keys()))
+        for lang in m.LANGS:
+            self.assertEqual([k for k in pp_containers.keys() if k not in m._S[lang]["f_sku_cont"]], [], lang)
 
     def test_the_page_reference_covers_every_endpoint_of_its_api(self):
         from app.services import api_tokens, ext_api_manual as m
