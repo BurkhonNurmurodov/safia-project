@@ -56,6 +56,7 @@ from typing import Any, Callable, Optional
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app import demo_mode
 from app.models import Cell, LiveAllLeftNotice, LiveDayClose, LiveVerifixRead, Manager
 from app.services import cell_hours, live_overview, verifix, verifix_parity
 
@@ -379,7 +380,8 @@ def _directory(db: Session, cfg: dict, max_age: float) -> tuple[dict, Optional[d
     A failed re-read falls back to the stored one; with none, it raises."""
     row = _row(db, "dir")
     at = _local(row.read_at) if row else None
-    if row and row.data and at and (now_local() - at).total_seconds() <= max_age:
+    if row and row.data and at and ((now_local() - at).total_seconds() <= max_age
+                                    or demo_mode.PROCESS):  # the demo's directory is its seed
         return row.data, at
     # Another read of the directory is running (the job, or another press):
     # the stored one serves — a second plant-wide read on top of it buys
@@ -1045,6 +1047,9 @@ def day_read(db: Session, manager_id: int, day: Optional[date], force: bool = Fa
     cfg = verifix.config(db, with_password=True)
     if not _configured(cfg):
         return {"error": "not_configured"}
+    # The demo world (app/demo_mode.py) has no Verifix: its seeded reads ARE
+    # the reads, served as stored — a read attempt would only store them empty.
+    stored_only = stored_only or demo_mode.PROCESS
     cells, units = _registry(db)
     unit = units.get(manager_id)
     if not unit:

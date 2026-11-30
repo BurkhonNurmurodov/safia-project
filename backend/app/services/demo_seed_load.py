@@ -191,12 +191,10 @@ def _marks(db: Session, world, plan: dict) -> int:
 
 def seed(db: Session, world) -> dict:
     now = verifix_live.now_local()
-    # Today's read is stamped at the END of its shift-day (the next shift's
-    # start): an older stamp reads as «the job stopped» and the page re-reads
-    # it — and a re-read of the core's non-numeric ids asks Verifix nothing and
-    # stores every worker EMPTY over this read (`_read_day` keeps only a newer
-    # stamp). The price: /staff prints that time as the read's.
-    today_at = datetime.combine(world.today + timedelta(days=1), BEGIN) - timedelta(minutes=1)
+    # Today's read is stamped at the build: the demo process serves stored
+    # reads as they stand (`verifix_live.day_read` / `_directory` under
+    # `demo_mode.PROCESS`), so no page ever re-reads it.
+    today_at = now
     for k, v in {**VERIFIX, verifix.K_PASSWORD: web_auth.seal_password("demo")}.items():
         db.merge(AppSetting(key=k, value=v))
     directory = _directory(world)

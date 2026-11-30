@@ -147,7 +147,7 @@ def _core(db: Session, today: date) -> World:
         db.flush()
         cell = Cell(verifix_code=code, sap_code=wc, name_workshop_ru=f"{code} {workshop}",
                     manager_id=unit.id, leader_id=leader.id, owner_id=leader.id,
-                    in_load=True, kpi=True, shift_start="08:00", shift_end="20:00")
+                    in_load=True, kpi=True)  # hours inherit the plant's shift-1 default
         db.add(cell)
         products = [PPProduct(manager_id=unit.id, sap_code="", name=name, work_center=wc,
                               labor_time=sec, sort_order=i * 10 + k, active=True, auto_fill=True)
