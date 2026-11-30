@@ -304,15 +304,23 @@ function SlaCard({ rows, totals, right }) {
 //
 // Every measured figure counts CLOSED tickets only — an open ticket has no
 // closing time yet, and folding it in as a zero would reward a backlog.
-const SPD_GRID = "minmax(0,1fr) 5rem 6.4rem 6.4rem 6.4rem";
+//
+// «Jami» (2026-11-30, the operator: «should also show total time, not just
+// average and median») is the SUM of those hours — `sum_h`, the server's own
+// SUM over the same closures, never closed × a mean rounded to 0.1 h. It sits
+// beside the count it is summed over: the count says how many, the total how
+// much of IT's time the category took, the mean and median how long one took.
+const SPD_GRID = "minmax(0,1fr) 5rem 6.4rem 6.4rem 6.4rem 6.4rem";
 
 function SpeedTable({ rows, right }) {
   const { t } = useLang();
 
-  // Bare numbers in the three hour columns — the unit rides in the header, so
+  // Bare numbers in the four hour columns — the unit rides in the header, so
   // the digits stay a column a reader can compare down. The day restatement
-  // moves into the cell's own tooltip, where it costs no width.
-  const num = (h) => (h == null ? "—" : h >= 100 ? String(Math.round(h)) : h.toFixed(1));
+  // moves into the cell's own tooltip, where it costs no width. Whole hours
+  // from 100 up, grouped in thousands — a total runs to four and five digits.
+  const num = (h) => (h == null ? "—"
+    : h >= 100 ? Math.round(h).toLocaleString("ru-RU") : h.toFixed(1));
   const hoursTip = (h) => {
     if (h == null) return t("arc.spdNoClose");
     const days = h >= 24 ? ` (${(h / 24).toFixed(1)} ${t("arc.slaDays")})` : "";
@@ -335,6 +343,10 @@ function SpeedTable({ rows, right }) {
       <span className="text-xs font-medium truncate" style={{ color: "var(--text-1)" }} title={name}>{name}</span>
       <span className="text-right text-xs tabular-nums" style={{ color: r.closed_n ? "var(--text-2)" : "var(--text-4)" }}>
         {r.closed_n || 0}
+      </span>
+      <span className="text-right text-xs tabular-nums font-semibold"
+        style={{ color: r.sum_h == null ? "var(--text-4)" : "var(--text-1)" }} title={hoursTip(r.sum_h)}>
+        {num(r.sum_h)}
       </span>
       <span className="text-right text-xs tabular-nums font-semibold"
         style={{ color: r.avg_h == null ? "var(--text-4)" : "var(--text-1)" }} title={hoursTip(r.avg_h)}>
@@ -378,6 +390,7 @@ function SpeedTable({ rows, right }) {
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <MStat label={t("arc.spdTotalShort")} h={r.sum_h} />
         <MStat label={t("arc.spdMeanShort")} h={r.avg_h} />
         <MStat label={t("arc.spdMedianShort")} h={r.median_h} />
         <MStat label={t("arc.spdNormShort")} h={r.allowed_h} none={t("arc.anNoNorm")} />
@@ -393,6 +406,7 @@ function SpeedTable({ rows, right }) {
           style={{ gridTemplateColumns: SPD_GRID, borderBottom: "1px solid var(--border)" }}>
           <Hd>{t("arc.fCategory")}</Hd>
           <Hd right>{t("arc.spdClosed")}</Hd>
+          <Hd right>{t("arc.spdTotal")}</Hd>
           <Hd right>{t("arc.spdMean")}</Hd>
           <Hd right>{t("arc.spdMedian")}</Hd>
           <Hd right>{t("arc.spdNorm")}</Hd>

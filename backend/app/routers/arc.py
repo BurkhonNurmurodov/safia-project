@@ -1019,7 +1019,8 @@ def get_analysis(
     # the category's own norm (`ftime`, the hours `due` is derived over): the
     # measured closing times and the time they were MEANT to take come off one
     # read, so a table that prints them side by side cannot show two categories'
-    # answers to one row.
+    # answers to one row. `sum_h` is the hours those closures took IN ALL — the
+    # closing-time table's «Jami» (2026-11-30), a SUM, never closed × a mean.
     closed_with_due = and_(D["is_done"], D["due"].isnot(None), D["closed_at"].isnot(None))
     late_closed = and_(closed_with_due, D["late"])
     hours_closed = case((D["is_done"], D["hours_to_close"]), else_=None)
@@ -1029,8 +1030,9 @@ def get_analysis(
          "cwd": _n(cw), "late": _n(lt), "closed_n": _n(hn),
          "avg_h": round(float(av), 1) if av is not None else None,
          "median_h": round(float(md), 1) if md is not None else None,
+         "sum_h": round(float(sm), 1) if sm is not None else None,
          "allowed_h": float(ft) if ft else None}
-        for cid, name, n, dn, op, ov, cc, cw, lt, hn, av, md, ft in (
+        for cid, name, n, dn, op, ov, cc, cw, lt, hn, av, md, sm, ft in (
             base.with_entities(R.category_id, R.category_name, func.count(R.id),
                                _sum(D["is_done"]), _sum(D["is_open"]),
                                _sum(D["overdue_now"]), _sum(D["is_cancelled"]),
@@ -1038,6 +1040,7 @@ def get_analysis(
                                _sum(hours_closed.isnot(None)),
                                func.avg(hours_closed),
                                func.percentile_cont(0.5).within_group(hours_closed),
+                               func.sum(hours_closed),
                                func.max(R.category_ftime))
             .group_by(R.category_id, R.category_name)
             .order_by(func.count(R.id).desc()).all())
