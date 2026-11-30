@@ -843,4 +843,58 @@ const en = {
   },
 };
 
+// «Mening KPI» — a leader's own results, the board's podium by place, a
+// cell's places, the compliance tab while HR's figure is not in (2026-11-30).
+const MY = {
+  uz: {
+    myTitle: "Mening KPI", myTotal: "Jami ball", myBack: "Liderlar KPI", myOf: "{n} ta yacheykadan",
+    placeIn: { plant: "Zavodda", shift: "Smenada", unit: "Brigadada", all: "Barcha zavodlarda" },
+    myAvg: "zavod {v}", myPts: "{p} ball", myZeroPts: "0 ball", myHrPending: "HR natijasi hali kiritilmagan",
+    myNoneTitle: "Bu oy sizga yacheyka hisoblanmagan",
+    myNoneMsg: "KPI Verifix sizni oy oxirida o'tqazgan yacheyka bo'yicha hisoblanadi.",
+    myCellNone: "Bu oy bu yacheyka reytingda yo'q",
+    bdLeaderView: "Lider sahifasi", bdPlaces: "O'rinlar",
+    podCells: "{n} ta yacheyka", podOn: "jadvalda faqat {r}-o'rindagilar",
+    cpHrTitle: "HR natijasi hali kiritilmagan",
+    cpHrMsg: "Kategoriya muvofiqligini HR hisoblaydi — natija kiritilgach shu yerda va reytingda ko'rinadi.",
+  },
+  uz_cyrl: {
+    myTitle: "Менинг KPI", myTotal: "Жами балл", myBack: "Лидерлар KPI", myOf: "{n} та ячейкадан",
+    placeIn: { plant: "Заводда", shift: "Сменада", unit: "Бригадада", all: "Барча заводларда" },
+    myAvg: "завод {v}", myPts: "{p} балл", myZeroPts: "0 балл", myHrPending: "HR натижаси ҳали киритилмаган",
+    myNoneTitle: "Бу ой сизга ячейка ҳисобланмаган",
+    myNoneMsg: "KPI Verifix сизни ой охирида ўтқазган ячейка бўйича ҳисобланади.",
+    myCellNone: "Бу ой бу ячейка рейтингда йўқ",
+    bdLeaderView: "Лидер саҳифаси", bdPlaces: "Ўринлар",
+    podCells: "{n} та ячейка", podOn: "жадвалда фақат {r}-ўриндагилар",
+    cpHrTitle: "HR натижаси ҳали киритилмаган",
+    cpHrMsg: "Категория мувофиқлигини HR ҳисоблайди — натижа киритилгач шу ерда ва рейтингда кўринади.",
+  },
+  ru: {
+    myTitle: "Мой KPI", myTotal: "Итого баллов", myBack: "KPI лидеров", myOf: "из {n} ячеек",
+    placeIn: { plant: "На заводе", shift: "В смене", unit: "В бригаде", all: "На всех заводах" },
+    myAvg: "завод {v}", myPts: "{p} балла", myZeroPts: "0 баллов", myHrPending: "Результат HR ещё не внесён",
+    myNoneTitle: "В этом месяце за вами нет ячейки",
+    myNoneMsg: "KPI считается по ячейке, в которую Verifix посадил вас на конец месяца.",
+    myCellNone: "Этой ячейки нет в рейтинге этого месяца",
+    bdLeaderView: "Страница лидера", bdPlaces: "Места",
+    podCells: "{n} ячеек", podOn: "в таблице только {r}-е место",
+    cpHrTitle: "Результат HR ещё не внесён",
+    cpHrMsg: "Соответствие категории считает HR — когда результат внесут, он появится здесь и в рейтинге.",
+  },
+  en: {
+    myTitle: "My KPI", myTotal: "Total score", myBack: "Leaders' KPI", myOf: "of {n} cells",
+    placeIn: { plant: "In the plant", shift: "In the shift", unit: "In the team", all: "Across plants" },
+    myAvg: "plant {v}", myPts: "{p} pts", myZeroPts: "0 pts", myHrPending: "HR's result is not in yet",
+    myNoneTitle: "No cell is credited to you this month",
+    myNoneMsg: "The KPI counts the cell Verifix seats you in at the month's end.",
+    myCellNone: "This cell is not on this month's ranking",
+    bdLeaderView: "Leader's page", bdPlaces: "Places",
+    podCells: "{n} cells", podOn: "only place {r} in the table",
+    cpHrTitle: "HR's result is not in yet",
+    cpHrMsg: "Category compliance is calculated by HR — once it is entered it shows here and on the ranking.",
+  },
+};
+for (const [k, v] of Object.entries(MY)) Object.assign({ uz, uz_cyrl, ru, en }[k], v);
+
 export const TXT = { uz, uz_cyrl, ru, en };

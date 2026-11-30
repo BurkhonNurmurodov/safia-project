@@ -14421,3 +14421,41 @@ def own_day_refill_nov27_28() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 30 Nov: «Liderlar KPI» opened to every production role ──────────────────
+# The operator, 2026-11-30: «open Leaders KPI page for everyone starting from
+# November» — leaders see only their own results («Mening KPI»), brigadirs
+# their unit, the managers every cell (`services/leaders_kpi.viewer`). The four
+# roles get the page in the STORED access matrix, as ticking them on the org
+# chart's «Ilovalar» would (a new default alone would not reach a saved
+# matrix). Once, under a flag: an untick later sticks.
+LEADERS_KPI_OPEN_FLAG = "oneshot:leaders_kpi_open_nov30"
+LEADERS_KPI_OPEN_ROLES = ("top-manager", "shift-manager", "supervisor", "leader")
+
+
+def leaders_kpi_open() -> None:
+    from app.permissions import get_page_access, set_page_access
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=LEADERS_KPI_OPEN_FLAG).first():
+            return
+        matrix = get_page_access(db)
+        roles = list(matrix.get("leaders-kpi", []))
+        added = [r for r in LEADERS_KPI_OPEN_ROLES if r not in roles]
+        matrix["leaders-kpi"] = roles + added
+        db.add(AppSetting(key=LEADERS_KPI_OPEN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        set_page_access(db, matrix)          # commits the flag with the matrix
+        print(f"[startup] leaders-kpi opened: + {added or 'nothing (already open)'}")
+        from app.telegram_bot import _ROLE_LABELS
+        _dm_report("ok", "«Liderlar KPI» hamma uchun ochildi",
+                   status="Liderlar — o'z natijasi, brigadirlar — o'z bo'linmasi, menejerlar — hammasi",
+                   rows=[("➕", "Qo'shildi", [_ROLE_LABELS["uz"].get(r, r) for r in added]
+                                              or "allaqachon ochiq edi")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] leaders-kpi open failed: {exc}")
+        _dm_report("fail", "«Liderlar KPI» ochilmadi", error=exc)
+    finally:
+        db.close()

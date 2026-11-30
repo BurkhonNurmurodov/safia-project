@@ -16,7 +16,7 @@
 // re-derives a figure, only filters what it shows.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertTriangle, FileSpreadsheet, Layers, RefreshCw, Trophy, UserCog } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import DateRangePicker from "../components/ui/DateRangePicker";
@@ -56,7 +56,8 @@ import { ConcernsCellModal, ConcernDetailModal } from "../components/kpi/Concern
 import TurnoverExplain from "../components/turnover/TurnoverExplain";
 import ForeignExplain from "../components/foreign/ForeignExplain";
 import ComplianceExplain from "../components/kpi/ComplianceExplain";
-import { PAST_FROM, START_MONTH, curMonth, errText, monthLabel, prevMonth, scoreOf, sortRows, todayISO, useSort } from "../components/kpi/kpiUtil";
+import { KPI_FROM, errText, kpiOpenMonth, monthLabel, prevMonth, scoreOf, sortRows, todayISO, useSort } from "../components/kpi/kpiUtil";
+import MyKpi from "../components/kpi/MyKpi";
 
 const TAB_KEYS = ["board", "concerns", "turnover", "foreign", "compliance", "audit"];
 
@@ -83,15 +84,43 @@ const lastDayOf = (ym) => {
   return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 };
 
+// Who sees what (2026-11-30, the operator): a LEADER only their own results —
+// «Mening KPI», `components/kpi/MyKpi.jsx`; a BRIGADIR the board locked to
+// their own unit; shift managers, top managers and admins every cell, and
+// from a cell's opened row the page its leader sees (`?cell=`). A personal
+// «see all» grant on the page widens a leader or a brigadir to the board. The
+// server answers each the same way (`leaders_kpi.viewer`).
 export default function LeadersKpi() {
+  const { auth } = useAuth();
+  const { seesAllOn, isLoading } = useCapabilities();
+  const cell = new URLSearchParams(useLocation().search).get("cell");
+  const lang = useLang().lang;
+  if (auth?.role === "leader" && isLoading) {
+    return (
+      <Layout title={(TXT[lang] || TXT.uz).myTitle}>
+        <div className="max-w-4xl mx-auto">
+          <SkeletonBlock className="h-[38px] w-60 rounded-xl mb-4" />
+          <SkeletonBlock className="h-[232px] w-full rounded-2xl" />
+        </div>
+      </Layout>
+    );
+  }
+  if (auth?.role === "leader" && !seesAllOn("leaders-kpi")) return <MyKpi />;
+  if (cell) return <MyKpi preview={cell} />;
+  return <LeadersBoard />;
+}
+
+function LeadersBoard() {
   const { t, lang } = useLang();
   const T = TXT[lang] || TXT.uz;
   const TT = TXT_T[lang] || TXT_T.uz;
   const TF = TXT_F[lang] || TXT_F.uz;
   const { tl, tx } = useTranslit();
   const { auth } = useAuth();
-  const { capPages, deniedPages, adminOn } = useCapabilities();
+  const { capPages, deniedPages, adminOn, seesAllOn } = useCapabilities();
   const isAdmin = auth?.role === "admin" || adminOn("leaders-kpi");
+  // A brigadir reads their own unit — the server forces it; the filters say so.
+  const unitLock = auth?.role === "supervisor" && !seesAllOn("leaders-kpi");
   const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -123,15 +152,17 @@ export default function LeadersKpi() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const tabKey = TAB_KEYS.includes(tab) ? tab : "board";
 
-  const ym = month && month >= PAST_FROM ? month : curMonth();
+  // «No previous months» (2026-11-30): a saved or linked month before the
+  // first one opens on the month the page opens on.
+  const ym = month && month >= KPI_FROM ? month : kpiOpenMonth();
   const mLabel = monthLabel(ym, t);
   const factorySection = useFactorySection();
 
   const base = useMemo(() => ({
     month: ym,
-    ...(shift ? { shift } : {}),
-    ...(brig?.length ? { managers: brig.join(",") } : {}),
-  }), [ym, shift, brig]);
+    ...(shift && !unitLock ? { shift } : {}),
+    ...(brig?.length && !unitLock ? { managers: brig.join(",") } : {}),
+  }), [ym, shift, brig, unitLock]);
   const params = useFactoryParams(base);
 
   const dataQ = useQuery({
@@ -195,15 +226,14 @@ export default function LeadersKpi() {
   }, [recalcQ.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The board compares with the month before only from the month after the
-  // platform began computing every month (START_MONTH): earlier months are not
-  // KPI months (HR's ruling) and their turnover is saved only by hand. The
-  // board still checks the two measured the same things (`comparable`).
+  // first month the page offers (KPI_FROM — «no previous months», 2026-11-30),
+  // and only where the two measured the same things (`comparable`).
   const prevYm = prevMonth(ym);
   const prevParams = useMemo(() => ({ ...params, month: prevYm }), [params, prevYm]);
   const prevQ = useQuery({
     queryKey: ["leaders-kpi", prevParams],
     queryFn: () => api.get("/api/leaders-kpi", { params: prevParams }).then((r) => r.data),
-    enabled: tabKey === "board" && prevYm >= START_MONTH && ["open", "ended"].includes(data?.state),
+    enabled: tabKey === "board" && prevYm >= KPI_FROM && ["open", "ended"].includes(data?.state),
     staleTime: 10 * 60_000,
   });
 
@@ -221,7 +251,10 @@ export default function LeadersKpi() {
 
   const brigName = (id) => tl((data?.options?.brigadirs || []).find((b) => b.id === id)?.name || `#${id}`);
   const shifts = data?.options?.shifts?.length ? data.options.shifts : [1, 2];
-  const sections = [
+  const sections = unitLock ? [
+    ...(factorySection ? [factorySection] : []),
+    { key: "brig", icon: UserCog, label: T.fBrigadir, active: true, static: true, display: brigName(auth?.role_id) },
+  ] : [
     ...(factorySection ? [factorySection] : []),
     {
       key: "shift", icon: Layers, label: T.fShift, active: shift != null,
@@ -280,7 +313,7 @@ export default function LeadersKpi() {
   const scopeText = [
     params.factory != null && factorySection?.display,
     shift && fill(T.shiftN, { n: shift }),
-    brig.length && brig.map(brigName).join(", "),
+    unitLock ? brigName(auth?.role_id) : brig.length && brig.map(brigName).join(", "),
   ].filter(Boolean).join(" · ") || T.mScopeAll;
   const runExport = async () => {
     setExporting(true);
@@ -347,19 +380,23 @@ export default function LeadersKpi() {
     <div className="flex items-center gap-2 mb-4 flex-wrap">
       <DateRangePicker month dateFrom={`${ym}-01`} dateTo={`${ym}-28`}
         setDateFrom={(iso) => setMonth(String(iso).slice(0, 7))} setDateTo={() => {}}
-        min={`${PAST_FROM}-01`} max={todayISO()} triggerClassName="px-3 py-2 text-sm" />
+        min={`${KPI_FROM}-01`} max={todayISO()} triggerClassName="px-3 py-2 text-sm" />
       <FilterPanel sections={sections} />
       <SearchInput value={q} onChange={setQ} placeholder={T.search} className="flex-1 min-w-[160px] max-w-xs" />
-      <Button size="lg" variant="secondary" className="ml-auto" title={T.recalcHint} aria-label={T.recalc}
-        icon={<RefreshCw size={15} className={pressed ? "animate-spin" : ""} />}
-        // Disabled only under a PRESS: one made during the page's own run on
-        // open is queued by the server and runs the moment that one ends
-        // (2026-11-16 — presses under a disabled button were lost twice).
-        disabled={pressed}
-        onClick={() => recalcM.mutate({ auto: false })}>
-        <span className="max-sm:hidden">{pressed ? T.recalcRunning : T.recalc}</span>
-      </Button>
-      <Button size="lg" variant="secondary" icon={<FileSpreadsheet size={15} />}
+      {/* The admins' alone (2026-11-30): it re-takes a closed month's frozen
+          figures. The page's own run on open stays everyone's. */}
+      {isAdmin && (
+        <Button size="lg" variant="secondary" className="ml-auto" title={T.recalcHint} aria-label={T.recalc}
+          icon={<RefreshCw size={15} className={pressed ? "animate-spin" : ""} />}
+          // Disabled only under a PRESS: one made during the page's own run on
+          // open is queued by the server and runs the moment that one ends
+          // (2026-11-16 — presses under a disabled button were lost twice).
+          disabled={pressed}
+          onClick={() => recalcM.mutate({ auto: false })}>
+          <span className="max-sm:hidden">{pressed ? T.recalcRunning : T.recalc}</span>
+        </Button>
+      )}
+      <Button size="lg" variant="secondary" className={isAdmin ? undefined : "ml-auto"} icon={<FileSpreadsheet size={15} />}
         loading={exporting} disabled={!showMonth} onClick={runExport}>
         <span className="max-sm:hidden">{T.excel}</span>
       </Button>
@@ -418,7 +455,7 @@ export default function LeadersKpi() {
         body = noMonth ? monthEmpty : (
           <LeaderboardTab T={T} tl={tl} data={data} rows={rows} prev={prevQ.data} sort={sort} onSort={onSort}
             onOpen={(x) => setOpenKey(x.key)} onExplain={(kind, x) => openExplain(kind, x)}
-            onRules={() => setRulesOpen(true)} />
+            onRules={() => setRulesOpen(true)} onLeaderView={(x) => navigate(`/leaders-kpi?cell=${encodeURIComponent(x.key)}`)} />
         );
     }
   }

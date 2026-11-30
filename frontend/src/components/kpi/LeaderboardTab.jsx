@@ -88,10 +88,11 @@ function fitColumns({ vw, labels, owner, brig, keys, moves, multiBrig }) {
   return { ...p.fixed, brig: brigW, compact, min: p.sum + OWNER_MIN + brigW };
 }
 
-export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, onOpen, onExplain, onRules }) {
+export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, onOpen, onExplain, onRules, onLeaderView }) {
   const { theme } = useTheme();
   const [openKeys, setOpenKeys] = useState(() => new Set());
   const [zone, setZone] = useState(null);
+  const [place, setPlace] = useState(null);      // a podium step several cells share, pressed
   const rules = useMemo(() => data?.rules || {}, [data]);
   const kpis = data?.kpis || [];
   const keys = useMemo(() => liveKeys(data), [data]);
@@ -112,7 +113,7 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
     }
     return z;
   }, [all, keys, rules]);
-  const shown = zone ? rows.filter((x) => zoneOf(x, keys, rules) === zone) : rows;
+  const shown = rows.filter((x) => (!zone || zoneOf(x, keys, rules) === zone) && (place == null || x.rank === place));
 
   // Column widths, fitted to the part of the card on screen (the rule above
   // PAD). `measured` is each header label as it renders plus the longest
@@ -178,10 +179,10 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
   const owner = (x) => (x.owner ? tl(x.owner) : "—");
   const panel = (x) => (
     <BoardPanel row={x} data={data} prevRow={hist?.get(x.key) || null} keys={keys} T={T} tl={tl}
-      onExplain={onExplain} onPoints={onOpen} />
+      onExplain={onExplain} onPoints={onOpen} onLeaderView={onLeaderView} />
   );
   const cols = colKeys.length;
-  const nothing = zone ? T.bdZoneEmpty : T.nothing;
+  const nothing = zone || place != null ? T.bdZoneEmpty : T.nothing;
 
   return (
     <>
@@ -196,7 +197,8 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
           or to count in a tile — the ranking's own empty row says so once. */}
       {all.length > 0 && (
         <>
-          <BoardPodium rows={all} keys={keys} rules={rules} T={T} tl={tl} moves={moves} onPick={pick} />
+          <BoardPodium rows={all} keys={keys} rules={rules} T={T} tl={tl} moves={moves} onPick={pick}
+            place={place} onPlace={(r) => setPlace((p) => (p === r ? null : r))} />
           <BoardTiles data={data} keys={keys} T={T} prev={hist ? prev : null} zones={zones} zone={zone} onZone={setZone} />
         </>
       )}

@@ -157,9 +157,10 @@ export const DEFAULT_PAGE_ACCESS = {
   "cell-concerns": ["supervisor", "leader"],
   // «Liderlar KPI» — the leaders' five KPIs on one page (it merged the
   // worker-concerns, turnover and foreign-objects pages, 2026-10-19).
-  // Admin-only until the operator opens it on the Access tab; a role's reach
-  // is enforced server-side (routers/leaders_kpi.py, worker_concerns.py).
-  "leaders-kpi": [],
+  // Open to the four production roles from 2026-11-30 — a leader reads only
+  // their own results («Mening KPI»), a brigadir their unit; a role's reach is
+  // enforced server-side (services/leaders_kpi.viewer, worker_concerns.py).
+  "leaders-kpi": ["top-manager", "shift-manager", "supervisor", "leader"],
   // «Brigadirlar KPI» — HR's monthly brigadir KPI (2026-11-02). Admin-only
   // until the operator opens it on the Access tab; a role's reach is enforced
   // server-side (routers/brigadirs_kpi.py `_lock`).

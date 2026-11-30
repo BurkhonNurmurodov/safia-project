@@ -62,7 +62,7 @@ concerns KPI and ranks. The board is derived per request; nothing is stored.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -79,7 +79,21 @@ MAX_POINTS = 5.0
 # turnover 2nd, foreign objects 3rd, then category compliance and the
 # technologists' audit).
 KPI_KEYS = ("concerns", "turnover", "foreign", "compliance", "audit")
-LIVE = {"concerns", "turnover", "foreign", "compliance"}
+
+# shortcut: category compliance is OFF the board — not live, 0 points, for
+# every viewer — until HR's monthly figures are loaded (the operator,
+# 2026-11-30: «ours is not correct data … 0 for everyone for this category;
+# when HR finishes calculating it, I'll share it with you»). The Muvofiqlik tab
+# keeps our own figure for admins only (`cut`). Upgrade: read HR's figure here.
+COMPLIANCE_ON_BOARD = False
+LIVE = {"concerns", "turnover", "foreign"} | ({"compliance"} if COMPLIANCE_ON_BOARD else set())
+
+# The page opens for every role (2026-11-30); the first month anyone but an
+# admin may open is November 2026 — «no previous months». Admins keep the
+# earlier ones, which the comparisons with HR's files still read.
+VIEW_FROM = date(2026, 11, 1)
+# The first days of a month open on the month before («last month until the 3rd»).
+OPEN_PREV_DAYS = 3
 # The technologists' audit is live while its source can be read — `board` asks
 # `tech_audit.month_payload` and adds it to the live set then.
 
@@ -143,10 +157,15 @@ def points_of(score: Optional[int], weight: float) -> Optional[float]:
 # ── the month ─────────────────────────────────────────────────────────────────
 
 def default_month(now: Optional[datetime] = None) -> date:
-    """The month the page opens on — the one running («so far»), the
-    operator's call."""
+    """The month the page opens on — the one running («so far»), except on
+    its first `OPEN_PREV_DAYS` days, which open on the month just ended (the
+    operator, 2026-11-30); never before `VIEW_FROM`."""
     now = now or local(now_aware())
-    return month_start(now.date())
+    d = now.date()
+    m = month_start(d)
+    if d.day <= OPEN_PREV_DAYS:
+        m = month_start(m - timedelta(days=1))
+    return max(m, VIEW_FROM)
 
 
 def _scope_ok(cell: dict, scope: dict) -> bool:
@@ -159,21 +178,20 @@ def _scope_ok(cell: dict, scope: dict) -> bool:
     return True
 
 
-def _concerns_by_cell(db: Session, payload: dict, m: date, d: date, scope: dict) -> dict[str, dict]:
-    """cell code → the month's concern counts, through the worker-concerns
-    router's OWN filter and aggregation (the viewer lock included), so the
-    board and /cell-concerns can never count one filing two ways. Imported
+def _concerns_by_cell(db: Session, m: date, d: date) -> dict[str, dict]:
+    """cell code → the month's concern counts for EVERY cell, through the
+    worker-concerns router's OWN filter and aggregation, so the board and
+    /cell-concerns can never count one filing two ways. No viewer lock and no
+    plant (2026-11-30): the board is one answer for every viewer, cut after it
+    is built (`cut`) — counted inside the viewer's lock, every other cell's
+    concerns read as none and every viewer ranked differently. Imported
     lazily: a service reaching into a router, on purpose (the precedent is
     `leader_tasks` → `routers.leaders`)."""
     from app.routers import worker_concerns as wc
-    from app.services.factory_scope import scoped_manager_ids
 
-    lock = wc._viewer_lock(db, payload)
-    managers = sorted(scope.get("managers") or [])
-    units = scoped_manager_ids(db, payload, scope.get("factory"), managers)
     rows = (wc._apply_scope_and_filters(
-        db, payload, date_from=m, date_to=d, factory=scope.get("factory"),
-        manager_id=managers, leader_id=[], cell=[], status=[], lock=lock, units=units)
+        db, {}, date_from=m, date_to=d, factory=None,
+        manager_id=[], leader_id=[], cell=[], status=[], lock=(None, None), units=None)
         .with_entities(*wc._agg_cols(db, d)).all())
     agg = wc._aggregate(db, rows, m, d, d)
     return agg["cells"]
@@ -193,23 +211,87 @@ def _concerns_row(counts: dict, rule: dict) -> dict:
             "points": points_of(score, rule["weight"])}
 
 
-def _rank(rows: list[dict]) -> None:
-    """Best total first; a tie shares its place (1, 2, 2, 4)."""
-    rows.sort(key=lambda r: (-r["total"], -(r["concerns"].get("score") or 0), r["code"] or ""))
-    place, prev = 0, None
-    for i, r in enumerate(rows, 1):
-        if r["total"] != prev:
-            place, prev = i, r["total"]
-        r["rank"] = place
+def _order(r: dict) -> tuple:
+    return (-r["total"], -(r["concerns"].get("score") or 0), r["code"] or "")
 
 
-def board(db: Session, payload: dict, m: date, scope: Optional[dict] = None,
-          at: Optional[datetime] = None) -> dict:
+# Where a cell is placed — every group it belongs to (2026-11-30, the
+# operator: «all visible: all, in the plant, in the shift, in the unit; in the
+# plant is the main one»). A cell with no shift or no unit has no place there.
+PLACE_GROUPS = {
+    "all": lambda r: (),
+    "plant": lambda r: r.get("factory_id"),
+    "shift": lambda r: (r.get("factory_id"), r["shift"]) if r.get("shift") in (1, 2) else None,
+    "unit": lambda r: r.get("manager_id"),
+}
+
+
+def _place(rows: list[dict]) -> None:
+    """Best total first, and a tie shares its place WITHOUT skipping the next
+    one — 1, 1, 2 (the operator, 2026-11-30: «even after multiple 1st places
+    comes 2nd place»). Each row gets its place in every group (`places`) out of
+    the group's cells (`of`); `rank` is the plant's — the number every screen
+    prints, whatever a filter leaves on it."""
+    rows.sort(key=_order)
+    for r in rows:
+        r["places"], r["of"] = {}, {}
+    for name, group in PLACE_GROUPS.items():
+        by: dict = {}
+        for r in rows:                        # already in board order
+            g = group(r)
+            if g is not None:
+                by.setdefault(g, []).append(r)
+        for members in by.values():
+            place, prev = 0, None
+            for r in members:
+                if r["total"] != prev:
+                    place, prev = place + 1, r["total"]
+                r["places"][name] = place
+                r["of"][name] = len(members)
+    for r in rows:
+        r["rank"] = r["places"].get("plant") or r["places"]["all"]
+
+
+def _scoped(scope: Optional[dict]) -> bool:
+    scope = scope or {}
+    return scope.get("factory") is not None or scope.get("shift") is not None or bool(scope.get("managers"))
+
+
+def _avg(vals: list) -> Optional[float]:
+    vals = [v for v in vals if v is not None]
+    return round(sum(vals) / len(vals), 2) if vals else None
+
+
+def totals_of(rows: list[dict]) -> dict:
+    """The team figures over these rows: owners, cells, the average and best
+    total, and each KPI's average score over the cells it scored."""
+    return {
+        "owners": len({r["owner_id"] for r in rows if r["owner_id"]}), "cells": len(rows),
+        "avg_total": _avg([r["total"] for r in rows]),
+        "best": max((r["total"] for r in rows), default=None),
+        "by_kpi": {k: {"scored": sum(1 for r in rows if (r.get(k) or {}).get("score") is not None),
+                       "avg_score": _avg([(r.get(k) or {}).get("score") for r in rows])}
+                   for k in KPI_KEYS},
+    }
+
+
+def board(db: Session, m: date, scope: Optional[dict] = None,
+          at: Optional[datetime] = None, full: Optional[dict] = None) -> dict:
     """Everything the page shows for month `m`, within `scope`: the
-    leaderboard rows, each KPI's month payload for its own tab, the rules."""
+    leaderboard rows, each KPI's month payload for its own tab, the rules.
+
+    The ROWS are always the whole board's (2026-11-30): every ranked cell of
+    every plant is scored and placed once (`_place`), and a scope only picks
+    which of those rows it shows — so a cell carries one place on every
+    screen, a filter never renumbers it, and every viewer reads one ranking.
+    `full` is that unscoped board when the caller already holds it; a scoped
+    build without it builds it first. Nothing here reads the viewer: what a
+    viewer may see is `cut` after."""
     from app.identity import photo_versions
 
     scope = scope or {}
+    if _scoped(scope) and full is None:
+        full = board(db, m, {}, at)
     at = at or now_aware()
     now = local(at)
     d = last_day(m)
@@ -252,7 +334,29 @@ def board(db: Session, payload: dict, m: date, scope: Optional[dict] = None,
         return {**base, "rows": [], "totals": None, "concerns": None,
                 "options": {"shifts": [], "brigadirs": []}}
 
-    per_cell = _concerns_by_cell(db, payload, m, d, scope)
+    if full is not None:
+        rows = [dict(r) for r in full.get("rows") or [] if _scope_ok(r, scope)]
+    else:
+        rows = _rows(db, m, d, cmap, rules, tv, fo, cp, arank, au_live)
+    totals = totals_of(rows)
+    # The concerns tab's own headline: the month's filings over the rows.
+    c_sum = {s: sum(r["concerns"][s] for r in rows) for s in ("done", "doing", "todo", "uplifted")}
+    c_total = sum(c_sum.values())
+    c_rated = c_total - c_sum["uplifted"]
+    concerns = {**c_sum, "total": c_total, "rated": c_rated, "open": c_sum["doing"] + c_sum["todo"],
+                "pct0": cc.whole_pct(c_sum["done"], c_rated),
+                "no_concern_cells": sum(1 for r in rows if r["concerns"]["total"] == 0),
+                "no_pct_cells": sum(1 for r in rows if r["concerns"]["total"] and not r["concerns"]["rated"])}
+    return {**base, "rows": rows, "totals": totals, "concerns": concerns,
+            "options": options(cmap)}
+
+
+def _rows(db: Session, m: date, d: date, cmap: dict, rules: dict, tv: dict, fo: dict, cp: dict,
+          arank: dict, au_live: bool) -> list[dict]:
+    """Every ranked cell of every plant, scored and placed — the board's rows."""
+    from app.identity import photo_versions
+
+    per_cell = _concerns_by_cell(db, m, d)
     trank = {x["key"]: x for x in tv.get("ranking") or []}
     frank = {x["key"]: x for x in fo.get("ranking") or []}
     crank = {x["key"]: x for x in cp.get("ranking") or []}
@@ -263,7 +367,7 @@ def board(db: Session, payload: dict, m: date, scope: Optional[dict] = None,
 
     rows: list[dict] = []
     for k, c in cmap.items():
-        if not ranked(c) or not _scope_ok(c, scope):
+        if not ranked(c):
             continue
         t = trank.get(k)
         f = frank.get(k)
@@ -278,7 +382,7 @@ def board(db: Session, payload: dict, m: date, scope: Optional[dict] = None,
                        "score": f.get("score"), "points": points_of(f.get("score"), w_f)}
         cm = crank.get(k)
         compliance = None
-        if cm is not None:
+        if COMPLIANCE_ON_BOARD and cm is not None:
             compliance = {"all": cm.get("all", 0), "counted": cm.get("counted", 0),
                           "compliant": cm.get("compliant", 0), "rate": cm.get("rate"), "pct0": cm.get("pct0"),
                           "score": cm.get("score"), "points": points_of(cm.get("score"), w_c)}
@@ -301,43 +405,111 @@ def board(db: Session, payload: dict, m: date, scope: Optional[dict] = None,
             "compliance": compliance, "audit": audit,
             "total": total, "pct": int(round(total / MAX_POINTS * 100)),
         })
-    _rank(rows)
+    _place(rows)
 
     photos = photo_versions(db, [r["owner_key"] for r in rows])
     for r in rows:
         r["photo_ver"] = photos.get(r["owner_key"]) if r["owner_key"] else None
+    return rows
 
-    def avg(vals: list) -> Optional[float]:
-        vals = [v for v in vals if v is not None]
-        return round(sum(vals) / len(vals), 2) if vals else None
 
-    totals = {
-        "owners": len({r["owner_id"] for r in rows if r["owner_id"]}), "cells": len(rows),
-        "avg_total": avg([r["total"] for r in rows]),
-        "best": max((r["total"] for r in rows), default=None),
-        "by_kpi": {
-            "concerns": {"scored": sum(1 for r in rows if r["concerns"]["score"] is not None),
-                         "avg_score": avg([r["concerns"]["score"] for r in rows])},
-            "turnover": {"scored": sum(1 for r in rows if (r["turnover"] or {}).get("score") is not None),
-                         "avg_score": avg([(r["turnover"] or {}).get("score") for r in rows])},
-            "foreign": {"scored": sum(1 for r in rows if (r["foreign"] or {}).get("score") is not None),
-                        "avg_score": avg([(r["foreign"] or {}).get("score") for r in rows])},
-            "compliance": {"scored": sum(1 for r in rows if (r["compliance"] or {}).get("score") is not None),
-                           "avg_score": avg([(r["compliance"] or {}).get("score") for r in rows])},
-            "audit": {"scored": sum(1 for r in rows if (r["audit"] or {}).get("score") is not None),
-                      "avg_score": avg([(r["audit"] or {}).get("score") for r in rows])},
-        },
+# ── who sees what (2026-11-30) ────────────────────────────────────────────────
+# The operator: a LEADER sees only their own results («Mening KPI» — their
+# owned cells, their places, the plant's average, the month before); a
+# BRIGADIR the board filtered to their own unit; shift managers, top managers
+# and admins every cell. A personal «see all» grant on the page widens a
+# brigadir or a leader to every cell, as it always did on scoped pages.
+
+PAGE = "leaders-kpi"
+
+
+def viewer(db: Session, payload: dict) -> dict:
+    """{kind: all | unit | own, admin, factory (a plant-bound top-manager's
+    plant, else None), unit (a brigadir's)}."""
+    from app.capabilities import page_admin, page_scope_is_all
+    from app.services.factory_scope import plant_bound, viewer_factory_id
+
+    role = (payload or {}).get("role")
+    admin = page_admin(db, payload, "leaders-kpi")
+    factory = viewer_factory_id(db, payload) if plant_bound(db, payload) else None
+    if admin or role not in ("supervisor", "leader") or page_scope_is_all(db, payload, PAGE):
+        kind = "all"
+    else:
+        kind = "unit" if role == "supervisor" else "own"
+    return {"kind": kind, "admin": admin, "factory": factory,
+            "unit": payload.get("role_id") if kind == "unit" else None}
+
+
+def _cc_stub(cp: dict) -> dict:
+    """The compliance half for everyone but an admin while HR's figures are
+    not in: its rule (for «Qanday hisoblanadi?») and nothing measured."""
+    return {**{k: cp[k] for k in ("month", "state", "rule", "configured") if k in cp},
+            "hr_pending": True, "ranking": [], "totals": None, "notes": []}
+
+
+def cut(out: dict, view: dict) -> dict:
+    """The board as this viewer may see it. The scope was already forced to
+    their plant or unit before the build (the router); what is left is the
+    compliance half, which only an admin sees while HR's figures are not in.
+    A NEW dict: the answer it is cut from is kept and shared."""
+    if view["admin"] or COMPLIANCE_ON_BOARD or not out.get("compliance"):
+        return out
+    return {**out, "compliance": _cc_stub(out["compliance"])}
+
+
+def _pick(d: Optional[dict], *keys) -> dict:
+    d = d or {}
+    return {k: d[k] for k in keys if k in d}
+
+
+def mine(full: dict, keys: set, prev: Optional[dict] = None) -> dict:
+    """«Mening KPI» — a leader's own results, read off the whole board: their
+    cells' rows (every place, out of how many), each plant's team figures for
+    the average beside every score, the month before for the same cells, and
+    each KPI's working for THEIR cells only — built by keeping, never by
+    deleting, so nothing about another cell can ride along."""
+    rows = [r for r in full.get("rows") or [] if r["key"] in keys]
+    plants = {}
+    for fid in {r.get("factory_id") for r in rows}:
+        plants[str(fid)] = totals_of([r for r in full.get("rows") or [] if r.get("factory_id") == fid])
+    tv, fo, au = full.get("turnover") or {}, full.get("foreign") or {}, full.get("audit") or {}
+    own = lambda items, field="key": [x for x in items or [] if x.get(field) in keys]  # noqa: E731
+    out = {
+        **_pick(full, "month", "past_from", "state", "period", "as_of", "now", "max_points", "kpis", "rules"),
+        "rows": rows,
+        "plants": plants,
+        "plant_count": len({r.get("factory_id") for r in full.get("rows") or []}),
+        "totals": full.get("totals"),
+        "turnover": {**_pick(tv, "month", "state", "as_of", "rule"),
+                     "ranking": own(tv.get("ranking")), "leavers": own(tv.get("leavers"), "cell_key")},
+        "foreign": {**_pick(fo, "month", "state", "as_of", "rule"),
+                    "ranking": own(fo.get("ranking")), "complaints": own(fo.get("complaints"), "cell_key")},
+        "audit": {**_pick(au, "month", "rule", "source"), "audits": own(au.get("audits"))},
+        "compliance": _cc_stub(full.get("compliance") or {}),
+        "prev": None,
     }
-    # The concerns tab's own headline: the month's filings over the rows.
-    c_sum = {s: sum(r["concerns"][s] for r in rows) for s in ("done", "doing", "todo", "uplifted")}
-    c_total = sum(c_sum.values())
-    c_rated = c_total - c_sum["uplifted"]
-    concerns = {**c_sum, "total": c_total, "rated": c_rated, "open": c_sum["doing"] + c_sum["todo"],
-                "pct0": cc.whole_pct(c_sum["done"], c_rated),
-                "no_concern_cells": sum(1 for r in rows if r["concerns"]["total"] == 0),
-                "no_pct_cells": sum(1 for r in rows if r["concerns"]["total"] and not r["concerns"]["rated"])}
-    return {**base, "rows": rows, "totals": totals, "concerns": concerns,
-            "options": options(cmap)}
+    if prev and prev.get("rows"):
+        out["prev"] = {**_pick(prev, "month", "kpis"),
+                       "rows": [r for r in prev["rows"] if r["key"] in keys],
+                       "totals": {"by_kpi": (prev.get("totals") or {}).get("by_kpi") or {}}}
+    return out
+
+
+def visible_keys(db: Session, payload: dict, m: date) -> Optional[set]:
+    """The cells (by code key) whose people this viewer may be shown for
+    month `m` — None = every cell. The explain dialogs' people lists ask it."""
+    view = viewer(db, payload)
+    if view["kind"] == "all" and view["factory"] is None:
+        return None
+    cmap = cell_map(db, last_day(m))
+    if view["kind"] == "all":
+        return {k for k, c in cmap.items() if c.get("factory_id") == view["factory"]}
+    if view["kind"] == "unit":
+        return {k for k, c in cmap.items() if c.get("manager_id") == view["unit"]}
+    from app.identity import viewer_leader_profile_ids
+
+    ids = set(viewer_leader_profile_ids(db, payload))
+    return {k for k, c in cmap.items() if c.get("owner_id") in ids}
 
 
 def concerns_register(db: Session, payload: dict, m: date, scope: Optional[dict] = None,

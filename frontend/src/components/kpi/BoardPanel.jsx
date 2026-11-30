@@ -6,13 +6,13 @@
 // and the other way round; a click opens that KPI's own working, and «Ballar
 // hisobi» the score × weight arithmetic.
 import { useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Calculator, ChevronRight, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Calculator, ChevronRight, Minus, UserRound } from "lucide-react";
 import Button from "../ui/Button";
 import { TONE_HEX } from "../../utils/statusBands";
 import { fill } from "../../pages/leadersKpiText";
 import KpiRadar from "./KpiRadar";
 import { Delta, ScorePips } from "./KpiBits";
-import { boardAxes, figureOf, fracTone } from "./kpiUtil";
+import { PLACE_KINDS, boardAxes, figureOf, fracTone } from "./kpiUtil";
 
 function Item({ it, row, T, on, setHover, onExplain }) {
   const tone = fracTone(it.value, it.max);
@@ -59,7 +59,31 @@ function Section({ title, tone, items, empty, hover, ...rest }) {
   );
 }
 
-export default function BoardPanel({ row, data, prevRow, keys, T, tl, onExplain, onPoints }) {
+// The cell's places in every group it belongs to (2026-11-30, the operator:
+// «all visible: all, in the plant, in the shift, in the unit») — the plant's
+// is the ranking's own number. «Across plants» only where it says more.
+function PlaceStrip({ row, T }) {
+  const p = row.places || {};
+  const of = row.of || {};
+  const kinds = PLACE_KINDS.filter((k) => p[k] != null
+    && (k !== "all" || p.all !== p.plant || of.all !== of.plant));
+  if (!kinds.length) return null;
+  return (
+    <dl className="grid gap-2 px-1" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))" }}>
+      {kinds.map((k) => (
+        <div key={k} className="min-w-0 rounded-xl px-3 py-2" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+          <dt className="text-[11px] truncate" style={{ color: "var(--text-3)" }}>{T.placeIn[k]}</dt>
+          <dd className="flex flex-wrap items-baseline gap-x-1 mt-0.5 tabular-nums min-w-0">
+            <span className="text-[15px] font-semibold whitespace-nowrap" style={{ color: "var(--text-1)" }}>{fill(T.bdRank, { r: p[k] })}</span>
+            <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--text-3)" }}>/ {of[k]}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default function BoardPanel({ row, data, prevRow, keys, T, tl, onExplain, onPoints, onLeaderView }) {
   const [hover, setHover] = useState(null);
   const axes = boardAxes(row, data, prevRow, keys, T);
   const live = axes.filter((a) => a.live);
@@ -77,12 +101,18 @@ export default function BoardPanel({ row, data, prevRow, keys, T, tl, onExplain,
     <div className="grid gap-x-10 gap-y-5 items-center px-3 py-6 sm:px-6 lg:grid-cols-2">
       <KpiRadar axes={axes} name={name} T={T} active={hover} onHover={setHover} onAxis={(k) => onExplain(k, row)} />
       <div className="min-w-0 space-y-4">
+        <PlaceStrip row={row} T={T} />
         <Section title={T.bdStrengths} tone="ok" items={strengths} empty={T.bdNoStrengths}
           {...shared} hover={hover} />
         <Section title={T.bdGrowth} tone="bad" items={growth} empty={T.bdNoGrowth}
           {...shared} hover={hover} />
-        <div className="px-1">
+        <div className="px-1 flex flex-wrap items-center gap-2">
           <Button size="md" variant="ghost" icon={<Calculator size={14} />} onClick={() => onPoints(row)}>{T.bdPoints}</Button>
+          {onLeaderView && (
+            <Button size="md" variant="secondary" className="ml-auto" icon={<UserRound size={14} />} onClick={() => onLeaderView(row)}>
+              {T.bdLeaderView}
+            </Button>
+          )}
         </div>
       </div>
     </div>

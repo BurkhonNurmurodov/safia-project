@@ -21,6 +21,8 @@ import { useLang } from "../../context/LangContext";
  *   value    – ISO date "YYYY-MM-DD" (with `week`: any day of the week)
  *   onChange – (iso: string) => void
  *   max      – ISO upper bound; defaults to today. Pass null for no bound.
+ *   min      – with `month` / `year`: the first period offered — «‹» stops
+ *              there and the picker mutes everything before it.
  *              With `week`, «next» stays enabled while the next week still
  *              starts on or before it.
  *   week     – step whole weeks (see above)
@@ -73,11 +75,11 @@ function mondayOf(iso) {
 
 export default function DayStepper({
   value, onChange, max = toISO(new Date()), week = false, rolling = false, dotPrev = null, dotNext = null,
-  compactUntil = "sm", marked = null, fillPhone = false, month = false, year = false,
+  compactUntil = "sm", marked = null, fillPhone = false, month = false, year = false, min = null,
 }) {
   const { t } = useLang();
   const grain = year ? "year" : month ? "month" : null;
-  if (grain) return <PeriodStepper {...{ value, onChange, max, grain, fillPhone, t }} />;
+  if (grain) return <PeriodStepper {...{ value, onChange, max, min, grain, fillPhone, t }} />;
   const step = week ? 7 : 1;
   const roll = week && rolling;
   const from = week && !roll ? mondayOf(value) : value;
@@ -142,11 +144,13 @@ export default function DayStepper({
 
 // The month / year steppers: the same chrome as the day and week ones, the
 // label being DateRangePicker's whole-month / whole-year picker.
-function PeriodStepper({ value, onChange, max, grain, fillPhone, t }) {
+function PeriodStepper({ value, onChange, max, min, grain, fillPhone, t }) {
   const from = firstOf(value, grain);
   const prev = addPeriodISO(from, grain, -1);
   const next = addPeriodISO(from, grain, 1);
   const atMax = max != null && next > max;
+  // `min` — the first period offered (a page with «no earlier months»).
+  const atMin = min != null && prev < firstOf(min, grain);
   const cap = grain === "year" ? "Year" : "Month";
   const prevLabel = t(`ui.dayStepper.prev${cap}`);
   const nextLabel = t(`ui.dayStepper.next${cap}`);
@@ -154,13 +158,15 @@ function PeriodStepper({ value, onChange, max, grain, fillPhone, t }) {
   const chrome = { background: "var(--bg-card)", border: "1px solid var(--border-md)", color: "var(--text-2)" };
   return (
     <div className={`flex items-center gap-1.5 min-w-0${fillPhone ? " max-sm:w-full" : ""}`}>
-      <button type="button" onClick={() => onChange(prev)} aria-label={prevLabel} title={prevLabel} className={btn} style={chrome}>
+      <button type="button" onClick={() => onChange(prev)} disabled={atMin} aria-label={prevLabel} title={prevLabel}
+        className={btn} style={{ ...chrome, opacity: atMin ? 0.4 : 1 }}>
         <ChevronLeft size={16} />
       </button>
       <DateRangePicker
         month={grain === "month"}
         year={grain === "year"}
         max={max}
+        min={min ?? undefined}
         dateFrom={from}
         dateTo={from}
         setDateFrom={(v) => v && onChange(firstOf(v, grain))}

@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.permissions import require_page
 from app.capabilities import require_page_admin
-from app.services import action_log, kept_answer, turnover
+from app.services import action_log, kept_answer, leaders_kpi, turnover
 
 router = APIRouter(prefix="/api/turnover", tags=["turnover"])
 
@@ -65,9 +65,13 @@ def month(
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: dict = Depends(require_page(PAGE)),
+    payload: dict = Depends(require_page(PAGE)),
 ):
     """Everything the page shows for one month, within the scope."""
+    if leaders_kpi.viewer(db, payload)["kind"] != "all":
+        # No page calls this; the board serves a brigadir their unit and a
+        # leader their own cells (2026-11-30) — never every cell's lists.
+        raise HTTPException(status_code=403, detail={"code": "scoped_viewer", "message": "read /api/leaders-kpi"})
     return turnover.month_payload(db, _month(month), _scope(factory, shift, managers))
 
 
@@ -76,12 +80,16 @@ def people(
     month: Optional[str] = Query(None),
     keys: str = Query(""),
     db: Session = Depends(get_db),
-    _: dict = Depends(require_page(PAGE)),
+    payload: dict = Depends(require_page(PAGE)),
 ):
     """Who was counted as working in these cells (by code key) — the explain
     dialog's list, asked only when it opens."""
     want = [k.strip() for k in keys.split(",") if k.strip()][:40]
-    return turnover.people_of(db, _month(month), want)
+    m = _month(month)
+    seen = leaders_kpi.visible_keys(db, payload, m)     # a brigadir's unit, a leader's own cells
+    if seen is not None:
+        want = [k for k in want if k in seen]
+    return turnover.people_of(db, m, want)
 
 
 # ── the dismissal reasons that do not count (admin) ───────────────────────────

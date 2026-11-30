@@ -240,6 +240,9 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
       <EmptyState icon={Users} title={state === "before" ? T.beforeTitle : mLabel}
         message={state === "before" ? T.before : T.future} showUploadLink={false} />
     );
+  } else if (cp.hr_pending) {
+    // Our own figure is the admins' alone until HR's is loaded (2026-11-30).
+    body = <EmptyState icon={Users} title={T.cpHrTitle} message={T.cpHrMsg} showUploadLink={false} />;
   } else if (cp.configured === false) {
     body = <EmptyState icon={AlertTriangle} title={T.cpNotConfTitle} message={T.cpNotConfMsg} showUploadLink={false} />;
   } else if (!read?.ok) {

@@ -82,20 +82,87 @@ function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick }
   );
 }
 
-export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick }) {
+// A podium step SEVERAL cells share (places never skip a number, so early in
+// a month many may stand on one): their owners' photos stacked, how many, the
+// total they share. Pressed, the ranking below shows only them.
+function PodiumGroup({ step, first, T, tl, phone, theme, pressed, onPress }) {
+  const medal = medalOf(step.rank, theme) || medalOf(3, theme);
+  const shown = step.cells.slice(0, phone ? 3 : 4);
+  const more = step.cells.length - shown.length;
+  const size = phone ? (first ? 40 : 34) : (first ? 60 : 50);
+  const total = Number(step.cells[0].total).toFixed(2);
+  return (
+    <button type="button" onClick={onPress} aria-pressed={pressed}
+      aria-label={`${fill(T.bdRank, { r: step.rank })}: ${fill(T.podCells, { n: step.cells.length })} — ${total} / ${MAX_POINTS}`}
+      className="group relative w-full rounded-2xl overflow-hidden text-center outline-none transition-transform duration-200 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[var(--brand-ring)]"
+      style={{
+        background: pressed ? hexA(medal, 0.1) : "var(--bg-card)",
+        border: `1px solid ${hexA(medal, pressed ? 0.85 : first ? 0.55 : 0.32)}`,
+        boxShadow: first ? `0 22px 48px -24px ${hexA(medal, 0.65)}` : "none",
+      }}>
+      <span aria-hidden className="absolute inset-0 pointer-events-none"
+        style={{ background: `radial-gradient(130% 75% at 50% -12%, ${hexA(medal, first ? 0.3 : 0.17)} 0%, transparent 70%)` }} />
+      <span aria-hidden className="absolute top-0 h-px pointer-events-none"
+        style={{ left: 28, right: 28, background: `linear-gradient(90deg, transparent, ${hexA(medal, 0.95)}, transparent)` }} />
+      <div className="relative flex flex-col items-center" style={{ padding: phone ? (first ? "22px 6px 12px" : "16px 6px 10px") : (first ? "30px 18px 18px" : "22px 16px 16px") }}>
+        <span className="absolute font-black leading-none tabular-nums" style={{ top: phone ? 6 : 12, left: phone ? 9 : 16, color: medal, fontSize: phone ? 20 : (first ? 34 : 28) }}>{step.rank}</span>
+        {pressed && !phone && <X size={14} className="absolute" style={{ top: 14, right: 14, color: "var(--text-3)" }} aria-hidden />}
+        <span className="flex items-center justify-center" style={{ paddingLeft: size * 0.3 }}>
+          {shown.map((x, i) => (
+            <span key={x.key} className="rounded-full" style={{ marginLeft: -size * 0.3, padding: 2, background: "var(--bg-card)", zIndex: shown.length - i }}>
+              <ProfileAvatar name={x.owner ? tl(x.owner) : "—"} colorKey={x.owner || ""} profileKey={x.owner_key} photoVer={x.photo_ver} size={size} />
+            </span>
+          ))}
+          {more > 0 && (
+            <span className="grid place-items-center rounded-full font-semibold tabular-nums"
+              style={{ marginLeft: -size * 0.3, width: size + 4, height: size + 4, fontSize: phone ? 11 : 13,
+                background: hexA(medal, 0.18), color: "var(--text-1)", boxShadow: "0 0 0 2px var(--bg-card)" }}>+{more}</span>
+          )}
+        </span>
+        <div className={`mt-2.5 font-semibold ${phone ? "text-[12.5px] leading-tight min-h-[2.5em] flex items-center justify-center" : "text-[15px]"}`}
+          style={{ color: "var(--text-1)" }}>{fill(T.podCells, { n: step.cells.length })}</div>
+        <div className={`mt-0.5 ${phone ? "text-[11px]" : "text-xs"}`} style={{ color: pressed ? "var(--text-2)" : "var(--text-3)" }}>
+          {pressed ? T.bdFilterOn : "\u00a0"}
+        </div>
+        <div className={`flex items-baseline gap-1 ${phone ? "mt-1.5" : "mt-3"}`}>
+          <span className="font-bold leading-none" style={{ color: "var(--text-1)", letterSpacing: "-0.02em",
+            fontSize: phone ? (first ? 22 : 19) : (first ? 36 : 30) }}>{total}</span>
+          <span className={phone ? "text-[11px]" : "text-sm"} style={{ color: "var(--text-3)" }}>/ {MAX_POINTS}</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// One step per PLACE (2026-11-30, the operator — places never skip, so a
+// step may hold several cells): 1st · 2nd · 3rd, the three best places on the
+// list. A step one cell holds is that cell's card, as before; a shared step
+// stacks its cells and narrows the ranking to them when pressed.
+export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, onPlace }) {
   const { theme } = useTheme();
   const phone = useIsMobile();
-  const top = rows.filter((x) => x.total > 0).slice(0, 3);
+  const steps = [];
+  for (const x of rows.filter((r) => r.total > 0).slice().sort((a, b) => a.rank - b.rank)) {
+    const last = steps[steps.length - 1];
+    if (last && last.rank === x.rank) last.cells.push(x);
+    else if (steps.length < 3) steps.push({ rank: x.rank, cells: [x] });
+    else break;
+  }
   // The board's medals on the board's terms: a podium only above three, or it
   // would hand a medal to everybody on the list.
-  if (rows.length <= 3 || top.length < 3) return null;
-  const order = [top[1], top[0], top[2]];
+  if (rows.length <= 3 || steps.length < 3) return null;
+  const order = [steps[1], steps[0], steps[2]];
   return (
     <div className="grid items-end gap-2 sm:gap-4 pt-2 mb-4" style={{ gridTemplateColumns: "1fr 1.14fr 1fr" }}>
-      {order.map((x, i) => (
-        <div key={x.key} style={{ transform: i === 1 ? `translateY(-${phone ? 6 : 10}px)` : undefined }}>
-          <PodiumCard x={x} first={i === 1} keys={keys} rules={rules} T={T} tl={tl} move={moves?.get(x.key) ?? null}
-            phone={phone} theme={theme} onPick={onPick} />
+      {order.map((st, i) => (
+        <div key={st.rank} style={{ transform: i === 1 ? `translateY(-${phone ? 6 : 10}px)` : undefined }}>
+          {st.cells.length === 1 ? (
+            <PodiumCard x={st.cells[0]} first={i === 1} keys={keys} rules={rules} T={T} tl={tl} move={moves?.get(st.cells[0].key) ?? null}
+              phone={phone} theme={theme} onPick={onPick} />
+          ) : (
+            <PodiumGroup step={st} first={i === 1} T={T} tl={tl} phone={phone} theme={theme}
+              pressed={place === st.rank} onPress={() => onPlace?.(st.rank)} />
+          )}
         </div>
       ))}
     </div>

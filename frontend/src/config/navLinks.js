@@ -121,7 +121,9 @@ export const ALL_LINKS = [
   // (2026-10-19; it merged /worker-concerns, /turnover and /foreign-objects).
   // On the admin launcher it is a page of the «HR» app (2026-11-03, the
   // operator) beside «Brigadirlar KPI»; for anybody else it stays in Liderlar.
-  { to: "/leaders-kpi", page: "leaders-kpi", key: "nav.leadersKpi", icon: Award, group: "leaders", app: "hr" },
+  // A leader opens their own results here and reads it as «Mening KPI»
+  // (2026-11-30); `keyFor` names a link per role — read through `linkKey`.
+  { to: "/leaders-kpi", page: "leaders-kpi", key: "nav.leadersKpi", keyFor: { leader: "nav.myKpi" }, icon: Award, group: "leaders", app: "hr" },
   // «Brigadirlar KPI» — HR's monthly brigadir KPI: turnover and the quality
   // register's corrective measures computed, mentoring / KRU / payout to come.
   { to: "/brigadirs-kpi", page: "brigadirs-kpi", key: "nav.brigadirsKpi", icon: BadgeCheck, group: "leaders", app: "hr" },
@@ -295,6 +297,9 @@ const GROUP_APP = { cells: "overview", people: "hr", verifix: "hr" };
 
 export const appOf = (link) => link.app ?? GROUP_APP[link.group] ?? link.group;
 
+// The i18n key a link is named by for this role — its `keyFor[role]`, else `key`.
+export const linkKey = (link, role) => link?.keyFor?.[role] || link?.key;
+
 // For a launcher role «/» is the launcher, so the overview answers at /overview.
 export const adminPath = (to) => (to === "/" ? "/overview" : to);
 
@@ -325,4 +330,4 @@ export const LEADER_PHONE_JOBS = [
   { id: "kutish",     to: "/idle-cell",                       page: "idle-cell",     icon: Timer,             hue: "#a855f7", light: "#9333ea" },
   { id: "natijam",    to: "/leaders",       tab: "monitor",   page: "leaders",       icon: Trophy,            hue: "#ec4899", light: "#db2777" },
 ];
-export const LEADER_PHONE_QUIET = ["/concerns", "/tasks", "/education", "/exam"];
+export const LEADER_PHONE_QUIET = ["/leaders-kpi", "/concerns", "/tasks", "/education", "/exam"];

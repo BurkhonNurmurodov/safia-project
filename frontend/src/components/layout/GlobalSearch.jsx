@@ -18,7 +18,7 @@ import { useTranslit } from "../../utils/transliterate";
 import { searchFold, matchScore } from "../../utils/searchFold";
 import useIsMobile from "../../hooks/useIsMobile";
 import useLeaveRef from "../../hooks/useLeaveRef";
-import { ALL_LINKS, NAV_GROUPS, adminPath } from "../../config/navLinks";
+import { ALL_LINKS, NAV_GROUPS, adminPath, linkKey } from "../../config/navLinks";
 import { usesLauncher } from "../../utils/launcherRoles";
 import { nameCase } from "../people/peopleUtil";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
@@ -128,7 +128,7 @@ export default function GlobalSearch({ drawer = false, onPick }) {
     return ALL_LINKS
       .filter((l) => (l.adminOnly ? (isAdmin || !!l.roles?.includes(auth?.role) || (!!l.cap && capCan(l.cap))) : can(l.page)))
       .flatMap((l) => {
-        const own = t(l.key);
+        const own = t(linkKey(l, auth?.role));
         const jobs = leaderPhone ? LEADER_PHONE_JOBS.filter((j) => j.to === l.to) : [];
         if (jobs.length) {
           return jobs.map((j) => ({

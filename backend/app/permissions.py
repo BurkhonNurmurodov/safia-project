@@ -241,7 +241,12 @@ DEFAULT_PAGE_ACCESS = {
     # them is renamed onto this key, its scope carried). It lists who left and
     # why and every complaint's text, and a leader's own scope is enforced
     # server-side by every endpoint it reads.
-    "leaders-kpi": [],
+    # OPEN to the four production roles from 2026-11-30 (the operator: «open
+    # Leaders KPI for everyone starting from November») — a leader reads only
+    # their own results («Mening KPI»), a brigadir their own unit, the managers
+    # every cell (`leaders_kpi.viewer`); `startup.leaders_kpi_open` ticks them
+    # in a stored matrix once.
+    "leaders-kpi": ["top-manager", "shift-manager", "supervisor", "leader"],
     # «Brigadirlar KPI» — HR's monthly brigadir KPI (2026-11-02): turnover and
     # the quality register's corrective measures computed, mentoring / KRU /
     # payout left as places. ADMIN-ONLY until the operator opens it on the

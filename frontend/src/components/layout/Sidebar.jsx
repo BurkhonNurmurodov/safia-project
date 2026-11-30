@@ -16,7 +16,7 @@ import { useLang } from "../../context/LangContext";
 import { usePageAccess } from "../../hooks/usePageAccess";
 import { useCapabilities } from "../../hooks/useCapabilities";
 import { canAccessPage } from "../../config/pages";
-import { ALL_LINKS, NAV_GROUPS, ADMIN_PAGE_LINKS, adminPath } from "../../config/navLinks";
+import { ALL_LINKS, NAV_GROUPS, ADMIN_PAGE_LINKS, adminPath, linkKey } from "../../config/navLinks";
 import { idleSolutionsOpenFor } from "../../config/idleSolutions";
 import { openApp, rememberPage } from "../../utils/apps";
 import { navName } from "../../utils/navLayout";
@@ -237,7 +237,9 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
   // `label` names the row instead of its register key (a leader's phone calls
   // /tasks «Rahbariyat vazifalari»). Rows are 44px on a phone (py-3 over the
   // 20px line), the drawer's touch target.
-  const renderLink = ({ to, key, icon: Icon, danger }, indent = false, label = null) => {
+  const renderLink = (link, indent = false, label = null) => {
+    const { to, icon: Icon, danger } = link;
+    const key = linkKey(link, auth?.role);
     const badgeCount = badgeFor(to);
     const badge = badgeCount > 0;
     return (

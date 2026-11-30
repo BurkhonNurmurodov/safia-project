@@ -28,7 +28,7 @@ import { usesLauncher } from "../../utils/launcherRoles";
 import { ScopedErrorBoundary } from "../ui/ErrorBoundary";
 import { LeaveGuardProvider } from "./LeaveGuard";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
-import { ALL_LINKS } from "../../config/navLinks";
+import { ALL_LINKS, linkKey } from "../../config/navLinks";
 import { jobOfScreen, useLeaderTab } from "./leaderPhoneNav";
 import { shellText } from "./shellPhoneText";
 
@@ -643,7 +643,7 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
   }
   if (phone && !barTitle) {
     const link = ALL_LINKS.find((l) => l.to === pathname);
-    if (link) barTitle = t(link.key);
+    if (link) barTitle = t(linkKey(link, auth?.role));
   }
   // «Bugun» and «Natijam» share a path; each tab keeps its own scroll place.
   const scrollKey = leaderPhone && pathname === "/leaders" ? `${pathname}#${leaderTab}` : pathname;

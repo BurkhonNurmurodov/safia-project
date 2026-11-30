@@ -19,7 +19,7 @@ keys are gone from `PAGE_KEYS` — `startup.merge_leader_kpi_pages` (no flag:
 the trigger state cannot recur) drops them from a stored role × page matrix,
 renames a personal `page.view.<old>` grant to `page.view.leaders-kpi` where no
 row exists (else drops it) and drops a deny. **Admin-only until the operator
-opens it on the org chart's «Ilovalar»** — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
+opens it on the org chart's «Ilovalar»** (opened to the four production roles on 2026-11-30 — see «Liderlar KPI for every role» below) — `DEFAULT_PAGE_ACCESS["leaders-kpi"] = []`; the
 concerns page's supervisor / leader roles were deliberately NOT carried over.
 `leaders-kpi` sits in `capabilities.SCOPED_PAGES` (a «see all» grant at "all"
 widens a supervisor's or leader's reach as it did on the concerns page); exam
@@ -314,6 +314,97 @@ tasks 40/41 name it.
 
 The three sections below describe the KPIs' figures and rules, which did not
 change; where they speak of their own PAGE, read «a tab of /leaders-kpi».
+
+## «Liderlar KPI» for every role — «Mening KPI», a brigadir's unit, places that never skip (2026-11-30)
+
+The operator, 2026-11-30: «open Leaders KPI page for everyone starting from
+November, no previous months», then, asked one by one: «design one page for
+the leaders to see only their own results. Supervisors (brigadirs) see this
+page only filtered to their unit. Shift-managers, top-managers and admins see
+all of them, the current page», «the ranking shouldn't skip any number — even
+after multiple 1st places comes 2nd place», and on category compliance: «ours
+is not correct data … 0 for everyone for this category; when HR finishes
+calculating it, I'll share it with you and you put the results».
+
+- **Who sees what** — `leaders_kpi.viewer(db, payload)` is THE answer, and the
+  page asks the same question (`LeadersKpi.jsx`): `all` (admins, top- and
+  shift-managers, any other role the page was ticked for, and a brigadir or a
+  leader holding a «see all» grant on the page), `unit` (a brigadir: the board
+  locked to their own unit — the server forces `managers=[role_id]`, the
+  filter panel shows their unit as a static chip), `own` (a leader:
+  `GET /api/leaders-kpi/me`, never `GET /api/leaders-kpi` — that answers 403
+  `own_view`). A plant-bound top-manager is forced to their plant. Shift
+  managers read every cell's concerns register too (`worker_concerns
+  ._viewer_lock`).
+- **One board for every viewer.** `board(db, m, scope)` no longer reads the
+  viewer: the concerns half is counted for EVERY cell (`_concerns_by_cell`, no
+  lock — counted inside a leader's lock every other cell's concerns read as
+  none and every viewer got a different ranking). The ROWS are always the
+  whole board's: every ranked cell of every plant is scored and placed once,
+  and a scope only picks which rows it shows (`full=`), so a filter never
+  renumbers a cell. The router keeps the whole board and each scope as one
+  answer for everybody (`_board_key` holds no viewer; `max_keys` 96), and only
+  an admin waits for a build newer than their own last write (`_kept`): a
+  leader who just filed a checklist would otherwise rebuild the board on every
+  open. `cut(out, view)` returns a NEW dict — the kept answer is shared.
+- **Places never skip a number** (`_place`): ties share a place and the next
+  total takes the next one — 1, 1, 2. Every row carries its place in four
+  groups, `places` = {plant, shift, unit, all} out of `of` = the group's cells;
+  `rank` is the PLANT's — the number every screen prints. The board's opened
+  row shows the four as a strip («O'rinlar»; «Barcha zavodlarda» only where it
+  differs from the plant's), `CellKpiModal` prints «{place} / {plant's cells}».
+  Only Leaders KPI numbers this way — «Brigadirlar KPI», «Brigadirlar
+  reytingi» and /leaders keep 1, 1, 3 (the operator's call).
+- **The podium has one step per PLACE** (`BoardHero.BoardPodium`): 1st · 2nd ·
+  3rd, the three best places on the list. A step one cell holds is its card as
+  before; a step several cells share stacks their photos («4 ta yacheyka»,
+  their shared total) and, pressed, narrows the ranking to them (`place` in
+  `LeaderboardTab`, beside the zone tiles' filter).
+- **«Mening KPI»** (`components/kpi/MyKpi.jsx`; the menu names the page so for
+  a leader — `navLinks` `keyFor`, read through `linkKey` by the sidebar, the
+  search and the phone bar; first of a leader's quieter phone rows). Concept:
+  where do I stand, and which KPI is costing me points while the month can
+  still be turned. Top: the month (`DayStepper month`, from November 2026) and,
+  for a leader owning two or more cells, a cell switch. The hero: the owner and
+  the cell, «Jami ball» — the total out of 5 with its change since last month,
+  one bar of the five KPIs' points, each in its own hue (`KPI_HUE` — never a
+  status colour; concerns wear the menu's «Havotirlar» orange), and the places
+  — the plant's large, the shift's, the unit's (and all plants' where more than
+  one is ranked). Then the five KPIs, the one that lost the most points first:
+  score out of its scale, its change, the figure in words, its points, and a
+  meter with the PLANT's average as its tick; a press opens that KPI's working
+  for this cell (the board's explain dialogs). `/me` is built by KEEPING the
+  leader's own cells' rows and lists (`leaders_kpi.mine`), never by deleting
+  keys, so nothing about another cell rides along; its `plants` are each
+  plant's team figures, `prev` the month before for the same cells (from
+  December). An admin or a manager opens exactly this page for any cell from
+  its opened row («Lider sahifasi» → `/leaders-kpi?cell=<key>`).
+- **The explain dialogs' people lists answer only for cells the viewer may
+  see** (`leaders_kpi.visible_keys`: a brigadir's unit, a leader's owned
+  cells), and the three month reads `GET /api/turnover`, `/api/foreign-objects`,
+  `/api/category-compliance` — no page calls them — answer only an `all` viewer.
+- **Category compliance is OFF the board** — `COMPLIANCE_ON_BOARD = False`:
+  not live, 0 points, for every viewer (the column leaves the ranking, the
+  radar spoke reads «hali hisoblanmaydi», the board's meta line states today's
+  maximum by itself; «Mening KPI» lists it last, «HR natijasi hali
+  kiritilmagan · 0 ball»). The Muvofiqlik tab keeps our own figure for admins
+  only; everyone else sees it empty (`cut` → `_cc_stub`, `hr_pending`), and
+  `/api/category-compliance/people` answers them nothing. **When HR sends its
+  results**, they are loaded as the month's compliance figure and the switch
+  goes back on.
+- **Months**: `VIEW_FROM` = November 2026 — the picker's first month for
+  everyone (`KPI_FROM`), and the server refuses an earlier month to anyone but
+  an admin (400 `before_view_from`; admins keep October, which the HR
+  comparisons read). The page opens on the month just ended on a month's first
+  three days (`OPEN_PREV_DAYS`, `default_month` / `kpiOpenMonth`), on the
+  running month from the 4th. The comparison with the month before starts in
+  December.
+- **«Qayta hisoblash» is the admins' button** (`POST /recalc` →
+  `require_page_admin`): it re-takes a closed month's frozen figures. The run
+  the page starts on open (`/recalc/auto`) stays everyone's.
+- **Access**: `DEFAULT_PAGE_ACCESS["leaders-kpi"]` = the four production roles,
+  and `startup.leaders_kpi_open` ticks them in a stored matrix once (flag
+  `oneshot:leaders_kpi_open_nov30`) — an untick on the org chart later sticks.
 
 ## «Qayta hisoblash» — ONE button brings every KPI up to date (`/leaders-kpi`, 2026-11-11)
 

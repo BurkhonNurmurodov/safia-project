@@ -75,7 +75,7 @@ from app.identity import viewer_leader_profile_ids
 from app.models import AppSetting, Cell, ConcernEscalation, LeaderConcern, Manager, RoleProfile
 from app.permissions import require_page
 from app.capabilities import page_scope_is_all
-from app.routers.concerns import _no, _shift_unit_ids
+from app.routers.concerns import _no
 from app.services import factory_scope
 from app.services import action_log
 from app.services.turnover import cell_map as dated_cells, owned
@@ -308,7 +308,9 @@ def _viewer_lock(db: Session, payload: dict, sees_all: Optional[bool] = None
     plant = factory_scope.viewer_unit_ids(db, payload)
     if plant is not None:
         return plant, None
-    if role in ("admin", "top-manager"):
+    # Shift managers read every cell too (2026-11-30, the operator: «shift
+    # managers, top managers and admins see all of them»).
+    if role in ("admin", "top-manager", "shift-manager"):
         return None, None
     if sees_all is None:
         sees_all = page_scope_is_all(db, payload, PAGE_KEY)
@@ -316,8 +318,6 @@ def _viewer_lock(db: Session, payload: dict, sees_all: Optional[bool] = None
         return None, None
     if role == "supervisor":
         return [payload.get("role_id")], None
-    if role == "shift-manager":
-        return _shift_unit_ids(db, payload.get("role_id")), None
     if role == "leader":
         # Every profile RECORD that is this person, through THE resolver — the
         # token's own (unit, name) names nobody once it outlives a rename.

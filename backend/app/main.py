@@ -369,6 +369,8 @@ async def lifespan(app: FastAPI):
     from app.startup import container_flow_notify_on, containers_tv_managers
     later(container_flow_notify_on)
     later(containers_tv_managers)
+    from app.startup import leaders_kpi_open
+    later(leaders_kpi_open)
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     later(assistant_top_managers)
     later(speech_on_voice_key)

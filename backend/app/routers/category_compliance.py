@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.permissions import require_page
 from app.capabilities import require_page_admin
-from app.services import action_log, category_compliance as cc, turnover
+from app.services import action_log, category_compliance as cc, leaders_kpi, turnover
 
 router = APIRouter(prefix="/api/category-compliance", tags=["category-compliance"])
 
@@ -64,12 +64,16 @@ def month(
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: dict = Depends(require_page(PAGE)),
+    payload: dict = Depends(require_page(PAGE)),
 ):
     """Everything a page shows for one month, within the scope: the ranking
     (one row per owned cell, worst first), every cell, the totals, the
     notices (jobs with no ladder, the ambiguous ones, codes not on /cells,
     cells with no owner), the rule, and the state of both Verifix reads."""
+    if leaders_kpi.viewer(db, payload)["kind"] != "all":
+        # No page calls this; the board serves a brigadir their unit and a
+        # leader their own cells (2026-11-30) — never every cell's lists.
+        raise HTTPException(status_code=403, detail={"code": "scoped_viewer", "message": "read /api/leaders-kpi"})
     return cc.month_payload(db, _month(month), _scope(factory, shift, managers))
 
 
@@ -78,13 +82,20 @@ def people(
     month: Optional[str] = Query(None),
     keys: str = Query(""),
     db: Session = Depends(get_db),
-    _: dict = Depends(require_page(PAGE)),
+    payload: dict = Depends(require_page(PAGE)),
 ):
     """Who was judged in these cells (by code key) and how — job, ladder,
     tenure, the expected and the actual category, the verdict. The explain
     dialog's list, asked only when it opens."""
     want = [k.strip() for k in keys.split(",") if k.strip()][:40]
-    return cc.people_of(db, _month(month), want)
+    m = _month(month)
+    # Our own figure is the admins' alone until HR's is loaded (2026-11-30).
+    if not leaders_kpi.COMPLIANCE_ON_BOARD and not leaders_kpi.viewer(db, payload)["admin"]:
+        return {"people": {}}
+    seen = leaders_kpi.visible_keys(db, payload, m)
+    if seen is not None:
+        want = [k for k in want if k in seen]
+    return cc.people_of(db, m, want)
 
 
 @router.get("/rule")

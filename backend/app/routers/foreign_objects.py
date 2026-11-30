@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.permissions import require_page
-from app.services import foreign_objects, turnover
+from app.services import foreign_objects, leaders_kpi, turnover
 
 router = APIRouter(prefix="/api/foreign-objects", tags=["foreign-objects"])
 
@@ -59,7 +59,11 @@ def month(
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: dict = Depends(require_page(PAGE)),
+    payload: dict = Depends(require_page(PAGE)),
 ):
     """Everything the page shows for one month, within the scope."""
+    if leaders_kpi.viewer(db, payload)["kind"] != "all":
+        # No page calls this; the board serves a brigadir their unit and a
+        # leader their own cells (2026-11-30) — never every cell's lists.
+        raise HTTPException(status_code=403, detail={"code": "scoped_viewer", "message": "read /api/leaders-kpi"})
     return foreign_objects.month_payload(db, _month(month), _scope(factory, shift, managers))

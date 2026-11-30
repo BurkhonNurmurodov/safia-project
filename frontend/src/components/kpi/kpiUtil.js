@@ -25,6 +25,28 @@ export const curMonth = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 };
 
+// «Liderlar KPI» from 2026-11-30 — the twins of `leaders_kpi.VIEW_FROM` and
+// `default_month`: the first month the page offers («no previous months»),
+// and the month it opens on — the month just ended on the first three days.
+export const KPI_FROM = "2026-11";
+export const kpiOpenMonth = () => {
+  const d = new Date();
+  const back = d.getDate() <= 3 ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : d;
+  const ym = `${back.getFullYear()}-${pad(back.getMonth() + 1)}`;
+  return ym < KPI_FROM ? KPI_FROM : ym;
+};
+
+// Each KPI's own hue — its identity wherever it is drawn on «Mening KPI»
+// (a part of the total's bar, its row's mark). Never a status colour: a score
+// is judged by its tone (`fracTone`), not by the hue of the KPI it belongs to.
+// Concerns wear the orange of the leader menu's «Havotirlar» — the same thing.
+export const KPI_HUE = {
+  concerns: "#f97316", turnover: "#0ea5e9", foreign: "#a855f7", compliance: "#14b8a6", audit: "#ec4899",
+};
+
+// The groups a cell is placed in, widest last — `leaders_kpi.PLACE_GROUPS`.
+export const PLACE_KINDS = ["plant", "shift", "unit", "all"];
+
 export const w100 = (rule) => Math.round((rule?.weight ?? 0) * 100);
 export const maxPts = (rule) => Number(((rule?.weight ?? 0) * (rule?.max_score ?? 5)).toFixed(2));
 
