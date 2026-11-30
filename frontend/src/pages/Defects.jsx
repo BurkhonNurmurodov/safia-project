@@ -50,6 +50,8 @@ const TODAY_HEAD = `linear-gradient(rgba(200,151,63,0.16), rgba(200,151,63,0.16)
 const TODAY_CELL = "bg-[rgba(200,151,63,0.10)]";
 const OFF_BG = "repeating-linear-gradient(135deg, transparent 0 6px, var(--border) 6px 7px)";
 const STICKY = { position: "sticky", left: 0, zIndex: 5, background: "var(--bg-card)" };
+const STICKY_LEAD = { ...STICKY, boxShadow: "6px 0 6px -6px rgba(0,0,0,0.22)" };
+const STICKY_END = { position: "sticky", right: 0, zIndex: 5, background: "var(--bg-card)", boxShadow: "-1px 0 0 var(--border)" };
 
 // ── dates, as plain ISO strings (never through UTC) ─────────────────────────
 const parse = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -65,6 +67,17 @@ const lines = (text) => String(text).split(" ").reduce((out, w) => {
   else out.push(w);
   return out;
 }, []);
+
+// A round ceiling a little above the tallest bar, in at most five steps of
+// 1 · 2 · 2.5 · 5 × 10ⁿ (whole steps for whole numbers): 34 → 40 by 10s, 3 → 4.
+const niceRoof = (top, whole) => {
+  const raw = Math.max(top * 1.15, whole ? 1 : 0.1);
+  const p = 10 ** Math.floor(Math.log10(raw / 5));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p)
+    .filter((st) => !whole || Number.isInteger(st)).find((st) => raw / st <= 5) || 10 * p;
+  const ticks = Math.ceil(raw / step - 1e-9);
+  return { roof: Math.round(ticks * step * 1000) / 1000, ticks };
+};
 
 // One hue per defect, everywhere it appears — by its code, so D03 wears the
 // same colour in every cell, every week and both of its places on this page.
@@ -368,9 +381,11 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
   ];
   const mobile = phoneDay ? (
     <div className="p-3 space-y-3">
-      <SegmentedToggle size="lg" fill value={phoneDay.date} onChange={setPday} ariaLabel={T.colWeek}
-        options={shown.map((d) => ({ value: d.date, label: `${T.wd[days.indexOf(d)]} ${Number(d.date.slice(8))}`,
-          title: d.today ? T.today : ddmm(d.date) }))} />
+      {shown.length > 1 && (
+        <SegmentedToggle size="lg" fill value={phoneDay.date} onChange={setPday} ariaLabel={T.colWeek}
+          options={shown.map((d) => ({ value: d.date, label: `${T.wd[days.indexOf(d)]} ${Number(d.date.slice(8))}`,
+            title: d.today ? T.today : ddmm(d.date) }))} />
+      )}
       {rows.length === 0 ? (
         <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.noRows}</div>
       ) : (
@@ -475,7 +490,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
                     />
                   );
                 })}
-                <td className="px-2 py-2 text-center tabular-nums font-semibold">{num(r.total, dec)}</td>
+                <td className="px-2 py-2 text-center tabular-nums font-semibold">{r.total ? num(r.total, dec) : "—"}</td>
                 {canMenu && (
                   <td className="px-1 text-center">
                     <ActionMenu items={items} label={fill(T.menu, { name: tx(r.name) })} />
@@ -570,20 +585,28 @@ function Pareto({ T, tx, num, q }) {
   // on a narrow card, where upright names would run into each other.
   const flat = width > 0 && width < 120 * Math.max(1, bars.length);
   const show = (v) => (share ? `${num(v, 1)}%` : num(v, dec));
+  const top = Math.max(0, ...values);
+  // Room above the tallest bar for its number; whole numbers get whole ticks
+  // while they are few — never «0 1 1 2 2 3».
+  const whole = share || dec === 0;
+  const { roof, ticks } = niceRoof(top, whole);
 
   const options = {
     chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { speed: 250 }, fontFamily: "inherit" },
     theme: chartTheme,
-    plotOptions: { bar: { horizontal: flat, distributed: true, borderRadius: 4, columnWidth: "62%", barHeight: "62%", dataLabels: { position: flat ? "center" : "top" } } },
+    plotOptions: { bar: { horizontal: flat, distributed: true, borderRadius: 4,
+      columnWidth: bars.length < 4 ? "26%" : "58%", barHeight: "62%", dataLabels: { position: flat ? "center" : "top" } } },
     colors: bars.map((r) => hueOf(r.code)),
     legend: { show: false },
-    dataLabels: { enabled: true, formatter: show, offsetY: flat ? 0 : -18, style: { fontSize: "11px", fontWeight: 600, colors: [flat ? "#fff" : labelColor] } },
+    dataLabels: { enabled: true, formatter: show, offsetY: flat ? 0 : -22, style: { fontSize: "11px", fontWeight: 600, colors: [flat ? "#fff" : labelColor] } },
     xaxis: {
       categories: bars.map((r) => (flat ? `${r.code} ${tx(r.name)}` : [r.code, ...lines(tx(r.name))])),
       labels: { rotate: 0, trim: true, style: { colors: labelColor, fontSize: "11px" }, formatter: flat ? (v) => show(v) : undefined },
       axisBorder: { show: false }, axisTicks: { show: false },
+      ...(flat ? { tickAmount: ticks } : {}),
     },
-    yaxis: { forceNiceScale: true, decimalsInFloat: share ? 1 : dec,
+    yaxis: { decimalsInFloat: share ? 0 : dec,
+      min: 0, max: roof, ...(!flat ? { tickAmount: ticks } : {}),
       labels: { style: { colors: labelColor, fontSize: "11px" }, formatter: flat ? undefined : (v) => show(v), maxWidth: 180 } },
     grid: { borderColor: gridColor, strokeDashArray: 3 },
     tooltip: { y: { formatter: show } },
@@ -626,8 +649,16 @@ function MonthCard({ T, num, pct, q, today, value, onChange }) {
     const sc = scRef.current;
     const th = sc?.querySelector("[data-today='1']");
     if (!sc || !th || sc.scrollWidth <= sc.clientWidth) return;
-    sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth / 2);
-  }, [data, today]);
+    // Today whole, clear of the sticky «Oy», and the scroll snapped to a column
+    // edge so no day shows half its number beside the names.
+    const heads = [...sc.querySelectorAll("thead th")];
+    const lead = heads[0].offsetWidth;
+    const tail = heads[heads.length - 1].offsetWidth;
+    const room = sc.scrollWidth - sc.clientWidth;
+    const need = th.offsetLeft + th.offsetWidth + tail - sc.clientWidth;
+    const edge = heads.slice(1, -1).map((h) => h.offsetLeft - lead).find((x) => x >= need && x <= room);
+    sc.scrollLeft = edge ?? room;
+  }, [data, today, width]);
 
   const options = {
     chart: { type: "line", toolbar: { show: false }, background: "transparent", zoom: { enabled: false }, animations: { speed: 250 }, fontFamily: "inherit" },
@@ -655,14 +686,14 @@ function MonthCard({ T, num, pct, q, today, value, onChange }) {
 
   const row = (label, get, strong) => (
     <tr style={{ borderTop: "1px solid var(--border)" }}>
-      <td className="px-3 py-2 font-semibold" style={{ ...STICKY, color: strong ? "var(--text-1)" : "var(--text-2)" }}>{label}</td>
+      <td className="px-3 py-2 font-semibold" style={{ ...STICKY_LEAD, color: strong ? "var(--text-1)" : "var(--text-2)" }}>{label}</td>
       {days.map((d) => (
         <td key={d} className={`px-1 py-2 text-center tabular-nums ${strong ? "font-semibold" : ""}`}
           style={{ background: d === today ? TODAY_BG : undefined }}>
           {d > (today || "") ? "" : get(fig?.days?.[d] || {})}
         </td>
       ))}
-      <td className="px-2 py-2 text-center tabular-nums font-bold">{get(fig?.total || {})}</td>
+      <td className="px-2 py-2 text-center tabular-nums font-bold" style={STICKY_END}>{get(fig?.total || {})}</td>
     </tr>
   );
 
@@ -678,7 +709,7 @@ function MonthCard({ T, num, pct, q, today, value, onChange }) {
                 style={{ color: "var(--text-1)", minWidth: 140 + days.length * 44 + 76 }}>
                 <thead>
                   <tr>
-                    <th className="px-3 py-2 text-left font-semibold" style={{ ...STICKY, background: "var(--bg-inner)", color: "var(--text-3)" }} aria-hidden />
+                    <th className="px-3 py-2 text-left font-semibold" style={{ ...STICKY_LEAD, background: "var(--bg-inner)", color: "var(--text-3)" }} aria-hidden />
                     {days.map((d) => (
                       <th key={d} data-today={d === today ? "1" : undefined}
                         className="px-1 py-2 text-center font-semibold tabular-nums min-w-[44px]"
@@ -686,7 +717,7 @@ function MonthCard({ T, num, pct, q, today, value, onChange }) {
                         {Number(d.slice(8))}
                       </th>
                     ))}
-                    <th className="px-2 py-2 text-center font-semibold" style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>{T.colMonth}</th>
+                    <th className="px-2 py-2 text-center font-semibold" style={{ ...STICKY_END, background: "var(--bg-inner)", color: "var(--text-2)" }}>{T.colMonth}</th>
                   </tr>
                 </thead>
                 <tbody>

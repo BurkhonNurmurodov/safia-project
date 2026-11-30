@@ -214,7 +214,7 @@ ADMIN_PAGES = (
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
-    "container-flow", "idle-solutions",
+    "container-flow", "idle-solutions", "defects",
 )
 
 
