@@ -398,6 +398,8 @@ try:
     zaga_k_nov27_28.run()
     from app.services import zaga_opday_nov29
     zaga_opday_nov29.run()
+    from app.services import faza_gap_nov29
+    faza_gap_nov29.run()
     from app.startup import umarbek_containers_all
     umarbek_containers_all()
     from app.startup import play_reviewer_profile

@@ -428,6 +428,8 @@ async def lifespan(app: FastAPI):
     later(zaga_k_nov27_28.run)                  # 28 Nov: 27–28.11 zaga re-dated by col K, re-ingested (once)
     from app.services import zaga_opday_nov29
     later(zaga_opday_nov29.run)                 # 29 Nov: F00000548 counted per operation day, re-ingested (once)
+    from app.services import faza_gap_nov29
+    later(faza_gap_nov29.run)                   # 30 Nov: the 30.11 file's 29.11-dated steps filed as 29.11, 30.11 re-ingested (once)
     from app.startup import umarbek_containers_all
     later(umarbek_containers_all)               # 25 Nov: every container page for Umarbek Karimov (once)
     from app.startup import play_reviewer_profile
