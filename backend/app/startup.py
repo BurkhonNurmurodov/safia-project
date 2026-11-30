@@ -13843,6 +13843,44 @@ def play_reviewer_login() -> None:
         db.close()
 
 
+# ── 30 Nov: the operator's own account loses its 12 Aug personal grants ───────
+OPERATOR_GRANTS_FLAG = "oneshot:operator_account_grants_nov30"
+# Granted to Burkhon's Telegram account on 12 Aug. An account grant follows the
+# login into every profile it switches to and re-opens a page that profile
+# denies (capabilities.caller_denied_pages), so acting as Islom's guest:477 he
+# saw these four pages the profile blocks. The operator: «Just clear them».
+OPERATOR_GRANTS = ("page.view.leaders", "page.view.cells", "page.view.quality",
+                   "page.view.concerns", "admin.cells.manage")
+
+
+def operator_account_grants_nov30() -> None:
+    from app.capabilities import apply_caps
+
+    title = "Shaxsiy vakolatlar · Burxon hisobi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=OPERATOR_GRANTS_FLAG).first():
+            return
+        held = {c for (c,) in db.query(UserCapability.capability).filter(
+            UserCapability.telegram_id == REPORT_CHAT_BURKHON,
+            UserCapability.capability.in_(OPERATOR_GRANTS)).all()}
+        # the same diff the Permissions tab saves, so the audit trail names each row
+        apply_caps(db, [REPORT_CHAT_BURKHON], revokes=sorted(held),
+                   actor_name="Burxon Nurmurodov", actor_telegram_id=REPORT_CHAT_BURKHON)
+        db.add(AppSetting(key=OPERATOR_GRANTS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] operator account grants cleared: {sorted(held)}")
+        _dm_report("ok", title,
+                   status=f"{len(held)} ta shaxsiy ruxsat olib tashlandi",
+                   rows=[("🗑", "Olib tashlandi", sorted(held) or "—")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] operator account grants failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 def _make_logins(db, keys: list, have: set) -> tuple[int, int]:
     """`web_auth.ensure_login` for every key without a login — (made, not made)."""
     from app import web_auth
