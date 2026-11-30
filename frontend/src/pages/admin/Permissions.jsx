@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   KeyRound, Check, Minus, Shield, ClipboardCheck, CalendarClock, UserCog, History,
-  LayoutGrid, Briefcase, Copy, UserCheck, Factory, Wrench, ShieldCheck,
+  LayoutGrid, Briefcase, Copy, UserCheck, Factory, Wrench, ShieldCheck, Lock,
 } from "lucide-react";
 import { capName, capHint } from "../../utils/capLabel";
 import api from "../../utils/api";
@@ -85,6 +85,12 @@ import CopyPermsModal from "./CopyPermsModal";
  * page, every admin power on a page («Sahifalardagi admin huquqlari») and every
  * admin-panel page — this tab and «Backup» included, the operator's call.
  * Admin profiles never appear in the tree — they already hold everything.
+ *
+ * A NON-admin editor grants only what they hold (2026-11-30): the server sends
+ * `grantable` ({capability: widest scope}, null = everything) and a row
+ * outside it is LOCKED — listed, dimmed, its reason in `title` — and «Hammasi»
+ * is not offered where they hold «O'z doirasi» only. The save refuses the same
+ * either way (`capabilities.grantable_caps`).
  */
 
 // Group → the icon shown on its chip. Mirrors CAPABILITY_GROUPS in
@@ -214,6 +220,8 @@ export default function Permissions() {
 
   const capabilities = data?.capabilities ?? [];
   const groups = data?.groups ?? [];
+  // null = the editor may hand out everything (capabilities.grantable_caps)
+  const grantable = data?.grantable ?? null;
 
   const profileAxis = axis === AXIS_PROFILE;
 
@@ -436,7 +444,8 @@ export default function Permissions() {
       t(res?.removed ? "admin.perms.copy.doneRemoved" : "admin.perms.copy.done")
         .replace("{n}", res?.entries ?? 0)
         .replace("{m}", res?.targets ?? 0)
-        .replace("{r}", res?.removed ?? 0),
+        .replace("{r}", res?.removed ?? 0)
+        + (res?.skipped ? ". " + t("admin.perms.copy.skipped").replace("{s}", res.skipped) : ""),
     );
   }
 
@@ -678,19 +687,32 @@ export default function Permissions() {
                           // org chart's mark for a personal entry). An action
                           // keeps its one line of what it does.
                           const hint = c.page ? null : capHint(t, c.key);
+                          // Not the editor's to hand out: listed, dimmed, locked.
+                          const locked = grantable != null && !(c.key in grantable);
+                          const ownOnly = grantable != null && c.scoped && grantable[c.key] !== "all";
                           return (
-                            <div key={c.key} className="flex items-center gap-3 flex-wrap">
+                            <div key={c.key} className="flex items-center gap-3 flex-wrap"
+                                 title={locked ? t("admin.perms.notHeld") : undefined}>
                               <button
                                 type="button"
                                 role="checkbox"
                                 aria-checked={on === MIXED ? "mixed" : on}
+                                aria-disabled={locked || undefined}
+                                disabled={locked}
                                 onClick={() => toggleRow(c)}
-                                className="min-w-0 flex-1 flex items-center gap-3 text-left"
+                                className={`min-w-0 flex-1 flex items-center gap-3 text-left${locked ? " cursor-not-allowed" : ""}`}
                               >
                                 <CapBox state={box} />
                                 <span className="min-w-0 flex-1">
-                                  <span className="flex items-center gap-1.5 text-sm" style={{ color: "var(--text-1)" }}>
+                                  <span className="flex items-center gap-1.5 text-sm"
+                                        style={{ color: locked ? "var(--text-3)" : "var(--text-1)" }}>
                                     <span className="truncate">{capName(t, c.key)}</span>
+                                    {locked && (
+                                      <span className="inline-flex flex-shrink-0">
+                                        <Lock size={12} style={{ color: "var(--text-3)" }} aria-hidden="true" />
+                                        <span className="sr-only">{t("admin.perms.notHeld")}</span>
+                                      </span>
+                                    )}
                                     {c.page && isPersonal(c) && (
                                       <span className="inline-flex flex-shrink-0" title={t("admin.perms.personal")}>
                                         <KeyRound size={12} style={{ color: "#3b82f6" }} aria-hidden="true" />
@@ -715,13 +737,14 @@ export default function Permissions() {
                                      one of them and quietly implying it. */
                                   value={scope ?? ""}
                                   onChange={(v) => setRow(c, v)}
-                                  disabled={on !== true}
+                                  disabled={on !== true || locked}
                                   placeholder={on === true && scope == null ? t("admin.perms.scope.mixed") : undefined}
                                   triggerClassName="px-2.5 py-1.5 text-xs"
                                   className="w-32 flex-shrink-0"
                                   options={[
                                     { value: "own", label: t("admin.perms.scope.own") },
-                                    { value: "all", label: t("admin.perms.scope.all") },
+                                    { value: "all", label: t("admin.perms.scope.all"),
+                                      disabled: ownOnly, title: ownOnly ? t("admin.perms.notHeldAll") : undefined },
                                   ]}
                                 />
                               ) : (

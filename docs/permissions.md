@@ -64,9 +64,10 @@ THE name of a capability, wherever one is printed), so they need no
 - **What did NOT become a grant — identity, not powers.** Only a real admin
   creates, renames, deletes or assigns an ADMIN identity, so no grant turns
   its holder into an admin; who receives a message, how an author is named,
-  impersonation and the login stay as they were. A holder of
+  impersonation and the login stay as they were. ~~A holder of
   `admin.tab.permissions` can hand out every grant, themselves included —
-  the operator's call.
+  the operator's call.~~ **Replaced on 2026-11-30** — a non-admin hands out
+  only what they hold, below.
 - Additive like every grant: nobody's current access changed on deploy.
 - **The bot's `/broadcast` follows `admin.tab.broadcast` too** (2026-11-26 —
   it had stayed on the admins table, so a guest given «Xabarnoma» got
@@ -122,6 +123,47 @@ third state «Rol hal qiladi» pointed at a page nobody could see from here.
   on 2026-11-30 — a role's pages are ticked on the org chart («Tashkiliy
   tuzilma» → «Ilovalar»), one person's on «Shaxsiy vakolatlar»; «the role ×
   page matrix» is the stored data those role ticks write.
+
+## A non-admin grants only what they hold (2026-11-30)
+
+The operator: «If permissions page is granted to anyone except admins, they
+should be able to grant only permissions they own but nothing else. They
+shouldn't be able to grant the permissions they don't own.» It replaces the
+19 Nov line above that let a holder of `admin.tab.permissions` hand out
+anything.
+
+- **`capabilities.grantable_caps(db, payload)` is THE answer** —
+  `{capability: widest scope}` the caller may touch, or `None` for the whole
+  catalog (an admin). What a non-admin holds: their grants (`caller_caps`,
+  the position's and the login's) plus every page they can OPEN — by their
+  role on the Access matrix, or through an action that implies the page —
+  never a page denied to them.
+- **Scope too.** A scoped capability (`SCOPED_PAGES`, the unit-scoped actions)
+  is granted at «Hammasi» only where the granter's own reach is «all» (their
+  own grant at «all», or a power that reads the page whole —
+  `_READS_PAGE_WHOLE`); a page their ROLE opens is «O'z doirasi». A
+  plant-bound top-manager's «all» is read as «own», as the server applies it.
+  An unscoped capability is stored at «all» anyway, so holding it is enough.
+- **«Nothing else» covers every entry, not only grants**: a non-admin cannot
+  revoke, deny or rescope a right they do not hold either. `PUT
+  /admin/capabilities` refuses the whole save (403 «Only rights you hold can
+  be granted») when one entry is outside the limit (`exceeds_grantable`);
+  `POST /admin/capabilities/copy` copies only the entries inside it, leaves the
+  targets' others as they are, and answers `skipped` — the source's entries it
+  left out, which the tab's toast names.
+- **The tab locks the rest**: `GET /admin/capabilities` carries `grantable`
+  (null = everything); a row outside it is listed in `--text-3` with a lock,
+  its box disabled and «Faqat o'zingizda bor vakolatni bera olasiz» in its
+  `title`, and «Hammasi» is a disabled option where the editor holds «O'z
+  doirasi» only.
+- Admins are unchanged: `None`, unless rights were switched off for that admin
+  — then those rights are outside the limit, exactly as the save refused them
+  before.
+- **Not covered — the org chart's ROLE ticks** (`PUT /admin/page-access`, the
+  `admin.tab.orgchart` door): they open a page for a whole role, are no entry
+  of this tab, and were left as they are. Its PERSONAL page entries go through
+  `PUT /admin/capabilities` and are covered.
+- `tests/test_grant_only_held.py` pins it.
 
 ## On a phone (2026-11-20)
 

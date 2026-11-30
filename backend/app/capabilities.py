@@ -94,11 +94,16 @@ THE RULES, in one place:
 5. **Everything is grantable** (the operator, 2026-11-19, replacing «no
    escalation»): every page, every admin-panel page — this Permissions tab,
    the org chart's role ticks and «Backup» included — and every admin power
-   inside a page (``admin.tab.*``, ``page.admin.*`` below). A holder of
-   ``admin.tab.permissions`` can therefore hand out anything, themselves
-   included; that was asked and answered. What stays is the ADMIN IDENTITY:
-   only a real admin creates, renames, deletes or assigns an admin profile, so
-   a grant never turns its holder into an admin.
+   inside a page (``admin.tab.*``, ``page.admin.*`` below). What stays is the
+   ADMIN IDENTITY: only a real admin creates, renames, deletes or assigns an
+   admin profile, so a grant never turns its holder into an admin.
+
+   **A non-admin grants only what they hold** (the operator, 2026-11-30,
+   replacing «a holder of ``admin.tab.permissions`` can hand out anything,
+   themselves included»): a non-admin given the Permissions tab grants, scopes,
+   denies and revokes only rights they hold themselves, at no wider scope than
+   their own — :func:`grantable_caps` is the one answer, and the tab locks
+   every other row.
 """
 from typing import Annotated, Optional
 
@@ -618,6 +623,61 @@ def capability_pages(db: Session, payload: dict) -> list[str]:
         if rows and rows.get(viewer_profile_key(db, payload)):
             pages.append("api")
     return pages
+
+
+def grantable_caps(db: Session, payload: Optional[dict]) -> Optional[dict[str, str]]:
+    """``{capability: the widest scope}`` this caller may hand out on the
+    Permissions tab (and through the org chart's personal page entries), or
+    ``None`` for the whole catalog at any scope.
+
+    THE answer behind rule 5's limit (the operator, 2026-11-30): a NON-admin
+    holder of the tab grants only what they hold themselves, and touches
+    nothing else — no grant, scope, deny or revoke of a right they lack. What
+    they hold is their grants (:func:`caller_caps`) plus every page they can
+    open: by their role, through an action that implies it, never one denied
+    to them. A page reaches «all» only where their own sight of it does
+    (:func:`page_scopes`); a role-opened page is «own». Scopes are read as the
+    server applies them (:func:`_bounded`), so a plant-bound granter hands out
+    no wider reach than their own.
+
+    An admin is held to the rights an owner switched off for them
+    (``admin_guard.blocked_caps``) and nothing else — ``None`` when none are."""
+    if not payload:
+        return {}
+    if payload.get("role") == "admin":
+        from app.services import admin_guard
+        off = admin_guard.blocked_caps(db, payload)
+        return {k: "all" for k in CAPABILITY_KEYS if k not in off} if off else None
+    from app.permissions import get_page_access, role_can_access
+    bound = factory_scope.plant_bound(db, payload)
+
+    def fit(scope: Optional[str]) -> str:
+        return "own" if bound or scope not in SCOPES else scope
+
+    held = {k: fit(s) for k, s in caller_caps(db, payload).items()}
+    matrix = get_page_access(db)
+    cap_pages = capability_pages(db, payload)
+    denied = caller_denied_pages(db, payload)
+    sight = page_scopes(db, payload)
+    role = payload.get("role")
+    for p in PAGE_KEYS:
+        if role_can_access(role, [p], matrix, cap_pages, denied):
+            held[page_cap(p)] = fit(sight.get(p, "own"))
+    return held
+
+
+def exceeds_grantable(limit: Optional[dict[str, str]], capability: str,
+                      scope: Optional[str] = None) -> bool:
+    """True when ``limit`` (:func:`grantable_caps`) does not cover touching
+    ``capability`` — at ``scope`` for a grant or an opened page, any entry for a
+    revoke or a deny (``scope`` None). An unscoped capability is stored at «all»
+    whatever is sent, so holding it at all is enough."""
+    if limit is None:
+        return False
+    if capability not in limit:
+        return True
+    meta = next((c for c in CAPABILITIES if c["key"] == capability), None)
+    return bool(scope == "all" and meta and meta["scoped"] and limit[capability] != "all")
 
 
 def capability_tabs(db: Session, payload: dict) -> list[str]:

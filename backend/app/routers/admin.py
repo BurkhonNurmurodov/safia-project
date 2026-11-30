@@ -24,8 +24,8 @@ from app.capabilities import (
     CAPABILITIES, CAPABILITY_GROUPS, CAPABILITY_KEYS, DENIABLE_KEYS, MODE_DENY,
     SCOPES, UNGRANTABLE_ROLES,
     apply_caps, apply_profile_perms, cap_scope, caller_caps, caller_denied_pages,
-    capability_pages, capability_tabs, is_admin_or, page_admin_cap,
-    profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
+    capability_pages, capability_tabs, exceeds_grantable, grantable_caps, is_admin_or,
+    page_admin_cap, profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
 )
 from app.config import settings
 from app.database import get_db
@@ -1068,9 +1068,9 @@ def admin_set_nav_layout(
 # ── Per-profile capabilities ──────────────────────────────────────────────────
 # The per-person half of the permission system (see app/capabilities.py). The
 # power to hand out powers is grantable since 2026-11-19 (the operator: every
-# page and function, the Permissions tab included): `admin.tab.permissions`
-# opens all of it, so its holder can widen their own access or a colleague's —
-# grant it as you would make an admin. The org chart's «Ilovalar» view writes
+# page and function, the Permissions tab included). A NON-admin holder hands
+# out only what they hold themselves, at no wider scope (the operator,
+# 2026-11-30 — `capabilities.grantable_caps`). The org chart's «Ilovalar» view writes
 # personal PAGE entries through the same door, so `admin.tab.orgchart` writes
 # `page.view.*` entries there and nothing else. ADMIN identities stay out of reach
 # either way: they are absent from the tree and already hold everything.
@@ -1079,7 +1079,7 @@ _CAPS_EDITORS = (tab_cap("permissions"), tab_cap("orgchart"))
 
 @router.get("/capabilities")
 def admin_list_capabilities(db: Session = Depends(get_db),
-                            _: dict = Depends(require_tab("permissions"))):
+                            caller: dict = Depends(require_tab("permissions"))):
     """The catalog plus every entry, as a role ▸ profile ▸ user tree.
 
     ONE tree serves both targets and the tab chooses which leaves it shows.
@@ -1091,7 +1091,11 @@ def admin_list_capabilities(db: Session = Depends(get_db),
 
     A profile is listed whether or not anybody has claimed it — positions exist
     before their people register, and equipping one in advance needs no second
-    step when the person finally appears."""
+    step when the person finally appears.
+
+    ``grantable`` is what THIS caller may hand out ({capability: widest scope},
+    ``capabilities.grantable_caps``) — null when it is the whole catalog. The
+    tab locks every other row; the save refuses them either way."""
     from app.routers.broadcast import _profile_holders, _stored_names
 
     grants: dict[int, dict[str, str]] = {}
@@ -1164,6 +1168,7 @@ def admin_list_capabilities(db: Session = Depends(get_db),
         "groups":       CAPABILITY_GROUPS,
         "scopes":       list(SCOPES),
         "deniable":     sorted(DENIABLE_KEYS),
+        "grantable":    grantable_caps(db, caller),
         "tree":         tree,
     }
 
@@ -1205,10 +1210,14 @@ def admin_set_capabilities(
     if any(tid <= 0 for tid in payload.keys):
         raise HTTPException(status_code=400, detail="Invalid telegram id")
     _guard_admin_targets(db, admin_payload, payload.keys, payload.profiles)
-    # an admin hands out only rights they hold themselves (admin_guard)
+    # Only rights the caller holds, at no wider scope than their own — every
+    # entry, revokes and denies too (capabilities.grantable_caps).
     touched = list(payload.grants) + payload.revokes + payload.denies + list(payload.opens)
-    off = admin_guard.blocked_caps(db, admin_payload)
-    if any(k in off for k in touched):
+    limit = grantable_caps(db, admin_payload)
+    if any(exceeds_grantable(limit, k, v) for k, v in payload.grants.items()) \
+            or any(exceeds_grantable(limit, k) for k in payload.revokes + payload.denies) \
+            or any(exceeds_grantable(limit, k, None if v == "off" else v)
+                   for k, v in payload.opens.items()):
         raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
 
     unknown = [k for k in touched if k not in CAPABILITY_KEYS]
@@ -1418,12 +1427,17 @@ def admin_copy_capabilities(
         else:
             grants[r.capability] = r.scope if r.scope in SCOPES else "own"
     revokes = [k for k in CAPABILITY_KEYS if k not in grants and k not in denies]
-    # an admin copies only rights they hold; the targets' others stay as they are
-    off = admin_guard.blocked_caps(db, admin_payload)
-    if off:
-        grants = {k: v for k, v in grants.items() if k not in off}
-        denies = [k for k in denies if k not in off]
-        revokes = [k for k in revokes if k not in off]
+    # Only rights the caller holds, at no wider scope than their own
+    # (capabilities.grantable_caps); the targets' other entries stay as they
+    # are, and the source's entries left out are counted back as `skipped`.
+    limit = grantable_caps(db, admin_payload)
+    skipped = 0
+    if limit is not None:
+        kept = {k: v for k, v in grants.items() if not exceeds_grantable(limit, k, v)}
+        kept_d = [k for k in denies if not exceeds_grantable(limit, k)]
+        skipped = len(grants) - len(kept) + len(denies) - len(kept_d)
+        grants, denies = kept, kept_d
+        revokes = [k for k in revokes if not exceeds_grantable(limit, k)]
 
     # The source is never its own destination — ticking the role it sits in
     # would mirror it onto itself, and "nothing changed" would be counted back
@@ -1474,6 +1488,7 @@ def admin_copy_capabilities(
         "targets": len(dest_keys) + len(dest_profiles),
         "entries": len(grants) + len(denies),
         "removed": removed,
+        "skipped": skipped,
     }
 
 
