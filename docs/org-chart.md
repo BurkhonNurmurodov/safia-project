@@ -13,8 +13,9 @@ Employee card from there».
 One page of the admin app, FIRST in «Odamlar va ruxsat» (`ADMIN_NAV` id
 `orgchart`, `Network`, no `capKey` — it shows the whole permission system, so
 it is admin-only and never grantable, the `permissions` model). **Read-only**:
-every change is still made on «Sahifa ruxsatlari», «Shaxsiy ruxsatlar» and the
-profile page, which the chart links to.
+every change is still made on «Sahifa ruxsatlari» (retired on 2026-11-16 into
+«Ilovalar» below), «Shaxsiy vakolatlar» and the profile page, which the chart
+links to.
 
 - **The tree** (`utils/orgTree.js` `buildTree`): company → the role tiers that
   hang on no unit (top-managers, shift-managers) → each plant → its shifts →
@@ -154,7 +155,7 @@ and `pages/admin/OrgApps.jsx`.
   matrix's row for its page key; a screen answering to several keys shows each)
   and the PEOPLE it was opened for or closed to one by one (`page.view.<key>`
   entries on a position — or a login's, which can be removed here and are added
-  on «Shaxsiy ruxsatlar»), with the scope picker where the page has one. An
+  on «Shaxsiy vakolatlar»), with the scope picker where the page has one. An
   app's and a menu tab's panel carry «Kim ko'radi»: per role how many of its
   screens it opens, and a tick that opens or closes ALL of them. An `adminOnly`
   screen and an admin-app page say why they cannot be opened to a role (the
@@ -171,8 +172,8 @@ and `pages/admin/OrgApps.jsx`.
   never moves the chart. A save sends up to three things: `PUT
   /admin/nav-layout` (the whole layout, or `null` when it equals the code's),
   `PUT /admin/page-access` (the matrix read FRESH with only the ticks changed
-  here applied — it never undoes what somebody ticked on «Sahifa ruxsatlari»
-  meanwhile), and one `PUT /admin/capabilities` diff per person. Taking a page
+  here applied — it never undoes a tick saved meanwhile from another tab;
+  «Sahifa ruxsatlari» itself was retired on 2026-11-16), and one `PUT /admin/capabilities` diff per person. Taking a page
   away from a role is read back first, in the Access matrix's own dialog. A
   failed step keeps the rest of the draft and shows the reason.
 - **Access rules are not repeated here**: the ticks are the matrix's, the

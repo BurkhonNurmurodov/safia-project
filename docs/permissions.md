@@ -22,7 +22,7 @@ THE name of a capability, wherever one is printed), so they need no
 
 | family | what it opens | listed under |
 |---|---|---|
-| `page.view.<page>` | one page (three states: inherit / grant / deny; own / all where the page narrows) | «Sahifalar» |
+| `page.view.<page>` | one page (YES / NO since 2026-11-30 — see below; own / all where the page narrows) | «Sahifalar» |
 | `page.admin.<page>` (`ADMIN_PAGES`) | everything an admin does ON that page: its admin-only buttons, switches, `can_edit` flags and the whole-plant view (`page_scope_is_all` answers true) — and the page itself | «Sahifalardagi admin huquqlari» |
 | `admin.tab.<id>` (`ADMIN_TABS`) | one admin-panel page and every endpoint it calls | «Admin paneli sahifalari» |
 
@@ -85,6 +85,42 @@ THE name of a capability, wherever one is printed), so they need no
   after every save of the grant (`capabilities._menus_follow`, on a thread).
   Until the next of those it does not notice a person joining or leaving a
   PROFILE that holds the grant, or a changed bot language.
+
+## A page is YES or NO on «Shaxsiy vakolatlar» (2026-11-30)
+
+The operator, on a screenshot of the page rows: the role permission page was
+removed and replaced, «there're still 3 states, yes/no/up-to-the-role» —
+finish the job. The role page («Sahifalar (rol bo'yicha)», `/panel/access`)
+was retired on 2026-11-16 into the org chart's «Ilovalar» role ticks, so the
+third state «Rol hal qiladi» pointed at a page nobody could see from here.
+
+- **A page row shows what the selection really OPENS** — one checkbox, the
+  same as an action row. The answer is the target's own `page.view` entry if
+  it has one, else its **baseline**: what it opens without one — its role's
+  tick, its action capabilities (a capability implies its page) and, for a
+  login, its position's entries (`org_chart.page_baseline`, built on
+  `resolve_access`, sent per target by `GET /admin/capabilities` as `base`).
+  A login holding several positions that answer a page differently is MIXED.
+- **The entries stay the storage; a save sends the WANTED answer.**
+  `PUT /admin/capabilities` takes `opens` — `{page.view.<p>: "own" | "all" |
+  "off"}` — and the server resolves each target FRESH (`_plan_opens`, this
+  save's own action grants folded in): an entry is written only where the
+  answer differs from the baseline (a grant, a scope, or the deny that closes a
+  role's page) and cleared where it does not (`org_chart.page_entry`). Targets
+  needing the same entries go as one diff, all of them one commit.
+  `grants / denies / revokes` still work as before (the org chart's editor
+  sends them).
+- **Consequence**: a row that equals the role keeps following the role — a
+  later tick or untick on the org chart's «Ilovalar» moves it. A row set
+  against the role is an entry and stays.
+- The blue key beside a page name is the org chart's mark for a personal
+  entry: this target answers differently from its baseline.
+- Gone from the page: the three-state toggle, the red «Roli ochsa ham…» line,
+  the per-row page hints, both footnotes about blocking and the box repeating
+  the axis line. The draft forgets a row that lands back on its saved answer.
+- **«the Access tab» in older records**: from 2026-11-16 a role's pages are
+  ticked on the org chart («Tashkiliy tuzilma» → «Ilovalar»), one person's on
+  «Shaxsiy vakolatlar».
 
 ## On a phone (2026-11-20)
 
