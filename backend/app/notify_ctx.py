@@ -38,8 +38,10 @@ def reset_suppressed(token) -> None:
 
 
 def notifications_suppressed() -> bool:
-    """True when the current request is running in Ghost Mode."""
-    return _suppress.get()
+    """True when the current request is running in Ghost Mode — and always in
+    the demo world's process (app/demo_mode.py), which tells nobody anything."""
+    from app import demo_mode
+    return _suppress.get() or demo_mode.PROCESS
 
 
 def _wants_ghost(scope) -> bool:
