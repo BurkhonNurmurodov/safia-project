@@ -442,7 +442,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
         mobile={mobile} mobileUntil="md" mobileMaxHeight="none"
         footer={data.can_edit && isThisWeek ? (
           <StyledSelect
-            value={null} placeholder={`+ ${T.add}`} options={pickable}
+            value={null} placeholder={T.add} options={pickable}
             searchable searchPlaceholder={T.search} creatable
             createLabel={(qq) => (qq && !known.has(qq.toLowerCase()) ? fill(T.addNew, { q: qq }) : null)}
             onCreate={(qq) => qq && add({ name: qq })}
@@ -589,7 +589,9 @@ function Pareto({ T, tx, num, q }) {
   // Room above the tallest bar for its number; whole numbers get whole ticks
   // while they are few — never «0 1 1 2 2 3».
   const whole = share || dec === 0;
-  const { roof, ticks } = niceRoof(top, whole);
+  const nice = niceRoof(top, whole);
+  // A share never runs past 100%.
+  const { roof, ticks } = share && nice.roof > 100 ? { roof: 100, ticks: 4 } : nice;
 
   const options = {
     chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { speed: 250 }, fontFamily: "inherit" },
