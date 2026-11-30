@@ -143,18 +143,20 @@ export default function ApiAccess() {
   return (
     <Layout title={t("nav.api")}>
       <div className="space-y-4">
-        <SegmentedToggle asTabs options={tabs} value={tab} onChange={setTab} />
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedToggle asTabs options={tabs} value={tab} onChange={setTab} />
+          {tab === "tokens" && (
+            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={openCreate}>
+              {t("apiAccess.create")}
+            </Button>
+          )}
+        </div>
 
         {tab === "tokens" && (
           <TableCard
             icon={KeyRound}
             title={t("apiAccess.tokens")}
             right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{rows.length}</span>}
-            toolbar={(
-              <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={openCreate}>
-                {t("apiAccess.create")}
-              </Button>
-            )}
           >
             <thead>
               <tr>
