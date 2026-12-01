@@ -2,7 +2,7 @@
 // Used by the Staff "Requests"/Workers tables and the Overview supervisor table.
 import { useState, useRef, useEffect, useLayoutEffect, isValidElement, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
-import { SlidersHorizontal, X, ChevronDown, Check } from "lucide-react";
+import { SlidersHorizontal, X, ChevronDown, ChevronRight, ArrowLeft, Check } from "lucide-react";
 import { useLang } from "../../context/LangContext";
 import { useDragSelect } from "../../hooks/useDragSelect";
 import useLeaveRef from "../../hooks/useLeaveRef";
@@ -120,7 +120,14 @@ const autoFocusOk = () =>
 // «Hammasini tozalash», a search box shows only over a list long enough to need
 // it, and footer text is readable (12px, not 10px). Every other surface — the
 // md+ dropdowns, a ColFilter popover — is exactly as before.
+// `"page"` (2026-12-01): the list is the WHOLE body of the sheet — one of its
+// long sections opened on a page of its own — so it drops its height cap and
+// the sheet's one scroller carries it, its search box pinned on top.
 const InSheet = createContext(false);
+// A list longer than this would scroll inside its section; in the phone sheet
+// such a section is a ROW that opens the list on a page of its own instead
+// (FilterSheet), so the sheet never holds a scroller inside a scroller.
+const SHEET_LONG = 5;
 // A search box helps from about this many options; under it, it is one more
 // field between the reader and a list they can see whole.
 const SHEET_SEARCH_MIN = 8;
@@ -144,6 +151,18 @@ export function TxtFilter({ value, onChange, placeholder }) {
           <X size={10} />
         </button>
       )}
+    </div>
+  );
+}
+
+// A list's search box. On a sheet PAGE it is pinned to the top of the sheet's
+// scroller, on the card's own ground, so the box stays under the thumb while
+// the names scroll beneath it.
+function SheetSearch({ page, children }) {
+  if (!page) return children;
+  return (
+    <div className="sticky top-0 z-[1] -mx-4 px-4 pt-3 -mt-3 pb-1" style={{ background: "var(--bg-card)" }}>
+      {children}
     </div>
   );
 }
@@ -233,7 +252,7 @@ export function OptsFilter({ opts, sel, onChange, render, searchable: searchable
   return (
     // `data-opt-few`: a list with at most one option cannot narrow anything —
     // the phone sheet leaves such a section out (FilterSheet).
-    <div data-opt-few={opts.length <= 1 ? "" : undefined}>
+    <div data-opt-few={opts.length <= 1 ? "" : undefined} data-opt-count={opts.length}>
       {/* Same contract as PickFilter's: a list narrowed by something OUTSIDE
           it says so above itself, or a short list reads as a dimension with
           nothing in it. */}
@@ -241,14 +260,16 @@ export function OptsFilter({ opts, sel, onChange, render, searchable: searchable
         <p className="text-[11px] leading-snug mb-1.5" style={{ color: "var(--text-3)" }}>{note}</p>
       )}
       {searchable && (
-        <input
-          value={q} onChange={e => setQ(e.target.value)}
-          placeholder={t("common.search")} autoFocus={autoFocusOk()}
-          className="w-full text-xs px-2.5 py-1.5 mb-1.5 rounded-lg outline-none max-sm:text-sm max-sm:py-2.5"
-          style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
-        />
+        <SheetSearch page={inSheet === "page"}>
+          <input
+            value={q} onChange={e => setQ(e.target.value)}
+            placeholder={t("common.search")} autoFocus={autoFocusOk()}
+            className="w-full text-xs px-2.5 py-1.5 mb-1.5 rounded-lg outline-none max-sm:text-sm max-sm:py-2.5"
+            style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
+          />
+        </SheetSearch>
       )}
-      <div className="max-h-44 overflow-y-auto space-y-0.5 mb-1">
+      <div className={inSheet === "page" ? "space-y-0.5 mb-1" : "max-h-44 overflow-y-auto space-y-0.5 mb-1"}>
         {shown.length === 0 && (
           // Same contract as PickFilter's: a search that matched nothing gets
           // the plain message, while a list that had nothing to offer in the
@@ -359,19 +380,21 @@ export function PickFilter({ opts, value, onChange, searchable: searchableProp =
     // `data-opt-few`: «all» plus at most ONE real choice narrows nothing — a
     // leader's own name as the only «Lider» — and the phone sheet leaves the
     // section out (FilterSheet).
-    <div data-opt-few={choices <= 1 ? "" : undefined}>
+    <div data-opt-few={choices <= 1 ? "" : undefined} data-opt-count={opts.length}>
       {note && (
         <p className="text-[11px] leading-snug mb-1.5" style={{ color: "var(--text-3)" }}>{note}</p>
       )}
       {searchable && (
-        <input
-          value={q} onChange={e => setQ(e.target.value)}
-          placeholder={t("common.search")} autoFocus={autoFocusOk()}
-          className="w-full text-xs px-2.5 py-1.5 mb-1.5 rounded-lg outline-none max-sm:text-sm max-sm:py-2.5"
-          style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
-        />
+        <SheetSearch page={inSheet === "page"}>
+          <input
+            value={q} onChange={e => setQ(e.target.value)}
+            placeholder={t("common.search")} autoFocus={autoFocusOk()}
+            className="w-full text-xs px-2.5 py-1.5 mb-1.5 rounded-lg outline-none max-sm:text-sm max-sm:py-2.5"
+            style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
+          />
+        </SheetSearch>
       )}
-      <div className="max-h-52 overflow-y-auto space-y-0.5">
+      <div className={inSheet === "page" ? "space-y-0.5" : "max-h-52 overflow-y-auto space-y-0.5"}>
         {shown.length === 0 && (
           // A search that matched nothing is the user's own doing — it always
           // gets the plain message. `empty` is for a list that had nothing to
@@ -599,6 +622,17 @@ function FilterChip({ s, onOpen, className = "", wide = false }) {
 //   · «Tayyor» at the bottom closes it under the thumb; the ✕ is named and
 //     carries a 44px target. A pick never closes the sheet: setting two
 //     filters is one visit.
+//   · NO scroller inside a scroller (2026-12-01, the operator: «to scroll down
+//     to a different section you need to scroll the whole list before, and
+//     there are multiple sections with scrollable lists»). A section whose
+//     list is longer than SHEET_LONG is ONE row — its name, what it is set to
+//     («Barchasi» while off), › — and opens the list on a PAGE of the sheet:
+//     ← back and its name in the header, the list as the sheet's only
+//     scroller with its search pinned on top, the sheet at its full height. A
+//     pick in a single-choice list comes back to the filters; Escape and ←
+//     step back, focus returns to the row. Short lists and toggles stay
+//     inline, so the list of filters fits one screen and never scrolls past
+//     a list to reach the next filter.
 function FilterSheet({ sections, anyActive, onClearAll, onClose }) {
   const { t } = useLang();
   // The dimmer fades and the sheet rides up from the bottom edge — and back
@@ -607,38 +641,63 @@ function FilterSheet({ sections, anyActive, onClearAll, onClose }) {
   // that is fading, so the root (`sheet-root`) only keeps time for the two.
   const leaveRef = useLeaveRef();
   const panelRef = useRef(null);
-  // Sections left out, decided ONCE when the sheet opens (null = not yet): a
-  // section appearing or vanishing mid-visit would move the rows around it.
-  const [hidden, setHidden] = useState(null);
+  // Decided ONCE when the sheet opens (null = not yet), so nothing appears,
+  // vanishes or changes form mid-visit: `hidden` — sections left out (they
+  // cannot narrow anything); `long` — sections whose list would scroll inside
+  // the sheet, drawn as a ROW that opens the list on a page of its own.
+  const [plan, setPlan] = useState(null);
+  // The section open on its own page (a key), or null for the list of filters.
+  const [page, setPage] = useState(null);
+  const homeH = useRef(null);
+  const rowRefs = useRef({});
+  const backRef = useRef(null);
+  const lastPage = useRef(null);
+  const back = () => setPage(null);
   useEffect(() => {
-    function onKey(e) { if (e.key === "Escape") onClose(); }
+    // Escape steps back out of a page first, and closes the sheet from the list.
+    function onKey(e) { if (e.key === "Escape") (page ? back() : onClose()); }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
   useEffect(() => {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
   }, []);
   // Both run before the first paint: the first commit renders every section,
-  // this reads which lists are too short, the second commit drops them, and
-  // the height is fixed from what is then on screen.
+  // this reads which lists are too short or too long, the second commit draws
+  // the sheet that stays, and its height is fixed from what is then on screen.
   useLayoutEffect(() => {
     const root = panelRef.current;
     if (!root) return;
-    const out = new Set();
+    const hidden = new Set();
+    const long = new Set();
     root.querySelectorAll("[data-fs-section]").forEach(el => {
-      if (el.dataset.active === "1") return;
-      if (el.querySelector("[data-opt-few]")) out.add(el.dataset.fsSection);
+      const key = el.dataset.fsSection;
+      if (el.dataset.active !== "1" && el.querySelector("[data-opt-few]")) hidden.add(key);
+      const list = el.querySelector("[data-opt-count]");
+      if (list && Number(list.dataset.optCount) > SHEET_LONG) long.add(key);
     });
     // Never an empty sheet: if nothing would remain, show what there is.
-    setHidden(out.size >= sections.length ? new Set() : out);
+    setPlan({ hidden: hidden.size >= sections.length ? new Set() : hidden, long });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = panelRef.current;
-    if (hidden === null || !el) return;
-    el.style.height = `${el.offsetHeight}px`;
-  }, [hidden]);
-  const shown = hidden ? sections.filter(s => !hidden.has(s.key)) : sections;
+    if (plan === null || !el) return;
+    if (page) {
+      // A list's page takes the sheet's full height — it is a list to scroll.
+      el.style.height = "82vh";
+    } else {
+      if (homeH.current == null) { el.style.height = ""; homeH.current = el.offsetHeight; }
+      el.style.height = `${homeH.current}px`;
+    }
+  }, [plan, page]);
+  // Focus moves to ← on a page, and back to the row that opened it on return.
+  useEffect(() => {
+    if (page) { lastPage.current = page; backRef.current?.focus(); }
+    else if (lastPage.current) { rowRefs.current[lastPage.current]?.focus(); lastPage.current = null; }
+  }, [page]);
+  const shown = plan ? sections.filter(s => !plan.hidden.has(s.key)) : sections;
+  const opened = page ? sections.find(s => s.key === page) : null;
   return createPortal(
     <div ref={leaveRef} className="sheet-root" style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
       <div onClick={onClose} className="fade-in"
@@ -651,14 +710,29 @@ function FilterSheet({ sections, anyActive, onClearAll, onClose }) {
         <div className="flex justify-center pt-3 pb-1">
           <div style={{ width: 36, height: 4, borderRadius: 2, background: "var(--border-md)" }} />
         </div>
-        <div className="flex items-center justify-between px-4 pb-3 pt-1" style={{ borderBottom: "1px solid var(--border)" }}>
-          <span className="text-base font-semibold" style={{ color: "var(--text-1)" }}>{t("filter.filters")}</span>
-          <div className="flex items-center gap-2">
-            <button onClick={onClearAll} disabled={!anyActive}
-              className="text-xs px-3 rounded-lg min-h-[36px] disabled:opacity-40"
-              style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}>
-              {t("staff.clearAll")}
-            </button>
+        <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-1" style={{ borderBottom: "1px solid var(--border)" }}>
+          {opened ? (
+            // A section's page: back to the filters, and the section's name.
+            <div className="flex items-center gap-1 min-w-0 -ml-2">
+              <button ref={backRef} onClick={back} aria-label={t("profile.back")}
+                className="relative w-9 h-9 flex items-center justify-center rounded-full flex-shrink-0"
+                style={{ color: "var(--text-1)" }}>
+                <span aria-hidden="true" className="absolute -inset-1" />
+                <ArrowLeft size={18} />
+              </button>
+              <span className="text-base font-semibold truncate" style={{ color: "var(--text-1)" }}>{opened.label}</span>
+            </div>
+          ) : (
+            <span className="text-base font-semibold" style={{ color: "var(--text-1)" }}>{t("filter.filters")}</span>
+          )}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {!opened && (
+              <button onClick={onClearAll} disabled={!anyActive}
+                className="text-xs px-3 rounded-lg min-h-[36px] disabled:opacity-40"
+                style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}>
+                {t("staff.clearAll")}
+              </button>
+            )}
             <button onClick={onClose} aria-label={t("ui.modal.close")}
               className="relative w-9 h-9 flex items-center justify-center rounded-full"
               style={{ background: "var(--bg-inner)", color: "var(--text-3)" }}>
@@ -667,30 +741,53 @@ function FilterSheet({ sections, anyActive, onClearAll, onClose }) {
             </button>
           </div>
         </div>
-        <InSheet.Provider value={true}>
-          <div style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
-            {groupSections(shown).map((g, gi) => (
-              <div key={g.key}>
-                {/* No border of its own — the previous section's bottom rule is
-                    already there, and two hairlines meeting read as a defect. The
-                    extra top padding is what separates one group from the next.
-                    A caption over ONE section is that section's label twice. */}
-                {g.label && g.items.length > 1 && (
-                  <div className={`px-4 pb-1 ${gi ? "pt-5" : "pt-4"}`}>
-                    <GroupCaption label={g.label} first />
-                  </div>
-                )}
-                {g.items.map(s => (
-                  <div key={s.key} data-fs-section={s.key} data-active={s.active ? "1" : "0"}
-                    className="py-3 px-4" style={{ borderBottom: "1px solid var(--border)" }}>
-                    <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--text-3)" }}>{s.label}</p>
-                    {s.render({ close: () => {} })}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </InSheet.Provider>
+        {opened ? (
+          // ONE scroller: the list itself, its search pinned on top. A pick in
+          // a single-choice list comes back to the filters (its `close`).
+          <InSheet.Provider value="page">
+            <div key={opened.key} className="side-in px-4 py-3" style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
+              {opened.render({ close: back })}
+            </div>
+          </InSheet.Provider>
+        ) : (
+          <InSheet.Provider value={true}>
+            <div className={plan ? "fade-in" : undefined} style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
+              {groupSections(shown).map((g, gi) => (
+                <div key={g.key}>
+                  {/* No border of its own — the previous section's bottom rule is
+                      already there, and two hairlines meeting read as a defect. The
+                      extra top padding is what separates one group from the next.
+                      A caption over ONE section is that section's label twice. */}
+                  {g.label && g.items.length > 1 && (
+                    <div className={`px-4 pb-1 ${gi ? "pt-5" : "pt-4"}`}>
+                      <GroupCaption label={g.label} first />
+                    </div>
+                  )}
+                  {g.items.map(s => (plan?.long.has(s.key) ? (
+                    // A long list is ONE row: its name, what it is set to, ›.
+                    <button key={s.key} ref={el => { rowRefs.current[s.key] = el; }}
+                      onClick={() => setPage(s.key)}
+                      className="w-full flex items-center gap-3 px-4 min-h-[56px] text-left"
+                      style={{ borderBottom: "1px solid var(--border)" }}>
+                      <span className="flex-shrink-0 text-sm" style={{ color: "var(--text-1)" }}>{s.label}</span>
+                      <span className="flex-1 min-w-0 truncate text-right text-sm"
+                        style={{ color: s.active ? "var(--brand-text)" : "var(--text-3)", fontWeight: s.active ? 600 : 400 }}>
+                        {s.active ? s.display : t("filter.all")}
+                      </span>
+                      <ChevronRight size={16} className="flex-shrink-0" style={{ color: "var(--text-3)" }} />
+                    </button>
+                  ) : (
+                    <div key={s.key} data-fs-section={s.key} data-active={s.active ? "1" : "0"}
+                      className="py-3 px-4" style={{ borderBottom: "1px solid var(--border)" }}>
+                      <p className="text-sm mb-2" style={{ color: "var(--text-1)" }}>{s.label}</p>
+                      {s.render({ close: () => {} })}
+                    </div>
+                  )))}
+                </div>
+              ))}
+            </div>
+          </InSheet.Provider>
+        )}
         <div className="px-4 pt-3 flex-shrink-0">
           <Button variant="primary" size="lg" className="w-full min-h-[44px]" onClick={onClose}>
             {t("filter.done")}

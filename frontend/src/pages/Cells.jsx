@@ -826,7 +826,10 @@ export default function Cells() {
                   key: "brigadir", icon: ShieldCheck, label: t("admin.profiles.colSupervisor"), static: true,
                   display: scope.unit ? tl(scope.unit) : "—",
                 } : {
-                  key: "brigadir", icon: ShieldCheck, label: t("admin.profiles.cellFilterAllBrigadirs"),
+                  // Named for what it filters («Brigadir»), the way a phone
+                  // sheet's row and the pinned trigger read; «Barcha
+                  // brigadirlar» is the list's own first option.
+                  key: "brigadir", icon: ShieldCheck, label: t("admin.profiles.colSupervisor"),
                   // On the toolbar at md+ (2026-12-01): the filter a reader
                   // steers the register with was three clicks deep behind
                   // «Filtrlar» at every desktop width.
@@ -872,7 +875,7 @@ export default function Cells() {
                   ),
                 },
                 {
-                  key: "leader", icon: UserRound, label: t("admin.profiles.cellFilterAllLeaders"),
+                  key: "leader", icon: UserRound, label: t("admin.profiles.colCellManager"),
                   active: leaderSel !== "",
                   display: leaderSel !== "" ? (leaderFilterOpts.find((o) => o.value === leaderSel)?.label || "") : "",
                   onClear: () => setFLeader(""),
@@ -881,7 +884,7 @@ export default function Cells() {
                   ),
                 },
                 {
-                  key: "owner", icon: UserCheck, label: t("admin.profiles.cellFilterAllOwners"),
+                  key: "owner", icon: UserCheck, label: t("admin.profiles.colCellOwner"),
                   active: ownerSel !== "",
                   display: ownerSel !== "" ? (ownerFilterOpts.find((o) => o.value === ownerSel)?.label || "") : "",
                   onClear: () => setFOwner(""),
