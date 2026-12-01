@@ -101,7 +101,10 @@ what moved is what a reader sees first.
   up. «Zagruzka», «Jarayonlar» and «Holat» are one-tap `SegmentedToggle`s in
   the panel / sheet («Barchasi · Ha · Yo'q»), above the long name lists. The
   table's `minWidth` went 1060 → 960, so a 1280px laptop with the full sidebar
-  shows all eight columns.
+  shows all eight columns. The phone sheet's people filters are named «Brigadir» /
+  «Boshqaruvchi» / «Egasi» (they were «Barcha …», the lists' own first
+  options), so each reads as a row of the sheet — whose pages are the
+  platform's (see `docs/leader-phone.md`, «No scroller inside a scroller»).
 - **`/cells/:id`**: ONE column. The hero is the code (28px) with its SAP chip
   and group letter, a line «Smena N · (soat belgisi) 08:00 → 20:00 (12 soat) · zavod»
   («Ish vaqti: Belgilanmagan» when nobody set the hours; their source on

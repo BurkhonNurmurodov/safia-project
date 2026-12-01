@@ -269,7 +269,7 @@ export function OptsFilter({ opts, sel, onChange, render, searchable: searchable
           />
         </SheetSearch>
       )}
-      <div className={inSheet === "page" ? "space-y-0.5 mb-1" : "max-h-44 overflow-y-auto space-y-0.5 mb-1"}>
+      <div className={inSheet ? "space-y-0.5 mb-1" : "max-h-44 overflow-y-auto space-y-0.5 mb-1"}>
         {shown.length === 0 && (
           // Same contract as PickFilter's: a search that matched nothing gets
           // the plain message, while a list that had nothing to offer in the
@@ -394,7 +394,9 @@ export function PickFilter({ opts, value, onChange, searchable: searchableProp =
           />
         </SheetSearch>
       )}
-      <div className={inSheet === "page" ? "space-y-0.5" : "max-h-52 overflow-y-auto space-y-0.5"}>
+      {/* No height cap in the phone sheet: a short list shows whole, a long
+          one is a page of its own — never a scroller inside the sheet's. */}
+      <div className={inSheet ? "space-y-0.5" : "max-h-52 overflow-y-auto space-y-0.5"}>
         {shown.length === 0 && (
           // A search that matched nothing is the user's own doing — it always
           // gets the plain message. `empty` is for a list that had nothing to

@@ -40,6 +40,23 @@ comes from the platform-wide Cyrillic→Latin name table, `utils/transliterate.j
   over one section is dropped; a search box only over ≥ 8 options; a «Tayyor»
   button closes it under the thumb; the ✕ is named and 44px. A pick never closes
   the sheet — a page whose sheet closed on a pick was REMOUNTING its toolbar.
+  **No scroller inside a scroller (2026-12-01, every page).** The operator on
+  /cells: «to scroll down to a different section you need to scroll the whole
+  list before, and there are multiple sections with scrollable lists» — each
+  long list was a 200px box scrolling inside the scrolling sheet, so the finger
+  was caught by whichever list it landed on. Now a section whose `PickFilter` /
+  `OptsFilter` holds more than `SHEET_LONG` (5) options is ONE 56px row — its
+  name, what it is set to («Barchasi» while off, the value in the action colour
+  when set), › — that opens the list on a PAGE of the sheet: ← and the section's
+  name in the header (no «Hammasini tozalash» there), the list as the sheet's
+  ONLY scroller with its search pinned on top, the sheet at 82vh. A pick in a
+  single-choice list comes back to the filters (its `close`), ← and Escape step
+  back, focus moves to ← and returns to the row. Short lists and toggles stay
+  inline and carry no height cap any more (`InSheet` drops `max-h`), so a
+  five-option tick list shows whole. Decided once when the sheet opens, with
+  `data-opt-few` (`data-opt-count` on both lists). The list of filters then fits
+  one screen on /cells (3 rows + 3 toggles) and scrolls only as a whole
+  elsewhere. md+ (the grouped dropdown, per-filter dropdowns) is unchanged.
 - **`Modal`** — below md a BOTTOM SHEET (`.modal-shell` in index.css: full
   width, flush with the bottom edge, rounded on top, grab handle, rises and
   rides back down); a footer of ≥ 3 direct-child buttons stacks full-width in
