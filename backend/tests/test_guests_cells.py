@@ -71,6 +71,8 @@ class GuestsCellsDB(unittest.TestCase):
             cred = db.query(WebCredential).filter_by(profile_key=f"guest:{g.id}").one()
             pw = web_auth.open_password(cred.password_enc)
             self.assertTrue(web_auth.verify_password(pw, cred.password_hash))
+            # nobody holds the profile yet, and the login still signs in (a stand-in)
+            self.assertIsNotNone(web_auth.session_identity(db, f"guest:{g.id}"))
             self.assertIn(f"<code>{cred.username}</code>", text)
             self.assertIn(f"<code>{pw}</code>", text)
         db.close()
