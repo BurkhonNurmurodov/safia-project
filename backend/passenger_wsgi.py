@@ -347,6 +347,8 @@ try:
     leaders_kpi_open()
     from app.startup import guest_xasanov_tech_audit
     guest_xasanov_tech_audit()
+    from app.startup import guest_erkinov_cells
+    guest_erkinov_cells()
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     assistant_top_managers()
     speech_on_voice_key()

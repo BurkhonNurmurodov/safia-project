@@ -14871,3 +14871,55 @@ def guest_xasanov_tech_audit() -> None:
         _dm_report("fail", "Texnolog uchun mehmon profili yaratilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── A guest who sees only «Yacheykalar» (the operator, 2026-12-01) ──────────
+# «Create a guest profile for ERKINOV ANVARJON ALISHER O'G'LI and give his
+# access for only the list of cells, the whole cells page. And block anything
+# else.» `page.view.cells` at «all» reads the whole register (a guest is never
+# narrowed — profiles._cells_viewer_unit) and writes nothing; every other page
+# the GUEST ROLE opens today (education by default) is denied on the profile.
+# Same shape as guest_xasanov_tech_audit: once, under a flag, a guest of that
+# name already there is reused.
+GUEST_ERKINOV_FLAG = "oneshot:guest_erkinov_cells_dec01"
+GUEST_ERKINOV_NAME = "Erkinov Anvarjon Alisher o'g'li"
+
+
+def guest_erkinov_cells() -> None:
+    from app import capabilities, web_auth
+    from app.identity import profile_key
+    from app.permissions import get_page_access
+    from app.services.people import fold_name
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUEST_ERKINOV_FLAG).first():
+            return
+        want = fold_name(GUEST_ERKINOV_NAME)
+        p = next((g for g in db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.id)
+                  if fold_name(g.name) == want), None)
+        made = p is None
+        if made:
+            p = RoleProfile(role="guest", name=GUEST_ERKINOV_NAME)
+            db.add(p)
+            db.flush()
+            web_auth.ensure_login(db, profile_key("guest", p.id))
+        key = profile_key("guest", p.id)
+        closed = sorted(pg for pg, roles in get_page_access(db).items() if "guest" in roles and pg != "cells")
+        capabilities.apply_profile_perms(db, [key], grants={capabilities.page_cap("cells"): "all"},
+                                         denies=[capabilities.page_cap(pg) for pg in closed],
+                                         actor_name="system (one-shot 2026-12-01)", commit=False)
+        db.add(AppSetting(key=GUEST_ERKINOV_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] guest {key} {'made' if made else 'found'}: cells granted, denied {closed}")
+        _dm_report("ok", "Yacheykalar uchun mehmon profili",
+                   status=f"{p.name} · {'yaratildi' if made else 'avvaldan bor edi'}",
+                   rows=[("🔑", "Ruxsat", ["Yacheykalar — butun ro'yxat, faqat ko'rish"]),
+                         ("⛔", "Yopildi", closed or ["—"])],
+                   notes=[("ℹ️", "U botdagi /login orqali ismini topib profilni oladi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guest erkinov failed: {exc}")
+        _dm_report("fail", "Yacheykalar uchun mehmon profili yaratilmadi", error=exc)
+    finally:
+        db.close()

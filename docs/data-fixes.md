@@ -1264,3 +1264,17 @@ lines' minutes are then shared evenly over every A2733 cell (`wc_group.share`).
 The first deploy (v4.729.5) named `cells.archived`, a column that does not
 exist, so it failed and changed nothing; v4.729.6 reads `archived_at` and
 narrows the lines to Опер. 0020.
+
+## A guest who sees only «Yacheykalar» (`startup.guest_erkinov_cells`, 2026-12-01)
+
+The operator: «Create a guest profile for ERKINOV ANVARJON ALISHER O'G'LI and
+give his access for only the list of cells, the whole cells page. And block
+anything else.» Once, under `oneshot:guest_erkinov_cells_dec01`: the guest
+profile «Erkinov Anvarjon Alisher o'g'li» (a guest of that name already there
+is reused) with a login made with it, `page.view.cells` at «all» on the
+profile — the whole register, read-only (a guest is never narrowed,
+`profiles._cells_viewer_unit`; every write is `admin.cells.manage`) — and a
+DENY on every other page the guest ROLE opened at that moment (`education` by
+default). A page ticked for guests on the org chart LATER opens for him too.
+He claims it by name at the bot's /login, or signs in with the login on its
+profile page.
