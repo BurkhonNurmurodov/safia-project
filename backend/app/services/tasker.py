@@ -352,6 +352,50 @@ def _fail(e: TaskerError) -> dict:
     return out
 
 
+# ── the checklist catalogue ───────────────────────────────────────────────────
+
+# Inside the report door's 50 s bound on a GET (docs/report-door.md).
+CATALOG_TIMEOUT_S = 45.0
+
+
+def group_checklists(branches: list[dict]) -> dict:
+    """Every checklist TYPE → the names of its checklists, with how many
+    departments carry each name and how many inspections it had."""
+    types: dict[str, dict[str, dict]] = {}
+    for b in branches:
+        dept = clean(b.get("branch_name"))
+        for cl in _items(b.get("checklists") or []):
+            row = types.setdefault(clean(cl.get("type_name")) or "—", {}).setdefault(
+                clean(cl.get("checklist_name")) or "—", {"departments": set(), "inspections": 0})
+            row["departments"].add(dept)
+            row["inspections"] += int(num(cl.get("total_revisions")) or 0)
+    fold = lambda kv: kv[0].casefold()  # noqa: E731
+    out = [{"type": t, "checklists": [{"name": n, "departments": len(r["departments"]),
+                                       "inspections": r["inspections"]}
+                                      for n, r in sorted(cls.items(), key=fold)]}
+           for t, cls in sorted(types.items(), key=fold)]
+    return {"types": out, "type_count": len(out),
+            "checklist_count": sum(len(t["checklists"]) for t in out)}
+
+
+def checklist_catalog(db: Session, date_from=None, date_to=None) -> dict:
+    """Read /checklists/daily for a period (default: the 7 days to yesterday,
+    Tashkent). A checklist with no inspection in the period is ABSENT — Tasker
+    sends no empty days — so a longer period lists more of them."""
+    to = date_to or (datetime.now(TZ).date() - timedelta(days=1))
+    frm = date_from or to - timedelta(days=6)
+    if frm > to or (to - frm).days >= 93:
+        raise TaskerError("bad_period", "the period must be 1–93 days")
+    cfg = config(db)
+    if not cfg["token_set"] or cfg["token"] is None:
+        raise TaskerError("no_token", "no readable Tasker token is stored")
+    with client(cfg) as c:
+        data = _items(call(c, "/checklists/daily",
+                           {"start_date": frm.isoformat(), "finish_date": to.isoformat()},
+                           timeout=CATALOG_TIMEOUT_S))
+    return {"from": frm.isoformat(), "to": to.isoformat(), **group_checklists(data)}
+
+
 def run_test(db: Session, actor: str = "") -> dict:
     """Call the three endpoints for YESTERDAY and count what comes back."""
     from app.services import turnover

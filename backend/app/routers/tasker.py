@@ -108,6 +108,17 @@ def test_tasker(db: Session = Depends(get_db), admin: dict = Depends(require_tab
     return result
 
 
+@router.get("/checklists")
+def tasker_checklists(date_from: Optional[date] = None, date_to: Optional[date] = None,
+                      db: Session = Depends(get_db), _: dict = Depends(require_tab("tasker"))):
+    """Every checklist type and its checklists' names, read live from Tasker."""
+    try:
+        return tasker.checklist_catalog(db, date_from, date_to)
+    except tasker.TaskerError as e:
+        raise HTTPException(status_code=400 if e.code in ("no_token", "bad_period") else 502,
+                            detail={"code": e.code, "message": e.message})
+
+
 # ── panel.safiabakery.uz — the technical audit's «Минусы» (services/sd_panel.py) ──
 # The same «Задачник (фабрика)», read from its web panel with a login: that
 # report has no API. An admin or the «sdpanel» tab's grant; the GET shows the

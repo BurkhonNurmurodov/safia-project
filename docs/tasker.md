@@ -43,6 +43,14 @@ Tasker yet.**
   names of checklists containing «обход» — phase 2 needs the real name). Error
   statuses become the doc's named codes (401 / 403 / 422 / 429 with
   `Retry-After` / 503). 70 s budget, inside Cloudflare's 100 s.
+- **The checklist catalogue** (2026-12-01, `GET /api/admin/tasker/checklists`
+  `?date_from&date_to`, default the 7 days to yesterday, ≤ 93; `tasker.checklist_catalog`):
+  every checklist TYPE (`type_name`) with its checklists' names
+  (`checklist_name`), each with how many departments carry it and its
+  inspections in the period — read live, nothing stored. Built so the report
+  door can answer «which checklists exist»; a checklist not inspected in the
+  period is absent, so widen the period for a fuller list. 45 s call bound,
+  inside the door's 50 s.
 - **A department's cell is a SUGGESTION**, by the audit KPI's rule
   (`tech_audit.division_key` against `turnover.cell_map`: the leading code,
   else the four digits the name ends with). The test still computes it (each
