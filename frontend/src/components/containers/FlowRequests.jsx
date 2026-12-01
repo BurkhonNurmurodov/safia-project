@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, AlertTriangle, ArrowRight, Ban, BellRing, Building2, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Clock, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Wand2, Zap,
+  Activity, AlertTriangle, ArrowRight, Ban, BellRing, CalendarClock, Check, CheckCheck, ChevronRight, ClipboardList, Eye, EyeOff, MessageSquareText, PackageCheck, Pencil, Plus, Sparkles, Split, Trash2, Truck, Users, Zap,
 } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -33,15 +33,13 @@ import { nameHue } from "../ui/ProfileAvatar";
 import { useTranslit } from "../../utils/transliterate";
 import { surnameInitial } from "../../utils/personName";
 import api from "../../utils/api";
-import { useLang } from "../../context/LangContext";
-import { useFactory, factoryName } from "../../context/FactoryContext";
 import {
   KEYS, span, hhmm, sum, fmt, errText, Chip, ReasonFields, reasonOk, fieldCls, fieldStyle,
   useNow, minsTo, hourStartMs, durText, DueText, countsText, CountPills, UNSEEN_WARN_MIN, STAGE_COLORS, SOON_MIN,
   refreshFlow, LIVE_LIST, requestsEvery, useExtras, ALL_KEY, useLogisticsPick, LogisticsField, toName,
   ALL_KEYS, SEND_KEYS, isSend, TypeName, TYPE_COLORS, useSendAreas, shiftName,
   defaultHour, COUNT_GRID, COUNT_PAIR,
-  CellList, cellBreakdown, cellsText, BolimSummary,
+  CellList, cellsText,
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
 import SplitByTypeModal from "./FlowSplitByType";
@@ -126,8 +124,8 @@ function AcceptMark({ r, t, tl, me, always = false, short = false }) {
 // The ONE button a waiting request offers a logistics person: «Qabul qilish»
 // first (green — it decides, like the bot's), then the split / the delivery in
 // the very same spot, so accepting moves nothing on the list.
-// «Reja bo'yicha» (2026-12-01, `quick` — admins only while it is tried): the
-// split by the plan in one go, BEFORE the usual button so that one keeps its
+// «Avto taqsimlash» (2026-12-01, `quick` — every logistics person's since that
+// evening, the admins' alone for its first hours): the split by the plan in one go, BEFORE the usual button so that one keeps its
 // place; it takes the accept step too, so it is offered on an unaccepted
 // request as well. Never on a dispatch area's request (that one is delivered).
 function RowAction({ r, t, fresh = false, size = "lg", idleTint = false, className, mayAccept, accept, accepting, mayAssign, openAssign, quick }) {
@@ -264,8 +262,8 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     ...LIVE_LIST,
   });
   const [assign, setAssign] = useState(null);
-  // «Reja bo'yicha taqsimlash» (2026-12-01): the plan's own split in one go —
-  // ADMINS ONLY while the operator tries it (the server's door is theirs too)
+  // «Avto taqsimlash» (2026-12-01): the plan's own split in one go — whoever
+  // may split (the server's door is `LOGI`, as the split's own)
   const [quickFor, setQuickFor] = useState(null);
   const [deliver, setDeliver] = useState(null);
   const [cancel, setCancel] = useState(null);
@@ -314,7 +312,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     if (r.area_id != null) setDeliver(r); else setAssign(r);
     if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
   };
-  // «Eslatish» (2026-12-01, admins only while it is tried): ONE message to each
+  // «Eslatish» (2026-12-01 — every logistics person's, like the split): ONE message to each
   // brigadir still silent on the day's splits, listing all their waiting hours
   const nudgeM = useMutation({
     mutationFn: () => api.post("/api/container-flow/requests/nudge", null, { params: { day } }).then((x) => x.data),
@@ -326,8 +324,8 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
     },
     onError: fail,
   });
-  const nudge = roles.admin ? { run: () => { if (!nudgeM.isPending) nudgeM.mutate(); }, pending: nudgeM.isPending } : null;
-  const quick = roles.admin ? (r) => {
+  const nudge = roles.logistics ? { run: () => { if (!nudgeM.isPending) nudgeM.mutate(); }, pending: nudgeM.isPending } : null;
+  const quick = roles.logistics ? (r) => {
     setQuickFor(r);
     if (isFresh(r, me, logi)) api.post(`/api/container-flow/seen/${r.id}`).then(() => q.refetch()).catch(() => {});
   } : null;
@@ -351,7 +349,7 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
       {roles.axo && <Button icon={<Plus size={14} />} onClick={() => onNew()}>{t("cflow.req.new")}</Button>}
     </span>
   );
-  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick, nudge, admin: !!roles.admin,
+  const ctx = { t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, quick, nudge,
     shops: logiSide ? q.data?.workshops : null, places: logiSide ? q.data?.places : null };
 
   return (
@@ -419,10 +417,10 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
           onDone={() => { setReject(null); done(t("cflow.ex.rejected")); }}
           onFail={(e) => { fail(e); refreshFlow(qc); }} />
       )}
-      {/* the split dialog: BY CONTAINER TYPE for admins while the operator tries
-          it (2026-12-01, `FlowSplitByType.jsx`), brigadir by brigadir for everybody else */}
+      {/* the split dialog: BY CONTAINER TYPE (`FlowSplitByType.jsx` — everybody's since the
+          evening of 2026-12-01; the brigadir-by-brigadir `AssignModal` it replaced is gone) */}
       {assign && (() => {
-        const Dialog = roles.admin ? SplitByTypeModal : AssignModal;
+        const Dialog = SplitByTypeModal;
         return (
           <Dialog t={t} r={assign} onClose={() => setAssign(null)}
             onDone={() => { setAssign(null); done(t("cflow.req.assigned")); }}
@@ -655,7 +653,7 @@ function SplitBoard({ t, list, loading, empty, ctx }) {
   const done = list.filter((r) => r.status === "cancelled" || arrivedAll(r)).reverse();   // the latest hour first
   const n = (x) => <span className="text-xs tabular-nums font-semibold" style={{ color: "var(--text-2)" }}>{loading ? "…" : x}</span>;
   const box = { background: "var(--bg-card)", border: "1px solid var(--border)" };
-  // WHO has not confirmed (2026-12-01, admins while it is tried — `ctx.nudge`):
+  // WHO has not confirmed (2026-12-01, `ctx.nudge` — whoever may split):
   // the waiting hours read by PERSON, most hours first. Sixteen rows of «Qabul
   // 1/11» say that something waits; this says on whom.
   const silent = useMemo(() => {
@@ -748,49 +746,11 @@ function SplitBoard({ t, list, loading, empty, ctx }) {
 // the chat their name in), so a brigadir wears ONE colour on every request.
 const unitInk = (name) => `hsl(${nameHue(name || "")}, 58%, 55%)`;
 
-// One brigadir's part on the board: who, how many, whether they confirmed —
-// and, under it, to which cell how many. Each part is a card in the brigadir's
-// own hue (2026-11-22, the operator: logistics must tell the brigadirs of a
-// split apart at a glance) — a soft tint, a coloured left edge, the name in
-// the hue through `.chat-ink`, so it reads on both themes.
-function PartBlock({ p, t, tl, shops, places }) {
-  const got = p.received;
-  const short = got && KEYS.some((k) => (got[k] ?? 0) < (p.counts[k] ?? 0));
-  const ink = unitInk(p.unit);
-  return (
-    <li className="min-w-0 flex flex-col gap-1.5 rounded-xl py-2 pl-3 pr-2"
-      style={{
-        background: `color-mix(in srgb, ${ink} 12%, transparent)`,
-        border: `1px solid color-mix(in srgb, ${ink} 45%, var(--border))`,
-        boxShadow: `inset 3px 0 0 ${ink}`,
-      }}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="chat-ink text-[13px] font-semibold leading-snug break-words" style={{ "--ink": ink }}>{tl(p.unit) || "—"}</div>
-          <div className="text-xs tabular-nums" style={{ color: "var(--text-2)" }}>{countsText(t, p.counts)}</div>
-          <BolimSummary t={t} codes={Object.keys(p.cells ?? {})} places={places} className="mt-1" />
-          {short && (
-            <div className="text-xs tabular-nums font-medium" style={{ color: "var(--status-bad)" }}>
-              {t("cflow.board.got").replace("{x}", countsText(t, got) || "0")}
-            </div>
-          )}
-        </div>
-        <span className="shrink-0 pt-px">
-          {!got ? <Chip tone="warn" icon={Clock}>{t("cflow.rcv.st.wait")}</Chip>
-            : short ? <Chip tone="bad" icon={AlertTriangle} title={t("cflow.rcv.shortHint")}>{t("cflow.rcv.st.short")}</Chip>
-            : <Chip tone="ok" icon={Check}>{t("cflow.rcv.st.all")}</Chip>}
-        </span>
-      </div>
-      <CellList t={t} cells={p.cells} workshops={shops} places={places} />
-    </li>
-  );
-}
-
 // One request on the board — shut, a row; open, the whole of it. The WHOLE head
 // toggles it: one button laid under the head (a button cannot hold «Taqsimlash»
 // and ⋮ inside it), the head's own content drawn over it and letting the press
 // through, the two controls taking theirs.
-function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places, quick, admin }) {
+function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, mayAssign, openAssign, mayAccept, accept, accepting, menu, shops, places, quick }) {
   const fresh = isFresh(r, me, logi);
   const area = r.area_id != null;
   const addressee = r.logistics_key === me || (r.logistics_key === ALL_KEY && logi);
@@ -872,15 +832,8 @@ function BoardRow({ r, kind, first, open, onToggle, t, tl, tx, now, me, logi, ma
           {area && r.status === "assigned" && r.given && (
             <p className="text-xs" style={{ color: "var(--text-2)" }}>{t("cflow.snd.gave").replace("{x}", countsText(t, r.given))}</p>
           )}
-          {/* the brigadirs' parts: ONE short list for admins while the operator
-              tries it (2026-12-01, `FlowParts.jsx`), the cards for everybody else */}
-          {r.status === "assigned" && r.parts.length > 0 && (admin
-            ? <PartsList r={r} t={t} tl={tl} shops={shops} places={places} />
-            : (
-              <ul className="grid gap-3 pt-2.5 md:grid-cols-2 2xl:grid-cols-3" style={{ borderTop: "1px solid var(--border)" }}>
-                {r.parts.map((p) => <PartBlock key={p.manager_id} p={p} t={t} tl={tl} shops={shops} places={places} />)}
-              </ul>
-            ))}
+          {/* the brigadirs' parts: ONE short list (`FlowParts.jsx`, 2026-12-01) */}
+          {r.status === "assigned" && r.parts.length > 0 && <PartsList r={r} t={t} tl={tl} shops={shops} places={places} />}
           {!area && r.status === "assigned" && r.given && sum(r.given) > 0 && (
             <p className="text-xs min-w-0 truncate" style={{ color: "var(--text-2)" }}><DispatchLine given={r.given} t={t} /></p>
           )}
@@ -1360,249 +1313,9 @@ function SplitTotals({ t, lines, given, types }) {
   });
 }
 
-// Logistics: the request across brigadirs — a row per brigadir, a count per
-// requested container; what is left shows under the rows. The rows START from
-// each brigadir's own hour on «Konteynerlar» (`split-hint`), until the person
-// changes one. **No brigadir gets past their LIMIT** (2026-11-15, the
-// operator): their figure for the hour less what other splits of the hour
-// already gave them (`unit_limits`, enforced by the server too) — every count
-// is capped at it, a brigadir with nothing left is listed but not pickable.
-let rowSeq = 1;
-const blankRow = () => ({ id: rowSeq++, unit: null, counts: {}, need: null });
-
-// ONE request for the hour (2026-11-19) also carries the dispatch containers
-// and lids: under the brigadirs' rows sits «Jo'natishga» — ONE amount to the
-// dispatch areas (the operator: «one lump to dispatch»), any type of the
-// request, no limit, nobody confirms it. It starts as every dispatch container
-// and lid asked; a crate may go there too when the day needs it.
-function AssignModal({ t, r, onClose, onDone, onFail }) {
-  const { tl, tx } = useTranslit();
-  const { lang } = useLang();
-  const { factories } = useFactory();
-  const types = KEYS.filter((k) => r.lines[k] != null);         // the brigadirs' rows: crates
-  const allTypes = ALL_KEYS.filter((k) => r.lines[k] != null);  // everything the request carries
-  // a request with no crates — dispatch only (a night hour, 2026-11-20): no
-  // brigadir row and no «no limit left» line; it all goes to dispatch
-  const crates = types.length > 0;
-  const units = useQuery({
-    queryKey: ["cflow-all-units"],
-    queryFn: () => api.get("/api/container-flow/units").then((x) => x.data.units),
-    staleTime: 10 * 60_000,
-  });
-  const hint = useQuery({
-    queryKey: ["cflow-split-hint", r.id],
-    queryFn: () => api.get(`/api/container-flow/requests/${r.id}/split-hint`).then((x) => x.data),
-    staleTime: 60_000,
-  });
-  const hintRows = hint.data?.rows;
-  const limits = hint.data?.limits ?? {};
-  // a brigadir's approved EXTRA goes to that brigadir only — the server's rule too
-  const extraFor = hint.data?.extra_for ?? r.extra?.manager_id ?? null;
-  const leftOf = (unit) => limits[String(unit)]?.left ?? {};
-  const givenOf = (unit) => limits[String(unit)]?.given ?? {};
-  const capOf = (unit, k) => Math.min(r.lines[k], leftOf(unit)[k] ?? 0);
-  const roomOf = (unit) => types.reduce((a, k) => a + capOf(unit, k), 0);
-  const [rows, setRows] = useState(() => [blankRow()]);
-  const [touched, setTouched] = useState(false);
-  const [filled, setFilled] = useState(false);
-  const fromHint = (h) => h.map((x) => ({ id: rowSeq++, unit: x.manager_id, counts: { ...x.counts }, need: x.need }));
-  useEffect(() => {
-    if (filled || touched || !hintRows) return;
-    setFilled(true);
-    if (hintRows.length) setRows(fromHint(hintRows));
-  }, [hintRows, filled, touched]);
-  const [reason, setReason] = useState(null);
-  const [comment, setComment] = useState("");
-  // the dispatch amount: the hint's (every dispatch type asked) until the person changes it
-  const extraReq = (hint.data?.extra_for ?? r.extra?.manager_id ?? null) != null;
-  const [lumpEdit, setLumpEdit] = useState(null);
-  const lump = lumpEdit ?? (extraReq ? {} : hint.data?.dispatch ?? {});
-  const setLump = (fn) => setLumpEdit((cur) => fn(cur ?? lump));
-  const given = useMemo(() => {
-    const g = {};
-    for (const row of rows) for (const k of types) g[k] = (g[k] ?? 0) + (row.counts[k] ?? 0);
-    for (const k of allTypes) g[k] = (g[k] ?? 0) + (lump[k] ?? 0);
-    return g;
-  }, [rows, types, allTypes, lump]);
-  const over = allTypes.some((k) => given[k] > r.lines[k]);
-  // «Why fewer?» only once something is split — not on an empty form.
-  const short = allTypes.some((k) => (given[k] ?? 0) < r.lines[k]) && allTypes.some((k) => given[k] > 0);
-  const ready = crates ? rows.filter((row) => row.unit != null && sum(row.counts) > 0) : [];
-  const lumpAny = sum(lump) > 0;
-  const bad = crates && rows.some((row) => (row.unit == null) !== (sum(row.counts) === 0));
-  const taken = new Set(rows.map((x) => x.unit).filter((x) => x != null));
-  // over a limit: the server refuses it too; the field says which count and its cap
-  const overLimit = rows.some((row) => row.unit != null && types.some((k) => (row.counts[k] ?? 0) > capOf(row.unit, k)));
-  // a brigadir with room for the hour first; one with none stays listed, not pickable
-  // to which cell how many (2026-11-20): under every row, the count shared across
-  // the brigadir's cells by the hour's need (`cellSplit`, the server's twin stores
-  // the same numbers at the split)
-  const cellEntry = (unit) => hint.data?.cells?.[String(unit)];
-  // each brigadir's plant once the list spans more than one (Uchtepa · Almaty,
-  // 2026-11-23); a request is still split across both
-  const plantOf = (u) => {
-    if (new Set((units.data ?? []).map((x) => x.factory_id ?? null)).size < 2 || u.factory_id == null) return "";
-    const f = factories.find((x) => x.id === u.factory_id);
-    return f ? ` · ${tx(factoryName(f, lang))}` : "";
-  };
-  const opts = (mine) => (units.data ?? []).filter((u) => u.id === mine || !taken.has(u.id))
-    .map((u) => {
-      const room = roomOf(u.id);
-      const plant = plantOf(u);
-      return {
-        value: u.id, room, plant,
-        label: `${tl(u.name)}${u.shift ? ` · S${u.shift}` : ""}${plant}`,
-        disabled: !hint.isLoading && room === 0 && u.id !== mine,
-        title: room === 0 ? t("cflow.lim.noneLeft") : undefined,
-      };
-    })
-    // room first, then plant by plant, then by the name as shown
-    .sort((a, b) => (b.room > 0) - (a.room > 0) || a.plant.localeCompare(b.plant) || a.label.localeCompare(b.label));
-  const set = (id, patch) => { setTouched(true); setRows((rs) => rs.map((x) => (x.id === id ? { ...x, ...patch } : x))); };
-  const m = useMutation({
-    mutationFn: () => api.post(`/api/container-flow/requests/${r.id}/assign`, {
-      parts: ready.map((row) => ({ manager_id: row.unit, counts: row.counts })),
-      ...(lumpAny ? { dispatch: Object.fromEntries(allTypes.filter((k) => lump[k] > 0).map((k) => [k, lump[k]])) } : {}),
-      ...(short ? { reason, comment } : {}),
-    }),
-    onSuccess: onDone, onError: onFail,
-  });
-  const hinted = filled && (hintRows?.length ?? 0) > 0;
-  return (
-    <Modal onClose={onClose} title={t("cflow.req.assign")}
-      subtitle={`${span(r.hour)} · ${countsText(t, r.lines)}`}
-      maxWidth="max-w-3xl"
-      footer={(
-        <>
-          <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button icon={<Check size={14} />} loading={m.isPending}
-            disabled={(!ready.length && !lumpAny) || bad || over || overLimit || hint.isLoading || (short && !reasonOk(reason, comment))}
-            onClick={() => m.mutate()}>
-            {t("cflow.req.assignSend")}
-          </Button>
-        </>
-      )}>
-      <div className="flex flex-col gap-3">
-        {/* How much of the request is handed out — PINNED to the top of the
-            dialog (2026-11-21, the operator: the page «takes a lot of time to
-            figure out»): it used to be the last line, under 1,700px of rows on a
-            phone, so the one figure the split is steered by was out of sight
-            while every count was typed. Always drawn, one chip per type. */}
-        <div className="sticky z-10 -mx-5 -mt-4 px-5 py-2.5 flex flex-wrap gap-1.5"
-          // a sticky box stops at its scroller's PADDING (Modal's body is py-4): -16px seats it flush
-          style={{ top: -16, background: "var(--bg-card)", borderBottom: "1px solid var(--border)" }}>
-          <SplitTotals t={t} lines={r.lines} given={given} types={allTypes} />
-        </div>
-        {/* where the rows came from — one fixed line, so nothing below moves when the figures land */}
-        <div className="flex items-center gap-2 min-h-[34px] rounded-xl px-3 py-1.5 text-xs"
-          style={{ background: hinted ? "color-mix(in srgb, var(--brand) 10%, transparent)" : "var(--bg-inner)", color: "var(--text-2)" }}>
-          <Wand2 size={14} className="shrink-0" style={{ color: hinted ? "var(--brand-text)" : "var(--text-3)" }} />
-          <span className="flex-1 min-w-0">
-            {hint.isLoading ? t("cflow.split.loading")
-              : !crates ? t("cflow.split.sendOnly")
-              : extraFor != null ? t("cflow.split.extra").replace("{x}", tl(r.extra?.unit) || "—")
-              : hinted ? t(touched ? "cflow.split.edited" : "cflow.split.filled")
-              : t("cflow.split.none")}
-          </span>
-          {hinted && touched && (
-            <Button size="sm" variant="ghost" onClick={() => { setRows(fromHint(hintRows)); setTouched(false); }}>
-              {t("cflow.split.reset")}
-            </Button>
-          )}
-        </div>
-        {/* A brigadir's block reads in the order it is filled: WHO → HOW MANY
-            (each count with its own limit under it — the one long sentence of
-            limits over every field is gone) → TO WHICH CELL that lands. */}
-        {crates && rows.map((row, i) => {
-          const picked = row.unit != null && !hint.isLoading;
-          const noRoom = picked && !types.some((k) => capOf(row.unit, k));
-          const before = picked ? countsText(t, Object.fromEntries(types.map((k) => [k, givenOf(row.unit)[k] ?? 0]))) : "";
-          return (
-            <div key={row.id} className="rounded-xl p-3 flex flex-col gap-2.5" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
-              <FormField label={`${t("containers.brigadir")} ${i + 1}`} required
-                hint={!picked ? undefined
-                  : noRoom ? t("cflow.lim.noneLeft")
-                  // an approved extra has no plan limit — what AXO approved is the whole of it
-                  : extraFor != null ? t("cflow.ex.approvedRow").replace("{x}", countsText(t, Object.fromEntries(types.map((k) => [k, capOf(row.unit, k)]))))
-                  : before ? t("cflow.lim.givenToday").replace("{x}", before) : undefined}>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0">
-                    <StyledSelect searchable value={row.unit} onChange={(v) => set(row.id, { unit: v, need: null })}
-                      placeholder={t("cflow.pick")} options={opts(row.unit)} />
-                  </div>
-                  {rows.length > 1 && (
-                    <Button size="lg" variant="ghost" aria-label={t("cflow.req.removeRow")} title={t("cflow.req.removeRow")}
-                      icon={<Trash2 size={15} />} onClick={() => { setTouched(true); setRows((rs) => rs.filter((x) => x.id !== row.id)); }} />
-                  )}
-                </div>
-              </FormField>
-              {/* WHERE this brigadir's teams are — their bo'lims, as soon as
-                  the brigadir is picked (2026-11-23) */}
-              {picked && (
-                <BolimSummary t={t} codes={cellEntry(row.unit)?.names} places={cellEntry(row.unit)?.places} />
-              )}
-              <div className={`${COUNT_GRID} gap-2.5`}>
-                {types.map((k) => {
-                  const cap = row.unit == null ? r.lines[k] : capOf(row.unit, k);
-                  const past = row.unit != null && (row.counts[k] ?? 0) > cap;
-                  return (
-                    <FormField key={k} alignTop
-                      // the limit rides on the label's own line, at the field it caps
-                      label={(
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span>{t(`cflow.ct.${k}`)}</span>
-                          {picked && extraFor == null && (
-                            <span className="normal-case tracking-normal tabular-nums whitespace-nowrap">{t("cflow.lim.max").replace("{n}", fmt(cap))}</span>
-                          )}
-                        </span>
-                      )}
-                      error={past ? t("cflow.lim.over").replace("{n}", cap) : undefined}>
-                      <CountStepper fill min={0} max={cap} value={row.counts[k] ?? null} placeholder="0" invalid={past}
-                        disabled={row.unit != null && cap === 0 && !(row.counts[k] > 0)}
-                        onChange={(n) => set(row.id, { counts: { ...row.counts, [k]: n ?? 0 } })} />
-                    </FormField>
-                  );
-                })}
-              </div>
-              {picked && (
-                <CellList t={t} cells={cellBreakdown(cellEntry(row.unit), row.counts, types)}
-                  workshops={cellEntry(row.unit)?.workshops} places={cellEntry(row.unit)?.places} />
-              )}
-            </div>
-          );
-        })}
-        {extraFor == null && types.length > 0 && (
-          <div>
-            <Button variant="secondary" icon={<Plus size={14} />}
-              onClick={() => { setTouched(true); setRows((rs) => [...rs, blankRow()]); }}>
-              {t("cflow.req.addRow")}
-            </Button>
-          </div>
-        )}
-        {/* ONE amount to dispatch — no limit, nobody confirms it */}
-        {!extraReq && (
-          <div className="rounded-xl p-3 flex flex-col gap-2.5"
-            style={{ background: "color-mix(in srgb, #a855f7 7%, var(--bg-inner))", border: "1px solid color-mix(in srgb, #a855f7 35%, var(--border))" }}>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-2)" }}>
-              <Truck size={14} style={{ color: TYPE_COLORS.send }} />{t("cflow.split.dispatch")}
-            </span>
-            <span className="text-xs" style={{ color: "var(--text-3)" }}>{t("cflow.split.dispatchHint")}</span>
-            <div className={`${COUNT_GRID} gap-2.5`}>
-              {allTypes.map((k) => (
-                <FormField key={k} label={<TypeName t={t} k={k} />}>
-                  <CountStepper min={0} max={r.lines[k]} value={lump[k] ?? null} placeholder="0"
-                    onChange={(n) => setLump((c) => ({ ...c, [k]: n ?? 0 }))} />
-                </FormField>
-              ))}
-            </div>
-          </div>
-        )}
-        {over && <p className="text-xs" style={{ color: "var(--status-bad)" }}>{t("cflow.err.over_req")}</p>}
-        {short && !over && <ReasonFields {...{ reason, setReason, comment, setComment, t }} />}
-      </div>
-    </Modal>
-  );
-}
+// The split dialog itself is `FlowSplitByType.jsx` (by container type); the
+// brigadir-by-brigadir `AssignModal` that stood here was retired on 2026-12-01,
+// when the operator opened the by-type one to every logistics person.
 
 // «Reja bo'yicha taqsimlash» (2026-12-01, the operator: the split «should be
 // faster … easy to use»): the numbers are the platform's own (`split-hint`),

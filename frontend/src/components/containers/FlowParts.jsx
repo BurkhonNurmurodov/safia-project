@@ -1,6 +1,7 @@
 // The inside of an opened hour on the split board (2026-12-01, the operator, on
 // «Brigadir qabulini kutmoqda»: «I meant the inside part … work inside hours»
-// — ADMINS ONLY while he tries it; everybody else keeps the `PartBlock` cards).
+// — the admins' alone for its first hours, everybody's on the split board since
+// that evening; the `PartBlock` cards it replaced are gone).
 //
 // Opened, an hour was a grid of tall cards — every brigadir's every cell with
 // its workshop and room, three lines a cell: seven brigadirs were three screens

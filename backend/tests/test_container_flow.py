@@ -1088,6 +1088,53 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(r2.short_reason)
         self.db.commit()
 
+    def test_a_logistics_person_quick_splits_like_they_split(self):
+        # the evening of 2026-12-01: «Avto taqsimlash» is every logistics person's —
+        # under the split's own rules: the accept step taken for them, a
+        # colleague's accepted request refused, a stranger's too
+        from app.models import ProfilePermission, RoleProfile
+        nk = self._logistics()
+        y = RoleProfile(role="idle-owner", name="Second logist")
+        self.db.add(y)
+        self.db.flush()
+        yk = f"idle-owner:{y.id}"
+        self.db.add(ProfilePermission(profile_key=yk, capability=flow.LOGISTICS_CAP, mode="grant", scope="all"))
+        self.db.commit()
+        yid = y.id
+        self.addCleanup(lambda: (self.db.rollback(), self.db.query(RoleProfile).filter_by(id=yid).delete(), self.db.commit()))
+        was = flow.settings(self.db)["accept_step"]
+        flow.save_settings(self.db, accept_step=True)
+        self.addCleanup(lambda: (flow.save_settings(self.db, accept_step=was), self.db.commit()))
+        self.hours = {1: {10: {"yellow": 12}, 11: {"yellow": 5}, 12: {"yellow": 5}}}
+        flow._hours_cache.clear()
+        r = flow.create_request(self.db, DAY, 10, flow.ALL_KEY, {"yellow": 12}, "", "axo", "guest:1")
+        self.db.commit()
+        with mock.patch.object(flow, "now", return_value=self.at(8)):
+            with self.assertRaises(flow.FlowError) as e:        # not a logistics person
+                flow.quick_split(self.db, r.id, "Somebody", "guest:55", False)
+            self.assertEqual(e.exception.code, "not_yours")
+            self.db.rollback()
+            r = flow.quick_split(self.db, r.id, "Nuriddin aka", nk, False)
+        self.db.commit()
+        self.assertEqual((r.status, r.logistics_key, r.accepted_by, r.short_reason),
+                         ("assigned", nk, "Nuriddin aka", None))
+        parts = {(p.manager_id, p.ctype): p.count
+                 for p in self.db.query(flow.ContainerRequestPart).filter_by(request_id=r.id)}
+        self.assertEqual(parts, {(1, "yellow"): 12})
+        # a request a colleague accepted is that colleague's
+        r2 = flow.create_request(self.db, DAY, 11, flow.ALL_KEY, {"yellow": 5}, "", "axo", "guest:1")
+        self.db.commit()
+        with mock.patch.object(flow, "now", return_value=self.at(9)):
+            flow.accept_request(self.db, r2.id, "Second logist", yk, False)
+            self.db.commit()
+            with self.assertRaises(flow.FlowError) as e:
+                flow.quick_split(self.db, r2.id, "Nuriddin aka", nk, False)
+            self.assertEqual(e.exception.code, "accepted")
+            self.db.rollback()
+            r2 = flow.quick_split(self.db, r2.id, "Second logist", yk, False)
+        self.db.commit()
+        self.assertEqual((r2.status, r2.logistics_key), ("assigned", yk))
+
     def test_a_units_limit_stops_when_its_shift_ends(self):
         # 2026-12-01: what a shift-1 unit was not given by 20:00 is not split to it at 21:00
         nk = self._logistics()

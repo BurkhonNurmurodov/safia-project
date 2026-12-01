@@ -601,15 +601,32 @@ After a review of the app the operator answered «make it» to two points:
     its twin) both take it off; the field hint reads «Kerak N · ajratilgan
     M». The split dialog already limited each brigadir to need − given
     (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **The four trials below are EVERYBODY's who holds the page (the evening of
+    2026-12-01, the operator: «now show to this changes to everyone who has
+    this pages»)** — a few hours after each shipped for admins alone. «Avto
+    taqsimlash» and the split dialog by container type are every logistics
+    person's (`quick` and the dialog no longer ask `roles.admin`;
+    `POST /requests/{id}/quick-split` is `LOGI`'s, passing `page_admin(...)`
+    for `is_admin`, so the addressee and «Qabul qilish» rules are a hand
+    split's: a colleague's accepted request answers `accepted`, a stranger
+    `not_yours`); «Tasdiqlamagan brigadirlar» with «Eslatish» shows to
+    whoever may split (`ctx.nudge` for `roles.logistics`; `POST
+    /requests/nudge` is `LOGI`'s — the half-hour rule is per brigadir,
+    whoever presses); the inside of an opened hour is `PartsList` for every
+    reader of the split board. **Retired with it, not kept behind a switch:**
+    the brigadir-by-brigadir `AssignModal` and the `PartBlock` cards — both
+    are in git before v4.728.0. AXO's and the managers' requests list
+    (`/containers/flow`) is unchanged: the board, the button and the dialogs
+    live on «Konteyner taqsimlash» alone.
   - **«Brigadir qabulini kutmoqda»: WHO waits, and «Eslatish» (2026-12-01,
-    ADMINS ONLY while the operator tries it** — on sixteen hours standing at
+    the admins' alone for its first hours** — on sixteen hours standing at
     «Qabul 1/11»: «work on this thing too»; he left the choice of what to
     build open). On the split board (`SplitBoard`, `ctx.nudge` set for
-    `roles.admin`): a card «Tasdiqlamagan brigadirlar: N» over the rows — one
+    `roles.admin` then, `roles.logistics` now): a card «Tasdiqlamagan brigadirlar: N» over the rows — one
     chip per brigadir still silent, in their own hue, with how many hours wait
     on them (the hours in the chip's title), most first, read off the
     requests' own parts; and **«Eslatish»** in the section's head →
-    `POST /requests/nudge?day=` (`ADMIN`'s door) → `flow.nudge_unconfirmed`:
+    `POST /requests/nudge?day=` (`ADMIN`'s door then, `LOGI`'s now) → `flow.nudge_unconfirmed`:
     ONE message per brigadir listing ALL their waiting hours (`_wait_body`,
     key `container_waiting`, a button to «Qabul») — never a card per hour.
     Only to a brigadir who may open «Qabul», only INSIDE their shift
@@ -646,11 +663,11 @@ After a review of the app the operator answered «make it» to two points:
     what AXO is offered to ASK for an hour (`hour_need_all`) still counts a
     day unit's line the timeline pushes past 20:00 — such a count now stays
     unsplit with the reason «limit».
-  - **The INSIDE of an opened hour is one short list (2026-12-01, ADMINS ONLY
-    while the operator tries it** — «I meant the inside part … work inside
+  - **The INSIDE of an opened hour is one short list (2026-12-01, the admins'
+    alone for its first hours** — «I meant the inside part … work inside
     hours»; the card above and «Eslatish» were not what he had asked for, and
     stay for the test on his word). `FlowParts.jsx` `PartsList`, picked in
-    `BoardRow` by `ctx.admin`; everybody else keeps the `PartBlock` cards —
+    `BoardRow` by `ctx.admin` at first; everybody else kept the `PartBlock` cards —
     every brigadir's every cell with workshop and room, three screens for
     seven brigadirs. Here: three chips for the hour (waiting · arrived ·
     short), then a row per brigadir — name in their hue, a COLUMN per
@@ -660,10 +677,10 @@ After a review of the app the operator answered «make it» to two points:
     what the card always showed: the cells (`CellList`), who confirmed and
     when, what came and why fewer, the reminder's time. Looked at locally at
     1280px and 375px with invented figures.
-  - **The split dialog BY CONTAINER TYPE (2026-12-01, ADMINS ONLY while the
-    operator tries it** — «change this split part too, make it easier for
+  - **The split dialog BY CONTAINER TYPE (2026-12-01, the admins' alone for
+    its first hours** — «change this split part too, make it easier for
     logistics to understand and add just for me»; `FlowSplitByType.jsx`,
-    picked in `RequestsTab` by `roles.admin`, logistics keep `AssignModal`).
+    picked in `RequestsTab` by `roles.admin` at first, logistics kept `AssignModal`).
     Logistics load one TYPE at a time, and the old dialog draws every type on
     every brigadir's card, most of them greyed out at «Limit: 0». Here: a tab
     per container type and «Jo'natishga», each reading «Yashik 56/62» or ✓
@@ -677,17 +694,17 @@ After a review of the app the operator answered «make it» to two points:
     «limit» by itself; a number lowered by hand asks why (`ReasonFields`). It
     posts the same `/assign`, so the record and every rule are unchanged.
     Looked at locally on 1 Dec at 1280px and 375px with invented figures.
-  - **«Reja bo'yicha taqsimlash» — the split in one go (2026-12-01, ADMINS
-    ONLY while the operator tries it;** he asked for the split to be «faster
+  - **«Reja bo'yicha taqsimlash» — the split in one go (2026-12-01, the
+    admins' alone for its first hours;** he asked for the split to be «faster
     … easy to use», then «do it just for me for the test»). The numbers are
     the platform's own, so the usual split is a look and one tap: a green
     button — **renamed «Avto taqsimlash» / dialog «Avtomatik taqsimlash» the
     same day, the operator: «what is the reja bo'yicha does? I don't get it»**
     — BEFORE the request's usual one (`RowAction`'s
-    `quick`, set only for `roles.admin`; never on a dispatch area's request)
+    `quick`, set only for `roles.admin` at first; never on a dispatch area's request)
     opens `QuickSplitModal` — the plan read fresh from `split-hint`, one line
     per brigadir, the dispatch lump, the `SplitTotals` chips — and «Taqsimlash»
-    posts `POST /requests/{id}/quick-split` (`ADMIN`'s door). The server
+    posts `POST /requests/{id}/quick-split` (`ADMIN`'s door then). The server
     splits by ITS plan at that moment (`flow.quick_split` → `plan_of`: every
     brigadir up to what is left of their limit, every dispatch container and
     lid to dispatch, an approved extra whole to its brigadir), taking the

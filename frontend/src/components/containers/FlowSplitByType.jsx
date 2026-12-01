@@ -1,6 +1,7 @@
 // The split BY CONTAINER TYPE (2026-12-01, the operator, on the brigadir-by-
 // brigadir dialog: «change this split part too, make it easier for logistics
-// to understand» — ADMINS ONLY while he tries it; logistics keep `AssignModal`).
+// to understand» — the admins' alone for its first hours, every logistics
+// person's since that evening; the brigadir-by-brigadir `AssignModal` is gone).
 //
 // Logistics load ONE type at a time, and the old dialog is laid out one
 // brigadir at a time: every card draws all the request's types, most of them
