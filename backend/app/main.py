@@ -392,6 +392,8 @@ async def lifespan(app: FastAPI):
     later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
     from app.startup import guest_erkinov_cells
     later(guest_erkinov_cells)            # 1 Dec: a guest who sees only /cells
+    from app.startup import guests_cells_dec01
+    later(guests_cells_dec01)             # 1 Dec: four more, tied to Verifix, logins DM'd to Burkhon
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     later(assistant_top_managers)
     later(speech_on_voice_key)

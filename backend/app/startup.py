@@ -14885,33 +14885,45 @@ GUEST_ERKINOV_FLAG = "oneshot:guest_erkinov_cells_dec01"
 GUEST_ERKINOV_NAME = "Erkinov Anvarjon Alisher o'g'li"
 
 
-def guest_erkinov_cells() -> None:
+def _guest_named(db, name: str) -> "RoleProfile | None":
+    from app.services.people import fold_name
+    want = fold_name(name)
+    return next((g for g in db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.id)
+                 if fold_name(g.name) == want), None)
+
+
+def _cells_only_guest(db, name: str) -> tuple[RoleProfile, bool, list[str]]:
+    """A guest of `name` (reused when one is there) with a login, opening
+    «Yacheykalar» whole and read-only and denied every other page the guest
+    role opens today. Caller commits. → (profile, made, the denied pages)."""
     from app import capabilities, web_auth
     from app.identity import profile_key
     from app.permissions import get_page_access
-    from app.services.people import fold_name
 
+    p = _guest_named(db, name)
+    made = p is None
+    if made:
+        p = RoleProfile(role="guest", name=name)
+        db.add(p)
+        db.flush()
+    key = profile_key("guest", p.id)
+    web_auth.ensure_login(db, key)              # a no-op where the profile has one
+    closed = sorted(pg for pg, roles in get_page_access(db).items() if "guest" in roles and pg != "cells")
+    capabilities.apply_profile_perms(db, [key], grants={capabilities.page_cap("cells"): "all"},
+                                     denies=[capabilities.page_cap(pg) for pg in closed],
+                                     actor_name="system (one-shot 2026-12-01)", commit=False)
+    return p, made, closed
+
+
+def guest_erkinov_cells() -> None:
     db = SessionLocal()
     try:
         if db.query(AppSetting).filter_by(key=GUEST_ERKINOV_FLAG).first():
             return
-        want = fold_name(GUEST_ERKINOV_NAME)
-        p = next((g for g in db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.id)
-                  if fold_name(g.name) == want), None)
-        made = p is None
-        if made:
-            p = RoleProfile(role="guest", name=GUEST_ERKINOV_NAME)
-            db.add(p)
-            db.flush()
-            web_auth.ensure_login(db, profile_key("guest", p.id))
-        key = profile_key("guest", p.id)
-        closed = sorted(pg for pg, roles in get_page_access(db).items() if "guest" in roles and pg != "cells")
-        capabilities.apply_profile_perms(db, [key], grants={capabilities.page_cap("cells"): "all"},
-                                         denies=[capabilities.page_cap(pg) for pg in closed],
-                                         actor_name="system (one-shot 2026-12-01)", commit=False)
+        p, made, closed = _cells_only_guest(db, GUEST_ERKINOV_NAME)
         db.add(AppSetting(key=GUEST_ERKINOV_FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
-        print(f"[startup] guest {key} {'made' if made else 'found'}: cells granted, denied {closed}")
+        print(f"[startup] guest:{p.id} {'made' if made else 'found'}: cells granted, denied {closed}")
         _dm_report("ok", "Yacheykalar uchun mehmon profili",
                    status=f"{p.name} · {'yaratildi' if made else 'avvaldan bor edi'}",
                    rows=[("🔑", "Ruxsat", ["Yacheykalar — butun ro'yxat, faqat ko'rish"]),
@@ -14921,5 +14933,99 @@ def guest_erkinov_cells() -> None:
         db.rollback()
         print(f"[startup] guest erkinov failed: {exc}")
         _dm_report("fail", "Yacheykalar uchun mehmon profili yaratilmadi", error=exc)
+    finally:
+        db.close()
+
+
+# ── Four more «Yacheykalar»-only guests, tied to Verifix (the operator, 2026-12-01) ─
+# «Open the same pages block the same pages for» KOLMIKOVA YEKATERINA PETROVNA,
+# LISENKO SELENALAYLO DMITRIYQIZI, ABDUKADIROVA NOZIMA YADGAROVNA, SHMELEV
+# DMITRIY RUSLANOVICH — «they don't exist yet, open guest profiles for them»,
+# «synch them with verifix, then send me the credentials on the Bot». Each is
+# made as Erkinov's was (`_cells_only_guest`), then tied to its Verifix person
+# only where the name alone settles it — the tie run's rule for a non-leader
+# (the full name, or surname + first name, ONE working person) — through
+# `tie_by_hand`, as if named on the profile page; anything else is left for the
+# profile page and said so. Erkinov is tied the same way. ONE DM, to Burkhon
+# alone, carries every login (Erkinov's too); a password is never printed.
+GUESTS_CELLS_FLAG = "oneshot:guests_cells_verifix_dec01"
+GUESTS_CELLS_NAMES = ("Kolmikova Yekaterina Petrovna", "Lisenko Selenalaylo Dmitriyqizi",
+                      "Abdukadirova Nozima Yadgarovna", "Shmelev Dmitriy Ruslanovich")
+
+
+def guests_cells_dec01() -> None:
+    import html
+    from app import web_auth
+    from app.identity import profile_key
+    from app.models import WebCredential
+    from app.services import verifix_org, verifix_sync
+
+    title = "Yacheykalar uchun mehmon profillari"
+    by = "system (one-shot 2026-12-01)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUESTS_CELLS_FLAG).first():
+            return
+        made = [_cells_only_guest(db, n) for n in GUESTS_CELLS_NAMES]
+        db.add(AppSetting(key=GUESTS_CELLS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        people = [p for p, _, _ in made]
+        erk = _guest_named(db, GUEST_ERKINOV_NAME)
+        if erk is not None:
+            people.append(erk)
+        closed = made[0][2]
+        print(f"[startup] guests {[p.id for p in people]}: cells granted, denied {closed}")
+
+        # Verifix — its own transaction, so a refusal there never loses the profiles.
+        vfx: dict[int, str] = {}
+        try:
+            org, at = verifix_org.stored(db)
+            ctx = verifix_sync.Ctx(db, org, at) if org else None
+            for p in people:
+                if p.vfx_employee_id:
+                    vfx[p.id] = "avvaldan bog'langan"
+                    continue
+                if ctx is None:
+                    vfx[p.id] = "Verifix hali o'qilmagan"
+                    continue
+                m = verifix_org.match(verifix_sync._name_tokens(p.name), set(), set(),
+                                      ctx.working, ctx.gone, ctx.working_rows)
+                e = m.get("emp")
+                if not (e and m.get("how") in ("full", "two")):
+                    vfx[p.id] = {"ambiguous": "bir nechta odam mos keldi",
+                                 "namesake": "adashi bor"}.get(m.get("reason"), "aniq topilmadi")
+                    continue
+                try:
+                    verifix_sync.tie_by_hand(db, "profile", p.id, e["id"], by=by)
+                    vfx[p.id] = "✅ " + " · ".join(x for x in (e.get("name"), e.get("job")) if x)
+                except verifix_sync.Refused as r:
+                    vfx[p.id] = f"bog'lanmadi: {r.message}"
+            db.commit()
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            print(f"[startup] guests verifix tie failed: {exc}")
+            vfx = {p.id: "xato — profil sahifasida bog'lang" for p in people}
+
+        url = settings.webapp_url or "https://production.safiacorporate.uz"
+        lines = [f"🔑 <b>{title}</b>", "Faqat «Yacheykalar» (ko'rish) ochiq, qolgani yopiq.",
+                 f"Kirish: {html.escape(url)}", ""]
+        for p in people:
+            cred = db.query(WebCredential).filter_by(profile_key=profile_key("guest", p.id)).first()
+            pw = web_auth.open_password(cred.password_enc) if cred else None
+            if cred is not None and pw is None:     # no readable copy: a fresh one, so the DM is true
+                pw = web_auth.generate_password()
+                web_auth.set_password(cred, pw)
+                db.commit()
+            lines += [f"👤 <b>{html.escape(p.name)}</b>",
+                      (f"Login: <code>{html.escape(cred.username)}</code>\n"
+                       f"Parol: <code>{html.escape(pw)}</code>") if cred else "Login yo'q",
+                      f"Verifix: {html.escape(vfx.get(p.id, '—'))}", ""]
+        from app.telegram_bot import bot
+        bot.send_message(REPORT_CHAT_BURKHON, "\n".join(lines), parse_mode="HTML")
+        print(f"[startup] guests credentials DM'd to the operator ({len(people)} profiles)")
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guests cells failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()

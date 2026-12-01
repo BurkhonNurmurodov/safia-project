@@ -1278,3 +1278,25 @@ DENY on every other page the guest ROLE opened at that moment (`education` by
 default). A page ticked for guests on the org chart LATER opens for him too.
 He claims it by name at the bot's /login, or signs in with the login on its
 profile page.
+
+## …and four more like him, tied to Verifix, logins to the operator (`startup.guests_cells_dec01`, 2026-12-01)
+
+The operator, the same day: «Open the same pages block the same pages for»
+KOLMIKOVA YEKATERINA PETROVNA, LISENKO SELENALAYLO DMITRIYQIZI, ABDUKADIROVA
+NOZIMA YADGAROVNA and SHMELEV DMITRIY RUSLANOVICH — «they don't exist yet»,
+«synch them with verifix, then send me the credentials on the Bot. I'll share
+with them.» Once, under `oneshot:guests_cells_verifix_dec01`:
+
+- each guest is made exactly as Erkinov's was — `_cells_only_guest` is now
+  the one helper both one-shots call (a guest of that name reused, a login,
+  `page.view.cells` at «all», a deny on every other page the guest role opens);
+- each of the five (Erkinov included) is tied to its Verifix person only
+  where the NAME alone settles it — the tie run's rule for a non-leader: the
+  full name, or surname + first name, one working person — through
+  `verifix_sync.tie_by_hand`, as if named on the profile page. Anything else
+  (two candidates, a namesake, not found) is left untied and said so; tie it
+  on the profile page;
+- ONE bot DM, to Burkhon alone (`REPORT_CHAT_BURKHON`), lists the five
+  logins with their passwords and each Verifix answer. A login whose password
+  cannot be read back gets a fresh one first, so the DM is never wrong. The
+  passwords are never printed or logged.
