@@ -678,6 +678,62 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(capabilities.perms_for_profile(self.db, ok), {})
         self.assertEqual(dm.call_count, 2)                           # the miss, then the change
 
+    def test_jumanazar_ends_with_exactly_alishers_entries(self):
+        """1 Dec: Mamatov Jumanazar's profile is a MIRROR of Maksudov Alisher's
+        personal entries — his grants with their scopes and his blocks, an
+        entry Alisher lacks cleared, a cause Jumanazar answered for released —
+        a namesake and Verifix's leader twins aside; once; nothing while
+        Jumanazar is not found or Alisher holds nothing to copy."""
+        from app import capabilities, startup
+        from app.models import ProfilePermission, RoleProfile
+        from app.services import idle_scope
+        for sql in ("DELETE FROM profile_permissions", "DELETE FROM idle_category_owners",
+                    "DELETE FROM role_profiles WHERE name LIKE '%Alisher%' OR name LIKE 'Mamatov%'",
+                    "DELETE FROM managers WHERE id IN (7101, 7102, 7103)"):
+            self.db.execute(flow.text(sql))
+        self.db.execute(flow.text("DELETE FROM app_settings WHERE key = :k"), {"k": startup.JUMANAZAR_FLAG})
+        ali = RoleProfile(role="guest", name="Maksudov Alisher")
+        ali_twin = RoleProfile(role="leader", name="Maksudov Alisher Amirovich")     # Verifix's leader twin
+        j = RoleProfile(role="guest", name="Mamatov Jumanazar")
+        self.db.add_all([ali, ali_twin, j])
+        self.db.commit()
+        ak, jk = f"guest:{ali.id}", f"guest:{j.id}"
+
+        def entries(key):
+            return {cap: (v["mode"], v["scope"] if v["mode"] == "grant" else None)
+                    for cap, v in capabilities.perms_for_profile(self.db, key).items()}
+
+        cats = list(idle_scope.CATEGORIES)
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_admins_plain") as dm:
+            startup.jumanazar_like_alisher()                         # Alisher holds nothing: nothing copied
+            self.assertEqual(entries(jk), {})
+            for cap, mode, scope in ((flow.LOGISTICS_CAP, "grant", "all"), ("page.view.containers", "grant", "all"),
+                                     ("page.view.downtime", "deny", "own"), ("page.view.idle-cell", "deny", "own")):
+                self.db.add(ProfilePermission(profile_key=ak, capability=cap, mode=mode, scope=scope))
+            other = RoleProfile(role="guest", name="Mamatov Sardor")                 # a namesake
+            j_twin = RoleProfile(role="leader", name="Mamatov Jumanazar", name_ru="Маматов Жуманазар")
+            self.db.add_all([other, j_twin])
+            self.db.flush()
+            ok = f"guest:{other.id}"
+            self.db.add(ProfilePermission(profile_key=jk, capability="page.view.container-watch",
+                                          mode="grant", scope="all"))             # Alisher has no such entry
+            idle_scope.set_owner(self.db, cats[0], jk)
+            idle_scope.set_owner(self.db, cats[1], ok)
+            self.db.commit()
+            startup.jumanazar_like_alisher()
+            startup.jumanazar_like_alisher()                         # the flag: once
+        self.db.expire_all()
+        self.assertEqual(entries(jk), {flow.LOGISTICS_CAP: ("grant", "all"), "page.view.containers": ("grant", "all"),
+                                       "page.view.downtime": ("deny", None), "page.view.idle-cell": ("deny", None)})
+        self.assertEqual(entries(jk), entries(ak))                   # the mirror; Alisher's own untouched
+        self.assertIn(jk, [p["key"] for p in flow.logistics_people(self.db)])
+        self.assertEqual(idle_scope.owners(self.db), {cats[1]: ok})  # his cause released, nobody else's
+        self.assertEqual(entries(ok), {})
+        self.assertEqual(entries(f"leader:{j_twin.id}"), {})
+        self.assertEqual(entries(f"leader:{ali_twin.id}"), {})
+        self.assertEqual(dm.call_count, 2)                           # the miss, then the change
+
     def test_davron_loses_idle_time_keeps_containers(self):
         """18 Nov: Davron's profile is denied /downtime and /idle-cell and lets
         go of the ojidaniya categories he answered for; logistics stays; once."""

@@ -310,6 +310,8 @@ try:
     alisher_container_logistics()
     from app.startup import asqar_containers_no_idle
     asqar_containers_no_idle()          # after it: copies Alisher's grants
+    from app.startup import jumanazar_like_alisher
+    jumanazar_like_alisher()            # 1 Dec: Alisher's entries mirrored onto Mamatov Jumanazar
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24

@@ -724,6 +724,38 @@ The unit's «Zagruzka fayli» container columns (sig'im · soni) were opened for
 it on 2026-11-22 (`startup.container_cols_almaty`) — the record is in
 `docs/production-quantities.md`, beside the brigadirs' personal grants.
 
+## Mamatov Jumanazar → the same access as Maksudov Alisher (`startup.jumanazar_like_alisher`, 2026-12-01)
+
+The operator: «can you give access same access for Mamatov Jumanazar like
+Maksudov Alisher». Read from production first (the report door): both are
+GUEST profiles — Alisher `guest:470` (no longer the brigadir unit of 20 Nov),
+Jumanazar `guest:478`, one approved Telegram account each, no grants on either
+login. So the role opens the same for both, and what differs is the personal
+entries on the POSITION. One step, once (flag
+`oneshot:jumanazar_like_alisher_dec01`, `later`, after Asqar's):
+
+- **A mirror, like «Shaxsiy vakolatlar»'s copy.** Alisher's entries AS THEY
+  STAND on his live profile (`_alisher_profile`, `perms_for_profile`) — grants
+  with their scopes, blocks as blocks — and any entry Jumanazar holds that
+  Alisher does not is cleared (he held none). On 1 Dec that is: the Logistics
+  page `container-logistics` («Konteyner taqsimlash») and the «Konteynerlar»
+  board granted at «Hammasi», `/downtime` and `/idle-cell` DENIED.
+- **Consequence**: the Logistics page makes him one of the logistics people —
+  every AXO request reaches him in Telegram, with «Qabul qilish», like the
+  others.
+- A profile closed out of `/downtime` answers for no ojidaniya category
+  (Davron's and Asqar's rule): any he had is released, and the admins' DM
+  names them.
+- On the position, never the login — it holds in a browser and the Android
+  app too.
+
+How the profile is found: the ONE live unit or role profile whose name has
+both a «Mamatov…» word and a «Jumanazar…» word; with two, the one that is not
+a leader (Verifix's twin). If that settles on nobody, or Alisher is not found
+or holds nothing (an empty source is never mirrored — it would strip the
+target), nothing changes: the admins get the names that matched and the step
+runs again on the next start.
+
 ## Karimov Asqar → containers like Maksudov Alisher, and no idle time (`startup.asqar_containers_no_idle`, 2026-11-22)
 
 The operator: «Karimov Asqar can you make his profile same with Maksudov

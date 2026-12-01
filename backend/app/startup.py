@@ -11403,6 +11403,111 @@ def asqar_containers_no_idle() -> None:
         db.close()
 
 
+# ── 1 Dec: Mamatov Jumanazar → the same access as Maksudov Alisher ───────────
+# The operator, 2026-12-01: «can you give access same access for Mamatov
+# Jumanazar like Maksudov Alisher». Both are guest profiles (Alisher's became
+# one after 20 Nov), so what tells them apart is the PERSONAL entries on the
+# position — and those are MIRRORED, as «Shaxsiy vakolatlar»'s copy does:
+# Alisher's grants with their scopes and his blocks, AS THEY STAND on his live
+# profile, and anything Jumanazar held beyond them cleared (he held nothing).
+# That day: «Konteyner taqsimlash» (the Logistics page, so he becomes one of
+# the logistics people a request reaches) and «Konteynerlar», with /downtime
+# and /idle-cell closed. A profile closed out of /downtime answers for no
+# ojidaniya category either (Davron's and Asqar's rule) — any he had is
+# released. On the POSITION, never the login, so it holds in a browser and the
+# Android app too. His profile is the ONE live unit or role profile whose name
+# carries both «Mamatov» and «Jumanazar» — Verifix's leaders last; none or
+# several, or no Alisher to copy from, change nothing: the admins are told and
+# it tries again on the next start.
+JUMANAZAR_FLAG = "oneshot:jumanazar_like_alisher_dec01"
+
+
+def _jumanazar_profile(db):
+    """(profile, candidates): the one profile to change, or None + who matched
+    («name · key»). A brigadir's unit counts as role «supervisor»."""
+    from types import SimpleNamespace
+
+    from app.services.people import fold_name
+
+    def named(*names):
+        ts = {t for n in names if n for t in fold_name(n).split()}
+        return any(t.startswith("mamatov") for t in ts) and any(t.startswith("jumanazar") for t in ts)
+
+    units = [SimpleNamespace(name=m.name, role="supervisor", id=m.id)
+             for m in db.query(Manager).filter(Manager.archived.is_(False)).all() if named(m.name)]
+    profs = [p for p in db.query(RoleProfile).filter(RoleProfile.ended_on.is_(None)).all()
+             if named(p.name, p.name_uz_cyrl, p.name_ru, p.name_en)]
+    pool = units + profs
+    listed = [f"{p.name} · {p.role}:{p.id}" for p in pool]
+    for group in (pool, [p for p in pool if p.role != "leader"]):
+        if len(group) == 1:
+            return group[0], listed
+    return None, listed
+
+
+def jumanazar_like_alisher() -> None:
+    from app import capabilities
+    from app.identity import profile_holders
+    from app.services import idle_scope
+
+    title = "Mamatov Jumanazar · vakolatlar Maksudov Alisherniki kabi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=JUMANAZAR_FLAG).first():
+            return
+        prof, listed = _jumanazar_profile(db)
+        ali, ali_listed = _alisher_profile(db)
+        source = capabilities.perms_for_profile(db, f"{ali.role}:{ali.id}") if ali is not None else {}
+        if prof is None or not source:
+            # an empty source is never mirrored: it would strip the target bare
+            print(f"[startup] Jumanazar like Alisher: {len(listed)} profiles named Mamatov Jumanazar, "
+                  f"{len(source)} entries on Alisher — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Mamatov Jumanazar» nomli profillar", listed or "mos kelmadi"),
+                             ("🔎", "«Maksudov Alisher» nomli profillar", ali_listed or "mos kelmadi"),
+                             ("📋", "Alisherning shaxsiy vakolatlari", f"{len(source)} ta")],
+                       notes=[("👉", "«Shaxsiy vakolatlar»da Maksudov Alisherni tanlab, «Nusxalash» orqali "
+                                    "Mamatov Jumanazarga bering.")],
+                       open=_REPORT_PERMS)
+            return
+        key = f"{prof.role}:{prof.id}"
+        grants = {cap: v["scope"] for cap, v in source.items() if v["mode"] == "grant"}
+        denies = sorted(cap for cap, v in source.items() if v["mode"] == "deny")
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - set(source))
+        capabilities.apply_profile_perms(
+            db, [key], grants=grants, denies=denies, revokes=extra,
+            actor_name="system (one-shot 2026-12-01)")
+        closed = sorted(capabilities.denied_pages_for_profile(db, key))
+        released = idle_scope.categories_of(db, key) if "downtime" in closed else []
+        for cat in released:
+            idle_scope.set_owner(db, cat, None)
+        db.add(AppSetting(key=JUMANAZAR_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        tg = len(profile_holders(db, key))
+        print(f"[startup] Jumanazar like Alisher: {key} ← {ali.role}:{ali.id}: {sorted(grants)}, "
+              f"denied {closed}, cleared {extra or '—'}, released {released or '—'} (Telegram: {tg})")
+        pages = {"downtime": "Ojidaniya", "idle-cell": "Yacheyka ojidaniyasi"}
+        _dm_report("ok", title,
+                   status="Vakolatlar nusxalandi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("👤", "Namuna", _report_who(ali)),
+                         ("📦", "Berilgan vakolatlar", sorted(grants)),
+                         ("🚫", "Yopilgan sahifalar", [pages.get(c, c) for c in closed]),
+                         ("🧹", "Olib tashlangan (Alisherda yo'q)", extra),
+                         ("♻️", "Bo'shatilgan toifalar", released),
+                         ("📲", "Telegram", f"{tg} ta akkaunt" if tg else "ulanmagan")],
+                   notes=([("⚠️", "Rollari har xil — rol ochadigan sahifalar farq qilishi mumkin.")]
+                          if prof.role != ali.role else [])
+                         + ([] if tg else [("⚠️", "Profilga hali hech kim ulanmagan — xabarlar bormaydi.")]),
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Jumanazar like Alisher failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 24 Nov: yesterday's plan and headcount carried into today (docs/data-fixes.md) ─
 # The operator, 2026-11-24, after the 06:00 container figures came out empty:
 # «put the plan and the workers for today getting information from yesterday
