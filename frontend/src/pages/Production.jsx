@@ -2436,6 +2436,12 @@ export default function Production() {
   // grouped it — with several, the first cell's leader would name the wrong
   // people. Never the workshop name («A cell is its CODE»).
   const wcLabel = (code) => {
+    // A group's own entry («A2733 · B», 2026-12-01): the letter's cell leader.
+    if (String(code).includes("|")) {
+      const [wc, g] = String(code).split("|");
+      const lead = groupOf[gKey(wc, g)]?.cell?.leader;
+      return cellLabel(wcGroupLabel(wc, g), lead ? tl(lead) : "");
+    }
     const w = wcs.find((x) => x.work_center === code);
     const lead = w?.cell?.leader && !isGrouped(w) && (w.cells_n ?? 1) <= 1 ? tl(w.cell.leader) : "";
     return cellLabel(code, lead);
@@ -2531,14 +2537,31 @@ export default function Production() {
   const maxPareto = Math.max(0.0001, ...rows.map((r) => r.pareto || 0));
 
   // Команда options for the select — distinct work centers in the current snapshot.
-  const wcOptions = useMemo(
+  const wcCodes = useMemo(
     () => [...new Set(rows.map((r) => r.work_center).filter(Boolean))].sort(),
     [rows]
   );
+  // The «Jamoa» filter: every team, and right after a lettered one each letter
+  // its lines carry as a team of its own — «A2733 · B» (2026-12-01, the
+  // operator: «add b team here»). A letter's key is `${wc}|${letter}` (gKey,
+  // the priority dialog's team key too); it picks that letter's lines only.
+  const wcOptions = useMemo(() => {
+    const letters = new Map();
+    for (const r of rows) {
+      if (!r.work_center || !r.wc_group) continue;
+      if (!letters.has(r.work_center)) letters.set(r.work_center, new Set());
+      letters.get(r.work_center).add(r.wc_group);
+    }
+    return wcCodes.flatMap((wc) => [wc,
+      ...[...(letters.get(wc) ?? [])].sort().map((g) => gKey(wc, g))]);
+  }, [rows, wcCodes]);
+  // A line is in the filter when its whole team or its own letter is picked.
+  const inWcSel = (r) => wcSel.includes(r.work_center)
+    || (!!r.wc_group && wcSel.includes(gKey(r.work_center, r.wc_group)));
   // The catalog form's Команда choices: the unit's teams, every centre its
   // catalog names, and the draft's own so the select can always show it.
   const wcPickOpts = (current) => [...new Set(
-    [...wcs.map((w) => w.work_center), ...wcOptions, current]
+    [...wcs.map((w) => w.work_center), ...wcCodes, current]
       .map((c) => String(c ?? "").trim()).filter(Boolean))].sort();
   // Filtered + sorted view of rows. Search matches Сап код OR Наименование OR
   // an EXACT Трудоемкость; sort is applied only when a column is active
@@ -2561,7 +2584,7 @@ export default function Production() {
         || String(r.name ?? "").toLowerCase().includes(q)
         || (laborQ != null && r.has_labor
             && Math.abs(Number(r.labor_time) - laborQ) < 1e-9)) &&
-      (!wcSel.length || wcSel.includes(r.work_center))
+      (!wcSel.length || inWcSel(r))
     );
     if (sort.key) {
       const dir = sort.dir === "asc" ? 1 : -1;
@@ -2584,22 +2607,32 @@ export default function Production() {
   // Команда's lines in catalog order — 1…n per team. It belongs to the line,
   // not to the screen, so a search or a sort never renumbers it; the table
   // prints it while a Команда filter is on, the catalog number otherwise.
-  const teamSeq = useMemo(() => {
-    const byWc = new Map();
+  // A picked LETTER numbers its own lines 1…n the same way (`letterSeq`).
+  const [teamSeq, letterSeq] = useMemo(() => {
+    const byWc = new Map(), byLetter = new Map();
     for (const r of rows) {
       if (r.seq == null) continue;
       const k = r.work_center ?? "";
       if (!byWc.has(k)) byWc.set(k, []);
       byWc.get(k).push(r);
+      if (r.wc_group) {
+        const lk = gKey(k, r.wc_group);
+        if (!byLetter.has(lk)) byLetter.set(lk, []);
+        byLetter.get(lk).push(r);
+      }
     }
-    const out = new Map();
-    for (const list of byWc.values()) {
-      list.sort((a, b) => a.seq - b.seq);
-      list.forEach((r, i) => out.set(r, i + 1));
-    }
-    return out;
+    const number = (groups) => {
+      const out = new Map();
+      for (const list of groups.values()) {
+        list.sort((a, b) => a.seq - b.seq);
+        list.forEach((r, i) => out.set(r, i + 1));
+      }
+      return out;
+    };
+    return [number(byWc), number(byLetter)];
   }, [rows]);
-  const shownSeq = (r) => (wcSel.length ? teamSeq.get(r) : r.seq) ?? null;
+  const shownSeq = (r) => (!wcSel.length ? r.seq
+    : wcSel.includes(r.work_center) ? teamSeq.get(r) : letterSeq.get(r)) ?? null;
 
   // ── bulk selection over the catalog ───────────────────────────────────────
   const pickSet = useMemo(() => new Set(catPick), [catPick]);
@@ -5030,7 +5063,7 @@ export default function Production() {
         open={orderOpen}
         onClose={() => setOrderOpen(false)}
         rows={rows}
-        initialTeam={wcSel.length === 1 ? `${String(wcSel[0]).trim().toUpperCase()}|` : null}
+        initialTeam={wcSel.length === 1 ? (String(wcSel[0]).includes("|") ? String(wcSel[0]).trim().toUpperCase() : `${String(wcSel[0]).trim().toUpperCase()}|`) : null}
         teamLabel={(wc, g) => (g ? wcGroupLabel(wc, g) : wcLabel(wc))}
         onSave={(body) => priorityTeam.mutate(body)}
         saving={priorityTeam.isPending}
