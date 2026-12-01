@@ -1251,11 +1251,16 @@ rule, the operator: «Just clear them».
 The operator, 2026-12-01, with a screenshot of her «Pozitsiyalar»: «make this
 products for A2733 B team for her workload file». The five lines at Команда
 A2733 — S00001104, S00001103, S00001105 (мини эклэры цветные п/ф), S00001197
-(Шоколадный эклэр весовой) and F00000437 (Маленький эклэр весовой) — carry the
-letter **B**, written once by `startup.artikova_a2733_group_b` (flag
+(Шоколадный эклэр весовой) and F00000437 (Маленький эклэр весовой), **their Опер.
+0020 lines only** (149 / 182 s, ids 602–606 — each SKU also stands at A2733 as an
+Опер. 0040 line of 341 / 288 s, which keeps no letter) — carry the letter **B**,
+the letter of her cell 7315 (7313 is A), written once by `startup.artikova_a2733_group_b` (flag
 `oneshot:artikova_a2733_group_b_dec01`) exactly as the catalog's bulk editor
 would: the unit's catalog frozen first (`pp_catalog.freeze`), so the letter
 counts from the shift in progress and no earlier day re-splits. A group is not
 part of a line's quantity key, so no typed quantity moved. The admins' DM lists
 the A2733 cells and their letters; where none carries B it says so, because the
 lines' minutes are then shared evenly over every A2733 cell (`wc_group.share`).
+The first deploy (v4.729.5) named `cells.archived`, a column that does not
+exist, so it failed and changed nothing; v4.729.6 reads `archived_at` and
+narrows the lines to Опер. 0020.

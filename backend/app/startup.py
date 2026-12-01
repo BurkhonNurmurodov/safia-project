@@ -11589,6 +11589,10 @@ def hasan_kitchen_guest() -> None:
 ARTIKOVA_A2733_B_FLAG = "oneshot:artikova_a2733_group_b_dec01"
 ARTIKOVA_A2733_B_WC = "A2733"
 ARTIKOVA_A2733_B_CODES = ("S00001104", "S00001103", "S00001105", "S00001197", "F00000437")
+# Each of the five stands TWICE at A2733: the Опер. 0040 lines (341 / 288 s)
+# and the Опер. 0020 lines (149 / 182 s). The operator's screenshot is the
+# 0020 copy, read on production as ids 602–606; the 0040 copy keeps no letter.
+ARTIKOVA_A2733_B_OP = "0020"
 
 
 def artikova_a2733_group_b() -> None:
@@ -11614,13 +11618,14 @@ def artikova_a2733_group_b() -> None:
         prods = (db.query(PPProduct)
                  .filter(PPProduct.manager_id == mid,
                          PPProduct.work_center == ARTIKOVA_A2733_B_WC,
-                         PPProduct.sap_code.in_(ARTIKOVA_A2733_B_CODES))
+                         PPProduct.sap_code.in_(ARTIKOVA_A2733_B_CODES),
+                         PPProduct.op == ARTIKOVA_A2733_B_OP)
                  .all())
         found = {p.sap_code for p in prods}
         missing = [c for c in ARTIKOVA_A2733_B_CODES if c not in found]
         cells = (db.query(Cell.verifix_code, Cell.wc_group)
                  .filter(Cell.manager_id == mid, Cell.sap_code == ARTIKOVA_A2733_B_WC,
-                         Cell.archived.is_(False)).all())
+                         Cell.archived_at.is_(None)).all())
         cell_rows = [f"{c.verifix_code} · {c.wc_group or '—'}" for c in cells] or ["yo'q"]
         if not prods:
             print(f"[startup] Artikova A2733 → B: no matching lines in unit {mid} — nothing changed")
