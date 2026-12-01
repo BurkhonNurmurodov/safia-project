@@ -11579,6 +11579,91 @@ def hasan_kitchen_guest() -> None:
         db.close()
 
 
+# ── 1 Dec: Artikova Masuda's eclair lines at A2733 → group B ────────────────
+# The operator, 2026-12-01: «this is the products of Artikova Masuda can you
+# make this products for A2733 B team for her workload file» — the five lines
+# below (SAP code at Команда A2733) carry the letter B, as the catalog's bulk
+# editor would set it: the unit's catalog frozen first, so the change counts
+# from the shift in progress and no past day re-splits (docs/production-catalog.md).
+# A group is not part of a line's quantity key, so no typed quantity moves.
+ARTIKOVA_A2733_B_FLAG = "oneshot:artikova_a2733_group_b_dec01"
+ARTIKOVA_A2733_B_WC = "A2733"
+ARTIKOVA_A2733_B_CODES = ("S00001104", "S00001103", "S00001105", "S00001197", "F00000437")
+
+
+def artikova_a2733_group_b() -> None:
+    from app.models import Cell, PPProduct
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · A2733 pozitsiyalari B guruhiga"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_A2733_B_FLAG).first():
+            return
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        if len(units) != 1:
+            print(f"[startup] Artikova A2733 → B: {len(units)} units match — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Artikova Masuda» bo'limlari", [m.name for m in units] or "topilmadi")],
+                       open=_REPORT_PRODUCTION)
+            return
+        mid = units[0].id
+        prods = (db.query(PPProduct)
+                 .filter(PPProduct.manager_id == mid,
+                         PPProduct.work_center == ARTIKOVA_A2733_B_WC,
+                         PPProduct.sap_code.in_(ARTIKOVA_A2733_B_CODES))
+                 .all())
+        found = {p.sap_code for p in prods}
+        missing = [c for c in ARTIKOVA_A2733_B_CODES if c not in found]
+        cells = (db.query(Cell.verifix_code, Cell.wc_group)
+                 .filter(Cell.manager_id == mid, Cell.sap_code == ARTIKOVA_A2733_B_WC,
+                         Cell.archived.is_(False)).all())
+        cell_rows = [f"{c.verifix_code} · {c.wc_group or '—'}" for c in cells] or ["yo'q"]
+        if not prods:
+            print(f"[startup] Artikova A2733 → B: no matching lines in unit {mid} — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "Topilmagan SAP kodlar", missing),
+                             ("🏭", "A2733 yacheykalari", cell_rows)],
+                       open=_REPORT_PRODUCTION)
+            return
+        pp_catalog.lock(db, [mid])
+        eff = pp_catalog.freeze(db, mid, "group B · A2733 (one-shot)")
+        changed = []
+        for p in prods:
+            if p.wc_group != "B":
+                changed.append(f"{p.sap_code} · {p.name} · {p.wc_group or '—'} → B")
+                p.wc_group = "B"
+        db.add(AppSetting(key=ARTIKOVA_A2733_B_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        action_log.record_system(
+            "catalog", "catalog.group_set",
+            target_kind="catalog", target_id=f"{mid}:bulk:{len(prods)}",
+            target_name=f"{len(prods)} × {ARTIKOVA_A2733_B_WC}", unit_id=mid,
+            details=[("rows", len(prods)), ("group", "B"), ("from", eff.isoformat())],
+            reason="Operator, 2026-12-01: Artikova Masuda's A2733 lines → group B")
+        has_b = any((c.wc_group or "") == "B" for c in cells)
+        print(f"[startup] Artikova A2733 → B: unit {mid}, {len(changed)}/{len(prods)} lines set from "
+              f"{eff}; missing {missing or '—'}; cells {cell_rows}")
+        _dm_report("ok" if not missing and has_b else "warn", title,
+                   status=f"{len(prods)} ta pozitsiya B guruhida, {eff.isoformat()} dan",
+                   rows=[("📦", "O'zgardi", changed or ["hammasi allaqachon B edi"]),
+                         ("🔎", "Topilmagan SAP kodlar", missing),
+                         ("🏭", "A2733 yacheykalari", cell_rows)],
+                   notes=([] if has_b else
+                          [("⚠️", "A2733 da B harfli yacheyka yo'q — bu pozitsiyalar daqiqalari "
+                                 "hamma A2733 yacheykalariga teng bo'linadi. /cells da yacheykaga B bering.")]),
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova A2733 → B failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 24 Nov: yesterday's plan and headcount carried into today (docs/data-fixes.md) ─
 # The operator, 2026-11-24, after the 06:00 container figures came out empty:
 # «put the plan and the workers for today getting information from yesterday

@@ -314,6 +314,8 @@ try:
     jumanazar_like_alisher()            # 1 Dec: Alisher's entries mirrored onto Mamatov Jumanazar
     from app.startup import hasan_kitchen_guest
     hasan_kitchen_guest()               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
+    from app.startup import artikova_a2733_group_b
+    artikova_a2733_group_b()            # 1 Dec: Artikova Masuda's A2733 eclair lines → group B
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24
