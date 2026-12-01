@@ -790,8 +790,9 @@ export default function Cells() {
         wrap
         fixed
         // Eight columns since SAP and its group letter became one (2026-12-01):
-        // below this the table scrolls sideways instead of cutting every header short.
-        minWidth={1060}
+        // 960 fits a 1280px laptop beside the full sidebar; below it the table
+        // scrolls sideways instead of cutting every header short.
+        minWidth={960}
         mobile={mobileList}
         mobileCards
         // How many rows a filter or the search left — under the list, so a
@@ -934,14 +935,14 @@ export default function Cells() {
             {/* No icon on a header (2026-12-01): nine glyphs said nothing the
                 words do not. SAP code and its group letter are one column —
                 «A2894 · A» is how the platform names them everywhere. */}
-            <Th label={t("admin.profiles.colVerifixCode")} k="verifix_code" sort={sort} onSort={onSort} cls="w-[9%]" />
-            <Th label={t("admin.profiles.colWorkshop")} k="name" sort={sort} onSort={onSort} cls="w-[17%]" />
+            <Th label={t("admin.profiles.colVerifixCode")} k="verifix_code" sort={sort} onSort={onSort} cls="w-[10%]" />
+            <Th label={t("admin.profiles.colWorkshop")} k="name" sort={sort} onSort={onSort} cls="w-[15%]" />
             <Th label={t("admin.profiles.colSapCode")} k="sap_code" sort={sort.key === "wc_group" ? { ...sort, key: "sap_code" } : sort} onSort={onSort} cls="w-[11%]" />
             <Th label={t("admin.profiles.colSupervisor")} k="supervisor" sort={sort} onSort={onSort} cls="w-[13%]" />
             <Th label={t("admin.profiles.colCellManager")} k="leader" sort={sort} onSort={onSort} cls="w-[14%]" />
             <Th label={t("admin.profiles.colCellOwner")} k="owner" sort={sort} onSort={onSort} cls="w-[12%]" />
-            <Th label={t("admin.profiles.colZagruzka")} k="in_load" sort={sort} onSort={onSort} cls="w-[10%]" />
-            <Th label={t("cellPage.oneProcess")} k="one_process" sort={sort} onSort={onSort} cls="w-[9%]" />
+            <Th label={t("admin.profiles.colZagruzka")} k="in_load" sort={sort} onSort={onSort} cls="w-[9%]" />
+            <Th label={t("cellPage.oneProcess")} k="one_process" sort={sort} onSort={onSort} cls="w-[10%]" />
             {/* The ⋮ column: a 56px slot, its name for screen readers only. */}
             {showActions && <Th label={<span className="sr-only">{t("admin.profiles.colActions")}</span>} align="center" cls="w-[56px]" />}
           </tr>

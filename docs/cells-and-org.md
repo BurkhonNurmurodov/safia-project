@@ -87,8 +87,21 @@ what moved is what a reader sees first.
   found all seven filters folded behind «Filtrlar» at every desktop width (they
   need ~1100px to unfold, 1920 has ~600), so a brigadir was three clicks and a
   scroll inside a scrolling panel; «Boshqaruvchi» stays in the panel because
-  the search box already finds a leader by name. To keep the row on a laptop,
-  «Eksport» and «Yangilash» are icon buttons (label in `aria-label` / `title`).
+  the search box already finds a leader by name.
+- **The toolbar, rebuilt the same evening** (the operator, on a phone
+  screenshot: search, then «Filtrlar» alone on a row, then two ragged rows of
+  buttons — «I mentioned the filters for a reason»): FIND on the left (search
+  — flexible 10–18rem from md —, the pinned brigadir, «Filtrlar») and ONE ⋮ on
+  the right (`ActionMenu size="lg"`, new opt-in prop: a 38px toolbar ⋮) holding
+  «Bo'limlar», «Eksport» and «Yangilash» (a menu item has no spinner, so
+  refresh answers with a toast «Yangilandi»); «Yacheyka yaratish» stays a gold
+  button from md up — its words from xl, a «+» below. On a phone: the search
+  with the ⋮ beside it, then the filters and their chips on a row of their own
+  (CSS `order`), and «Yacheyka yaratish» moves into the ⋮. One row from 768px
+  up. «Zagruzka», «Jarayonlar» and «Holat» are one-tap `SegmentedToggle`s in
+  the panel / sheet («Barchasi · Ha · Yo'q»), above the long name lists. The
+  table's `minWidth` went 1060 → 960, so a 1280px laptop with the full sidebar
+  shows all eight columns.
 - **`/cells/:id`**: ONE column. The hero is the code (28px) with its SAP chip
   and group letter, a line «Smena N · (soat belgisi) 08:00 → 20:00 (12 soat) · zavod»
   («Ish vaqti: Belgilanmagan» when nobody set the hours; their source on
