@@ -10,6 +10,7 @@ const hexA = (hex, a) => {
 export default function KPICard({
   label, value, sub, accent = false, danger = false, tooltip, onValueClick,
   icon: Icon, color, valueColor, size = "md", unit, children, className = "",
+  pressable = false,
 }) {
   // `color` (a #hex from the palette) tints the icon chip + value; it takes
   // precedence over the legacy accent/danger coloring but leaves them intact
@@ -23,6 +24,10 @@ export default function KPICard({
   // it — drawn between the value and `sub`, so a card states its number and
   // shows what it is made of without a second card. `className` lands on the
   // card itself — its place in the row's grid (a span), never its skin.
+  // `pressable` makes the whole card the value's button at EVERY width (a
+  // phone always has it), washed on hover — a card whose number opens exactly
+  // its rows (the /cells gap cards), so nobody needs an (i) saying «press the
+  // number». No effect without `onValueClick`.
   const textStyle = valueColor
     ? { color: valueColor }
     : color
@@ -75,7 +80,11 @@ export default function KPICard({
             onClick={onValueClick}
             // Phone: the button stretches over the whole card (after:inset-0), so
             // the card — not a 14px figure — is what a thumb taps.
-            className="hover:underline underline-offset-2 text-left max-sm:after:absolute max-sm:after:inset-0 max-sm:after:content-[''] max-sm:after:rounded-xl"
+            className={`hover:underline underline-offset-2 text-left ${pressable
+              // .press-none: the press dip scales the button, which would make it
+              // the overlay's containing block mid-press and shrink the target.
+              ? "press-none after:absolute after:inset-0 after:content-[''] after:rounded-xl after:transition-colors hover:after:bg-[var(--press-wash)]"
+              : "max-sm:after:absolute max-sm:after:inset-0 max-sm:after:content-[''] max-sm:after:rounded-xl"}`}
             style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer" }}
           >
             {value ?? "—"}

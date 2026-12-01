@@ -34,8 +34,9 @@ modal title, a tooltip, a notification or an export column.
   workbook a «Название цеха» column after «Verifix код» (`CellsExportRow
   .workshop`, «—» for a bundle that sends none). The name is Verifix's, kept
   in step by the live sync (see «Cells, leaders and brigadirs follow
-  Verifix»). The table carries `minWidth` 1060 for the tenth column, so below
-  that it scrolls sideways rather than cutting every header. Everywhere else
+  Verifix»). The table carries `minWidth` 1060, so below that it scrolls
+  sideways rather than cutting every header (eight columns since 2026-12-01 —
+  see «The two cell pages, redesigned»). Everywhere else
   the rule stands: `/cells/:id` leads with the code and
   lost the four-language «Names» card; the Quality register, ARC (both tabs,
   its charts and its export), Ojidaniya, Zagruzka-cell, Setup times, Staff,
@@ -53,6 +54,66 @@ modal title, a tooltip, a notification or an export column.
   `/api/idle-cell`.
 - The stored names are untouched — nothing was migrated or deleted, so lifting
   this rule anywhere is a rendering change and nothing more.
+
+## The two cell pages, redesigned (`/cells`, `/cells/:id`, 2026-12-01)
+
+The operator ran `/ui-ux-designer` on both pages and said «Redesign both»
+after the audit. Behaviour, endpoints, filters and the workbook are unchanged;
+what moved is what a reader sees first.
+
+- **`/cells` cards**: THREE — the active cells (32px) with a bar splitting them
+  by the загрузка (blue `#3b82f6` in · slate out, the legend printing both),
+  then «Brigadir yo'q» and «Boshqaruvchi yo'q» (a supervisor's narrowed
+  register: «Egasi farqli»), each with a meter of its share. The «Zagruzkada»
+  card and every (i) went: a gap card is now ONE button at every width
+  (`KPICard pressable`, new opt-in prop — its button is `.press-none`, since
+  the press dip's `scale` would make it the overlay's containing block and
+  shrink the target mid-click), so nothing has to say «press the number». Pressing still opens exactly its cells.
+- **`/cells` table**: no title row (the page heading and the first card say
+  «Yacheykalar» and how many); no header icons; SAP code and its group letter
+  in ONE column («A2894 [A]», sorted by code then letter — a saved
+  `wc_group` sort still sorts); an unassigned brigadir / «Boshqaruvchi» in
+  amber (`--status-warn`; it was `--text-4`, below the AA floor, so the gaps
+  the cards count were the faintest text); «Egasi» as «=» where it IS the
+  «Boshqaruvchi» — ids compared, the owner's no-unit ⚠ kept either way, the
+  name on hover; «Zagruzka» a blue / hollow dot beside «Ha / Yo'q» instead of
+  a pill on every off-load row («Hisoblanmaydi» beside a dot ran into the next
+  column at 1280px); an editor's toolbar buttons wrap instead of running off a
+  phone's edge; «Jarayonlar» printed only for a one-process
+  cell (the phone card still spells both out); «N / total» in the footer
+  while a filter narrows the list. The Uzbek search placeholders now read
+  «Qidirish: kod, sex yoki lider…» like the ru / en ones, so they fit the box
+  (288px). **The brigadir filter is `pinned`** — the size audit the same day
+  found all seven filters folded behind «Filtrlar» at every desktop width (they
+  need ~1100px to unfold, 1920 has ~600), so a brigadir was three clicks and a
+  scroll inside a scrolling panel; «Boshqaruvchi» stays in the panel because
+  the search box already finds a leader by name. To keep the row on a laptop,
+  «Eksport» and «Yangilash» are icon buttons (label in `aria-label` / `title`).
+- **`/cells/:id`**: ONE column. The hero is the code (28px) with its SAP chip
+  and group letter, a line «Smena N · (soat belgisi) 08:00 → 20:00 (12 soat) · zavod»
+  («Ish vaqti: Belgilanmagan» when nobody set the hours; their source on
+  hover), and the PEOPLE as tiles — brigadir, «Boshqaruvchi», «Egasi» — with
+  an avatar on the name's own hue and the whole name pressable into the
+  «Xodim kartasi» (`PersonLink`). «Egasi» shares the «Boshqaruvchi»'s tile
+  («Boshqaruvchi · Egasi») when it is the same profile. A missing brigadir /
+  «Boshqaruvchi» is a dashed amber tile. Every note a person row carried rides
+  on its tile: the waiting change, «qo'lda», an archived brigadir, the
+  owner's unit and source; «Tahrirlash» is a secondary button, so the gold
+  of an editor's pen is not the loudest thing on the page (the brigadir's link carries no cell code — a
+  brigadir is not one of the cell's workers, so `/people` must not narrow
+  namesakes by it). **«Boshqaruvchini tanlash» moved onto the
+  «Boshqaruvchi» tile** (it was the Verifix card's header button).
+- «Kodlar va nomlar» is gone (the code three times, SAP and group again).
+  «Hisobga olish» lays its three flags side by side where the card is wide —
+  switches for an editor, the state for everybody, «Davomat hisobida» as the
+  resolved answer («Hisobda · Avtomatik»). Its three explanation paragraphs
+  were deleted, as were the Verifix card's «untied» and history notes (no
+  notes on the page). «Ma'lumotlar izi» shows only the tables that hold days
+  for the cell, as small tiles, and is not drawn at all when none does; its
+  rows link nowhere — no target page takes a cell from the URL yet. The
+  Verifix card's «Verifix lideri» row prints only when no profile holds the
+  seat (the «Egasi» tile names it otherwise).
+- The workshop name stays OFF `/cells/:id` — asked in the audit, not answered.
 
 ## A leader's cell may stand in ANOTHER unit (`cells_unit_for_leader`)
 
@@ -595,7 +656,8 @@ do one process cannot give — for them that requirement is dropped.
   jarayon / Ko'p jarayon, with a hint naming the consequence), a «Jarayonlar»
   column (a neutral «Bitta» chip — a property, never a traffic light), a filter
   section and a phone-card line on /cells, a «Jarayonlar» column in the
-  register's workbook, and a switch + hero chip on /cells/:id. Written through
+  register's workbook, and a switch on /cells/:id's «Hisobga olish» card (the
+  hero chip went on 2026-12-01). Written through
   the register's own POST/PUT (`one_process`, None = untouched, a create naming
   none = «Ko'p»), so it is **CAP_CELLS_MANAGE** like every field of a cell; a
   grantee's flip DMs the admins (`l.one_process`), the Jurnal records it.
@@ -852,8 +914,9 @@ columns, edited on the admin «Smena vaqtlari» destination
   ltasks "the filtered set IS the scope" model is deliberately NOT used here —
   filters narrow to a brigadir's cells, but the two exceptions in that list are
   exactly what an operator needs to drop.
-- Read surfaces: this tab and `/cells/:id` (the Ownership card's «Ish vaqti»
-  row, fed by `hours` on `GET /api/profiles/cells/{id}/details`).
+- Read surfaces: this tab and `/cells/:id` (the hero's line «smena · ish vaqti
+  · zavod» from 2026-12-01 — the Ownership card's «Ish vaqti» row before it —
+  fed by `hours` on `GET /api/profiles/cells/{id}/details`).
 
 ## Bo'lims — the room a team works in (2026-11-23)
 
