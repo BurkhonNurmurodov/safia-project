@@ -11508,6 +11508,77 @@ def jumanazar_like_alisher() -> None:
         db.close()
 
 
+# ── 1 Dec: a guest profile for Abdullayev Hasan, «Oshxona» and nothing else ──
+# The operator, 2026-12-01: «Create a guest account for "ABDULLAYEV HASAN
+# QUDDUS O'G'LI" and block all permissions and give permission for the kitchen
+# app. Only the Kitchen app nothing else.» A guest profile as the Profiles tab
+# makes one (with its browser login), or the ONE live guest already bearing the
+# name; on the POSITION: «Oshxona» granted, every page the guest role opens
+# today blocked, any other entry cleared. He claims it at registration (the
+# guest picker) or by the browser login an admin reads on his profile page.
+# Several live guests of that name change nothing: the admins are told and it
+# tries again on the next start.
+HASAN_FLAG = "oneshot:hasan_abdullayev_kitchen_dec01"
+HASAN_NAME = "Abdullayev Hasan Quddus O'g'li"
+
+
+def hasan_kitchen_guest() -> None:
+    from app import capabilities, web_auth
+    from app.permissions import get_page_access
+    from app.services import org_chart
+    from app.services.people import fold_name
+
+    title = "Abdullayev Hasan · mehmon, faqat «Oshxona»"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=HASAN_FLAG).first():
+            return
+        same = [p for p in db.query(RoleProfile).filter(
+                    RoleProfile.role == "guest", RoleProfile.ended_on.is_(None)).all()
+                if fold_name(p.name) == fold_name(HASAN_NAME)]
+        if len(same) > 1:
+            print(f"[startup] Hasan kitchen guest: {len(same)} guests of that name — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "Shu nomdagi mehmon profillari", [f"{p.name} · guest:{p.id}" for p in same])],
+                       notes=[("👉", "Ortiqchasini o'chiring yoki «Shaxsiy vakolatlar»da faqat «Oshxona»ni bering.")],
+                       open=_REPORT_PERMS)
+            return
+        made = not same
+        prof = same[0] if same else RoleProfile(role="guest", name=HASAN_NAME)
+        if made:
+            db.add(prof)
+            db.flush()
+        key = f"guest:{prof.id}"
+        if made:
+            web_auth.ensure_login(db, key)
+        kitchen = capabilities.page_cap("kitchen")
+        denies = sorted(capabilities.page_cap(p)
+                        for p in org_chart.page_baseline("guest", get_page_access(db)) if p != "kitchen")
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - {kitchen, *denies})
+        capabilities.apply_profile_perms(
+            db, [key], grants={kitchen: "all"}, denies=denies, revokes=extra,
+            actor_name="system (one-shot 2026-12-01)", commit=False)
+        db.add(AppSetting(key=HASAN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Hasan kitchen guest: {key} ({'created' if made else 'existing'}), "
+              f"kitchen granted, denied {denies or '—'}, cleared {extra or '—'}")
+        _dm_report("ok", title,
+                   status="Profil yaratildi" if made else "Mavjud profil sozlandi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("📦", "Berilgan", ["Oshxona"]),
+                         ("🚫", "Yopilgan sahifalar", denies),
+                         ("🧹", "Olib tashlangan", extra)],
+                   notes=[("👉", "U ro'yxatdan o'tishda «Mehmon» tanlab shu profilni oladi yoki "
+                                "profil sahifasidagi brauzer loginidan kiradi.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Hasan kitchen guest failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 24 Nov: yesterday's plan and headcount carried into today (docs/data-fixes.md) ─
 # The operator, 2026-11-24, after the 06:00 container figures came out empty:
 # «put the plan and the workers for today getting information from yesterday

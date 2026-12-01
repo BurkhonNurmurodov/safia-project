@@ -735,6 +735,26 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(entries(f"leader:{ali_twin.id}"), {})
         self.assertEqual(dm.call_count, 2)                           # the miss, then the change
 
+    def test_hasan_guest_opens_kitchen_only(self):
+        """1 Dec: a NEW guest profile for Abdullayev Hasan with its browser login,
+        «Oshxona» granted and every page the guest role opens blocked; once."""
+        from app import capabilities, permissions, startup
+        from app.models import RoleProfile, WebCredential
+        self.db.execute(flow.text("DELETE FROM role_profiles WHERE name LIKE 'Abdullayev Hasan%'"))
+        self.db.commit()
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_admins_plain") as dm, \
+             mock.patch.object(permissions, "get_page_access", return_value={"overview": ["guest"]}):
+            startup.hasan_kitchen_guest()
+            startup.hasan_kitchen_guest()                            # the flag: once
+        profs = self.db.query(RoleProfile).filter(RoleProfile.name.like("Abdullayev Hasan%")).all()
+        self.assertEqual([(p.role, p.name) for p in profs], [("guest", startup.HASAN_NAME)])
+        key = f"guest:{profs[0].id}"
+        self.assertEqual({c: (v["mode"], v["scope"]) for c, v in capabilities.perms_for_profile(self.db, key).items()},
+                         {"page.view.kitchen": ("grant", "all"), "page.view.overview": ("deny", "own")})
+        self.assertIsNotNone(self.db.query(WebCredential).filter_by(profile_key=key).first())
+        self.assertEqual(dm.call_count, 1)
+
     def test_davron_loses_idle_time_keeps_containers(self):
         """18 Nov: Davron's profile is denied /downtime and /idle-cell and lets
         go of the ojidaniya categories he answered for; logistics stays; once."""

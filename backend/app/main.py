@@ -355,6 +355,8 @@ async def lifespan(app: FastAPI):
     later(asqar_containers_no_idle)          # after it: copies Alisher's grants
     from app.startup import jumanazar_like_alisher
     later(jumanazar_like_alisher)            # 1 Dec: Alisher's entries mirrored onto Mamatov Jumanazar
+    from app.startup import hasan_kitchen_guest
+    later(hasan_kitchen_guest)               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
     # what the 24th leaves empty (once; mirrored in passenger_wsgi.py).
     from app.startup import carry_plan_nov24
