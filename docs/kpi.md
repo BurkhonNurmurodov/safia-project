@@ -419,14 +419,17 @@ o'qish» (compliance), «Reyestrni yangilash» (foreign objects) — and nothing
 told a reader which one a figure was waiting on. All four are gone (their
 empty-state twins too); one button sits on the page bar, left of «Excel».
 
-- **`services/kpi_recalc.py` is THE run.** In the order the sources depend on
-  each other: the Quality register from its Google Sheet (on its own thread,
-  seconds — the Quality page has NO scheduled sync, so the foreign-objects KPI
-  used to move only when someone pressed a refresh) beside the Verifix
-  directory (turnover, minutes; on a PAST month the same read computes and
-  saves the month, as «Hisoblash» did), then the Verifix HR journals
-  (compliance) after the directory that places their people — the nightly
-  23:40 → 23:55 order. Concerns and the technologists' audit read the database
+- **`services/kpi_recalc.py` is THE run.** Every source SIDE BY SIDE, each on
+  a thread of its own (2026-12-01 — one after the other the run took ~44 s,
+  now as long as its slowest read, the HR journals' ~28 s): the Quality
+  register from its Google Sheet (seconds — the Quality page has NO scheduled
+  sync, so the foreign-objects KPI used to move only when someone pressed a
+  refresh), the panel's technical audits, the Verifix directory (turnover,
+  ~16 s; on a PAST month the same read computes and saves the month, as
+  «Hisoblash» did; a closed month's re-close follows it on its thread) and the
+  Verifix HR journals (compliance). None reads another's table; they meet only
+  when the board is built after the run, so the nightly 23:40 → 23:55 order is
+  not needed here. Concerns and the technologists' audit read the database
   as it stands: nothing to fetch. A read somebody else started (the nightly
   one, the other worker during a swap) is WAITED FOR, never doubled. When the
   run ends it drops the board's kept answers (`_KEPT.forget`), so the next

@@ -129,6 +129,8 @@ class RaceTest(unittest.TestCase):
         out = {}
         with mock.patch.object(kr, "_past_compute", return_value=None), \
                 mock.patch.object(kr, "_audit_due", return_value=False), \
+                mock.patch.object(kr, "_refreeze_month", return_value=None), \
+                mock.patch.object(kr, "_foreign_month", return_value=None), \
                 mock.patch.object(kr, "_all_fresh", side_effect=other_page_wins), \
                 mock.patch.object(kr.turnover_sync, "running", return_value=False), \
                 mock.patch.object(kr.category_sync, "running", return_value=False), \
@@ -150,7 +152,8 @@ class WorkTest(unittest.TestCase):
         forgot = []
         with mock.patch.object(kr, "_quality", return_value={"ok": True}), \
                 mock.patch.object(kr, "_audit", return_value={"ok": True}), \
-                mock.patch.object(kr, "_read", side_effect=[{"ok": True}, {"ok": False, "error": "x"}]):
+                mock.patch.object(kr, "_read", side_effect=lambda fn, *a: (
+                    {"ok": True} if fn is kr.turnover_sync.run_read else {"ok": False, "error": "x"})):
             kr._work(None, None, "hr", False, lambda: forgot.append(1))
         self.assertIsNone(kr._run)
         self.assertEqual(kr._last["steps"], {"quality": {"ok": True}, "audit": {"ok": True},

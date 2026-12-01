@@ -8,25 +8,28 @@ up-to-date calculation. Until [then] show the old data». The page had FOUR
 admin-only buttons on three tabs, each fetching one source («Verifix'dan
 yangilash», «Hisoblash» / «Yangilash», «Verifix'dan o'qish», «Reyestrni
 yangilash»), and nothing told a reader which of them a figure was waiting on.
-Now one run fetches all of them, in the order they depend on each other:
+Now one run fetches all of them, SIDE BY SIDE (2026-12-01 — one after the
+other the run took ~44 s; none of the reads uses another's table, they meet
+only when the board is built after the run):
 
   1. the Quality register from its Google Sheet (the foreign-objects KPI) —
-     seconds, on its own thread beside step 2. The Quality page has no
+     seconds. The Quality page has no
      scheduled sync at all, so before this the KPI moved only when somebody
      pressed a refresh. A CLOSED month reads its frozen copy; the button
      takes that copy again after a good pull (`foreign_objects.freeze`,
      2026-11-17), the automatic run only for a month that has none yet.
-     After it, on the same thread, the panel's technical audits of the month
+     Beside it, on a thread of its own, the panel's technical audits of the month
      on screen («По дням», the audit KPI's source — `panel_audits.refresh`,
      2026-11-21); a month never read is read even when all else is fresh;
-  2. the Verifix directory (turnover) — minutes. For a PAST month
+  2. the Verifix directory (turnover) — ~16 s. For a PAST month
      (`turnover.PAST_FROM` ≤ m < `START_MONTH`) the same read also computes the
      month and saves it, as «Hisoblash» did; for a CLOSED month the button
      (never the automatic run) closes it again over that read, with the
      reasons list in force now — the reopen / close buttons are gone
      (2026-11-12);
-  3. then the Verifix HR journals (category compliance), after the directory
-     that places their people — the nightly order, 23:40 then 23:55.
+  3. the Verifix HR journals (category compliance) — ~28 s, the slowest. The
+     nightly order (23:40 then 23:55) matters only to a board built between
+     the two reads; this run's board is built after both.
 
 Worker concerns and the technologists' audit read the database as it stands:
 there is nothing to fetch for them.
@@ -51,6 +54,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta, timezone
 from typing import Callable, Optional
 
@@ -277,6 +281,16 @@ def _set(step: str, result: dict) -> None:
             _run["steps"][step] = result
 
 
+def _step(step: str, fn: Callable[[], dict]) -> None:
+    """One source on a thread of its own: its outcome is recorded whatever
+    happens — a step left None would read as a success."""
+    try:
+        _set(step, fn())
+    except Exception as exc:  # noqa: BLE001 — a background step reports, never dies silently
+        log.exception("kpi-recalc: step %s failed", step)
+        _set(step, {"ok": False, "error": str(exc)[:300]})
+
+
 def _wait_for(running_fn) -> None:
     """A read somebody else started: wait until it has finished (bounded by
     the read's own stale limit, after which `running` reads False anyway)."""
@@ -345,22 +359,27 @@ def _work(compute: Optional[date], refreeze: Optional[date], by: str, auto: bool
     trigger = f"{'auto' if auto else 'recalc'}:{by}"[:120]
     try:
         audit_m = month or turnover.month_start(turnover.local(turnover.now_aware()).date())
-
-        def sheets():          # the register, then the panel's audits — both seconds
-            _set("quality", _quality())
-            _set("audit", _audit(audit_m, by, auto))
-        q = threading.Thread(target=sheets, name="kpi-recalc-quality", daemon=True)
-        q.start()
         if compute is not None:
             tv_args = (f"compute:{turnover.ym(compute)}", compute, by)
         else:
             tv_args = (trigger, None, None)
-        tv = _read(turnover_sync.run_read, turnover_sync.running, *tv_args)
-        if refreeze is not None and tv.get("ok"):
-            tv = {**tv, **_refreeze(refreeze, by)}
-        _set("turnover", tv)
-        _set("compliance", _read(category_sync.run_read, category_sync.running, trigger))
-        q.join()
+
+        def directory() -> dict:
+            tv = _read(turnover_sync.run_read, turnover_sync.running, *tv_args)
+            if refreeze is not None and tv.get("ok"):
+                tv = {**tv, **_refreeze(refreeze, by)}
+            return tv
+
+        # The four sources write tables of their own and meet only when the
+        # board is built, after all of them (`on_done`) — so they are read side
+        # by side and the run lasts as long as its slowest read (the HR
+        # journals, ~28 s), not the sum (the directory and the journals one
+        # after the other took ~44 s). The pool's exit waits for every one.
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="kpi-recalc") as pool:
+            pool.submit(_step, "quality", _quality)
+            pool.submit(_step, "audit", lambda: _audit(audit_m, by, auto))
+            pool.submit(_step, "turnover", directory)
+            pool.submit(_step, "compliance", lambda: _read(category_sync.run_read, category_sync.running, trigger))
         if foreign is not None:   # only over a good pull: a failed one keeps the copy
             with _lock:
                 qs = dict(((_run or {}).get("steps") or {}).get("quality") or {})
