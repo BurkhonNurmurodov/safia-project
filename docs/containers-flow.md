@@ -1601,6 +1601,77 @@ clock's pass (`tick`, every 5 minutes):
   15 Nov), and while nobody has accepted it the card comes again every 30
   minutes (`remind_unaccepted`, «Qabul qilish» ON since 24 Nov).
 
+### The container day opens at 06:00 (2026-12-01)
+
+The operator, on the morning the split trials opened: «the thing is can you
+show 6 am and 7 am too for today». Asked which page and what he meant (the
+06:00 and 07:00 requests then sat on YESTERDAY's page as its hours 30 and 31 —
+the flow's day was the production day, 08:00 → 08:00), he ticked every page
+and chose **«the day starts at 06:00»** over «show this morning's requests on
+today too» and «new hours to ask for».
+
+- **The flow's day is 06:00 → 06:00** (`container_flow.DAY_START_HOUR` = 6;
+  the page's `DAY_START_MIN`, `DAY_FIRST_HOUR` … `DAY_LAST_HOUR` = 6 … 29,
+  `DAY_HOURS` for an hour picker). A request's and an extra's `day` + `hour`
+  are kept with the hour within 6…29 — **`canon(day, hour)`**, applied by
+  `create_request`, `create_requests`, `edit_request` (an edit past 06:00
+  moves the request's DAY) and `ask_extra`. The moment itself
+  (`hour_start(day, hour)`) never changes: (30 Nov, 31) and (1 Dec, 7) are the
+  same 07:00. Every list and report keyed by `day` — «So'rovlar», the split
+  board, «Qabul», the extras, «Tahlil», «Hisobot», the stock's «today», the
+  waiting list and «Eslatish» — follows without a change of its own.
+- **Each side's page turns two hours earlier**: AXO at 04:00 (it asks for
+  06:00 then), logistics at 05:00, the brigadirs and every report at 06:00
+  (`liveDay(now, lead)` — the leads are unchanged). AXO's «time to ask»
+  (`ask_slot`) names the new day's hour 6 at 04:00.
+- **The dispatch areas' 06:00 round OPENS the day** — `round_hours` gives 6,
+  where it gave 30, the END of the day before (2026-11-20's fix for a round
+  that sat before an 08:00 day, overdue from the start, is no longer needed).
+- **What a day NEEDS per hour is cut from two production days**
+  (`day_hours` → `plant_hours` → `hour_need_all`, `prepared`, the strip): the
+  production day before's hours 30 and 31 as 6 and 7, then this production
+  day's own 8…29. `units_hours` itself stays per PRODUCTION day (hours 8…31) —
+  it is the «Zagruzka fayli» timeline, which a container cut does not move.
+- **A limit is still counted along the PRODUCTION day** (`unit_limits`,
+  `cell_weights`): the request's (day, hour) is turned into the production
+  one (`plan_slot` — 06:00 and 07:00 are hours 30 and 31 of the day before),
+  the plan read is that production day's, and the splits counted are that
+  production day's (`_in_plan_day`). So 06:00 and 07:00 remain the night
+  shift's LAST two hours: they carry what the night was not given, a
+  shift-1 unit is `off_shift` there, and nothing from them leaks into the
+  next evening. A cut at 06:00 would have broken the night's carry-over in
+  two — the one thing the operator's choice did not ask for.
+- **The requests already made were re-keyed, once**
+  (`startup.container_day_opens_at_06`, flag
+  `oneshot:container_day_opens_at_06_dec01`, a `later` step): in
+  `container_requests` and `container_extras` an hour ≥ 30 became the next
+  day's hour − 24, a stray hour < 6 the day before's hour + 24; the admins get
+  the counts. Until it ran, an old row was still listed on its old day and
+  still counted by the limit (`_in_plan_day` takes `(pday, hour ≥ 8)`), so the
+  order of the deploy did not matter. **Past reports moved with it**: each
+  day of «Hisobot» / «Tahlil» now holds 06:00 → 06:00, so a past morning's
+  06:00 and 07:00 requests are counted on that morning's date, no longer the
+  date before.
+- **A tab from before the deploy** names 06:00 and 07:00 as hours 30 and 31
+  of the day it shows; `canon` stores them on the next day. Its own list then
+  shows this morning's two hours first and not tomorrow's — until it reloads.
+- **Unchanged on purpose.** The «Konteynerlar» board (`/containers`): its
+  columns are PREPARATION hours (`BRING` = 2 before the use), which already
+  ran 06:00 → 06:00 and turned at 06:00 — it reads production's own hourly
+  endpoint and keeps `DAY_START_MIN` = 08:00 of its own. «Tahlil»'s day NEED
+  (`day_need`) is the production day's total — it has no hours to cut — so a
+  day's «need vs given» compares an 08:00 → 08:00 need with a 06:00 → 06:00
+  given; the two differ only by the night's last two hours on each side.
+  `readiness` reads the production day's plan.
+- Tests: `test_the_container_day_opens_at_06` (canon, the cut, the night's
+  limit across 06:00, an edit that moves the day),
+  `test_the_06_oneshot_rekeys_the_morning_hours_once`, and the older tests'
+  hour 30 → 6. Looked at locally on 1 Dec: today's strip opens 06:00 · 07:00 ·
+  09:00 …, a request stored as (30 Nov, 31) is listed on 1 Dec at 07:00 after
+  the one-shot, and a request posted the old way (1 Dec, 30) lands on 2 Dec at
+  06:00. The local plan was empty, so the strip's crate figures at 06:00 /
+  07:00 were not seen — the unit tests hold that part.
+
 ### Not built (the plan's remaining parts — ask first)
 
 - A leader's own card.

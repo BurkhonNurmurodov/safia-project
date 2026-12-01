@@ -12471,6 +12471,49 @@ def container_accept_step_on() -> None:
         db.close()
 
 
+# ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
+# 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
+# the container flow moved from 08:00 → 08:00 to 06:00 → 06:00
+# (`container_flow.DAY_START_HOUR`). A request's (day, hour) is kept with its
+# hour within 6…29 (`canon`), so every request and every brigadir's extra made
+# for 06:00 or 07:00 — hour 30 or 31 of the day before — is re-keyed to the
+# next day's 6 or 7 (and a stray hour before 06:00 named on its own date goes
+# to the day before, 24…29). The MOMENT of each (`hour_start`) is untouched:
+# only the page it is listed on changes. Once.
+CONTAINER_DAY_06_FLAG = "oneshot:container_day_opens_at_06_dec01"
+
+
+def container_day_opens_at_06() -> None:
+    from sqlalchemy import text as _text
+
+    title = "Konteynerlar · kun 06:00 dan boshlanadi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=CONTAINER_DAY_06_FLAG).first():
+            return
+        moved = {}
+        for table in ("container_requests", "container_extras"):
+            fwd = db.execute(_text(f"UPDATE {table} SET day = day + 1, hour = hour - 24 WHERE hour >= 30")).rowcount
+            back = db.execute(_text(f"UPDATE {table} SET day = day - 1, hour = hour + 24 WHERE hour < 6")).rowcount
+            moved[table] = (int(fwd or 0), int(back or 0))
+        db.add(AppSetting(key=CONTAINER_DAY_06_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] container day opens at 06:00: {moved}")
+        (rf, rb), (ef, eb) = moved["container_requests"], moved["container_extras"]
+        _dm_report("ok", title,
+                   status="So'rovlar yangi kunga ko'chirildi",
+                   rows=[("📦", "06:00 va 07:00 so'rovlari ertasi kunga", [str(rf)]),
+                         ("➕", "Qo'shimcha so'rovlar", [str(ef)]),
+                         ("↩️", "06:00 dan oldingi soatlar avvalgi kunga", [str(rb + eb)])],
+                   notes=[("ℹ️", "So'rovlarning vaqti o'zgarmadi — faqat qaysi kun sahifasida ko'rinishi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] container day at 06:00 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── the 13 Nov window edits, dated (docs/data-fixes.md) ─────────────────────
 # Written 15:36–16:09 on 13 Nov 2026, before a window write could be dated
 # (docs/checklist.md «A change of a task's hours counts FROM A DAY»), so every

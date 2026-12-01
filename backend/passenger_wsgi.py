@@ -364,6 +364,8 @@ try:
     container_watch_shift_managers_off()
     from app.startup import container_accept_step_on
     container_accept_step_on()          # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import container_day_opens_at_06
+    container_day_opens_at_06()         # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.services.demo_world import ensure as demo_world_ensure

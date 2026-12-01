@@ -510,7 +510,7 @@ def post_request(body: RequestBody, db: Session = Depends(get_db), payload: dict
         db.rollback()
         raise HTTPException(status_code=409, detail=e.code)
     flow.notify_later(r.id, "new")
-    return _req_out(db, r, body.day)
+    return _req_out(db, r, r.day)       # its own day: an hour past 06:00 belongs to the next one
 
 
 class EditBody(BaseModel):

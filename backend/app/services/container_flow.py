@@ -123,13 +123,56 @@ def hour_start(day: date, hour: int) -> datetime:
     return datetime.combine(day, time(0), TZ) + timedelta(hours=int(hour))
 
 
-# The production day opens at 08:00 (the page's `DAY_START_MIN`): 00:00–07:59
-# still belongs to the day that started the evening before, as its hours 24–31.
-DAY_START_HOUR = 8
+# THE CONTAINER DAY opens at 06:00 (2026-12-01, the operator: «show 6 am and
+# 7 am too for today» — asked which, he chose «the day starts at 06:00» on
+# every page; it was 08:00, the production day's own start): 00:00–05:59 still
+# belongs to the day that started the morning before, as its hours 24–29. A
+# request's `day` + `hour` are kept in that form — hours 6…29 (`canon`); the
+# page's `DAY_START_MIN` is its twin.
+#
+# THE PLAN keeps the production day (08:00 → 08:00, `PLAN_START_HOUR`): a
+# unit's «Konteynerlar» hours (`units_hours`), its limit's carry-over, its
+# shift's end and its plan's end are all counted along the SHIFT, which a cut
+# at 06:00 would break in two for the night — so `unit_limits` and
+# `cell_weights` turn a container hour into its production one (`plan_slot`)
+# and read the requests of that production day (`_in_plan_day`), while what a
+# container day NEEDS per hour is cut from two production days (`day_hours`).
+DAY_START_HOUR = 6
+PLAN_START_HOUR = 8
+
+
+def canon(day: date, hour: int) -> tuple:
+    """(day, hour) as the container day keeps it — hour within 6…29. An hour
+    named on the wrong side of 06:00 moves to the day it belongs to: 30 and 31
+    (how a tab from before 2026-12-01 names 06:00 and 07:00 of the next
+    morning) become the next day's 6 and 7. The moment itself never changes
+    (`hour_start`)."""
+    hour = int(hour)
+    while hour >= DAY_START_HOUR + 24:
+        day, hour = day + timedelta(days=1), hour - 24
+    while hour < DAY_START_HOUR:
+        day, hour = day - timedelta(days=1), hour + 24
+    return day, hour
+
+
+def plan_slot(day: date, hour: int) -> tuple:
+    """A container (day, hour) on the PRODUCTION day's axis — hours 8…31:
+    06:00 and 07:00 are the last two hours of the production day before."""
+    hour = int(hour)
+    return (day - timedelta(days=1), hour + 24) if hour < PLAN_START_HOUR else (day, hour)
+
+
+def _in_plan_day(pday: date):
+    """The requests whose hour falls in production day `pday` (08:00 → 08:00):
+    its own hours from 8 on, and the next container day's 6 and 7."""
+    from sqlalchemy import and_, or_
+    return or_(and_(ContainerRequest.day == pday, ContainerRequest.hour >= PLAN_START_HOUR),
+               and_(ContainerRequest.day == pday + timedelta(days=1), ContainerRequest.hour < PLAN_START_HOUR))
 
 
 def production_day(at: datetime) -> date:
-    """The production day running at `at`."""
+    """The CONTAINER day running at `at` (06:00 → 06:00 — the name is from
+    when it was the production day's own)."""
     t = at.astimezone(TZ)
     return t.date() - timedelta(days=1) if t.hour < DAY_START_HOUR else t.date()
 
@@ -416,6 +459,7 @@ def create_request(db: Session, day: date, hour: int, logistics_key: str, counts
     container and lid (`SEND_KEYS`), delivered there whole."""
     if not (0 <= int(hour) <= 47):
         raise FlowError("hour")
+    day, hour = canon(day, hour)            # 06:00 → 06:00: an hour is kept on the day it belongs to
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     if logistics_key not in people and not (logistics_key == ALL_KEY and people):
         raise FlowError("logistics")
@@ -688,6 +732,9 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
     hour = int(hour)
     if not (0 <= hour <= 47):
         raise FlowError("hour")
+    # the hour is named on the request's own day; one past 06:00 moves the day too
+    day, hour = canon(r.day, hour)
+    moved = (day, hour) != (r.day, r.hour)
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     if r.accepted_at is not None:
         # accepted (2026-11-23): it stays its acceptor's whatever the body
@@ -705,14 +752,14 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
         raise FlowError("count")
     extra = db.query(ContainerExtra).filter(ContainerExtra.request_id == r.id).first()
     if extra is not None:
-        if hour != r.hour:
+        if moved:
             raise FlowError("extra_hour")
         if any(k not in (extra.lines or {}) or n > int(extra.lines[k]) for k, n in c.items()):
             raise FlowError("over_ask")
     note = (note or "").strip() or None
     name = lambda key: "*" if key == ALL_KEY else (people.get(key) or key)      # noqa: E731
     changes = []
-    if hour != r.hour:
+    if moved:
         changes.append(("hour", hour_span(r.hour), hour_span(hour)))
     if c != dict(r.lines or {}):
         changes.append(("counts", counts_text(r.lines or {}), counts_text(c)))
@@ -725,8 +772,8 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
     old_key = r.logistics_key
     if not changes:
         return r, [], old_key
-    if hour != r.hour:
-        r.hour, r.due_at, r.overdue_alerted_at = hour, _due(hour_start(r.day, hour), now()), None
+    if moved:
+        r.day, r.hour, r.due_at, r.overdue_alerted_at = day, hour, _due(hour_start(day, hour), now()), None
     r.lines, r.note = c, note
     r.logistics_key, r.logistics_name = logistics_key, people.get(logistics_key)
     if area is not None:
@@ -1869,8 +1916,8 @@ _TG_ASK = {
 
 
 def ask_slot(at: datetime) -> tuple:
-    """(production day, hour, its start) AXO asks for at `at`: the clock hour
-    ASK_FROM_MIN ahead, on the production day it belongs to (hours 24–31 are
+    """(container day, hour, its start) AXO asks for at `at`: the clock hour
+    ASK_FROM_MIN ahead, on the container day it belongs to (hours 24–29 are
     the night after it)."""
     t0 = (at.astimezone(TZ) + timedelta(minutes=ASK_FROM_MIN)).replace(minute=0, second=0, microsecond=0)
     d = production_day(t0)
@@ -1961,7 +2008,7 @@ def create_requests(db: Session, day: date, logistics_key: str, items: list, not
     item with `area_id` is a dispatch area's — one per area and hour."""
     if not items:
         raise FlowError("count")
-    slots = [(int(it.get("hour")), it.get("area_id")) for it in items]
+    slots = [(canon(day, int(it.get("hour"))), it.get("area_id")) for it in items]
     if len(set(slots)) != len(slots):
         raise FlowError("hour")
     return [create_request(db, day, it["hour"], logistics_key, it.get("counts") or {}, note, actor, actor_key,
@@ -2499,11 +2546,29 @@ _HOURS_TTL_S = 60
 _hours_cache: dict = {}
 
 
-def plant_hours(db: Session, day: date) -> dict:
-    """{hour: {ctype: n}} for the whole plant on `day` (hours past 23 belong
-    to the production day that started them)."""
+def day_hours(db: Session, day: date) -> dict:
+    """{manager_id: {hour: {ctype: n}}} for the CONTAINER day `day` (06:00 →
+    06:00, hours 6…29): the production day before's last two hours as its 6
+    and 7, then this production day's own up to 05:00 (`units_hours` is per
+    production day, hours 8…31)."""
     out: dict = {}
-    for h_map in units_hours(db, day).values():
+    for src in (day - timedelta(days=1), day):
+        for mid, h_map in units_hours(db, src).items():
+            for h, e in h_map.items():
+                d, ch = canon(src, h)
+                if d != day:
+                    continue
+                o = out.setdefault(mid, {}).setdefault(ch, {})
+                for k, n in e.items():
+                    o[k] = o.get(k, 0) + n
+    return out
+
+
+def plant_hours(db: Session, day: date) -> dict:
+    """{hour: {ctype: n}} for the whole plant on container day `day` (hours
+    past 23 are the night after it, up to 05:00)."""
+    out: dict = {}
+    for h_map in day_hours(db, day).values():
         for h, e in h_map.items():
             o = out.setdefault(h, {})
             for k, n in e.items():
@@ -2514,13 +2579,13 @@ def plant_hours(db: Session, day: date) -> dict:
 def shift_end_hours(db: Session) -> dict:
     """{shift: the production-day hour its work ENDS at} by the platform clocks
     (`cell_hours.defaults`) — shift 1 08:00–20:00 → 20, shift 2 20:00–08:00 →
-    32 (the production day's hours run 8…31, `DAY_START_HOUR`). The clock
+    32 (the production day's hours run 8…31, `PLAN_START_HOUR`). The clock
     `on_shift` judges a brigadir's messages by, so the two rules agree."""
     from app.services import cell_hours
     out: dict = {}
     for shift, pair in cell_hours.defaults(db).items():
         a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
-        start_h = a // 60 + (24 if a // 60 < DAY_START_HOUR else 0)
+        start_h = a // 60 + (24 if a // 60 < PLAN_START_HOUR else 0)
         end_min = start_h * 60 + a % 60 + ((b - a) % 1440 or 1440)
         out[shift] = -(-end_min // 60)
     return out
@@ -2558,21 +2623,27 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
 
     {manager_id: {"limit", "given", "left"}} per container type — `limit` the
     need through the hour, `given` what was split through it, `left` what may
-    still go. A unit with no figure by this hour has no limit: 0."""
-    hour = int(hour)
+    still go. A unit with no figure by this hour has no limit: 0.
+
+    **Counted along the PRODUCTION day** (2026-12-01, when the container day
+    moved to 06:00): `day` + `hour` are a request's own (hours 6…29) and are
+    turned into the production day's (`plan_slot`) — 06:00 and 07:00 are the
+    night shift's LAST two hours, so they carry what the night was not given
+    and never push anything into the next evening."""
+    day, hour = plan_slot(day, hour)
     per = units_hours(db, day)
     ends = shift_end_hours(db)
     q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype, ContainerRequestPart.count,
-                 ContainerRequest.hour).join(
+                 ContainerRequest.day, ContainerRequest.hour).join(
         ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
-        ContainerRequest.day == day, ContainerRequest.status == "assigned",
+        _in_plan_day(day), ContainerRequest.status == "assigned",
         # an approved EXTRA was given past the limit — it never uses the plan's room up
         ~ContainerRequest.id.in_(_extra_request_ids(db)))
     if exclude_request_id is not None:
         q = q.filter(ContainerRequest.id != exclude_request_id)
     given: dict = {}
-    for mid, k, n, h in q.all():
-        e = given.setdefault(mid, {}).setdefault(int(h), {})
+    for mid, k, n, d, h in q.all():
+        e = given.setdefault(mid, {}).setdefault(plan_slot(d, h)[1], {})
         e[k] = e.get(k, 0) + n
     out: dict = {}
     for mid in set(per) | set(given):
@@ -2717,18 +2788,20 @@ def cell_weights(db: Session, day: date, hour: int, exclude_request_id: Optional
     `unit_limits`) less what earlier splits already sent it; when that leaves
     nothing, its need alone. Never raises — a failure is no breakdown."""
     try:
-        hour = int(hour)
+        day, hour = plan_slot(day, hour)        # along the production day, like the limit
         per = units_cell_hours(db, day)
         q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype,
-                     ContainerRequestPart.cells).join(
+                     ContainerRequestPart.cells, ContainerRequest.day, ContainerRequest.hour).join(
             ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
-            ContainerRequest.day == day, ContainerRequest.status == "assigned",
-            ContainerRequest.hour <= hour, ContainerRequestPart.cells.isnot(None),
+            _in_plan_day(day), ContainerRequest.status == "assigned",
+            ContainerRequestPart.cells.isnot(None),
             ~ContainerRequest.id.in_(_extra_request_ids(db)))
         if exclude_request_id is not None:
             q = q.filter(ContainerRequest.id != exclude_request_id)
         given: dict = {}
-        for mid, k, cd in q.all():
+        for mid, k, cd, d, h in q.all():
+            if plan_slot(d, h)[1] > hour:
+                continue
             for c, n in (cd or {}).items():
                 e = given.setdefault(mid, {}).setdefault(c, {})
                 e[k] = e.get(k, 0) + int(n or 0)
@@ -3059,9 +3132,9 @@ def round_hours(rounds) -> list:
     workbook's «1 соатда керак» column — that column is not used.
 
     A start before `DAY_START_HOUR` is past midnight: night 20:00 · 00:00
-    · 03:30 → hours 20 · 24 · 27, day 06:00 · 09:00 · 12:30 → 30 · 9 · 12 —
-    the 06:00 round is the one at the END of the production day, so it no
-    longer sits before the day opens, overdue from the start."""
+    · 03:30 → hours 20 · 24 · 27, day 06:00 · 09:00 · 12:30 → 6 · 9 · 12 —
+    since 2026-12-01 the 06:00 round OPENS the container day (it was hour 30,
+    the end of the day before, while the day opened at 08:00)."""
     out = []
     for rd in rounds or []:
         m = _hm(rd[0] if rd else None)
@@ -3248,6 +3321,7 @@ def ask_extra(db: Session, day: date, hour: int, manager_id: int, counts: dict, 
     hour = int(hour)
     if not (0 <= hour <= 47) or hour_start(day, hour) + timedelta(hours=1) <= at:
         raise FlowError("hour")
+    day, hour = canon(day, hour)
     if db.get(Manager, int(manager_id)) is None:
         raise FlowError("unit")
     c = _clean_counts(counts)

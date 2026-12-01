@@ -26,7 +26,7 @@ import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import {
   KEYS, span, hhmm, fmt, Chip, CountPills, countsText, fieldCls, fieldStyle,
-  EXTRA_REASONS, reasonText, hourNow, useLogisticsPick, LogisticsField, prodToday, COUNT_GRID,
+  EXTRA_REASONS, reasonText, hourNow, DAY_FIRST_HOUR, DAY_LAST_HOUR, useLogisticsPick, LogisticsField, prodToday, COUNT_GRID,
 } from "./flowUtil";
 
 const REASON_COLORS = { plan: "#3b82f6", damaged: "#ef4444", short: "#f97316", other: "#94a3b8" };
@@ -51,8 +51,9 @@ export function ExtraStage({ e, t }) {
 // ── the brigadir asks ────────────────────────────────────────────────────────
 export function AskExtraModal({ t, day, unit, isAdmin, onClose, onDone, onFail }) {
   const { tl } = useTranslit();
-  const first = Math.max(0, hourNow(day));
-  const hours = Array.from({ length: Math.max(0, 32 - first) }, (_, i) => first + i);
+  // the day's hours still ahead: 06:00 → 05:00 the next morning
+  const first = Math.max(DAY_FIRST_HOUR, hourNow(day));
+  const hours = Array.from({ length: Math.max(0, DAY_LAST_HOUR + 1 - first) }, (_, i) => first + i);
   const [hour, setHour] = useState(hours[0] ?? null);
   const [pick, setPick] = useState(unit);
   const units = useQuery({

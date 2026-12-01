@@ -38,7 +38,7 @@ import {
   useNow, minsTo, hourStartMs, durText, DueText, countsText, CountPills, UNSEEN_WARN_MIN, STAGE_COLORS, SOON_MIN,
   refreshFlow, LIVE_LIST, requestsEvery, useExtras, ALL_KEY, useLogisticsPick, LogisticsField, toName,
   ALL_KEYS, SEND_KEYS, isSend, TypeName, TYPE_COLORS, useSendAreas, shiftName,
-  defaultHour, COUNT_GRID, COUNT_PAIR,
+  defaultHour, DAY_HOURS, COUNT_GRID, COUNT_PAIR,
   CellList, cellsText,
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
@@ -1197,7 +1197,7 @@ export function NewRequestModal({ t, day, initialHour = null, edit = null, onClo
         <FormField label={t("cflow.req.forHour")} required
           hint={extraCap ? t("cflow.req.extraHour") : t(send ? "cflow.req.forHourHintSend" : "cflow.req.forHourHint")}>
           <StyledSelect value={hour} onChange={setHour} disabled={!!extraCap}
-            options={Array.from({ length: 32 }, (_, h) => ({ value: h, label: h > 23 ? `${span(h)} (+1)` : span(h) }))} />
+            options={DAY_HOURS.map((h) => ({ value: h, label: h > 23 ? `${span(h)} (+1)` : span(h) }))} />
         </FormField>
         {send && (
           <div className="sm:col-span-2">

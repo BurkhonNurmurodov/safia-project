@@ -225,11 +225,12 @@ class FlowTest(unittest.TestCase):
         self.hours = {1: {8: {"yellow": 10, "grey": 3}, 9: {"yellow": 4}, 10: {"yellow": 6},
                           11: {"yellow": 2}, 12: {"yellow": 5}}}
         flow._hours_cache.clear()
-        # the slot: two hours ahead, on the production day it belongs to
+        # the slot: two hours ahead, on the container day it belongs to (06:00 → 06:00)
         self.assertEqual(flow.ask_slot(self.at(6))[:2], (DAY, 8))
         self.assertEqual(flow.ask_slot(self.at(22, 40))[:2], (DAY, 24))
-        self.assertEqual(flow.ask_slot(self.at(29, 59))[:2], (DAY, 31))   # 05:59 the next morning
-        self.assertEqual(flow.ask_slot(self.at(30))[:2], (DAY + timedelta(days=1), 8))
+        self.assertEqual(flow.ask_slot(self.at(27, 59))[:2], (DAY, 29))   # 03:59 the next morning → 05:00
+        self.assertEqual(flow.ask_slot(self.at(28))[:2], (DAY + timedelta(days=1), 6))   # 04:00 → 06:00, the new day's first
+        self.assertEqual(flow.ask_slot(self.at(4))[:2], (DAY, 6))
         sent = []
 
         def capture(db, key, nkey, params, **kw):
@@ -237,7 +238,7 @@ class FlowTest(unittest.TestCase):
             sent.append((key, nkey, params, kw["html_fn"]("uz"), kb[0][0]["web_app"]["url"]))
             return {len(sent)}
         with mock.patch.object(staff, "notify_profile", side_effect=capture):
-            self.assertEqual(flow.remind_axo_ask(self.db, self.at(5, 59)), 0)   # 07:00 is the night's hour 31: nothing
+            self.assertEqual(flow.remind_axo_ask(self.db, self.at(5, 59)), 0)   # 07:00 needs nothing here
             self.assertEqual(flow.remind_axo_ask(self.db, self.at(6)), 1)
             key, nkey, params, body, url = sent[-1]
             self.assertEqual((key, nkey), ("guest:77", "container_ask_due"))
@@ -1144,6 +1145,65 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(r2.short_reason)
         self.db.commit()
 
+    def test_the_container_day_opens_at_06(self):
+        """2026-12-01, the operator: «show 6 am and 7 am too for today» — the
+        day runs 06:00 → 06:00. An hour is kept on the day it belongs to
+        (`canon`), whatever side of 06:00 it was named on; the moment never
+        moves; a limit is still counted along the production day."""
+        nxt, prev = DAY + timedelta(days=1), DAY - timedelta(days=1)
+        self.assertEqual((flow.canon(DAY, 6), flow.canon(DAY, 29)), ((DAY, 6), (DAY, 29)))
+        self.assertEqual((flow.canon(DAY, 30), flow.canon(DAY, 31)), ((nxt, 6), (nxt, 7)))   # a tab from before
+        self.assertEqual((flow.canon(DAY, 5), flow.canon(DAY, 0)), ((prev, 29), (prev, 24)))
+        self.assertEqual((flow.plan_slot(DAY, 7), flow.plan_slot(DAY, 8)), ((prev, 31), (DAY, 8)))
+        nk = self._logistics()
+        self._shift(2, 2)
+        # a night unit: 21:00, then 06:00 and 07:00 — the last two hours of ITS shift
+        self.hours = {2: {21: {"yellow": 10}, 30: {"yellow": 4}, 31: {"yellow": 6}}}
+        flow._hours_cache.clear()
+        # what a container day needs: yesterday night's 06:00 and 07:00 first, tonight's own after
+        self.assertEqual(flow.plant_hours(self.db, DAY), {6: {"yellow": 4}, 7: {"yellow": 6}, 21: {"yellow": 10}})
+        old = flow.create_request(self.db, DAY, 31, nk, {"yellow": 6}, "", "axo", "guest:1")   # named the old way
+        new = flow.create_request(self.db, nxt, 6, nk, {"yellow": 14}, "", "axo", "guest:1")
+        self.db.commit()
+        self.assertEqual(((old.day, old.hour), (new.day, new.hour)), ((nxt, 7), (nxt, 6)))
+        self.assertEqual(old.due_at, flow._due(flow.hour_start(DAY, 31), old.created_at))   # the moment is the same
+        self.assertEqual([x["hour"] for x in flow.requests_of(self.db, nxt)], [6, 7])
+        self.assertEqual(flow.requests_of(self.db, DAY), [])
+        # the night's carry-over reaches 06:00 and 07:00: nothing given at 21:00 can still go
+        self.assertEqual(flow.unit_limits(self.db, nxt, 6)[2]["left"], {"yellow": 14})
+        with mock.patch.object(flow, "now", return_value=self.at(28)):
+            flow.assign_request(self.db, new.id, [{"manager_id": 2, "counts": {"yellow": 14}}], None, None, "n", nk, False)
+        self.db.commit()
+        # …and what was given at 06:00 is counted at 07:00 and against the evening before, never the next one
+        self.assertEqual(flow.unit_limits(self.db, nxt, 7)[2]["left"], {"yellow": 6})
+        self.assertEqual(flow.unit_limits(self.db, DAY, 21)[2]["left"], {"yellow": 0})
+        self.assertEqual(flow.unit_limits(self.db, nxt, 21)[2]["left"], {"yellow": 10})
+        # an edit that names an hour past 06:00 moves the request's day with it
+        r, changes, _k = flow.edit_request(self.db, old.id, 30, nk, {"yellow": 6}, "")
+        self.assertEqual(((r.day, r.hour), [c[0] for c in changes]), ((nxt + timedelta(days=1), 6), ["hour"]))
+        self.db.rollback()
+
+    def test_the_06_oneshot_rekeys_the_morning_hours_once(self):
+        from app import startup
+        from app.models import AppSetting
+        nk = self._logistics()
+        nxt = DAY + timedelta(days=1)
+        rows = {}
+        for h in (30, 31, 3, 10):
+            r = flow.create_request(self.db, DAY, 10, nk, {"yellow": 1}, "", "axo", "guest:1")
+            r.hour = h                                    # as it was stored before the day moved
+            rows[h] = r.id
+        self.db.query(AppSetting).filter_by(key=startup.CONTAINER_DAY_06_FLAG).delete()
+        self.db.commit()
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+             mock.patch.object(startup, "_dm_admins_plain") as dm:
+            startup.container_day_opens_at_06()
+            startup.container_day_opens_at_06()           # once
+        self.assertEqual(dm.call_count, 1)
+        self.db.expire_all()
+        got = {h: (r.day, r.hour) for h, i in rows.items() for r in [self.db.get(flow.ContainerRequest, i)]}
+        self.assertEqual(got, {30: (nxt, 6), 31: (nxt, 7), 3: (DAY - timedelta(days=1), 27), 10: (DAY, 10)})
+
     def test_a_logistics_person_quick_splits_like_they_split(self):
         # the evening of 2026-12-01: «Avto taqsimlash» is every logistics person's —
         # under the split's own rules: the accept step taken for them, a
@@ -1218,6 +1278,8 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(e.exception.code, "limit")
         self.db.rollback()
         self.assertEqual(flow.unit_limits(self.db, DAY, 31)[2]["left"], {"yellow": 11})  # 07:00, shift 2's last hour
+        # …which a request names as the NEXT container day's hour 7 (2026-12-01): the same limit, the night's carry-over kept
+        self.assertEqual(flow.unit_limits(self.db, DAY + timedelta(days=1), 7)[2]["left"], {"yellow": 11})
 
     def test_a_units_limit_stops_when_its_plan_ends(self):
         # 2026-12-01: «after the plans ends the containers should stop coming for them» —
@@ -2097,9 +2159,9 @@ class FlowTest(unittest.TestCase):
             self.assertEqual(s["now"]["yellow"], 100)                              # … and the rest stands
 
     def test_stock_today_is_the_production_day(self):
-        """2026-11-20: «Bugun yana ketadi» is the production day running now
-        (08:00 → 08:00) — never the next one after midnight, never a request
-        made ahead for tomorrow."""
+        """2026-11-20: «Bugun yana ketadi» is the day running now (06:00 →
+        06:00 since 2026-12-01, 08:00 before) — never the next one after
+        midnight, never a request made ahead for tomorrow."""
         nk = self._stock()
         self._count(self.at(8))
         nxt = DAY + timedelta(days=1)
@@ -2114,8 +2176,8 @@ class FlowTest(unittest.TestCase):
             self.assertEqual((t["reserved"]["yellow"], t["ahead"]["yellow"]), (0, 7))   # not tomorrow's 500 / 50
             t = flow.stock(self.db, nxt, nxt, self.at(9) + timedelta(days=1))["today"]
             self.assertEqual((t["reserved"]["yellow"], t["ahead"]["yellow"]), (50, 500))
-        self.assertEqual(flow.production_day(self.at(7, 59)), DAY - timedelta(days=1))
-        self.assertEqual(flow.production_day(self.at(8)), DAY)
+        self.assertEqual(flow.production_day(self.at(5, 59)), DAY - timedelta(days=1))
+        self.assertEqual(flow.production_day(self.at(6)), DAY)
 
     # ── «Jo'natish» — the dispatch areas (2026-11-19) ──────────────────────
     def _areas(self):
@@ -2136,12 +2198,12 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(night[20], {"send": 2667, "lid": 2667})
         self.assertEqual(sum(e["send"] for e in night.values()), 8000)         # the rounds add up to the shift
         day = flow.area_hours(areas[("Бургер", 1)])
-        self.assertEqual(sorted(day), [9, 12, 30])                             # 06:00 ends the production day (opens 08:00)
-        self.assertEqual([day[h]["send"] for h in (30, 9, 12)], [1000, 1000, 1000])
+        self.assertEqual(sorted(day), [6, 9, 12])                              # 06:00 OPENS the container day (2026-12-01)
+        self.assertEqual([day[h]["send"] for h in (6, 9, 12)], [1000, 1000, 1000])
         self.assertNotIn(10, day)
         self.assertEqual(sum(e["lid"] for e in day.values()), 3000)
         pie = flow.area_hours(areas[("Пирог печенья", 1)])
-        self.assertEqual([pie[h]["send"] for h in (30, 9, 12)], [167, 167, 166])
+        self.assertEqual([pie[h]["send"] for h in (6, 9, 12)], [167, 167, 166])
         # kept on the page: checked, changed, archived
         for bad in (dict(name=" ", shift=1, send=1, lid=1, rounds=[["06:00", "09:00"]]),
                     dict(name="X", shift=3, send=1, lid=1, rounds=[["06:00", "09:00"]]),
@@ -2167,12 +2229,12 @@ class FlowTest(unittest.TestCase):
         with mock.patch.object(flow, "plant_hours", return_value={}):
             self._count(self.at(5))
             # «Tayyor»: ONE item per hour — every area's need of the hour together
-            # (Бургер 1000 + Сдоба Фасовка 500 + Пирог печенья 167: the 06:00
-            # round, hour 30 — the end of the production day)
-            hour6 = lambda: next(i for i in flow.prepared(self.db, DAY, self.at(5)) if i["hour"] == 30)  # noqa: E731
+            # (Бургер 1000 + Сдоба Фасовка 500 + Пирог печенья 167: the 09:00
+            # round)
+            hour6 = lambda: next(i for i in flow.prepared(self.db, DAY, self.at(5)) if i["hour"] == 9)  # noqa: E731
             self.assertEqual(hour6()["counts"], {"send": 1667, "lid": 1667})
             # a request FOR the area: only its two types; the crates are another request's
-            r = flow.create_request(self.db, DAY, 30, nk, {"send": 334, "lid": 334, "yellow": 5}, "", "axo",
+            r = flow.create_request(self.db, DAY, 9, nk, {"send": 334, "lid": 334, "yellow": 5}, "", "axo",
                                     "guest:1", area_id=burger.id)
             self.db.commit()
             self.assertEqual((r.lines, r.area_name), ({"send": 334, "lid": 334}, "Бургер"))
@@ -2180,7 +2242,7 @@ class FlowTest(unittest.TestCase):
             with self.assertRaises(flow.FlowError):
                 flow.create_request(self.db, DAY, 6, nk, {"yellow": 5}, "", "axo", "guest:1", area_id=burger.id)
             # waiting: promised in the stock, not gone
-            t = flow.stock(self.db, DAY, DAY, self.at(9))         # hour 30 is DAY's own (06:00 next morning)
+            t = flow.stock(self.db, DAY, DAY, self.at(9))
             self.assertEqual((t["now"]["send"], t["today"]["reserved"]["send"]), (0, 334))
             # delivered, not split: fewer needs a reason; never more than asked
             with self.assertRaises(flow.FlowError):
@@ -2197,7 +2259,7 @@ class FlowTest(unittest.TestCase):
             self.assertEqual((row["status"], row["area"], row["given"], row["parts"], row["receipt"]),
                              ("assigned", "Бургер", {"send": 300, "lid": 334}, [], None))
             # inside, split as ever — and the stock subtracts BOTH, apart
-            self._split(nk, 7, {"yellow": 20}, self.at(5, 50))
+            self._split(nk, 8, {"yellow": 20}, self.at(5, 50))    # 08:00 — 07:00 is the night shift's hour, not unit 1's
             s = flow.stock(self.db, DAY, DAY, self.at(6))
             self.assertEqual((s["now"]["yellow"], s["now"]["send"], s["now"]["lid"]), (80, -300, -334))
             self.assertEqual((s["today"]["given"]["yellow"], s["today"]["sent"]["send"]), (20, 300))
@@ -2333,7 +2395,7 @@ class PlantHoursTest(unittest.TestCase):
     def test_sums_configured_units_and_keeps_a_minute(self):
         from unittest import mock as m
         from app.routers import production
-        dashes = {1: ({9: {"yellow": 18}, 25: {"box": 2}}, {}), 2: ({9: {"yellow": 6, "round": 3}}, {})}
+        dashes = {1: ({9: {"yellow": 18}, 25: {"box": 2}, 31: {"grey": 5}}, {}), 2: ({9: {"yellow": 6, "round": 3}}, {})}
         db = m.MagicMock()
         flow._hours_cache.clear()
         with m.patch.object(flow, "flow_unit_ids", return_value=[1, 2, 3]), \
@@ -2341,9 +2403,11 @@ class PlantHoursTest(unittest.TestCase):
              m.patch.object(production, "_build_dashboard", side_effect=lambda db, mid, day: mid), \
              m.patch.object(flow.hourly_containers, "unit_hours", side_effect=lambda mid: dashes[mid]) as uh:
             got = flow.plant_hours(db, DAY)
-            self.assertEqual(got, {9: {"yellow": 24, "round": 3}, 25: {"box": 2}})
+            # the container day is cut at 06:00 (2026-12-01): the production day BEFORE's
+            # 07:00 (its hour 31) opens it as hour 7; this one's own 07:00 is tomorrow's
+            self.assertEqual(got, {7: {"grey": 5}, 9: {"yellow": 24, "round": 3}, 25: {"box": 2}})
             flow.plant_hours(db, DAY)
-            self.assertEqual(uh.call_count, 2)          # unit 3 has no «Zagruzka fayli»; the 2nd read is kept
+            self.assertEqual(uh.call_count, 4)          # two production days × two units (unit 3 has no «Zagruzka fayli»); the 2nd read is kept
         flow._hours_cache.clear()
 
 
