@@ -20,7 +20,7 @@ import ActionMenu from "../components/ui/ActionMenu";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { ToggleChip, EndpointTags, ApiTags, EndpointPicker, ProfilePicker } from "../components/api/ApiPieces";
+import { EndpointTags, EndpointPicker, ProfilePicker } from "../components/api/ApiPieces";
 import { EP_DESC, metaOf, apiOfMap } from "../components/api/apiMeta";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
 
@@ -62,8 +62,11 @@ export default function ApiAccess() {
   const myTabs = useMemo(() => data?.tabs || [], [data]);
   const apiOf = useMemo(() => apiOfMap(apis), [apis]);
   const rows = data?.tokens || [];
-  const myApis = useMemo(() => apis.filter((a) => myTabs.includes(a.key)), [apis, myTabs]);
-  const myEps = myApis.flatMap((a) => a.endpoints);
+  // the endpoints this viewer may read (per endpoint since 1 Dec); each API with only those
+  const myEps = useMemo(() => data?.endpoints
+    ?? apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints), [data, apis, myTabs]);
+  const myApis = useMemo(() => apis.map((a) => ({ ...a, endpoints: a.endpoints.filter((e) => myEps.includes(e)) }))
+    .filter((a) => a.endpoints.length), [apis, myEps]);
 
   const tabs = [
     ["tokens", t("apiAccess.tokens")],
@@ -184,7 +187,7 @@ export default function ApiAccess() {
             />
           )}
           {view === "tokens" && (
-            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={() => openCreate()}>
+            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myEps.length} onClick={() => openCreate()}>
               {t("apiAccess.create")}
             </Button>
           )}
@@ -303,14 +306,11 @@ export default function ApiAccess() {
       </div>
 
       {form && (() => {
-        const offered = form.who === "me" ? apis.filter((a) => myTabs.includes(a.key)) : apis;
+        const offered = form.who === "me" ? myApis : apis;
         const ok = form.name.trim() && form.endpoints.length && (form.who === "me" || form.profiles.length);
         const submit = () => {
           const body = { name: form.name.trim(), days: form.days, endpoints: form.endpoints };
-          if (form.who === "others") {
-            body.profiles = form.profiles;
-            body.tabs = [...new Set(form.endpoints.map((e) => apiOf[e]).filter(Boolean))];
-          }
+          if (form.who === "others") body.profiles = form.profiles;   // they are granted these endpoints
           create.mutate(body);
         };
         return (
@@ -332,7 +332,7 @@ export default function ApiAccess() {
                   options={[["me", t("apiAccess.forMe")], ["others", t("apiAccess.forOthers")]]}
                   onChange={(who) => setForm({
                     ...form, who, profiles: [],
-                    endpoints: who === "me" ? apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints) : [],
+                    endpoints: who === "me" ? myEps : [],
                   })} />
               </FormField>
             )}
@@ -560,7 +560,7 @@ function ProfilesTab({ apis, toast }) {
   const { tl } = useTranslit();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [edit, setEdit] = useState(null);      // {mode: "add"|"set", profiles, tabs, name?}
+  const [edit, setEdit] = useState(null);      // {mode: "add"|"set", profiles, endpoints, name?}
   const [gone, setGone] = useState(null);      // a row to remove
 
   const { data, isLoading } = useQuery({
@@ -580,6 +580,9 @@ function ProfilesTab({ apis, toast }) {
     onSuccess: (res) => { setGone(null); after(res); },
   });
 
+  const apiOf = useMemo(() => apiOfMap(apis), [apis]);
+  // a row from a server before 1 Dec names its APIs only: every endpoint of them
+  const epsOf = (r) => r.endpoints ?? apis.filter((a) => (r.tabs || []).includes(a.key)).flatMap((a) => a.endpoints);
   const all = data?.profiles || [];
   const needle = q.trim().toLowerCase();
   const shown = needle ? all.filter((r) => tl(r.name).toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) : all;
@@ -594,7 +597,7 @@ function ProfilesTab({ apis, toast }) {
           <>
             <SearchInput value={q} onChange={setQ} placeholder={t("apiAccess.searchProfiles")} className="w-full sm:w-72" />
             <Button size="lg" className="ml-auto" icon={Plus}
-              onClick={() => { save.reset(); setEdit({ mode: "add", profiles: [], tabs: [] }); }}>
+              onClick={() => { save.reset(); setEdit({ mode: "add", profiles: [], endpoints: [] }); }}>
               {t("apiAccess.addProfiles")}
             </Button>
           </>
@@ -604,7 +607,7 @@ function ProfilesTab({ apis, toast }) {
           <tr>
             <Th label={t("apiAccess.colProfile")} />
             <Th label={t("apiAccess.colRole")} />
-            <Th label="API" />
+            <Th label={t("apiAccess.endpoints")} />
             <Th label={t("apiAccess.tokens")} align="right" />
             <Th label="" />
           </tr>
@@ -624,14 +627,14 @@ function ProfilesTab({ apis, toast }) {
             <tr key={r.key}>
               <td className="px-3 py-2 font-semibold max-w-[260px] truncate" title={tl(r.name)}>{tl(r.name)}</td>
               <td className="px-3 py-2" style={{ color: "var(--text-2)" }}>{t(ROLE_LABEL_KEYS[r.role] || r.role)}</td>
-              <td className="px-3 py-2"><ApiTags tabs={r.tabs} /></td>
+              <td className="px-3 py-2"><EndpointTags endpoints={epsOf(r)} apiOf={apiOf} /></td>
               <td className="px-3 py-2 tabular-nums text-right">{r.tokens}</td>
               <td className="px-1 py-0.5 w-10 text-center">
                 <ActionMenu
                   label={`${t("apiAccess.actions")}: ${tl(r.name)}`}
                   items={[
                     { key: "edit", label: t("apiAccess.editApis"), icon: Pencil,
-                      onSelect: () => { save.reset(); setEdit({ mode: "set", profiles: [r.key], tabs: r.tabs, name: r.name }); } },
+                      onSelect: () => { save.reset(); setEdit({ mode: "set", profiles: [r.key], endpoints: epsOf(r), name: r.name }); } },
                     { key: "remove", label: t("apiAccess.removeAccess"), icon: Trash2, tone: "danger",
                       onSelect: () => { remove.reset(); setGone(r); } },
                   ]}
@@ -648,12 +651,12 @@ function ProfilesTab({ apis, toast }) {
           icon={<Users size={18} />}
           title={edit.mode === "add" ? t("apiAccess.addProfiles") : t("apiAccess.editApis")}
           subtitle={edit.name ? tl(edit.name) : undefined}
-          dirty={edit.mode === "add" ? edit.profiles.length > 0 || edit.tabs.length > 0 : undefined}
+          dirty={edit.mode === "add" ? edit.profiles.length > 0 || edit.endpoints.length > 0 : undefined}
           footer={(
             <>
               <Button variant="secondary" onClick={() => setEdit(null)}>{t("common.cancel")}</Button>
-              <Button loading={save.isPending} disabled={!edit.profiles.length || !edit.tabs.length}
-                onClick={() => save.mutate({ profiles: edit.profiles, tabs: edit.tabs, mode: edit.mode })}>
+              <Button loading={save.isPending} disabled={!edit.profiles.length || !edit.endpoints.length}
+                onClick={() => save.mutate({ profiles: edit.profiles, endpoints: edit.endpoints, mode: edit.mode })}>
                 {t("common.save")}
               </Button>
             </>
@@ -664,19 +667,8 @@ function ProfilesTab({ apis, toast }) {
               <ProfilePicker value={edit.profiles} onChange={(profiles) => setEdit({ ...edit, profiles })} />
             </FormField>
           )}
-          <FormField label="API" required error={save.isError ? errOf(save.error, t) : null}>
-            <div className="flex flex-wrap gap-2">
-              {apis.map((a) => {
-                const m = metaOf(a.key);
-                const on = edit.tabs.includes(a.key);
-                return (
-                  <ToggleChip key={a.key} color={m.color} on={on}
-                    onClick={() => setEdit({ ...edit, tabs: on ? edit.tabs.filter((x) => x !== a.key) : [...edit.tabs, a.key] })}>
-                    {t(m.label)}
-                  </ToggleChip>
-                );
-              })}
-            </div>
+          <FormField label={t("apiAccess.endpoints")} required error={save.isError ? errOf(save.error, t) : null}>
+            <EndpointPicker apis={apis} value={edit.endpoints} onChange={(endpoints) => setEdit({ ...edit, endpoints })} />
           </FormField>
         </Modal>
       )}

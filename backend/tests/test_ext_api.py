@@ -160,7 +160,7 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(set(api_tokens.APIS), set(__import__("app.services.ext_api_manual",
                                                                fromlist=["PARTS"]).PARTS))
 
-    def test_a_token_reaches_only_its_endpoints_under_its_owners_tabs(self):
+    def test_a_token_reaches_only_its_endpoints_its_owner_is_granted(self):
         from unittest import mock
         from app.services import api_tokens as at
         legacy = SimpleNamespace(owner_key=None, endpoints=None)
@@ -170,13 +170,20 @@ class ExtApiTest(unittest.TestCase):
             self.assertFalse(at.reaches(None, legacy, "equipment"))
         with mock.patch.object(at, "_legacy_tabs", return_value=()):               # anyone else's
             self.assertFalse(at.reaches(None, legacy, "production"))
-        row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "equipment"])
-        with mock.patch.object(at, "tabs_for_key", return_value=("production",)):
+        row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "attendance", "equipment"])
+        with mock.patch.object(at, "endpoints_for_key", return_value=("cells", "production")):
             self.assertTrue(at.reaches(None, row, "cells"))
-            self.assertFalse(at.reaches(None, row, "production"))    # not chosen
-            self.assertFalse(at.reaches(None, row, "equipment"))     # tab taken away
+            self.assertFalse(at.reaches(None, row, "production"))    # granted, not chosen
+            self.assertFalse(at.reaches(None, row, "attendance"))    # same API, not granted
+            self.assertFalse(at.reaches(None, row, "equipment"))     # not granted
             self.assertFalse(at.reaches(None, row, "nope"))
-        self.assertEqual(at.clean_endpoints(["equipment", "cells", "x"], ["production"]), ["cells"])
+        self.assertEqual(at.clean_endpoints(["equipment", "cells", "x"], ["cells", "production"]), ["cells"])
+        # a «Profillar» row from before 1 Dec (granted per API) reads every endpoint of its APIs
+        self.assertEqual(at.row_endpoints(SimpleNamespace(endpoints=None, tabs=["equipment", "production"])),
+                         ["cells", "production", "attendance", "equipment"])
+        self.assertEqual(at.row_endpoints(SimpleNamespace(endpoints=["equipment", "cells", "gone"], tabs=[])),
+                         ["cells", "equipment"])
+        self.assertEqual(at.apis_of(["equipment", "cells"]), ("production", "equipment"))
 
     def test_the_door_refuses_an_endpoint_the_token_does_not_open(self):
         from unittest import mock

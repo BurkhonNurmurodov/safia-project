@@ -13002,6 +13002,31 @@ def add_api_token_scope_columns() -> None:
         db.close()
 
 
+def add_api_access_endpoints() -> None:
+    """2026-12-01: ``api_access.endpoints`` — API access per ENDPOINT, not per
+    API. A profile granted before keeps exactly what it read: every endpoint
+    of its APIs, written out once, so an endpoint added to an API later is
+    never granted by itself. DDL + a fill of the NULL rows; idempotent."""
+    from app.models import ApiAccess
+    from app.services import api_tokens
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE api_access ADD COLUMN IF NOT EXISTS endpoints JSONB"))
+        db.commit()
+        rows = db.query(ApiAccess).filter(ApiAccess.endpoints.is_(None)).all()
+        for r in rows:
+            r.endpoints = list(api_tokens.row_endpoints(r))
+        db.commit()
+        api_tokens.forget_access()
+        if rows:
+            print(f"[startup] api access per endpoint: {len(rows)} profile(s) filled")
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] api access endpoints skipped: {exc}")
+    finally:
+        db.close()
+
+
 def api_access_from_tokens() -> None:
     """2026-11-27, once: «Profillar» starts with every profile that already
     held a live token or the old `page.view.api` grant — each gets the
@@ -13023,9 +13048,12 @@ def api_access_from_tokens() -> None:
         for key in sorted(keys):
             row = db.get(ApiAccess, key)
             if row is None:
-                db.add(ApiAccess(profile_key=key, tabs=["production"], granted_by="System"))
+                db.add(ApiAccess(profile_key=key, tabs=["production"], granted_by="System",
+                                 endpoints=list(api_tokens.APIS["production"])))
             elif "production" not in (row.tabs or []):
                 row.tabs = list(row.tabs or []) + ["production"]
+                row.endpoints = api_tokens.clean_endpoints(
+                    [*api_tokens.row_endpoints(row), *api_tokens.APIS["production"]], api_tokens.ENDPOINT_API)
         db.add(AppSetting(key=FLAG, value="1"))
         db.commit()
         api_tokens.forget_access()

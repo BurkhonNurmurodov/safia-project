@@ -187,9 +187,36 @@ a separate option.»
   asked per API so sibling endpoints share one read. **Each endpoint names the
   parameters its route takes** (`ext_api_manual._takes`, read off the route's
   signature — `/cells` takes `date` only), so the card lists only those.
-- **Access is unchanged — still per API** (`api_access`, «Profillar»): the
-  picker splits the reference, not the grant. The manual downloads in a
-  card's head are still its API's document (`part`).
+- The manual downloads in a card's head are still its API's document
+  (`part`). Access went per endpoint the same day (below).
+
+## Access per ENDPOINT (2026-12-01)
+
+The operator, asked whether a profile should be able to get a single
+endpoint (like just `/cells`): «Yes, per endpoint».
+
+- **`api_access.endpoints`** is THE grant: the /api/ext/v1 endpoints a profile
+  may read. `tabs` stays, written in step as the APIs those endpoints belong to
+  (`api_tokens.apis_of`) — the manual and the reference are still asked per
+  API, and a profile with one endpoint of an API reads that API's manual.
+  `endpoints` NULL (an older worker's write) = every endpoint of `tabs`
+  (`row_endpoints`).
+- **Nobody lost or gained anything**: `startup.add_api_access_endpoints` (a
+  `run` step) adds the column and writes out, once, every endpoint of each
+  profile's APIs — so an endpoint added to an API later is never granted by
+  itself; it is given on «Profillar» like any other.
+- **A token reaches an endpoint** only if it was chosen AND its owner profile
+  is still granted THAT endpoint (`api_tokens.reaches` →
+  `endpoints_for_key`); an owner's admin profile has every one.
+- **«Profillar»** lists each profile's endpoints (in their API's hue) and its
+  add / change dialog picks endpoints with the create dialog's picker (an API's
+  chip still ticks all of its endpoints). `PUT /access` takes `endpoints`; a
+  tab from before still sends `tabs`, read as every endpoint of them.
+- **A token made for others grants exactly its endpoints** (on top of what the
+  profile had) — tick `/cells` alone and the profile gets `/cells` alone.
+  `tabs` in that request is no longer read.
+- **The page shows a viewer only their endpoints**: the picker, the create
+  dialog («for me») and `GET /api/api-tokens` → `endpoints`.
 
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
@@ -244,6 +271,9 @@ documentation as MD file in their selected languages».
   token reads every cell, not its owner's unit.
 
 ## Access per profile and per API — «Profillar» (2026-11-27)
+
+*Per ENDPOINT since 2026-12-01 — see «Access per ENDPOINT» above; below is the
+per-API design it replaced.*
 
 The operator's brief, the same day: when an admin makes a token, ask whether
 it is for themselves or someone else; for someone else pick profile(s) from

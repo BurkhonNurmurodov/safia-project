@@ -297,6 +297,8 @@ async def lifespan(app: FastAPI):
     run(add_equipment_responsible_column)
     from app.startup import add_api_token_scope_columns
     run(add_api_token_scope_columns)
+    from app.startup import add_api_access_endpoints
+    run(add_api_access_endpoints)
     run(migrate_cells_leaders_columns)
     # The proof reviewer's single sealed Gemini key becomes a row of the
     # saved-key store (services/ai_review), once.

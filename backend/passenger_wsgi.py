@@ -271,6 +271,8 @@ try:
     add_equipment_responsible_column()
     from app.startup import add_api_token_scope_columns
     add_api_token_scope_columns()
+    from app.startup import add_api_access_endpoints
+    add_api_access_endpoints()
     migrate_cells_leaders_columns()
     # Every feature that calls an AI gets the key + model it ran on before the
     # per-feature «AI kalitlari» tab (once; services/ai_features.seed).
