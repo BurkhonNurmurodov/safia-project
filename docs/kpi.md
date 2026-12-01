@@ -1153,7 +1153,9 @@ THE rule.
     → 7423 AND 7425 — every audit of it in each cell's month, as a workshop
     naming two cells does (the operator, 2026-11-30: «8917 cell's results should
     be split into 2 — 7423 and 7425. Count its avg for both»). It counted toward
-    nobody until then; a past month moves on its next read like any other;
+    nobody until then; a past month moves on its next read like any other.
+    The same map places 2735 → 7321 (the operator, 2026-12-01: «7321 is 2735
+    on the panel for tech audits»);
   - **9412 is scored by 9411's audits too** (`AUDIT_ALSO_FOR`, the operator,
     2026-11-30: «Take 9411's audit for 9412»): every audit credited to 9411
     also enters 9412's month — on this KPI and «Jarimalar» only; the

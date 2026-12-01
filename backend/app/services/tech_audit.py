@@ -84,8 +84,9 @@ PANEL_WORKSHOP_CELL = {11: "7315", 176: "A0061", 122: "7414", 39: "7223", 129: "
 # workshop naming two cells does. The operator, 2026-11-30: «8917 cell's results
 # should be split into 2 — 7423 and 7425. Count its avg for both.» By the code
 # in the panel's name (its workshop id was not to hand); a cell given 8917 one
-# day would need this line gone.
-OLD_CODE_CELLS = {"8917": ("7423", "7425")}
+# day would need this line gone. 2735 → 7321: the operator, 2026-12-01, «7321
+# is 2735 on the panel for tech audits».
+OLD_CODE_CELLS = {"8917": ("7423", "7425"), "2735": ("7321",)}
 # A cell scored by another cell's audits as well: every audit credited to the
 # key counts for these too — here, in the KPI, only; the «Auditlar» register
 # (KRU rows included) still places a row by the codes its name carries. The
