@@ -147,6 +147,7 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *   headSize  – SectionHead size: "sm" (default, the uppercase table label) or
  *               "lg" when the card IS the page's subject and its subtitle
  *               carries something the reader must see (15px title, 12px line)
+ *   color     – the SectionHead icon's tint chip hue (a card with an identity of its own)
  *   toolbar   – row under the header (search + filters), px-4 py-3, bordered
  *   maxHeight – scroll container cap (default "70vh")
  *   wrap      – allow cell text to wrap (default false = whitespace-nowrap)
@@ -201,6 +202,7 @@ const NO_PAGE_SCROLL = { pageScroll: false };
 
 export default function TableCard({
   icon,
+  color,
   title,
   subtitle,
   right,
@@ -242,7 +244,7 @@ export default function TableCard({
   }, []);
   const card = (
     <div ref={cardRef} className={`rounded-2xl ${pageScroll ? "overflow-clip" : "overflow-hidden"} ${detached ? "" : className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-      {head ?? (title != null && <SectionHead icon={icon} title={title} subtitle={subtitle} right={right} size={headSize} />)}
+      {head ?? (title != null && <SectionHead icon={icon} color={color} title={title} subtitle={subtitle} right={right} size={headSize} />)}
       {!collapsed && toolbar && (
         <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: "1px solid var(--border)" }}>
           {toolbar}

@@ -113,6 +113,16 @@ what moved is what a reader sees first.
   rows link nowhere — no target page takes a cell from the URL yet. The
   Verifix card's «Verifix lideri» row prints only when no profile holds the
   seat (the «Egasi» tile names it otherwise).
+- **«Mahsulotlar (SKU)» on `/cells/:id`** (the operator, 2026-12-01: «show the
+  current SKUs of the cell»): a `TableCard` between «Hisobga olish» and
+  «Ma'lumotlar izi» listing the lines the cell makes NOW — its unit's CURRENT
+  catalog (`pp_catalog.current`, active lines only) at its work centre, a
+  lettered cell taking its letter's lines and the unlettered ones
+  (`wc_group.lines_of_cell`, the rule `defects.cell_lines` uses). Columns SAP
+  kod (+ the line's group letter) · Nomi · Faza (only when a line carries one)
+  · Trud. · Birlik; the count in the head. Not drawn when the cell has none.
+  Read by `GET /api/profiles/cells/:id/details` as `skus` — the same
+  session-only gate as the rest of the page.
 - The workshop name stays OFF `/cells/:id` — asked in the audit, not answered.
 
 ## A leader's cell may stand in ANOTHER unit (`cells_unit_for_leader`)

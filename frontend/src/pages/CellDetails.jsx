@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, Clock, Factory as FactoryIcon, Settings2, Activity, Pencil, SearchX,
-  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, UserX,
+  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, UserX, Package,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
@@ -15,7 +15,7 @@ import { CellManagerDialog, PendingChip, ManualMark } from "../components/CellMa
 import { PersonLink } from "../components/people/peopleUtil";
 import GroupBadge from "../components/ui/GroupBadge";
 import { wcGroupLabel } from "../utils/wcGroup";
-import { SectionHead } from "../components/ui/DataTable";
+import TableCard, { SectionHead, Th } from "../components/ui/DataTable";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { useLang } from "../context/LangContext";
@@ -43,6 +43,9 @@ import api from "../utils/api";
  *     the card is wide, switches for an editor and the resolved answer for
  *     everybody else. No explanation paragraphs (the operator: no notes on the
  *     page).
+ *   • «Mahsulotlar (SKU)» — the lines the cell makes NOW: its unit's current
+ *     catalog at its work centre and letter (`wc_group.lines_of_cell`), the
+ *     rows «Zagruzka fayli» → «Pozitsiyalar» lists; not drawn when none.
  *   • «Ma'lumotlar izi» shows only the tables that hold days for the cell,
  *     and is not drawn at all when none does.
  *   • «Verifix» — the tie, who decides the «Boshqaruvchi», the seat when no
@@ -80,6 +83,12 @@ function Card({ icon, color, title, right, children }) {
 }
 
 const LABEL = "text-[11px] font-semibold uppercase tracking-wider";
+
+// A unit of measure's label; an unknown stored key prints as itself.
+const uomLabel = (t, v) => {
+  const s = t(`production.uom.${v}`);
+  return s && s !== `production.uom.${v}` ? s : v;
+};
 
 function InfoRow({ label, children, top = false }) {
   return (
@@ -404,7 +413,7 @@ export default function CellDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, lang } = useLang();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
   // «Zagruzkada hisoblanadi» is written through the register's own PUT
   // (CAP_CELLS_MANAGE) from 2026-10-04, like every other field of a cell.
   const { can, adminOn, isLoading: capLoading } = useCapabilities();
@@ -510,6 +519,8 @@ export default function CellDetails() {
   const owner = data.owner || null;
   const factory = data.factory;
   const act = data.activity || {};
+  const skus = data.skus ?? [];   // ?? — an old worker during a swap sends none
+  const skuOps = skus.some((s) => s.op);
   // Working hours come resolved from the server (own pair, or the shift default
   // it inherits). Undefined on a backend that predates the register — the line
   // then reads exactly like a cell whose hours nobody has set.
@@ -748,6 +759,36 @@ export default function CellDetails() {
               </div>
             </div>
           </Card>
+
+          {/* What the cell makes now — its lines in the unit's current catalog */}
+          {skus.length > 0 && (
+            <TableCard icon={Package} color="#f97316" title={t("cellPage.secSkus")}
+              right={<span className="tabular-nums">{skus.length}</span>}>
+              <thead>
+                <tr>
+                  <Th label={t("production.col.sapCode")} />
+                  <Th label={t("production.col.name")} cls="w-full" />
+                  {skuOps && <Th label={t("production.col.op")} />}
+                  <Th label={t("production.col.labor")} hint={t("production.col.laborHint")} align="right" />
+                  <Th label={t("production.col.uom")} />
+                </tr>
+              </thead>
+              <tbody>
+                {skus.map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-3 py-2 tabular-nums">
+                      {s.sap_code || "—"}
+                      <GroupBadge group={s.wc_group} className="ml-1.5" />
+                    </td>
+                    <td className="px-3 py-2 max-w-0 truncate" title={tx(s.name)}>{tx(s.name)}</td>
+                    {skuOps && <td className="px-3 py-2">{s.op ? tx(s.op) : ""}</td>}
+                    <td className="px-3 py-2 text-right tabular-nums">{s.labor != null ? +s.labor.toFixed(2) : ""}</td>
+                    <td className="px-3 py-2">{s.uom ? uomLabel(t, s.uom) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableCard>
+          )}
 
           {/* Footprint across the cell-keyed tables — only those holding days */}
           {actItems.length > 0 && (

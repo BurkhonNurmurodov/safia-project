@@ -306,6 +306,27 @@ def in_scope(pairs: Optional[set], code, group: Optional[str]) -> bool:
     return (n, group) in pairs
 
 
+def lines_of_cell(lines, code, group) -> list:
+    """The active catalog lines a cell at (`code`, `group`) makes: its work
+    centre's lines, less those lettered for ANOTHER group — a lettered cell
+    takes its letter's lines and the unlettered ones (`defects.cell_lines`'
+    rule). The /cells/:id «SKU» card reads it over the unit's current catalog."""
+    n = norm_code(code)
+    if not n:
+        return []
+
+    def letter(v):
+        try:
+            return norm_group(v)
+        except InvalidGroup:
+            return None
+
+    mark = letter(group)
+    return [p for p in lines
+            if p.active and norm_code(p.work_center) == n
+            and not (mark and letter(p.wc_group) and letter(p.wc_group) != mark)]
+
+
 def settle_moved(db, moved_cells: list, manager_id: Optional[int]) -> list[str]:
     """A cascade must never REFUSE, so a moved cell's group letter yields.
 

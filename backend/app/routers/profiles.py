@@ -2099,7 +2099,18 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
     eff_start, eff_end, hours_source = cell_hours.resolve(
         c.shift_start, c.shift_end, mgr.shift if mgr else None,
         cell_hours.defaults(db))
-    from app.services import verifix_sync
+    from app.services import pp_catalog, verifix_sync
+
+    # The SKUs the cell makes NOW — its unit's current catalog at its work
+    # centre and letter, the rows «Zagruzka fayli» → «Pozitsiyalar» lists.
+    skus = []
+    if c.sap_code and c.manager_id is not None:
+        skus = [{"id": p.id, "sap_code": p.sap_code or "",
+                 "name": " ".join(str(p.name or "").split()),
+                 "op": (p.op or "").strip() or None, "uom": p.uom, "wc_group": p.wc_group,
+                 "labor": float(p.labor_time) if p.labor_time is not None else None}
+                for p in wc_group.lines_of_cell(
+                    pp_catalog.current(db, c.manager_id).lines, c.sap_code, c.wc_group)]
 
     return {
         "cell": {
@@ -2164,6 +2175,7 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
                             "minutes": float(peren_minutes or 0)},
             "production": prod,
         },
+        "skus": skus,
     }
 
 
