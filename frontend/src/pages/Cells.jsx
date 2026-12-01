@@ -15,6 +15,8 @@ import SearchInput from "../components/ui/SearchInput";
 import EmptyState from "../components/ui/EmptyState";
 import TableCard, { Th } from "../components/ui/DataTable";
 import ActionMenu from "../components/ui/ActionMenu";
+import SegmentedToggle from "../components/ui/SegmentedToggle";
+import useIsMobile from "../hooks/useIsMobile";
 import KPICard from "../components/ui/KPICard";
 import { Meter, SplitBar, SplitLegend } from "../components/ui/Meter";
 import CellLink from "../components/ui/CellLink";
@@ -77,7 +79,10 @@ import { exportXlsx } from "../utils/exportXlsx";
  * unassigned brigadir / «Boshqaruvchi» in amber, «Egasi» as «=» where it is
  * the «Boshqaruvchi» (ids compared), «Jarayonlar» printed only for a
  * one-process cell, and «N / total» under the list while a filter narrows it.
- * The brigadir filter is pinned on the toolbar; export and refresh are icons.
+ * The toolbar is FIND on the left (search, the pinned brigadir, «Filtrlar»)
+ * and ONE ⋮ on the right (bo'lims, export, refresh; «Yacheyka yaratish» stays a
+ * button from md up). On a phone: search + ⋮, then the filters on their own
+ * row. «Zagruzka», «Jarayonlar» and «Holat» are one-tap toggles in the panel.
  *
  * A cell names two leaders (2026-10-08): the «Boshqaruvchi» who runs it on the
  * platform (`leader_id`) and the «Egasi» Verifix seats in it (`owner_id`).
@@ -372,6 +377,8 @@ export default function Cells() {
   const toast = useToast();
   const navigate = useNavigate();
   const { auth } = useAuth();
+  // Below md the «+ Yacheyka yaratish» button folds into the toolbar's ⋮.
+  const narrow = useIsMobile(768);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["admin-cells"],
@@ -643,8 +650,8 @@ export default function Cells() {
   ];
   const zagOpts = [
     { value: "", label: t("admin.profiles.cellStatusAll") },
-    { value: "on", label: t("admin.profiles.cellZagOn") },
-    { value: "off", label: t("admin.profiles.cellZagOff") },
+    { value: "on", label: t("profile.zagruzka.on") },
+    { value: "off", label: t("profile.zagruzka.off") },
   ];
   const bolimOpts = [
     { value: "", label: t("admin.profiles.cellStatusAll") },
@@ -653,8 +660,8 @@ export default function Cells() {
   ];
   const procOpts = [
     { value: "", label: t("admin.profiles.cellStatusAll") },
-    { value: "one", label: t("cellPage.oneProcessOn") },
-    { value: "many", label: t("cellPage.oneProcessOff") },
+    { value: "one", label: t("admin.profiles.cellProcOne") },
+    { value: "many", label: t("admin.profiles.cellProcMany") },
   ];
   const leaderFilterOpts = [
     { value: "", label: t("admin.profiles.cellFilterAllLeaders") },
@@ -797,11 +804,17 @@ export default function Cells() {
         ) : null}
         toolbar={
           <>
+            {/* The toolbar (2026-12-01, after the size audit): FIND on the
+                left — search, the pinned brigadir, «Filtrlar» — and ONE ⋮ on
+                the right holding the secondary actions, so the row never
+                breaks into a ragged pile of buttons. On a phone: the search
+                with the ⋮ beside it, then the filters and their chips on a
+                row of their own (`order` lifts the two above the panel). */}
             <SearchInput
               value={search}
               onChange={setSearch}
               placeholder={t("admin.profiles.cellSearchPh")}
-              className="w-full sm:w-72"
+              className="max-md:order-[-2] max-md:w-[calc(100%-46px)] md:flex-1 md:min-w-[10rem] md:max-w-[18rem]"
             />
             <FilterPanel
               sections={[
@@ -824,6 +837,39 @@ export default function Cells() {
                     <PickFilter searchable close={close} opts={brigadirOpts} value={brigadirSel} onChange={setFBrigadir} />
                   ),
                 },
+                // The three-way questions are ONE tap each — a toggle, not a
+                // list to open (2026-12-01) — and sit above the long name
+                // lists, so a phone's sheet reaches them without scrolling.
+                {
+                  key: "zag", icon: Gauge, label: t("admin.profiles.colZagruzka"),
+                  active: zagSel !== "",
+                  display: zagSel !== "" ? (zagOpts.find((o) => o.value === zagSel)?.label || "") : "",
+                  onClear: () => setFZag(""),
+                  render: () => (
+                    <SegmentedToggle fill value={zagSel} onChange={setFZag} ariaLabel={t("admin.profiles.colZagruzka")}
+                      options={zagOpts.map((o) => [o.value, o.label])} />
+                  ),
+                },
+                {
+                  key: "proc", icon: Workflow, label: t("cellPage.oneProcess"),
+                  active: procSel !== "",
+                  display: procSel !== "" ? (procOpts.find((o) => o.value === procSel)?.label || "") : "",
+                  onClear: () => setFProc(""),
+                  render: () => (
+                    <SegmentedToggle fill value={procSel} onChange={setFProc} ariaLabel={t("cellPage.oneProcess")}
+                      options={procOpts.map((o) => [o.value, o.label])} />
+                  ),
+                },
+                {
+                  key: "status", icon: Archive, label: t("admin.profiles.cellFilterStatus"),
+                  active: statusSel !== "active",
+                  display: statusSel !== "active" ? (statusOpts.find((o) => o.value === statusSel)?.label || "") : "",
+                  onClear: () => setFStatus("active"),
+                  render: () => (
+                    <SegmentedToggle fill value={statusSel} onChange={setFStatus} ariaLabel={t("admin.profiles.cellFilterStatus")}
+                      options={statusOpts.map((o) => [o.value, o.label])} />
+                  ),
+                },
                 {
                   key: "leader", icon: UserRound, label: t("admin.profiles.cellFilterAllLeaders"),
                   active: leaderSel !== "",
@@ -843,24 +889,6 @@ export default function Cells() {
                   ),
                 },
                 {
-                  key: "zag", icon: Gauge, label: t("admin.profiles.colZagruzka"),
-                  active: zagSel !== "",
-                  display: zagSel !== "" ? (zagOpts.find((o) => o.value === zagSel)?.label || "") : "",
-                  onClear: () => setFZag(""),
-                  render: ({ close } = {}) => (
-                    <PickFilter close={close} opts={zagOpts} value={zagSel} onChange={setFZag} />
-                  ),
-                },
-                {
-                  key: "proc", icon: Workflow, label: t("cellPage.oneProcess"),
-                  active: procSel !== "",
-                  display: procSel !== "" ? (procOpts.find((o) => o.value === procSel)?.label || "") : "",
-                  onClear: () => setFProc(""),
-                  render: ({ close } = {}) => (
-                    <PickFilter close={close} opts={procOpts} value={procSel} onChange={setFProc} />
-                  ),
-                },
-                {
                   key: "bolim", icon: MapPin, label: t("bolim.label"),
                   active: bolimSel !== "",
                   display: bolimSel !== "" ? (bolimOpts.find((o) => o.value === bolimSel)?.label || "") : "",
@@ -869,54 +897,34 @@ export default function Cells() {
                     <PickFilter searchable close={close} opts={bolimOpts} value={bolimSel} onChange={setFBolim} />
                   ),
                 },
-                {
-                  key: "status", icon: Archive, label: t("admin.profiles.cellFilterStatus"),
-                  active: statusSel !== "active",
-                  display: statusSel !== "active" ? (statusOpts.find((o) => o.value === statusSel)?.label || "") : "",
-                  onClear: () => setFStatus("active"),
-                  render: ({ close } = {}) => (
-                    <PickFilter close={close} opts={statusOpts} value={statusSel} onChange={setFStatus} />
-                  ),
-                },
               ]}
             />
-            {/* Wraps: an editor's four buttons ran off a phone's edge. */}
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="ml-auto flex items-center gap-2 max-md:order-[-1] max-md:ml-0">
+              {/* The one primary action stays a button from md up — its
+                  words from xl, a «+» below it, where the row is short. */}
               {canEdit && (
-                <Button size="lg" variant="secondary" icon={<MapPin size={14} />} onClick={() => setBolimsOpen(true)}
-                  className="whitespace-nowrap">
-                  {t("bolim.manage")}
+                <Button size="lg" icon={<Plus size={16} />} onClick={openAdd}
+                  aria-label={t("admin.profiles.cellCreate")} title={t("admin.profiles.cellCreate")}
+                  className="max-md:hidden whitespace-nowrap max-xl:px-[11px]">
+                  <span className="hidden xl:inline">{t("admin.profiles.cellCreate")}</span>
                 </Button>
               )}
-              {canEdit && (
-                <Button size="lg" icon={<Plus size={14} />} onClick={openAdd} className="whitespace-nowrap">
-                  {t("admin.profiles.cellCreate")}
-                </Button>
-              )}
-              {/* Export and refresh are icons (2026-12-01) — two universal
-                  actions, so the pinned brigadir filter fits the row on a
-                  laptop. Button overlays its spinner, so nothing reflows. */}
-              <Button
-                size="lg"
-                variant="secondary"
-                icon={<FileSpreadsheet size={16} />}
-                loading={exportMut.isPending}
-                disabled={isLoading || sorted.length === 0}
-                onClick={() => exportMut.mutate()}
-                aria-label={t("staff.export")}
-                title={t("staff.export")}
-                style={{ paddingLeft: 11, paddingRight: 11 }}
-              />
-              <Button
-                size="lg"
-                variant="secondary"
-                icon={<RefreshCw size={16} />}
-                loading={isFetching}
-                onClick={() => refetch()}
-                aria-label={t("admin.refresh")}
-                title={t("admin.refresh")}
-                style={{ paddingLeft: 11, paddingRight: 11 }}
-              />
+              <ActionMenu size="lg" label={t("admin.profiles.colActions")} items={[
+                canEdit && narrow && { key: "create", label: t("admin.profiles.cellCreate"), icon: Plus, onSelect: openAdd },
+                canEdit && { key: "bolims", label: t("bolim.manage"), icon: MapPin, onSelect: () => setBolimsOpen(true) },
+                {
+                  key: "export", label: t("staff.export"), icon: FileSpreadsheet,
+                  disabled: isLoading || sorted.length === 0 || exportMut.isPending,
+                  onSelect: () => exportMut.mutate(),
+                },
+                {
+                  key: "refresh", label: t("admin.refresh"), icon: RefreshCw, disabled: isFetching,
+                  // A menu item has no spinner: the toast is the answer.
+                  onSelect: () => refetch().then((r) => (r.isError
+                    ? toast.error(t("admin.refreshFailed"))
+                    : toast.success(t("cells.refreshed")))),
+                },
+              ]} />
             </div>
           </>
         }

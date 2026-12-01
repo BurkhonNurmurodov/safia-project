@@ -15,6 +15,8 @@ import useLeaveRef from "../../hooks/useLeaveRef";
  *   label  – accessible name of the trigger and the menu (name the ROW in it:
  *            «Amallar: 9422»), also the trigger's tooltip.
  *   zIndex – 80 by default; pass 210+ inside a page's fullscreen overlay.
+ *   size   – "sm" (a row's 32px ⋮) or "lg" (38px, a toolbar's ⋮ in the
+ *            control skin — a page's secondary actions in one place).
  *
  * The menu is portaled to <body> and positioned against the trigger, so a
  * scrolling table card never clips it; it opens downward, flips up when the
@@ -25,7 +27,11 @@ import useLeaveRef from "../../hooks/useLeaveRef";
  * Keyboard: Enter / Space / ↓ open it on the first item, ↑ on the last;
  * ↑ ↓ Home End walk the enabled items; focus returns to the ⋮ on close.
  */
-export default function ActionMenu({ items, label, zIndex = 80, className = "" }) {
+export default function ActionMenu({ items, label, zIndex = 80, className = "", size = "sm" }) {
+  // `size="lg"`: a TOOLBAR's ⋮ — the page's secondary actions folded into one
+  // control (the /cells register, 2026-12-01) — 38px square in the toolbar
+  // control skin, on the baseline of the search and filter triggers beside it.
+  const lg = size === "lg";
   const list = (items || []).filter(Boolean);
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
@@ -124,12 +130,14 @@ export default function ActionMenu({ items, label, zIndex = 80, className = "" }
         title={label}
         onClick={(e) => { e.stopPropagation(); if (open) close(false); else openAt("first"); }}
         onKeyDown={onTriggerKey}
-        // 32px square; an invisible pad takes the tap area to 44px.
-        className={`relative inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors outline-none
+        // 32px square (38 for a toolbar); an invisible pad takes the tap area to 44px.
+        className={`relative inline-flex items-center justify-center flex-shrink-0 border transition-colors outline-none
           hover:bg-[var(--bg-inner)] hover:text-[var(--text-1)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]
-          after:absolute after:-inset-1.5 after:content-[''] ${open ? "bg-[var(--bg-inner)] text-[var(--text-1)] border-[var(--border-md)]" : "text-[var(--text-3)] border-transparent"} ${className}`}
+          after:absolute after:content-[''] ${lg ? "w-[38px] h-[38px] rounded-xl after:-inset-[3px]" : "w-8 h-8 rounded-lg after:-inset-1.5"} ${open
+            ? "bg-[var(--bg-inner)] text-[var(--text-1)] border-[var(--border-md)]"
+            : lg ? "bg-[var(--bg-card)] text-[var(--text-2)] border-[var(--border-md)]" : "text-[var(--text-3)] border-transparent"} ${className}`}
       >
-        <MoreVertical size={16} aria-hidden="true" />
+        <MoreVertical size={lg ? 18 : 16} aria-hidden="true" />
       </button>
       {open && createPortal(
         <div
