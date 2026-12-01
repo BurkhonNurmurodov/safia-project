@@ -77,6 +77,7 @@ from app.services import verifix
 LINKS_FROM = date(2026, 10, 12)   # the dated cell links begin here (cell_links)
 RULE_KEY = "category_rule"
 READ_STALE = timedelta(minutes=20)
+READ_LOCK = 8_140_573_112_009_102    # held by the journals read (category_sync) while it runs
 
 # ── HR's grade ladder (categories and months ONLY — the sheet's pay columns
 # are never read into the platform) ──────────────────────────────────────────
@@ -464,8 +465,7 @@ def last_read(db: Session, ok_only: bool = False) -> Optional[CategoryRead]:
 def read_info(db: Session) -> dict:
     last = last_read(db)
     ok = last_read(db, ok_only=True)
-    running = bool(last and last.finished_at is None
-                   and last.started_at and tv.now_aware() - last.started_at < READ_STALE)
+    running = tv.read_alive(db, last, READ_STALE, READ_LOCK)
     return {
         "running": running,
         "stale": bool(ok is None or ok.finished_at is None

@@ -431,7 +431,13 @@ empty-state twins too); one button sits on the page bar, left of «Excel».
   when the board is built after the run, so the nightly 23:40 → 23:55 order is
   not needed here. Concerns and the technologists' audit read the database
   as it stands: nothing to fetch. A read somebody else started (the nightly
-  one, the other worker during a swap) is WAITED FOR, never doubled. When the
+  one, the other worker during a swap) is WAITED FOR, never doubled. **A read
+  is «running» only while its process holds the read's advisory lock**
+  (`turnover.read_alive` — THE rule for the reads, the page and the board's
+  key; `take_lock` / `lock_held` in `app/database.py`, 2026-12-01): a worker a
+  deploy retires dies mid-read and its row stays «started», which used to
+  hold every recalc for `READ_STALE` (20 min — on 1 Dec a press waited 11
+  minutes for a 53-second run); the lock dies with the process. When the
   run ends it drops the board's kept answers (`_KEPT.forget`), so the next
   request builds from the new data.
 - **Doors** (`routers/leaders_kpi.py`, gated on the page key — whoever sees

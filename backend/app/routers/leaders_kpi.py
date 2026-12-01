@@ -96,13 +96,12 @@ def _forced(scope: dict, view: dict) -> dict:
 _KEPT = KeptAnswers("leaders-kpi", ttl=60, stale=300, max_keys=96, writer_waits=True)
 
 
-def _read_stamp(row, stale_after, now) -> Optional[tuple]:
+def _read_stamp(db: Session, row, stale_after, key: int, now) -> Optional[tuple]:
     """The last Verifix read, as the board's `read` half sees it: which read,
     whether it finished, whether it still counts as running."""
     if row is None:
         return None
-    running = bool(row.finished_at is None and row.started_at is not None
-                   and now - row.started_at < stale_after)
+    running = turnover.read_alive(db, row, stale_after, key, now)
     return (row.id, row.finished_at.isoformat() if row.finished_at else None, running)
 
 
@@ -113,8 +112,8 @@ def _board_key(db: Session, m, scope: dict) -> tuple:
     now = turnover.now_aware()
     return (turnover.ym(m), turnover.local(now).date().isoformat(),
             scope.get("factory"), scope.get("shift"), tuple(managers),
-            _read_stamp(turnover.last_read(db), turnover.READ_STALE, now),
-            _read_stamp(cc.last_read(db), cc.READ_STALE, now),
+            _read_stamp(db, turnover.last_read(db), turnover.READ_STALE, turnover.READ_LOCK, now),
+            _read_stamp(db, cc.last_read(db), cc.READ_STALE, cc.READ_LOCK, now),
             tech_audit.fines_stamp(db, m))
 
 

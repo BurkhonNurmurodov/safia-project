@@ -36,7 +36,7 @@ from typing import Any, Optional
 
 from sqlalchemy import delete
 
-from app.database import SessionLocal
+from app.database import SessionLocal, drop_lock, take_lock
 from app.models import CategoryEvent, CategoryRead
 from app.services import action_log, category_compliance as cc, turnover, verifix
 from app.services import verifix_catalog as catalog
@@ -100,9 +100,7 @@ def configured(db) -> bool:
 
 
 def running(db) -> bool:
-    last = cc.last_read(db)
-    return bool(last and last.finished_at is None and last.started_at
-                and turnover.now_aware() - last.started_at < cc.READ_STALE)
+    return turnover.read_alive(db, cc.last_read(db), cc.READ_STALE, cc.READ_LOCK)
 
 
 # ── the lines ─────────────────────────────────────────────────────────────────
@@ -171,6 +169,7 @@ def run_read(trigger: str) -> dict:
         return {"started": False, "reason": "busy"}
     db = SessionLocal()
     rd = None
+    held = None
     try:
         if running(db):
             return {"started": False, "reason": "busy"}
@@ -178,6 +177,10 @@ def run_read(trigger: str) -> dict:
             c = vx.config(db)
         except vx.NotConfigured:
             return {"started": False, "reason": "not_configured"}
+        # Held until the row says «finished» — and no longer than this process.
+        held = take_lock(cc.READ_LOCK)
+        if held is False:       # another copy's read began a moment ago
+            return {"started": False, "reason": "busy"}
         at = turnover.now_aware()
         rd = CategoryRead(started_at=at, trigger=trigger[:120])
         db.add(rd)
@@ -270,6 +273,7 @@ def run_read(trigger: str) -> dict:
         return {"started": True, "ok": False, "error": "error"}
     finally:
         db.close()
+        drop_lock(held)
         _lock.release()
 
 

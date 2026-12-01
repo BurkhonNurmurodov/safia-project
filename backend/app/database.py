@@ -107,3 +107,62 @@ def get_db():
             db.close()
         except Exception:  # noqa: BLE001 — a dead connection must not raise after the response
             log.warning("request session close failed", exc_info=True)
+
+
+# A background read's LIFE as Postgres sees it (2026-12-01). A read records
+# «started» in a row and «finished» at its end; a worker a deploy retires dies
+# between the two, and its row went on looking «running» for READ_STALE (20
+# min) — every «Qayta hisoblash» waited it out (on 1 Dec, 10 of a press's 11
+# minutes). A session advisory lock held on a connection of its own for the
+# read's length dies WITH the process, so «running» now also asks Postgres
+# whether anybody still holds it. Same pattern as the scheduler's jobs lock.
+
+def take_lock(key: int):
+    """Hold advisory lock `key` until `drop_lock`, or until this process dies.
+    The connection holding it · False when another process holds it · None
+    when it cannot be asked (not Postgres, an error — fail open)."""
+    if engine.dialect.name != "postgresql":
+        return None
+    conn = None
+    try:
+        conn = engine.connect()
+        got = conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": key}).scalar()
+        conn.commit()
+    except Exception:  # noqa: BLE001
+        log.warning("advisory lock %s could not be asked", key, exc_info=True)
+        drop_lock(conn)
+        return None
+    if not got:
+        conn.close()            # it holds nothing: back to the pool
+        return False
+    return conn
+
+
+def drop_lock(conn) -> None:
+    """Let go by DISCARDING the connection: `close()` alone would pool it still
+    holding the lock."""
+    if not conn:
+        return
+    try:
+        conn.invalidate()
+        conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def lock_held(db, key: int):
+    """Does any process hold `take_lock(key)`? Read off pg_locks, never by
+    taking it (a check that took it would turn a starting read away). None
+    when it cannot be asked."""
+    if db.get_bind().dialect.name != "postgresql":
+        return None
+    try:
+        with db.begin_nested():     # a failure here must not abort the caller's transaction
+            return bool(db.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted"
+                " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+                " AND classid = :hi AND objid = :lo AND objsubid = 1)"),   # a bigint key: high half, low half
+                {"hi": key >> 32, "lo": key & 0xFFFFFFFF}).scalar())
+    except Exception:  # noqa: BLE001
+        log.warning("advisory lock %s could not be read", key, exc_info=True)
+        return None
