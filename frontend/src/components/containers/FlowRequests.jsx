@@ -38,7 +38,7 @@ import {
   useNow, minsTo, hourStartMs, durText, DueText, countsText, CountPills, UNSEEN_WARN_MIN, STAGE_COLORS, SOON_MIN,
   refreshFlow, LIVE_LIST, requestsEvery, useExtras, ALL_KEY, useLogisticsPick, LogisticsField, toName,
   ALL_KEYS, SEND_KEYS, isSend, TypeName, TYPE_COLORS, useSendAreas, shiftName,
-  defaultHour, DAY_HOURS, COUNT_GRID, COUNT_PAIR,
+  defaultHour, DAY_HOURS, DAY_FIRST_HOUR, COUNT_GRID, COUNT_PAIR,
   CellList, cellsText,
 } from "./flowUtil";
 import { ExtrasPanel, ApproveExtraModal, RejectExtraModal, ExtraTag } from "./FlowExtras";
@@ -940,6 +940,8 @@ const TILE = {
 };
 const LEGEND = ["done", "open", "soon", "missed"];
 
+const FIXED_HOURS = [DAY_FIRST_HOUR, DAY_FIRST_HOUR + 1];      // 06:00 and 07:00
+
 function DayStrip({ t, day, list, loading, now, onPick }) {
   const need = useQuery({
     queryKey: ["cflow-hour-need2", day],
@@ -964,10 +966,16 @@ function DayStrip({ t, day, list, loading, now, onPick }) {
       e.asked += sum(r.lines);
       if (r.status === "requested") { e.open += 1; if (r.overdue) e.overdue = true; }
     }
-    return [...by.values()].filter((e) => e.need > 0 || e.asked > 0).sort((a, b) => a.hour - b.hour);
+    // the day's first two hours always stand (2026-12-01, the operator: «you add
+    // only 6 am, can you 7 am too») — the strip lists an hour only while it needs
+    // or carries something, and 07:00 often needs nothing yet
+    for (const h of FIXED_HOURS) at(h);
+    return [...by.values()].filter((e) => e.need > 0 || e.asked > 0 || FIXED_HOURS.includes(e.hour))
+      .sort((a, b) => a.hour - b.hour);
   }, [need.data, list]);
   const stateOf = (e) => {
     if (e.asked > 0) return e.open ? (e.overdue ? "late" : "open") : "done";
+    if (!e.need) return "done";             // a fixed hour that needs nothing: nothing to ask, never «missed»
     const left = (hourStartMs(day, e.hour) - ASK_BY_MIN * 60_000 - now) / 60_000;
     return left < 0 ? "missed" : left <= ASK_FROM_MIN - ASK_BY_MIN ? "soon" : "later";
   };
