@@ -458,9 +458,15 @@ empty-state twins too); one button sits on the page bar, left of «Excel».
   open; a SAVED one only on the button.
 - **A press is never lost** (2026-11-16): the button stays pressable while the
   page's own run on open is under way, and a press that lands during ANY run
-  is queued (`kpi_recalc._queued`, `reason: "queued"`) and starts, as the
-  button, the moment that run ends. Before, the button was disabled under the
-  run on open, and two presses on October in one day did nothing.
+  is queued (`kpi_recalc._queued`, `reason: "queued"`) and FOLDED INTO that
+  run as it ends (2026-12-01, `_work`): the sources were read a moment ago, so
+  the press reads again only those that did not read well (the panel's audits
+  also when the press is for another month), then does what only the button
+  does — a closed month re-closed, its foreign objects copied again, a saved
+  past month computed again. Queued as a run of its own it read everything
+  twice, up to a minute and a half for one press. Before 2026-11-16 the button
+  was disabled under the run on open, and two presses on October in one day
+  did nothing.
 - **The old figures stay until it has finished** (`LeadersKpi.jsx`): the
   button turns into «Hisoblanmoqda…» with a spinning icon and is disabled
   ONLY under a press (2026-11-23, the operator: pages that «automatically
