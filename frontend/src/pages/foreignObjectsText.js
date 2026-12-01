@@ -71,6 +71,7 @@ const uz = {
   nNoOwner: "{n} ta aybli shikoyat egasi yo'q yacheykalarga tegishli — Verifix u yerda hech bir liderni o'tqazmagan (yoki ikkitasini).",
   nUnreg: "{codes} — bu kodlar /cells ro'yxatida yo'q: {n} ta aybli shikoyat hisobga kirmadi. Yacheyka /cells'ga qo'shilsa, keyingi hisobda kiradi.",
   nNotFault: "{n} ta shikoyatda yacheyka aybdor emas deb belgilangan — ro'yxatda ko'rinadi, hisoblanmaydi.",
+  nHair: "{n} ta soch shikoyati 1-noyabrdan KPIga hisoblanmaydi — ro'yxatda ko'rinadi.",
   nUnknown: "{n} ta shikoyatda ayb belgisi to'ldirilmagan — hisoblanmaydi. «Sifat» reyestrida to'ldirilsa, keyingi yuklashda kiradi.",
   nApprox: "Bu oy yacheyka egalarining tarixi boshlanishidan ({date}) oldin tugagan — egalar o'sha kundagi holat bo'yicha, taxminiy.",
 
@@ -86,7 +87,7 @@ const uz = {
   hScore: "Ball shkalasi bo'yicha 1–5", hPoints: "Ball × 25% — Liderlar KPIyidagi ulushi (eng ko'pi 1,25)",
   hFault: "Sifat reyestridagi «Есть ли вина цеха» ustuni",
   countedOwner: "Egasiga", countedNoOwner: "Egasi yo'q", countedNoCell: "/cells'da yo'q",
-  countedNotFault: "Aybdor emas", countedUnknown: "Belgi yo'q",
+  countedNotFault: "Aybdor emas", countedUnknown: "Belgi yo'q", countedHair: "Soch — hisoblanmaydi",
   noOwner: "Egasi yo'q", acting: "Lider o'rnida", archived: "Arxivda",
   faultYes: "Ha", faultNo: "Yo'q", faultBlank: "Belgilanmagan",
 
@@ -165,6 +166,7 @@ const uz_cyrl = {
   nNoOwner: "{n} та айбли шикоят эгаси йўқ ячейкаларга тегишли — Verifix у ерда ҳеч бир лидерни ўтқазмаган (ёки иккитасини).",
   nUnreg: "{codes} — бу кодлар /cells рўйхатида йўқ: {n} та айбли шикоят ҳисобга кирмади. Ячейка /cells'га қўшилса, кейинги ҳисобда киради.",
   nNotFault: "{n} та шикоятда ячейка айбдор эмас деб белгиланган — рўйхатда кўринади, ҳисобланмайди.",
+  nHair: "{n} та соч шикояти 1 ноябрдан KPIга ҳисобланмайди — рўйхатда кўринади.",
   nUnknown: "{n} та шикоятда айб белгиси тўлдирилмаган — ҳисобланмайди. «Сифат» реестрида тўлдирилса, кейинги юклашда киради.",
   nApprox: "Бу ой ячейка эгаларининг тарихи бошланишидан ({date}) олдин тугаган — эгалар ўша кундаги ҳолат бўйича, тахминий.",
 
@@ -180,7 +182,7 @@ const uz_cyrl = {
   hScore: "Балл шкаласи бўйича 1–5", hPoints: "Балл × 25% — Лидерлар KPIйидаги улуши (энг кўпи 1,25)",
   hFault: "Сифат реестридаги «Есть ли вина цеха» устуни",
   countedOwner: "Эгасига", countedNoOwner: "Эгаси йўқ", countedNoCell: "/cells'да йўқ",
-  countedNotFault: "Айбдор эмас", countedUnknown: "Белги йўқ",
+  countedNotFault: "Айбдор эмас", countedUnknown: "Белги йўқ", countedHair: "Соч — ҳисобланмайди",
   noOwner: "Эгаси йўқ", acting: "Лидер ўрнида", archived: "Архивда",
   faultYes: "Ҳа", faultNo: "Йўқ", faultBlank: "Белгиланмаган",
 
@@ -259,6 +261,7 @@ const ru = {
   nNoOwner: "{n} жалоб по вине относятся к ячейкам без владельца — Verifix не посадил туда ни одного лидера (или посадил двух).",
   nUnreg: "{codes} — этих кодов нет в /cells: {n} жалоб по вине не вошли в расчёт. Когда ячейку добавят в /cells, они войдут в следующий расчёт.",
   nNotFault: "В {n} жалобах цех отмечен как невиновный — видны в списке, не считаются.",
+  nHair: "{n} жалоб на волос с 1 ноября не учитываются в KPI — видны в списке.",
   nUnknown: "В {n} жалобах отметка вины не заполнена — не считаются. Если заполнить в реестре «Качество», войдут при следующей загрузке.",
   nApprox: "Месяц закончился до начала истории владельцев ячеек ({date}) — владельцы взяты по состоянию на тот день, приблизительно.",
 
@@ -274,7 +277,7 @@ const ru = {
   hScore: "По шкале баллов 1–5", hPoints: "Балл × 25% — доля в KPI лидеров (максимум 1,25)",
   hFault: "Столбец «Есть ли вина цеха» реестра качества",
   countedOwner: "Владельцу", countedNoOwner: "Нет владельца", countedNoCell: "Нет в /cells",
-  countedNotFault: "Не виноват", countedUnknown: "Без отметки",
+  countedNotFault: "Не виноват", countedUnknown: "Без отметки", countedHair: "Волос — не учитывается",
   noOwner: "Нет владельца", acting: "Вместо лидера", archived: "В архиве",
   faultYes: "Да", faultNo: "Нет", faultBlank: "Не отмечено",
 
@@ -353,6 +356,7 @@ const en = {
   nNoOwner: "{n} at-fault complaints belong to cells with no owner — Verifix seats no leader there (or two).",
   nUnreg: "{codes} — these codes are not in /cells: {n} at-fault complaints were not counted. Once the cell is added to /cells they count next time.",
   nNotFault: "{n} complaints mark the cell as not at fault — listed, not counted.",
+  nHair: "{n} hair complaints are not counted in the KPI from 1 November — listed only.",
   nUnknown: "{n} complaints have no fault flag — not counted. Filled in on the «Quality» register, they count on the next refresh.",
   nApprox: "This month ended before the cell owners' history begins ({date}) — owners are taken as of that day, approximately.",
 
@@ -368,7 +372,7 @@ const en = {
   hScore: "1–5 by the score scale", hPoints: "Score × 25% — the share in the leaders' KPI (1.25 at most)",
   hFault: "The Quality register's «Есть ли вина цеха» column",
   countedOwner: "To the owner", countedNoOwner: "No owner", countedNoCell: "Not in /cells",
-  countedNotFault: "Not at fault", countedUnknown: "Unmarked",
+  countedNotFault: "Not at fault", countedUnknown: "Unmarked", countedHair: "Hair — not counted",
   noOwner: "No owner", acting: "In place of a leader", archived: "Archived",
   faultYes: "Yes", faultNo: "No", faultBlank: "Not marked",
 

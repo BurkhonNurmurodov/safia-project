@@ -68,11 +68,12 @@ export default function ForeignTab({ T: TF, TK, tl, tx, data, mLabel, needle, on
     }
     if (tot.not_fault) notices.push(fill(TF.nNotFault, { n: n0(tot.not_fault) }));
     if (tot.unknown) notices.push(fill(TF.nUnknown, { n: n0(tot.unknown) }));
+    if (tot.hair) notices.push(fill(TF.nHair, { n: n0(tot.hair) }));
   }
 
   const counted = (c) => ({
     owner: TF.countedOwner, no_owner: TF.countedNoOwner, no_cell: TF.countedNoCell,
-    not_fault: TF.countedNotFault, unknown: TF.countedUnknown,
+    not_fault: TF.countedNotFault, unknown: TF.countedUnknown, hair: TF.countedHair,
   })[c.counted] || c.counted;
 
   const summary = (

@@ -945,7 +945,12 @@ workbook, `routers/foreign_objects.py` the door; `pages/ForeignObjects.jsx` (+
   to a /cells cell (`cell_lookup`'s zero-padding rule) → 0 → 5, 1 → 4, 2–3 → 3,
   4–5 → 2, 6+ → 1, KPI points = score × 0.25. A complaint with the flag «no»
   or blank is LISTED and never counted; a code on no cell counts toward nobody
-  and is named (`unregistered`). **5211 stays off** (the operator, 2026-11-17):
+  and is named (`unregistered`). **Hair is not counted from 2026-11-01**
+  (the production director, relayed by the operator on 2026-12-01): a
+  complaint whose category is «волос» (`hair`) is LISTED with «Soch —
+  hisoblanmaydi» and a notice, and counts toward nobody. October keeps it —
+  HR's October file counted hair (71 of its 136 complaints) and the operator
+  chose «November onward» (`foreign_objects.HAIR_OFF_FROM`). **5211 stays off** (the operator, 2026-11-17):
   it is Verifix's CLOSED «5211 Кабинет ЗамНач» (division 103, «Производственное
   управление», nobody in it), and the register's «Отв. бригадир» on it,
   Sultonov Abror, is a top-manager — QA codes systemic complaints there (10 in
