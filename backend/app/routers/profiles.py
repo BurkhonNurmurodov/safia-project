@@ -3442,15 +3442,17 @@ def registration_options(payload: RegistrationOptionsPayload, db: Session = Depe
     Telegram initData (menu/inline/direct-link launches), or the bot-signed
     reg_token — the register page opens from a keyboard button (required for
     sendData()) and keyboard-button launches never receive initData."""
+    # The details are codes the register page turns into the reader's reason
+    # (pages/Login.jsx `REFUSALS`): an old button and a page opened outside the
+    # bot need different words, and «retry» fixes neither.
     if payload.init_data and payload.init_data != "__dev__":
         if not _validate_init_data(payload.init_data):
-            raise HTTPException(status_code=401, detail="Invalid Telegram initData")
+            raise HTTPException(status_code=401, detail="reg_initdata_invalid")
     elif payload.reg_token:
         if not validate_reg_token(payload.reg_token):
-            raise HTTPException(status_code=401,
-                                detail="Expired registration link — send /register to the bot again")
+            raise HTTPException(status_code=401, detail="reg_link_expired")
     elif not settings.dev_auth:
-        raise HTTPException(status_code=401, detail="Missing Telegram initData")
+        raise HTTPException(status_code=401, detail="reg_no_proof")
 
     managers = (
         db.query(Manager)

@@ -183,3 +183,21 @@ for approval, or registered on the shared cell phone as somebody else.
   «no pages». `RequirePage` now compares with the ROUTER's location
   (`useLocation`), so that re-render simply redirects again. Never compare a
   route decision with `window.location` — it runs ahead of the routes.
+
+## The register page says WHY the name lists did not load (2026-12-01)
+
+On 1 Dec a register page showed «Ro'yxatlarni yuklab bo'lmadi» and was
+retried eleven times in a minute; production's register (`action_logs`) showed
+every try refused 401 from one address while every other load of three days
+answered 200. The page had one message for every failure, so a refusal read as
+a network fault and «Qayta urinish» looked like the fix.
+
+`POST /api/profiles/registration-options` now refuses with a CODE as its
+`detail`, and `pages/Login.jsx` (`REFUSALS`) prints the reason for it:
+`reg_no_proof` — neither Telegram's launch data nor the bot's signed `?rt=`
+(the page opened outside the bot's button), `reg_link_expired` — the `?rt=`
+is past its 7 days or not the bot's (`app/reg_token.py`),
+`reg_initdata_invalid` — Telegram's launch data failed its check (signature or
+its 24-hour age). Each says: send /register and press the new button.
+**«Qayta urinish» shows only for the generic message** (no answer, or a server
+error) — a refusal answers every retry the same.

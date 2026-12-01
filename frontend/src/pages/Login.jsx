@@ -137,6 +137,13 @@ function EntryRow({ entry, onPick, t, tl }) {
   );
 }
 
+// The registration-options refusals (routers/profiles.py) → the reader's reason.
+const REFUSALS = {
+  reg_no_proof:         "login.refusedNoProof",
+  reg_link_expired:     "login.refusedExpired",
+  reg_initdata_invalid: "login.refusedInitData",
+};
+
 export default function Login() {
   const { t, lang } = useLang();
   const { tl } = useTranslit();
@@ -151,7 +158,7 @@ export default function Login() {
   const [guestList, setGuestList] = useState(false);    // guest → picker open
   const [options,   setOptions]   = useState(null);
   const [loading,   setLoading]   = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState(false);  // false | the message's t() key
   const [submitted, setSubmitted] = useState(false);
 
   // One gated endpoint serves the whole catalogue. Keyboard-button launches
@@ -167,7 +174,10 @@ export default function Login() {
       ...(rt ? { reg_token: rt } : {}),
     })
       .then(r => setOptions(r.data))
-      .catch(() => { setOptions(null); setLoadError(true); })
+      .catch(e => {
+        setOptions(null);
+        setLoadError(REFUSALS[e?.response?.data?.detail] || "login.loadError");
+      })
       .finally(() => setLoading(false));
   }
   useEffect(loadOptions, []);
@@ -352,10 +362,14 @@ export default function Login() {
               color: "#ef4444",
             }}
           >
-            {t("login.loadError")}
-            <button type="button" onClick={loadOptions} className="ml-2 font-semibold underline" style={{ color: "#ef4444" }}>
-              {t("login.retry")}
-            </button>
+            {t(loadError)}
+            {/* A refusal answers the same to every retry — only a failed
+                connection or a server error is worth pressing again. */}
+            {loadError === "login.loadError" && (
+              <button type="button" onClick={loadOptions} className="ml-2 font-semibold underline" style={{ color: "#ef4444" }}>
+                {t("login.retry")}
+              </button>
+            )}
           </div>
         )}
 
