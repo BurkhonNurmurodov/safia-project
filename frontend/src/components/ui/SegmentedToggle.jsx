@@ -260,7 +260,9 @@ export default function SegmentedToggle({
               aria-selected={asTabs ? active : undefined}
               aria-pressed={asTabs ? undefined : active}
               // Roving tabindex: one stop for the whole tablist, arrows move within.
-              tabIndex={asTabs ? (active ? 0 : -1) : undefined}
+              // With no tab selected (a view picked elsewhere, the «API» page's
+              // endpoint picker) the first enabled one keeps the stop.
+              tabIndex={asTabs ? (active || (!activeItem && i === enabledIdx[0]) ? 0 : -1) : undefined}
               title={o.title}
               disabled={o.disabled}
               onClick={() => !o.disabled && onChange?.(o.value)}

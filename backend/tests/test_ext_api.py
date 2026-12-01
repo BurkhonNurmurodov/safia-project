@@ -149,6 +149,9 @@ class ExtApiTest(unittest.TestCase):
         eq = m.reference("en", "equipment")
         self.assertEqual([f["name"] for f in eq["endpoints"][0]["groups"][0]["fields"]], list(ext_api.EQUIPMENT_FIELDS))
         self.assertEqual((eq["params"], [e["status"] for e in eq["errors"]]), ([], ["401", "403", "429"]))
+        takes = {e["path"]: e["params"] for e in m.reference("en", "production")["endpoints"]}
+        self.assertEqual(takes, {"cells": ["date"], "production": ["date", "cell"], "attendance": ["date", "cell"]})
+        self.assertEqual(eq["endpoints"][0]["params"], [])
 
     def test_every_ext_route_is_in_the_registry(self):
         from app.services import api_tokens

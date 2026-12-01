@@ -482,6 +482,13 @@ def _errors(prod: bool) -> list[tuple[str, str, str]]:
         ("401", "bad_token", "e_401"), ("403", "no_endpoint", "e_403"), ("429", "throttled", "e_429")]
 
 
+def _takes(endpoint: str) -> list[str]:
+    """The query parameters the route itself declares, read off its signature —
+    the page shows an endpoint only its own (`/cells` takes no `cell`)."""
+    return [q.name for r in ext_api.router.routes if r.path.rsplit("/", 1)[-1] == endpoint
+            for q in r.dependant.query_params]
+
+
 def reference(lang: str, part: str) -> dict:
     """One API as the «API» page's tab shows it (2026-11-30): its endpoints,
     what each returns, its parameters and errors — the manual's own words, so
@@ -496,8 +503,9 @@ def reference(lang: str, part: str) -> dict:
     return {
         "lang": lang, "base_url": BASE_URL, "subtitle": s["subtitle_" + part],
         "h_params": s["h_params"], "h_errors": s["h_errors"],
-        "endpoints": [{"path": e, "groups": [{"caption": s[c] if c else "", "fields": fields(f)}
-                                             for c, f in _GROUPS[e]]} for e in APIS[part]],
+        "endpoints": [{"path": e, "params": _takes(e),
+                       "groups": [{"caption": s[c] if c else "", "fields": fields(f)}
+                                  for c, f in _GROUPS[e]]} for e in APIS[part]],
         "params": [{"name": n, "example": ex, "text": s[k]} for n, ex, k in _PARAMS] if prod else [],
         "errors": [{"status": st, "code": code, "text": s[k]} for st, code, k in _errors(prod)],
     }

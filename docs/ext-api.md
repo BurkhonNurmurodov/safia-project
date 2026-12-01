@@ -163,6 +163,34 @@ only inside the PDF. Now the tab is the reference itself, one card
   «PDF» · «MD»); the separate «Qo'llanma» card is gone. A type wears its ink
   like code (text blue, numbers teal, allowed values purple, `| null` quiet).
 
+## Two tabs and an endpoint picker (2026-12-01)
+
+The operator, on the «API» page: «keep only Tokens and Profiles. And make the
+other tabs a selector. We'll add lots of API endpoints, so making one tab for
+each isn't professional. Split the production into endpoints and show each as
+a separate option.»
+
+- **The tabs are «Tokenlar» · «Profillar» only** (`SegmentedToggle asTabs`);
+  beside them ONE `StyledSelect` lists every endpoint of the viewer's APIs
+  (`apis` filtered by `tabs`, never typed in the page), **grouped under its
+  API** (the select's new option `group`), each row the API's hue dot, `/path`
+  and its `EP_DESC` line; searchable once it holds more than 8. Picking one
+  shows that endpoint's card (`EndpointCard`); the tabs then show no pill
+  and the first tab keeps the keyboard stop (`SegmentedToggle`).
+- **One remembered view**, `apiAccess.tab`: `tokens`, `profiles` or an
+  endpoint's name. A stored `production` from before opens `/production`; a
+  stored `equipment` opens `/equipment`.
+- **The card is ONE endpoint**: its path as the title, «API · what it
+  returns» under it, its URL, the reader's own token that reaches IT (or
+  «Yaratish» with only it ticked), its parameters, «Javob» (its fields), the
+  errors. The words still come from `GET /api/api-tokens/reference?part=`,
+  asked per API so sibling endpoints share one read. **Each endpoint names the
+  parameters its route takes** (`ext_api_manual._takes`, read off the route's
+  signature — `/cells` takes `date` only), so the card lists only those.
+- **Access is unchanged — still per API** (`api_access`, «Profillar»): the
+  picker splits the reference, not the grant. The manual downloads in a
+  card's head are still its API's document (`part`).
+
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
 The operator, the same day: «Can we use auth token just like GitHub? The users

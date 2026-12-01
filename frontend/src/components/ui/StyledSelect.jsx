@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { Fragment, useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Check, Minus, Trash2, Search, Plus } from "lucide-react";
 import { useLang } from "../../context/LangContext";
@@ -358,12 +358,18 @@ export default function StyledSelect({
             </div>
           )}
 
-          {shown.map((opt) => {
+          {shown.map((opt, i) => {
             const isSelected = isPicked(opt.value);
             const off = !!opt.disabled;
             return (
+              <Fragment key={opt.value}>
+              {opt.group && opt.group !== shown[i - 1]?.group && (
+                <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider truncate"
+                  style={{ color: "var(--text-3)", borderTop: i ? "1px solid var(--border)" : undefined }}>
+                  {opt.group}
+                </div>
+              )}
               <button
-                key={opt.value}
                 type="button"
                 data-selected={isSelected}
                 title={opt.title}
@@ -434,6 +440,7 @@ export default function StyledSelect({
                   <Box state={isSelected ? "on" : "off"} />
                 </span>
               </button>
+              </Fragment>
             );
           })}
         </div>,
