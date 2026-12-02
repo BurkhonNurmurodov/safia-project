@@ -45,7 +45,7 @@ loaded by themselves:
 - `docs/checklist-not-counting.md` — unfinished bot days, «Liderlar kunlik vazifalari», day exclusions, leaders who owe nothing, leader cutoffs.
 - `docs/appeals.md` — late proofs, the appeal chat, objections and their three stages, every judge that can be objected to, `APPEALS_FROM`.
 - `docs/leaders-page.md` — the /leaders page: its tabs, the kept register, «Mening o'rnim», empty days, photos, the phone layout, the «Lider nazorati — admin» grant.
-- `docs/production-catalog.md` — **a catalog edit counts from now on** (`pp_catalog.freeze` before every write), a cell's positions follow the cell (`catalog_follow`), archived lines, «O'lchov birligi», the SAP-codes grant.
+- `docs/production-catalog.md` — **a catalog edit counts from now on** (`pp_catalog.freeze` before every write), a cell's positions follow the cell (`catalog_follow`), archived lines, «O'lchov birligi», the SAP-codes grant, **«SKUlar» `/skus` + `/skus/view?k=` — every SKU of the current catalog, the cell that makes it (`wc_group.lines_of_cell`), its «Egasi» and brigadir (`services/skus.py`; the key in the QUERY — names carry «/»)**.
 - `docs/production-quantities.md` — typed ПЛАН/ФАКТ and the SAP columns, per-line quantities, hourly containers per team («Soatlik»), who a SAP upload fills, ШТАТКА, «Plan Bajarish», the call forecast, a closed day locking «Zagruzka fayli».
 - `docs/shift-report.md` — «Smena hisoboti» on the shift dashboard, that page on a phone, and the «Rahbariyat vazifalari» block above the board (its record is in `docs/tasks-and-concerns.md`).
 - `docs/kelish.md` — «Ish grafigi» (`/kelish`) and task #11 checked on it.

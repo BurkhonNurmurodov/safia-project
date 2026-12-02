@@ -708,3 +708,44 @@ else (`services/sku_history.py`, `GET /api/sku-history`, page key
   up. «O'zgarishlar»: every change, paged (no lifeline strip). The SAP-coded /
   code-less split is no longer drawn. One hue per kind, none a status colour.
   Rules tested in `tests/test_sku_history.py`.
+
+## «SKUlar» — every SKU, its cell, owner and brigadir (`/skus`, 2026-12-02)
+
+The operator (`/ui-ux-designer`): «make a new page SKUs. Show the list of
+SKUs, which cell they're in, the leader of the cell (the owner), and the
+supervisor. Also make a SKU details page». Page key `skus`, open to
+top-managers and shift-managers by default (`DEFAULT_PAGE_ACCESS`) — NOT to
+supervisors: the list is plant-wide and is not narrowed to a unit.
+
+- **One reading** — `services/skus.py` `build` (pure rule `place`, tested in
+  `tests/test_skus.py`): every non-archived unit's CURRENT catalog
+  (`pp_catalog._current_many`, active lines), an SKU = `pp_calc.daily_key`,
+  a cell takes the lines `wc_group.lines_of_cell` gives it — the /cells/:id
+  «Mahsulotlar» rule, so both pages list the same lines. A **place** is one
+  SKU in one cell; its several lines there (operations) are its `lines`. A
+  line no cell of its unit takes is a place with no cell (its work centre has
+  no cell in that brigadir's unit — 244 SKUs on 30 Nov, many a catalog typed
+  against a VERIFIX code as its work centre, e.g. 1612 for A0162).
+- **«Egasi» is `cells.owner_id`**, never the «Boshqaruvchi» in its place; an
+  empty owner is a gap the page counts. The brigadir is the line's unit.
+- `GET /api/skus?factory=` — the plant lock first (`scoped_manager_ids`); the
+  page narrows by shift and brigadir itself. `GET /api/skus/item?k=` — one
+  SKU, 404 outside the viewer's plant. **The key rides in the QUERY** (the
+  route is `/skus/view?k=…`): a code-less key is «~name» and names carry «/».
+- **`/skus`**: three cards counting the scope (plant · shift · brigadir, never
+  the search) — the SKUs with a bar SAP-coded / code-less and «N yacheyka · M
+  brigadir», then «Yacheykasiz» and «Egasisiz» (amber when > 0), each pressing
+  into its rows (the «Holat» filter). A row = one SKU in one cell: SAP kod ·
+  Mahsulot · Yacheyka (`CellLink` + letter, amber «Yo'q») · Egasi · Brigadir
+  (initials avatars on the name's hue); sorted by name, so one SKU's cells sit
+  together; 50 a page; below md phone cards. A row opens the SKU page.
+- **`/skus/view?k=`**: the SKU (name, code or «Kodsiz», unit of measure, how
+  many cells and brigadirs), then one card per place — the cell code, its
+  work centre, plant · shift, «Trud.» (the lines' labour summed, sec per unit),
+  the «Egasi» and brigadir as the /cells/:id people tiles (`PersonTile`, moved
+  to `components/people/PersonTile.jsx` for both), and where it has several
+  operations one bar splitting that time between them.
+- The /cells/:id «Mahsulotlar» rows open their SKU page for a viewer who may
+  open `skus` (the payload's line carries `key`).
+- Not built: an Excel export, the SKU's quantities, defects or history on its
+  page, editing — none was asked.

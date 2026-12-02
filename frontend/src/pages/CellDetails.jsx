@@ -3,16 +3,16 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, Clock, Factory as FactoryIcon, Settings2, Activity, Pencil, SearchX,
-  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, UserX, Package,
+  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, Package,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
-import ProfileAvatar from "../components/ui/ProfileAvatar";
 import CellFormModal from "../components/CellFormModal";
 import { CellManagerDialog, PendingChip, ManualMark } from "../components/CellManagerPicker";
-import { PersonLink } from "../components/people/peopleUtil";
+import PersonTile from "../components/people/PersonTile";
+import { useCanOpen } from "../components/people/peopleUtil";
 import GroupBadge from "../components/ui/GroupBadge";
 import { wcGroupLabel } from "../utils/wcGroup";
 import TableCard, { SectionHead, Th } from "../components/ui/DataTable";
@@ -166,42 +166,6 @@ function fmtDur(min, t) {
 }
 
 // ── The people ────────────────────────────────────────────────────────────────
-
-// One person answerable for the cell: their avatar (photo-less initials on the
-// hue of their canonical name — the same hue the chat threads give them), what
-// they are to the cell, their whole name (wrapping, never cut — this is the
-// page that names them) pressable into their «Xodim kartasi», and the notes
-// that belong to them on one line under it. Nobody there: a dashed circle, the
-// gap in words — amber where somebody has to be given (`warn`).
-function PersonTile({ role, raw, shown, code, empty, warn, meta, tip, action }) {
-  const notes = (meta || []).filter(Boolean);
-  return (
-    <div className="rounded-xl p-3 flex items-start gap-3 min-w-0"
-         style={{ background: "var(--bg-inner)", border: `1px ${raw ? "solid" : "dashed"} ${raw ? "var(--border)" : warn ? "rgba(234,179,8,0.45)" : "var(--border-md)"}` }}>
-      {raw ? (
-        <ProfileAvatar name={shown} colorKey={raw} size={40} className="flex-shrink-0" />
-      ) : (
-        <span aria-hidden="true" className="w-10 h-10 rounded-full grid place-items-center flex-shrink-0"
-              style={{ boxShadow: `inset 0 0 0 1.5px ${warn ? "#eab308" : "var(--border-md)"}`, color: warn ? "#eab308" : "var(--text-3)" }}>
-          <UserX size={17} />
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className={LABEL} style={{ color: "var(--text-3)" }}>{role}</div>
-        <div className="mt-0.5 text-sm font-medium leading-snug break-words"
-             style={{ color: raw ? "var(--text-1)" : warn ? "var(--status-warn)" : "var(--text-3)" }}>
-          {raw ? <PersonLink name={raw} code={code} title={tip || undefined}>{shown}</PersonLink> : empty}
-        </div>
-        {notes.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] min-w-0" style={{ color: "var(--text-3)" }}>
-            {notes}
-          </div>
-        )}
-        {action && <div className="mt-2.5">{action}</div>}
-      </div>
-    </div>
-  );
-}
 
 // The «Egasi»'s own notes: the unit their PROFILE stands in when that is not
 // this cell's (amber when it has none yet — that profile still has to be given
@@ -412,6 +376,7 @@ const ACT_COLS = { 1: "", 2: "@md:grid-cols-2", 3: "@xl:grid-cols-3", 4: "@md:gr
 export default function CellDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const canSku = useCanOpen("skus");   // a line opens its SKU page (/skus/view)
   const { t, lang } = useLang();
   const { tl, tx } = useTranslit();
   // «Zagruzkada hisoblanadi» is written through the register's own PUT
@@ -775,7 +740,8 @@ export default function CellDetails() {
               </thead>
               <tbody>
                 {skus.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} className={canSku && s.key ? "cursor-pointer" : undefined}
+                      onClick={canSku && s.key ? () => navigate(`/skus/view?k=${encodeURIComponent(s.key)}`) : undefined}>
                     <td className="px-3 py-2 tabular-nums">
                       {s.sap_code || "—"}
                       <GroupBadge group={s.wc_group} className="ml-1.5" />
