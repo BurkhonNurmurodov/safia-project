@@ -12,23 +12,24 @@ in a workbook it links to and does not send, so `from_workbook` rebuilds them
 from the two sheets and REFUSES a file where any cell does not come out at
 HR's figure — November: 213 of 213, to the last digit.
 
-A month is ON once its file is in the repo, `data/category_hr_<YYYY-MM>.json`
-(the operator chose «seed from the repo», 2026-12-02): `from_workbook(path)`
-writes it, committed by hand. The cell's figure is HR's own, verbatim; the
-people are the explanation. The record is docs/kpi.md «HR's compliance».
+A month is ON once an admin has uploaded HR's workbook for it on the
+Muvofiqlik tab (`POST /api/category-compliance/hr`) — a row of
+`category_hr_months`, never a file in git (the operator, 2026-12-02: the
+workers' medical-check status stays out of the repo). The cell's figure is
+HR's own, verbatim; the people are the explanation. The record is
+docs/kpi.md «HR's compliance».
 """
 from __future__ import annotations
 
-import json
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from functools import lru_cache
-from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from sqlalchemy.orm import Session
+
+from app.models import CategoryHrMonth
 from app.services import turnover as tv
 
-DATA = Path(__file__).resolve().parent.parent / "data"
 FIRM = "SAFIA QANDOLAT"
 FIT = "Годен"
 PASSED = "прошел"
@@ -45,31 +46,53 @@ def score(c: dict) -> float:
     return sum(vals) / len(vals)
 
 
-# ── the month's file ──────────────────────────────────────────────────────────
+# ── the stored month ──────────────────────────────────────────────────────────
 
-def _path(ym: str) -> Path:
-    return DATA / f"category_hr_{ym}.json"
+# ym → (loaded_at, parsed): the month is read once per upload, not per request.
+_CACHE: dict[str, tuple] = {}
 
 
-@lru_cache(maxsize=None)
-def _load(ym: str) -> Optional[dict]:
-    p = _path(ym)
-    if not p.exists():
-        return None
-    raw = json.loads(p.read_text("utf-8"))
+def stamp(db: Session, m: date) -> Optional[str]:
+    """When HR's month was last uploaded — part of the kept board's key."""
+    at = db.query(CategoryHrMonth.loaded_at).filter(CategoryHrMonth.month == tv.ym(m)).scalar()
+    return at.isoformat() if at else None
+
+
+def _parse(row: CategoryHrMonth) -> dict:
     cells: dict[str, dict] = {}
-    for c in raw["cells"]:
+    for c in row.data["cells"]:
         cells[tv.code_key(c["code"])] = {**c, "people": []}
-    for p_ in raw["people"]:
-        c = checks(p_["med"], p_["firm"], p_.get("att"))
-        cells[tv.code_key(p_["code"])]["people"].append({**p_, "checks": c, "score": score(c)})
-    return {**{k: raw[k] for k in ("month", "file", "received")}, "cells": cells}
+    for p in row.data["people"]:
+        c = checks(p["med"], p["firm"], p.get("att"))
+        cells[tv.code_key(p["code"])]["people"].append({**p, "checks": c, "score": score(c)})
+    return {"file": row.file, "loaded_at": row.loaded_at.isoformat() if row.loaded_at else None,
+            "by": row.loaded_by, "cells": cells}
 
 
-def month(m: date) -> Optional[dict]:
-    """HR's month, or None when HR has not sent it (the board then leaves
+def month(db: Session, m: date) -> Optional[dict]:
+    """HR's month, or None when nobody has uploaded it (the board then leaves
     compliance off for that month)."""
-    return _load(tv.ym(m))
+    ym = tv.ym(m)
+    at = stamp(db, m)
+    if at is None:
+        return None
+    kept = _CACHE.get(ym)
+    if kept is None or kept[0] != at:
+        kept = (at, _parse(db.get(CategoryHrMonth, ym)))
+        _CACHE[ym] = kept
+    return kept[1]
+
+
+def save(db: Session, m: date, data: dict, by: str, file: Optional[str]) -> dict:
+    """Store HR's month whole (a re-upload replaces it). The caller commits."""
+    ym = tv.ym(m)
+    row = db.get(CategoryHrMonth, ym)
+    if row is None:
+        row = CategoryHrMonth(month=ym)
+        db.add(row)
+    row.file, row.loaded_by, row.data, row.loaded_at = file, by, data, tv.now_aware()
+    db.flush()
+    return {"month": ym, "cells": len(data["cells"]), "people": len(data["people"])}
 
 
 def _pct(x: float) -> float:
@@ -112,7 +135,7 @@ def month_payload(hr: dict, cmap: dict, r: dict, scope: dict) -> dict:
         by_score[str(x["score"])] += 1
     shown = {x["key"] for x in ranking}
     return {
-        "source": "hr", "hr": {k: hr[k] for k in ("month", "file", "received")},
+        "source": "hr", "hr": {k: hr[k] for k in ("file", "loaded_at")},
         "totals": {
             # HR's «Среднее»: the plain mean of the cells' figures.
             "rate": tv.round1(sum(x["rate"] for x in rated) / len(rated)) if rated else None,
@@ -144,7 +167,7 @@ def people_of(hr: dict, keys: Iterable[str]) -> dict:
     return {"people": out}
 
 
-# ── making a month's file from HR's workbook (run by hand) ────────────────────
+# ── reading HR's workbook (the upload) ────────────────────────────────────────
 
 def _ymd(v: Any) -> Optional[str]:
     if isinstance(v, datetime):
@@ -154,12 +177,12 @@ def _ymd(v: Any) -> Optional[str]:
     return str(v) if v else None
 
 
-def from_workbook(path: str, ym: str, received: str, file: str) -> dict:
-    """HR's workbook → the month's file, written to `data/` — and refused
+def from_workbook(src: Any) -> dict:
+    """HR's workbook (a path or a file object) → {cells, people} — refused
     (ValueError) unless every cell's workers average to HR's own figure."""
     import openpyxl
 
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(src, data_only=True, read_only=True)
 
     def rows(name: str) -> tuple[dict, list]:
         it = wb[name].iter_rows(values_only=True)
@@ -200,8 +223,8 @@ def from_workbook(path: str, ym: str, received: str, file: str) -> dict:
         leader = (x[lh["Лидер ФИО"]] or "").strip() or None
         cells.append({"code": code, "unit": unit, "leader": leader, "rate": rate})
         people += mine
+    if not cells:
+        raise ValueError("«Соответсвие Лидера» names no cell with a figure")
     if bad:
-        raise ValueError("HR's cells do not rebuild:\n" + "\n".join(bad))
-    out = {"month": ym, "file": file, "received": received, "cells": cells, "people": people}
-    _path(ym).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    return {"cells": len(cells), "people": len(people)}
+        raise ValueError(f"{len(bad)} cells do not rebuild to HR's figure:\n" + "\n".join(bad[:10]))
+    return {"cells": cells, "people": people}

@@ -8,7 +8,7 @@
 // view opens (`GET /api/category-compliance/people`), never computed here.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, RefreshCw, Upload, Users } from "lucide-react";
 import Button from "../ui/Button";
 import CellLink from "../ui/CellLink";
 import EmptyState from "../ui/EmptyState";
@@ -16,6 +16,7 @@ import TableCard, { Th } from "../ui/DataTable";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { fill } from "../../pages/leadersKpiText";
 import ComplianceRules from "./ComplianceRules";
+import ComplianceUpload from "./ComplianceUpload";
 import { Count, MobileRow, Notes, RulesButton, ScoreChip, Summary, ViewHead, Warn, EmptyRow, VerdictChip } from "./KpiBits";
 import { VERDICT_RANK, dmHm, dmy, fetchPeople, n0, pct1, pts, scoreTone, sortRows, toneInk, useSort } from "./kpiUtil";
 import { PersonLink } from "../people/peopleUtil";
@@ -23,7 +24,7 @@ import { HrCheck, HrScore, hrAtt, hrFirm, hrMed } from "./ComplianceHr";
 
 const LINKS_FROM = "12.10.2026";   // the dated cell links begin here (cell_links)
 
-export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onExplain }) {
+export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onExplain, isAdmin, refetch }) {
   const cp = data?.compliance || {};
   const state = cp.state;
   const tot = cp.totals;
@@ -40,6 +41,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   const [sortL, onSortL] = useSort("lkpi.sortCp", { key: "rate", dir: "asc" });
   const [sortP, onSortP] = useSort("lkpi.sortCpP", { key: "verdict", dir: "asc" });
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   // The read of the three HR journals is part of the page's one «Qayta
   // hisoblash» (LeadersKpi.jsx), started when the page opens; while it runs
@@ -119,16 +121,23 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
     : read?.ok && read?.stale ? <Warn>{T.cpReadStale}</Warn>
       : !dir?.ok ? <Warn>{T.cpDirNever}</Warn> : null;
 
+  // An admin loads HR's workbook for the month on screen (`ComplianceUpload`).
+  const actions = (
+    <div className="flex items-center gap-1">
+      {isAdmin && <Button size="md" variant="ghost" icon={<Upload size={14} />} onClick={() => setUploadOpen(true)}>{H.upBtn}</Button>}
+      <RulesButton label={T.rulesBtn} onClick={() => setRulesOpen(true)} />
+    </div>
+  );
   const summary = showMonth && tot && hr ? (
     <Summary value={tot.rate == null ? "—" : pct1(tot.rate)}
       label={`${H.sum} · ${fill(H.sumOf, { n: n0(tot.scored_cells), f: n0(tot.failing) })}`}
-      meta={[fill(H.src, { d: dmy(cp.hr?.received) })]}
-      actions={<RulesButton label={T.rulesBtn} onClick={() => setRulesOpen(true)} />} />
+      meta={[fill(H.src, { d: dmHm(cp.hr?.loaded_at) })]}
+      actions={actions} />
   ) : showMonth && tot && (
     <Summary value={tot.rate == null ? "—" : pct1(tot.rate)}
       label={`${T.sumCompliance} · ${fill(T.sumCompOf, { ok: n0(tot.compliant), n: n0(tot.counted) })}`}
       meta={[state === "open" && T.notOver, readMeta, warnMeta]}
-      actions={<RulesButton label={T.rulesBtn} onClick={() => setRulesOpen(true)} />} />
+      actions={actions} />
   );
 
   const head = (right) => (
@@ -352,6 +361,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   return (
     <>
       {body}
+      {uploadOpen && <ComplianceUpload onClose={() => setUploadOpen(false)} ym={ym} mLabel={mLabel} T={T} onSaved={refetch} />}
       {rulesOpen && rule && <ComplianceRules open onClose={() => setRulesOpen(false)} rule={rule} T={T} tx={tx} hr={hr} />}
     </>
   );

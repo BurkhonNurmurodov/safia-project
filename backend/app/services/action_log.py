@@ -505,6 +505,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/admin/notion-tracker/preview",         "comms", "notification.notion_preview"),
     (("PUT",),    "/api/admin/notion-tracker",                 "config", "config.notion_tracker_saved"),
     (("PUT",),    "/api/category-compliance/rule",             "config", "config.category_rule_saved"),
+    (("POST",),   "/api/category-compliance/hr",               "config", "config.category_hr_loaded"),
     # «Verifix to'g'irlash · Jonli» (lab) — /api/staff's twin over the live
     # Verifix read (routers/staff_live.py). Its own keys, so the register never
     # files a lab document as a real one. Specific shapes stay above generic.

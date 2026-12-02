@@ -194,6 +194,7 @@ const uz = {
   cpRuleJobs: "Verifix lavozimi → shkala", cpRuleJobsN: "{n} ta lavozim", cpRuleAmbiguous: "ikki shkalada: {alts}",
   // — HR's own monthly figure (from November 2026, `category_hr`) —
   cpHr: {
+    upBtn: "HR fayli", upTitle: "HR'ning muvofiqlik fayli", upDrop: "HR'ning .xlsx faylini shu yerga tashlang", upDone: "Yuklandi: {c} ta yacheyka, {p} nafar xodim",
     sum: "o'rtacha muvofiqlik", sumOf: "{n} ta yacheyka · {f} nafar to'liq mos emas", src: "HR hisobi: {d}",
     colPeople: "Xodimlar", colFailing: "To'liq mos emas", colRate: "Muvofiqlik, %",
     hPeople: "HR baholagan, yacheykada ishlayotgan xodimlar", hFailing: "Tekshiruvlardan birortasidan o'tmaganlar",
@@ -425,6 +426,7 @@ const uz_cyrl = {
   cpRuleJobs: "Verifix лавозими → шкала", cpRuleJobsN: "{n} та лавозим", cpRuleAmbiguous: "икки шкалада: {alts}",
   // — HR's own monthly figure (from November 2026, `category_hr`) —
   cpHr: {
+    upBtn: "HR файли", upTitle: "HR'нинг мувофиқлик файли", upDrop: "HR'нинг .xlsx файлини шу ерга ташланг", upDone: "Юкланди: {c} та ячейка, {p} нафар ходим",
     sum: "ўртача мувофиқлик", sumOf: "{n} та ячейка · {f} нафар тўлиқ мос эмас", src: "HR ҳисоби: {d}",
     colPeople: "Ходимлар", colFailing: "Тўлиқ мос эмас", colRate: "Мувофиқлик, %",
     hPeople: "HR баҳолаган, ячейкада ишлаётган ходимлар", hFailing: "Текширувлардан бирортасидан ўтмаганлар",
@@ -655,6 +657,7 @@ const ru = {
   cpRuleJobs: "Должность в Verifix → сетка", cpRuleJobsN: "{n} должностей", cpRuleAmbiguous: "в двух сетках: {alts}",
   // — HR's own monthly figure (from November 2026, `category_hr`) —
   cpHr: {
+    upBtn: "Файл HR", upTitle: "Файл соответствия от HR", upDrop: "Перетащите сюда .xlsx-файл HR", upDone: "Загружено: {c} ячеек, {p} сотрудников",
     sum: "среднее соответствие", sumOf: "{n} ячеек · {f} чел. не полностью", src: "Расчёт HR: {d}",
     colPeople: "Сотрудники", colFailing: "Не полностью", colRate: "Соответствие, %",
     hPeople: "Сотрудники ячейки, оценённые HR", hFailing: "Не прошли хотя бы одну проверку",
@@ -886,6 +889,7 @@ const en = {
   cpRuleJobs: "Verifix job → ladder", cpRuleJobsN: "{n} jobs", cpRuleAmbiguous: "on two ladders: {alts}",
   // — HR's own monthly figure (from November 2026, `category_hr`) —
   cpHr: {
+    upBtn: "HR's file", upTitle: "HR's compliance file", upDrop: "Drop HR's .xlsx file here", upDone: "Loaded: {c} cells, {p} workers",
     sum: "average compliance", sumOf: "{n} cells · {f} people not fully", src: "HR's figures: {d}",
     colPeople: "People", colFailing: "Not fully", colRate: "Compliance, %",
     hPeople: "The cell's workers HR judged", hFailing: "Failed at least one check",

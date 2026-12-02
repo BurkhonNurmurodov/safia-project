@@ -13,16 +13,18 @@ module only parses, scopes and delivers.
 """
 from __future__ import annotations
 
+import io
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.permissions import require_page
 from app.capabilities import require_page_admin
-from app.services import action_log, category_compliance as cc, leaders_kpi, turnover
+from app.services import action_log, category_compliance as cc, category_hr, leaders_kpi, turnover
+from app.upload_guard import validate_spreadsheet
 
 router = APIRouter(prefix="/api/category-compliance", tags=["category-compliance"])
 
@@ -90,12 +92,36 @@ def people(
     want = [k.strip() for k in keys.split(",") if k.strip()][:40]
     m = _month(month)
     # Our own figure is the admins' alone; a month HR sent is everyone's (2026-12-02).
-    if cc.category_hr.month(m) is None and not leaders_kpi.viewer(db, payload)["admin"]:
+    if category_hr.month(db, m) is None and not leaders_kpi.viewer(db, payload)["admin"]:
         return {"people": {}}
     seen = leaders_kpi.visible_keys(db, payload, m)
     if seen is not None:
         want = [k for k in want if k in seen]
     return cc.people_of(db, m, want)
+
+
+@router.post("/hr")
+def upload_hr(
+    month: str = Query(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_page_admin(PAGE)),
+):
+    """HR's own «Соответствие» workbook for `month` (2026-12-02): every cell's
+    workers are rebuilt and must average to HR's figure, else nothing is
+    stored and the reason comes back. A re-upload replaces the month."""
+    m = _month(month)
+    content = file.file.read()
+    validate_spreadsheet(file, content)
+    try:
+        data = category_hr.from_workbook(io.BytesIO(content))
+    except Exception as exc:   # a wrong or changed workbook: say why, store nothing
+        raise HTTPException(status_code=400, detail={"code": "hr_file", "message": str(exc)[:2000]})
+    out = category_hr.save(db, m, data, _who(admin), (file.filename or "")[:200])
+    db.commit()
+    action_log.enrich(target_kind="setting", target_id=f"category_hr:{out['month']}", target_name=file.filename,
+                      details=[("by", _who(admin)), ("cells", out["cells"]), ("people", out["people"])])
+    return out
 
 
 @router.get("/rule")

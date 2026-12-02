@@ -28,7 +28,7 @@ class HrComplianceTest(unittest.TestCase):
     def test_cells_take_hrs_figure_and_the_worst_come_first(self):
         from app.services.category_hr import month_payload, people_of
 
-        hr = {"month": "2026-11", "file": "f", "received": "2026-12-02", "cells": {
+        hr = {"file": "f", "loaded_at": "2026-12-02T10:00:00+05:00", "cells": {
             "11": {"code": "0011", "rate": 0.75, "people": [_p("a"), _p("b", med="Не осмотрен")]},
             "12": {"code": "0012", "rate": 1, "people": [_p("c")]},
             "99": {"code": "0099", "rate": 1, "people": [_p("e")]}}}
@@ -42,6 +42,38 @@ class HrComplianceTest(unittest.TestCase):
         self.assertEqual(out["notices"], {"no_hr": ["0013"], "hr_unranked": ["0099"]})
         self.assertEqual(out["totals"]["rate"], 87.5)                               # HR's «Среднее»
         self.assertEqual([p["name"] for p in people_of(hr, ["11"])["people"]["11"]], ["b", "a"])
+
+    def test_the_workbook_rebuilds_or_is_refused(self):
+        import io
+
+        import openpyxl
+
+        from app.services.category_hr import from_workbook
+
+        def book(rate):
+            wb = openpyxl.Workbook()
+            v = wb.active
+            v.title = "Verifix"
+            v.append(["ФИО", "Организационная единица", "Должность", "Разряд", "Наличие медосмотра", "Фирма (прием)"])
+            v.append(["A", "0030 Мойка", "Мойщик", "Стажёр", "Годен", "SAFIA QANDOLAT"])
+            v.append(["B", "0030 Мойка", "Мойщик", "Стажёр", "Не осмотрен", "SAFIA QANDOLAT"])
+            a = wb.create_sheet("Аттестация")
+            a.append(["Сотрудник", "Орг. единица", "Предыдущий разряд", "Новый разряд", "Дата изменения", "Аттестация"])
+            a.append(["A", "0999 Elsewhere", "Стажёр", "Младший", "2026-11-30", "непрошел"])
+            c = wb.create_sheet("Соответсвие Лидера")
+            c.append(["Лидер ФИО", "Номер ячейки", "Орг. единица", "Всего сотрудников", "Соответствие"])
+            c.append(["L", 30, "0030 Мойка", 2, rate])
+            c.append([None, None, "Среднее: 58%", None, None])
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+            return buf
+
+        out = from_workbook(book((2 / 3 + 0.5) / 2))        # A: med ✓ firm ✓ att ✗ — by name
+        self.assertEqual([c["code"] for c in out["cells"]], ["0030"])
+        self.assertEqual(len(out["people"]), 2)
+        with self.assertRaises(ValueError):
+            from_workbook(book(1))
 
     def test_an_hr_month_is_shown_to_everyone(self):
         from app.services.leaders_kpi import cut, mine

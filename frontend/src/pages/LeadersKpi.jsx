@@ -443,7 +443,8 @@ function LeadersBoard() {
         break;
       case "compliance":
         body = (
-          <ComplianceTab T={T} tl={tl} tx={tx} data={data} ym={ym} mLabel={mLabel} needle={needle} onExplain={openExplain} />
+          <ComplianceTab T={T} tl={tl} tx={tx} data={data} ym={ym} mLabel={mLabel} needle={needle} onExplain={openExplain}
+            isAdmin={isAdmin} refetch={refetch} />
         );
         break;
       case "audit":

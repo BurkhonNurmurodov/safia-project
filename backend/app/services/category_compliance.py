@@ -740,7 +740,7 @@ def month_payload(db: Session, m: date, scope: Optional[dict] = None,
     if state in ("before", "future"):
         return base
     cmap = tv.cell_map(db, d)
-    hr = category_hr.month(m)
+    hr = category_hr.month(db, m)
     if hr is not None:
         # HR's own figure for the month (2026-12-02) — the ladder is not read.
         return {**base, **category_hr.month_payload(hr, cmap, r, scope or {}), "options": tv.options(cmap)}
@@ -773,7 +773,7 @@ def people_of(db: Session, m: date, keys: Iterable[str], at: Optional[datetime] 
     now = tv.local(at)
     if month_state(m, now) in ("before", "future"):
         return {"people": {}}
-    hr = category_hr.month(m)
+    hr = category_hr.month(db, m)
     if hr is not None:
         return category_hr.people_of(hr, keys)
     r = rule(db)

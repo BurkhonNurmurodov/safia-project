@@ -5380,6 +5380,21 @@ class CategoryRead(Base):
     sources     = Column(JSONB, nullable=True)        # {hire: "pro"|"start"|"closed", transfer: …, rank: …}
     ranks       = Column(JSONB, nullable=True)        # rank_id → name (Verifix's category dictionary)
 
+class CategoryHrMonth(Base):
+    """HR's own monthly «Соответствие» for «Liderlar KPI» (services/category_hr.py,
+    2026-12-02): one row per month, uploaded by an admin from HR's workbook on
+    the Muvofiqlik tab — the cells' figures and every worker behind them.
+    Replaced whole by a re-upload. It lives here and never in git (the
+    operator's call: workers' medical-check status stays out of the repo)."""
+    __tablename__ = "category_hr_months"
+
+    month     = Column(String(7), primary_key=True)          # YYYY-MM
+    file      = Column(String, nullable=True)                # the uploaded file's name
+    loaded_at = Column(DateTime(timezone=True), server_default=func.now())
+    loaded_by = Column(String, nullable=True)
+    data      = Column(JSONB, nullable=False)                # {cells: [...], people: [...]}
+
+
 # ── «Yordamchi» — the AI assistant (services/assistant.py) ────────────────────
 # A chat that answers questions about the platform and does the user's work
 # THROUGH THE USER'S OWN SESSION: every read and every change it makes is an

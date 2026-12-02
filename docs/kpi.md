@@ -1083,9 +1083,11 @@ migrate).
 The operator, 2026-12-02, sending HR's «Соответствие за ноябрь.xlsx»: «The last
 category calculation for the Leader's KPI finally has arrived. Now we need to
 show these to everyone. Include details, which workers didn't match also.»
-Asked how the data reaches production, the operator chose **«seed from the
-repo»** over an upload button (named workers' medical-check flags in git and
-its GitHub mirror were put to them before the file was written).
+Asked how the data reaches production, the operator first chose «seed from the
+repo»; Claude Code's safety check refused to push 2,322 named workers'
+medical-check status to gitea and the GitHub mirror, and the operator then
+chose **the upload button**: the data lives in production's database only,
+never in git.
 
 - **What HR measures is not our ladder.** HR's file is three sheets: «Verifix»
   (an export of every worker: unit, job, grade «Разряд», «Наличие медосмотра»,
@@ -1104,15 +1106,19 @@ its GitHub mirror were put to them before the file was written).
   is often the one sat in before a transfer) — so 0, ½, ⅔ or 1. A cell =
   the mean of its workers (its org unit in «Verifix», every status). HR's
   «Среднее: 88%» is the plain mean of the cells (88.2 %).
-- **The data**: `backend/app/data/category_hr_<YYYY-MM>.json` — the cells
-  (code, unit, HR's leader, HR's figure VERBATIM) and the workers (code, name,
-  job, grade, med, firm, attestation) — written by
-  `category_hr.from_workbook(path, ym, received, file)`, run by hand with the
-  backend venv. It REFUSES a workbook where any cell's workers do not average
-  to HR's figure or the count differs, so a changed HR rule is caught before a
-  file exists. Never commit HR's xlsx itself (notes, dismissal reasons of
-  3,110 people). A month is ON once its file is in the repo — the file IS the
-  switch (`category_hr.month(m)`, read once per worker process).
+- **The data**: an admin drops HR's xlsx on the Muvofiqlik tab («HR fayli»,
+  `ComplianceUpload.jsx` → `POST /api/category-compliance/hr?month=YYYY-MM`,
+  `require_page_admin("leaders-kpi")`, logged `config.category_hr_loaded`).
+  `category_hr.from_workbook` reads it — the cells (code, unit, HR's leader,
+  HR's figure VERBATIM) and the workers (code, name, job, grade, med, firm,
+  attestation) — and REFUSES a workbook where any cell's workers do not
+  average to HR's figure or the count differs (400 with the first ten cells),
+  so a changed HR rule is caught before anything is stored. One row per month
+  in `category_hr_months` (JSONB, created by `create_all`), replaced whole by
+  a re-upload. A month is ON once its row exists — the row IS the switch
+  (`category_hr.month(db, m)`, parsed once per upload per process; its
+  `stamp` is part of the kept board's key, so an upload reaches every viewer
+  at once). Never put HR's file or the workers' data in git.
 - **Scoring**: the cell's figure as a percent, one decimal, through the rule's
   bands (100 → 5 · > 70 → 3 · > 65 → 2 · else 1), points = score × 0.2,
   credited to the cell's OWNER (the Verifix seat on the month's last day — HR's
@@ -1133,7 +1139,9 @@ its GitHub mirror were put to them before the file was written).
   compliant and who is; «Mening KPI» opens the same dialog; the rules dialog
   states HR's checks; the workbook's «Muvofiqlik» sheet prints «Xodimlar» and
   «To'liq mos emas». The KPI keeps its name «Kategoriya muvofiqligi».
-- **A new month**: HR's file → `from_workbook` → commit the JSON. Nothing else.
+- **A new month**: an admin uploads HR's file on that month's Muvofiqlik tab.
+  Nothing else; no deploy. Not built: deleting an uploaded month (a re-upload
+  replaces it).
 
 ## Plan fulfilment is not a leaders' KPI (removed 2026-11-06)
 
