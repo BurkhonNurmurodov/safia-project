@@ -1113,7 +1113,10 @@ never in git.
   HR's figure VERBATIM) and the workers (code, name, job, grade, med, firm,
   attestation) — and REFUSES a workbook where any cell's workers do not
   average to HR's figure or the count differs (400 with the first ten cells),
-  so a changed HR rule is caught before anything is stored. One row per month
+  so a changed HR rule is caught before anything is stored, and refuses a file
+  whose attestations are mostly dated another month than the tab's
+  (`att_month`, 400 `hr_month` — November's file dropped on December's tab
+  would score December for everyone). One row per month
   in `category_hr_months` (JSONB, created by `create_all`), replaced whole by
   a re-upload. A month is ON once its row exists — the row IS the switch
   (`category_hr.month(db, m)`, parsed once per upload per process; its

@@ -83,6 +83,15 @@ def month(db: Session, m: date) -> Optional[dict]:
     return kept[1]
 
 
+def att_month(data: dict) -> Optional[str]:
+    """The month most of the workbook's attestations are dated in (YYYY-MM) —
+    what the upload checks the page's month against. None: no dates."""
+    from collections import Counter
+
+    seen = Counter((p["att"][2] or "")[:7] for p in data["people"] if p.get("att") and p["att"][2])
+    return seen.most_common(1)[0][0] if seen else None
+
+
 def save(db: Session, m: date, data: dict, by: str, file: Optional[str]) -> dict:
     """Store HR's month whole (a re-upload replaces it). The caller commits."""
     ym = tv.ym(m)

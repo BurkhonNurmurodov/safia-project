@@ -4,6 +4,8 @@ bands, a ranked cell HR names no figure for gets none, and an HR month is
 everyone's — the board, `cut` and «Mening KPI» stop hiding it."""
 import unittest
 
+from tests import pg_scratch
+
 RULE = {"weight": 0.2, "full": 5, "bands": [{"above": 70, "score": 3}, {"above": 65, "score": 2}], "worst": 1}
 
 
@@ -72,6 +74,8 @@ class HrComplianceTest(unittest.TestCase):
         out = from_workbook(book((2 / 3 + 0.5) / 2))        # A: med ✓ firm ✓ att ✗ — by name
         self.assertEqual([c["code"] for c in out["cells"]], ["0030"])
         self.assertEqual(len(out["people"]), 2)
+        from app.services.category_hr import att_month
+        self.assertEqual(att_month(out), "2026-11")             # the upload refuses another month
         with self.assertRaises(ValueError):
             from_workbook(book(1))
 
@@ -83,6 +87,40 @@ class HrComplianceTest(unittest.TestCase):
         self.assertIs(cut(full, {"admin": False}), full)
         self.assertEqual(mine(full, {"a"})["compliance"]["ranking"], [{"key": "a"}])
         self.assertTrue(cut({**full, "compliance": {"rule": {}}}, {"admin": False})["compliance"]["hr_pending"])
+
+
+@unittest.skipUnless(pg_scratch.SERVER, "SAFIA_TEST_PG not set")
+class HrMonthStoredTest(unittest.TestCase):
+    """The upload's row is the month's switch: stored, stamped, read back."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = pg_scratch.ScratchDB()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pg.drop()
+
+    def test_save_then_read(self):
+        from datetime import date
+
+        from app.services import category_hr
+
+        m = date(2026, 11, 1)
+        with self.pg.Session() as db:
+            self.assertIsNone(category_hr.stamp(db, m))
+            self.assertIsNone(category_hr.month(db, m))
+            data = {"cells": [{"code": "0030", "unit": "0030 Мойка", "leader": None, "rate": 0.75}],
+                    "people": [{"code": "0030", "name": "A", "job": "j", "grade": "g", "med": "Годен",
+                                "firm": "SAFIA QANDOLAT", "att": None},
+                               {"code": "0030", "name": "B", "job": "j", "grade": "g", "med": "Не осмотрен",
+                                "firm": "SAFIA QANDOLAT", "att": None}]}
+            self.assertEqual(category_hr.save(db, m, data, "admin", "f.xlsx"), {"month": "2026-11", "cells": 1, "people": 2})
+            db.commit()
+            hr = category_hr.month(db, m)
+            self.assertIsNotNone(category_hr.stamp(db, m))
+            self.assertEqual([p["score"] for p in hr["cells"]["30"]["people"]], [1, 0.5])
+            self.assertIsNone(category_hr.month(db, date(2026, 12, 1)))
 
 
 if __name__ == "__main__":

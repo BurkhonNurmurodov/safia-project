@@ -117,6 +117,12 @@ def upload_hr(
         data = category_hr.from_workbook(io.BytesIO(content))
     except Exception as exc:   # a wrong or changed workbook: say why, store nothing
         raise HTTPException(status_code=400, detail={"code": "hr_file", "message": str(exc)[:2000]})
+    # November's file dropped on December's tab would score December for
+    # everyone: the attestations' month must be the page's.
+    att = category_hr.att_month(data)
+    if att and att != turnover.ym(m):
+        raise HTTPException(status_code=400, detail={"code": "hr_month", "month": att,
+                                                     "message": f"HR's attestations are dated {att}, not {turnover.ym(m)}"})
     out = category_hr.save(db, m, data, _who(admin), (file.filename or "")[:200])
     db.commit()
     action_log.enrich(target_kind="setting", target_id=f"category_hr:{out['month']}", target_name=file.filename,

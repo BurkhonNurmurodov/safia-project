@@ -38,8 +38,10 @@ export default function ComplianceUpload({ onClose, ym, mLabel, T, onSaved }) {
       qc.invalidateQueries({ queryKey: ["cc-people"] });
       onSaved?.();
     } catch (e) {
-      const d = e?.response?.data?.detail;
-      fs.patch(id, { status: "error", progress: 100, detail: (typeof d === "string" ? d : d?.message) || e.message });
+      // `utils/api` flattens `detail` to text; the structure stays in `detail_raw`.
+      const raw = e?.response?.data?.detail_raw;
+      const why = raw?.code === "hr_month" ? fill(H.upWrongMonth, { m: raw.month }) : e?.response?.data?.detail;
+      fs.patch(id, { status: "error", progress: 100, detail: why || e.message });
     } finally {
       setBusy(false);
     }
