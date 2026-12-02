@@ -384,16 +384,53 @@ def checklist_catalog(db: Session, date_from=None, date_to=None) -> dict:
     sends no empty days — so a longer period lists more of them."""
     to = date_to or (datetime.now(TZ).date() - timedelta(days=1))
     frm = date_from or to - timedelta(days=6)
+    data = _checklists_daily(db, frm, to)
+    return {"from": frm.isoformat(), "to": to.isoformat(), **group_checklists(data)}
+
+
+def _checklists_daily(db: Session, frm, to) -> list[dict]:
     if frm > to or (to - frm).days >= 93:
         raise TaskerError("bad_period", "the period must be 1–93 days")
     cfg = config(db)
     if not cfg["token_set"] or cfg["token"] is None:
         raise TaskerError("no_token", "no readable Tasker token is stored")
     with client(cfg) as c:
-        data = _items(call(c, "/checklists/daily",
+        return _items(call(c, "/checklists/daily",
                            {"start_date": frm.isoformat(), "finish_date": to.isoformat()},
                            timeout=CATALOG_TIMEOUT_S))
-    return {"from": frm.isoformat(), "to": to.isoformat(), **group_checklists(data)}
+
+
+# Task 4 reads these two types and nothing else (the operator, 2026-12-02).
+KRU_TYPES = {"кру чек лист (1-смена)": 1, "кру чек лист (2-смена)": 2}
+
+
+def kru_rows(branches: list[dict], cells_of: dict[str, list[str]]) -> list[dict]:
+    """One row per department × КРУ checklist that has a score on the day —
+    the cards Tasker's app shows. Read for ONE day, so `inspections` is that
+    day's count. The app's «n/n» question bar is not in the API."""
+    rows = []
+    for b in branches:
+        dept, bid = clean(b.get("branch_name")), str(b.get("branch_id") or "")
+        for cl in _items(b.get("checklists") or []):
+            shift = KRU_TYPES.get(clean(cl.get("type_name")).casefold())
+            if not shift:
+                continue
+            for d in _items(cl.get("daily") or []):
+                rows.append({"department": dept, "cells": cells_of.get(bid, []), "shift": shift,
+                             "checklist": clean(cl.get("checklist_name")), "day": d.get("day"),
+                             "value": num(d.get("value")),
+                             "inspections": int(num(cl.get("total_revisions")) or 0)})
+    rows.sort(key=lambda r: (r["department"].casefold(), r["shift"], r["checklist"].casefold()))
+    return rows
+
+
+def kru_cards(db: Session, day=None) -> dict:
+    """Every КРУ card of ONE day (default: yesterday, Tashkent)."""
+    day = day or (datetime.now(TZ).date() - timedelta(days=1))
+    cells_of = {d["id"]: [c["code"] for c in d["cells"]] for d in cells_view(db)}
+    rows = kru_rows(_checklists_daily(db, day, day), cells_of)
+    return {"day": day.isoformat(), "count": len(rows),
+            "departments": len({r["department"] for r in rows}), "cards": rows}
 
 
 def run_test(db: Session, actor: str = "") -> dict:

@@ -119,6 +119,17 @@ def tasker_checklists(date_from: Optional[date] = None, date_to: Optional[date] 
                             detail={"code": e.code, "message": e.message})
 
 
+@router.get("/kru-cards")
+def tasker_kru_cards(day: Optional[date] = None, db: Session = Depends(get_db),
+                     _: dict = Depends(require_tab("tasker"))):
+    """One day's КРУ cards per department, read live from Tasker."""
+    try:
+        return tasker.kru_cards(db, day)
+    except tasker.TaskerError as e:
+        raise HTTPException(status_code=400 if e.code in ("no_token", "bad_period") else 502,
+                            detail={"code": e.code, "message": e.message})
+
+
 # ── panel.safiabakery.uz — the technical audit's «Минусы» (services/sd_panel.py) ──
 # The same «Задачник (фабрика)», read from its web panel with a login: that
 # report has no API. An admin or the «sdpanel» tab's grant; the GET shows the

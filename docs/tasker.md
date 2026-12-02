@@ -126,7 +126,11 @@ dated era in `leader_rule_eras` so past task-4 verdicts never move.
 КРУ type as three rounds × six sections, the round and its window written
 in the checklist's NAME: «1.1 Холодильник 09:30 - 10:30» … «3.6 Мойка
 14:30 - 15:30» on the day shift (30 checklists), 18:30 · 21:30 · 00:30 at
-night (24, a few departments with a 03:30 round).
+night (24, a few departments with a 03:30 round). **One day's КРУ cards**
+(`GET /api/admin/tasker/kru-cards?day=`, default yesterday;
+`tasker.kru_cards`): a row per department × КРУ checklist scored that day —
+the department's stored cells, shift 1 / 2, the checklist, its score and the
+day's inspection count. The app's «n/n» question bar is NOT in the API.
 
 **It is blocked on the data.** Task 4's rule (7 Oct, `docs/checklist-ai-review.md`)
 judges COMPLETION — every card's bar full and its count n/n, three obxods at

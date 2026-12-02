@@ -107,5 +107,17 @@ class TaskerTest(unittest.TestCase):
         self.assertEqual(got["types"][1], {"type": "Обход", "checklists": [
             {"name": "Обход цеха", "departments": 2, "inspections": 5}]})
 
+    def test_only_the_kru_cards(self):
+        rows = tasker.kru_rows([{"branch_id": "b1", "branch_name": "Пирог отдел 2.26 ",
+                                 "checklists": [
+            {"type_name": "КРУ чек лист (2-смена) ", "checklist_name": "1.2 Сырье (Бозорлик)  18:30 - 19:30",
+             "daily": [{"day": "2026-12-01", "value": "100.0"}], "total_revisions": 1},
+            {"type_name": "ВНУТРЕНЯЯ ЛОГИСТИКА", "checklist_name": "Gemba obxod",
+             "daily": [{"day": "2026-12-01", "value": "50.0"}], "total_revisions": 1}]}],
+            {"b1": ["7416"]})
+        self.assertEqual(rows, [{"department": "Пирог отдел 2.26", "cells": ["7416"], "shift": 2,
+                                 "checklist": "1.2 Сырье (Бозорлик) 18:30 - 19:30",
+                                 "day": "2026-12-01", "value": 100.0, "inspections": 1}])
+
 if __name__ == "__main__":
     unittest.main()
