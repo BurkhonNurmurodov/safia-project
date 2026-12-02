@@ -5,7 +5,7 @@
 // each section and link stay beside the sidebar code that reads them.
 import {
   FileClock, History, Boxes, Activity, ArrowLeftRight, ArrowRightLeft, Award, BadgeCheck, BarChart2, BookMarked, BookOpenCheck, BotMessageSquare,
-  Briefcase, BriefcaseBusiness, CalendarCheck, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
+  Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
@@ -122,6 +122,9 @@ export const ALL_LINKS = [
   { to: "/tasks", page: "tasks", key: "nav.tasks", icon: ListTodo, group: "leaders", app: "kaizen" },
   { to: "/cell-concerns", page: "cell-concerns", key: "nav.cellConcerns", icon: MessageSquarePlus, group: "leaders" },
   { to: "/kelish", page: "kelish", key: "nav.kelish", icon: UserCheck, group: "leaders" },
+  // «Tasker natijalari» — a Tasker department's КРУ score day by day over a
+  // month (pages/TaskerResults.jsx, 2026-12-02). Admin-only until granted.
+  { to: "/tasker-results", page: "tasker-results", key: "nav.taskerResults", icon: ChartSpline, group: "leaders" },
   // «Liderlar KPI» — the leaders' five KPIs on ONE page, as a leaderboard
   // (2026-10-19; it merged /worker-concerns, /turnover and /foreign-objects).
   // On the admin launcher it is a page of the «HR» app (2026-11-03, the

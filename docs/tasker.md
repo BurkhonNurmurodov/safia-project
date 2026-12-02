@@ -221,6 +221,38 @@ Without (1)–(3) the only way to automate task 4 is an operator ruling that
 changes its question to the department's score — and every leader of a
 department would then share one verdict.
 
+## «Tasker natijalari» — a department's month (`/tasker-results`, 2026-12-02)
+
+The operator, 2026-12-02 (`/ui-ux-designer`): a page in the Leaders app showing
+ONE Tasker department's score day by day over a month, filtered by plant,
+shift, brigadirs (several) and department (one at a time), this month by default and any
+earlier month on the «‹ month ›» stepper; a line through the day dots and one
+line at the month's average. Page key `tasker-results`, **admin-only until the
+operator opens it on the Access tab**; reach = the plant the viewer may see.
+
+- **`services/tasker_results.py` + `routers/tasker_results.py`**:
+  `GET /api/tasker-results/departments` (the stored map's departments with each
+  cell's brigadir, shift and plant — no Tasker call) and
+  `GET /api/tasker-results/month?branch&month&shift` (the department must be in
+  the viewer's plant, else 404).
+- **The score is Tasker's arithmetic over the two КРУ types only** (task 4's):
+  a shift-day = the mean of its КРУ cards' day values (Холодильник and Инвентарь
+  included — they are part of Tasker's score), a department-day = the mean over
+  the shifts read of each shift-day (Tasker's «mean over task types»). A night
+  is its day's cards starting 12–23 plus the next day's starting 0–11, so the
+  month is read to the day after its last (capped at today). The other types
+  («ВНУТРЕНЯЯ ЛОГИСТИКА», «Аудит Алмата КЗ») are not read. My reading — the
+  operator ruled only that a shift's cards are its cells'.
+- **Which shift**: the shift(s) of the department's cells the filters leave — a
+  shift pick, or a brigadir's own shift; both → their mean.
+- **A day with no inspection has no dot** and the line joins the dots either
+  side (a numeric day axis — ApexCharts cannot join across a null); the card
+  says how many days of the month so far had one («Tekshiruv bo'lgan kunlar»
+  n / the days before today, plus today once it has a score; the rest named). The average is the mean of the dots.
+- Read through `tasker.cached_daily` (this month 10 min, a past one 6 h).
+- No band: nobody has ruled what a good score is, so nothing is painted as a
+  verdict.
+
 ## The panel's «Минусы» report (`/panel/sdpanel`, 2026-11-17)
 
 The operator asked for a page where they type the login and password of

@@ -122,6 +122,7 @@ const TrelloAnalytics = lazyWithReload(() => import("./pages/TrelloAnalytics"));
 const AuditTable = lazyWithReload(() => import("./pages/AuditTable"));
 const Equipment = lazyWithReload(() => import("./pages/Equipment"));
 const Defects = lazyWithReload(() => import("./pages/Defects"));
+const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
 // «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz.
 const Audits = lazyWithReload(() => import("./pages/Audits"));
 // «Verifix (test)» — the attendance system's API, page by page (admin-only).
@@ -152,7 +153,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, defects: Defects, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, defects: Defects, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -792,6 +793,7 @@ function AppWithLang() {
             <Route path="/reports" element={<AuthGate><RequirePage page="reports"><Reports /></RequirePage></AuthGate>} />
             <Route path="/equipment" element={<AuthGate><RequirePage page="equipment"><Equipment /></RequirePage></AuthGate>} />
             <Route path="/defects" element={<AuthGate><RequirePage page="defects"><Defects /></RequirePage></AuthGate>} />
+            <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />
             <Route path="/ovens" element={<AuthGate><RequirePage page="ovens"><Ovens /></RequirePage></AuthGate>} />
             <Route path="/kitchen" element={<AuthGate><RequirePage page="kitchen"><Kitchen /></RequirePage></AuthGate>} />
             <Route path="/tokens" element={<AuthGate><RequirePage page="api"><ApiAccess /></RequirePage></AuthGate>} />
