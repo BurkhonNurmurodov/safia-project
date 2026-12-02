@@ -8,6 +8,12 @@
  * The score is the server's (`services/tasker_results.py`, docs/tasker.md):
  * the shift the department's cells in the filters belong to decides which КРУ
  * cards are read; both shifts → their mean. A day with no inspection has no dot.
+ *
+ * A month or department switch answers at once (2026-12-02, the operator: the
+ * old month stood until the new one loaded, and the arrow read as broken):
+ * the chart takes the NEW month's days on its axis, the two figures turn to
+ * placeholders, a soft band sweeps the days while Tasker is read, and the
+ * line rises in when they land.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -39,9 +45,20 @@ const LINE_HUE = "#3b82f6";   // the department's days
 const AVG_HUE = "#f97316";    // the month's average
 const DAYS_HUE = "#a855f7";   // the days it was inspected
 const MISS_HUE = "#ef4444";   // a day with no inspection — task 4's fail
+// Its stripe: the alpha in the colour — Apex paints a stripe's `opacity` only
+// after the rise-in, so it flashed solid red while the line drew.
+const MISS_FILL = "rgba(239,68,68,0.14)";
+// The plot inside the 300px chart: clear of the % labels and the day numbers.
+const SCAN_BOX = { left: 48, right: 12, top: 31, bottom: 51 };
 
 const pad = (n) => String(n).padStart(2, "0");
 const localIso = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+// Every day of a month ("YYYY-MM-01") — the chart's axis before its scores land.
+const daysOf = (month) => {
+  const [y, m] = month.split("-").map(Number);
+  return Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${month.slice(0, 8)}${pad(i + 1)}`);
+};
+const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export default function TaskerResults() {
   const { lang } = useLang();
@@ -88,7 +105,6 @@ export default function TaskerResults() {
   const monthQ = useQuery({
     queryKey: ["tasker-results-month", dept?.id, month, shiftParam, params.factory],
     enabled: !!dept,
-    placeholderData: (prev, prevQ) => (prevQ?.queryKey?.[1] === dept?.id ? prev : undefined),
     queryFn: () => api.get("/api/tasker-results/month", {
       params: { ...params, branch: dept.id, month, ...(shiftParam ? { shift: shiftParam } : {}) },
     }).then((r) => r.data),
@@ -152,7 +168,7 @@ export default function TaskerResults() {
       </Card>
     );
   } else {
-    body = <MonthCard T={T} tx={tx} pct={pct} dept={dept} shifts={deptShifts} q={monthQ} />;
+    body = <MonthCard T={T} tx={tx} pct={pct} dept={dept} shifts={deptShifts} q={monthQ} month={month} />;
   }
 
   return (
@@ -183,11 +199,13 @@ function Failed({ title, T, onRetry }) {
 }
 
 // ── the month: the department, its answer, its days ─────────────────────────
-function MonthCard({ T, tx, pct, dept, shifts, q }) {
+function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
   const [ref, width] = useElementWidth();
   const { chartTheme, gridColor, labelColor, cardBg } = useChartTheme();
   const data = q.data;
-  const days = data?.days || [];
+  const loading = q.isPending && !q.isError;
+  const frame = useMemo(() => daysOf(month), [month]);
+  const days = data?.days || frame;
   const n = days.length;
   const scores = data?.scores || {};
   const points = days.flatMap((d, i) => (scores[d] != null ? [[i + 1, scores[d]]] : []));
@@ -203,7 +221,7 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
 
   const options = {
     chart: { type: "area", toolbar: { show: false }, background: "transparent", zoom: { enabled: false },
-      animations: { speed: 250 }, fontFamily: "inherit" },
+      animations: { enabled: !still(), speed: 450, animateGradually: { enabled: false } }, fontFamily: "inherit" },
     theme: chartTheme,
     colors: [LINE_HUE],
     stroke: { width: 2.5, curve: "straight" },
@@ -221,7 +239,7 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
     grid: { borderColor: gridColor, strokeDashArray: 3, padding: { left: 4, right: 12 } },
     annotations: {
       yaxis: avg != null ? [{ y: avg, borderColor: AVG_HUE, borderWidth: 2, strokeDashArray: 6 }] : [],
-      xaxis: misses.map((d) => ({ x: Math.max(1, d - 0.4), x2: Math.min(n, d + 0.4), fillColor: MISS_HUE, opacity: 0.14, borderColor: "transparent" })),
+      xaxis: misses.map((d) => ({ x: Math.max(1, d - 0.4), x2: Math.min(n, d + 0.4), fillColor: MISS_FILL, opacity: 1, borderColor: "transparent" })),
     },
     tooltip: {
       x: { formatter: (v) => { const d = days[Math.round(v) - 1]; return d ? `${d.slice(8)}.${d.slice(5, 7)}` : ""; } },
@@ -257,7 +275,7 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
                 {T.avg}
               </div>
               <div className="mt-1 text-[32px] leading-none font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>
-                {q.isLoading ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : pct(avg)}
+                {loading ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : pct(avg)}
               </div>
             </div>
             <div className="min-w-[160px]">
@@ -266,11 +284,13 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
                 {T.days}
               </div>
               <div className="mt-1 text-[22px] leading-none font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>
-                {data ? <>{data.scored}<span className="text-base font-medium" style={{ color: "var(--text-3)" }}> / {data.elapsed}</span></> : "—"}
+                {data ? <>{data.scored}<span className="text-base font-medium" style={{ color: "var(--text-3)" }}> / {data.elapsed}</span></>
+                  : <SkeletonBlock className="h-[22px] w-16 rounded-md" />}
               </div>
               <div className="mt-2">
-                <Meter value={data?.elapsed ? (100 * data.scored) / data.elapsed : null} color={DAYS_HUE}
-                  label={data ? `${T.days}: ${data.scored} / ${data.elapsed}` : T.days} />
+                {data ? <Meter value={data.elapsed ? (100 * data.scored) / data.elapsed : null} color={DAYS_HUE}
+                  label={`${T.days}: ${data.scored} / ${data.elapsed}`} />
+                  : <SkeletonBlock className="h-1.5 w-full rounded-full" />}
               </div>
               <p className="mt-1.5 text-xs h-4 tabular-nums flex items-center gap-1.5" style={{ color: "var(--status-bad)" }}>
                 {missed > 0 && <><span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: MISS_HUE, opacity: 0.35 }} />{fill(T.daysLeft, { n: missed })}</>}
@@ -280,15 +300,22 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
         </div>
       </div>
       <div ref={ref} className="px-2 pt-2 pb-3">
-        {q.isLoading ? (
-          <div className="px-2 pb-1"><SkeletonBlock className="h-[300px] rounded-xl" /></div>
-        ) : q.isError ? (
+        {q.isError ? (
           <EmptyState tone="danger" icon={ChartSpline} showUploadLink={false} height="h-[300px]" message=""
             title={reason === "no_token" ? T.noToken : reason ? T.taskerFail : T.loadFail}
             action={<Button variant="secondary" size="sm" onClick={() => q.refetch()}>{T.retry}</Button>} />
-        ) : points.length ? (
-          <ReactApexChart type="area" height={300} options={options}
-            series={[{ name: T.score, data: points }]} />
+        ) : loading || points.length ? (
+          <div className="relative" aria-busy={loading || undefined}>
+            {/* A new key per month and per landing: the frame mounts at once, the line rises in fresh. */}
+            <ReactApexChart key={`${dept.id}|${month}|${shifts.join()}|${loading ? "frame" : "days"}`}
+              type="area" height={300} options={options}
+              series={[{ name: T.score, data: loading ? [] : points }]} />
+            {loading && (
+              <div aria-hidden className="absolute overflow-hidden pointer-events-none" style={SCAN_BOX}>
+                <span className="tr-scan" />
+              </div>
+            )}
+          </div>
         ) : (
           <EmptyState icon={ChartSpline} title={T.noScores} message="" showUploadLink={false} height="h-[300px]" />
         )}

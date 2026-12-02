@@ -251,6 +251,15 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
   says how many days of the month so far had one («Tekshiruv bo'lgan kunlar»
   n / the days before today, plus today once it has a score; the rest named). The average is the mean of the dots.
 - Read through `tasker.cached_daily` (this month 10 min, a past one 6 h).
+- **A switch answers at once** (the operator, 2026-12-02: «When you change the
+  months until data loads nothing is changing … the user thinks the selector
+  didn't work»): the old month is never kept on screen while the new one
+  loads. The chart takes the NEW month's days on its axis at once, the two
+  figures turn to placeholders of their final size, a soft blue band
+  (`.tr-scan`, index.css; off under reduced motion) sweeps the days while
+  Tasker is read, and the line rises in when they land. A month opened before
+  shows its kept copy at once and refreshes behind it (the app's offline
+  cache).
 - No band: nobody has ruled what a good score is, so nothing is painted as a
   verdict.
 

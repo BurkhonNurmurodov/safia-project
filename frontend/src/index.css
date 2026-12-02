@@ -347,6 +347,16 @@ body.sidebar-open { overflow: hidden; }
 @keyframes kpiRadarIn { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
 .kpi-radar-in { transform-box: view-box; animation: kpiRadarIn .45s cubic-bezier(.2,.8,.2,1) both; }
 
+/* «Tasker natijalari» — a month being read: a soft band of the line's blue
+   sweeps its days until they land (pages/TaskerResults.jsx). */
+@keyframes trScan { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+.tr-scan {
+  position: absolute; inset-block: 0; left: 0; width: 25%;
+  background: linear-gradient(90deg, transparent, rgba(59,130,246,.18), transparent);
+  animation: trScan 1.3s cubic-bezier(.45,0,.55,1) infinite;
+}
+@media (prefers-reduced-motion: reduce) { .tr-scan { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .page-enter, .modal-backdrop, .modal-card, .toast-in, .bell-swing, .badge-pop,
   .savebar-in, .brk-in, .kpi-radar-in { animation: none !important; }
