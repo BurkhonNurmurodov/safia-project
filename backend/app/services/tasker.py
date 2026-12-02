@@ -404,7 +404,7 @@ def _checklists_daily(db: Session, frm, to) -> list[dict]:
 KRU_TYPES = {"кру чек лист (1-смена)": 1, "кру чек лист (2-смена)": 2}
 
 
-def kru_rows(branches: list[dict], cells_of: dict[str, list[str]]) -> list[dict]:
+def kru_rows(branches: list[dict], cells_of: dict[str, dict[int, list[str]]]) -> list[dict]:
     """One row per department × КРУ checklist that has a score on the day —
     the cards Tasker's app shows. Read for ONE day, so `inspections` is that
     day's count. The app's «n/n» question bar is not in the API."""
@@ -416,7 +416,8 @@ def kru_rows(branches: list[dict], cells_of: dict[str, list[str]]) -> list[dict]
             if not shift:
                 continue
             for d in _items(cl.get("daily") or []):
-                rows.append({"department": dept, "cells": cells_of.get(bid, []), "shift": shift,
+                rows.append({"department": dept, "cells": cells_of.get(bid, {}).get(shift, []),
+                             "shift": shift,
                              "checklist": clean(cl.get("checklist_name")), "day": d.get("day"),
                              "value": num(d.get("value")),
                              "inspections": int(num(cl.get("total_revisions")) or 0)})
@@ -424,11 +425,25 @@ def kru_rows(branches: list[dict], cells_of: dict[str, list[str]]) -> list[dict]
     return rows
 
 
+def _cells_by_shift(db: Session) -> dict[str, dict[int, list[str]]]:
+    """Each department's stored cells split by their unit's shift: a shift's
+    cards belong to THAT shift's cells (the operator, 2026-12-02)."""
+    from app.models import Cell
+    from app.services.leader_shift import unit_shift
+
+    unit, codes = dict(db.query(Cell.id, Cell.manager_id).all()), cell_codes(db)
+    out: dict[str, dict[int, list[str]]] = {}
+    for bid, d in cells_map(db).items():
+        by = out.setdefault(bid, {1: [], 2: []})
+        for i in d.get("cells") or []:
+            by[unit_shift(db, unit.get(i))].append(codes.get(i, f"#{i}"))
+    return out
+
+
 def kru_cards(db: Session, day=None) -> dict:
     """Every КРУ card of ONE day (default: yesterday, Tashkent)."""
     day = day or (datetime.now(TZ).date() - timedelta(days=1))
-    cells_of = {d["id"]: [c["code"] for c in d["cells"]] for d in cells_view(db)}
-    rows = kru_rows(_checklists_daily(db, day, day), cells_of)
+    rows = kru_rows(_checklists_daily(db, day, day), _cells_by_shift(db))
     return {"day": day.isoformat(), "count": len(rows),
             "departments": len({r["department"] for r in rows}), "cards": rows}
 

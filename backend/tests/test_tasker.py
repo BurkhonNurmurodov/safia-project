@@ -114,7 +114,7 @@ class TaskerTest(unittest.TestCase):
              "daily": [{"day": "2026-12-01", "value": "100.0"}], "total_revisions": 1},
             {"type_name": "ВНУТРЕНЯЯ ЛОГИСТИКА", "checklist_name": "Gemba obxod",
              "daily": [{"day": "2026-12-01", "value": "50.0"}], "total_revisions": 1}]}],
-            {"b1": ["7416"]})
+            {"b1": {1: ["7411"], 2: ["7416"]}})
         self.assertEqual(rows, [{"department": "Пирог отдел 2.26", "cells": ["7416"], "shift": 2,
                                  "checklist": "1.2 Сырье (Бозорлик) 18:30 - 19:30",
                                  "day": "2026-12-01", "value": 100.0, "inspections": 1}])

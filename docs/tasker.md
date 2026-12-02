@@ -129,8 +129,23 @@ in the checklist's NAME: «1.1 Холодильник 09:30 - 10:30» … «3.6 
 night (24, a few departments with a 03:30 round). **One day's КРУ cards**
 (`GET /api/admin/tasker/kru-cards?day=`, default yesterday;
 `tasker.kru_cards`): a row per department × КРУ checklist scored that day —
-the department's stored cells, shift 1 / 2, the checklist, its score and the
-day's inspection count. The app's «n/n» question bar is NOT in the API.
+the department's stored cells OF THAT SHIFT, shift 1 / 2, the checklist, its
+score and the day's inspection count. The app's «n/n» question bar is NOT in
+the API.
+
+**What a card says, and whose it is** (the operator, 2026-12-02):
+- **A shift's cards belong to that shift's cells.** A department holds cells
+  of both shifts; a shift-1 result is its shift-1 cells', a shift-2 result its
+  shift-2 cells' — by the shift of the cell's unit (`_cells_by_shift`,
+  `leader_shift.unit_shift`).
+- **Холодильник and Инвентарь are not checked** — not every department has
+  them. **Every other КРУ card** (Сырье, Цехни текшируви, Логистика, Мойка, in
+  each of the three rounds) **must have exactly ONE inspection a day.**
+- Open: a department missing the same section in EVERY round (1 Dec: «Зувала
+  Цех B2882» no Сырье, «Макаронс 2734» no Логистика or Мойка) — not scheduled
+  there, or missed? Tasker sends nothing either way. And a night shift is read
+  across two calendar days: rounds 1–2 (18:30, 21:30) on its day, round 3
+  (00:30) on the next.
 
 **It is blocked on the data.** Task 4's rule (7 Oct, `docs/checklist-ai-review.md`)
 judges COMPLETION — every card's bar full and its count n/n, three obxods at
