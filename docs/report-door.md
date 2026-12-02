@@ -48,6 +48,19 @@ person's half.
   in chat, never in git); a blanked digest cuts that computer off.
   **A third key, Nozimjon's Mac (2026-11-27, «Yes, make a key»)**: made
   there in `~/.safia/ops.key`, its digest `ops_door.KEY_SHA256_NOZIMJON_MAC`.
+  **The build Mac's key was REPLACED on 2026-12-03**: it was pasted into a
+  cloud session's chat while the «Safia IMS» environment's network secret was
+  being set, so the operator made a new one on the Mac and sent its digest
+  (`ad03abd0…`); the old key (`fc1e0105…`) is refused since. **How the cloud
+  environment's secret must look** — learned the same night, three refusals
+  long: the VALUE is the key file's content (`tr -d '[:space:]' <
+  ~/.safia/ops.key | pbcopy`), never the `shasum` fingerprint printed beside
+  it; and the edit dialog puts the Bearer type back whenever the value
+  changes, so the secret is header `Authorization`, prefix `Bearer` — an
+  `X-Ops-Key` header with a `Bearer` prefix arrives as «Bearer <key>», 71
+  characters, and is refused. The door's refusal names the length and the
+  digest's start of what ARRIVED: 64 + `sha256(fingerprint)` = the
+  fingerprint pasted; 71 = a prefix on `X-Ops-Key`.
   **A refused key says WHICH refusal** (the same day): «No ask key arrived»
   — the environment's credential is not being added to the request — or «An
   ask key arrived, but it is not the door's: N characters, SHA-256 starting

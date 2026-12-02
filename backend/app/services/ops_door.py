@@ -71,7 +71,10 @@ KEY_SHA256 = "154d4aff01dfef80205114665561dfeb9c3712c539bd5c9924fa3527a59215e9"
 # a key»): each computer keeps its key and none is carried to another — the one
 # attempt to carry the first pasted its DIGEST into the Mac's key file. To cut
 # a computer off, blank its digest: `key_ok` takes only a 64-character one.
-KEY_SHA256_MAC = "fc1e01056320b41069a2d359f4f80a36415e0913eaedf3943bb54fd2438c3a6d"
+# REPLACED on 2026-12-03: the first Mac key (digest fc1e0105…) was pasted into a
+# cloud session's chat while its network secret was being set up, so the operator
+# made a new one on the Mac and this is its digest — the old key is refused.
+KEY_SHA256_MAC = "ad03abd0302e6b00e6ad6e807b0ff9a06659051fd39742831b1df86f6e8ad070"
 # Nozimjon's Mac (2026-11-27, the operator: «Yes, make a key») — its own key,
 # made there and never carried; the same rule as the two above.
 KEY_SHA256_NOZIMJON_MAC = "bc7e1917354edb2b8281a6275e97c014b436cec5e2a39d430add837b3448c019"
