@@ -246,7 +246,8 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
 - **Which shift**: the shift(s) of the department's cells the filters leave — a
   shift pick, or a brigadir's own shift; both → their mean.
 - **A day with no inspection has no dot** and the line joins the dots either
-  side (a numeric day axis — ApexCharts cannot join across a null); the card
+  side (a numeric day axis — ApexCharts cannot join across a null), and a
+  faint red stripe stands where it is missing (a past day only); the card
   says how many days of the month so far had one («Tekshiruv bo'lgan kunlar»
   n / the days before today, plus today once it has a score; the rest named). The average is the mean of the dots.
 - Read through `tasker.cached_daily` (this month 10 min, a past one 6 h).

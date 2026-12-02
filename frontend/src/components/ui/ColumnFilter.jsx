@@ -158,10 +158,22 @@ export function TxtFilter({ value, onChange, placeholder }) {
 // A list's search box. On a sheet PAGE it is pinned to the top of the sheet's
 // scroller, on the card's own ground, so the box stays under the thumb while
 // the names scroll beneath it.
-function SheetSearch({ page, children }) {
+// A list's narrowing note, above it.
+const ListNote = ({ note }) => (
+  <p className="text-[11px] leading-snug mb-1.5" style={{ color: "var(--text-3)" }}>{note}</p>
+);
+
+// On a sheet page the box is pinned, with the list's note INSIDE it, and
+// sticks 12px ABOVE the scroller's padding edge (`-top-3` + `pt-3`) so no row
+// shows through the padding strip. It used to pull itself up with `-mt-3`
+// instead, but a sticky box cannot leave its container: at rest it sat 12px
+// lower than the layout counted and covered the first row — or the note's
+// lower half (2026-12-02, «Tasker natijalari»).
+function SheetSearch({ page, note, children }) {
   if (!page) return children;
   return (
-    <div className="sticky top-0 z-[1] -mx-4 px-4 pt-3 -mt-3 pb-1" style={{ background: "var(--bg-card)" }}>
+    <div className="sticky -top-3 z-[1] -mx-4 px-4 pt-3 pb-1" style={{ background: "var(--bg-card)" }}>
+      {note && <ListNote note={note} />}
       {children}
     </div>
   );
@@ -256,11 +268,9 @@ export function OptsFilter({ opts, sel, onChange, render, searchable: searchable
       {/* Same contract as PickFilter's: a list narrowed by something OUTSIDE
           it says so above itself, or a short list reads as a dimension with
           nothing in it. */}
-      {note && (
-        <p className="text-[11px] leading-snug mb-1.5" style={{ color: "var(--text-3)" }}>{note}</p>
-      )}
+      {note && !(searchable && inSheet === "page") && <ListNote note={note} />}
       {searchable && (
-        <SheetSearch page={inSheet === "page"}>
+        <SheetSearch page={inSheet === "page"} note={note}>
           <input
             value={q} onChange={e => setQ(e.target.value)}
             placeholder={t("common.search")} autoFocus={autoFocusOk()}
@@ -381,11 +391,9 @@ export function PickFilter({ opts, value, onChange, searchable: searchableProp =
     // leader's own name as the only «Lider» — and the phone sheet leaves the
     // section out (FilterSheet).
     <div data-opt-few={choices <= 1 ? "" : undefined} data-opt-count={opts.length}>
-      {note && (
-        <p className="text-[11px] leading-snug mb-1.5" style={{ color: "var(--text-3)" }}>{note}</p>
-      )}
+      {note && !(searchable && inSheet === "page") && <ListNote note={note} />}
       {searchable && (
-        <SheetSearch page={inSheet === "page"}>
+        <SheetSearch page={inSheet === "page"} note={note}>
           <input
             value={q} onChange={e => setQ(e.target.value)}
             placeholder={t("common.search")} autoFocus={autoFocusOk()}

@@ -38,6 +38,7 @@ const ALL = "__all__";
 const LINE_HUE = "#3b82f6";   // the department's days
 const AVG_HUE = "#f97316";    // the month's average
 const DAYS_HUE = "#a855f7";   // the days it was inspected
+const MISS_HUE = "#ef4444";   // a day with no inspection — task 4's fail
 
 const pad = (n) => String(n).padStart(2, "0");
 const localIso = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
@@ -77,7 +78,8 @@ export default function TaskerResults() {
   const brig = useMemo(() => (Array.isArray(brigPick) ? brigPick : []).filter((id) => brigOpts.some((b) => b.id === id)), [brigPick, brigOpts]);
   const depts = useMemo(() => all
     .map((d) => ({ ...d, scoped: d.cells.filter((c) => (shift == null || c.shift === shift) && (!brig.length || brig.includes(c.unit_id))) }))
-    .filter((d) => d.scoped.length), [all, shift, brig]);
+    .filter((d) => d.scoped.length)
+    .sort((a, b) => tx(a.name).localeCompare(tx(b.name))), [all, shift, brig, tx]);
   const dept = depts.find((d) => d.id === deptPick) || depts[0] || null;
   // Whose cards: the shift(s) of the department's cells the filters leave.
   const deptShifts = dept ? [...new Set(dept.scoped.map((c) => c.shift))].sort() : [];
@@ -192,6 +194,8 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
   const avg = data?.average ?? null;
   const missed = data ? Math.max(0, data.elapsed - data.scored) : 0;
   const reason = q.error?.response?.data?.detail_raw?.reason;
+  // Past days with no inspection: a faint red stripe where the dot is missing.
+  const misses = days.flatMap((d, i) => (data && d < data.today && scores[d] == null ? [i + 1] : []));
 
   // Every day is a tick; when they do not fit, every s-th one is named.
   const fit = ticksForWidth(width, n, 28, 31);
@@ -215,7 +219,10 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
     yaxis: { min: 0, max: 100, tickAmount: 4,
       labels: { style: { colors: labelColor, fontSize: "11px" }, formatter: (v) => `${Math.round(v)}%` } },
     grid: { borderColor: gridColor, strokeDashArray: 3, padding: { left: 4, right: 12 } },
-    annotations: avg != null ? { yaxis: [{ y: avg, borderColor: AVG_HUE, borderWidth: 2, strokeDashArray: 6 }] } : {},
+    annotations: {
+      yaxis: avg != null ? [{ y: avg, borderColor: AVG_HUE, borderWidth: 2, strokeDashArray: 6 }] : [],
+      xaxis: misses.map((d) => ({ x: Math.max(1, d - 0.4), x2: Math.min(n, d + 0.4), fillColor: MISS_HUE, opacity: 0.14, borderColor: "transparent" })),
+    },
     tooltip: {
       x: { formatter: (v) => { const d = days[Math.round(v) - 1]; return d ? `${d.slice(8)}.${d.slice(5, 7)}` : ""; } },
       y: { formatter: (v) => pct(v) },
@@ -243,7 +250,7 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
               ))}
             </div>
           </div>
-          <div className="flex flex-wrap gap-x-8 gap-y-3 shrink-0">
+          {!q.isError && <div className="flex flex-wrap gap-x-6 @2xl:gap-x-8 gap-y-3 shrink-0">
             <div>
               <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-3)" }}>
                 <span aria-hidden className="w-5 border-t-2 border-dashed" style={{ borderColor: AVG_HUE }} />
@@ -253,7 +260,7 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
                 {q.isLoading ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : pct(avg)}
               </div>
             </div>
-            <div className="min-w-[180px]">
+            <div className="min-w-[160px]">
               <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-3)" }}>
                 <span aria-hidden className="w-2.5 h-2.5 rounded-full" style={{ background: DAYS_HUE }} />
                 {T.days}
@@ -265,11 +272,11 @@ function MonthCard({ T, tx, pct, dept, shifts, q }) {
                 <Meter value={data?.elapsed ? (100 * data.scored) / data.elapsed : null} color={DAYS_HUE}
                   label={data ? `${T.days}: ${data.scored} / ${data.elapsed}` : T.days} />
               </div>
-              <p className="mt-1.5 text-xs h-4 tabular-nums" style={{ color: "var(--text-3)" }}>
-                {missed > 0 ? fill(T.daysLeft, { n: missed }) : ""}
+              <p className="mt-1.5 text-xs h-4 tabular-nums flex items-center gap-1.5" style={{ color: "var(--status-bad)" }}>
+                {missed > 0 && <><span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: MISS_HUE, opacity: 0.35 }} />{fill(T.daysLeft, { n: missed })}</>}
               </p>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
       <div ref={ref} className="px-2 pt-2 pb-3">
