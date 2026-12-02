@@ -5158,6 +5158,18 @@ def link_equipment_cells_rest() -> None:
                     "Uskunalar · qolgan 8 ta uskuna yacheykaga bog'landi")
 
 
+# …and of the 93 rows naming no leader, the ones the operator placed when asked
+# group by group (2026-12-02, «if I skip keep them unlinked»): Sultonova's three
+# decor rooms and «Raskatka testo B 0». The other 82 stay unlinked.
+EQUIPMENT_CELLS_NO_LEADER_FLAG = "equipment_cells_linked_2026_12_02_no_leader"
+_EQUIPMENT_CELLS_NO_LEADER = {"7013": "175-177", "7014": "178-180", "6913": "181-183", "8311": "251-252"}
+
+
+def link_equipment_cells_no_leader() -> None:
+    _link_equipment(EQUIPMENT_CELLS_NO_LEADER_FLAG, _EQUIPMENT_CELLS_NO_LEADER,
+                    "Uskunalar · lidersiz 11 ta uskuna yacheykaga bog'landi")
+
+
 def _link_equipment(flag: str, links: dict, title: str) -> None:
     from app.models import Equipment
 

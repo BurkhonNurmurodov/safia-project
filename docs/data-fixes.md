@@ -1331,7 +1331,14 @@ operator: «I remember answering these questions»; the rule had placed them:
 the two Unifiller depositors → 7213 (with the batter mixers), the four waffle
 irons → 2312 (production, not Jurayeva's packing 2811), the Robot Coupe and the
 soufflé doser → 4113 (both cells fit, so the first leader named, as with twin
-cells). **226 of 226 rows naming a leader are linked**; only the 93 rows naming
-no leader wait — the operator reviews proposals for those first. Once (`equipment_cells_linked_2026_12_02`); a row
+cells). **226 of 226 rows naming a leader are linked.** Of the 93 rows naming
+no leader, the operator was asked group by group («if I skip keep them
+unlinked») and placed 11 (`startup.link_equipment_cells_no_leader`): Krem dekor
+→ 7013, Detskiy dekor → 7014, Spec zakaz Mastika Gul → 6913, Raskatka testo
+B 0 → 8311. One more carries 6711 from the sheet itself, so it was linked
+already. The other 81 were skipped and stay unlinked: Vipekaniye B 2 (14),
+Vipekaniye № А (12), Predzagotovka B 0 (12), P.F B 0 (9), Myasnoy otdel (8),
+Sloyka B 2 (8), the two flour rooms (9), washing (3), Goryachiy B 1 (2), Hab
+(1) and three rows with no department. Once (`equipment_cells_linked_2026_12_02`); a row
 whose cell was set to something else meanwhile is left alone and named in the
 DM report.

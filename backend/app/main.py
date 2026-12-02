@@ -334,6 +334,8 @@ async def lifespan(app: FastAPI):
     later(link_equipment_cells)
     from app.startup import link_equipment_cells_rest
     later(link_equipment_cells_rest)
+    from app.startup import link_equipment_cells_no_leader
+    later(link_equipment_cells_no_leader)
     # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
     from app.startup import seed_owners
     later(seed_owners)
