@@ -293,7 +293,16 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
     so it cannot give an average. `panel_audits.DAY_KINDS` is `{tech, kru}`
     from this day, so the clock, «Yangilash» on «Auditlar» and the card's check
     read and keep it in `panel_audit_days` kind `kru`, like the technical one.
-    **Its shape was not seen by the author** — `sd_panel.parse_days` refuses a
+    **Its shape was checked on 2026-12-03** through the report door (`GET
+    /api/admin/tasker/panel/peek?report=days&type=10`, November 2026): the
+    technical report's table exactly — «#» · «Цех» · one «dd.mm» column per
+    day · «Кол-во» · «Среднее» · «Обратная связь», 408 workshop rows, every
+    row full length, «Кол-во» equal to its rated days on every row, values
+    like «93.68%». 1,245 audits that month (52 at 100 %), all 215 audited
+    workshops carrying their panel id; 147 of them name a 3–5-digit code (896
+    audits) and so can land on a cell — the other 68 (349 audits) are rooms:
+    dispatch, inventory, fridges, freezers, the Keles stores, and «2 - Фасовка
+    марьям (кру)», which names no code. `sd_panel.parse_days` still refuses a
     different table (`shape`) rather than misread it, and the page then says
     «KRU o'qilmadi».
   - **An audit counts for the department** when the cell it is placed on — the
