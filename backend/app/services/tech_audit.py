@@ -17,12 +17,14 @@ The operator's rulings (2026-11-06, asked one by one):
 * **A 0.00 rating is a real 0** — it is averaged in like any other.
 * **A cell with no audit in the month has no figure** («—», 0 in the total —
   how every KPI treats a missing figure).
-* **Which cell**: every code the panel workshop's name carries (3–5 digits, or
-  «A» + 4), resolved through `turnover.code_key` («0028» and «28» are one cell)
-  against the month's cell map — so a workshop naming two cells («8911 бисконти,
-  7411 - Цех Пирог и печенье») counts for both, and several workshops carrying
-  one code all count for it (2026-11-21, chosen when the operator left both
-  questions open; HR's VLOOKUP took only the first). A workshop the panel still
+* **Which cell**: the FIRST code the panel workshop's name carries (3–5 digits,
+  or «A» + 4) that is a cell of the month's map, resolved through
+  `turnover.code_key` («0028» and «28» are one cell) — a workshop naming two
+  cells («8911 бисконти, 7411 - Цех Пирог и печенье») is the first one's (the
+  operator, 2026-12-02: «the 1st one is correct»; it counted for both from
+  2026-11-21). Several workshops carrying one code all count for it (2026-11-21,
+  chosen when the operator left the question open; HR's VLOOKUP took only the
+  first). A workshop the panel still
   names by an OLD code is placed by its panel id (`PANEL_WORKSHOP_CELL`). A
   workshop that names no cell of ours counts toward nobody and is NAMED.
 * **Credited like every leaders' KPI**: one row per cell with an OWNER («Egasi»)
@@ -260,17 +262,21 @@ def division_key(name: str, cmap: dict) -> Optional[str]:
 
 
 def division_keys(a: dict, cmap: dict) -> list[str]:
-    """Every cell of `cmap` a panel workshop counts for (the module notes)."""
+    """The cell(s) of `cmap` a panel workshop counts for (the module notes): the
+    FIRST code in its name that is a cell of ours — or every cell a retired
+    code was split into (`OLD_CODE_CELLS`)."""
     to = PANEL_WORKSHOP_CELL.get(a.get("workshop_id"))
     name = a.get("division") or ""
     codes = [to] if to else (_CODES.findall(name) or [division_key(name, cmap)])
-    codes = [x for c in codes for x in OLD_CODE_CELLS.get(c, (c,))]
-    keys: list[str] = []
     for c in codes:
-        k = code_key(c) if c else None
-        if k and k in cmap and k not in keys:
-            keys.append(k)
-    return keys
+        keys: list[str] = []
+        for x in (OLD_CODE_CELLS.get(c, (c,)) if c else ()):
+            k = code_key(x)
+            if k and k in cmap and k not in keys:
+                keys.append(k)
+        if keys:
+            return keys
+    return []
 
 
 # ── the month ─────────────────────────────────────────────────────────────────

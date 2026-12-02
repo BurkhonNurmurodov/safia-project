@@ -1131,10 +1131,15 @@ THE rule.
   - every 3–5-digit code in the workshop's name, through `turnover.code_key`,
     against the month's cell map. A list number («1 - …») and a floor («2
     этаж») are too short to be codes, a decimal («Печенье2.1») is not one;
-  - **a workshop naming two cells counts for both** — six in October
-    («8911 бисконти, 7411 - …», «6711 …, 4511 …», «8920 …, 9414 …», «9422
-    …,9122 …», «7121 … 6722 …», «7323 … 7331 …»). HR's sheet gives it to the
-    first code only;
+  - **a workshop naming two cells is the FIRST one's** (the operator,
+    2026-12-02: «When there're 2 cells in one name, the 1st one is correct. My
+    rule was wrong») — six in October («8911 бисконти, 7411 - …», «6711 …,
+    4511 …», «8920 …, 9414 …», «9422 …,9122 …», «7121 … 6722 …», «7323 …
+    7331 …»), as HR's sheet does. The first code that is a cell of ours, so a
+    code we do not have is passed over. From 2026-11-21 to 2026-12-02 it
+    counted for both; a past month moves on its next read, and the «Auditlar»
+    register places such a row on the first cell too (one rule,
+    `division_keys`);
   - **several workshops carrying one code all count** (8920, 9122, 9429, 9411
     two each, 6611 and 6621 three) — the «every audit of the month» rule. HR's
     VLOOKUP takes the first row only, the best scored: 8920, 9122 and 9429 are a
