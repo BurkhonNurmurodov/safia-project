@@ -10480,6 +10480,85 @@ def _leader_auto_t11_grant_job() -> None:
         db.close()
 
 
+# ── #4 obxod becomes an automatic check read from Tasker (2026-12-03) ────────
+#
+# TEMPORARY. `services/leader_auto_t4.py` is the rollout; `leader_auto`'s
+# `tasker_kru` check is the feature and STAYS. One switch per shift, each in
+# its own gap (the 7 Oct precedent): shift 1 at 00:30, shift 2 at 16:30.
+
+LEADER_AUTO_T4_FLAG = "leader_auto_t4_switch_2026_12_03_s{}_v1"
+LEADER_AUTO_T4_AT = {1: "2026-12-03T00:30:00+05:00", 2: "2026-12-03T16:30:00+05:00"}
+
+
+def register_leader_auto_t4() -> None:
+    """Arm each shift's switch at its hour (a minute after boot once that hour
+    has passed). Called on EVERY boot — only the flags stop a second run."""
+    try:
+        from datetime import timedelta
+        from app.scheduler import schedule_at
+        now = datetime.now(timezone.utc)
+        db = SessionLocal()
+        try:
+            for shift, at in LEADER_AUTO_T4_AT.items():
+                if db.query(AppSetting).filter_by(key=LEADER_AUTO_T4_FLAG.format(shift)).first():
+                    continue
+                when = max(datetime.fromisoformat(at), now + timedelta(seconds=60))
+                schedule_at(f"leader-auto-t4-switch-s{shift}", when,
+                            _leader_auto_t4_job, (shift,))
+                print(f"[startup] #4 Tasker check: shift {shift} switch armed for {when.isoformat()}")
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"[startup] #4 Tasker check could not be armed: {exc}")
+
+
+def _leader_auto_t4_job(shift: int) -> None:
+    import html
+    from app.services import action_log, leader_auto_t4 as t4
+    esc = lambda v: html.escape(str(v), quote=False)        # noqa: E731
+    flag = LEADER_AUTO_T4_FLAG.format(shift)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=flag).first():
+            return
+        out = t4.apply(db, shift)
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        action_log.record_system(
+            "leader_config", "ltask.auto_applied", db=db,
+            details=[("tasks", "#4"), ("check", t4.CHECK), ("shift", shift),
+                     ("units", out["units"]),
+                     ("unmapped_units", len(out["unmapped_units"]) or None),
+                     ("kept_proof", len(out["kept_proof"]) or None),
+                     ("leader_overrides", len(out["leaders"]) or None)])
+        db.commit()
+        print(f"[startup] #4 Tasker check applied: {out}")
+        text = (f"⚙️ <b>#4 obxod — Tasker'dan avtomatik tekshiruv yoqildi (smena {shift})</b>\n"
+                f"{out['units']} ta brigada · tekshiruv smena oxirida, {t4.HOURS[shift]} da.\n"
+                "Bu brigadalar liderlari bu vazifaga endi skrinshot yubormaydi.")
+        if out["unmapped_units"]:
+            text += ("\n⚠️ Yacheykasi Tasker bo'limiga bog'lanmagan brigadalar o'tkazilmadi: "
+                     + esc(", ".join(out["unmapped_units"][:20])))
+        if out["skipped"]:
+            text += ("\n⚠️ Vazifalarni bittalab yopmaydigan brigadalar o'tkazilmadi: "
+                     + esc(", ".join(out["skipped"][:15])))
+        if out["kept_proof"]:
+            text += ("\n\nYacheykasi Tasker'da yo'q liderlar avvalgidek yuboradi:\n<pre>"
+                     + esc("\n".join(out["kept_proof"][:25])) + "</pre>")
+        _t11_dm(text)
+    except Exception as exc:
+        print(f"[startup] #4 Tasker check shift {shift} FAILED: {exc}")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        _t11_dm(f"\U0001F6D1 <b>#4 avtomatik tekshiruv (smena {shift}) o'rnatilmadi</b>\n"
+                "Keyingi qayta ishga tushishda takrorlanadi.\n"
+                f"<pre>{esc(str(exc)[:600])}</pre>")
+    finally:
+        db.close()
+
+
 def seed_ai_features() -> None:
     """From 2026-10-19 every feature that calls an AI is told on the admin
     «AI kalitlari» tab which key and model it runs on (services/ai_features).

@@ -176,7 +176,7 @@ LATE_GRACE = timedelta(minutes=5)
 # `LeaderTaskDef.auto_check`. A value not in here is a misconfiguration and
 # `is_auto` answers False for it, so the task stays an ordinary proof task
 # instead of becoming one nobody on earth can answer.
-CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list")
+CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list", "tasker_kru")
 
 # A check that joined after `AUTO_FROM` judges nothing before its own first day.
 # Same reasoning as the floor itself: the config chain is not versioned, so an
@@ -186,7 +186,9 @@ CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list")
 #
 # `staff_list` (#11, «Ish grafigi») — the operator's hard switch: shift 1's day
 # of 5 Oct 2026 and shift 2's night of 5→6 Oct (whose checklist day is the 5th).
-CHECK_FROM = {"staff_list": "2026-10-05"}
+# `tasker_kru` (#4, obxod) — read from Tasker's КРУ cards from shift 1's day of
+# 3 Dec 2026 and shift 2's night of 3→4 Dec (the operator, 2026-12-02).
+CHECK_FROM = {"staff_list": "2026-10-05", "tasker_kru": "2026-12-03"}
 
 # Outcomes. `passed` / `failed` move the score; `skipped` never does — it means
 # this module declined to answer, and something else owns the day.
@@ -740,6 +742,45 @@ def _check_concerns(ctx: _Ctx, target: float | None) -> Verdict:
     return Verdict(PASSED if n else FAILED, "ok" if n else "no_concern", facts)
 
 
+def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
+    """#4 obxod — read from Tasker's КРУ cards, no screenshot (the operator,
+    2026-12-02; docs/tasker.md «Phase 2»).
+
+    The leader's cells name their Tasker departments (the stored map,
+    `tasker_cells`). For the leader's shift, every card of rounds 1–3 in the
+    sections the department has (seen on its cards over the last 30 days) —
+    Холодильник and Инвентарь excepted — must carry at least ONE inspection;
+    none is the fail, two are fine, the score is never judged. One department
+    passing is enough (ONE CELL IS ENOUGH). A night is its day's evening
+    rounds and the next day's 00:30 round. A day with no КРУ card of the shift
+    anywhere is Tasker not answering — `no_data`, retried — never a fail."""
+    from app.services import tasker
+    db, d = ctx.db, _as_date(ctx.date)
+    shift = 2 if ctx.shift == 2 else 1
+    branch = tasker.branch_of_cells(db)
+    depts = dict(branch[c.id] for c in ctx.cells if c.id in branch)
+    facts: dict = {"kru": [], "checked": ctx.due.astimezone(TASHKENT).isoformat(timespec="minutes")}
+    if not depts:
+        facts["cells_unmapped"] = sorted(cell_label(c) for c in ctx.cells)
+        return Verdict(FAILED, "no_department", facts)
+    day = tasker.cached_daily(db, d, d, 600)
+    if shift == 2:
+        nxt = d + timedelta(days=1)
+        parts = [(day, range(12, 24)), (tasker.cached_daily(db, nxt, nxt, 600), range(0, 12))]
+    else:
+        parts = [(day, None)]
+    if not any(tasker.any_kru(b, shift) for b, _ in parts):
+        raise tasker.TaskerError("empty", f"no КРУ card of shift {shift} in Tasker")
+    hist = tasker.cached_daily(db, d - timedelta(days=30), d - timedelta(days=1), 6 * 3600)
+    ok = False
+    for bid, name in sorted(depts.items(), key=lambda kv: kv[1]):
+        done = set().union(*(tasker.kru_done(b, bid, shift, h) for b, h in parts))
+        missing = tasker.kru_missing(done, tasker.kru_sections(hist, bid, shift))
+        facts["kru"].append({"department": name, "missing": missing, "done": len(done)})
+        ok = ok or not missing
+    return Verdict(PASSED if ok else FAILED, "ok" if ok else "kru_missing", facts)
+
+
 def _check_staff_list(ctx: _Ctx, target: float | None) -> Verdict:
     """#11 «Ish grafigi» — every worker on the staff list of EVERY one of the
     leader's cells that has a plan today is marked «Keladi» or «Kelmaydi»
@@ -1248,6 +1289,7 @@ _RUNNERS = {
     "plan_pct": _check_plan_pct,
     "concerns": _check_concerns,
     "staff_list": _check_staff_list,
+    "tasker_kru": _check_tasker_kru,
 }
 
 
@@ -1605,11 +1647,19 @@ _WHY = {
     "not_checked": "Tekshiruv o'tkazilmadi — tizimda nosozlik",
     "no_data": "Ma'lumot o'qilmadi",
     "not_filled": "«Ish grafigi»da hamma xodim belgilanmagan",
+    "kru_missing": "Tasker'da tekshirilmagan KRU kartochkalari bor",
+    "no_department": "Yacheykangiz Tasker bo'limiga bog'lanmagan — adminlarga murojaat qiling",
 }
 
 
 def _facts_line(v: Verdict) -> str:
     f = v.facts or {}
+    if "kru" in f:
+        return "; ".join(
+            f"{x['department']}: " + (", ".join(x["missing"][:6])
+                                       + (" …" if len(x["missing"]) > 6 else "")
+                                       if x["missing"] else "✓")
+            for x in f["kru"]) or ", ".join(f.get("cells_unmapped") or []) or "—"
     if "pct" in f:
         # Several work centres: the one that decided, named — the combined
         # figure is not what a one-cell verdict was taken on.

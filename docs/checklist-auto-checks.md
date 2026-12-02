@@ -295,3 +295,6 @@ the leader's `LeaderTaskEntry` itself and closes the task.
   `no_sap_code` and the admins are DMed: it is a REGISTER error somebody has to
   fix, so it is named rather than absorbed as the leader's failure. One leader of
   Aripova Manzura's unit was in that state on the 11 Sep copy.
+- **#4 obxod is `tasker_kru` from 3 Dec 2026** — read from Tasker's КРУ cards
+  at the end of the shift, no screenshot. Its rules, the night's two calendar
+  days, the cache and the per-shift switch are in docs/tasker.md «Phase 2».

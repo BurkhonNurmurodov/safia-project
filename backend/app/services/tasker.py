@@ -440,6 +440,108 @@ def _cells_by_shift(db: Session) -> dict[str, dict[int, list[str]]]:
     return out
 
 
+# ── task 4: the КРУ rounds a department-shift owes (leader_auto `tasker_kru`) ──
+# The operator's rules, 2026-12-02: each shift runs three rounds; every card of
+# a round except Холодильник and Инвентарь (not every department has them) must
+# have at least ONE inspection that day — none is the fail, two are fine.
+
+_ROUND = re.compile(r"^\s*([123])\.\d")
+_START = re.compile(r"(\d{1,2}):\d{2}\s*-")
+SECTIONS = (("сырье", "Сырье"), ("цехни", "Цехни текшируви"),
+            ("логистика", "Логистика"), ("мойка", "Мойка"))
+NOT_CHECKED = ("холодильник", "инвентар")
+
+
+def kru_card(name: str) -> Optional[tuple[int, str]]:
+    """(round, section) of a numbered КРУ card task 4 judges, else None —
+    Холодильник, Инвентарь and the unnumbered extra cards («Мойка 13:30 -
+    14:30») are never required."""
+    low = clean(name).casefold()
+    m = _ROUND.match(low)
+    if not m or any(w in low for w in NOT_CHECKED):
+        return None
+    sec = next((label for key, label in SECTIONS if key in low), None)
+    return (int(m.group(1)), sec) if sec else None
+
+
+def _start_hour(name: str) -> Optional[int]:
+    m = _START.search(name or "")
+    return int(m.group(1)) if m else None
+
+
+def kru_done(branches: list[dict], branch_id: str, shift: int,
+             hours: Optional[range] = None) -> set[tuple[int, str]]:
+    """The (round, section) cards of one department-shift that carry an
+    inspection in `branches` (one Tasker day), cut to cards starting within
+    `hours` when given — a night reads 12–23 on its day and 0–11 the next."""
+    out = set()
+    for b in branches:
+        if str(b.get("branch_id") or "") != branch_id:
+            continue
+        for cl in _items(b.get("checklists") or []):
+            if KRU_TYPES.get(clean(cl.get("type_name")).casefold()) != shift:
+                continue
+            name = clean(cl.get("checklist_name"))
+            key = kru_card(name)
+            if key is None or not (cl.get("daily") or num(cl.get("total_revisions"))):
+                continue
+            if hours is not None and _start_hour(name) not in hours:
+                continue
+            out.add(key)
+    return out
+
+
+def kru_sections(history: list[dict], branch_id: str, shift: int) -> list[str]:
+    """The sections a department-shift HAS: those seen on its numbered cards
+    over the history read. None seen (a new department) = all four."""
+    seen = {sec for _, sec in kru_done(history, branch_id, shift)}
+    return [label for _, label in SECTIONS if label in seen] or [label for _, label in SECTIONS]
+
+
+def kru_missing(done: set[tuple[int, str]], sections: list[str]) -> list[str]:
+    """Rounds 1–3 × the department's sections, minus what was inspected."""
+    return [f"{r}. {sec}" for r in (1, 2, 3) for sec in sections if (r, sec) not in done]
+
+
+def any_kru(branches: list[dict], shift: int) -> bool:
+    """Does a Tasker day carry ANY КРУ card of this shift, fleet-wide? None at
+    all is Tasker not answering, never every department failing at once."""
+    return any(KRU_TYPES.get(clean(cl.get("type_name")).casefold()) == shift
+               for b in branches for cl in _items(b.get("checklists") or []))
+
+
+# One read per period for every leader a pass checks (the sweep runs every
+# minute; Tasker allows 60 requests a minute). A failure is kept too, briefly.
+_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
+FAIL_TTL_S = 120.0
+
+
+def cached_daily(db: Session, frm, to, ttl_s: float) -> list[dict]:
+    key = (frm.isoformat(), to.isoformat())
+    hit = _CACHE.get(key)
+    if hit is not None:
+        age, val = time.monotonic() - hit[0], hit[1]
+        if isinstance(val, TaskerError) and age < FAIL_TTL_S:
+            raise val
+        if not isinstance(val, TaskerError) and age < ttl_s:
+            return val
+    if len(_CACHE) > 32:
+        _CACHE.clear()
+    try:
+        val = _checklists_daily(db, frm, to)
+    except TaskerError as e:
+        _CACHE[key] = (time.monotonic(), e)
+        raise
+    _CACHE[key] = (time.monotonic(), val)
+    return val
+
+
+def branch_of_cells(db: Session) -> dict[int, tuple[str, str]]:
+    """cells.id → (branch_id, department name), off the stored map."""
+    return {i: (bid, d.get("name") or bid)
+            for bid, d in cells_map(db).items() for i in d.get("cells") or []}
+
+
 def kru_cards(db: Session, day=None) -> dict:
     """Every КРУ card of ONE day (default: yesterday, Tashkent)."""
     day = day or (datetime.now(TZ).date() - timedelta(days=1))

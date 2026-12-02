@@ -177,6 +177,7 @@ async def lifespan(app: FastAPI):
         add_leader_auto_checks,
         register_leader_auto_sep20,
         register_leader_auto_t11,
+        register_leader_auto_t4,
         open_kelish_page,
         report_auto_schema,
         add_pp_product_auto_fill,
@@ -1077,6 +1078,10 @@ async def lifespan(app: FastAPI):
     # jobs and `services/leader_auto_t11.py` once all three flags are set.
     later(open_kelish_page)
     later(register_leader_auto_t11)
+    # ⚠ TEMPORARY (03.12.2026): task #4 becomes the Tasker КРУ check, each shift
+    # switched in its gap. Delete with `startup.register_leader_auto_t4` + its
+    # job and `services/leader_auto_t4.py` once both shift flags are set.
+    later(register_leader_auto_t4)
     # ⚠ TEMPORARY one-shot (2026-09-18) — publish the new leader INSTRUCTIONS
     # early so leaders can read them and prepare. Descriptions only: nothing
     # they are scored by changes until the two passes above fire on the 19th.

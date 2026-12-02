@@ -119,5 +119,33 @@ class TaskerTest(unittest.TestCase):
                                  "checklist": "1.2 Сырье (Бозорлик) 18:30 - 19:30",
                                  "day": "2026-12-01", "value": 100.0, "inspections": 1}])
 
+    def test_task4_rounds(self):
+        k = tasker.kru_card
+        self.assertEqual(k("1.2 Сырье (Бозорлик)  18:30 - 19:30"), (1, "Сырье"))
+        self.assertEqual(k("3.3 Цехни текшируви 00:30 - 01:30"), (3, "Цехни текшируви"))
+        self.assertIsNone(k("2.1 Холодильник 11:30 - 12:30"))
+        self.assertIsNone(k("1.4 Инвентарь 09:30 - 10:30"))
+        self.assertIsNone(k("Мойка 13:30 - 14:30"))
+        t2 = "КРУ чек лист (2-смена)"
+        day = [{"branch_id": "b", "checklists": [
+            {"type_name": t2, "checklist_name": "1.2 Сырье 18:30 - 19:30", "total_revisions": 2,
+             "daily": [{"day": "d", "value": "40.0"}]},
+            {"type_name": t2, "checklist_name": "3.2 Сырье 00:30 - 01:30", "total_revisions": 1,
+             "daily": [{"day": "d", "value": "100.0"}]}]}]
+        nxt = [{"branch_id": "b", "checklists": [
+            {"type_name": t2, "checklist_name": "3.6 Мойка 00:30 - 01:30", "total_revisions": 1,
+             "daily": [{"day": "d1", "value": "100.0"}]}]}]
+        # The night: 18:30 on its day, 00:30 on the next — the day's own 00:30
+        # card belongs to the night before.
+        done = (tasker.kru_done(day, "b", 2, range(12, 24))
+                | tasker.kru_done(nxt, "b", 2, range(0, 12)))
+        self.assertEqual(done, {(1, "Сырье"), (3, "Мойка")})
+        self.assertEqual(tasker.kru_sections(day + nxt, "b", 2), ["Сырье", "Мойка"])
+        self.assertEqual(tasker.kru_missing(done, ["Сырье", "Мойка"]),
+                         ["1. Мойка", "2. Сырье", "2. Мойка", "3. Сырье"])
+        self.assertEqual(len(tasker.kru_missing(set(), tasker.kru_sections([], "b", 2))), 12)
+        self.assertTrue(tasker.any_kru(day, 2))
+        self.assertFalse(tasker.any_kru(day, 1))
+
 if __name__ == "__main__":
     unittest.main()

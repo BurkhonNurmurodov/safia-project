@@ -161,6 +161,7 @@ CHECK_TEXT = {
     "concerns": "#8 — at least one concern written (by the leader, or by a worker of their cell) between 00:00 and the hour",
     "plan_pct": "#9 — «Bajarish %» of one of the leader's work centres at or above the pass mark by the hour",
     "staff_list": "#11 — every worker on the cell's «Ish grafigi» list marked «Keladi» / «Kelmaydi» by the end of the shift",
+    "tasker_kru": "#4 — every Tasker КРУ card of rounds 1–3 (Холодильник and Инвентарь excepted) of the cell's department and shift inspected at least once that day",
 }
 
 TIMING_TEXT = {

@@ -113,11 +113,37 @@ would read a department's score through.
   for. Phase 2 needs it dated (the catalog's «from now on» rule) before any
   score is read through it.
 
-## Phase 2 — task 4 decided by the platform (NOT built)
+## Phase 2 — task 4 decided by the platform (BUILT 2026-12-02, from 3 Dec)
 
-The plan: a `tasker_obxod` check in `leader_auto.CHECKS` (own `CHECK_FROM`
-day), the switch as a flagged one-shot like `leader_auto_rollout`, and a
-dated era in `leader_rule_eras` so past task-4 verdicts never move.
+**Task 4 is the `tasker_kru` check** (`leader_auto._check_tasker_kru`,
+`CHECK_FROM` 2026-12-03 — shift 1's day of 3 Dec, shift 2's night of 3→4 Dec),
+no screenshot, judged at the END of the shift (20:00 / 08:00). The leader's
+cells name their departments (the stored map); for the leader's shift every
+card of rounds 1–3 in the sections the department HAS (seen on its numbered
+cards over the 30 days before — `tasker.kru_sections`; none seen = all four)
+needs **at least ONE inspection** — none fails, two are fine (the operator: «I
+don't know if it is even possible to upload more than 1»), the score is never
+judged, one department passing is enough. A night is its day's cards starting
+12:00–23:59 plus the next day's starting 00:00–11:59: Tasker dates an
+inspection by its Tashkent calendar day (2 Dec read at 20:08 already held five
+00:30-round cards of the night before). Tasker is read once per period for the
+whole pass (`tasker.cached_daily` — a day 10 min, the history 6 h, a failure
+2 min); a day with NO КРУ card of the shift anywhere is Tasker not answering —
+`no_data`, retried — never a fleet-wide fail. A leader with no cell on the map
+fails `no_department`. `completion` is NOT checked: the API has no «n/n», so a
+half-filled card passes.
+
+**The switch** (`services/leader_auto_t4.py`, TEMPORARY, `startup.register_leader_auto_t4`):
+each shift in its own gap — shift 1 at 00:30 on 3 Dec, shift 2 at 16:30 — since
+filing refuses an automatic task (`is_auto`) and tonight's night still files
+the 2 Dec screenshot. Per per-task unit with a cell on the map: the hour DATED
+from 3 Dec (`set_deadline(from_day=…)`, no past closing hour moves), the
+leader's instruction, `auto_check`, then `proof_kind` "auto". A leader of such
+a unit with no mapped cell keeps the proof kind they file today (their own
+row); a unit with no mapped cell (Almaty) is not switched. Dry run on 1 Dec
+(leaders of the 30 Nov copy, the seed map): shift 1 — 16 pass, 42 fail, 9
+unmapped; shift 2 — 0 pass, 41 fail, 5 unmapped (no night department did all
+three rounds). On a scratch copy the switch moved 12 day and 8 night units.
 
 **Only the two КРУ types count** (the operator, 2026-12-02): task 4 reads
 «КРУ чек лист (1-смена)» and «КРУ чек лист (2-смена)» and nothing else —
