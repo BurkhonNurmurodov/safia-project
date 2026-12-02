@@ -41,6 +41,7 @@ export const PAGES = [
   { key: "shift-daily", route: "/shift-daily", labelKey: "nav.shiftDaily" },
   { key: "production", route: "/production", labelKey: "nav.production" },
   { key: "sku-history", route: "/sku-history", labelKey: "nav.skuHistory" },
+  { key: "skus", route: "/skus", labelKey: "nav.skus" },
   { key: "containers", route: "/containers", labelKey: "nav.containers" },
   { key: "trudoyomkost", route: "/trudoyomkost", labelKey: "nav.trudoyomkost" },
   { key: "ontime", route: "/ontime", labelKey: "nav.ontime" },
