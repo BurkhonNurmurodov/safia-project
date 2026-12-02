@@ -3718,6 +3718,50 @@ class ProfilePermission(Base):
     )
 
 
+class SpecialRole(Base):
+    """A SPECIAL role (2026-12-02, «Maxsus rollar» on the Profiles page): a
+    NAMED set of capabilities — «Ishlab chiqarish direktori» — handed to
+    profiles ON TOP of their own role. Their own role, tab and everything that
+    targets it stay as they are; the set only adds, and editing it changes
+    every holder at once (`services/special_roles.py`)."""
+    __tablename__ = "special_roles"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    name       = Column(String, nullable=False)
+    created_by = Column(String, nullable=True)                 # display name
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SpecialRoleCap(Base):
+    """One capability of a special role, at its scope (own | all)."""
+    __tablename__ = "special_role_caps"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    role_id    = Column(Integer, ForeignKey("special_roles.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    capability = Column(String, nullable=False)
+    scope      = Column(String, nullable=False, default="own")
+
+    __table_args__ = (UniqueConstraint("role_id", "capability", name="uq_special_role_cap"),)
+
+
+class SpecialRoleMember(Base):
+    """A PROFILE holding a special role — the position, like a
+    ProfilePermission, so it reaches whoever acts as that profile. ``until`` is
+    the last day it counts (Tashkent); blank = no end."""
+    __tablename__ = "special_role_members"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    role_id     = Column(Integer, ForeignKey("special_roles.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    profile_key = Column(String, nullable=False, index=True)   # "top-manager:5"
+    until       = Column(Date, nullable=True)
+    granted_by  = Column(String, nullable=True)
+    granted_at  = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("role_id", "profile_key", name="uq_special_role_member"),)
+
+
 class UserCapability(Base):
     """One admin capability granted to ONE Telegram account.
 

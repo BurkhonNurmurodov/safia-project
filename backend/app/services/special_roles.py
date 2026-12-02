@@ -1,0 +1,107 @@
+"""Special roles — «Maxsus rollar» on the Profiles page (2026-12-02).
+
+The operator: «new tab called special roles, which shows all profiles who are
+special». A special role is a NAMED set of capabilities («Ishlab chiqarish
+direktori») handed to PROFILES on top of their own role. The profile keeps its
+role, its tab and everything that targets that role (approvals, notices,
+pickers); the set only ADDS, and editing it changes every holder at once.
+
+How it reaches the guards: a live membership's capabilities count as the
+POSITION's grants — :func:`app.capabilities.caps_for_profile` merges
+:func:`for_profile` into the profile's own entries (widest scope wins), so
+every check built on it (``caller_caps``, the page guards, ``grantable_caps``,
+the fan-out lookups) sees them with no change of its own. The org chart and
+the Personal grants baselines pass the same answer to
+``org_chart.resolve_access`` as ``role_grants``.
+
+A membership is live from the day it is saved through ``until`` (Tashkent,
+inclusive; blank = no end), read on every request — an ended one stops
+counting the next day with nothing run.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from types import MappingProxyType
+from typing import Optional
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from app import session_memo
+from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
+
+TZ = ZoneInfo("Asia/Tashkent")
+SCOPES = ("own", "all")
+NAME_MAX = 60
+
+
+def today() -> date:
+    return datetime.now(TZ).date()
+
+
+def widest(a: Optional[str], b: Optional[str]) -> Optional[str]:
+    """«all» over «own» over nothing — two grants of one capability."""
+    if "all" in (a, b):
+        return "all"
+    return a or b
+
+
+def merge(base: Optional[dict], extra: Optional[dict]) -> dict:
+    """``base`` with ``extra`` added, the widest scope winning per capability."""
+    out = dict(base or {})
+    for k, v in (extra or {}).items():
+        out[k] = widest(out.get(k), v)
+    return out
+
+
+def by_profile(db: Session):
+    """``{profile_key: {capability: scope}}`` every LIVE membership adds —
+    one query per request session (it sits on the guards' hot path). READ-ONLY
+    mappings, as everything `session_memo` keeps must be."""
+    def load():
+        rows = (
+            db.query(SpecialRoleMember.profile_key, SpecialRoleCap.capability,
+                     SpecialRoleCap.scope)
+            .join(SpecialRoleCap, SpecialRoleCap.role_id == SpecialRoleMember.role_id)
+            .filter(or_(SpecialRoleMember.until.is_(None),
+                        SpecialRoleMember.until >= today()))
+            .all()
+        )
+        out: dict[str, dict[str, str]] = {}
+        for key, cap, scope in rows:
+            row = out.setdefault(key, {})
+            row[cap] = widest(row.get(cap), scope if scope in SCOPES else "own")
+        return MappingProxyType({k: MappingProxyType(v) for k, v in out.items()})
+    return session_memo.get(db, ("special_roles.by_profile",), load)
+
+
+def for_profile(db: Session, key: Optional[str]):
+    """The capabilities one profile's live special roles add (read-only)."""
+    if not key:
+        return MappingProxyType({})
+    return by_profile(db).get(key, MappingProxyType({}))
+
+
+def holders(db: Session, capability: str) -> set[str]:
+    """Profile keys a live special role gives ``capability`` — the fan-out
+    twin of ``capabilities.cap_holder_targets``' profile half."""
+    return {k for k, caps in by_profile(db).items() if capability in caps}
+
+
+def role_caps(db: Session, role_id: int) -> dict[str, str]:
+    return {c: (s if s in SCOPES else "own") for c, s in
+            db.query(SpecialRoleCap.capability, SpecialRoleCap.scope)
+            .filter(SpecialRoleCap.role_id == role_id).all()}
+
+
+def name_taken(db: Session, name: str, except_id: Optional[int] = None) -> bool:
+    q = db.query(SpecialRole.id).filter(func.lower(SpecialRole.name) == name.lower())
+    if except_id is not None:
+        q = q.filter(SpecialRole.id != except_id)
+    return q.first() is not None
+
+
+def clean_name(name: Optional[str]) -> str:
+    """One line, single spaces, at most NAME_MAX characters."""
+    return " ".join((name or "").split())[:NAME_MAX]

@@ -1,0 +1,510 @@
+// «Maxsus rollar» — the Profiles page's tab of SPECIAL roles (2026-12-02).
+//
+// The operator: «new tab called special roles, which shows all profiles who
+// are special». A special role is a NAMED set of capabilities («Ishlab
+// chiqarish direktori») given to profiles ON TOP of their own role — the
+// profile keeps its tab, its role and everything that targets it.
+//
+// One table grouped by role: a role is a header row (its name, how many hold
+// it, how many permissions it carries, «+ Profil qo'shish» and «Tahrirlash»),
+// the profiles holding it sit under it (their own role, an end date, ⋮).
+// Editing a role changes every holder at once; the server keeps the 30 Nov
+// rule — a non-admin writes only capabilities they hold (`grantable`, locked
+// rows here). Backend: routers/admin.py «Special roles», services/special_roles.py.
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Lock, Pencil, Plus, ShieldPlus, Trash2, CalendarClock, X } from "lucide-react";
+import api from "../../utils/api";
+import { useLang } from "../../context/LangContext";
+import { useTranslit } from "../../utils/transliterate";
+import { usePersistentState } from "../../hooks/usePersistentState";
+import { ROLE_LABEL_KEYS } from "../../config/pages";
+import { capName, capHint } from "../../utils/capLabel";
+import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
+import Button from "../../components/ui/Button";
+import Modal from "../../components/ui/Modal";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import FormField from "../../components/ui/FormField";
+import SearchInput from "../../components/ui/SearchInput";
+import StyledSelect from "../../components/ui/StyledSelect";
+import DateRangePicker from "../../components/ui/DateRangePicker";
+import ActionMenu from "../../components/ui/ActionMenu";
+import EmptyState from "../../components/ui/EmptyState";
+import { SkeletonBlock } from "../../components/ui/Skeleton";
+import { useToast } from "../../components/ui/Toast";
+
+export const SPECIAL_KEY = ["admin-special-roles"];
+const LOCALE = { uz: "uz-UZ", uz_cyrl: "uz-Cyrl-UZ", ru: "ru-RU", en: "en-GB" };
+const INPUT_STYLE = { background: "var(--input-bg)", border: "1px solid var(--border-md)", color: "var(--text-1)" };
+
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** The special roles answer — shared with the Profiles tab strip's count. */
+export function useSpecialRoles(enabled = true) {
+  return useQuery({
+    queryKey: SPECIAL_KEY,
+    queryFn: () => api.get("/admin/special-roles").then((r) => r.data),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Profiles holding at least one special role — the tab's count. */
+export function specialCount(data) {
+  return new Set((data?.roles || []).flatMap((r) => r.members.map((m) => m.profile_key))).size;
+}
+
+// The checkbox the Personal grants tab draws, for one capability row.
+function Box({ on }) {
+  return (
+    <span
+      className="inline-flex items-center justify-center w-5 h-5 rounded-md border flex-shrink-0"
+      style={on ? { background: "var(--brand)", borderColor: "transparent" } : { borderColor: "var(--border-md)" }}
+    >
+      {on && <Check size={12} color="#fff" aria-hidden="true" />}
+    </span>
+  );
+}
+
+const errText = (e, fallback) => e?.response?.data?.detail || fallback;
+
+export default function SpecialRoles() {
+  const { t, lang } = useLang();
+  const { tl, tx } = useTranslit();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data, isLoading, isError } = useSpecialRoles();
+
+  const [search, setSearch] = usePersistentState("special_roles_search", "");
+  const [editing, setEditing] = useState(null);   // {id?, name, caps}
+  const [adding, setAdding] = useState(null);     // role
+  const [dating, setDating] = useState(null);     // {role, member}
+  const [removing, setRemoving] = useState(null); // {role, member}
+  const [busy, setBusy] = useState(false);
+  const [confirmErr, setConfirmErr] = useState(null);
+
+  const roles = data?.roles ?? [];
+  const canEdit = Boolean(data?.can_edit);
+  const S = (k) => t(`admin.special.${k}`);
+  const fmt = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(LOCALE[lang] || "ru-RU",
+    { day: "numeric", month: "short", year: "numeric" });
+  const personName = (m) => tl(m.name || m.profile_key);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return roles;
+    return roles.flatMap((r) => {
+      if (tx(r.name).toLowerCase().includes(q)) return [r];
+      const members = r.members.filter((m) => personName(m).toLowerCase().includes(q));
+      return members.length ? [{ ...r, members }] : [];
+    });
+  }, [roles, search, tx, tl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function refresh() {
+    for (const key of [SPECIAL_KEY, ["my-capabilities"], ["admin-capabilities"], ["admin-org-chart"]]) {
+      qc.invalidateQueries({ queryKey: key });
+    }
+  }
+
+  async function run(fn, after) {
+    setBusy(true);
+    setConfirmErr(null);
+    try {
+      await fn();
+      await refresh();
+      toast.success(S("saved"));
+      after?.();
+    } catch (e) {
+      const msg = errText(e, S("saveFailed"));
+      if (removing) setConfirmErr(msg); else toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const people = useMemo(() => {
+    const n = new Set(roles.flatMap((r) => r.members.map((m) => m.profile_key))).size;
+    return n;
+  }, [roles]);
+
+  const header = (r) => {
+    const n = Object.keys(r.caps).length;
+    return (
+      <tr key={`role-${r.id}`} style={{ background: "var(--bg-inner)" }}>
+        <td colSpan={3} className="px-3 py-2">
+          <span className="flex items-center gap-2 min-w-0">
+            <ShieldPlus size={14} className="flex-shrink-0" style={{ color: "var(--brand-text)" }} aria-hidden="true" />
+            <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }}>{tx(r.name)}</span>
+            <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
+              {r.members.length} · {S("perms").replace("{n}", n)}
+            </span>
+          </span>
+        </td>
+        <td className="px-3 py-2 text-right whitespace-nowrap">
+          {canEdit && (
+            <span className="inline-flex gap-1.5">
+              <Button size="sm" variant="primary" tint icon={<Plus size={13} />} onClick={() => setAdding(r)}>
+                {S("addProfile")}
+              </Button>
+              <Button size="sm" variant="secondary" icon={<Pencil size={13} />}
+                onClick={() => setEditing({ id: r.id, name: r.name, caps: { ...r.caps }, members: r.members.length })}>
+                {S("edit")}
+              </Button>
+            </span>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const memberRow = (r, m) => (
+    <tr key={`m-${r.id}-${m.profile_key}`}>
+      <td className="px-3 py-2">
+        <span className="block truncate pl-6 text-sm" style={{ color: m.ended ? "var(--text-3)" : "var(--text-1)" }}>
+          {personName(m)}
+        </span>
+      </td>
+      <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
+        {t(ROLE_LABEL_KEYS[m.role] ?? "role.guest")}
+      </td>
+      <td className="px-3 py-2 text-xs whitespace-nowrap tabular-nums">
+        {m.until
+          ? <span style={{ color: m.ended ? "#ef4444" : "var(--text-2)" }}>
+              {fmt(m.until)}{m.ended ? ` · ${S("ended")}` : ""}
+            </span>
+          : <span style={{ color: "var(--text-3)" }}>{S("noEnd")}</span>}
+      </td>
+      <td className="px-3 py-1 text-right">
+        {canEdit ? (
+          <ActionMenu
+            label={`${S("edit")}: ${personName(m)}`}
+            items={[
+              { key: "until", label: S("changeUntil"), icon: CalendarClock, onSelect: () => setDating({ role: r, member: m }) },
+              { key: "remove", label: S("remove"), icon: X, tone: "danger", onSelect: () => { setConfirmErr(null); setRemoving({ role: r, member: m }); } },
+            ]}
+          />
+        ) : <span className="inline-block w-8" />}
+      </td>
+    </tr>
+  );
+
+  if (isError) {
+    return <EmptyState tone="danger" title={S("loadFailed")} message="" showUploadLink={false} />;
+  }
+
+  if (!isLoading && roles.length === 0) {
+    return (
+      <>
+        <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+          <EmptyState
+            icon={ShieldPlus} height="h-64" title={S("emptyTitle")} message={S("emptyBody")} showUploadLink={false}
+            action={canEdit && (
+              <Button variant="primary" size="lg" icon={<Plus size={14} />}
+                onClick={() => setEditing({ name: "", caps: {}, members: 0 })}>
+                {S("newRole")}
+              </Button>
+            )}
+          />
+        </div>
+        {editing && <RoleEditor draft={editing} data={data} busy={busy} S={S}
+          onClose={() => setEditing(null)} onSave={(body) => run(
+            () => api.post("/admin/special-roles", body), () => setEditing(null))} />}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <TableCard
+        icon={ShieldPlus}
+        title={S("tab")}
+        subtitle={S("subtitle")}
+        right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-4)" }}>{people}</span>}
+        toolbar={
+          <>
+            <SearchInput value={search} onChange={setSearch} placeholder={S("searchPh")} className="w-full sm:w-64" />
+            {canEdit && (
+              <Button variant="primary" size="lg" icon={<Plus size={14} />} className="sm:ml-auto"
+                onClick={() => setEditing({ name: "", caps: {}, members: 0 })}>
+                {S("newRole")}
+              </Button>
+            )}
+          </>
+        }
+        footer={!canEdit && data ? (
+          <p className="px-3 py-2 text-[11px]" style={{ color: "var(--text-3)" }}>{S("readOnly")}</p>
+        ) : null}
+      >
+        <thead>
+          <tr>
+            <Th label={S("colName")} />
+            <Th label={S("colRole")} />
+            <Th label={S("colUntil")} />
+            <Th label="" align="right" />
+          </tr>
+        </thead>
+        <tbody>
+          {isLoading ? (
+            [0, 1, 2].map((i) => (
+              <tr key={i}><td colSpan={4} className="px-3 py-2"><SkeletonBlock className="h-5 w-full" /></td></tr>
+            ))
+          ) : shown.length === 0 ? (
+            <EmptyRow colSpan={4}><span className="text-xs" style={{ color: "var(--text-3)" }}>{S("noMatch")}</span></EmptyRow>
+          ) : shown.flatMap((r) => [
+            header(r),
+            ...(r.members.length
+              ? r.members.map((m) => memberRow(r, m))
+              : [<tr key={`none-${r.id}`}><td colSpan={4} className="px-3 py-2">
+                  <span className="pl-6 text-xs" style={{ color: "var(--text-3)" }}>{S("noMembers")}</span>
+                </td></tr>]),
+          ])}
+        </tbody>
+      </TableCard>
+
+      {editing && (
+        <RoleEditor
+          draft={editing} data={data} busy={busy} S={S}
+          onClose={() => setEditing(null)}
+          onSave={(body) => run(
+            () => (editing.id ? api.put(`/admin/special-roles/${editing.id}`, body) : api.post("/admin/special-roles", body)),
+            () => setEditing(null))}
+          onDelete={editing.id ? () => run(
+            () => api.delete(`/admin/special-roles/${editing.id}`), () => setEditing(null)) : null}
+        />
+      )}
+
+      {adding && (
+        <MemberDialog
+          title={S("addTitle").replace("{name}", tx(adding.name))}
+          profiles={(data?.profiles || []).filter((p) => !adding.members.some((m) => m.profile_key === p.key))}
+          busy={busy} S={S}
+          onClose={() => setAdding(null)}
+          onSave={(profileKey, until) => run(
+            () => api.put(`/admin/special-roles/${adding.id}/members`, { profile_key: profileKey, until: until || null }),
+            () => setAdding(null))}
+        />
+      )}
+
+      {dating && (
+        <MemberDialog
+          title={S("untilTitle").replace("{name}", personName(dating.member))}
+          fixedKey={dating.member.profile_key} initialUntil={dating.member.until}
+          busy={busy} S={S}
+          onClose={() => setDating(null)}
+          onSave={(profileKey, until) => run(
+            () => api.put(`/admin/special-roles/${dating.role.id}/members`, { profile_key: profileKey, until: until || null }),
+            () => setDating(null))}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!removing}
+        tone="danger"
+        title={removing ? S("removeTitle").replace("{person}", personName(removing.member)).replace("{role}", tx(removing.role.name)) : ""}
+        message={S("removeMsg")}
+        confirmLabel={S("remove")}
+        loading={busy}
+        error={confirmErr}
+        onCancel={() => { setRemoving(null); setConfirmErr(null); }}
+        onConfirm={() => run(
+          () => api.delete(`/admin/special-roles/${removing.role.id}/members`, { params: { profile_key: removing.member.profile_key } }),
+          () => setRemoving(null))}
+      />
+    </>
+  );
+}
+
+/** A role's name and permissions — new, or edited for every holder at once. */
+function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
+  const { t } = useLang();
+  const { tx } = useTranslit();
+  const [name, setName] = useState(draft.name);
+  const [caps, setCaps] = useState(draft.caps);
+  const [q, setQ] = useState("");
+  const [askDelete, setAskDelete] = useState(false);
+  const grantable = data?.grantable ?? null;
+  const capabilities = data?.capabilities ?? [];
+  const groups = data?.groups ?? [];
+
+  const dirty = name !== draft.name || JSON.stringify(caps) !== JSON.stringify(draft.caps);
+  const n = Object.keys(caps).length;
+  const query = q.trim().toLowerCase();
+  const visible = capabilities.filter((c) => !query || capName(t, c.key).toLowerCase().includes(query));
+
+  const held = (c) => grantable == null || c.key in grantable;
+  const wide = (c) => grantable == null || grantable[c.key] === "all";
+  // A row the editor may not touch: not held, or held «own» while the role has it «all».
+  const locked = (c) => !held(c) || (c.scoped && caps[c.key] === "all" && !wide(c));
+
+  function toggle(c) {
+    setCaps((prev) => {
+      const out = { ...prev };
+      if (c.key in out) delete out[c.key];
+      else out[c.key] = c.scoped ? "own" : "all";
+      return out;
+    });
+  }
+
+  return (
+    <>
+      <Modal
+        onClose={onClose}
+        title={draft.id ? S("editTitle").replace("{name}", tx(draft.name)) : S("createTitle")}
+        subtitle={S("selectedN").replace("{n}", n)}
+        icon={ShieldPlus}
+        maxWidth="max-w-2xl"
+        dirty={dirty}
+        footer={
+          <>
+            {onDelete && (
+              <Button variant="danger" tint size="md" icon={<Trash2 size={13} />} className="sm:mr-auto"
+                onClick={() => setAskDelete(true)}>
+                {S("deleteRole")}
+              </Button>
+            )}
+            <Button variant="secondary" size="md" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button variant="primary" size="md" loading={busy} disabled={!name.trim() || !dirty}
+              onClick={() => onSave({ name: name.trim(), caps })}>
+              {t("admin.save")}
+            </Button>
+          </>
+        }
+      >
+        <FormField label={S("nameLabel")} required>
+          <input
+            value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
+            placeholder={S("namePh")} className="w-full rounded-xl px-3 py-2 text-sm focus:outline-none"
+            style={INPUT_STYLE}
+          />
+        </FormField>
+        <FormField label={S("permsLabel")}
+          hint={draft.id && draft.members ? S("impact").replace("{n}", draft.members) : undefined}>
+          <SearchInput value={q} onChange={setQ} placeholder={S("permsSearch")} />
+        </FormField>
+        <div className="space-y-4">
+          {groups.map((g) => {
+            const rows = visible.filter((c) => c.group === g);
+            if (!rows.length) return null;
+            return (
+              <div key={g} className="space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-3)" }}>
+                  {t(`admin.perms.group.${g}`)}
+                </div>
+                {rows.map((c) => {
+                  const on = c.key in caps;
+                  const lock = locked(c);
+                  const hint = c.page ? null : capHint(t, c.key);
+                  return (
+                    <div key={c.key} className="flex items-center gap-3 min-h-[38px]"
+                      title={lock ? t(held(c) ? "admin.perms.notHeldAll" : "admin.perms.notHeld") : undefined}>
+                      <button type="button" role="checkbox" aria-checked={on} disabled={lock}
+                        onClick={() => toggle(c)}
+                        className={`min-w-0 flex-1 flex items-center gap-3 text-left ${lock ? "cursor-not-allowed" : ""}`}>
+                        <Box on={on} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-sm" style={{ color: lock ? "var(--text-3)" : "var(--text-1)" }}>
+                            <span className="truncate">{capName(t, c.key)}</span>
+                            {lock && <Lock size={12} className="flex-shrink-0" style={{ color: "var(--text-3)" }} aria-hidden="true" />}
+                          </span>
+                          {hint && <span className="block text-[11px] truncate" style={{ color: "var(--text-3)" }}>{hint}</span>}
+                        </span>
+                      </button>
+                      {c.scoped && on && (
+                        <StyledSelect
+                          value={caps[c.key]} disabled={lock}
+                          onChange={(v) => setCaps((prev) => ({ ...prev, [c.key]: v }))}
+                          triggerClassName="px-2.5 py-1.5 text-xs" className="w-32 flex-shrink-0"
+                          options={[
+                            { value: "own", label: t("admin.perms.scope.own") },
+                            { value: "all", label: t("admin.perms.scope.all"), disabled: !wide(c),
+                              title: !wide(c) ? t("admin.perms.notHeldAll") : undefined },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </Modal>
+      <ConfirmDialog
+        open={askDelete}
+        tone="danger"
+        title={S("deleteTitle").replace("{name}", tx(draft.name))}
+        message={S("deleteMsg").replace("{n}", draft.members || 0)}
+        confirmLabel={S("deleteRole")}
+        loading={busy}
+        onCancel={() => setAskDelete(false)}
+        onConfirm={() => { setAskDelete(false); onDelete(); }}
+      />
+    </>
+  );
+}
+
+/** Give a role to a profile (pick one), or change a holder's end date. */
+function MemberDialog({ title, profiles = [], fixedKey = null, initialUntil = null, busy, S, onClose, onSave }) {
+  const { t } = useLang();
+  const { tl } = useTranslit();
+  const [pick, setPick] = useState(fixedKey || "");
+  const [until, setUntil] = useState(initialUntil || "");
+
+  const options = useMemo(() => profiles
+    .map((p) => ({ p, name: tl(p.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ p, name }) => {
+      const role = t(ROLE_LABEL_KEYS[p.role] ?? "role.guest");
+      return {
+        value: p.key, short: name, title: `${name} · ${role}`,
+        label: (
+          <span className="flex items-baseline gap-2 min-w-0">
+            <span className="truncate">{name}</span>
+            <span className="text-[11px] flex-shrink-0" style={{ color: "var(--text-3)" }}>{role}</span>
+          </span>
+        ),
+      };
+    }), [profiles, t, tl]);
+
+  const changed = fixedKey ? (until || null) !== (initialUntil || null) : Boolean(pick);
+
+  return (
+    <Modal
+      onClose={onClose} title={title} icon={fixedKey ? CalendarClock : Plus} dirty={changed}
+      footer={
+        <>
+          <Button variant="secondary" size="md" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" size="md" loading={busy} disabled={!pick || !changed}
+            onClick={() => onSave(pick, until)}>
+            {t("admin.save")}
+          </Button>
+        </>
+      }
+    >
+      {!fixedKey && (
+        <FormField label={S("profileLabel")} required>
+          <StyledSelect searchable value={pick} onChange={(v) => setPick(v || "")} options={options}
+            placeholder={S("profilePh")} ariaLabel={S("profileLabel")} />
+        </FormField>
+      )}
+      <FormField label={S("untilLabel")} hint={S("untilHint")}>
+        <div className="flex items-center gap-2">
+          <DateRangePicker
+            single min={todayISO()} placeholder={S("untilPh")}
+            dateFrom={until} dateTo={until}
+            setDateFrom={(d) => setUntil(d || "")} setDateTo={() => {}}
+            triggerClassName="px-3 py-2 text-sm"
+          />
+          {until && (
+            <Button variant="ghost" size="md" icon={<X size={13} />} onClick={() => setUntil("")}>
+              {S("noEnd")}
+            </Button>
+          )}
+        </div>
+      </FormField>
+    </Modal>
+  );
+}

@@ -1140,6 +1140,9 @@ def admin_list_capabilities(db: Session = Depends(get_db),
     # YES / NO against it (org_chart.page_baseline). A login carries one per
     # position it holds; the tab merges them.
     matrix = get_page_access(db)
+    # A position's special roles are part of what it opens (special_roles).
+    from app.services import special_roles
+    r_grants = special_roles.by_profile(db)
 
     def user_node(tid: int, role: str, pkey: str) -> dict:
         u = users.get(tid)
@@ -1151,7 +1154,8 @@ def admin_list_capabilities(db: Session = Depends(get_db),
             "denies":      sorted(denies.get(tid, [])),
             "base":        org_chart.page_baseline(
                 role, matrix, p_grants.get(pkey), p_denies.get(pkey),
-                grants.get(tid), denies.get(tid), account=True),
+                grants.get(tid), denies.get(tid), account=True,
+                role_grants=r_grants.get(pkey)),
         }
 
     # `shift` / `unit` stay structured rather than a pre-joined caption, so the
@@ -1167,7 +1171,8 @@ def admin_list_capabilities(db: Session = Depends(get_db),
             node["caps"] = p_grants.get(p["key"], {})
             node["denies"] = sorted(p_denies.get(p["key"], []))
             node["base"] = org_chart.page_baseline(
-                b["role"], matrix, p_grants.get(p["key"]), p_denies.get(p["key"]))
+                b["role"], matrix, p_grants.get(p["key"]), p_denies.get(p["key"]),
+                role_grants=r_grants.get(p["key"]))
             profiles.append(node)
         tree.append({"role": b["role"], "profiles": profiles})
 
@@ -1330,11 +1335,13 @@ def _plan_opens(db: Session, payload: "CapabilitiesPayload") -> dict:
                 (pd if act == "deny" else pr).append(cap)
         return pg, pd, pr
 
+    from app.services import special_roles
     out: dict = {}
     for key in payload.profiles:
         role, _ref = identity.parse_profile_key(key)
         g, d = entries(_profile_rows(db, key), with_save=True)
-        out[("p", key)] = plan(org_chart.page_baseline(role, matrix, g, d))
+        out[("p", key)] = plan(org_chart.page_baseline(
+            role, matrix, g, d, role_grants=special_roles.for_profile(db, key)))
     if payload.keys:
         held: dict[int, list] = {}
         for b in _profile_holders(db):
@@ -1347,7 +1354,8 @@ def _plan_opens(db: Session, payload: "CapabilitiesPayload") -> dict:
             ag, ad = entries(_user_rows(db, tid), with_save=True)
             out[("u", tid)] = plan(org_chart.merge_baselines([
                 org_chart.page_baseline(role, matrix, *entries(_profile_rows(db, key)),
-                                        ag, ad, account=True)
+                                        ag, ad, account=True,
+                                        role_grants=special_roles.for_profile(db, key))
                 for role, key in held.get(tid, [])]))
     return out
 
@@ -1498,6 +1506,240 @@ def admin_copy_capabilities(
         "removed": removed,
         "skipped": skipped,
     }
+
+
+# ── Special roles («Maxsus rollar», 2026-12-02) ───────────────────────────────
+# A NAMED set of capabilities handed to profiles on top of their own role
+# (services/special_roles.py). Read by whoever opens the Profiles page or the
+# Personal grants tab; written with the Personal grants power, and — the
+# 30 Nov rule — only with capabilities the writer holds: creating or editing a
+# role touches each capability it changes, assigning or removing a holder (or
+# deleting the role) touches every capability it carries.
+
+class SpecialRoleIn(BaseModel):
+    name: str
+    caps: dict[str, str] = {}      # {capability: "own" | "all"}
+
+
+class SpecialMemberIn(BaseModel):
+    profile_key: str
+    until: Optional[str] = None    # "YYYY-MM-DD", the last day it counts; None = no end
+
+
+def _special_caps(raw: dict[str, str]) -> dict[str, str]:
+    """Validate and normalise a role's capability set (an unscoped one is
+    stored at «all», as on the Personal grants tab)."""
+    meta = {c["key"]: c for c in CAPABILITIES}
+    out: dict[str, str] = {}
+    for k, v in (raw or {}).items():
+        if k not in meta:
+            raise HTTPException(status_code=400, detail=f"Unknown capability: {k}")
+        if v not in SCOPES:
+            raise HTTPException(status_code=400, detail=f"Bad scope for {k}")
+        out[k] = v if meta[k]["scoped"] else "all"
+    return out
+
+
+def _special_role(db: Session, role_id: int):
+    from app.models import SpecialRole
+    role = db.get(SpecialRole, role_id)
+    if role is None:
+        raise HTTPException(status_code=404, detail="Special role not found")
+    return role
+
+
+def _special_guard(db: Session, caller: dict, changed: dict) -> None:
+    """403 unless the caller holds every capability ``changed`` names, at the
+    scope it is set to (None = taken away: holding it at all is enough)."""
+    limit = grantable_caps(db, caller)
+    if any(exceeds_grantable(limit, k, v) for k, v in changed.items()):
+        raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
+
+
+def _special_name(db: Session, name: str, except_id: Optional[int] = None) -> str:
+    from app.services import special_roles
+    clean = special_roles.clean_name(name)
+    if not clean:
+        raise HTTPException(status_code=400, detail="A name is required")
+    if special_roles.name_taken(db, clean, except_id):
+        raise HTTPException(status_code=409, detail="A special role with this name already exists")
+    return clean
+
+
+@router.get("/special-roles")
+def admin_special_roles(db: Session = Depends(get_db),
+                        caller: dict = Depends(require_cap(
+                            CAP_PROFILES_MANAGE, CAP_CELLS_MANAGE, page_admin_cap("cells"),
+                            CAP_USERS_MANAGE, tab_cap("verifixsync"), tab_cap("permissions")))):
+    """Every special role with its capabilities and holders, the profiles one
+    can be given to, and what THIS caller may do (``can_edit``, ``grantable``).
+    Read by whoever opens the Profiles page (its list's own guard) or the
+    Personal grants tab."""
+    from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
+    from app.routers.broadcast import _profile_holders
+    from app.services import special_roles
+
+    profiles, names = [], {}
+    for b in _profile_holders(db):
+        for p in b["profiles"]:
+            names[p["key"]] = p["name"]
+            if b["role"] not in UNGRANTABLE_ROLES:
+                profiles.append({"key": p["key"], "name": p["name"], "role": b["role"]})
+
+    caps: dict[int, dict] = {}
+    for rid, cap, scope in db.query(SpecialRoleCap.role_id, SpecialRoleCap.capability,
+                                    SpecialRoleCap.scope).all():
+        if cap in CAPABILITY_KEYS:
+            caps.setdefault(rid, {})[cap] = scope if scope in SCOPES else "own"
+    today = special_roles.today()
+    members: dict[int, list] = {}
+    for m in db.query(SpecialRoleMember).order_by(SpecialRoleMember.granted_at).all():
+        members.setdefault(m.role_id, []).append({
+            "profile_key": m.profile_key,
+            "role":        identity.parse_profile_key(m.profile_key)[0],
+            "name":        names.get(m.profile_key) or identity.profile_display_name(db, m.profile_key),
+            "until":       m.until.isoformat() if m.until else None,
+            "ended":       bool(m.until and m.until < today),
+            "granted_by":  m.granted_by,
+        })
+    roles = db.query(SpecialRole).all()
+    roles.sort(key=lambda r: r.name.lower())
+    return {
+        "roles": [{"id": r.id, "name": r.name, "caps": caps.get(r.id, {}),
+                   "members": members.get(r.id, [])} for r in roles],
+        "profiles":     profiles,
+        "capabilities": CAPABILITIES,
+        "groups":       CAPABILITY_GROUPS,
+        "grantable":    grantable_caps(db, caller),
+        "can_edit":     is_admin_or(db, caller, tab_cap("permissions")),
+    }
+
+
+@router.post("/special-roles")
+def admin_create_special_role(payload: SpecialRoleIn, db: Session = Depends(get_db),
+                              caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    from app.models import SpecialRole, SpecialRoleCap
+    name = _special_name(db, payload.name)
+    caps = _special_caps(payload.caps)
+    _special_guard(db, caller, caps)
+    role = SpecialRole(name=name, created_by=caller.get("full_name"))
+    db.add(role)
+    db.flush()
+    for k, v in caps.items():
+        db.add(SpecialRoleCap(role_id=role.id, capability=k, scope=v))
+    db.commit()
+    action_log.enrich(target_kind="special_role", target_id=role.id, target_name=name,
+                      details=[("name", name), ("count", len(caps))])
+    return {"status": "ok", "id": role.id}
+
+
+@router.put("/special-roles/{role_id}")
+def admin_edit_special_role(role_id: int, payload: SpecialRoleIn, db: Session = Depends(get_db),
+                            caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    """Rename it and REPLACE its capability set; every holder's access changes
+    on their next request."""
+    from app.models import SpecialRoleCap
+    from app.services import special_roles
+    role = _special_role(db, role_id)
+    name = _special_name(db, payload.name, except_id=role.id)
+    new = _special_caps(payload.caps)
+    old = special_roles.role_caps(db, role.id)
+    changed = {k: new.get(k) for k in set(old) | set(new) if old.get(k) != new.get(k)}
+    _special_guard(db, caller, changed)
+    before = role.name
+    role.name = name
+    for k, v in changed.items():
+        row = db.query(SpecialRoleCap).filter_by(role_id=role.id, capability=k).first()
+        if v is None:
+            if row:
+                db.delete(row)
+        elif row:
+            row.scope = v
+        else:
+            db.add(SpecialRoleCap(role_id=role.id, capability=k, scope=v))
+    db.commit()
+    _menus_follow(changed)
+    action_log.enrich(
+        target_kind="special_role", target_id=role.id, target_name=name,
+        details=[("name", name), ("count", len(new))],
+        changes=([("name", before, name)] if before != name else [])
+        + [(k, old.get(k), v) for k, v in sorted(changed.items())],
+    )
+    return {"status": "ok"}
+
+
+@router.delete("/special-roles/{role_id}")
+def admin_delete_special_role(role_id: int, db: Session = Depends(get_db),
+                              caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    """Delete it — its holders lose its capabilities on their next request."""
+    from app.models import SpecialRoleCap, SpecialRoleMember
+    from app.services import special_roles
+    role = _special_role(db, role_id)
+    caps = special_roles.role_caps(db, role.id)
+    _special_guard(db, caller, {k: None for k in caps})
+    n = db.query(SpecialRoleMember).filter_by(role_id=role.id).delete()
+    db.query(SpecialRoleCap).filter_by(role_id=role.id).delete()
+    name = role.name
+    db.delete(role)
+    db.commit()
+    _menus_follow(caps)
+    action_log.enrich(target_kind="special_role", target_id=role_id, target_name=name,
+                      details=[("name", name), ("profile", n)])
+    return {"status": "ok"}
+
+
+@router.put("/special-roles/{role_id}/members")
+def admin_set_special_member(role_id: int, payload: SpecialMemberIn, db: Session = Depends(get_db),
+                             caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    """Give the role to a profile, or change its end date."""
+    from datetime import date as _date
+    from app.models import SpecialRoleMember
+    from app.services import special_roles
+    role = _special_role(db, role_id)
+    key = payload.profile_key
+    prole, _ref = identity.parse_profile_key(key)
+    if not prole or prole in UNGRANTABLE_ROLES or not identity.profile_display_name(db, key):
+        raise HTTPException(status_code=400, detail="Not a profile a special role can be given to")
+    try:
+        until = _date.fromisoformat(payload.until) if payload.until else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad date")
+    caps = special_roles.role_caps(db, role.id)
+    _special_guard(db, caller, caps)
+    row = db.query(SpecialRoleMember).filter_by(role_id=role.id, profile_key=key).first()
+    was = row.until.isoformat() if row and row.until else None
+    if row:
+        row.until = until
+    else:
+        db.add(SpecialRoleMember(role_id=role.id, profile_key=key, until=until,
+                                 granted_by=caller.get("full_name")))
+    db.commit()
+    _menus_follow(caps)
+    action_log.enrich(
+        target_kind="special_role", target_id=role.id, target_name=role.name,
+        details=[("name", role.name), ("profile", identity.profile_display_name(db, key))],
+        changes=[("until", was, until.isoformat() if until else None)] if row else [],
+    )
+    return {"status": "ok"}
+
+
+@router.delete("/special-roles/{role_id}/members")
+def admin_remove_special_member(role_id: int, profile_key: str, db: Session = Depends(get_db),
+                                caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    from app.models import SpecialRoleMember
+    from app.services import special_roles
+    role = _special_role(db, role_id)
+    caps = special_roles.role_caps(db, role.id)
+    _special_guard(db, caller, {k: None for k in caps})
+    n = db.query(SpecialRoleMember).filter_by(role_id=role.id, profile_key=profile_key).delete()
+    db.commit()
+    if not n:
+        raise HTTPException(status_code=404, detail="Not a holder of this role")
+    _menus_follow(caps)
+    action_log.enrich(target_kind="special_role", target_id=role.id, target_name=role.name,
+                      details=[("name", role.name),
+                               ("profile", identity.profile_display_name(db, profile_key))])
+    return {"status": "ok"}
 
 
 # ── «Tashkiliy tuzilma» — the org chart ───────────────────────────────────────

@@ -127,7 +127,12 @@ class RaceTest(unittest.TestCase):
             return False
 
         out = {}
+        # November 2026 ENDED on 30 Nov: from 1 Dec `start` asks whether to
+        # close it again, which reads the database this test has none of —
+        # the race is the subject here, so those two answers are stood in for.
         with mock.patch.object(kr, "_past_compute", return_value=None), \
+                mock.patch.object(kr, "_refreeze_month", return_value=None), \
+                mock.patch.object(kr, "_foreign_month", return_value=None), \
                 mock.patch.object(kr, "_audit_due", return_value=False), \
                 mock.patch.object(kr, "_all_fresh", side_effect=other_page_wins), \
                 mock.patch.object(kr.turnover_sync, "running", return_value=False), \

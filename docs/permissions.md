@@ -171,6 +171,54 @@ anything.
   through `PUT /admin/capabilities`.
 - `tests/test_grant_only_held.py` pins it.
 
+## Special roles — «Maxsus rollar» on the Profiles page (2026-12-02)
+
+The operator asked where to add a role like «Director of Production» for
+Maksud Mamatov, and chose the place: «new tab called special roles, which
+shows all profiles who are special». A SPECIAL role is a NAMED set of
+capabilities given to PROFILES on top of their own role: the profile keeps its
+tab, its role and everything that targets that role (approvals, notices,
+pickers — `docs/plan-custom-roles.md`'s larger redesign is still only a plan).
+
+- **Where**: the Profiles page's last tab, «Maxsus rollar» (`pages/admin/SpecialRoles.jsx`,
+  `SPECIAL` in `ProfilesManagement.jsx` — not a profile type, so the role tabs'
+  counts are untouched). ONE table grouped by role: a role is a header row (its
+  name, how many hold it, how many permissions — «+ Profil qo'shish» and
+  «Rolni tahrirlash»), the profiles holding it sit under it (their own role, an
+  end date, ⋮ «Muddatni o'zgartirish» / «Roldan olib tashlash»). The editor is
+  one dialog: the name and the permission list of «Shaxsiy vakolatlar» (search,
+  groups, own / all), «Rolni o'chirish» in its footer.
+- **Store**: `special_roles` (name, unique in any case), `special_role_caps`
+  (capability + scope; an unscoped one stored «all»), `special_role_members`
+  (a PROFILE key — the position, like a profile entry — and `until`, the last
+  Tashkent day it counts; blank = no end). Admin profiles are never members:
+  they hold everything.
+- **How it reaches the guards — ONE seam**: `capabilities.caps_for_profile`
+  merges `special_roles.for_profile` into the position's own grants, the widest
+  scope winning, so `caller_caps`, every page guard, `grantable_caps` and the
+  fan-out lookups (`users_with_cap`, `cap_holder_targets` add
+  `special_roles.holders`) see a special role as the position's grant. The org
+  chart and «Shaxsiy vakolatlar» pass the same answer to
+  `org_chart.resolve_access` / `page_baseline` as `role_grants` — part of the
+  BASELINE, never stripped like an own entry, so a page a special role opens
+  reads YES there and a save stores no entry for it. Read once per request
+  (`session_memo`, read-only mappings); an ended membership stops counting the
+  next day with nothing run.
+- **Who**: reading (`GET /admin/special-roles`) has the Profiles list's own
+  guard plus «Shaxsiy vakolatlar»; every write needs `admin.tab.permissions`
+  and keeps the 30 Nov rule above — a non-admin puts in a role, and hands out or
+  takes away a role, only with capabilities they hold at that scope
+  (`exceeds_grantable`; locked rows in the dialog, `grantable` in the answer).
+  Without the power the tab reads, with one line saying who may change it.
+- **Doors**: `POST /admin/special-roles`, `PUT` / `DELETE /admin/special-roles/{id}`,
+  `PUT /admin/special-roles/{id}/members` (`profile_key`, `until`),
+  `DELETE /admin/special-roles/{id}/members?profile_key=` — each one a named
+  row in «Jurnal» (`identity.special_*`).
+- **Not built**: a chip naming the special role beside the profile in its own
+  role's tab or on the org chart; special roles for one LOGIN (they go to the
+  position, as the Profiles page does); deny inside a role.
+- `tests/test_special_roles.py` pins it.
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «a leader deletes no concern at all» — an identity rule in `routers/concerns.py` `may_delete`; no grant (`page.admin.concerns` included) reopens it. md+ is unchanged.

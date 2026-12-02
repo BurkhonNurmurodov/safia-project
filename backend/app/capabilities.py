@@ -421,11 +421,16 @@ def caps_for_profile(db: Session, key: Optional[str]) -> dict[str, str]:
     call site at once."""
     if not key:
         return {}
-    return {
+    own = {
         cap: (scope if scope in SCOPES else DEFAULT_SCOPE)
         for cap, scope, mode in _profile_rows(db, key)
         if cap in CAPABILITY_KEYS and mode != MODE_DENY
     }
+    # A special role the profile holds counts as the position's own grant,
+    # the widest scope winning (services/special_roles.py, 2026-12-02).
+    from app.services import special_roles
+    extra = {c: s for c, s in special_roles.for_profile(db, key).items() if c in CAPABILITY_KEYS}
+    return special_roles.merge(own, extra) if extra else own
 
 
 def _profile_perm_modes(db: Session) -> set[str]:
@@ -536,7 +541,8 @@ def caller_caps(db: Session, payload: dict,
         return {}
 
     caps: dict[str, str] = {}
-    if MODE_GRANT in _profile_perm_modes(db):
+    from app.services import special_roles
+    if MODE_GRANT in _profile_perm_modes(db) or special_roles.by_profile(db):
         key = viewer_profile_key(db, payload) if profile_key is _UNSET else profile_key
         caps.update(caps_for_profile(db, key))
     # An account grant is for ONE person, proven by Telegram. A password session
@@ -802,6 +808,8 @@ def users_with_cap(db: Session, capability: str) -> list[int]:
         ProfilePermission.capability == capability,
         ProfilePermission.mode != MODE_DENY,
     ).all() if r.profile_key}
+    from app.services import special_roles
+    keys |= special_roles.holders(db, capability)
     return sorted(ids | profile_holder_ids(db, keys))
 
 
@@ -826,7 +834,8 @@ def cap_holder_targets(db: Session, capability: str) -> tuple[set[str], set[int]
         UserCapability.capability == capability,
         UserCapability.mode != MODE_DENY,
     ).all() if r.telegram_id}
-    return keys, ids
+    from app.services import special_roles
+    return keys | special_roles.holders(db, capability), ids
 
 
 def leaders_admin_account(db: Session, telegram_id: int | None) -> bool:

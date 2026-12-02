@@ -1,1 +1,0 @@
-import{T as o,i as s}from"./Button-E890RfLr.js";import{t as i}from"./Layout-BmK7De4D.js";import{pr as m}from"./index-ZBLK8mn0.js";import{n,t as r}from"./DayReportView-Bm11UWt2.js";var t=o();function l(){const{uid:a}=m(),{lang:e}=s();return(0,t.jsx)(i,{title:(r[e]||r.ru).title,children:(0,t.jsx)(n,{uid:a})})}export{l as default};
