@@ -1342,3 +1342,14 @@ Sloyka B 2 (8), the two flour rooms (9), washing (3), Goryachiy B 1 (2), Hab
 (1) and three rows with no department. Once (`equipment_cells_linked_2026_12_02`); a row
 whose cell was set to something else meanwhile is left alone and named in the
 DM report.
+
+## 4323 joins «Оформление Тортов 1.23» on the Tasker map (`startup.tasker_cells_add_4323`, 2026-12-02)
+
+The operator: «Add 4323 to Оформление Тортов 1.23». Butabekov Aleksey's night
+cell (Akbarov Tursunali's unit) owes task 4 but was left out of the 27 Nov seed
+— it had no leader then («lideri yo'q» in «Bolimsiz yacheykalar
+to'ldirilgani.xlsx», which proposed this department). Added through
+`tasker.set_cells` (a cell held by another department is refused, never moved),
+so shift 2's task-4 switch at 16:30 on 3 Dec finds him mapped. Once
+(`oneshot:tasker_cells_add_4323_dec02`, whose value says what happened); the
+action register writes `config.tasker_cells_set`.

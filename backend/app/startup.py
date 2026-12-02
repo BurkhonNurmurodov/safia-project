@@ -14996,6 +14996,56 @@ def tasker_cells_seed() -> None:
 OWN_DAY_REFILL_FLAG = "oneshot:own_day_refill_nov27_28"
 
 
+TASKER_CELLS_4323_FLAG = "oneshot:tasker_cells_add_4323_dec02"
+# «Оформление Тортов 1.23»'s Tasker branch_id (services/tasker_cells_seed.py).
+TASKER_TORTOV_BRANCH = "cf798d75-9538-46c9-9dd2-d81aad81dc8d"
+
+
+def tasker_cells_add_4323() -> None:
+    """2 Dec (the operator: «Add 4323 to Оформление Тортов 1.23»): Butabekov
+    Aleksey's night cell joins its department on the map, before shift 2's
+    task-4 switch at 16:30 on 3 Dec (left out of the 27 Nov seed — no leader
+    then). Through `tasker.set_cells`, so a cell another department already
+    holds is refused, never moved. Once."""
+    from app.models import Cell
+    from app.services import action_log, tasker
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=TASKER_CELLS_4323_FLAG).first():
+            return
+        cid = (db.query(Cell.id).filter(Cell.verifix_code == "4323",
+                                        Cell.archived_at.is_(None)).scalar())
+        cur = tasker.cells_map(db).get(TASKER_TORTOV_BRANCH) or {}
+        name = cur.get("name") or "Оформление Тортов 1.23"
+        old = list(cur.get("cells") or [])
+        if cid is None:
+            note = "4323 not found among live cells — nothing added"
+        elif cid in old:
+            note = "4323 already in the department"
+        else:
+            try:
+                tasker.set_cells(db, TASKER_TORTOV_BRANCH, name, old + [cid])
+                codes = tasker.cell_codes(db)
+                fmt = lambda ids: ", ".join(sorted(codes.get(i, f"#{i}") for i in ids))  # noqa: E731
+                action_log.record_system(
+                    "config", "config.tasker_cells_set", db=db,
+                    target_kind="setting", target_id=f"tasker:{TASKER_TORTOV_BRANCH}",
+                    target_name=name, changes=[("cells", fmt(old), fmt(old + [cid]))])
+                note = "4323 added"
+            except ValueError as exc:
+                db.rollback()
+                note = f"4323 refused: {exc}"
+        db.add(AppSetting(key=TASKER_CELLS_4323_FLAG, value=note[:200]))
+        db.commit()
+        print(f"[startup] tasker cells: {note}")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] tasker cells 4323 not added: {exc}")
+    finally:
+        db.close()
+
+
 def own_day_refill_nov27_28() -> None:
     from app.routers.production import (_autofill_manager_ids, _ingest_for_manager,
                                         _stored_slices)

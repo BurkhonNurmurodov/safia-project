@@ -425,6 +425,8 @@ async def lifespan(app: FastAPI):
     later(container_day_opens_at_06)            # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
+    from app.startup import tasker_cells_add_4323
+    later(tasker_cells_add_4323)                # 2 Dec: 4323 joins «Оформление Тортов 1.23» (once)
     from app.services.demo_world import ensure as demo_world_ensure
     later(demo_world_ensure)                    # 30 Nov: the demo brigadir's world, built or rebuilt when production's tables change
     from app.startup import container_cols_three_brigadirs
