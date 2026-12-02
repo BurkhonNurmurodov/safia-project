@@ -138,7 +138,14 @@ automatic check) — accepted by the operator. **Cells in two departments**:
 one passing is enough; the operator asked to be TOLD who they are — on 2 Dec
 five leaders (Abduraupova Nargiza 7313 / 7315, Yo'ldoshev Abbos 9411 / 9414,
 Kenjayeva Dinora 8222 / 8610, Yusupova Visola 8225 / 8321, Jumaniyazov
-Sanjarbek 8821 / 9123).
+Sanjarbek 8821 / 9123). **A department with NO КРУ card is judged like
+any other** — its leaders fail (all four sections owed, nothing inspected): on
+1–2 Dec seven mapped departments had none (Келес - Холодный цех, Марьям цех
+А1464, Пончик Отдел A2743, Слойка Отдел, 8225 заготовка самса, 8321 юпка
+отдел, 8624 предзаготовка блинчик). OPEN, the operator 2026-12-02: «We'll
+discuss about how to treat historical cheating later» — past days whose task 4
+passed on a screenshot while Tasker shows no inspection; nothing before 3 Dec
+is re-judged until then.
 
 **The switch** (`services/leader_auto_t4.py`, TEMPORARY, `startup.register_leader_auto_t4`):
 each shift in its own gap — shift 1 at 00:30 on 3 Dec, shift 2 at 16:30 — since
