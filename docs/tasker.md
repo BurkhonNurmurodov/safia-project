@@ -117,7 +117,18 @@ would read a department's score through.
 
 **Task 4 is the `tasker_kru` check** (`leader_auto._check_tasker_kru`,
 `CHECK_FROM` 2026-12-03 — shift 1's day of 3 Dec, shift 2's night of 3→4 Dec),
-no screenshot, judged at the END of the shift (20:00 / 08:00). The leader's
+no screenshot, judged at **each one's own closing hour** (the operator,
+2026-12-02: «Take everyone's own time»): the brigade's own task-4 hour, read off
+`_unit_due` when its shift is switched and written DATED from 3 Dec — 20:00 on
+every day brigade, 05:00 for O'razov Asqar's — except that a night hour past
+08:00 (the other night brigades close at 09:00) becomes 08:00 (`NIGHT_CAP`): the
+night checklist closes at 09:00 and an auto task with no verdict by then scores
+0, so the hour before it is the check's retry margin. A leader whose own task
+window ends EARLIER than the brigade's hour is checked at that end
+(`leader_auto.OWN_HOUR` — 2 Dec: Davlatov Shoxruxjon 05:00, Yaxshilikov
+Diyorbek 04:00); the task screen shows the same hour (`check_hour`). On a
+scratch night the other four checks wrote identical ledger rows with and
+without this. The leader's
 cells name their departments (the stored map); for the leader's shift every
 card of rounds 1–3 in the sections the department HAS (seen on its numbered
 cards over the 30 days before — `tasker.kru_sections`; none seen = all four)

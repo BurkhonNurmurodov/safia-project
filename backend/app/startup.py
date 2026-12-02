@@ -10534,7 +10534,8 @@ def _leader_auto_t4_job(shift: int) -> None:
         db.commit()
         print(f"[startup] #4 Tasker check applied: {out}")
         text = (f"⚙️ <b>#4 obxod — Tasker'dan avtomatik tekshiruv yoqildi (smena {shift})</b>\n"
-                f"{out['units']} ta brigada · tekshiruv smena oxirida, {t4.HOURS[shift]} da.\n"
+                f"{out['units']} ta brigada · tekshiruv har brigadaning o'z vaqtida: "
+                + esc(", ".join(f"{n} {h}" for n, h in sorted(out.get("hours", {}).items(), key=lambda x: x[1]))) + "\n"
                 "Bu brigadalar liderlari bu vazifaga endi skrinshot yubormaydi.")
         if out["unmapped_units"]:
             text += ("\n⚠️ Yacheykasi Tasker bo'limiga bog'lanmagan brigadalar o'tkazilmadi: "

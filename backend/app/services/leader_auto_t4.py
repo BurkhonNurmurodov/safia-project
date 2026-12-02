@@ -37,7 +37,24 @@ log = logging.getLogger(__name__)
 TASK_ID = 4
 CHECK = "tasker_kru"
 FROM_DAY = "2026-12-03"
-HOURS = {1: "20:00", 2: "08:00"}
+# Each brigade is checked at ITS OWN closing hour (the operator, 2026-12-02:
+# «Take everyone's own time») — the hour the task closes at today, read off
+# `leader_auto._unit_due` before anything is written. A night hour past 08:00
+# (most night brigades close at 09:00) becomes 08:00: the night checklist
+# closes at 09:00 and an auto task with no verdict by then scores 0
+# (`not_checked`), so an hour is left for a Tasker hiccup to be retried.
+HOURS = {1: "20:00", 2: "08:00"}       # only when a brigade's own hour cannot be read
+NIGHT_CAP = "08:00"
+
+
+def own_hour(db: Session, m: Manager, shift: int, td: LeaderTaskDef) -> str:
+    """The brigade's own closing hour for task 4, capped on a night."""
+    from app.services import leader_auto
+    got = leader_auto._unit_due(db, m, {TASK_ID: td}, FROM_DAY).get(TASK_ID)
+    hhmm = got[1] if got else HOURS[shift]
+    if shift == 2 and NIGHT_CAP < hhmm < "12:00":
+        hhmm = NIGHT_CAP
+    return hhmm
 BY = "Tasker avtomatik tekshiruvi (#4)"
 
 # The job, never the pass mark (docs/checklist-auto-checks.md).
@@ -102,8 +119,10 @@ def apply(db: Session, shift: int) -> dict:
 
     # ORDER (the 20 Sep lesson): the hour and the instruction first, the check
     # name next, the switch last.
+    hours = {m.id: own_hour(db, m, shift, td) for m, _ in plan}
+    out["hours"] = {m.name: hours[m.id] for m, _ in plan}
     for m, _ in plan:
-        leader_tasks.set_deadline(db, task_id=TASK_ID, deadline=HOURS[shift],
+        leader_tasks.set_deadline(db, task_id=TASK_ID, deadline=hours[m.id],
                                   manager_id=m.id, from_day=FROM_DAY, by=BY)
         leader_tasks.set_description(db, task_id=TASK_ID, description=DESCRIPTION,
                                      manager_id=m.id)

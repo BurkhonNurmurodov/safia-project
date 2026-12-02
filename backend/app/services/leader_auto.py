@@ -190,6 +190,13 @@ CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list", "tasker_kru")
 # 3 Dec 2026 and shift 2's night of 3→4 Dec (the operator, 2026-12-02).
 CHECK_FROM = {"staff_list": "2026-10-05", "tasker_kru": "2026-12-03"}
 
+# Checks asked at the LEADER's own hour when it comes before the unit's — the
+# end of the leader's own task window (the operator, 2026-12-02: «Take
+# everyone's own time»). Every other check keeps `_unit_due`'s one hour per
+# unit. Only ever EARLIER: a leader window ending later than the unit's hour
+# changes nothing.
+OWN_HOUR = frozenset({"tasker_kru"})
+
 # Outcomes. `passed` / `failed` move the score; `skipped` never does — it means
 # this module declined to answer, and something else owns the day.
 PASSED, FAILED, SKIPPED = "passed", "failed", "skipped"
@@ -1419,6 +1426,38 @@ def _unit_due(db: Session, manager: Manager, defs: dict[int, LeaderTaskDef],
     return out
 
 
+def _leader_own_due(s: dict, shift: int | None, date: str):
+    """(due, "HH:MM") at the end of the leader's own resolved task window."""
+    from app.services import leader_close
+    entry = {"window": s.get("window")}
+    due = leader_close.due_at(entry, shift, date)
+    return (due, leader_close.task_deadline(entry, shift)) if due is not None else None
+
+
+def _own_hour_floor(db: Session, m: Manager, defs: dict[int, LeaderTaskDef],
+                    date: str, due_by_task: dict) -> dict[int, datetime]:
+    """{task_id: the earliest own hour among the unit's leaders} for the
+    `OWN_HOUR` checks — so `run` opens the task for a leader whose hour comes
+    before the unit's. Only leaders with a window of their own are read."""
+    from app.models import LeaderTaskLeaderSetting
+    tids = [tid for tid, td in defs.items() if tid in due_by_task
+            and (parse_check(td.auto_check) or (None,))[0] in OWN_HOUR]
+    if not tids:
+        return {}
+    out: dict[int, datetime] = {}
+    rows = (db.query(LeaderTaskLeaderSetting.task_id, RoleProfile)
+            .join(RoleProfile, RoleProfile.id == LeaderTaskLeaderSetting.leader_id)
+            .filter(LeaderTaskLeaderSetting.task_id.in_(tids),
+                    LeaderTaskLeaderSetting.win_to.isnot(None),
+                    RoleProfile.role == "leader", RoleProfile.manager_id == m.id).all())
+    for tid, prof in rows:
+        s = leader_tasks.effective_leader_config(db, prof, m.shift, day=date).get(tid)
+        own = _leader_own_due(s, m.shift, date) if s else None
+        if own is not None and own[0] < out.get(tid, due_by_task[tid][0]):
+            out[tid] = own[0]
+    return out
+
+
 def check_hour(db: Session, manager_id: int | None, shift: int | None,
                task_id: int, cfg_entry: dict | None, *,
                leader_id: int | None = None, date: str | None = None) -> str:
@@ -1460,6 +1499,11 @@ def check_hour(db: Session, manager_id: int | None, shift: int | None,
                 if moved:
                     return leader_temp_hours.move_clock(
                         m.shift, got[task_id][1], moved.minutes)
+                if (leader_id and cfg_entry
+                        and (parse_check(td.auto_check) or (None,))[0] in OWN_HOUR):
+                    own = _leader_own_due(cfg_entry, m.shift, night)
+                    if own is not None and own[0] < got[task_id][0]:
+                        return own[1]
                 return got[task_id][1]
     return leader_close.task_deadline(cfg_entry or {}, shift)
 
@@ -1728,8 +1772,9 @@ def run(db: Session, now: datetime | None = None,
         leaders = None
         for date in sorted(dates):
             due_by_task = _unit_due(db, m, defs, date)
+            early = _own_hour_floor(db, m, defs, date, due_by_task)
             live = {tid: dt for tid, dt in due_by_task.items()
-                    if now >= dt[0] - WARN_BEFORE}
+                    if now >= min(dt[0], early.get(tid, dt[0])) - WARN_BEFORE}
             if not live:
                 continue
             if leaders is None:
@@ -1831,6 +1876,13 @@ def _run_leader(db, m, prof, date, live, defs, now, tally, leader_close,
         # what says the task is theirs at all, and whether it is automatic.
         if not s or not s.get("enabled") or not is_auto(s):
             continue
+        if check in OWN_HOUR:
+            own = _leader_own_due(s, m.shift, date)
+            if own is not None and own[0] < due:
+                due, hhmm = own
+            # The gate may have opened early for another leader of the unit.
+            if now < due - WARN_BEFORE:
+                continue
         if cells is None:
             # Once per leader-day, never once per task: each call costs a
             # `unit_floor` query plus a `filing_cells` query, and the answer

@@ -296,5 +296,6 @@ the leader's `LeaderTaskEntry` itself and closes the task.
   fix, so it is named rather than absorbed as the leader's failure. One leader of
   Aripova Manzura's unit was in that state on the 11 Sep copy.
 - **#4 obxod is `tasker_kru` from 3 Dec 2026** — read from Tasker's КРУ cards
-  at the end of the shift, no screenshot. Its rules, the night's two calendar
+  at each one's own closing hour, no screenshot — the ONE check asked at a
+  LEADER's own earlier hour too (`OWN_HOUR`). Its rules, the night's two calendar
   days, the cache and the per-shift switch are in docs/tasker.md «Phase 2».
