@@ -705,32 +705,50 @@ one exception to «A day closes BY HAND only» above; the manual close and its
   per-shift setting for the two clocks; a worker still shown inside keeps the
   hours the stored read gave them.
 
-## A close REJECTS the day's draft documents (`_reject_drafts_at_close`, 2026-11-26)
+## A close APPROVES the day's draft documents as «System» (`_settle_drafts_at_close`, 2026-12-02)
 
-The operator, after Niyozov Izzatilla's 25.11 stayed ⏳ on /zagruzka although
-he had closed it: «If it's not approved by the closure, the document should be
-marked as rejected by the one who closed the day.» A draft document (transfer
-#2350 to Yogmirov Feruz) keeps a closed day «closed» instead of «confirmed»
-(`day_state.confirmed_pairs`), and the /zagruzka tables show only confirmed
-days — while the heatmap's own figures need only the close (`_closed_pairs`),
-so the page had the numbers and hid them behind a ⏳ that said «not closed».
+The operator, 2026-12-02, after Abdukarimov Sanjar's transfer of two workers to
+Chak-chak (1 Dec) came back «❌ Rad etildi — Abdukarimov Sanjar» although nobody
+had pressed reject: «if nobody approves by the end of the deadline it approves
+by the system, the rejection will be only by clicking.»
 
-- **Both closes do it**: a person's (`close_day` — /staff, Kunlik, an admin
-  on a brigadir's behalf) and the platform's (`_auto_close_one`, «System»).
-  Every draft (`people_exchange`, `role_change`) of THAT unit-day becomes
-  `rejected`, decided by the closer (name, telegram id, a «rejected» history
-  row) — inside the close's own transaction, so the day is confirmed the
-  moment it closes, and a close refused or lost to a same-second close rejects
-  nothing. The rows are locked like every other decision on a document
-  (`FOR UPDATE`, documents before the day), so an approval tapped in the same
-  second either lands first or finds the document rejected.
-- **After the commit, what a reject always does**: a Jurnal
-  row (`lab.live_document_rejected`, details naming `closed_by`; source
-  «system» for the automatic close), the filer's notice (`_tell_rejected` —
-  never to the closer themself) and the admins' one-tap cards retired.
+**The deadline is the day's close** — a person's (`close_day`: /staff, Kunlik,
+an admin on a brigadir's behalf) or the platform's (`_auto_close_one`, S1 D+1
+10:00, S2 D+1 19:00 / 21:00 before a Friday). A document has no clock of its
+own. Every draft (`people_exchange`, `role_change`) of THAT unit-day still
+waiting then is **approved by «System»** (telegram id 0), whoever closed the
+day — never the closer's name, so nobody reads as having decided a document
+they never opened.
+
+- **Through `_approve`, the same checks as a tap**: the workers still stand
+  where the move takes them from (`not_here`, `late_arrival`), it breaks no
+  approved move (`breaks`), the day is within `STALE_APPROVE_DAYS`. Drafts are
+  taken in id order and each flushed, so the next one's checks see it posted.
+- **A draft those checks REFUSE is the one rejection left** — it cannot be
+  posted by anybody, and a draft may not outlive the close (it keeps the day
+  from being confirmed). Rejected by «System» with the refusal's sentence in
+  its history (`detail.reason`, `at_close`) and the journal row.
+- **Inside the close's own transaction**, so the day is confirmed the moment it
+  closes. The drafts are locked (`FOR UPDATE`), then the day (`_day_lock`) —
+  the order a tapped approval takes — so a tap in the same second either lands
+  first or finds the document decided.
+- **After the commit** (`_tell_drafts_settled`), per document what a tap does:
+  a Jurnal row as «System» (`lab.live_document_approved` / `…_rejected`,
+  details naming `closed_by`), the approval notice to both units and the
+  documents grantees (`_notify_doc("approved")`) or the filer's rejection
+  notice, the one-tap cards retired «✅ · System». Then `_recopy` of EVERY
+  closed unit of the day: a posted transfer moves hours into the receiving
+  unit too, which may have closed already, and the close's own copy was built
+  before the approval.
 - **Not covered**: pending DELETION requests (`live_deletions`) still hold a
-  closed day back, and so do drafts on days closed before this rule (it acts
-  at the close only). /staff's documents list and badge re-read after a close.
+  closed day back. Drafts the 26 Nov – 2 Dec rule rejected stay rejected; an
+  admin reopens the day and the transfer is filed again.
+
+**History.** From 2026-11-26 to 2026-12-02 the close REJECTED every draft in
+the closer's name (`_reject_drafts_at_close`, Burkhon Nurmurodov's v4.671.0;
+the operator then: «If it's not approved by the closure, the document should be
+marked as rejected by the one who closed the day», after Niyozov Izzatilla's
+25.11 sat ⏳ on /zagruzka behind draft transfer #2350 to Yogmirov Feruz).
 
 
 ## A unit's cells NOT counted in the загрузка are on its /staff list too (`live_staff.load(with_off)`, 2026-11-24)
