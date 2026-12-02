@@ -139,7 +139,8 @@ export default function Skus() {
     }[sort.key] || ((r) => r.name);
     const keyed = list.map((r) => [val(r), r]);
     const dir = sort.dir === "desc" ? -1 : 1;
-    const coll = new Intl.Collator(undefined, { numeric: true });
+    // Punctuation ignored: «# ПФ Торт…» sorts under П, not ahead of every name.
+    const coll = new Intl.Collator(undefined, { numeric: true, ignorePunctuation: true });
     keyed.sort((a, b) => (coll.compare(a[0], b[0]) || coll.compare(a[1].name, b[1].name)) * dir);
     return keyed.map((x) => x[1]);
   }, [scoped, search, gap, sort]);
@@ -205,7 +206,7 @@ export default function Skus() {
     <span style={{ color: "var(--status-warn)" }} title={r.wc}>{t("skus.noCell")}</span>
   ));
   const ownerOf = (r) => (r.owner ? <Person raw={r.owner} shown={r.ownerShown} />
-    : r.cellId ? <span style={{ color: "var(--status-warn)" }}>{t("admin.profiles.cellUnassigned")}</span> : null);
+    : r.cellId ? <span style={{ color: "var(--status-warn)" }}>{t("skus.noOwner")}</span> : null);
 
   const mobile = loading ? (
     <div className="grid gap-3">

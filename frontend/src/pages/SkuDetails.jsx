@@ -78,7 +78,7 @@ function Place({ p, t, tl, tx, lang, factories }) {
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         {p.cell && (
           <PersonTile role={t("admin.profiles.colCellOwner")} raw={p.owner} shown={p.owner ? tl(p.owner) : ""}
-            code={p.cell.code} empty={t("admin.profiles.cellUnassigned")} warn />
+            code={p.cell.code} empty={t("skus.noOwner")} warn />
         )}
         <PersonTile role={t("admin.profiles.colSupervisor")} raw={p.unit.name} shown={tl(p.unit.name || "")}
           empty={t("admin.profiles.cellUnassigned")} warn />
