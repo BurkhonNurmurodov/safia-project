@@ -332,6 +332,8 @@ async def lifespan(app: FastAPI):
     # The items the operator's answers place in a cell, linked (once, 2026-12-02, mirrored in passenger_wsgi.py).
     from app.startup import link_equipment_cells
     later(link_equipment_cells)
+    from app.startup import link_equipment_cells_rest
+    later(link_equipment_cells_rest)
     # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
     from app.startup import seed_owners
     later(seed_owners)

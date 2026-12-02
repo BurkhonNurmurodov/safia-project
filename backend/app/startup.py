@@ -5139,14 +5139,33 @@ def _id_runs(s: str) -> list[int]:
 
 
 def link_equipment_cells() -> None:
+    _link_equipment(EQUIPMENT_CELLS_FLAG, _EQUIPMENT_CELLS, "Uskunalar · uskunalar yacheykalarga bog'landi")
+
+
+# …and the last 8 (2026-12-02, the operator: «Why these are left without
+# connection. I remember answering these questions» — they had: one cell per
+# item, by machine type, within the leader's own cells). The Unifiller
+# depositors go with the batter mixers on Normanov's 7213; the waffle irons make
+# product, so Xidirova's 2312, not Jurayeva's packing 2811; the Robot Coupe and
+# the soufflé doser fit both cakes cells, so — as with twin cells — the first
+# leader named, Yusupova's 4113.
+EQUIPMENT_CELLS_REST_FLAG = "equipment_cells_linked_2026_12_02_rest"
+_EQUIPMENT_CELLS_REST = {"7213": "119-120", "4113": "161-162", "2312": "198-201"}
+
+
+def link_equipment_cells_rest() -> None:
+    _link_equipment(EQUIPMENT_CELLS_REST_FLAG, _EQUIPMENT_CELLS_REST,
+                    "Uskunalar · qolgan 8 ta uskuna yacheykaga bog'landi")
+
+
+def _link_equipment(flag: str, links: dict, title: str) -> None:
     from app.models import Equipment
 
-    title = "Uskunalar · uskunalar yacheykalarga bog'landi"
     db = SessionLocal()
     try:
-        if db.query(AppSetting).filter_by(key=EQUIPMENT_CELLS_FLAG).first():
+        if db.query(AppSetting).filter_by(key=flag).first():
             return
-        want = {i: code for code, runs in _EQUIPMENT_CELLS.items() for i in _id_runs(runs)}
+        want = {i: code for code, runs in links.items() for i in _id_runs(runs)}
         linked = had = renamed = 0
         clash = []
         for e in db.query(Equipment).order_by(Equipment.id).all():
@@ -5164,7 +5183,7 @@ def link_equipment_cells() -> None:
             if (brig, lead) != (e.brigadir, e.leader):
                 e.brigadir, e.leader = brig, lead
                 renamed += 1
-        db.add(AppSetting(key=EQUIPMENT_CELLS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         gone = sorted(want)
         print(f"[startup] equipment cells: linked {linked}, already {had}, renamed {renamed}, "

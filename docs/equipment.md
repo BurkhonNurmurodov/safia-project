@@ -91,8 +91,10 @@ is the register linked to cells and kept in step with Verifix.
   `cell_leader`, after the stored columns — `docs/ext-api.md`).
 - **One cell per item** (the operator), chosen by the leader's OWN cells on
   Verifix — a leader holding several gets the item on the one its machine type
-  fits; twin cells of one name get the first. An item the rule cannot place
-  stays unlinked until the operator decides.
+  fits; twin cells of one name get the first, and where the machine fits two
+  leaders' cells equally, the first leader named. An answered rule is applied,
+  never re-asked — the operator, after 8 such rows were held back: «I remember
+  answering these questions».
 - **Erkanboyev Zafarjon and Niyozov Izzatilla are officially leaders** — their
   units' brigadirs are Suvonov Elshod and Raximova Kamola — while the platform
   keeps each as «Brigadir o'rnida» of a unit of his own. So a linked Sdoba item

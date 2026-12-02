@@ -1325,9 +1325,13 @@ Omonxonova Oisha, «Akbarov Ali» = Akbarov Tursunali) and ruled:
 The step links **218** rows (`_EQUIPMENT_CELLS`; 2 of them already carried
 7314) and rewrites every row's typed brigadir / leader into the platform's names
 (`_EQUIPMENT_BRIGADIRS`, `_EQUIPMENT_LEADERS` — «Maksudov Alisher», on no unit,
-keeps his). Left unlinked: 8 rows the rule cannot place (four waffle irons
-2312 / 2811, two Unifiller depositors 7213 / 7214, a Robot Coupe and a soufflé
-doser 4113 / 4112) and the 93 rows naming no leader — the operator reviews
-proposals for those first. Once (`equipment_cells_linked_2026_12_02`); a row
+keeps his). The same day a second step (`startup.link_equipment_cells_rest`)
+linked the 8 rows the first had held back as «the rule cannot place» — the
+operator: «I remember answering these questions»; the rule had placed them:
+the two Unifiller depositors → 7213 (with the batter mixers), the four waffle
+irons → 2312 (production, not Jurayeva's packing 2811), the Robot Coupe and the
+soufflé doser → 4113 (both cells fit, so the first leader named, as with twin
+cells). **226 of 226 rows naming a leader are linked**; only the 93 rows naming
+no leader wait — the operator reviews proposals for those first. Once (`equipment_cells_linked_2026_12_02`); a row
 whose cell was set to something else meanwhile is left alone and named in the
 DM report.
