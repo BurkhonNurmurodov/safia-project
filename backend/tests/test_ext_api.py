@@ -92,12 +92,20 @@ class ExtApiTest(unittest.TestCase):
         from app.routers import equipment
         from app.services import ext_api_manual as m
         # the door sends the register's own columns, and the manual documents them, in that order
-        self.assertEqual(ext_api.EQUIPMENT_FIELDS, ("id", *equipment.FIELDS))
+        self.assertEqual(ext_api.EQUIPMENT_FIELDS, ("id", *equipment.FIELDS, *equipment.DERIVED))
         self.assertEqual([f for f, _t, _k in m._rows("equipment")], list(ext_api.EQUIPMENT_FIELDS))
-        row = SimpleNamespace(**{k: "" for k in ext_api.EQUIPMENT_FIELDS})
+        row = SimpleNamespace(**{k: "" for k in ("id", *equipment.FIELDS)})
         row.id, row.name_doc, row.status = 7, "Food Mixer", "c"
-        out = ext_api._equipment(row)
+        out = ext_api._equipment(row, {})
         self.assertEqual((out["id"], out["name_doc"], out["status"], out["serial"]), (7, "Food Mixer", "c", None))
+        self.assertEqual((out["cell_brigadir"], out["cell_leader"]), (None, None))
+        # a linked row carries its cell's brigadir and leader today, by the platform's names
+        row.cell_code = "9412, 9423"
+        by_code = {"9412": {"id": 1, "brigadir": "Niyozov Izzatilla", "leader": "Niyozov Izzatilla X"},
+                   "9423": {"id": 2, "brigadir": "Olishev Islom", "leader": None}}
+        out = ext_api._equipment(row, by_code)
+        self.assertEqual((out["cell_code"], out["cell_brigadir"], out["cell_leader"]),
+                         ("9412, 9423", "Niyozov Izzatilla, Olishev Islom", "Niyozov Izzatilla X"))
         # a column the register gains is listed at once, in the general words until its own are written
         with mock.patch.object(ext_api, "EQUIPMENT_FIELDS", (*ext_api.EQUIPMENT_FIELDS, "room")):
             for lang in m.LANGS:

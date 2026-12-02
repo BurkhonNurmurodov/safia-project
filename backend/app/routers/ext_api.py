@@ -28,7 +28,7 @@ from app.database import get_db
 from app.models import ApiToken, Attendance, Equipment, Manager
 from app.routers import equipment as equipment_register
 from app.routers.ovens import _ip, _refuse
-from app.services import (api_tokens, cell_lookup, live_day, live_staff, ops_door, pp_containers,
+from app.services import (api_tokens, cell_lookup, equipment_cells, live_day, live_staff, ops_door, pp_containers,
                           verifix_live, wc_group, zagruzka_source)
 from app.services.cell_lookup import norm_code
 
@@ -248,13 +248,17 @@ def attendance(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
 # The register's OWN columns — the page's form (`routers/equipment.FIELDS`), so a
 # column added, renamed or removed there is this door's at once (the operator,
 # 2026-11-30: «every API endpoint should be in sync with the structure itself»).
-# The manual reads this same tuple (`ext_api_manual._rows`).
-EQUIPMENT_FIELDS = ("id", *equipment_register.FIELDS)
+# The manual reads this same tuple (`ext_api_manual._rows`). The linked cell's
+# brigadir and leader today (`equipment.DERIVED`) follow the stored columns, as
+# the page prints them.
+EQUIPMENT_FIELDS = ("id", *equipment_register.FIELDS, *equipment_register.DERIVED)
 
 
-def _equipment(e) -> dict:
+def _equipment(e, by_code: dict) -> dict:
     """One register row; a blank column is null, as everywhere on this API."""
-    row = {k: getattr(e, k) for k in EQUIPMENT_FIELDS}
+    row = {k: getattr(e, k) for k in EQUIPMENT_FIELDS if k not in equipment_register.DERIVED}
+    link = equipment_cells.live(e.cell_code, by_code)
+    row.update({k: link[k] for k in equipment_register.DERIVED})
     return {k: None if v == "" else v for k, v in row.items()}
 
 
@@ -263,4 +267,5 @@ def equipment(db: Session = Depends(get_db)):
     """The «Uskunalar» register, every row (docs/equipment.md). Only a token
     made for this endpoint by a profile with the «Uskunalar» tab reaches it
     (`_client`)."""
-    return {"equipment": [_equipment(e) for e in db.query(Equipment).order_by(Equipment.id).all()]}
+    by_code = equipment_cells.cells(db)
+    return {"equipment": [_equipment(e, by_code) for e in db.query(Equipment).order_by(Equipment.id).all()]}

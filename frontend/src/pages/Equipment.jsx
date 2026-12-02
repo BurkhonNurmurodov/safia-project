@@ -5,7 +5,10 @@
 // filter, sorting and paging all run on the rows the server returned (a few
 // hundred). Columns are shown / hidden / reordered with `ColumnsPicker`, saved
 // per profile (/api/ui-prefs/equipment_cols). «Mas'ul shaxs» is PICKED from the
-// Verifix directory (`ResponsibleField`), never typed.
+// Verifix directory (`ResponsibleField`), never typed. A row whose «Mas'ul
+// yacheyka» names a platform cell is LINKED (2026-12-02): its brigadir and
+// leader are that cell's today, as the server reads them (`cells`,
+// `cell_brigadir`, `cell_leader`), and the typed ones step aside.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge } from "lucide-react";
@@ -23,6 +26,7 @@ import Button from "../components/ui/Button";
 import StyledSelect from "../components/ui/StyledSelect";
 import ColumnsPicker from "../components/ui/ColumnsPicker";
 import { PersonLink } from "../components/people/peopleUtil";
+import CellLink from "../components/ui/CellLink";
 import { useTranslit } from "../utils/transliterate";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
@@ -51,6 +55,10 @@ const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--bor
 
 const fold = (s) => String(s ?? "").toLowerCase();
 const nameOf = (r) => r.name_real || r.name_doc || `#${r.id}`;
+// What the row's brigadir / leader columns print: the linked cell's, else the typed text.
+const isLinked = (r) => !!r.cells?.length;
+const shownOf = (r, k) => (isLinked(r) ? (k === "brigadir" ? r.cell_brigadir : r.cell_leader) || "" : r[k]);
+const CODE_SPLIT = /[\s,;/]+/;
 
 export default function Equipment() {
   const T = useET();
@@ -108,10 +116,11 @@ export default function Equipment() {
     const n = fold(q).trim();
     const list = rows.filter((r) =>
       (!dept || r.department === dept) && (!grade || r.status === grade) &&
-      (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) || (r.responsible && fold(tl(r.responsible)).includes(n))));
+      (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) ||
+        [r.responsible, shownOf(r, "brigadir"), shownOf(r, "leader")].some((v) => v && (fold(v).includes(n) || fold(tl(v)).includes(n)))));
     const dir = sortNow.dir === "asc" ? 1 : -1;
     const key = sortNow.key;
-    const val = (r) => (key === "id" ? r.id : fold(r[key]));
+    const val = (r) => (key === "id" ? r.id : fold(key === "brigadir" || key === "leader" ? shownOf(r, key) : r[key]));
     return list.slice().sort((a, b) => {
       const x = val(a), y = val(b);
       // blanks always last, whichever way the column runs
@@ -146,7 +155,10 @@ export default function Equipment() {
   const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); toast.success(msg); };
 
   const save = useMutation({
-    mutationFn: ({ id, ...body }) => (id ? api.put(`/api/admin/equipment/${id}`, body) : api.post("/api/admin/equipment", body)),
+    mutationFn: (f) => {
+      const body = Object.fromEntries(FIELD_KEYS.map((k) => [k, f[k]]));   // never the form's own `_live`
+      return f.id ? api.put(`/api/admin/equipment/${f.id}`, body) : api.post("/api/admin/equipment", body);
+    },
     onSuccess: (_, v) => { setForm(null); after(v.id ? T.saved : T.created); },
     onError: () => toast.error(T.failed),
   });
@@ -156,7 +168,12 @@ export default function Equipment() {
   });
 
   const openNew = () => setForm({ id: null, ...EMPTY, department: dept });
-  const openEdit = (r) => setForm({ id: r.id, ...Object.fromEntries(FIELD_KEYS.map((k) => [k, r[k] ?? ""])) });
+  const openEdit = (r) => setForm({
+    id: r.id, ...Object.fromEntries(FIELD_KEYS.map((k) => [k, r[k] ?? ""])),
+    _live: isLinked(r) ? { cell: r.cell_code, brigadir: r.cell_brigadir || "", leader: r.cell_leader || "" } : null,
+  });
+  // The linked cell's names stand in the form while its «Mas'ul yacheyka» is unchanged.
+  const live = form?._live && form.cell_code === form._live.cell ? form._live : null;
   const nameMissing = form && !form.name_real.trim() && !form.name_doc.trim();
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -181,9 +198,19 @@ export default function Equipment() {
       );
       case "inv_code": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.inv_code, 120)}</td>;
       case "department": return <td key={k} className="px-3 py-2">{txt(r.department, 200)}</td>;
-      case "brigadir": return <td key={k} className="px-3 py-2">{txt(r.brigadir, 180)}</td>;
-      case "leader": return <td key={k} className="px-3 py-2">{txt(r.leader, 180)}</td>;
-      case "cell_code": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.cell_code, 100)}</td>;
+      case "brigadir":
+      case "leader": { const v = shownOf(r, k); return <td key={k} className="px-3 py-2">{txt(v && tl(v), 180)}</td>; }
+      case "cell_code": return (
+        <td key={k} className="px-3 py-2 tabular-nums">
+          {isLinked(r)
+            ? <span className="block truncate" style={{ maxWidth: 100 }}>
+                {r.cell_code.split(CODE_SPLIT).filter(Boolean).map((c, j) => (
+                  <span key={j}>{j > 0 && ", "}<CellLink id={r.cells.find((x) => x.code === c)?.id}>{c}</CellLink></span>
+                ))}
+              </span>
+            : txt(r.cell_code, 100)}
+        </td>
+      );
       case "responsible": return (
         <td key={k} className="px-3 py-2">
           {r.responsible && r.responsible_id
@@ -291,11 +318,13 @@ export default function Equipment() {
               <input className={inputCls} style={inputStyle} value={form.department} onChange={set("department")} maxLength={120} list="equipment-depts" />
               <datalist id="equipment-depts">{depts.map((d) => <option key={d} value={d} />)}</datalist>
             </FormField>
-            <FormField label={T.colBrig}>
-              <input className={inputCls} style={inputStyle} value={form.brigadir} onChange={set("brigadir")} maxLength={120} />
+            <FormField label={T.colBrig} hint={live ? fill(T.fromCell, { code: live.cell }) : null}>
+              <input className={inputCls} style={live ? { ...inputStyle, color: "var(--text-3)" } : inputStyle} maxLength={120}
+                value={live ? tl(live.brigadir) : form.brigadir} onChange={set("brigadir")} disabled={!!live} />
             </FormField>
-            <FormField label={T.colLeader}>
-              <input className={inputCls} style={inputStyle} value={form.leader} onChange={set("leader")} maxLength={120} />
+            <FormField label={T.colLeader} hint={live ? fill(T.fromCell, { code: live.cell }) : null}>
+              <input className={inputCls} style={live ? { ...inputStyle, color: "var(--text-3)" } : inputStyle} maxLength={120}
+                value={live ? tl(live.leader) : form.leader} onChange={set("leader")} disabled={!!live} />
             </FormField>
             <FormField label={T.colCell}>
               <input className={inputCls} style={inputStyle} value={form.cell_code} onChange={set("cell_code")} maxLength={40} />

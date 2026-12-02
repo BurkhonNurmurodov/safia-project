@@ -1300,3 +1300,34 @@ with them.» Once, under `oneshot:guests_cells_verifix_dec01`:
   logins with their passwords and each Verifix answer. A login whose password
   cannot be read back gets a fresh one first, so the DM is never wrong. The
   passwords are never printed or logged.
+
+## The «Uskunalar» items linked to their cells (`startup.link_equipment_cells`, 2026-12-02)
+
+The equipment register (319 rows, untouched since its seed on 17 Nov) named
+its brigadir and leader as free text in the sheet's spelling. Read from
+production through the report door and matched to the platform's profiles,
+every one of the sheet's 30 leader names and 17 brigadir spellings is a person
+on the platform; the operator confirmed each doubtful one in turn
+(«Abduraxiqov Aktam» = Abdirafikov Adxamjon, «Nodir» = Turdimurodov Nodirjon,
+«Hasan» = Abdullayev Hasan, «Gulnora opa» = Alimova Gulnora, «Oysha» =
+Omonxonova Oisha, «Akbarov Ali» = Akbarov Tursunali) and ruled:
+
+- two leaders and two brigadirs on a row = shift 1, then shift 2 (Sdoba B 3 →
+  9412 · 9423); two pairs on one shift (Vipekaniye №2) and two leaders under one
+  brigadir share the items;
+- the sheet predates a Maksumov ↔ Hakimov cell swap — the cell's own unit is the
+  truth («Korj A 2,20» is Normanov's 7213, now Hakimov's);
+- «Zagotovka Pirog A 2» was Usmonjonov's (left 13 Oct) → cell 4421, no leader;
+  «Napaleon A 2,22» → 7212; the HAB A2 tray cleaner → 0910;
+- a leader with several cells: ONE cell per item, by machine type, within the
+  leader's own Verifix cells; twins of one name → the first.
+
+The step links **218** rows (`_EQUIPMENT_CELLS`; 2 of them already carried
+7314) and rewrites every row's typed brigadir / leader into the platform's names
+(`_EQUIPMENT_BRIGADIRS`, `_EQUIPMENT_LEADERS` — «Maksudov Alisher», on no unit,
+keeps his). Left unlinked: 8 rows the rule cannot place (four waffle irons
+2312 / 2811, two Unifiller depositors 7213 / 7214, a Robot Coupe and a soufflé
+doser 4113 / 4112) and the 93 rows naming no leader — the operator reviews
+proposals for those first. Once (`equipment_cells_linked_2026_12_02`); a row
+whose cell was set to something else meanwhile is left alone and named in the
+DM report.

@@ -8,6 +8,11 @@ hand — add, change, delete — seeded once from the workbook
 «Mas'ul shaxs» is PICKED from the Verifix directory (2026-11-20): the body
 carries `responsible_id`, and the name stored beside it is the directory's,
 never the client's. A row typed by hand before keeps its text with no id.
+
+A row whose «Mas'ul yacheyka» names a platform cell is LINKED to it
+(2026-12-02, `services/equipment_cells.py`): every answer carries that cell's
+brigadir and leader as the platform names them today (`DERIVED`), and the page
+prints those instead of the typed ones.
 """
 from __future__ import annotations
 
@@ -20,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Equipment
 from app.permissions import require_page
-from app.services import action_log, people
+from app.services import action_log, equipment_cells, people
 
 router = APIRouter(prefix="/api/admin/equipment", tags=["equipment"])
 
@@ -55,11 +60,15 @@ class EquipmentIn(BaseModel):
 
 
 FIELDS = tuple(EquipmentIn.model_fields)
+# Read off the linked cell, never stored: its brigadir and leader today (None
+# when the row is not linked, or the cell has nobody in that place).
+DERIVED = ("cell_brigadir", "cell_leader")
 
 
-def _out(e: Equipment) -> dict:
+def _out(e: Equipment, by_code: dict) -> dict:
     d = {k: getattr(e, k) for k in FIELDS}
     d["id"] = e.id
+    d.update(equipment_cells.live(e.cell_code, by_code))
     return d
 
 
@@ -99,7 +108,8 @@ def _responsible(db: Session, body: EquipmentIn, data: dict, e: Optional[Equipme
 @router.get("")
 def list_equipment(db: Session = Depends(get_db), _: dict = Depends(require_page("equipment"))):
     rows = db.query(Equipment).order_by(Equipment.id).all()
-    return {"rows": [_out(e) for e in rows]}
+    by_code = equipment_cells.cells(db)
+    return {"rows": [_out(e, by_code) for e in rows]}
 
 
 @router.get("/people")
@@ -128,7 +138,7 @@ def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: di
     db.refresh(e)
     action_log.record(db, category="config", action="equipment.created", actor=admin,
                       target_kind="equipment", target_id=e.id, target_name=_title(e))
-    return _out(e)
+    return _out(e, equipment_cells.cells(db))
 
 
 @router.put("/{eid}")
@@ -150,7 +160,7 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
     if changes:
         action_log.record(db, category="config", action="equipment.updated", actor=admin,
                           target_kind="equipment", target_id=e.id, target_name=_title(e), changes=changes)
-    return _out(e)
+    return _out(e, equipment_cells.cells(db))
 
 
 @router.delete("/{eid}")

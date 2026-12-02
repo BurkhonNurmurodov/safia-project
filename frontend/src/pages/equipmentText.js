@@ -21,7 +21,7 @@ const uz = {
   respPick: "Xodimni tanlang", respSearch: "Ism bo'yicha qidirish (Verifix)…", respTypeMore: "Kamida 2 ta harf yozing",
   respSearching: "Qidirilmoqda…", respNotFound: "Hech kim topilmadi", respMore: "Yana bor — ismni aniqroq yozing",
   respDirEmpty: "Verifix ro'yxati hali o'qilmagan", respNone: "Mas'ul shaxsni olib tashlash",
-  respTyped: "Qo'lda yozilgan", respTypedHint: "Qo'lda yozilgan — Verifixdan xodimni tanlang",
+  respTyped: "Qo'lda yozilgan", respTypedHint: "Qo'lda yozilgan — Verifixdan xodimni tanlang", fromCell: "{code} yacheykasidan",
   errTitle: "Ma'lumotlarni yuklab bo'lmadi", errMsg: "Server javob bermadi.", retry: "Qayta urinish",
 };
 
@@ -40,7 +40,7 @@ const uz_cyrl = {
   respPick: "Ходимни танланг", respSearch: "Исм бўйича қидириш (Verifix)…", respTypeMore: "Камида 2 та ҳарф ёзинг",
   respSearching: "Қидирилмоқда…", respNotFound: "Ҳеч ким топилмади", respMore: "Яна бор — исмни аниқроқ ёзинг",
   respDirEmpty: "Verifix рўйхати ҳали ўқилмаган", respNone: "Масъул шахсни олиб ташлаш",
-  respTyped: "Қўлда ёзилган", respTypedHint: "Қўлда ёзилган — Verifixдан ходимни танланг",
+  respTyped: "Қўлда ёзилган", respTypedHint: "Қўлда ёзилган — Verifixдан ходимни танланг", fromCell: "{code} ячейкасидан",
   errTitle: "Маълумотларни юклаб бўлмади", errMsg: "Сервер жавоб бермади.", retry: "Қайта уриниш",
 };
 
@@ -59,7 +59,7 @@ const ru = {
   respPick: "Выберите сотрудника", respSearch: "Поиск по имени (Verifix)…", respTypeMore: "Введите хотя бы 2 буквы",
   respSearching: "Поиск…", respNotFound: "Никого не найдено", respMore: "Есть ещё — уточните имя",
   respDirEmpty: "Справочник Verifix ещё не прочитан", respNone: "Убрать ответственное лицо",
-  respTyped: "Введено вручную", respTypedHint: "Введено вручную — выберите сотрудника из Verifix",
+  respTyped: "Введено вручную", respTypedHint: "Введено вручную — выберите сотрудника из Verifix", fromCell: "Из ячейки {code}",
   errTitle: "Не удалось загрузить данные", errMsg: "Сервер не ответил.", retry: "Повторить",
 };
 
@@ -78,7 +78,7 @@ const en = {
   respPick: "Pick a worker", respSearch: "Search by name (Verifix)…", respTypeMore: "Type at least 2 letters",
   respSearching: "Searching…", respNotFound: "Nobody found", respMore: "There are more — type more of the name",
   respDirEmpty: "The Verifix directory has not been read yet", respNone: "Remove the responsible person",
-  respTyped: "Typed by hand", respTypedHint: "Typed by hand — pick the worker from Verifix",
+  respTyped: "Typed by hand", respTypedHint: "Typed by hand — pick the worker from Verifix", fromCell: "From cell {code}",
   errTitle: "Could not load the data", errMsg: "The server did not answer.", retry: "Try again",
 };
 

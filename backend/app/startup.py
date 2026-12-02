@@ -5044,6 +5044,147 @@ def seed_equipment() -> None:
         db.close()
 
 
+# ── «Uskunalar» items linked to their cells (docs/equipment.md) ─────────────
+# 2026-12-02, the operator, after going through the register's leaders one
+# question at a time: «ship the certain connections. Connect the INV to the
+# cell. Display our version of the names of the leaders and supervisors.»
+# 218 of the 226 rows naming a leader get the cell their answers gave (one
+# cell per item; «9412, 9423» = the Sdoba items' shift-1 and shift-2 cells,
+# the sheet's two-and-two rule). The other 8 — and the 93 rows naming no
+# leader — stay unlinked: the rule picked no cell for them, and the operator
+# reviews proposals first. A linked row's brigadir and leader are then READ off
+# its cell (`services/equipment_cells.py`); every row's typed brigadir and
+# leader are rewritten from the sheet's spelling to the platform's names
+# (`Maksudov Alisher`, on no unit, keeps his). Once; a row whose cell was set
+# to something else meanwhile is left alone and named in the report.
+EQUIPMENT_CELLS_FLAG = "equipment_cells_linked_2026_12_02"
+_EQUIPMENT_CELLS = {   # cell code(s) → register ids («a-b» = a run)
+    "7314": "1-2",
+    "7611": "3-7 9-10",
+    "7511": "11-16",
+    "7311": "17-25 29-33",
+    "7312": "26-28 34-35",
+    "7411": "36-42",
+    "8920": "43-63",
+    "7212": "64-66",
+    "0910": "67",
+    "7711": "80-87",
+    "8811": "88-103",
+    "7213": "104-118",
+    "6411": "121-122",
+    "8911": "124-128",
+    "6712": "129-130",
+    "4421": "131-136",
+    "2521": "137-140",
+    "4521": "141",
+    "4614": "142-145",
+    "4221": "147-160",
+    "3911": "163-165",
+    "6911": "166-174",
+    "7011": "184-189",
+    "2312": "190-197",
+    "2811": "202-203",
+    "0811": "206-224",
+    "9412, 9423": "283-310",
+}
+_EQUIPMENT_BRIGADIRS = {   # the sheet's text → the platform's unit names
+    "Akbarov Ali": "Akbarov Tursunali",
+    "Artikova Ma'suda": "Artikova Masuda",
+    "Ergashev Muhriddin": "Ergashev Muxriddin",
+    "Gulnora opa": "Alimova Gulnora Ismailovna",
+    "Hakimov Ruslan": "Xakimov Ruslan",
+    "O'rozov Asqar": "O'razov Asqar",
+    "Ortiqova Masuda": "Artikova Masuda",
+    "Rahimova Kamola,Hakimov Ruslan": "Raximova Kamola, Xakimov Ruslan",
+    "Rahimova Kamola,Olishov Islom": "Raximova Kamola, Olishev Islom",
+    "Tolipova Ma'mura": "Talipova Mamura",
+    "Tolipova Mamura": "Talipova Mamura",
+}
+_EQUIPMENT_LEADERS = {     # the sheet's text → the platform's profile names
+    "Abduhoshimov Ixtiyor": "Abduxoshimov Ixtiyorjon Ikrom O’g'li",
+    "Amirovova Elnura": "Amirova Elnora Uktamovna",
+    "Ashurov Shaahzod": "Ashurov Shohzod Abdiqahhor Og'li",
+    "G'iyosova Hilola": "Giyasova Xilola Taxirdjanovna",
+    "Hasan": "Abdullayev Hasan Quddus O'g'li",
+    "Inoyateva Habiba": "Inoyatova Xabiba Gapirovna",
+    "Jonnayev Asliddin": "Jonnayev Asliddin Akromovich",
+    "Karimjonova Mohinur": "Karimjonova Mohinur Sherzod Qizi",
+    "Karimov Asqar": "Karimov Asqar Akrom O'g'li",
+    "Ko'lboyeva Jumagul": "Kulboyeva Djumagul Satibaldiyevna",
+    "Mahmudov Mirvohid": "Maxmudov Mirvoxid Zokirovich",
+    "Mamajanov Sardor": "Mamajonov Sardorbek Murodjon O'g'li",
+    "Nabixonov Amirxon": "Nabixonov Amirxon Ma'rupxon O'g'li",
+    "Niyozova Izzatulla,Abduraxiqov Aktam": "Niyozov Izzatilla Xikmatulla O'g'li, Abdirafikov Adxamjon Abdumalik Ogli",
+    "Nodir": "Turdimurodov Nodirjon Latibjon O'g'li",
+    "Normonov Xurshid": "Normanov Xurshidbek Musaddin O’g'li",
+    "Oysha": "Omonxonova Oisha Akbar Qizi",
+    "Rajabov Shuhrat": "Radjapov Shuxrat Raxim O'g'li",
+    "Ro'ziyeva Iqbola": "Ruziyeva Iqbol Jurayevna",
+    "Saidova Hosiyat": "Saidova Xosiyatxon Erkabayevna",
+    "Tursunboyev Abduqodir": "Tursunboyev Abduqodir Absalom O'g'li",
+    "Usmonjonov G'iyosiddin": "Usmonjonov G'iyosjon G'ulom O'g'li",
+    "Xidirova Zebo,Jurayeva Hulkar": "Xidirova Zebo Karimovna, Jurayeva Xulkaroy Nozimjonovna",
+    "Yaxshilikov Diyor": "Yaxshilikov Diyorbek Asomiddin O'g'li",
+    "Yuldashev Abbos,Majidov Olim": "Yo'ldoshev Abbos Ziyoddula O'g'li, Majidov Olimjon Xamid O'g'li",
+    "Yusupova Feruza,rkanboyev Zafarjon": "Yusupova Firuza Rustamovna, Erkanboyev Zafarjon Buribay O'g'li",
+}
+
+
+def _id_runs(s: str) -> list[int]:
+    out = []
+    for part in s.split():
+        a, _, b = part.partition("-")
+        out += range(int(a), int(b or a) + 1)
+    return out
+
+
+def link_equipment_cells() -> None:
+    from app.models import Equipment
+
+    title = "Uskunalar · uskunalar yacheykalarga bog'landi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=EQUIPMENT_CELLS_FLAG).first():
+            return
+        want = {i: code for code, runs in _EQUIPMENT_CELLS.items() for i in _id_runs(runs)}
+        linked = had = renamed = 0
+        clash = []
+        for e in db.query(Equipment).order_by(Equipment.id).all():
+            code = want.pop(e.id, None)
+            if code is not None:
+                if e.cell_code == code:
+                    had += 1
+                elif not e.cell_code:
+                    e.cell_code = code
+                    linked += 1
+                else:
+                    clash.append(f"#{e.id} {e.name_real or e.name_doc}: {e.cell_code} (kutilgan {code})")
+            brig = _EQUIPMENT_BRIGADIRS.get(e.brigadir, e.brigadir)
+            lead = _EQUIPMENT_LEADERS.get(e.leader, e.leader)
+            if (brig, lead) != (e.brigadir, e.leader):
+                e.brigadir, e.leader = brig, lead
+                renamed += 1
+        db.add(AppSetting(key=EQUIPMENT_CELLS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        gone = sorted(want)
+        print(f"[startup] equipment cells: linked {linked}, already {had}, renamed {renamed}, "
+              f"clash {len(clash)}, missing {len(gone)}")
+        _dm_report("ok" if not (clash or gone) else "warn", title,
+                   status=f"{linked + had} ta uskuna yacheykasiga bog'landi",
+                   rows=[("🔗", "Yangi bog'langan", str(linked)),
+                         ("✔️", "Avvaldan shu yacheykada", str(had)),
+                         ("✏️", "Brigadir / lider nomi platformadagidek yozildi", str(renamed)),
+                         ("⚠️", "Boshqa yacheyka yozilgan — tegilmadi", clash),
+                         ("❓", "Ro'yxatda topilmadi (o'chirilgan)", [f"#{i}" for i in gone])],
+                   notes=[("ℹ️", "Bog'langan uskunaning brigadiri va lideri endi yacheykadan olinadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] equipment cells link failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── profile identity ──────────────────────────────────────────────────────────
 # A PROFILE is a person; a telegram_user_roles row is only a login that may act
 # as that person. Anything keyed to a registration splits one person into as

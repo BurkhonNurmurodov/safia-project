@@ -61,3 +61,40 @@ The record is in `docs/ext-api.md`, «The equipment register on the API». A
 column added, renamed or removed here is on the API — and in its manual — at
 once (2026-11-30): the API's columns are this page's form,
 `routers/equipment.FIELDS`.
+
+## An item is linked to its cell (2026-12-02)
+
+The operator: «Connect the INV to the cell. Display our version of the names of
+the leaders and supervisors» — after going through the sheet's leaders one
+question at a time (the matching, the shift rule and every answer are in
+`docs/data-fixes.md`, «The «Uskunalar» items linked to their cells»). The goal
+is the register linked to cells and kept in step with Verifix.
+
+- **«Mas'ul yacheyka» IS the link.** A row whose `cell_code` names a platform
+  cell is linked to it; `services/equipment_cells.py` is THE reading. It may
+  name TWO cells where the item answers to both shifts — «9412, 9423», shift 1
+  then shift 2, the sheet's own order («a row with two leaders and two
+  brigadirs: one answers for shift 1, the other for shift 2»). A code the
+  platform does not know links nothing.
+- **A linked row's brigadir and leader are its cell's TODAY**, by the
+  platform's names — the cell's unit and its leader, which the Verifix sync
+  keeps current — served beside the row as `cells` ([{code, id}]),
+  `cell_brigadir` and `cell_leader` (`equipment.DERIVED`; never stored). A cell
+  swap between units (Maksumov ↔ Hakimov, the reason the sheet was out of date)
+  or a new leader moves every item of the cell by itself; a cell with no leader
+  prints «—» (4421 since Usmonjonov left). The page prints them instead of the
+  typed text, sorts and searches by them, and shows the codes as `CellLink`s;
+  the edit form shows them read-only («{code} yacheykasidan») while
+  «Mas'ul yacheyka» is unchanged. The typed `brigadir` / `leader` stay stored
+  and are what an unlinked row prints.
+- **The external API carries the same two names** (`cell_brigadir`,
+  `cell_leader`, after the stored columns — `docs/ext-api.md`).
+- **One cell per item** (the operator), chosen by the leader's OWN cells on
+  Verifix — a leader holding several gets the item on the one its machine type
+  fits; twin cells of one name get the first. An item the rule cannot place
+  stays unlinked until the operator decides.
+- **Erkanboyev Zafarjon and Niyozov Izzatilla are officially leaders** — their
+  units' brigadirs are Suvonov Elshod and Raximova Kamola — while the platform
+  keeps each as «Brigadir o'rnida» of a unit of his own. So a linked Sdoba item
+  (9412) prints «Niyozov Izzatilla» as its brigadir: the platform's version,
+  until that unit is placed under Raximova.
