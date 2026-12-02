@@ -8,25 +8,28 @@ up-to-date calculation. Until [then] show the old data». The page had FOUR
 admin-only buttons on three tabs, each fetching one source («Verifix'dan
 yangilash», «Hisoblash» / «Yangilash», «Verifix'dan o'qish», «Reyestrni
 yangilash»), and nothing told a reader which of them a figure was waiting on.
-Now one run fetches all of them, in the order they depend on each other:
+Now one run fetches all of them, SIDE BY SIDE (2026-12-01 — one after the
+other the run took ~44 s; none of the reads uses another's table, they meet
+only when the board is built after the run):
 
   1. the Quality register from its Google Sheet (the foreign-objects KPI) —
-     seconds, on its own thread beside step 2. The Quality page has no
+     seconds. The Quality page has no
      scheduled sync at all, so before this the KPI moved only when somebody
      pressed a refresh. A CLOSED month reads its frozen copy; the button
      takes that copy again after a good pull (`foreign_objects.freeze`,
      2026-11-17), the automatic run only for a month that has none yet.
-     After it, on the same thread, the panel's technical audits of the month
+     Beside it, on a thread of its own, the panel's technical audits of the month
      on screen («По дням», the audit KPI's source — `panel_audits.refresh`,
      2026-11-21); a month never read is read even when all else is fresh;
-  2. the Verifix directory (turnover) — minutes. For a PAST month
+  2. the Verifix directory (turnover) — ~16 s. For a PAST month
      (`turnover.PAST_FROM` ≤ m < `START_MONTH`) the same read also computes the
      month and saves it, as «Hisoblash» did; for a CLOSED month the button
      (never the automatic run) closes it again over that read, with the
      reasons list in force now — the reopen / close buttons are gone
      (2026-11-12);
-  3. then the Verifix HR journals (category compliance), after the directory
-     that places their people — the nightly order, 23:40 then 23:55.
+  3. the Verifix HR journals (category compliance) — ~28 s, the slowest. The
+     nightly order (23:40 then 23:55) matters only to a board built between
+     the two reads; this run's board is built after both.
 
 Worker concerns and the technologists' audit read the database as it stands:
 there is nothing to fetch for them.
@@ -51,6 +54,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta, timezone
 from typing import Callable, Optional
 
@@ -68,9 +72,9 @@ QUALITY_SHEET = "quality"     # = routers/quality.SHEET_NAME (a router is not im
 _lock = threading.Lock()
 _run: Optional[dict] = None       # the run under way in THIS process
 _last: Optional[dict] = None      # the last one that finished here
-# A PRESS that came while a run was under way: run again, as the button, the
-# moment it ends (2026-11-16 — presses landed under the page's own run on open
-# and were lost twice in one day; October never re-closed).
+# A PRESS that came while a run was under way (2026-11-16 — presses landed
+# under the page's own run on open and were lost twice in one day; October
+# never re-closed): folded into that run as it ends (`_work`, 2026-12-01).
 _queued: Optional[tuple] = None
 
 
@@ -277,6 +281,16 @@ def _set(step: str, result: dict) -> None:
             _run["steps"][step] = result
 
 
+def _step(step: str, fn: Callable[[], dict]) -> None:
+    """One source on a thread of its own: its outcome is recorded whatever
+    happens — a step left None would read as a success."""
+    try:
+        _set(step, fn())
+    except Exception as exc:  # noqa: BLE001 — a background step reports, never dies silently
+        log.exception("kpi-recalc: step %s failed", step)
+        _set(step, {"ok": False, "error": str(exc)[:300]})
+
+
 def _wait_for(running_fn) -> None:
     """A read somebody else started: wait until it has finished (bounded by
     the read's own stale limit, after which `running` reads False anyway)."""
@@ -339,55 +353,116 @@ def _read(run_fn, running_fn, *args) -> dict:
     return {"ok": bool(res.get("ok")), "error": res.get("error")}
 
 
+def _steps() -> dict:
+    with _lock:
+        return dict(((_run or {}).get("steps") or {}))
+
+
+def _audit_month(m: Optional[date]) -> date:
+    return m or turnover.month_start(turnover.local(turnover.now_aware()).date())
+
+
+def _press_jobs(month: Optional[date]) -> tuple:
+    """What only the button does on `month` — the jobs `start` picks for a
+    press: (a saved past month to compute, a closed month to re-close, a
+    closed month's foreign objects to copy)."""
+    db = SessionLocal()
+    try:
+        return _past_compute(db, month, False), _refreeze_month(db, month, False), _foreign_month(db, month, False)
+    finally:
+        db.close()
+
+
+def _sources(compute: Optional[date], refreeze: Optional[date], foreign: Optional[date], by: str,
+             auto: bool, month: Optional[date], reuse: frozenset = frozenset()) -> None:
+    """Bring the sources up to date into the run under way. `reuse`: steps
+    this run already read well — a press folded into it reads only the rest."""
+    trigger = f"{'auto' if auto else 'recalc'}:{by}"[:120]
+    audit_m = _audit_month(month)
+    if compute is not None:
+        tv_args = (f"compute:{turnover.ym(compute)}", compute, by)
+    else:
+        tv_args = (trigger, None, None)
+
+    def directory() -> dict:
+        if "turnover" in reuse and compute is None:
+            tv = _steps().get("turnover") or {}
+        else:
+            tv = _read(turnover_sync.run_read, turnover_sync.running, *tv_args)
+        if refreeze is not None and tv.get("ok"):
+            tv = {**tv, **_refreeze(refreeze, by)}
+        return tv
+
+    # The four sources write tables of their own and meet only when the
+    # board is built, after all of them (`on_done`) — so they are read side
+    # by side and the run lasts as long as its slowest read (the HR
+    # journals, ~37 s), not the sum (one after the other: ~70 s). The
+    # pool's exit waits for every one.
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="kpi-recalc") as pool:
+        if "quality" not in reuse:
+            pool.submit(_step, "quality", _quality)
+        if "audit" not in reuse:
+            pool.submit(_step, "audit", lambda: _audit(audit_m, by, auto))
+        if "turnover" not in reuse or compute is not None or refreeze is not None:
+            pool.submit(_step, "turnover", directory)
+        if "compliance" not in reuse:
+            pool.submit(_step, "compliance", lambda: _read(category_sync.run_read, category_sync.running, trigger))
+    if foreign is not None:   # only over a good pull: a failed one keeps the copy
+        qs = dict(_steps().get("quality") or {})
+        if qs.get("ok"):
+            _set("quality", {**qs, **_freeze_foreign(foreign)})
+
+
 def _work(compute: Optional[date], refreeze: Optional[date], by: str, auto: bool, on_done,
           foreign: Optional[date] = None, month: Optional[date] = None) -> None:
     global _run, _last, _queued
-    trigger = f"{'auto' if auto else 'recalc'}:{by}"[:120]
+    finished = False
+    jobs, reuse = (compute, refreeze, foreign), frozenset()
     try:
-        audit_m = month or turnover.month_start(turnover.local(turnover.now_aware()).date())
-
-        def sheets():          # the register, then the panel's audits — both seconds
-            _set("quality", _quality())
-            _set("audit", _audit(audit_m, by, auto))
-        q = threading.Thread(target=sheets, name="kpi-recalc-quality", daemon=True)
-        q.start()
-        if compute is not None:
-            tv_args = (f"compute:{turnover.ym(compute)}", compute, by)
-        else:
-            tv_args = (trigger, None, None)
-        tv = _read(turnover_sync.run_read, turnover_sync.running, *tv_args)
-        if refreeze is not None and tv.get("ok"):
-            tv = {**tv, **_refreeze(refreeze, by)}
-        _set("turnover", tv)
-        _set("compliance", _read(category_sync.run_read, category_sync.running, trigger))
-        q.join()
-        if foreign is not None:   # only over a good pull: a failed one keeps the copy
-            with _lock:
-                qs = dict(((_run or {}).get("steps") or {}).get("quality") or {})
-            if qs.get("ok"):
-                _set("quality", {**qs, **_freeze_foreign(foreign)})
-    except Exception:  # noqa: BLE001
-        log.exception("kpi-recalc: run failed")
-    finally:
-        if on_done is not None:
+        while True:
             try:
-                on_done()
+                _sources(*jobs, by, auto, month, reuse)
             except Exception:  # noqa: BLE001
-                log.exception("kpi-recalc: on_done failed")
-        with _lock:
-            if _run is not None:
-                _run["finished_at"] = _now()
-            _last, _run = _run, None
-            nxt, _queued = _queued, None
-        if nxt is not None:
-            _start_queued(*nxt)
-
-
-def _start_queued(month, by, on_done) -> None:
-    db = SessionLocal()
-    try:
-        start(db, month=month, by=by, auto=False, on_done=on_done)
-    except Exception:  # noqa: BLE001
-        log.exception("kpi-recalc: the queued press failed to start")
+                log.exception("kpi-recalc: run failed")
+            if on_done is not None:
+                try:
+                    on_done()
+                except Exception:  # noqa: BLE001
+                    log.exception("kpi-recalc: on_done failed")
+            with _lock:
+                nxt, _queued = _queued, None
+                if nxt is None:
+                    # Ended under the lock a press is queued under: no press
+                    # can land between the last look and the end.
+                    if _run is not None:
+                        _run["finished_at"] = _now()
+                    _last, _run = _run, None
+                    finished = True
+                    return
+                if _run is not None:
+                    _run["auto"] = False
+            # A press that came while this ran is FOLDED INTO IT (2026-12-01):
+            # the sources were read a moment ago, so it reads again only those
+            # that did not read well, then does what only a press does (a
+            # closed month re-closed, its foreign objects copied again, a saved
+            # past month computed again). Queued as a run of its own it read
+            # everything twice — up to a minute and a half for one press.
+            p_month, by, p_done = nxt
+            on_done = p_done or on_done     # the board is dropped again after the press
+            auto = False
+            try:
+                jobs = _press_jobs(p_month)
+            except Exception:  # noqa: BLE001
+                log.exception("kpi-recalc: the press's jobs could not be picked")
+                jobs = (None, None, None)
+            reuse = {k for k, v in _steps().items() if v and v.get("ok")}
+            if _audit_month(p_month) != _audit_month(month):
+                reuse.discard("audit")       # the panel's audits are read per month
+            month, reuse = p_month, frozenset(reuse)
     finally:
-        db.close()
+        if not finished:   # something above broke: never leave the run «running»
+            with _lock:
+                if _run is not None:
+                    _run["finished_at"] = _now()
+                _last, _run = _run, None
+                _queued = None

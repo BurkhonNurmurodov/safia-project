@@ -2099,7 +2099,18 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
     eff_start, eff_end, hours_source = cell_hours.resolve(
         c.shift_start, c.shift_end, mgr.shift if mgr else None,
         cell_hours.defaults(db))
-    from app.services import verifix_sync
+    from app.services import pp_calc, pp_catalog, verifix_sync
+
+    # The SKUs the cell makes NOW — its unit's current catalog at its work
+    # centre and letter, the rows «Zagruzka fayli» → «Pozitsiyalar» lists.
+    skus = []
+    if c.sap_code and c.manager_id is not None:
+        skus = [{"id": p.id, "key": pp_calc.daily_key(p.sap_code, p.name), "sap_code": p.sap_code or "",
+                 "name": " ".join(str(p.name or "").split()),
+                 "op": (p.op or "").strip() or None, "uom": p.uom, "wc_group": p.wc_group,
+                 "labor": float(p.labor_time) if p.labor_time is not None else None}
+                for p in wc_group.lines_of_cell(
+                    pp_catalog.current(db, c.manager_id).lines, c.sap_code, c.wc_group)]
 
     return {
         "cell": {
@@ -2164,6 +2175,7 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
                             "minutes": float(peren_minutes or 0)},
             "production": prod,
         },
+        "skus": skus,
     }
 
 
@@ -3442,15 +3454,17 @@ def registration_options(payload: RegistrationOptionsPayload, db: Session = Depe
     Telegram initData (menu/inline/direct-link launches), or the bot-signed
     reg_token — the register page opens from a keyboard button (required for
     sendData()) and keyboard-button launches never receive initData."""
+    # The details are codes the register page turns into the reader's reason
+    # (pages/Login.jsx `REFUSALS`): an old button and a page opened outside the
+    # bot need different words, and «retry» fixes neither.
     if payload.init_data and payload.init_data != "__dev__":
         if not _validate_init_data(payload.init_data):
-            raise HTTPException(status_code=401, detail="Invalid Telegram initData")
+            raise HTTPException(status_code=401, detail="reg_initdata_invalid")
     elif payload.reg_token:
         if not validate_reg_token(payload.reg_token):
-            raise HTTPException(status_code=401,
-                                detail="Expired registration link — send /register to the bot again")
+            raise HTTPException(status_code=401, detail="reg_link_expired")
     elif not settings.dev_auth:
-        raise HTTPException(status_code=401, detail="Missing Telegram initData")
+        raise HTTPException(status_code=401, detail="reg_no_proof")
 
     managers = (
         db.query(Manager)

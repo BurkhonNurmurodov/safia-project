@@ -46,24 +46,6 @@ export function EndpointTags({ endpoints, apiOf }) {
   );
 }
 
-/** A profile's APIs, each in its hue. */
-export function ApiTags({ tabs }) {
-  const { t } = useLang();
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      {tabs.map((k) => {
-        const m = metaOf(k);
-        return (
-          <span key={k} className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: m.color }}>
-            <span className="w-2 h-2 rounded-full" style={{ background: m.color }} />
-            {t(m.label)}
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
 /**
  * Endpoints grouped by API: the API's chip toggles all of its endpoints,
  * each endpoint chip toggles itself. `apis` = the groups on offer.

@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, defects
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -297,6 +297,8 @@ async def lifespan(app: FastAPI):
     run(add_equipment_responsible_column)
     from app.startup import add_api_token_scope_columns
     run(add_api_token_scope_columns)
+    from app.startup import add_api_access_endpoints
+    run(add_api_access_endpoints)
     run(migrate_cells_leaders_columns)
     # The proof reviewer's single sealed Gemini key becomes a row of the
     # saved-key store (services/ai_review), once.
@@ -353,6 +355,12 @@ async def lifespan(app: FastAPI):
     later(alisher_container_logistics)
     from app.startup import asqar_containers_no_idle
     later(asqar_containers_no_idle)          # after it: copies Alisher's grants
+    from app.startup import jumanazar_like_alisher
+    later(jumanazar_like_alisher)            # 1 Dec: Alisher's entries mirrored onto Mamatov Jumanazar
+    from app.startup import hasan_kitchen_guest
+    later(hasan_kitchen_guest)               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
+    from app.startup import artikova_a2733_group_b
+    later(artikova_a2733_group_b)            # 1 Dec: Artikova Masuda's A2733 eclair lines → group B
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
     # what the 24th leaves empty (once; mirrored in passenger_wsgi.py).
     from app.startup import carry_plan_nov24
@@ -382,6 +390,10 @@ async def lifespan(app: FastAPI):
     later(leaders_kpi_open)
     from app.startup import guest_xasanov_tech_audit
     later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
+    from app.startup import guest_erkinov_cells
+    later(guest_erkinov_cells)            # 1 Dec: a guest who sees only /cells
+    from app.startup import guests_cells_dec01
+    later(guests_cells_dec01)             # 1 Dec: four more, tied to Verifix, logins DM'd to Burkhon
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     later(assistant_top_managers)
     later(speech_on_voice_key)
@@ -401,6 +413,8 @@ async def lifespan(app: FastAPI):
     later(container_watch_shift_managers_off)   # the same evening: only the board for them
     from app.startup import container_accept_step_on
     later(container_accept_step_on)             # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import container_day_opens_at_06
+    later(container_day_opens_at_06)            # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.services.demo_world import ensure as demo_world_ensure
@@ -437,6 +451,8 @@ async def lifespan(app: FastAPI):
     later(shift1_copy_nov26)                    # 26 Nov: the first shift's ПЛАН, then «Odam soni», onto 27 Nov (once)
     from app.startup import undo_copy_nov27_five
     later(undo_copy_nov27_five)                 # 26 Nov: that copy taken back for five supervisors (once)
+    from app.startup import shift1_copy_nov30
+    later(shift1_copy_nov30)                    # 30 Nov: the first shift's ПЛАН, then «Odam soni», onto 1 Dec (once)
     from app.startup import own_day_refill_nov27_28
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
     from app.services import zaga_k_nov27_28
@@ -1510,6 +1526,7 @@ app.include_router(workers.router)
 app.include_router(downtime.router)
 app.include_router(plan.router)
 app.include_router(sku_history.router)
+app.include_router(skus.router)
 app.include_router(comments.router)
 app.include_router(settings.router)
 app.include_router(translations.router)

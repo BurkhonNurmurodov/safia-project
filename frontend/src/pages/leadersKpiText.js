@@ -213,7 +213,7 @@ const uz = {
     colProduct: "Mahsulot", colPlace: "Joy", colFault: "Yacheyka aybi", colStatus: "Holat", colDescription: "Tavsif",
     colNo: "№", colWorker: "Ishchi", colText: "Havotir",
     countedOwner: "Egasiga", countedNoOwner: "Egasi yo'q yacheyka", countedNoCell: "Yacheyka /cells'da yo'q", countedReason: "Sabab hisobga olinmaydi", countedKpiOff: "KPI hisoblanmaydi",
-    countedNotFault: "Aybdor emas — hisoblanmadi", countedUnknown: "Ayb belgisi yo'q — hisoblanmadi",
+    countedNotFault: "Aybdor emas — hisoblanmadi", countedUnknown: "Ayb belgisi yo'q — hisoblanmadi", countedHair: "Soch — hisoblanmaydi",
     faultYes: "Ha", faultNo: "Yo'q", faultBlank: "—",
   },
 };
@@ -423,7 +423,7 @@ const uz_cyrl = {
     colProduct: "Маҳсулот", colPlace: "Жой", colFault: "Ячейка айби", colStatus: "Ҳолат", colDescription: "Тавсиф",
     colNo: "№", colWorker: "Ишчи", colText: "Ҳавотир",
     countedOwner: "Эгасига", countedNoOwner: "Эгаси йўқ ячейка", countedNoCell: "Ячейка /cells'да йўқ", countedReason: "Сабаб ҳисобга олинмайди", countedKpiOff: "KPI ҳисобланмайди",
-    countedNotFault: "Айбдор эмас — ҳисобланмади", countedUnknown: "Айб белгиси йўқ — ҳисобланмади",
+    countedNotFault: "Айбдор эмас — ҳисобланмади", countedUnknown: "Айб белгиси йўқ — ҳисобланмади", countedHair: "Соч — ҳисобланмайди",
     faultYes: "Ҳа", faultNo: "Йўқ", faultBlank: "—",
   },
 };
@@ -632,7 +632,7 @@ const ru = {
     colProduct: "Продукт", colPlace: "Место", colFault: "Вина ячейки", colStatus: "Статус", colDescription: "Описание",
     colNo: "№", colWorker: "Работник", colText: "Замечание",
     countedOwner: "Владельцу", countedNoOwner: "Ячейка без владельца", countedNoCell: "Ячейки нет в /cells", countedReason: "Причина не учитывается", countedKpiOff: "KPI не рассчитывается",
-    countedNotFault: "Не по вине — не учтено", countedUnknown: "Отметки вины нет — не учтено",
+    countedNotFault: "Не по вине — не учтено", countedUnknown: "Отметки вины нет — не учтено", countedHair: "Волос — не учитывается",
     faultYes: "Да", faultNo: "Нет", faultBlank: "—",
   },
 };
@@ -842,7 +842,7 @@ const en = {
     colProduct: "Product", colPlace: "Place", colFault: "Cell at fault", colStatus: "Status", colDescription: "Description",
     colNo: "No.", colWorker: "Worker", colText: "Concern",
     countedOwner: "The owner", countedNoOwner: "Cell with no owner", countedNoCell: "Cell not in /cells", countedReason: "Reason not counted", countedKpiOff: "Cell not in the KPI",
-    countedNotFault: "Not at fault — not counted", countedUnknown: "Fault flag blank — not counted",
+    countedNotFault: "Not at fault — not counted", countedUnknown: "Fault flag blank — not counted", countedHair: "Hair — not counted",
     faultYes: "Yes", faultNo: "No", faultBlank: "—",
   },
 };

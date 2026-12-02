@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clapperboard, Copy, Loader2, AlertCircle } from "lucide-react";
+import { Clapperboard, Copy, Loader2, AlertCircle, Send, UserMinus } from "lucide-react";
 import api from "../../utils/api";
 import { openDemoTab } from "../../utils/session";
+import ActionMenu from "../../components/ui/ActionMenu";
 import Button from "../../components/ui/Button";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import FormField from "../../components/ui/FormField";
@@ -11,6 +12,7 @@ import EmptyState from "../../components/ui/EmptyState";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { fmtAt } from "./VerifixParity";
+import { useTranslit } from "../../utils/transliterate";
 import { useDemoText, fill } from "./demoWorldText";
 
 /**
@@ -53,6 +55,7 @@ function Secret({ label, value, T, onCopied }) {
 
 export default function DemoWorld() {
   const T = useDemoText();
+  const { tl } = useTranslit();
   const qc = useQueryClient();
   const { show: toast, node: toastNode } = useToast({ position: "bottom" });
   const [ask, setAsk] = useState(null); // "rebuild" | "remove" | null
@@ -76,6 +79,12 @@ export default function DemoWorld() {
       .then((r) => openDemoTab(r.data.token)),
     onError: () => toast(T.e.other, "error"),
   });
+  // A Telegram account taken off the demo: its next launch is the real sign-in.
+  const drop = useMutation({
+    mutationFn: (tid) => api.delete(`/api/admin/demo-world/members/${tid}`).then((r) => r.data),
+    onSuccess: (res) => { qc.setQueryData(QK, res); toast(T.tg.dropped, "success"); },
+    onError: () => toast(T.e.other, "error"),
+  });
   const remove = useMutation({
     mutationFn: () => api.delete("/api/admin/demo-world").then((r) => r.data),
     onSuccess: (res) => { qc.setQueryData(QK, res); setAsk(null); toast(T.removed, "success"); },
@@ -90,6 +99,7 @@ export default function DemoWorld() {
   else if (data.exists && data.current) { tone = "ok"; status = fill(T.st.ready, { at: fmtAt(data.built_at) }); }
   else if (data.exists) { tone = "warn"; status = T.st.stale; }
 
+  const members = data.members || [];
   const busy = rebuild.isPending || remove.isPending || open.isPending;
   const pending = ask === "rebuild" ? rebuild : remove;
 
@@ -131,6 +141,38 @@ export default function DemoWorld() {
             </Button>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+        <SectionHead icon={Send} title={T.tg.title}
+          right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{members.length}</span>} />
+        {members.length === 0 ? (
+          <div className="px-4 sm:px-5 py-4 text-sm" style={{ color: "var(--text-3)" }}>{T.tg.none}</div>
+        ) : (
+          <ul>
+            {members.map((m) => {
+              const waiting = m.status === "pending";
+              return (
+                <li key={m.telegram_id} className="flex items-center gap-3 px-4 sm:px-5 py-2"
+                  style={{ borderTop: "1px solid var(--border)" }}>
+                  <span className="min-w-0 flex-1 truncate text-sm" style={{ color: "var(--text-1)" }}>
+                    {tl(m.name)}
+                    {m.username && <span style={{ color: "var(--text-3)" }}>{`  @${m.username}`}</span>}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
+                    <Dot tone={waiting ? "warn" : "ok"} />
+                    {waiting ? T.tg.pending : T.tg.approved}
+                  </span>
+                  <ActionMenu
+                    label={fill(T.tg.menu, { name: tl(m.name) })}
+                    items={[{ key: "drop", label: T.tg.drop, icon: UserMinus, tone: "danger",
+                      disabled: drop.isPending, onSelect: () => drop.mutate(m.telegram_id) }]}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       <ConfirmDialog

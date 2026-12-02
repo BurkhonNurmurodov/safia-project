@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 from sqlalchemy import delete
 
-from app.database import SessionLocal
+from app.database import SessionLocal, drop_lock, take_lock
 from app.models import TurnoverLeaver, TurnoverPerson, TurnoverRead
 from app.services import action_log, turnover, verifix, verifix_catalog as catalog
 from app.services import verifix_explore as vx
@@ -82,9 +82,7 @@ def configured(db) -> bool:
 
 
 def running(db) -> bool:
-    last = turnover.last_read(db)
-    return bool(last and last.finished_at is None and last.started_at
-                and turnover.now_aware() - last.started_at < turnover.READ_STALE)
+    return turnover.read_alive(db, turnover.last_read(db))
 
 
 # ── the directory ─────────────────────────────────────────────────────────────
@@ -252,6 +250,7 @@ def run_read(trigger: str, month: Optional[date] = None, by: Optional[str] = Non
         return {"started": False, "reason": "busy"}
     db = SessionLocal()
     rd = None
+    held = None
     try:
         if running(db):
             return {"started": False, "reason": "busy"}
@@ -259,6 +258,10 @@ def run_read(trigger: str, month: Optional[date] = None, by: Optional[str] = Non
             c = vx.config(db)
         except vx.NotConfigured:
             return {"started": False, "reason": "not_configured"}
+        # Held until the row says «finished» — and no longer than this process.
+        held = take_lock(turnover.READ_LOCK)
+        if held is False:       # another copy's read began a moment ago
+            return {"started": False, "reason": "busy"}
         at = turnover.now_aware()
         rd = TurnoverRead(started_at=at, trigger=trigger[:120])
         db.add(rd)
@@ -320,6 +323,7 @@ def run_read(trigger: str, month: Optional[date] = None, by: Optional[str] = Non
         return {"started": True, "ok": False, "error": "error"}
     finally:
         db.close()
+        drop_lock(held)
         _lock.release()
 
 

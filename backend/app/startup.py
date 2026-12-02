@@ -11403,6 +11403,272 @@ def asqar_containers_no_idle() -> None:
         db.close()
 
 
+# ── 1 Dec: Mamatov Jumanazar → the same access as Maksudov Alisher ───────────
+# The operator, 2026-12-01: «can you give access same access for Mamatov
+# Jumanazar like Maksudov Alisher». Both are guest profiles (Alisher's became
+# one after 20 Nov), so what tells them apart is the PERSONAL entries on the
+# position — and those are MIRRORED, as «Shaxsiy vakolatlar»'s copy does:
+# Alisher's grants with their scopes and his blocks, AS THEY STAND on his live
+# profile, and anything Jumanazar held beyond them cleared (he held nothing).
+# That day: «Konteyner taqsimlash» (the Logistics page, so he becomes one of
+# the logistics people a request reaches) and «Konteynerlar», with /downtime
+# and /idle-cell closed. A profile closed out of /downtime answers for no
+# ojidaniya category either (Davron's and Asqar's rule) — any he had is
+# released. On the POSITION, never the login, so it holds in a browser and the
+# Android app too. His profile is the ONE live unit or role profile whose name
+# carries both «Mamatov» and «Jumanazar» — Verifix's leaders last; none or
+# several, or no Alisher to copy from, change nothing: the admins are told and
+# it tries again on the next start.
+JUMANAZAR_FLAG = "oneshot:jumanazar_like_alisher_dec01"
+
+
+def _jumanazar_profile(db):
+    """(profile, candidates): the one profile to change, or None + who matched
+    («name · key»). A brigadir's unit counts as role «supervisor»."""
+    from types import SimpleNamespace
+
+    from app.services.people import fold_name
+
+    def named(*names):
+        ts = {t for n in names if n for t in fold_name(n).split()}
+        return any(t.startswith("mamatov") for t in ts) and any(t.startswith("jumanazar") for t in ts)
+
+    units = [SimpleNamespace(name=m.name, role="supervisor", id=m.id)
+             for m in db.query(Manager).filter(Manager.archived.is_(False)).all() if named(m.name)]
+    profs = [p for p in db.query(RoleProfile).filter(RoleProfile.ended_on.is_(None)).all()
+             if named(p.name, p.name_uz_cyrl, p.name_ru, p.name_en)]
+    pool = units + profs
+    listed = [f"{p.name} · {p.role}:{p.id}" for p in pool]
+    for group in (pool, [p for p in pool if p.role != "leader"]):
+        if len(group) == 1:
+            return group[0], listed
+    return None, listed
+
+
+def jumanazar_like_alisher() -> None:
+    from app import capabilities
+    from app.identity import profile_holders
+    from app.services import idle_scope
+
+    title = "Mamatov Jumanazar · vakolatlar Maksudov Alisherniki kabi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=JUMANAZAR_FLAG).first():
+            return
+        prof, listed = _jumanazar_profile(db)
+        ali, ali_listed = _alisher_profile(db)
+        source = capabilities.perms_for_profile(db, f"{ali.role}:{ali.id}") if ali is not None else {}
+        if prof is None or not source:
+            # an empty source is never mirrored: it would strip the target bare
+            print(f"[startup] Jumanazar like Alisher: {len(listed)} profiles named Mamatov Jumanazar, "
+                  f"{len(source)} entries on Alisher — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Mamatov Jumanazar» nomli profillar", listed or "mos kelmadi"),
+                             ("🔎", "«Maksudov Alisher» nomli profillar", ali_listed or "mos kelmadi"),
+                             ("📋", "Alisherning shaxsiy vakolatlari", f"{len(source)} ta")],
+                       notes=[("👉", "«Shaxsiy vakolatlar»da Maksudov Alisherni tanlab, «Nusxalash» orqali "
+                                    "Mamatov Jumanazarga bering.")],
+                       open=_REPORT_PERMS)
+            return
+        key = f"{prof.role}:{prof.id}"
+        grants = {cap: v["scope"] for cap, v in source.items() if v["mode"] == "grant"}
+        denies = sorted(cap for cap, v in source.items() if v["mode"] == "deny")
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - set(source))
+        capabilities.apply_profile_perms(
+            db, [key], grants=grants, denies=denies, revokes=extra,
+            actor_name="system (one-shot 2026-12-01)")
+        closed = sorted(capabilities.denied_pages_for_profile(db, key))
+        released = idle_scope.categories_of(db, key) if "downtime" in closed else []
+        for cat in released:
+            idle_scope.set_owner(db, cat, None)
+        db.add(AppSetting(key=JUMANAZAR_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        tg = len(profile_holders(db, key))
+        print(f"[startup] Jumanazar like Alisher: {key} ← {ali.role}:{ali.id}: {sorted(grants)}, "
+              f"denied {closed}, cleared {extra or '—'}, released {released or '—'} (Telegram: {tg})")
+        pages = {"downtime": "Ojidaniya", "idle-cell": "Yacheyka ojidaniyasi"}
+        _dm_report("ok", title,
+                   status="Vakolatlar nusxalandi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("👤", "Namuna", _report_who(ali)),
+                         ("📦", "Berilgan vakolatlar", sorted(grants)),
+                         ("🚫", "Yopilgan sahifalar", [pages.get(c, c) for c in closed]),
+                         ("🧹", "Olib tashlangan (Alisherda yo'q)", extra),
+                         ("♻️", "Bo'shatilgan toifalar", released),
+                         ("📲", "Telegram", f"{tg} ta akkaunt" if tg else "ulanmagan")],
+                   notes=([("⚠️", "Rollari har xil — rol ochadigan sahifalar farq qilishi mumkin.")]
+                          if prof.role != ali.role else [])
+                         + ([] if tg else [("⚠️", "Profilga hali hech kim ulanmagan — xabarlar bormaydi.")]),
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Jumanazar like Alisher failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
+# ── 1 Dec: a guest profile for Abdullayev Hasan, «Oshxona» and nothing else ──
+# The operator, 2026-12-01: «Create a guest account for "ABDULLAYEV HASAN
+# QUDDUS O'G'LI" and block all permissions and give permission for the kitchen
+# app. Only the Kitchen app nothing else.» A guest profile as the Profiles tab
+# makes one (with its browser login), or the ONE live guest already bearing the
+# name; on the POSITION: «Oshxona» granted, every page the guest role opens
+# today blocked, any other entry cleared. He claims it at registration (the
+# guest picker) or by the browser login an admin reads on his profile page.
+# Several live guests of that name change nothing: the admins are told and it
+# tries again on the next start.
+HASAN_FLAG = "oneshot:hasan_abdullayev_kitchen_dec01"
+HASAN_NAME = "Abdullayev Hasan Quddus O'g'li"
+
+
+def hasan_kitchen_guest() -> None:
+    from app import capabilities, web_auth
+    from app.permissions import get_page_access
+    from app.services import org_chart
+    from app.services.people import fold_name
+
+    title = "Abdullayev Hasan · mehmon, faqat «Oshxona»"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=HASAN_FLAG).first():
+            return
+        same = [p for p in db.query(RoleProfile).filter(
+                    RoleProfile.role == "guest", RoleProfile.ended_on.is_(None)).all()
+                if fold_name(p.name) == fold_name(HASAN_NAME)]
+        if len(same) > 1:
+            print(f"[startup] Hasan kitchen guest: {len(same)} guests of that name — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "Shu nomdagi mehmon profillari", [f"{p.name} · guest:{p.id}" for p in same])],
+                       notes=[("👉", "Ortiqchasini o'chiring yoki «Shaxsiy vakolatlar»da faqat «Oshxona»ni bering.")],
+                       open=_REPORT_PERMS)
+            return
+        made = not same
+        prof = same[0] if same else RoleProfile(role="guest", name=HASAN_NAME)
+        if made:
+            db.add(prof)
+            db.flush()
+        key = f"guest:{prof.id}"
+        if made:
+            web_auth.ensure_login(db, key)
+        kitchen = capabilities.page_cap("kitchen")
+        denies = sorted(capabilities.page_cap(p)
+                        for p in org_chart.page_baseline("guest", get_page_access(db)) if p != "kitchen")
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - {kitchen, *denies})
+        capabilities.apply_profile_perms(
+            db, [key], grants={kitchen: "all"}, denies=denies, revokes=extra,
+            actor_name="system (one-shot 2026-12-01)", commit=False)
+        db.add(AppSetting(key=HASAN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Hasan kitchen guest: {key} ({'created' if made else 'existing'}), "
+              f"kitchen granted, denied {denies or '—'}, cleared {extra or '—'}")
+        _dm_report("ok", title,
+                   status="Profil yaratildi" if made else "Mavjud profil sozlandi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("📦", "Berilgan", ["Oshxona"]),
+                         ("🚫", "Yopilgan sahifalar", denies),
+                         ("🧹", "Olib tashlangan", extra)],
+                   notes=[("👉", "U ro'yxatdan o'tishda «Mehmon» tanlab shu profilni oladi yoki "
+                                "profil sahifasidagi brauzer loginidan kiradi.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Hasan kitchen guest failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
+# ── 1 Dec: Artikova Masuda's eclair lines at A2733 → group B ────────────────
+# The operator, 2026-12-01: «this is the products of Artikova Masuda can you
+# make this products for A2733 B team for her workload file» — the five lines
+# below (SAP code at Команда A2733) carry the letter B, as the catalog's bulk
+# editor would set it: the unit's catalog frozen first, so the change counts
+# from the shift in progress and no past day re-splits (docs/production-catalog.md).
+# A group is not part of a line's quantity key, so no typed quantity moves.
+ARTIKOVA_A2733_B_FLAG = "oneshot:artikova_a2733_group_b_dec01"
+ARTIKOVA_A2733_B_WC = "A2733"
+ARTIKOVA_A2733_B_CODES = ("S00001104", "S00001103", "S00001105", "S00001197", "F00000437")
+# Each of the five stands TWICE at A2733: the Опер. 0040 lines (341 / 288 s)
+# and the Опер. 0020 lines (149 / 182 s). The operator's screenshot is the
+# 0020 copy, read on production as ids 602–606; the 0040 copy keeps no letter.
+ARTIKOVA_A2733_B_OP = "0020"
+
+
+def artikova_a2733_group_b() -> None:
+    from app.models import Cell, PPProduct
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · A2733 pozitsiyalari B guruhiga"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_A2733_B_FLAG).first():
+            return
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        if len(units) != 1:
+            print(f"[startup] Artikova A2733 → B: {len(units)} units match — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Artikova Masuda» bo'limlari", [m.name for m in units] or "topilmadi")],
+                       open=_REPORT_PRODUCTION)
+            return
+        mid = units[0].id
+        prods = (db.query(PPProduct)
+                 .filter(PPProduct.manager_id == mid,
+                         PPProduct.work_center == ARTIKOVA_A2733_B_WC,
+                         PPProduct.sap_code.in_(ARTIKOVA_A2733_B_CODES),
+                         PPProduct.op == ARTIKOVA_A2733_B_OP)
+                 .all())
+        found = {p.sap_code for p in prods}
+        missing = [c for c in ARTIKOVA_A2733_B_CODES if c not in found]
+        cells = (db.query(Cell.verifix_code, Cell.wc_group)
+                 .filter(Cell.manager_id == mid, Cell.sap_code == ARTIKOVA_A2733_B_WC,
+                         Cell.archived_at.is_(None)).all())
+        cell_rows = [f"{c.verifix_code} · {c.wc_group or '—'}" for c in cells] or ["yo'q"]
+        if not prods:
+            print(f"[startup] Artikova A2733 → B: no matching lines in unit {mid} — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "Topilmagan SAP kodlar", missing),
+                             ("🏭", "A2733 yacheykalari", cell_rows)],
+                       open=_REPORT_PRODUCTION)
+            return
+        pp_catalog.lock(db, [mid])
+        eff = pp_catalog.freeze(db, mid, "group B · A2733 (one-shot)")
+        changed = []
+        for p in prods:
+            if p.wc_group != "B":
+                changed.append(f"{p.sap_code} · {p.name} · {p.wc_group or '—'} → B")
+                p.wc_group = "B"
+        db.add(AppSetting(key=ARTIKOVA_A2733_B_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        action_log.record_system(
+            "catalog", "catalog.group_set",
+            target_kind="catalog", target_id=f"{mid}:bulk:{len(prods)}",
+            target_name=f"{len(prods)} × {ARTIKOVA_A2733_B_WC}", unit_id=mid,
+            details=[("rows", len(prods)), ("group", "B"), ("from", eff.isoformat())],
+            reason="Operator, 2026-12-01: Artikova Masuda's A2733 lines → group B")
+        has_b = any((c.wc_group or "") == "B" for c in cells)
+        print(f"[startup] Artikova A2733 → B: unit {mid}, {len(changed)}/{len(prods)} lines set from "
+              f"{eff}; missing {missing or '—'}; cells {cell_rows}")
+        _dm_report("ok" if not missing and has_b else "warn", title,
+                   status=f"{len(prods)} ta pozitsiya B guruhida, {eff.isoformat()} dan",
+                   rows=[("📦", "O'zgardi", changed or ["hammasi allaqachon B edi"]),
+                         ("🔎", "Topilmagan SAP kodlar", missing),
+                         ("🏭", "A2733 yacheykalari", cell_rows)],
+                   notes=([] if has_b else
+                          [("⚠️", "A2733 da B harfli yacheyka yo'q — bu pozitsiyalar daqiqalari "
+                                 "hamma A2733 yacheykalariga teng bo'linadi. /cells da yacheykaga B bering.")]),
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova A2733 → B failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 24 Nov: yesterday's plan and headcount carried into today (docs/data-fixes.md) ─
 # The operator, 2026-11-24, after the 06:00 container figures came out empty:
 # «put the plan and the workers for today getting information from yesterday
@@ -12366,6 +12632,49 @@ def container_accept_step_on() -> None:
         db.close()
 
 
+# ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
+# 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
+# the container flow moved from 08:00 → 08:00 to 06:00 → 06:00
+# (`container_flow.DAY_START_HOUR`). A request's (day, hour) is kept with its
+# hour within 6…29 (`canon`), so every request and every brigadir's extra made
+# for 06:00 or 07:00 — hour 30 or 31 of the day before — is re-keyed to the
+# next day's 6 or 7 (and a stray hour before 06:00 named on its own date goes
+# to the day before, 24…29). The MOMENT of each (`hour_start`) is untouched:
+# only the page it is listed on changes. Once.
+CONTAINER_DAY_06_FLAG = "oneshot:container_day_opens_at_06_dec01"
+
+
+def container_day_opens_at_06() -> None:
+    from sqlalchemy import text as _text
+
+    title = "Konteynerlar · kun 06:00 dan boshlanadi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=CONTAINER_DAY_06_FLAG).first():
+            return
+        moved = {}
+        for table in ("container_requests", "container_extras"):
+            fwd = db.execute(_text(f"UPDATE {table} SET day = day + 1, hour = hour - 24 WHERE hour >= 30")).rowcount
+            back = db.execute(_text(f"UPDATE {table} SET day = day - 1, hour = hour + 24 WHERE hour < 6")).rowcount
+            moved[table] = (int(fwd or 0), int(back or 0))
+        db.add(AppSetting(key=CONTAINER_DAY_06_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] container day opens at 06:00: {moved}")
+        (rf, rb), (ef, eb) = moved["container_requests"], moved["container_extras"]
+        _dm_report("ok", title,
+                   status="So'rovlar yangi kunga ko'chirildi",
+                   rows=[("📦", "06:00 va 07:00 so'rovlari ertasi kunga", [str(rf)]),
+                         ("➕", "Qo'shimcha so'rovlar", [str(ef)]),
+                         ("↩️", "06:00 dan oldingi soatlar avvalgi kunga", [str(rb + eb)])],
+                   notes=[("ℹ️", "So'rovlarning vaqti o'zgarmadi — faqat qaysi kun sahifasida ko'rinishi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] container day at 06:00 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── the 13 Nov window edits, dated (docs/data-fixes.md) ─────────────────────
 # Written 15:36–16:09 on 13 Nov 2026, before a window write could be dated
 # (docs/checklist.md «A change of a task's hours counts FROM A DAY»), so every
@@ -12693,6 +13002,31 @@ def add_api_token_scope_columns() -> None:
         db.close()
 
 
+def add_api_access_endpoints() -> None:
+    """2026-12-01: ``api_access.endpoints`` — API access per ENDPOINT, not per
+    API. A profile granted before keeps exactly what it read: every endpoint
+    of its APIs, written out once, so an endpoint added to an API later is
+    never granted by itself. DDL + a fill of the NULL rows; idempotent."""
+    from app.models import ApiAccess
+    from app.services import api_tokens
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE api_access ADD COLUMN IF NOT EXISTS endpoints JSONB"))
+        db.commit()
+        rows = db.query(ApiAccess).filter(ApiAccess.endpoints.is_(None)).all()
+        for r in rows:
+            r.endpoints = list(api_tokens.row_endpoints(r))
+        db.commit()
+        api_tokens.forget_access()
+        if rows:
+            print(f"[startup] api access per endpoint: {len(rows)} profile(s) filled")
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] api access endpoints skipped: {exc}")
+    finally:
+        db.close()
+
+
 def api_access_from_tokens() -> None:
     """2026-11-27, once: «Profillar» starts with every profile that already
     held a live token or the old `page.view.api` grant — each gets the
@@ -12714,9 +13048,12 @@ def api_access_from_tokens() -> None:
         for key in sorted(keys):
             row = db.get(ApiAccess, key)
             if row is None:
-                db.add(ApiAccess(profile_key=key, tabs=["production"], granted_by="System"))
+                db.add(ApiAccess(profile_key=key, tabs=["production"], granted_by="System",
+                                 endpoints=list(api_tokens.APIS["production"])))
             elif "production" not in (row.tabs or []):
                 row.tabs = list(row.tabs or []) + ["production"]
+                row.endpoints = api_tokens.clean_endpoints(
+                    [*api_tokens.row_endpoints(row), *api_tokens.APIS["production"]], api_tokens.ENDPOINT_API)
         db.add(AppSetting(key=FLAG, value="1"))
         db.commit()
         api_tokens.forget_access()
@@ -13424,7 +13761,7 @@ def plan_copy_nov25() -> None:
 PEOPLE_COPY_FLAG = "oneshot:people_copy_nov24_to_nov25_shift1"
 
 
-def _shift1_people_copy(flag: str, src: date, dst: date) -> None:
+def _shift1_people_copy(flag: str, src: date, dst: date, skip=frozenset()) -> None:
     """Carry the first shift's «Odam soni» from `src` into `dst` — per work
     centre, only where `dst` has no people pin and plans the centre
     (`plan_carry.carry_day`, `plan=False`). Once per `flag`."""
@@ -13452,6 +13789,8 @@ def _shift1_people_copy(flag: str, src: date, dst: date) -> None:
                  .order_by(Manager.name).all())
         rows, closed, n_units = [], [], 0
         for m in units:
+            if m.id in skip:                     # its supervisor had already filled `dst`
+                continue
             if day_state(db, m.id, dst)[0] != "open":
                 closed.append(m.name)
                 continue
@@ -13517,6 +13856,31 @@ def shift1_copy_nov26() -> None:
     src, dst = date(2026, 11, 26), date(2026, 11, 27)
     _shift1_plan_copy(PLAN_COPY_NOV26_FLAG, src, dst)
     _shift1_people_copy(PEOPLE_COPY_NOV26_FLAG, src, dst)
+
+
+# 30 Nov, 23:00: «can you make plans for tomorrow getting from today and people
+# too. dont touch the plan who already filled it» — the first shift's 30 Nov
+# ПЛАН, then «Odam soni», into 1 Dec, by the same rule as every day before.
+PLAN_COPY_NOV30_FLAG = "oneshot:plan_copy_nov30_to_dec01_shift1"
+PEOPLE_COPY_NOV30_FLAG = "oneshot:people_copy_nov30_to_dec01_shift1"
+
+
+def shift1_copy_nov30() -> None:
+    """…and a supervisor who had already filled ANY plan for 1 Dec is left
+    alone entirely — no people copied onto their unit either."""
+    from app.models import Manager
+    from app.services import plan_carry
+
+    src, dst = date(2026, 11, 30), date(2026, 12, 1)
+    db = SessionLocal()
+    try:
+        filled = frozenset(m.id for m in db.query(Manager).filter(Manager.shift == 1,
+                                                                  Manager.archived.is_(False))
+                           if plan_carry.has_plan(db, m.id, dst))
+    finally:
+        db.close()
+    _shift1_plan_copy(PLAN_COPY_NOV30_FLAG, src, dst)
+    _shift1_people_copy(PEOPLE_COPY_NOV30_FLAG, src, dst, skip=filled)
 
 
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
@@ -14505,5 +14869,163 @@ def guest_xasanov_tech_audit() -> None:
         db.rollback()
         print(f"[startup] guest xasanov failed: {exc}")
         _dm_report("fail", "Texnolog uchun mehmon profili yaratilmadi", error=exc)
+    finally:
+        db.close()
+
+
+# ── A guest who sees only «Yacheykalar» (the operator, 2026-12-01) ──────────
+# «Create a guest profile for ERKINOV ANVARJON ALISHER O'G'LI and give his
+# access for only the list of cells, the whole cells page. And block anything
+# else.» `page.view.cells` at «all» reads the whole register (a guest is never
+# narrowed — profiles._cells_viewer_unit) and writes nothing; every other page
+# the GUEST ROLE opens today (education by default) is denied on the profile.
+# Same shape as guest_xasanov_tech_audit: once, under a flag, a guest of that
+# name already there is reused.
+GUEST_ERKINOV_FLAG = "oneshot:guest_erkinov_cells_dec01"
+GUEST_ERKINOV_NAME = "Erkinov Anvarjon Alisher o'g'li"
+
+
+def _guest_named(db, name: str) -> "RoleProfile | None":
+    from app.services.people import fold_name
+    want = fold_name(name)
+    return next((g for g in db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.id)
+                 if fold_name(g.name) == want), None)
+
+
+def _cells_only_guest(db, name: str) -> tuple[RoleProfile, bool, list[str]]:
+    """A guest of `name` (reused when one is there) with a login, opening
+    «Yacheykalar» whole and read-only and denied every other page the guest
+    role opens today. Caller commits. → (profile, made, the denied pages)."""
+    from app import capabilities, web_auth
+    from app.identity import profile_key
+    from app.permissions import get_page_access
+
+    p = _guest_named(db, name)
+    made = p is None
+    if made:
+        p = RoleProfile(role="guest", name=name)
+        db.add(p)
+        db.flush()
+    key = profile_key("guest", p.id)
+    web_auth.ensure_login(db, key)              # a no-op where the profile has one
+    closed = sorted(pg for pg, roles in get_page_access(db).items() if "guest" in roles and pg != "cells")
+    capabilities.apply_profile_perms(db, [key], grants={capabilities.page_cap("cells"): "all"},
+                                     denies=[capabilities.page_cap(pg) for pg in closed],
+                                     actor_name="system (one-shot 2026-12-01)", commit=False)
+    return p, made, closed
+
+
+def guest_erkinov_cells() -> None:
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUEST_ERKINOV_FLAG).first():
+            return
+        p, made, closed = _cells_only_guest(db, GUEST_ERKINOV_NAME)
+        db.add(AppSetting(key=GUEST_ERKINOV_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] guest:{p.id} {'made' if made else 'found'}: cells granted, denied {closed}")
+        _dm_report("ok", "Yacheykalar uchun mehmon profili",
+                   status=f"{p.name} · {'yaratildi' if made else 'avvaldan bor edi'}",
+                   rows=[("🔑", "Ruxsat", ["Yacheykalar — butun ro'yxat, faqat ko'rish"]),
+                         ("⛔", "Yopildi", closed or ["—"])],
+                   notes=[("ℹ️", "U botdagi /login orqali ismini topib profilni oladi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guest erkinov failed: {exc}")
+        _dm_report("fail", "Yacheykalar uchun mehmon profili yaratilmadi", error=exc)
+    finally:
+        db.close()
+
+
+# ── Four more «Yacheykalar»-only guests, tied to Verifix (the operator, 2026-12-01) ─
+# «Open the same pages block the same pages for» KOLMIKOVA YEKATERINA PETROVNA,
+# LISENKO SELENALAYLO DMITRIYQIZI, ABDUKADIROVA NOZIMA YADGAROVNA, SHMELEV
+# DMITRIY RUSLANOVICH — «they don't exist yet, open guest profiles for them»,
+# «synch them with verifix, then send me the credentials on the Bot». Each is
+# made as Erkinov's was (`_cells_only_guest`), then tied to its Verifix person
+# only where the name alone settles it — the tie run's rule for a non-leader
+# (the full name, or surname + first name, ONE working person) — through
+# `tie_by_hand`, as if named on the profile page; anything else is left for the
+# profile page and said so. Erkinov is tied the same way. ONE DM, to Burkhon
+# alone, carries every login (Erkinov's too); a password is never printed.
+GUESTS_CELLS_FLAG = "oneshot:guests_cells_verifix_dec01"
+GUESTS_CELLS_NAMES = ("Kolmikova Yekaterina Petrovna", "Lisenko Selenalaylo Dmitriyqizi",
+                      "Abdukadirova Nozima Yadgarovna", "Shmelev Dmitriy Ruslanovich")
+
+
+def guests_cells_dec01() -> None:
+    import html
+    from app import web_auth
+    from app.identity import profile_key
+    from app.models import WebCredential
+    from app.services import verifix_org, verifix_sync
+
+    title = "Yacheykalar uchun mehmon profillari"
+    by = "system (one-shot 2026-12-01)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUESTS_CELLS_FLAG).first():
+            return
+        made = [_cells_only_guest(db, n) for n in GUESTS_CELLS_NAMES]
+        db.add(AppSetting(key=GUESTS_CELLS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        people = [p for p, _, _ in made]
+        erk = _guest_named(db, GUEST_ERKINOV_NAME)
+        if erk is not None:
+            people.append(erk)
+        closed = made[0][2]
+        print(f"[startup] guests {[p.id for p in people]}: cells granted, denied {closed}")
+
+        # Verifix — its own transaction, so a refusal there never loses the profiles.
+        vfx: dict[int, str] = {}
+        try:
+            org, at = verifix_org.stored(db)
+            ctx = verifix_sync.Ctx(db, org, at) if org else None
+            for p in people:
+                if p.vfx_employee_id:
+                    vfx[p.id] = "avvaldan bog'langan"
+                    continue
+                if ctx is None:
+                    vfx[p.id] = "Verifix hali o'qilmagan"
+                    continue
+                m = verifix_org.match(verifix_sync._name_tokens(p.name), set(), set(),
+                                      ctx.working, ctx.gone, ctx.working_rows)
+                e = m.get("emp")
+                if not (e and m.get("how") in ("full", "two")):
+                    vfx[p.id] = {"ambiguous": "bir nechta odam mos keldi",
+                                 "namesake": "adashi bor"}.get(m.get("reason"), "aniq topilmadi")
+                    continue
+                try:
+                    verifix_sync.tie_by_hand(db, "profile", p.id, e["id"], by=by)
+                    vfx[p.id] = "✅ " + " · ".join(x for x in (e.get("name"), e.get("job")) if x)
+                except verifix_sync.Refused as r:
+                    vfx[p.id] = f"bog'lanmadi: {r.message}"
+            db.commit()
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            print(f"[startup] guests verifix tie failed: {exc}")
+            vfx = {p.id: "xato — profil sahifasida bog'lang" for p in people}
+
+        url = settings.webapp_url or "https://production.safiacorporate.uz"
+        lines = [f"🔑 <b>{title}</b>", "Faqat «Yacheykalar» (ko'rish) ochiq, qolgani yopiq.",
+                 f"Kirish: {html.escape(url)}", ""]
+        for p in people:
+            cred = db.query(WebCredential).filter_by(profile_key=profile_key("guest", p.id)).first()
+            pw = web_auth.open_password(cred.password_enc) if cred else None
+            if cred is not None and pw is None:     # no readable copy: a fresh one, so the DM is true
+                pw = web_auth.generate_password()
+                web_auth.set_password(cred, pw)
+                db.commit()
+            lines += [f"👤 <b>{html.escape(p.name)}</b>",
+                      (f"Login: <code>{html.escape(cred.username)}</code>\n"
+                       f"Parol: <code>{html.escape(pw)}</code>") if cred else "Login yo'q",
+                      f"Verifix: {html.escape(vfx.get(p.id, '—'))}", ""]
+        from app.telegram_bot import bot
+        bot.send_message(REPORT_CHAT_BURKHON, "\n".join(lines), parse_mode="HTML")
+        print(f"[startup] guests credentials DM'd to the operator ({len(people)} profiles)")
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] guests cells failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()

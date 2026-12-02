@@ -329,16 +329,24 @@ export function useExtras(day, enabled = true) {
   });
 }
 
-// The production day opens at 08:00: 00:00–07:59 still belongs to the day
-// that started the evening before (the server's `DAY_START_HOUR`).
-export const DAY_START_MIN = 8 * 60;
+// THE CONTAINER DAY opens at 06:00 (2026-12-01, the operator: «show 6 am and
+// 7 am too for today» — it was 08:00, the production day's own start):
+// 00:00–05:59 still belongs to the day that started the morning before, as
+// its hours 24–29 (the server's `DAY_START_HOUR`; a request's hour is always
+// within 6…29 — `canon`). The «Konteynerlar» board keeps its own clock: its
+// columns are PREPARATION hours, which already ran 06:00 → 06:00.
+export const DAY_START_MIN = 6 * 60;
+export const DAY_FIRST_HOUR = DAY_START_MIN / 60;       // 6
+export const DAY_LAST_HOUR = DAY_FIRST_HOUR + 23;       // 29 — 05:00 the next morning
+// the day's hours, for an hour picker
+export const DAY_HOURS = Array.from({ length: 24 }, (_, i) => DAY_FIRST_HOUR + i);
 // The hour's three clocks (2026-11-26, the operator: «for 8–9 AXO should see
 // the containers at 6, the logistics at 7, and around 8 the brigadir should
 // receive it» — the server's ASK_FROM_MIN / DRAFT_MIN / LEAD_MIN): AXO asks
 // for an hour two hours ahead, logistics delivers in the hour before it, the
-// brigadirs receive at it. So each side's page turns to the new production
-// day when its first hour reaches that side — AXO at 06:00, logistics at
-// 07:00, the brigadirs (and every report) at 08:00.
+// brigadirs receive at it. So each side's page turns to the new day when its
+// first hour (06:00) reaches that side — AXO at 04:00, logistics at 05:00,
+// the brigadirs (and every report) at 06:00.
 export const ASK_LEAD_MIN = 120;
 export const SPLIT_LEAD_MIN = 60;
 export const liveDay = (now, lead = 0) => (now.min + lead < DAY_START_MIN ? prevISO(now.iso) : now.iso);
@@ -356,11 +364,11 @@ export function hourNow(day) {
   if (day === prevISO(n.iso)) return 24 + h;
   return day > n.iso ? 0 : 48;
 }
-export const canAskFor = (day) => hourNow(day) <= 31;
+export const canAskFor = (day) => hourNow(day) <= DAY_LAST_HOUR;
 // «Yangi so'rov» opens on the hour AXO asks for NOW — two hours ahead since
 // 2026-11-26 (it was the next hour; at 06:xx it is 08:00), kept inside the
-// day's 08:00 → 07:00 (+1).
-export const defaultHour = (day) => Math.min(31, Math.max(DAY_START_MIN / 60, hourNow(day) + ASK_LEAD_MIN / 60));
+// day's 06:00 → 05:00 (+1).
+export const defaultHour = (day) => Math.min(DAY_LAST_HOUR, Math.max(DAY_FIRST_HOUR, hourNow(day) + ASK_LEAD_MIN / 60));
 
 // THE grid a dialog's count fields sit in (2026-11-20): never a cell narrower
 // than one CountStepper (38 + 8 + 80 + 8 + 38 = 172px), so a phone gets one

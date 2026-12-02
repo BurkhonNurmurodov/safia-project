@@ -163,6 +163,61 @@ only inside the PDF. Now the tab is the reference itself, one card
   «PDF» · «MD»); the separate «Qo'llanma» card is gone. A type wears its ink
   like code (text blue, numbers teal, allowed values purple, `| null` quiet).
 
+## Two tabs and an endpoint picker (2026-12-01)
+
+The operator, on the «API» page: «keep only Tokens and Profiles. And make the
+other tabs a selector. We'll add lots of API endpoints, so making one tab for
+each isn't professional. Split the production into endpoints and show each as
+a separate option.»
+
+- **The tabs are «Tokenlar» · «Profillar» only** (`SegmentedToggle asTabs`);
+  beside them ONE `StyledSelect` lists every endpoint of the viewer's APIs
+  (`apis` filtered by `tabs`, never typed in the page), **grouped under its
+  API** (the select's new option `group`), each row the API's hue dot, `/path`
+  and its `EP_DESC` line; searchable once it holds more than 8. Picking one
+  shows that endpoint's card (`EndpointCard`); the tabs then show no pill
+  and the first tab keeps the keyboard stop (`SegmentedToggle`).
+- **One remembered view**, `apiAccess.tab`: `tokens`, `profiles` or an
+  endpoint's name. A stored `production` from before opens `/production`; a
+  stored `equipment` opens `/equipment`.
+- **The card is ONE endpoint**: its path as the title, «API · what it
+  returns» under it, its URL, the reader's own token that reaches IT (or
+  «Yaratish» with only it ticked), its parameters, «Javob» (its fields), the
+  errors. The words still come from `GET /api/api-tokens/reference?part=`,
+  asked per API so sibling endpoints share one read. **Each endpoint names the
+  parameters its route takes** (`ext_api_manual._takes`, read off the route's
+  signature — `/cells` takes `date` only), so the card lists only those.
+- The manual downloads in a card's head are still its API's document
+  (`part`). Access went per endpoint the same day (below).
+
+## Access per ENDPOINT (2026-12-01)
+
+The operator, asked whether a profile should be able to get a single
+endpoint (like just `/cells`): «Yes, per endpoint».
+
+- **`api_access.endpoints`** is THE grant: the /api/ext/v1 endpoints a profile
+  may read. `tabs` stays, written in step as the APIs those endpoints belong to
+  (`api_tokens.apis_of`) — the manual and the reference are still asked per
+  API, and a profile with one endpoint of an API reads that API's manual.
+  `endpoints` NULL (an older worker's write) = every endpoint of `tabs`
+  (`row_endpoints`).
+- **Nobody lost or gained anything**: `startup.add_api_access_endpoints` (a
+  `run` step) adds the column and writes out, once, every endpoint of each
+  profile's APIs — so an endpoint added to an API later is never granted by
+  itself; it is given on «Profillar» like any other.
+- **A token reaches an endpoint** only if it was chosen AND its owner profile
+  is still granted THAT endpoint (`api_tokens.reaches` →
+  `endpoints_for_key`); an owner's admin profile has every one.
+- **«Profillar»** lists each profile's endpoints (in their API's hue) and its
+  add / change dialog picks endpoints with the create dialog's picker (an API's
+  chip still ticks all of its endpoints). `PUT /access` takes `endpoints`; a
+  tab from before still sends `tabs`, read as every endpoint of them.
+- **A token made for others grants exactly its endpoints** (on top of what the
+  profile had) — tick `/cells` alone and the profile gets `/cells` alone.
+  `tabs` in that request is no longer read.
+- **The page shows a viewer only their endpoints**: the picker, the create
+  dialog («for me») and `GET /api/api-tokens` → `endpoints`.
+
 ## Personal tokens and the «API» page (`/tokens`, 2026-11-11)
 
 The operator, the same day: «Can we use auth token just like GitHub? The users
@@ -216,6 +271,9 @@ documentation as MD file in their selected languages».
   token reads every cell, not its owner's unit.
 
 ## Access per profile and per API — «Profillar» (2026-11-27)
+
+*Per ENDPOINT since 2026-12-01 — see «Access per ENDPOINT» above; below is the
+per-API design it replaced.*
 
 The operator's brief, the same day: when an admin makes a token, ask whether
 it is for themselves or someone else; for someone else pick profile(s) from

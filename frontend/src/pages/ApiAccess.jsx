@@ -20,20 +20,22 @@ import ActionMenu from "../components/ui/ActionMenu";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { ToggleChip, EndpointTags, ApiTags, EndpointPicker, ProfilePicker } from "../components/api/ApiPieces";
-import { API_META, EP_DESC, metaOf, apiOfMap } from "../components/api/apiMeta";
+import { EndpointTags, EndpointPicker, ProfilePicker } from "../components/api/ApiPieces";
+import { EP_DESC, metaOf, apiOfMap } from "../components/api/apiMeta";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
 
 /**
  * «API» (/tokens) — tokens for the external read API, per profile and per API
  * (2026-11-27; routers/api_tokens.py, docs/ext-api.md).
  *
- * Concept: each API wears one hue everywhere — its tab, its endpoints on a
- * token, its label on a profile — so who reads what is seen at a glance.
- * Tabs: «Tokenlar» (everyone here: their own tokens; an admin: all of them),
- * «Profillar» (admins: who has the page and which APIs), then one tab per API
- * the viewer has (its endpoints and its own manual). A token's owner copies it
- * again at any time; nobody else can.
+ * Concept: each API wears one hue everywhere — its endpoints in the picker,
+ * its endpoints on a token, its label on a profile — so who reads what is seen
+ * at a glance. Two tabs: «Tokenlar» (everyone here: their own tokens; an
+ * admin: all of them) and «Profillar» (admins: who has the page and which
+ * APIs). Beside them ONE endpoint picker (2026-12-01 — «we'll add lots of
+ * endpoints»): every endpoint of the viewer's APIs, grouped under its API,
+ * opens that endpoint's reference. A token's owner copies it again at any
+ * time; nobody else can.
  */
 const MANUAL_LANGS = [["uz", "O'zbekcha"], ["uz_cyrl", "Ўзбекча"], ["ru", "Русский"], ["en", "English"]];
 const p2 = (n) => String(n).padStart(2, "0");
@@ -41,15 +43,9 @@ const day = (iso) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(
 const stamp = (iso) => { const d = new Date(iso); return `${day(iso)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const errOf = (e, t) => detailToText(e?.response?.data?.detail) || t("apiAccess.failed");
 
-function TabLabel({ k, t }) {
-  const m = metaOf(k);
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="w-2 h-2 rounded-full" style={{ background: m.color }} />
-      {t(m.label)}
-    </span>
-  );
-}
+const Dot = ({ color, className = "" }) => (
+  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${className}`} style={{ background: color }} aria-hidden="true" />
+);
 
 export default function ApiAccess() {
   const { t, lang } = useLang();
@@ -63,17 +59,46 @@ export default function ApiAccess() {
   });
   const manages = !!data?.manages;
   const apis = useMemo(() => data?.apis || [], [data]);
-  const myTabs = data?.tabs || [];
+  const myTabs = useMemo(() => data?.tabs || [], [data]);
   const apiOf = useMemo(() => apiOfMap(apis), [apis]);
   const rows = data?.tokens || [];
+  // the endpoints this viewer may read (per endpoint since 1 Dec); each API with only those
+  const myEps = useMemo(() => data?.endpoints
+    ?? apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints), [data, apis, myTabs]);
+  const myApis = useMemo(() => apis.map((a) => ({ ...a, endpoints: a.endpoints.filter((e) => myEps.includes(e)) }))
+    .filter((a) => a.endpoints.length), [apis, myEps]);
 
   const tabs = [
     ["tokens", t("apiAccess.tokens")],
     ...(manages ? [["profiles", t("apiAccess.tabProfiles")]] : []),
-    ...myTabs.map((k) => [k, <TabLabel key={k} k={k} t={t} />]),
   ];
-  const [tabPick, setTab] = usePersistentState("apiAccess.tab", "tokens");
-  const tab = tabs.some(([k]) => k === tabPick) ? tabPick : "tokens";
+  // one remembered view: a tab, or an endpoint picked beside the tabs
+  const [viewPick, setView] = usePersistentState("apiAccess.tab", "tokens");
+  const view = tabs.some(([k]) => k === viewPick) || myEps.includes(viewPick) ? viewPick : "tokens";
+  const ep = myEps.includes(view) ? view : null;
+  const epOptions = myApis.flatMap((a) => {
+    const m = metaOf(a.key);
+    return a.endpoints.map((e) => ({
+      value: e,
+      group: t(m.label),
+      title: `/${e} — ${t(EP_DESC[e] || e)}`,
+      short: (
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <Dot color={m.color} />
+          <span className="font-mono text-[13px] truncate" style={{ color: "var(--text-1)" }}>/{e}</span>
+        </span>
+      ),
+      label: (
+        <span className="flex items-start gap-2.5 min-w-0">
+          <Dot color={m.color} className="mt-[6px]" />
+          <span className="min-w-0">
+            <span className="block font-mono text-[13px]">/{e}</span>
+            <span className="block truncate text-xs mt-0.5" style={{ color: "var(--text-3)" }}>{t(EP_DESC[e] || e)}</span>
+          </span>
+        </span>
+      ),
+    }));
+  });
 
   const [form, setForm] = useState(null);         // the create dialog
   const [made, setMade] = useState(null);         // the token just made for oneself
@@ -118,12 +143,14 @@ export default function ApiAccess() {
     }
   };
 
+  // an endpoint's manual is its API's: one document per API
   const manual = async (format) => {
+    const part = apiOf[ep];
     setBusy(format);
     try {
       const how = await exportXlsx("/api/api-tokens/manual", {
-        method: "get", params: { lang: docLang, format, part: tab },
-        fallbackName: `safia-ims-api-${tab}-${docLang}.${format}`,
+        method: "get", params: { lang: docLang, format, part },
+        fallbackName: `safia-ims-api-${part}-${docLang}.${format}`,
       });
       toast.success(t(how === "download" ? "apiAccess.downloaded" : "apiAccess.sentToChat"));
     } catch (e) {
@@ -133,11 +160,10 @@ export default function ApiAccess() {
     }
   };
 
-  // `eps`: preselected endpoints (an API tab offers its own); none = all of mine
+  // `eps`: preselected endpoints (an endpoint's card offers its own); none = all of mine
   const openCreate = (eps) => {
     create.reset();
-    setForm({ name: "", days: 90, who: "me", profiles: [],
-      endpoints: eps || apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints) });
+    setForm({ name: "", days: 90, who: "me", profiles: [], endpoints: eps || myEps });
   };
   const dayOptions = (data?.days || [30, 90, 365, 0]).map((d) =>
     [d, d === 0 ? t("apiAccess.never") : d === 365 ? t("apiAccess.year") : t("apiAccess.days").replace("{n}", d)]);
@@ -147,15 +173,27 @@ export default function ApiAccess() {
     <Layout title={t("nav.api")}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedToggle asTabs options={tabs} value={tab} onChange={setTab} />
-          {tab === "tokens" && (
-            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myTabs.length} onClick={() => openCreate()}>
+          <SegmentedToggle asTabs options={tabs} value={view} onChange={setView} />
+          {epOptions.length > 0 && (
+            <StyledSelect
+              className="w-[220px] max-w-full"
+              value={ep || ""}
+              onChange={setView}
+              options={epOptions}
+              // the control's own name, readable at rest — a --text-4 placeholder is too faint to find
+              placeholder={<span style={{ color: "var(--text-2)" }}>{t("apiAccess.endpoints")}</span>}
+              ariaLabel={t("apiAccess.endpoints")}
+              searchable={epOptions.length > 8}
+            />
+          )}
+          {view === "tokens" && (
+            <Button size="lg" className="ml-auto" icon={Plus} disabled={!myEps.length} onClick={() => openCreate()}>
               {t("apiAccess.create")}
             </Button>
           )}
         </div>
 
-        {tab === "tokens" && (
+        {view === "tokens" && (
           <TableCard
             icon={KeyRound}
             title={t("apiAccess.tokens")}
@@ -230,12 +268,12 @@ export default function ApiAccess() {
           </TableCard>
         )}
 
-        {tab === "profiles" && manages && <ProfilesTab apis={apis} toast={toast} />}
+        {view === "profiles" && manages && <ProfilesTab apis={apis} toast={toast} />}
 
-        {API_META[tab] && myTabs.includes(tab) && (
-          <ApiTab
-            apiKey={tab}
-            endpoints={apis.find((x) => x.key === tab)?.endpoints || []}
+        {ep && (
+          <EndpointCard
+            apiKey={apiOf[ep]}
+            endpoint={ep}
             tokens={rows}
             copying={copying}
             onCopyToken={copyRow}
@@ -268,14 +306,11 @@ export default function ApiAccess() {
       </div>
 
       {form && (() => {
-        const offered = form.who === "me" ? apis.filter((a) => myTabs.includes(a.key)) : apis;
+        const offered = form.who === "me" ? myApis : apis;
         const ok = form.name.trim() && form.endpoints.length && (form.who === "me" || form.profiles.length);
         const submit = () => {
           const body = { name: form.name.trim(), days: form.days, endpoints: form.endpoints };
-          if (form.who === "others") {
-            body.profiles = form.profiles;
-            body.tabs = [...new Set(form.endpoints.map((e) => apiOf[e]).filter(Boolean))];
-          }
+          if (form.who === "others") body.profiles = form.profiles;   // they are granted these endpoints
           create.mutate(body);
         };
         return (
@@ -297,7 +332,7 @@ export default function ApiAccess() {
                   options={[["me", t("apiAccess.forMe")], ["others", t("apiAccess.forOthers")]]}
                   onChange={(who) => setForm({
                     ...form, who, profiles: [],
-                    endpoints: who === "me" ? apis.filter((a) => myTabs.includes(a.key)).flatMap((a) => a.endpoints) : [],
+                    endpoints: who === "me" ? myEps : [],
                   })} />
               </FormField>
             )}
@@ -401,21 +436,24 @@ function RefHead({ children }) {
 }
 
 /**
- * One API's tab (2026-11-30): the request with its header and the reader's own
- * token, then what each endpoint returns, its parameters and errors — read
- * from the manual's words (GET /api/api-tokens/reference), so the page and
- * the PDF never disagree. The manual's downloads sit in the card's head.
+ * One endpoint's reference (2026-11-30 as one API's tab, one endpoint since
+ * 2026-12-01): the request with its header and the reader's own token, then
+ * the endpoint's parameters, what it returns and its errors — read from the
+ * manual's words (GET /api/api-tokens/reference, asked per API so its
+ * endpoints share one read), so the page and the PDF never disagree. The
+ * API's manual downloads sit in the card's head.
  */
-function ApiTab({ apiKey, endpoints, tokens, copying, onCopyToken, onCreate, manualHead, toast }) {
+function EndpointCard({ apiKey, endpoint, tokens, copying, onCopyToken, onCreate, manualHead, toast }) {
   const { t, lang } = useLang();
   const m = metaOf(apiKey);
+  const endpoints = [endpoint];
   const { data: ref, isLoading, isError } = useQuery({
     queryKey: ["api-reference", apiKey, lang],
     queryFn: () => api.get("/api/api-tokens/reference", { params: { part: apiKey, lang } }).then((r) => r.data),
     staleTime: 10 * 60 * 1000,
   });
 
-  // the reader's live token that reaches this API — the one used last
+  // the reader's live token that reaches this endpoint — the one used last
   const tok = tokens
     .filter((r) => r.mine && r.state !== "expired" && (r.endpoints || []).some((e) => endpoints.includes(e)))
     .sort((a, b) => (b.last_used_at || b.created_at).localeCompare(a.last_used_at || a.created_at))[0];
@@ -425,10 +463,15 @@ function ApiTab({ apiKey, endpoints, tokens, copying, onCopyToken, onCreate, man
     else toast.error(t("apiAccess.copyFailed"));
   };
   const base = ref?.base_url || "";
+  const epRef = ref?.endpoints.find((e) => e.path === endpoint);
+  // the parameters this route takes (a server before 1 Dec names none: all)
+  const params = (ref?.params || []).filter((p) => !epRef?.params || epRef.params.includes(p.name));
 
   return (
     <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-      <SectionHead size="lg" icon={m.icon} color={m.color} title={t(m.title)} subtitle={ref?.subtitle} right={manualHead} />
+      <SectionHead size="lg" icon={m.icon} color={m.color} right={manualHead}
+        title={<span className="font-mono">/{endpoint}</span>}
+        subtitle={`${t(m.label)} · ${t(EP_DESC[endpoint] || endpoint)}`} />
 
       <div className="m-3 sm:mx-6 sm:my-4 rounded-xl overflow-hidden font-mono text-[13px]"
         style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
@@ -477,33 +520,26 @@ function ApiTab({ apiKey, endpoints, tokens, copying, onCopyToken, onCreate, man
         <div className="px-3 sm:px-6 pb-5 space-y-3">
           {[...Array(6)].map((_, i) => <SkeletonBlock key={i} className="h-4 w-full" />)}
         </div>
-      ) : isError || !ref ? (
+      ) : isError || !epRef ? (
         <div className="px-3 sm:px-6 pb-5 text-sm" style={{ color: "var(--text-3)" }}>{t("apiAccess.failed")}</div>
       ) : (
         <>
-          {ref.params.length > 0 && (
+          {params.length > 0 && (
             <>
               <RefHead><span className="text-[13px] font-semibold">{ref.h_params}</span></RefHead>
-              <ul>{ref.params.map((p) => <RefRow key={p.name} name={p.name} kind={p.example} text={p.text} />)}</ul>
+              <ul>{params.map((p) => <RefRow key={p.name} name={p.name} kind={p.example} text={p.text} />)}</ul>
             </>
           )}
-          {ref.endpoints.map((ep) => (
-            <div key={ep.path}>
-              <RefHead>
-                <code className="text-[13px] font-mono font-semibold" style={{ color: "var(--text-1)" }}>/{ep.path}</code>
-                <span className="text-sm" style={{ color: "var(--text-3)" }}>{t(EP_DESC[ep.path] || ep.path)}</span>
-              </RefHead>
-              {ep.groups.map((g, gi) => (
-                <ul key={gi}>
-                  {g.caption && (
-                    <li className="pl-3 sm:pl-6 pr-3 pt-3 pb-1.5 text-xs font-semibold" style={{ ...LINE, color: "var(--text-2)" }}>{g.caption}</li>
-                  )}
-                  {g.fields.map((f) => (
-                    <RefRow key={f.name} name={f.name} kind={<TypeInk type={f.type} />} text={f.text} indent={!!g.caption} />
-                  ))}
-                </ul>
+          <RefHead><span className="text-[13px] font-semibold">{t("apiAccess.response")}</span></RefHead>
+          {epRef.groups.map((g, gi) => (
+            <ul key={gi}>
+              {g.caption && (
+                <li className="pl-3 sm:pl-6 pr-3 pt-3 pb-1.5 text-xs font-semibold" style={{ ...LINE, color: "var(--text-2)" }}>{g.caption}</li>
+              )}
+              {g.fields.map((f) => (
+                <RefRow key={f.name} name={f.name} kind={<TypeInk type={f.type} />} text={f.text} indent={!!g.caption} />
               ))}
-            </div>
+            </ul>
           ))}
           <RefHead><span className="text-[13px] font-semibold">{ref.h_errors}</span></RefHead>
           <ul className="pb-2">
@@ -524,7 +560,7 @@ function ProfilesTab({ apis, toast }) {
   const { tl } = useTranslit();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [edit, setEdit] = useState(null);      // {mode: "add"|"set", profiles, tabs, name?}
+  const [edit, setEdit] = useState(null);      // {mode: "add"|"set", profiles, endpoints, name?}
   const [gone, setGone] = useState(null);      // a row to remove
 
   const { data, isLoading } = useQuery({
@@ -544,6 +580,9 @@ function ProfilesTab({ apis, toast }) {
     onSuccess: (res) => { setGone(null); after(res); },
   });
 
+  const apiOf = useMemo(() => apiOfMap(apis), [apis]);
+  // a row from a server before 1 Dec names its APIs only: every endpoint of them
+  const epsOf = (r) => r.endpoints ?? apis.filter((a) => (r.tabs || []).includes(a.key)).flatMap((a) => a.endpoints);
   const all = data?.profiles || [];
   const needle = q.trim().toLowerCase();
   const shown = needle ? all.filter((r) => tl(r.name).toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) : all;
@@ -558,7 +597,7 @@ function ProfilesTab({ apis, toast }) {
           <>
             <SearchInput value={q} onChange={setQ} placeholder={t("apiAccess.searchProfiles")} className="w-full sm:w-72" />
             <Button size="lg" className="ml-auto" icon={Plus}
-              onClick={() => { save.reset(); setEdit({ mode: "add", profiles: [], tabs: [] }); }}>
+              onClick={() => { save.reset(); setEdit({ mode: "add", profiles: [], endpoints: [] }); }}>
               {t("apiAccess.addProfiles")}
             </Button>
           </>
@@ -568,7 +607,7 @@ function ProfilesTab({ apis, toast }) {
           <tr>
             <Th label={t("apiAccess.colProfile")} />
             <Th label={t("apiAccess.colRole")} />
-            <Th label="API" />
+            <Th label={t("apiAccess.endpoints")} />
             <Th label={t("apiAccess.tokens")} align="right" />
             <Th label="" />
           </tr>
@@ -588,14 +627,14 @@ function ProfilesTab({ apis, toast }) {
             <tr key={r.key}>
               <td className="px-3 py-2 font-semibold max-w-[260px] truncate" title={tl(r.name)}>{tl(r.name)}</td>
               <td className="px-3 py-2" style={{ color: "var(--text-2)" }}>{t(ROLE_LABEL_KEYS[r.role] || r.role)}</td>
-              <td className="px-3 py-2"><ApiTags tabs={r.tabs} /></td>
+              <td className="px-3 py-2"><EndpointTags endpoints={epsOf(r)} apiOf={apiOf} /></td>
               <td className="px-3 py-2 tabular-nums text-right">{r.tokens}</td>
               <td className="px-1 py-0.5 w-10 text-center">
                 <ActionMenu
                   label={`${t("apiAccess.actions")}: ${tl(r.name)}`}
                   items={[
                     { key: "edit", label: t("apiAccess.editApis"), icon: Pencil,
-                      onSelect: () => { save.reset(); setEdit({ mode: "set", profiles: [r.key], tabs: r.tabs, name: r.name }); } },
+                      onSelect: () => { save.reset(); setEdit({ mode: "set", profiles: [r.key], endpoints: epsOf(r), name: r.name }); } },
                     { key: "remove", label: t("apiAccess.removeAccess"), icon: Trash2, tone: "danger",
                       onSelect: () => { remove.reset(); setGone(r); } },
                   ]}
@@ -612,12 +651,12 @@ function ProfilesTab({ apis, toast }) {
           icon={<Users size={18} />}
           title={edit.mode === "add" ? t("apiAccess.addProfiles") : t("apiAccess.editApis")}
           subtitle={edit.name ? tl(edit.name) : undefined}
-          dirty={edit.mode === "add" ? edit.profiles.length > 0 || edit.tabs.length > 0 : undefined}
+          dirty={edit.mode === "add" ? edit.profiles.length > 0 || edit.endpoints.length > 0 : undefined}
           footer={(
             <>
               <Button variant="secondary" onClick={() => setEdit(null)}>{t("common.cancel")}</Button>
-              <Button loading={save.isPending} disabled={!edit.profiles.length || !edit.tabs.length}
-                onClick={() => save.mutate({ profiles: edit.profiles, tabs: edit.tabs, mode: edit.mode })}>
+              <Button loading={save.isPending} disabled={!edit.profiles.length || !edit.endpoints.length}
+                onClick={() => save.mutate({ profiles: edit.profiles, endpoints: edit.endpoints, mode: edit.mode })}>
                 {t("common.save")}
               </Button>
             </>
@@ -628,19 +667,8 @@ function ProfilesTab({ apis, toast }) {
               <ProfilePicker value={edit.profiles} onChange={(profiles) => setEdit({ ...edit, profiles })} />
             </FormField>
           )}
-          <FormField label="API" required error={save.isError ? errOf(save.error, t) : null}>
-            <div className="flex flex-wrap gap-2">
-              {apis.map((a) => {
-                const m = metaOf(a.key);
-                const on = edit.tabs.includes(a.key);
-                return (
-                  <ToggleChip key={a.key} color={m.color} on={on}
-                    onClick={() => setEdit({ ...edit, tabs: on ? edit.tabs.filter((x) => x !== a.key) : [...edit.tabs, a.key] })}>
-                    {t(m.label)}
-                  </ToggleChip>
-                );
-              })}
-            </div>
+          <FormField label={t("apiAccess.endpoints")} required error={save.isError ? errOf(save.error, t) : null}>
+            <EndpointPicker apis={apis} value={edit.endpoints} onChange={(endpoints) => setEdit({ ...edit, endpoints })} />
           </FormField>
         </Modal>
       )}

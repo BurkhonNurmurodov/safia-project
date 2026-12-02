@@ -64,6 +64,7 @@ LABELS_UZ = {
     "countedOwner": "Egasiga", "countedNoOwner": "Egasi yo'q yacheyka", "countedNoCell": "Yacheyka /cells'da yo'q",
     "countedReason": "Sabab hisobga olinmaydi",
     "countedNotFault": "Aybdor emas — hisoblanmadi", "countedUnknown": "Ayb belgisi yo'q — hisoblanmadi",
+    "countedHair": "Soch — hisoblanmaydi",
     "statuses": {"done": "Hal bo'lgan", "doing": "Jarayonda", "todo": "Yangi", "uplifted": "Ko'tarilgan"},
     "kinds": {}, "sources": {}, "qstatuses": {},
     "faultYes": "Ha", "faultNo": "Yo'q", "faultBlank": "—",
@@ -415,7 +416,8 @@ def _complaints(wb: Workbook, p: dict) -> None:
                                  "colFault", "colCounted", "colStatus", "colDescription")]
     row = _banner(ws, 2, C1, C1 + len(labels) - 1, p.get("title") or "", p.get("subtitle") or "")
     counted = {"owner": _l(p, "countedOwner"), "no_owner": _l(p, "countedNoOwner"), "no_cell": _l(p, "countedNoCell"),
-               "not_fault": _l(p, "countedNotFault"), "unknown": _l(p, "countedUnknown")}
+               "not_fault": _l(p, "countedNotFault"), "unknown": _l(p, "countedUnknown"),
+               "hair": _l(p, "countedHair")}
     out = []
     for c in pay.get("complaints") or []:
         fault = _l(p, "faultYes") if c.get("fault") is True else _l(p, "faultNo") if c.get("fault") is False else _l(p, "faultBlank")

@@ -51,6 +51,14 @@ const toDMY = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y
 // The board turns to the new production day when its first figure is to be
 // BROUGHT — 07:00, an hour before 08:00 (`BRING`, 2026-11-26).
 const liveDay = (now) => (now.min + BRING * 60 < DAY_START_MIN ? prevISO(now.iso) : now.iso);
+// The day after the live one (2026-11-30, the operator: plans are now typed a
+// day ahead, so tomorrow's containers can be read today) — the stepper's ›
+// stops there.
+const nextISO = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
 
 function useMinuteTick(ms = 30_000) {
   const [, tick] = useState(0);
@@ -114,7 +122,7 @@ export default function Containers() {
   return (
     <Layout title={t("nav.containers")}>
       <div className="flex flex-wrap items-center gap-2 max-[359px]:gap-1.5 mb-5">
-        <DayStepper value={day} onChange={(d) => setPicked(d === live ? null : d)} fillPhone />
+        <DayStepper value={day} max={nextISO(live)} onChange={(d) => setPicked(d === live ? null : d)} fillPhone />
         <FilterPanel sections={[factorySection, shiftSection].filter(Boolean)} chipsWrap />
         {!isLive && (
           <Button variant="success" tint size="lg" onClick={() => setPicked(null)} title={t("containers.liveHint")}>
@@ -281,12 +289,6 @@ function Tile({ label, value, sub, loading, accent = false, tv }) {
     </div>
   );
 }
-
-const nextISO = (iso) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(y, m - 1, d + 1);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-};
 
 // What to prepare NOW — the use `BRING` hours ahead (gold) — and the hour
 // after it (2026-11-26, the operator: «hozir should be 20–21 for 22–23»).

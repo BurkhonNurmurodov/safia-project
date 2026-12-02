@@ -5,11 +5,8 @@ import {
 import api from "../utils/api";
 import { useLang } from "../context/LangContext";
 import { useTranslit, transliterate, convertFromUz } from "../utils/transliterate";
-import { openDemoTab } from "../utils/session";
 import SearchInput from "../components/ui/SearchInput";
 import EmptyState from "../components/ui/EmptyState";
-import Button from "../components/ui/Button";
-import FormField from "../components/ui/FormField";
 
 const tg = window.Telegram?.WebApp;
 
@@ -25,6 +22,12 @@ if (tg) {
 const SUPPORT_URL  = "https://t.me/burkhon_n";
 const MIN_QUERY    = 2;
 const MAX_RESULTS  = 50;
+// The demo brigadir for tutorial videos (docs/demo-brigadir.md): a row of its
+// own, offered only to a search for «demo» (4+ letters of «demo brigadir»), so
+// nobody looking for their name meets it and browsing by unit never lists it.
+// Claimed like any profile — an admin approves the request in the bot.
+const DEMO_ENTRY   = { key: "demo", role: "demo", name: "Demo brigadir" };
+const DEMO_NAME    = "demo brigadir";
 
 const ROLE_TKEY = {
   "top-manager":   "login.chooseRole.top",
@@ -33,6 +36,7 @@ const ROLE_TKEY = {
   leader:          "login.chooseRole.leader",
   guest:           "login.chooseRole.guest",
   "idle-owner":    "login.chooseRole.idleOwner",
+  demo:            "login.chooseRole.demo",
 };
 
 // Guests type their own name — script must match the UI language (Latin for
@@ -133,59 +137,12 @@ function EntryRow({ entry, onPick, t, tl }) {
   );
 }
 
-/**
- * The demo brigadir inside Telegram (docs/demo-brigadir.md): its login typed
- * into the search box above is the username, its password is the one on
- * «Demo brigadir». Shown only for a `demo.` login — the server's own rule —
- * so nobody searching for their name ever meets it.
- */
-function DemoSignIn({ username, t }) {
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(e) {
-    e.preventDefault();
-    if (!password || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const r = await api.post("/api/auth/web/login", { username, password });
-      openDemoTab(r.data.token);
-    } catch (err) {
-      const status = err?.response?.status;
-      setError(t(
-        status === 423 || status === 429 ? "weblogin.throttled"
-          : !err?.response ? "weblogin.netError"
-          : "weblogin.invalid",
-      ));
-      setPassword("");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      className="rounded-xl p-3 space-y-3"
-      style={{ border: "1px solid var(--border-md)", background: "var(--bg-inner)" }}
-    >
-      <FormField label={t("weblogin.password")} error={error || undefined}>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => { setPassword(e.target.value); setError(""); }}
-          autoComplete="current-password"
-          className="w-full rounded-xl px-3 py-2.5 text-base md:text-sm outline-none focus:border-[var(--brand)]"
-          style={{ background: "var(--bg-card)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
-        />
-      </FormField>
-      <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!password}>
-        {t("weblogin.submit")}
-      </Button>
-    </form>
-  );
-}
+// The registration-options refusals (routers/profiles.py) → the reader's reason.
+const REFUSALS = {
+  reg_no_proof:         "login.refusedNoProof",
+  reg_link_expired:     "login.refusedExpired",
+  reg_initdata_invalid: "login.refusedInitData",
+};
 
 export default function Login() {
   const { t, lang } = useLang();
@@ -201,7 +158,7 @@ export default function Login() {
   const [guestList, setGuestList] = useState(false);    // guest → picker open
   const [options,   setOptions]   = useState(null);
   const [loading,   setLoading]   = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState(false);  // false | the message's t() key
   const [submitted, setSubmitted] = useState(false);
 
   // One gated endpoint serves the whole catalogue. Keyboard-button launches
@@ -217,7 +174,10 @@ export default function Login() {
       ...(rt ? { reg_token: rt } : {}),
     })
       .then(r => setOptions(r.data))
-      .catch(() => { setOptions(null); setLoadError(true); })
+      .catch(e => {
+        setOptions(null);
+        setLoadError(REFUSALS[e?.response?.data?.detail] || "login.loadError");
+      })
       .finally(() => setLoading(false));
   }
   useEffect(loadOptions, []);
@@ -261,9 +221,10 @@ export default function Login() {
   })), [entries]);
 
   const q = fold(query);
-  const demoLogin = query.trim().toLowerCase().startsWith("demo.");
+  const demoHit = q.length >= 4 && DEMO_NAME.startsWith(q.replace(/\./g, " "));
   const results = useMemo(() => {
     if (q.length < MIN_QUERY) return [];
+    if (demoHit) return [DEMO_ENTRY];
     const hits = indexed.filter(e => e.folds.some(f => f.includes(q)));
     // A name starting with what was typed outranks one merely containing it;
     // the server's role-then-name order breaks the tie.
@@ -273,7 +234,7 @@ export default function Login() {
       .sort((a, b) => a.s - b.s || a.i - b.i)
       .slice(0, MAX_RESULTS)
       .map(x => x.e);
-  }, [indexed, q]);
+  }, [indexed, q, demoHit]);
 
   const units       = useMemo(() => entries.filter(e => e.role === "supervisor"), [entries]);
   const unitEntry   = useMemo(() => units.find(e => e.name === unit) || null, [units, unit]);
@@ -325,6 +286,11 @@ export default function Login() {
   function handleConfirm(e) {
     e.preventDefault();
     if (!picked) return;
+
+    if (picked.role === "demo") {
+      send({ full_name: "demo", role: "demo" });
+      return;
+    }
 
     if (picked.role === "guest") {
       if (guestPid) {
@@ -396,10 +362,14 @@ export default function Login() {
               color: "#ef4444",
             }}
           >
-            {t("login.loadError")}
-            <button type="button" onClick={loadOptions} className="ml-2 font-semibold underline" style={{ color: "#ef4444" }}>
-              {t("login.retry")}
-            </button>
+            {t(loadError)}
+            {/* A refusal answers the same to every retry — only a failed
+                connection or a server error is worth pressing again. */}
+            {loadError === "login.loadError" && (
+              <button type="button" onClick={loadOptions} className="ml-2 font-semibold underline" style={{ color: "#ef4444" }}>
+                {t("login.retry")}
+              </button>
+            )}
           </div>
         )}
 
@@ -416,9 +386,7 @@ export default function Login() {
             {/* The dead end is deliberately NOT inside the scrolling list: it
                 is the one screen an employee who cannot find themselves has to
                 read in full, and its escape hatch must never sit below a fold. */}
-            {demoLogin ? (
-              <DemoSignIn username={query.trim()} t={t} />
-            ) : !loading && q.length >= MIN_QUERY && results.length === 0 ? (
+            {!loading && q.length >= MIN_QUERY && results.length === 0 ? (
               <div
                 className="rounded-xl"
                 style={{ border: "1px solid var(--border-md)", background: "var(--bg-inner)" }}

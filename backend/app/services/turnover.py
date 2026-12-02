@@ -77,6 +77,7 @@ from app.models import (
     AppSetting, Cell, Manager, RoleProfile, TurnoverLeaver, TurnoverMonth,
     TurnoverMonthPerson, TurnoverPerson, TurnoverRead,
 )
+from app.database import lock_held
 from app.services import verifix
 
 START_MONTH = date(2026, 10, 1)
@@ -86,6 +87,7 @@ CLOSE_HOUR = 9
 CAPTURE_FROM = time(23, 0)      # a read at or after this on a month's last day takes its list
 NIGHT_READ = (23, 40)
 READ_STALE = timedelta(minutes=20)
+READ_LOCK = 8_140_573_112_009_101    # held by the directory read (turnover_sync) while it runs
 
 RULE_KEY = "turnover_rule"
 DEFAULT_RULE = {
@@ -532,11 +534,23 @@ def last_read(db: Session, ok_only: bool = False) -> Optional[TurnoverRead]:
     return q.order_by(TurnoverRead.id.desc()).first()
 
 
+def read_alive(db: Session, row, stale_after: timedelta = READ_STALE, key: int = READ_LOCK,
+               now: Optional[datetime] = None) -> bool:
+    """A read's row still counts as running: unfinished, younger than
+    `stale_after`, and its process still holds the read's lock — a read a
+    deploy cut off dies with its worker and no longer holds anybody up for 20
+    minutes (2026-12-01). THE rule — the reads themselves, the page's «running»
+    and the board's key all ask it."""
+    if row is None or row.finished_at is not None or row.started_at is None \
+            or (now or now_aware()) - row.started_at >= stale_after:
+        return False
+    return lock_held(db, key) is not False     # cannot be asked: the age alone decides, as before
+
+
 def read_info(db: Session) -> dict:
     last = last_read(db)
     ok = last_read(db, ok_only=True)
-    running = bool(last and last.finished_at is None
-                   and last.started_at and now_aware() - last.started_at < READ_STALE)
+    running = read_alive(db, last)
     return {
         "running": running,
         # A night was missed: the figures are older than the page suggests.

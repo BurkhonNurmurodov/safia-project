@@ -17,7 +17,11 @@ containers row from production and move it into the new button».
     unchanged; **shift- and top-managers hold it from 2026-11-15** (the
     operator: «add tv mode for shift managers and top managers» —
     `startup.containers_tv_managers`), so the two pages of the section sit
-    side by side for them.
+    side by side for them. **Its day stepper reaches TOMORROW (2026-11-30,
+    the operator: «plans are putting one day before»)** — › stops at the day
+    after the live one (`max={nextISO(live)}`), so tomorrow's typed ПЛАН is
+    read as containers the day before; the endpoints never refused a future
+    day.
 - **Without the launcher (a shift-manager, a brigadir) both rows sit in the
   sidebar's own «Konteynerlar» section**, right after Production — `group:
   "containers"`, a NAV_GROUPS entry of its own (2026-11-15, the operator, on a
@@ -329,15 +333,31 @@ containers row from production and move it into the new button».
   page access) — a card whose buttons lead to «no access» is worse than none.
 - **The reminder** (2026-11-15, the operator: «add a reminder for brigadirs who
   don't confirm»; `remind_unconfirmed`, on the flow's 5-minute clock): ONE per
-  unit of a split request while its part is unconfirmed — when the hour the
-  containers are for BEGINS, or `REMIND_AFTER_MIN` (30) after the split if the
-  split came later (`remind_at`). Only inside `REMIND_WINDOW_MIN` (120) of that
+  unit of a split request while its part is unconfirmed — `REMIND_AFTER_MIN`
+  (30) after the SPLIT (`remind_at`; 2026-11-30, the operator: «remind them
+  the split and that's all» — until then it came 30 minutes into the hour the
+  containers are for, or after the split if later). The escalation to shift
+  managers counts from it, as before. Only inside `REMIND_WINDOW_MIN` (120) of that
   moment, so a clock that was down never sends a burst about hours long gone.
   The part is claimed (`container_request_parts.reminded_at`) and committed
   BEFORE the card goes out, so two workers never send it twice. Same card and
   buttons, headed «⏰ Konteynerlar hali tasdiqlanmagan» (key
   `container_split_remind`); same switch and access rule. «Qabul» shows
   «Eslatma yuborildi · HH:MM» on the card.
+- **Only on the brigadir's working shift** (2026-11-30, the operator: «send the
+  brigadir the requests for containers only on their working shift»): the
+  split card, its reminder and the cancel card reach a brigadir only while
+  their unit's shift is on by the platform clocks (`cell_hours.defaults` —
+  shift 1 08–20, shift 2 20–08), opened `ON_SHIFT_EARLY_MIN` (120) before it
+  starts, because the first hours' containers are split before the shift
+  (`on_shift`). Off shift the message is simply not sent — the request still
+  waits on «Qabul». **The reminder is stricter — inside the shift itself,
+  no early window** (`on_shift(…, early=0)`; the operator, the same day:
+  «don't remind for brigadir at the night or not in their shift»): a
+  reminder due before the shift starts waits for it and goes then only if
+  still inside `REMIND_WINDOW_MIN` of its due time, else never. A night
+  shift's brigadir IS reminded at night — that is their shift. A unit with
+  no shift is never gated.
 - **Cancelling after the split** (2026-11-15, the operator: «open an option to
   cancel the request after all»): AXO / an admin may withdraw a request while
   it waits OR after its split, **until a brigadir confirms containers
@@ -570,6 +590,138 @@ After a review of the app the operator answered «make it» to two points:
     The addressee gets ONE message for the lot (`notify_requests`, key
     `container_requests_new`), never one per hour. An hour whose counts need
     changing is unticked there and made with «Yangi so'rov».
+  - **What an hour still needs counts what logistics GAVE** (2026-12-01, the
+    operator: a request asked 100 · 100 · 100 · 100, logistics split
+    100 · 100 · 100 · 55, so the hour's next request must start at
+    0 · 0 · 0 · 45 — «what logistics gave»). `taken(r, parts)` is THE rule:
+    a SPLIT request takes what was given (its brigadirs' parts + the
+    «Jo'natishga» lump / an area's delivery), a waiting one what it asks (so
+    nothing is asked twice), a cancelled one nothing. «Tayyor so'rovlar»
+    (`prepared`) and «Yangi so'rov»'s fill (`takenBy` in `FlowRequests.jsx`,
+    its twin) both take it off; the field hint reads «Kerak N · ajratilgan
+    M». The split dialog already limited each brigadir to need − given
+    (`unit_limits`), so the 45 lands on whoever is still owed.
+  - **The four trials below are EVERYBODY's who holds the page (the evening of
+    2026-12-01, the operator: «now show to this changes to everyone who has
+    this pages»)** — a few hours after each shipped for admins alone. «Avto
+    taqsimlash» and the split dialog by container type are every logistics
+    person's (`quick` and the dialog no longer ask `roles.admin`;
+    `POST /requests/{id}/quick-split` is `LOGI`'s, passing `page_admin(...)`
+    for `is_admin`, so the addressee and «Qabul qilish» rules are a hand
+    split's: a colleague's accepted request answers `accepted`, a stranger
+    `not_yours`); «Tasdiqlamagan brigadirlar» with «Eslatish» shows to
+    whoever may split (`ctx.nudge` for `roles.logistics`; `POST
+    /requests/nudge` is `LOGI`'s — the half-hour rule is per brigadir,
+    whoever presses); the inside of an opened hour is `PartsList` for every
+    reader of the split board. **Retired with it, not kept behind a switch:**
+    the brigadir-by-brigadir `AssignModal` and the `PartBlock` cards — both
+    are in git before v4.728.0. AXO's and the managers' requests list
+    (`/containers/flow`) is unchanged: the board, the button and the dialogs
+    live on «Konteyner taqsimlash» alone.
+  - **«Brigadir qabulini kutmoqda»: WHO waits, and «Eslatish» (2026-12-01,
+    the admins' alone for its first hours** — on sixteen hours standing at
+    «Qabul 1/11»: «work on this thing too»; he left the choice of what to
+    build open). On the split board (`SplitBoard`, `ctx.nudge` set for
+    `roles.admin` then, `roles.logistics` now): a card «Tasdiqlamagan brigadirlar: N» over the rows — one
+    chip per brigadir still silent, in their own hue, with how many hours wait
+    on them (the hours in the chip's title), most first, read off the
+    requests' own parts; and **«Eslatish»** in the section's head →
+    `POST /requests/nudge?day=` (`ADMIN`'s door then, `LOGI`'s now) → `flow.nudge_unconfirmed`:
+    ONE message per brigadir listing ALL their waiting hours (`_wait_body`,
+    key `container_waiting`, a button to «Qabul») — never a card per hour.
+    Only to a brigadir who may open «Qabul», only INSIDE their shift
+    (`on_shift(…, early=0)`), at most once per `NUDGE_EVERY_MIN` (30) per
+    unit — the last one kept in ONE settings row (`container_flow.nudged`, no
+    column), and behind the brigadirs' switch. The answer says how many were
+    told and how many skipped (off shift · reminded recently · no «Qabul»),
+    and the page toasts it. The automatic one-time reminder is untouched.
+    Not built, offered: a brigadir confirming every waiting hour at once, and
+    closing an old unconfirmed split by itself.
+  - **A brigadir's limit STOPS when their shift ends (2026-12-01, for
+    everybody).** The operator, on a 21:00 request shared among sixteen
+    shift-1 brigadirs: «why the 1-shift supervisors got the containers?» The
+    limit carries over (17 Nov), so what a shift-1 unit was not given by
+    20:00 stayed `left` all night; every evening request was split to people
+    who had gone home, who — off shift — get no card and never confirm, which
+    is much of what stood in «Brigadir qabulini kutmoqda». Now
+    `unit_limits` zeroes `left` for an hour at or past the unit's shift end
+    (`shift_end_hours`: shift 1 → 20, shift 2 → 32, by `cell_hours.defaults`
+    in production-day hours — the clock `on_shift` judges messages by, so the
+    two agree) and marks the unit `off_shift`. The hint leaves it out, both
+    split dialogs show it no room, and `assign_request` refuses it («limit»).
+    Inside the shift the carry-over is unchanged; a unit with no shift is
+    never cut; an approved EXTRA still goes past every limit.
+    **…and when the unit's PLAN ends** (the operator, an hour later: «after
+    the plans ends the containers should stop coming for them»): past the
+    LAST hour the unit's own «Konteynerlar» figures need anything
+    (`units_hours`), `left` is 0 too and the unit carries `plan_ended` — a
+    brigadir whose plan is done at 14:00 gets nothing at 15:00, though the
+    shift runs to 20:00 (and a unit with no shift is cut by this rule as
+    well). A request FOR the last hour, even a late one, still takes all that
+    hour and the hours before it were owed — so the way to give a finished
+    unit what it missed is a request for its last hour, not a later one. NOT changed:
+    what AXO is offered to ASK for an hour (`hour_need_all`) still counts a
+    day unit's line the timeline pushes past 20:00 — such a count now stays
+    unsplit with the reason «limit».
+  - **The INSIDE of an opened hour is one short list (2026-12-01, the admins'
+    alone for its first hours** — «I meant the inside part … work inside
+    hours»; the card above and «Eslatish» were not what he had asked for, and
+    stay for the test on his word). `FlowParts.jsx` `PartsList`, picked in
+    `BoardRow` by `ctx.admin` at first; everybody else kept the `PartBlock` cards —
+    every brigadir's every cell with workshop and room, three screens for
+    seven brigadirs. Here: three chips for the hour (waiting · arrived ·
+    short), then a row per brigadir — name in their hue, a COLUMN per
+    container type on a PC (a type reads straight down; words on a phone),
+    where it goes (the rooms, one line), and the state with its time. Still
+    WAITING first, then short, then arrived (dimmed). A tap on a row unfolds
+    what the card always showed: the cells (`CellList`), who confirmed and
+    when, what came and why fewer, the reminder's time. Looked at locally at
+    1280px and 375px with invented figures.
+  - **The split dialog BY CONTAINER TYPE (2026-12-01, the admins' alone for
+    its first hours** — «change this split part too, make it easier for
+    logistics to understand and add just for me»; `FlowSplitByType.jsx`,
+    picked in `RequestsTab` by `roles.admin` at first, logistics kept `AssignModal`).
+    Logistics load one TYPE at a time, and the old dialog draws every type on
+    every brigadir's card, most of them greyed out at «Limit: 0». Here: a tab
+    per container type and «Jo'natishga», each reading «Yashik 56/62» or ✓
+    (given of asked — never a lone number, the «qoldi 6» lesson); under it
+    ONLY the brigadirs who can take that type, one row each (name, limit,
+    count; a tap on the name unfolds its cells with workshop and bo'lim);
+    **«Jami beriladi»** — the type's ONE number: changed, it is shared across
+    those brigadirs by their limits (`shareByCaps`, the server's `split`:
+    whole when it covers them, in proportion when not); «Hisobga qaytarish»
+    drops every edit. A shortfall that is only the limits' sends the reason
+    «limit» by itself; a number lowered by hand asks why (`ReasonFields`). It
+    posts the same `/assign`, so the record and every rule are unchanged.
+    Looked at locally on 1 Dec at 1280px and 375px with invented figures.
+  - **«Reja bo'yicha taqsimlash» — the split in one go (2026-12-01, the
+    admins' alone for its first hours;** he asked for the split to be «faster
+    … easy to use», then «do it just for me for the test»). The numbers are
+    the platform's own, so the usual split is a look and one tap: a green
+    button — **renamed «Avto taqsimlash» / dialog «Avtomatik taqsimlash» the
+    same day, the operator: «what is the reja bo'yicha does? I don't get it»**
+    — BEFORE the request's usual one (`RowAction`'s
+    `quick`, set only for `roles.admin` at first; never on a dispatch area's request)
+    opens `QuickSplitModal` — the plan read fresh from `split-hint`, one line
+    per brigadir, the dispatch lump, the `SplitTotals` chips — and «Taqsimlash»
+    posts `POST /requests/{id}/quick-split` (`ADMIN`'s door then). The server
+    splits by ITS plan at that moment (`flow.quick_split` → `plan_of`: every
+    brigadir up to what is left of their limit, every dispatch container and
+    lid to dispatch, an approved extra whole to its brigadir), taking the
+    «Qabul qilish» step for the actor where it applies, through
+    `assign_request` — so it IS a hand split: the brigadirs get their card and
+    confirm, logistics and AXO see it split, every limit holds. What no limit
+    takes stays unsplit with the reason written by itself — `LIMIT_REASON`
+    «limit» («Brigadirlar limiti to'lgan»), accepted by a split only
+    (`SPLIT_REASONS`), never a picker option. «O'zgartirish» opens the full
+    dialog. **Opening it to logistics = the endpoint's dependency to `LOGI`
+    (passing `page_admin(...)` for `is_admin`) and `quick` for
+    `roles.logistics`.** Planned after it, not built: the same button on the
+    Telegram card, the editor by container type, several hours at once.
+  - **The split dialog's pinned chips read «berildi N / so'ralgan M · K ta
+    berilmadi»** (2026-12-01): they were «N / M qoldi K», which the operator
+    read as «only K may still go» while N WAS the dialog's own rows — K is
+    what the request asked and no brigadir's limit takes (a short split).
   - **Alerts** (`alert_*`; one message each, the page's button). To the
     request's AXO AUTHOR (`created_key`), switch `notify_axo` — ON unless
     switched off, since they answer her own requests: logistics split fewer
@@ -1448,6 +1600,77 @@ clock's pass (`tick`, every 5 minutes):
   the moment it is sent (`notify_request(…, "new")`, switch `notify`, ON since
   15 Nov), and while nobody has accepted it the card comes again every 30
   minutes (`remind_unaccepted`, «Qabul qilish» ON since 24 Nov).
+
+### The container day opens at 06:00 (2026-12-01)
+
+The operator, on the morning the split trials opened: «the thing is can you
+show 6 am and 7 am too for today». Asked which page and what he meant (the
+06:00 and 07:00 requests then sat on YESTERDAY's page as its hours 30 and 31 —
+the flow's day was the production day, 08:00 → 08:00), he ticked every page
+and chose **«the day starts at 06:00»** over «show this morning's requests on
+today too» and «new hours to ask for».
+
+- **The flow's day is 06:00 → 06:00** (`container_flow.DAY_START_HOUR` = 6;
+  the page's `DAY_START_MIN`, `DAY_FIRST_HOUR` … `DAY_LAST_HOUR` = 6 … 29,
+  `DAY_HOURS` for an hour picker). A request's and an extra's `day` + `hour`
+  are kept with the hour within 6…29 — **`canon(day, hour)`**, applied by
+  `create_request`, `create_requests`, `edit_request` (an edit past 06:00
+  moves the request's DAY) and `ask_extra`. The moment itself
+  (`hour_start(day, hour)`) never changes: (30 Nov, 31) and (1 Dec, 7) are the
+  same 07:00. Every list and report keyed by `day` — «So'rovlar», the split
+  board, «Qabul», the extras, «Tahlil», «Hisobot», the stock's «today», the
+  waiting list and «Eslatish» — follows without a change of its own.
+- **Each side's page turns two hours earlier**: AXO at 04:00 (it asks for
+  06:00 then), logistics at 05:00, the brigadirs and every report at 06:00
+  (`liveDay(now, lead)` — the leads are unchanged). AXO's «time to ask»
+  (`ask_slot`) names the new day's hour 6 at 04:00.
+- **The dispatch areas' 06:00 round OPENS the day** — `round_hours` gives 6,
+  where it gave 30, the END of the day before (2026-11-20's fix for a round
+  that sat before an 08:00 day, overdue from the start, is no longer needed).
+- **What a day NEEDS per hour is cut from two production days**
+  (`day_hours` → `plant_hours` → `hour_need_all`, `prepared`, the strip): the
+  production day before's hours 30 and 31 as 6 and 7, then this production
+  day's own 8…29. `units_hours` itself stays per PRODUCTION day (hours 8…31) —
+  it is the «Zagruzka fayli» timeline, which a container cut does not move.
+- **A limit is still counted along the PRODUCTION day** (`unit_limits`,
+  `cell_weights`): the request's (day, hour) is turned into the production
+  one (`plan_slot` — 06:00 and 07:00 are hours 30 and 31 of the day before),
+  the plan read is that production day's, and the splits counted are that
+  production day's (`_in_plan_day`). So 06:00 and 07:00 remain the night
+  shift's LAST two hours: they carry what the night was not given, a
+  shift-1 unit is `off_shift` there, and nothing from them leaks into the
+  next evening. A cut at 06:00 would have broken the night's carry-over in
+  two — the one thing the operator's choice did not ask for.
+- **The requests already made were re-keyed, once**
+  (`startup.container_day_opens_at_06`, flag
+  `oneshot:container_day_opens_at_06_dec01`, a `later` step): in
+  `container_requests` and `container_extras` an hour ≥ 30 became the next
+  day's hour − 24, a stray hour < 6 the day before's hour + 24; the admins get
+  the counts. Until it ran, an old row was still listed on its old day and
+  still counted by the limit (`_in_plan_day` takes `(pday, hour ≥ 8)`), so the
+  order of the deploy did not matter. **Past reports moved with it**: each
+  day of «Hisobot» / «Tahlil» now holds 06:00 → 06:00, so a past morning's
+  06:00 and 07:00 requests are counted on that morning's date, no longer the
+  date before.
+- **A tab from before the deploy** names 06:00 and 07:00 as hours 30 and 31
+  of the day it shows; `canon` stores them on the next day. Its own list then
+  shows this morning's two hours first and not tomorrow's — until it reloads.
+- **Unchanged on purpose.** The «Konteynerlar» board (`/containers`): its
+  columns are PREPARATION hours (`BRING` = 2 before the use), which already
+  ran 06:00 → 06:00 and turned at 06:00 — it reads production's own hourly
+  endpoint and keeps `DAY_START_MIN` = 08:00 of its own. «Tahlil»'s day NEED
+  (`day_need`) is the production day's total — it has no hours to cut — so a
+  day's «need vs given» compares an 08:00 → 08:00 need with a 06:00 → 06:00
+  given; the two differ only by the night's last two hours on each side.
+  `readiness` reads the production day's plan.
+- Tests: `test_the_container_day_opens_at_06` (canon, the cut, the night's
+  limit across 06:00, an edit that moves the day),
+  `test_the_06_oneshot_rekeys_the_morning_hours_once`, and the older tests'
+  hour 30 → 6. Looked at locally on 1 Dec: today's strip opens 06:00 · 07:00 ·
+  09:00 …, a request stored as (30 Nov, 31) is listed on 1 Dec at 07:00 after
+  the one-shot, and a request posted the old way (1 Dec, 30) lands on 2 Dec at
+  06:00. The local plan was empty, so the strip's crate figures at 06:00 /
+  07:00 were not seen — the unit tests hold that part.
 
 ### Not built (the plan's remaining parts — ask first)
 

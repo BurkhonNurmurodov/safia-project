@@ -28,6 +28,9 @@ docs/containers-flow.md). Two doors:
   read by `ANY` and kept by AXO and the admins (`PAGE`); a request FOR an area
   (`area_id`) is made like any other, and the logistics person DELIVERS it
   (`/requests/{id}/deliver`, `LOGI`) instead of splitting it.
+- «Avto taqsimlash» (`/requests/{id}/quick-split`) and «Eslatish»
+  (`/requests/nudge`) are `LOGI`'s too since the evening of 2026-12-01 (the
+  admins' alone for their first hours).
 
 The messages: a new / cancelled request to its logistics person
 (`flow.notify_later`), and a split request to each of its brigadirs with
@@ -507,7 +510,7 @@ def post_request(body: RequestBody, db: Session = Depends(get_db), payload: dict
         db.rollback()
         raise HTTPException(status_code=409, detail=e.code)
     flow.notify_later(r.id, "new")
-    return _req_out(db, r, body.day)
+    return _req_out(db, r, r.day)       # its own day: an hour past 06:00 belongs to the next one
 
 
 class EditBody(BaseModel):
@@ -623,6 +626,40 @@ def post_assign(request_id: int, body: AssignBody, db: Session = Depends(get_db)
         r = flow.assign_request(db, request_id, [p.model_dump() for p in body.parts], body.reason,
                                 body.comment, _actor(payload), _me(db, payload),
                                 page_admin(db, payload, ADMIN_PAGE), dispatch=body.dispatch)
+        db.commit()
+    except flow.FlowError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=e.code)
+    flow.notify_split_later(r.id)
+    flow.alert_later("short_split", r.id)        # tells AXO only when the split fell short
+    return _req_out(db, r, r.day)
+
+
+@router.post("/requests/nudge")
+def post_nudge(day: date = Query(...), db: Session = Depends(get_db), payload: dict = Depends(LOGI)):
+    """«Eslatish» (2026-12-01 — the admins' alone for its first hours, every
+    logistics person's from that evening, on the operator's word): ONE
+    message to each brigadir still silent on the day's splits, listing all
+    their waiting hours (`flow.nudge_unconfirmed`) — on shift only, at most
+    once per half hour per brigadir, whoever presses. Answers how many were
+    told and why the rest were not."""
+    out = flow.nudge_unconfirmed(db, day)
+    db.commit()
+    action_log.enrich(target_kind="container_nudge", day=day,
+                      details=[(k, str(out[k])) for k in ("waiting", "sent", "off_shift", "recent", "closed")])
+    return out
+
+
+@router.post("/requests/{request_id}/quick-split")
+def post_quick_split(request_id: int, db: Session = Depends(get_db), payload: dict = Depends(LOGI)):
+    """«Avto taqsimlash» (2026-12-01): the request split exactly by the plan
+    in one call (`flow.quick_split`) — accepted first where the step applies.
+    The admins' alone for its first hours, every logistics person's from that
+    evening; the addressee rules, the record and the messages are a hand
+    split's own."""
+    try:
+        r = flow.quick_split(db, request_id, _actor(payload), _me(db, payload),
+                             page_admin(db, payload, ADMIN_PAGE))
         db.commit()
     except flow.FlowError as e:
         db.rollback()

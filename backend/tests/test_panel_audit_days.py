@@ -41,8 +41,9 @@ class Crediting(unittest.TestCase):
     def _keys(self, name, wid=None):
         return ta.division_keys({"division": name, "workshop_id": wid}, self.CMAP)
 
-    def test_a_workshop_naming_two_cells_counts_for_both(self):
-        self.assertEqual(self._keys("8911 бисконти, 7411 - Цех Пирог и печенье (кру)"), ["8911", "7411"])
+    def test_a_workshop_naming_two_cells_is_the_first_ones(self):
+        self.assertEqual(self._keys("8911 бисконти, 7411 - Цех Пирог и печенье (кру)"), ["8911"])
+        self.assertEqual(self._keys("2 - 9999 - Фасовка,7411 - Цех (кру)"), ["7411"])   # 9999 is no cell
 
     def test_an_old_code_is_placed_by_the_panel_id(self):
         self.assertEqual(self._keys("2322 - Оф.Мел.Изд.Экл2", wid=11), ["7315"])
@@ -53,6 +54,17 @@ class Crediting(unittest.TestCase):
                                 for i, k in enumerate(["7423", "7425"])}}
         self.assertEqual(ta.division_keys({"division": "8917 - Цех Печенье7", "workshop_id": 77}, cmap),
                          ["7423", "7425"])
+
+    def test_9411s_audits_count_for_9412_in_the_kpi_only(self):
+        cmap = {k: {"id": i, "code": k, "owner_id": i, "owner": f"O{k}", "archived": False}
+                for i, k in enumerate(["9411", "9412"], 1)}
+        audits = [{"date": "2026-11-02", "division": "9411 - Сдоба", "workshop_id": 5, "rating": 80.0}]
+        with unittest.mock.patch.object(ta, "ranked", return_value=True), \
+                unittest.mock.patch.object(ta, "owned", return_value=True):
+            out = ta.aggregate(audits, cmap, ta.json.loads(ta.json.dumps(ta.DEFAULT_RULE)))
+        row = {x["code"]: x for x in out["ranking"]}
+        self.assertEqual((row["9411"]["audits"], row["9412"]["audits"], row["9412"]["pct"]), (1, 1, 80.0))
+        self.assertEqual(ta.division_keys(audits[0], cmap), ["9411"])   # the register is untouched
 
     def test_list_numbers_and_floors_are_not_codes(self):
         self.assertEqual(self._keys("1 - 8920 Цех выпекания б блок 3 этаж (кру)"), ["8920"])
@@ -66,7 +78,7 @@ class Crediting(unittest.TestCase):
             out = ta.aggregate(audits, self.CMAP, ta.json.loads(ta.json.dumps(ta.DEFAULT_RULE)))
         row = {x["code"]: x for x in out["ranking"]}
         self.assertEqual((row["8920"]["audits"], row["8920"]["pct"], row["8920"]["score"]), (2, 90.06, 3))
-        self.assertEqual((row["7411"]["audits"], row["8911"]["audits"]), (1, 1))
+        self.assertEqual((row["7411"]["audits"], row["8911"]["audits"]), (0, 1))
         self.assertEqual(out["totals"]["audits"], 3)
 
 

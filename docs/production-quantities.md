@@ -1175,3 +1175,16 @@ outlines itself under a pointer instead (`.qty-cell` in `index.css`).
   may edit the catalog on that day; the SAP-codes grant's door carries the code
   alone, so for its holders the cell stays read-only.
 - The phone cards (`QtyField`, below md) are untouched.
+
+## A lettered team's letters are teams of their own in «Jamoa» (2026-12-01)
+
+The operator, with a screenshot of the «Zagruzka fayli» «Jamoa» filter: «add b
+team here». The filter now lists, right after a work centre, each GROUP letter
+its lines carry as an entry of its own — «A2733 · B», named by that letter's
+cell leader — beside the whole team «A2733». Picking a letter shows only the
+lines carrying it (an unlettered line of that work centre is not in it); the
+whole team still shows every line. A letter is offered only when some line
+carries it, so the list never holds a team with nothing behind it. Its key is
+`${wc}|${letter}` (`gKey`, the same key the «Navbat» dialog uses, so opening it
+with one letter picked starts on that letter); «№» counts 1…n inside the letter
+(`letterSeq`), as it does inside a team.

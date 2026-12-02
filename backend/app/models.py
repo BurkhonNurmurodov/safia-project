@@ -6167,14 +6167,18 @@ class ApiToken(Base):
 
 
 class ApiAccess(Base):
-    """Which API tabs a PROFILE has on the «API» page (2026-11-27), given on its
-    «Profillar» tab: the page opens to whoever holds the profile with those
-    tabs alone, and the profile's tokens reach only their endpoints
-    (services/api_tokens.py). No row = no page (admins excepted)."""
+    """Which /api/ext/v1 ENDPOINTS a PROFILE may read (per API 2026-11-27, per
+    endpoint since 2026-12-01), given on the «API» page's «Profillar» tab: the
+    page opens to whoever holds the profile, and the profile's tokens reach
+    only these endpoints (services/api_tokens.py). No row = no page (admins
+    excepted). `tabs` = the APIs those endpoints belong to, kept in step for a
+    reader from before; `endpoints` NULL = every endpoint of `tabs` (a row an
+    older worker wrote — `add_api_access_endpoints` fills them at boot)."""
     __tablename__ = "api_access"
 
     profile_key = Column(String, primary_key=True)
     tabs        = Column(JSONB, nullable=False, default=list)
+    endpoints   = Column(JSONB, nullable=True)
     granted_by  = Column(String, nullable=True)
     granted_at  = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

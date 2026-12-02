@@ -3,7 +3,8 @@ import { CATEGORY_COLORS } from "../../utils/chartPalette";
 
 /**
  * The «API» page's pieces (2026-11-27). Each API wears ONE hue wherever it
- * appears — its tab, its endpoints on a token, its label on a profile — so
+ * appears — its endpoints in the page's picker (under its `label`), its
+ * endpoints on a token, its label on a profile — so
  * who reads what is seen before it is read. The endpoint list itself comes
  * from the server (`apis` on GET /api/api-tokens, services/api_tokens.APIS).
  */

@@ -119,8 +119,8 @@ export default function ContainerFlow({ side = "flow" }) {
   // a tab remembered from before «Partiyalar» was removed falls back to the first
   const tab = tabs.includes(tabSaved) ? tabSaved : tabs[0];
   // The day this side works on NOW (2026-11-26, `liveDay`): AXO's «So'rovlar»
-  // turns to the new production day at 06:00 — it asks for 08:00 then —, the
-  // logistics row at 07:00, «Qabul» and the rest at 08:00.
+  // turns to the new day at 04:00 — it asks for 06:00 then (the day opens at
+  // 06:00 since 2026-12-01) —, the logistics row at 05:00, «Qabul» and the rest at 06:00.
   const lead = logiSide ? SPLIT_LEAD_MIN : tab === "requests" ? ASK_LEAD_MIN : 0;
   const live = liveDay(tashkentNow(), lead);
   const day = picked ?? live;

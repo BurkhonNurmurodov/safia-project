@@ -1115,6 +1115,10 @@ def _webapp_data(message: types.Message):
     except Exception:
         return
 
+    if role == "demo":
+        _demo_request(message)
+        return
+
     if not full_name or role not in ("top-manager", "shift-manager", "supervisor",
                                      "leader", "guest", "idle-owner"):
         return
@@ -1365,6 +1369,108 @@ def _webapp_data(message: types.Message):
 
     _state.setdefault(tid, {})["pending_role_ref"] = pending_role_ref
     bot.send_message(tid, _msg(lang, "share_contact_prompt"), reply_markup=_contact_kb(lang))
+
+
+def _demo_request(message: types.Message) -> None:
+    """«Demo brigadir» picked on the sign-in page (docs/demo-brigadir.md) —
+    reached by /register like any other profile, so any account may hold it
+    beside its own. No profile row is claimed in `public`: the account goes on
+    the demo's own list; an admin's request is approved on the spot, as every
+    role an admin adds, anybody else's waits for an admin here. Held, it is one
+    more row of the account's switcher («Demo brigadir»); an account with no
+    profile of its own opens straight into it."""
+    from app.services import demo_world
+    u = message.from_user
+    tid, lang = u.id, _get_lang(u.id)
+    name = _tg_account_name(u) or (f"@{u.username}" if u.username else str(tid))
+    is_admin = tid in _admin_ids()
+    with SessionLocal() as db:
+        if not demo_world.exists(db):
+            bot.send_message(tid, _msg(lang, "claim_failed"))
+            return
+        was = (demo_world.members(db).get(str(tid)) or {}).get("status")
+        if was == "approved":
+            bot.send_message(tid, _msg(lang, "already_approved"), reply_markup=_dashboard_kb(lang))
+            return
+        if was == "pending" and not is_admin:
+            bot.send_message(tid, _msg(lang, "already_pending"))
+            return
+        new_status = "approved" if is_admin else "pending"
+        demo_world.set_member(db, tid, {
+            "status": new_status, "name": name, "username": u.username,
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        })
+    action_log.record_bot(
+        None, tid, "identity", "registration.claimed",
+        actor_name=name, target_kind="user", target_id=tid, target_name=name,
+        details=[("role", "demo"), ("language", lang)],
+        changes=[("status", None, new_status)],
+    )
+    if is_admin:
+        bot.send_message(tid, _msg(lang, "admin_role_added"), reply_markup=_dashboard_kb(lang))
+        return
+    bot.send_message(tid, _msg(lang, "waiting_approval"), reply_markup=types.ReplyKeyboardRemove())
+
+    handle = f" (@{u.username})" if u.username else ""
+    text = (f"🎬 Demo brigadir so'rovi\n\n👤 {name}{handle}\n🆔 {tid}\n\n"
+            "Tasdiqlansa, bu Telegram akkaunt ilovani demo brigadir sifatida ochadi — "
+            "faqat to'qima ma'lumotlarni ko'radi, haqiqiy ma'lumotga tegmaydi.")
+    kb = types.InlineKeyboardMarkup()
+    kb.add(_tg_profile_btn(tid))
+    kb.row(
+        types.InlineKeyboardButton("✅ Tasdiqlash", callback_data=f"ap:demo:a:{tid}"),
+        types.InlineKeyboardButton("❌ Rad etish",  callback_data=f"ap:demo:r:{tid}"),
+    )
+    kb.add(types.InlineKeyboardButton(
+        "🎬 Demo brigadir",
+        web_app=types.WebAppInfo(url=f"{settings.webapp_url.rstrip('/')}/panel/demo"),
+    ))
+    for admin_id in _admin_ids():
+        try:
+            bot.send_message(admin_id, text, reply_markup=kb)
+        except Exception:
+            logger.warning("demo request notice to admin %s failed", admin_id, exc_info=True)
+
+
+def _decide_demo(call: types.CallbackQuery, ref: str, status: str) -> None:
+    """An admin's ✅ / ❌ on a demo request: approved stays on the list (its next
+    launch opens the demo), refused leaves it. A second tap is a no-op."""
+    from app.services import demo_world
+    try:
+        tid = int(ref)
+    except ValueError:
+        bot.answer_callback_query(call.id)
+        return
+    who = _caller_name(call)
+    with SessionLocal() as db:
+        entry = demo_world.members(db).get(str(tid))
+        if not entry or entry.get("status") != "pending":
+            bot.answer_callback_query(call.id, "Bu so'rov allaqachon ko'rib chiqilgan", show_alert=True)
+            return
+        demo_world.set_member(db, tid, {**entry, "status": "approved", "decided_by": who}
+                              if status == "approved" else None)
+    lang = _get_lang(tid)
+    try:
+        if status == "approved":
+            bot.send_message(tid, _msg(lang, "approved"), reply_markup=_dashboard_kb(lang))
+        else:
+            bot.send_message(tid, _msg(lang, "rejected"))
+    except Exception:
+        logger.warning("demo decision DM to %s failed", tid, exc_info=True)
+    action_log.record_bot(
+        None, call.from_user.id, "identity",
+        "identity.role_approved" if status == "approved" else "identity.role_rejected",
+        actor_name=who, actor_role="admin", target_kind="user", target_id=tid,
+        target_name=entry.get("name"), details=[("role", "demo")],
+        changes=[("status", "pending", status)],
+    )
+    verdict = "✅ Tasdiqlandi" if status == "approved" else "❌ Rad etildi"
+    try:
+        bot.edit_message_text(f"{call.message.text}\n\n{verdict} — {who}",
+                              call.message.chat.id, call.message.message_id)
+    except Exception:
+        logger.warning("demo notice edit failed", exc_info=True)
+    bot.answer_callback_query(call.id, verdict)
 
 
 @bot.message_handler(commands=["adminreg"])
@@ -2072,6 +2178,10 @@ def _approval_callback(call: types.CallbackQuery):
             bot.answer_callback_query(call.id, "⛔️ Ruxsat yo'q", show_alert=True)
             return
     status = "approved" if act == "a" else "rejected"
+
+    if code == "demo":
+        _decide_demo(call, ref, status)
+        return
 
     if code == "reg" and status == "approved":
         from app.services import admin_guard

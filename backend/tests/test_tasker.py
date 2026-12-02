@@ -94,5 +94,18 @@ class TaskerTest(unittest.TestCase):
                 self.assertEqual(e.exception.retry_after, "17")
 
 
+    def test_checklists_grouped_by_type(self):
+        got = tasker.group_checklists([
+            {"branch_name": "8121 холодный цех ", "checklists": [
+                {"type_name": "Обход ", "checklist_name": "Обход цеха", "total_revisions": 3},
+                {"type_name": "Аудит", "checklist_name": "Санитария ", "total_revisions": 1}]},
+            {"branch_name": "Мясной Отдел", "checklists": [
+                {"type_name": "Обход", "checklist_name": "Обход цеха ", "total_revisions": 2}]},
+        ])
+        self.assertEqual(got["type_count"], 2)
+        self.assertEqual(got["checklist_count"], 2)
+        self.assertEqual(got["types"][1], {"type": "Обход", "checklists": [
+            {"name": "Обход цеха", "departments": 2, "inspections": 5}]})
+
 if __name__ == "__main__":
     unittest.main()

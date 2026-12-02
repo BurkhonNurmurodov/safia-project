@@ -419,16 +419,25 @@ o'qish» (compliance), «Reyestrni yangilash» (foreign objects) — and nothing
 told a reader which one a figure was waiting on. All four are gone (their
 empty-state twins too); one button sits on the page bar, left of «Excel».
 
-- **`services/kpi_recalc.py` is THE run.** In the order the sources depend on
-  each other: the Quality register from its Google Sheet (on its own thread,
-  seconds — the Quality page has NO scheduled sync, so the foreign-objects KPI
-  used to move only when someone pressed a refresh) beside the Verifix
-  directory (turnover, minutes; on a PAST month the same read computes and
-  saves the month, as «Hisoblash» did), then the Verifix HR journals
-  (compliance) after the directory that places their people — the nightly
-  23:40 → 23:55 order. Concerns and the technologists' audit read the database
+- **`services/kpi_recalc.py` is THE run.** Every source SIDE BY SIDE, each on
+  a thread of its own (2026-12-01 — one after the other the run took ~44 s,
+  now as long as its slowest read, the HR journals' ~28 s): the Quality
+  register from its Google Sheet (seconds — the Quality page has NO scheduled
+  sync, so the foreign-objects KPI used to move only when someone pressed a
+  refresh), the panel's technical audits, the Verifix directory (turnover,
+  ~16 s; on a PAST month the same read computes and saves the month, as
+  «Hisoblash» did; a closed month's re-close follows it on its thread) and the
+  Verifix HR journals (compliance). None reads another's table; they meet only
+  when the board is built after the run, so the nightly 23:40 → 23:55 order is
+  not needed here. Concerns and the technologists' audit read the database
   as it stands: nothing to fetch. A read somebody else started (the nightly
-  one, the other worker during a swap) is WAITED FOR, never doubled. When the
+  one, the other worker during a swap) is WAITED FOR, never doubled. **A read
+  is «running» only while its process holds the read's advisory lock**
+  (`turnover.read_alive` — THE rule for the reads, the page and the board's
+  key; `take_lock` / `lock_held` in `app/database.py`, 2026-12-01): a worker a
+  deploy retires dies mid-read and its row stays «started», which used to
+  hold every recalc for `READ_STALE` (20 min — on 1 Dec a press waited 11
+  minutes for a 53-second run); the lock dies with the process. When the
   run ends it drops the board's kept answers (`_KEPT.forget`), so the next
   request builds from the new data.
 - **Doors** (`routers/leaders_kpi.py`, gated on the page key — whoever sees
@@ -449,9 +458,15 @@ empty-state twins too); one button sits on the page bar, left of «Excel».
   open; a SAVED one only on the button.
 - **A press is never lost** (2026-11-16): the button stays pressable while the
   page's own run on open is under way, and a press that lands during ANY run
-  is queued (`kpi_recalc._queued`, `reason: "queued"`) and starts, as the
-  button, the moment that run ends. Before, the button was disabled under the
-  run on open, and two presses on October in one day did nothing.
+  is queued (`kpi_recalc._queued`, `reason: "queued"`) and FOLDED INTO that
+  run as it ends (2026-12-01, `_work`): the sources were read a moment ago, so
+  the press reads again only those that did not read well (the panel's audits
+  also when the press is for another month), then does what only the button
+  does — a closed month re-closed, its foreign objects copied again, a saved
+  past month computed again. Queued as a run of its own it read everything
+  twice, up to a minute and a half for one press. Before 2026-11-16 the button
+  was disabled under the run on open, and two presses on October in one day
+  did nothing.
 - **The old figures stay until it has finished** (`LeadersKpi.jsx`): the
   button turns into «Hisoblanmoqda…» with a spinning icon and is disabled
   ONLY under a press (2026-11-23, the operator: pages that «automatically
@@ -930,7 +945,12 @@ workbook, `routers/foreign_objects.py` the door; `pages/ForeignObjects.jsx` (+
   to a /cells cell (`cell_lookup`'s zero-padding rule) → 0 → 5, 1 → 4, 2–3 → 3,
   4–5 → 2, 6+ → 1, KPI points = score × 0.25. A complaint with the flag «no»
   or blank is LISTED and never counted; a code on no cell counts toward nobody
-  and is named (`unregistered`). **5211 stays off** (the operator, 2026-11-17):
+  and is named (`unregistered`). **Hair is not counted from 2026-11-01**
+  (the production director, relayed by the operator on 2026-12-01): a
+  complaint whose category is «волос» (`hair`) is LISTED with «Soch —
+  hisoblanmaydi» and a notice, and counts toward nobody. October keeps it —
+  HR's October file counted hair (71 of its 136 complaints) and the operator
+  chose «November onward» (`foreign_objects.HAIR_OFF_FROM`). **5211 stays off** (the operator, 2026-11-17):
   it is Verifix's CLOSED «5211 Кабинет ЗамНач» (division 103, «Производственное
   управление», nobody in it), and the register's «Отв. бригадир» on it,
   Sultonov Abror, is a top-manager — QA codes systemic complaints there (10 in
@@ -1111,10 +1131,15 @@ THE rule.
   - every 3–5-digit code in the workshop's name, through `turnover.code_key`,
     against the month's cell map. A list number («1 - …») and a floor («2
     этаж») are too short to be codes, a decimal («Печенье2.1») is not one;
-  - **a workshop naming two cells counts for both** — six in October
-    («8911 бисконти, 7411 - …», «6711 …, 4511 …», «8920 …, 9414 …», «9422
-    …,9122 …», «7121 … 6722 …», «7323 … 7331 …»). HR's sheet gives it to the
-    first code only;
+  - **a workshop naming two cells is the FIRST one's** (the operator,
+    2026-12-02: «When there're 2 cells in one name, the 1st one is correct. My
+    rule was wrong») — six in October («8911 бисконти, 7411 - …», «6711 …,
+    4511 …», «8920 …, 9414 …», «9422 …,9122 …», «7121 … 6722 …», «7323 …
+    7331 …»), as HR's sheet does. The first code that is a cell of ours, so a
+    code we do not have is passed over. From 2026-11-21 to 2026-12-02 it
+    counted for both; a past month moves on its next read, and the «Auditlar»
+    register places such a row on the first cell too (one rule,
+    `division_keys`);
   - **several workshops carrying one code all count** (8920, 9122, 9429, 9411
     two each, 6611 and 6621 three) — the «every audit of the month» rule. HR's
     VLOOKUP takes the first row only, the best scored: 8920, 9122 and 9429 are a
@@ -1133,7 +1158,13 @@ THE rule.
     → 7423 AND 7425 — every audit of it in each cell's month, as a workshop
     naming two cells does (the operator, 2026-11-30: «8917 cell's results should
     be split into 2 — 7423 and 7425. Count its avg for both»). It counted toward
-    nobody until then; a past month moves on its next read like any other;
+    nobody until then; a past month moves on its next read like any other.
+    The same map places 2735 → 7321 (the operator, 2026-12-01: «7321 is 2735
+    on the panel for tech audits»);
+  - **9412 is scored by 9411's audits too** (`AUDIT_ALSO_FOR`, the operator,
+    2026-11-30: «Take 9411's audit for 9412»): every audit credited to 9411
+    also enters 9412's month — on this KPI and «Jarimalar» only; the
+    «Auditlar» register (KRU included) still lists a 9411 row under 9411;
   - a workshop that names no cell of ours counts toward nobody and is NAMED in
     the notes (`unregistered`, unscoped views only).
 - **Against HR's October file** (its «Аудит Техн» is the panel's month figure

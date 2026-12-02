@@ -111,8 +111,9 @@ was built and dropped the same day: it duplicated that card.)
   are cells. Cell codes are given. Instead of names put a filter by: Shift,
   Supervisor, Cell code + Leader»). A row is placed on its cell(s) when read —
   nothing stored — by the audit KPI's own rule (`tech_audit.division_keys`: the
-  codes the name carries, `PANEL_WORKSHOP_CELL` for a workshop still named by an
-  old code), against ONE cell map for the period (as on its last day,
+  FIRST code the name carries that is a cell of ours — «9422 - Фасовка
+  самса,9122 - …» is 9422's, 2026-12-02 — `PANEL_WORKSHOP_CELL` for a workshop
+  still named by an old code), against ONE cell map for the period (as on its last day,
   `panel_audits._cmap`). «Ro'yxat»'s column and the record's subtitle print the
   cell as `cellLabel(code, leader)` (a `CellLink`), «Tahlil»'s weakest bars too
   (a bar opens the register on its cell); the panel's own name

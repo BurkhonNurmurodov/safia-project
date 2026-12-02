@@ -3,10 +3,12 @@ every demo request, stopped with it (app/demo_mode.py is the why).
 
 Real-worker side — `DemoWorldMiddleware`, the OUTERMOST layer of the app:
 
-* a request whose bearer token is a demo token (`demo_mode.demo_claims`) and a
-  password login POST naming a demo username go to the child, whole, over a
-  Unix socket private to this worker (`SOCK`); everything else passes through
-  untouched. The real worker never reads a demo row, never runs a demo page.
+* a request whose bearer token is a demo token (`demo_mode.demo_claims`), a
+  password login POST naming a demo username, and the Telegram sign-in of an
+  account an admin let into the demo (`demo_world.member_route`) go to the
+  child, whole, over a Unix socket private to this worker (`SOCK`); everything
+  else passes through untouched. The real worker never reads a demo row, never
+  runs a demo page.
 * the child is spawned on the first such request (`_ensure`) with an explicit
   environment — `SAFIA_DEMO_WORLD=1`, no systemd notify socket, its own log
   directory — and answers `/health` within seconds.
@@ -38,6 +40,12 @@ log = logging.getLogger("app.demo_world")
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOCK = os.path.join(tempfile.gettempdir(), f"safia-demo-{os.getpid()}.sock")
 LOGIN_PATH = "/api/auth/web/login"
+WEBAPP_PATH = "/api/auth/webapp"       # the Telegram sign-in
+SWITCH_PATH = "/api/auth/switch-role"  # the profile switcher
+LEAVE_PREFIX = "/api/auth/roles/"      # DELETE = «Chiqish» inside Telegram
+# Set by THIS forwarder alone (stripped from whatever arrives): «this Telegram
+# account is an approved demo member» — the child makes its rows only then.
+MEMBER_HEADER = "x-demo-member"
 IDLE_S = 30 * 60          # the child ends after this long without a request
 START_S = 60              # how long a first request waits for the child
 _BODY_MAX = 25 * 1024 * 1024
@@ -173,12 +181,15 @@ async def _answer(send, status: int, detail: str) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-async def _forward(scope, body: bytes, send) -> None:
+async def _forward(scope, body: bytes, send, member: bool = False, patch=None) -> None:
     if not await _ensure():
         await _answer(send, 503, "demo_world_unavailable")
         return
     headers = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in scope["headers"]
-               if k.lower() not in (b"host", b"content-length", b"transfer-encoding")]
+               if k.lower() not in (b"host", b"content-length", b"transfer-encoding",
+                                    MEMBER_HEADER.encode())]
+    if member:
+        headers.append((MEMBER_HEADER, "1"))
     path = scope.get("raw_path") or scope["path"].encode()
     if isinstance(path, bytes):
         path = path.decode("latin-1")
@@ -195,6 +206,16 @@ async def _forward(scope, body: bytes, send) -> None:
     try:
         out = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in resp.headers.multi_items()
                if k.lower() not in ("content-length", "transfer-encoding", "connection")]
+        if patch is not None and resp.status_code == 200:
+            data = await resp.aread()       # decoded: content-encoding goes below
+            try:
+                data = json.dumps(await asyncio.to_thread(patch, json.loads(data))).encode()
+            except Exception:  # noqa: BLE001 — the child's own answer is still an answer
+                log.exception("DEMO-WORLD answer patch failed | %s", scope["path"])
+            out = [(k, v) for k, v in out if k.lower() != b"content-encoding"]
+            await send({"type": "http.response.start", "status": 200, "headers": out})
+            await send({"type": "http.response.body", "body": data})
+            return
         await send({"type": "http.response.start", "status": resp.status_code, "headers": out})
         async for chunk in resp.aiter_raw():
             await send({"type": "http.response.body", "body": chunk, "more_body": True})
@@ -203,11 +224,120 @@ async def _forward(scope, body: bytes, send) -> None:
         await resp.aclose()
 
 
-def _bearer_is_demo(scope) -> bool:
+def _demo_bearer(scope) -> dict | None:
+    """The claims of the request's demo bearer token, else None."""
     for k, v in scope.get("headers", []):
         if k.lower() == b"authorization" and v.startswith(b"Bearer "):
-            return demo_mode.demo_claims(v[len(b"Bearer "):].decode("latin-1")) is not None
-    return False
+            return demo_mode.demo_claims(v[len(b"Bearer "):].decode("latin-1"))
+    return None
+
+
+def _tid_of(init_data: str) -> int | None:
+    """The Telegram account of a VERIFIED initData string; else None."""
+    from app.routers.auth import _validate_init_data
+    try:
+        parsed = _validate_init_data(init_data or "")
+        return int(((parsed or {}).get("user") or {}).get("id") or 0) or None
+    except Exception:  # noqa: BLE001 — not ours to answer: the real handler does
+        return None
+
+
+def _telegram_id(body: bytes) -> int | None:
+    """The account of a Telegram sign-in body, its initData verified; else None."""
+    try:
+        return _tid_of(json.loads(body or b"{}").get("init_data") or "")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _header_tid(scope) -> int | None:
+    """The account of the request's X-Telegram-Init-Data header, verified."""
+    for k, v in scope.get("headers", []):
+        if k.lower() == b"x-telegram-init-data":
+            return _tid_of(v.decode("latin-1"))
+    return None
+
+
+async def _json(send, status: int, payload: dict) -> None:
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json"),
+                            (b"cache-control", b"no-store")]})
+    await send({"type": "http.response.body", "body": json.dumps(payload).encode()})
+
+
+async def _webapp(scope, receive, send, app) -> None:
+    """A Telegram sign-in: an approved demo member's goes to the child, a
+    waiting one is told it waits, everybody else's to the real handler."""
+    body = await _read_body(receive)
+    if body is None:
+        await _answer(send, 413, "body_too_large")
+        return
+    tid = _telegram_id(body)
+    route = None
+    if tid:
+        from app.services import demo_world
+        try:
+            route = await asyncio.to_thread(demo_world.member_route, tid)
+        except Exception:  # noqa: BLE001 — never let the demo stand in a real sign-in
+            log.exception("DEMO-WORLD member check failed | tid=%s", tid)
+    if route == "demo":
+        from app.routers.auth import demo_signin_switcher
+        # The demo process knows only the demo profile: the switcher it answers
+        # with is the account's own profiles plus «Demo brigadir», active.
+        await _forward(scope, body, send, member=True,
+                       patch=lambda out: demo_signin_switcher(tid, out)
+                       if out.get("status") == "approved" else out)
+    elif route == "pending":
+        await _json(send, 200, {"status": "pending", "full_name": "Demo brigadir"})
+    else:
+        await app(scope, _replay(body), send)
+
+
+async def _switch(scope, receive, send, app) -> None:
+    """The profile switcher: into «Demo brigadir», or — from inside the demo —
+    back to one of the account's own profiles. Answered here with no token;
+    the client reloads and its sign-in lands where the switch pointed."""
+    from app.routers.auth import DEMO_ROLE_REF
+    from app.services import demo_world
+    body = await _read_body(receive)
+    if body is None:
+        await _answer(send, 413, "body_too_large")
+        return
+    try:
+        ref = int(json.loads(body or b"{}").get("role_ref"))
+    except Exception:  # noqa: BLE001
+        ref = None
+    in_demo = _demo_bearer(scope) is not None
+    if ref != DEMO_ROLE_REF and not in_demo:
+        await app(scope, _replay(body), send)
+        return
+    tid = _header_tid(scope)
+    if not tid:
+        await _answer(send, 401, "Missing Telegram initData")
+        return
+    if ref == DEMO_ROLE_REF:
+        ok = await asyncio.to_thread(demo_world.enter, tid)
+        await (_json(send, 200, {}) if ok else _answer(send, 403, "demo_not_held"))
+        return
+    await asyncio.to_thread(demo_world.leave, tid, ref)
+    await _json(send, 200, {})
+
+
+async def _leave_demo(scope, receive, send) -> None:
+    """«Chiqish» on «Demo brigadir»: the account stops holding the demo."""
+    from app.services import demo_world
+    await _read_body(receive)
+    tid = _header_tid(scope)
+    if not tid:
+        await _answer(send, 401, "Missing Telegram initData")
+        return
+    await asyncio.to_thread(demo_world.drop_member, tid)
+    await _json(send, 200, {})
+
+
+def _demo_ref() -> int:
+    from app.routers.auth import DEMO_ROLE_REF
+    return DEMO_ROLE_REF
 
 
 def _names_demo_login(body: bytes) -> bool:
@@ -233,7 +363,19 @@ class DemoWorldMiddleware:
             _last_seen = time.monotonic()
             await self.app(scope, receive, send)
             return
-        if _bearer_is_demo(scope):
+        # Before the bearer check: a launch carries the last session's token,
+        # and a removed member's old demo token must not carry them back in.
+        path, method = scope["path"], scope.get("method")
+        if path == WEBAPP_PATH and method == "POST":
+            await _webapp(scope, receive, send, self.app)
+            return
+        if path == SWITCH_PATH and method == "POST":
+            await _switch(scope, receive, send, self.app)
+            return
+        if method == "DELETE" and path == f"{LEAVE_PREFIX}{_demo_ref()}":
+            await _leave_demo(scope, receive, send)
+            return
+        if _demo_bearer(scope) is not None:
             body = await _read_body(receive)
             if body is None:
                 await _answer(send, 413, "body_too_large")

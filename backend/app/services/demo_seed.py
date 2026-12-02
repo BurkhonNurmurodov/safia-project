@@ -28,7 +28,12 @@ from app import demo_mode
 from app.models import Cell, Factory, Manager, PPProduct, PPWorkCenter, RoleProfile, WebCredential
 
 SEED = 20261130
-PAST_DAYS = 14
+# The closed days run from the 1st of LAST month up to yesterday (30–61 days),
+# so the month a page opens on is full from its first column, and so is the one
+# before it — a 14-day world left every month view half empty (2026-11-30).
+def past_days(today: date) -> list[date]:
+    start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    return [start + timedelta(days=i) for i in range((today - start).days)]
 
 PLANT = {"code": "Demo", "name_uz": "Namuna zavodi", "name_uz_cyrl": "Намуна заводи",
          "name_ru": "Демо завод", "name_en": "Demo plant", "sort_order": 0}
@@ -88,7 +93,7 @@ class Team:
 @dataclass
 class World:
     today: date                         # the brigadir's shift-day now (open)
-    days: list[date]                    # the PAST_DAYS closed days before it, oldest first
+    days: list[date]                    # the closed days before it (`past_days`), oldest first
     rnd: random.Random
     plant: Factory
     unit: Manager
@@ -136,7 +141,7 @@ def _core(db: Session, today: date) -> World:
     # without one the dialog has nobody to pick. Demo-only, like everyone here.
     db.add(RoleProfile(role="shift-manager", name=SHIFT_MANAGER, shift=1, factory_id=plant.id))
 
-    days = [today - timedelta(days=PAST_DAYS - i) for i in range(PAST_DAYS)]
+    days = past_days(today)
     world = World(today=today, days=days, rnd=random.Random(SEED), plant=plant, unit=unit)
     names = iter(WORKERS)
     seq = 0

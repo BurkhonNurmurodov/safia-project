@@ -39,6 +39,11 @@ KEYS = hourly_containers.KEYS
 SEND_KEYS = ("send", "lid")
 ALL_KEYS = tuple(KEYS) + SEND_KEYS
 REASONS = ("short", "damaged", "wrong_type", "other")
+# A SPLIT may also fall short because no brigadir's limit takes the rest — the
+# reason the one-tap split writes by itself (`quick_split`, 2026-12-01). Not a
+# picker option: the pickers list REASONS.
+LIMIT_REASON = "limit"
+SPLIT_REASONS = REASONS + (LIMIT_REASON,)
 # The hour's three clocks (2026-11-26, the operator: «we have to prepare two
 # hours before … for 8–9 AXO should see the containers at 6, the logistics at
 # 7, and around 8 the brigadir should receive it»). For the hour H:
@@ -118,13 +123,56 @@ def hour_start(day: date, hour: int) -> datetime:
     return datetime.combine(day, time(0), TZ) + timedelta(hours=int(hour))
 
 
-# The production day opens at 08:00 (the page's `DAY_START_MIN`): 00:00–07:59
-# still belongs to the day that started the evening before, as its hours 24–31.
-DAY_START_HOUR = 8
+# THE CONTAINER DAY opens at 06:00 (2026-12-01, the operator: «show 6 am and
+# 7 am too for today» — asked which, he chose «the day starts at 06:00» on
+# every page; it was 08:00, the production day's own start): 00:00–05:59 still
+# belongs to the day that started the morning before, as its hours 24–29. A
+# request's `day` + `hour` are kept in that form — hours 6…29 (`canon`); the
+# page's `DAY_START_MIN` is its twin.
+#
+# THE PLAN keeps the production day (08:00 → 08:00, `PLAN_START_HOUR`): a
+# unit's «Konteynerlar» hours (`units_hours`), its limit's carry-over, its
+# shift's end and its plan's end are all counted along the SHIFT, which a cut
+# at 06:00 would break in two for the night — so `unit_limits` and
+# `cell_weights` turn a container hour into its production one (`plan_slot`)
+# and read the requests of that production day (`_in_plan_day`), while what a
+# container day NEEDS per hour is cut from two production days (`day_hours`).
+DAY_START_HOUR = 6
+PLAN_START_HOUR = 8
+
+
+def canon(day: date, hour: int) -> tuple:
+    """(day, hour) as the container day keeps it — hour within 6…29. An hour
+    named on the wrong side of 06:00 moves to the day it belongs to: 30 and 31
+    (how a tab from before 2026-12-01 names 06:00 and 07:00 of the next
+    morning) become the next day's 6 and 7. The moment itself never changes
+    (`hour_start`)."""
+    hour = int(hour)
+    while hour >= DAY_START_HOUR + 24:
+        day, hour = day + timedelta(days=1), hour - 24
+    while hour < DAY_START_HOUR:
+        day, hour = day - timedelta(days=1), hour + 24
+    return day, hour
+
+
+def plan_slot(day: date, hour: int) -> tuple:
+    """A container (day, hour) on the PRODUCTION day's axis — hours 8…31:
+    06:00 and 07:00 are the last two hours of the production day before."""
+    hour = int(hour)
+    return (day - timedelta(days=1), hour + 24) if hour < PLAN_START_HOUR else (day, hour)
+
+
+def _in_plan_day(pday: date):
+    """The requests whose hour falls in production day `pday` (08:00 → 08:00):
+    its own hours from 8 on, and the next container day's 6 and 7."""
+    from sqlalchemy import and_, or_
+    return or_(and_(ContainerRequest.day == pday, ContainerRequest.hour >= PLAN_START_HOUR),
+               and_(ContainerRequest.day == pday + timedelta(days=1), ContainerRequest.hour < PLAN_START_HOUR))
 
 
 def production_day(at: datetime) -> date:
-    """The production day running at `at`."""
+    """The CONTAINER day running at `at` (06:00 → 06:00 — the name is from
+    when it was the production day's own)."""
     t = at.astimezone(TZ)
     return t.date() - timedelta(days=1) if t.hour < DAY_START_HOUR else t.date()
 
@@ -231,10 +279,10 @@ def _count(v) -> int:
     return v
 
 
-def _why(reason, comment) -> tuple:
+def _why(reason, comment, allowed=REASONS) -> tuple:
     """A lower number's reason, checked: one of REASONS, «other» with words."""
     comment = (comment or "").strip() or None
-    if reason not in REASONS:
+    if reason not in allowed:
         raise FlowError("reason")
     if reason == "other" and not comment:
         raise FlowError("comment")
@@ -411,6 +459,7 @@ def create_request(db: Session, day: date, hour: int, logistics_key: str, counts
     container and lid (`SEND_KEYS`), delivered there whole."""
     if not (0 <= int(hour) <= 47):
         raise FlowError("hour")
+    day, hour = canon(day, hour)            # 06:00 → 06:00: an hour is kept on the day it belongs to
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     if logistics_key not in people and not (logistics_key == ALL_KEY and people):
         raise FlowError("logistics")
@@ -552,7 +601,7 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
             if any(n > left.get(k, 0) for k, n in c.items()):
                 raise FlowError("limit")
     if any(given.get(k, 0) < n for k, n in r.lines.items()):
-        r.short_reason, r.short_comment = _why(reason, comment)
+        r.short_reason, r.short_comment = _why(reason, comment, SPLIT_REASONS)
     merged: dict = {}
     for mid, c in clean:
         for k, n in c.items():
@@ -570,6 +619,45 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
         r.logistics_key = actor_key or ALL_KEY
         r.logistics_name = people.get(actor_key) or actor
     return r
+
+
+def plan_of(db: Session, r: ContainerRequest) -> tuple:
+    """(parts, dispatch) — the split the dialog STARTS from, as the server
+    would make it: every brigadir up to what is left of their limit
+    (`split_hint`), every dispatch container and lid asked to dispatch; a
+    brigadir's approved extra whole to that brigadir."""
+    extra = extra_unit_of(db, r.id)
+    if extra is not None:
+        return [{"manager_id": extra, "counts": {k: n for k, n in (r.lines or {}).items() if k in KEYS}}], {}
+    parts = [{"manager_id": x["manager_id"], "counts": dict(x["counts"])} for x in split_hint(db, r)]
+    return parts, {k: n for k, n in (r.lines or {}).items() if k in SEND_KEYS}
+
+
+def quick_split(db: Session, request_id: int, actor, actor_key, is_admin: bool) -> ContainerRequest:
+    """«Reja bo'yicha taqsimlash» (2026-12-01, the operator: the split «should
+    be faster» — the numbers are the platform's own, so the usual split is ONE
+    tap): accept the request if the step applies and nobody did, then split it
+    exactly by the plan (`plan_of`). What no limit takes stays unsplit with the
+    reason written by itself (`LIMIT_REASON`). The same record a hand split
+    makes — the brigadirs confirm it, logistics and AXO see it — so every rule
+    of `assign_request` holds."""
+    r = _request(db, request_id)
+    if r.status != "requested":
+        raise FlowError("state")
+    if r.area_id is not None:
+        raise FlowError("area_split")
+    if r.accepted_at is None and accept_applies(db, is_admin):
+        accept_request(db, request_id, actor, actor_key, is_admin)
+    parts, dispatch = plan_of(db, r)
+    given: dict = {}
+    for p in parts:
+        for k, n in p["counts"].items():
+            given[k] = given.get(k, 0) + n
+    for k, n in dispatch.items():
+        given[k] = given.get(k, 0) + n
+    short = any(given.get(k, 0) < n for k, n in (r.lines or {}).items())
+    return assign_request(db, request_id, parts, LIMIT_REASON if short else None, None, actor,
+                          actor_key, is_admin, dispatch=dispatch or None)
 
 
 def deliver_request(db: Session, request_id: int, counts: dict, reason, comment, actor,
@@ -644,6 +732,9 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
     hour = int(hour)
     if not (0 <= hour <= 47):
         raise FlowError("hour")
+    # the hour is named on the request's own day; one past 06:00 moves the day too
+    day, hour = canon(r.day, hour)
+    moved = (day, hour) != (r.day, r.hour)
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     if r.accepted_at is not None:
         # accepted (2026-11-23): it stays its acceptor's whatever the body
@@ -661,14 +752,14 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
         raise FlowError("count")
     extra = db.query(ContainerExtra).filter(ContainerExtra.request_id == r.id).first()
     if extra is not None:
-        if hour != r.hour:
+        if moved:
             raise FlowError("extra_hour")
         if any(k not in (extra.lines or {}) or n > int(extra.lines[k]) for k, n in c.items()):
             raise FlowError("over_ask")
     note = (note or "").strip() or None
     name = lambda key: "*" if key == ALL_KEY else (people.get(key) or key)      # noqa: E731
     changes = []
-    if hour != r.hour:
+    if moved:
         changes.append(("hour", hour_span(r.hour), hour_span(hour)))
     if c != dict(r.lines or {}):
         changes.append(("counts", counts_text(r.lines or {}), counts_text(c)))
@@ -681,8 +772,8 @@ def edit_request(db: Session, request_id: int, hour: int, logistics_key: str, co
     old_key = r.logistics_key
     if not changes:
         return r, [], old_key
-    if hour != r.hour:
-        r.hour, r.due_at, r.overdue_alerted_at = hour, _due(hour_start(r.day, hour), now()), None
+    if moved:
+        r.day, r.hour, r.due_at, r.overdue_alerted_at = day, hour, _due(hour_start(day, hour), now()), None
     r.lines, r.note = c, note
     r.logistics_key, r.logistics_name = logistics_key, people.get(logistics_key)
     if area is not None:
@@ -1561,6 +1652,35 @@ def receive_open(db: Session, manager_id: int) -> bool:
     return "supervisor" in get_page_access(db).get("container-receive", [])
 
 
+# A brigadir hears about containers only on their WORKING SHIFT (2026-11-30,
+# the operator: «send the brigadir the requests for containers only on their
+# working shift») — the unit's shift by the platform clocks (`cell_hours`),
+# opened ON_SHIFT_EARLY_MIN before it starts, because the first hours'
+# containers are split before the shift begins (the 08:00 hour around 06–08).
+# Off shift the card is simply not sent; the request still waits on «Qabul».
+# A unit with no shift is never gated. The REMINDER is stricter (2026-11-30,
+# the operator: «don't remind for brigadir at the night or not in their
+# shift»): only INSIDE the shift itself, no early window (`early=0`).
+ON_SHIFT_EARLY_MIN = 120
+
+
+def on_shift(db: Session, manager_id: int, at: Optional[datetime] = None,
+             early: int = ON_SHIFT_EARLY_MIN) -> bool:
+    from app.services import cell_hours
+    m = db.get(Manager, manager_id)
+    if m is None or m.shift not in (1, 2):
+        return True
+    pair = cell_hours.defaults(db).get(m.shift)
+    if not pair:
+        return True
+    a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
+    t = (at or now()).astimezone(TZ)
+    mins = t.hour * 60 + t.minute
+    lo = (a - early) % 1440
+    span = (b - lo) % 1440 or 1440
+    return (mins - lo) % 1440 < span
+
+
 def _brig_body(r: ContainerRequest, counts: dict, lang: str, kind: str = "split",
                cells: Optional[dict] = None, workshops: Optional[dict] = None) -> str:
     """The brigadir's card: `split` (containers sent), `remind` (still not
@@ -1630,7 +1750,7 @@ def notify_split(request_id: int) -> int:
         cls = _cells_of(rows)
         shops = cell_workshops(db, {c for u in cls.values() for c in u})
         for mid, counts in units.items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid):
                 continue
             notify_profile(
                 db, f"supervisor:{mid}", "container_split",
@@ -1685,7 +1805,7 @@ def notify_split_cancelled(request_id: int) -> int:
             return 0
         from app.routers.staff import notify_profile
         for mid, counts in _units_of(db, r.id).items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid):
                 continue
             notify_profile(
                 db, f"supervisor:{mid}", "container_split_cancelled",
@@ -1727,18 +1847,44 @@ def hour_need_all(db: Session, day: date) -> dict:
     return need
 
 
+def taken(r: ContainerRequest, parts) -> dict:
+    """What a request TAKES off its hour's need (2026-12-01, the operator: a
+    request asked 100 · 100 · 100 · 100, logistics gave 100 · 100 · 100 · 55
+    — the hour's next request must start at 0 · 0 · 0 · 45, «what logistics
+    gave»): a SPLIT request counts what was given — its brigadirs' parts and
+    what went to dispatch — a waiting one what it asks (so nothing is asked
+    twice), a cancelled one nothing. `parts` are the request's part rows."""
+    if r.status == "cancelled":
+        return {}
+    if r.status != "assigned":
+        return dict(r.lines or {})
+    out: dict = {}
+    for p in parts:
+        out[p.ctype] = out.get(p.ctype, 0) + (p.count or 0)
+    for k, n in (r.given or {}).items():
+        out[k] = out.get(k, 0) + (n or 0)
+    return out
+
+
 def prepared(db: Session, day: date, at: Optional[datetime] = None) -> list:
     """The hours still ahead with what each needs — the brigadirs' and the
     dispatch areas' together (2026-11-19: one request for the hour) — less
-    what was already asked for the hour."""
+    what the hour's requests already TAKE (`taken`: given once split, asked
+    while waiting)."""
     at = at or now()
     need = hour_need_all(db, day)
     asked: dict = {}
-    for r in db.query(ContainerRequest).filter(ContainerRequest.day == day,
-                                               ContainerRequest.status != "cancelled",
-                                               ~ContainerRequest.id.in_(_extra_request_ids(db))).all():
+    reqs = db.query(ContainerRequest).filter(ContainerRequest.day == day,
+                                             ContainerRequest.status != "cancelled",
+                                             ~ContainerRequest.id.in_(_extra_request_ids(db))).all()
+    parts: dict = {}
+    if reqs:
+        for p in db.query(ContainerRequestPart).filter(
+                ContainerRequestPart.request_id.in_([r.id for r in reqs])).all():
+            parts.setdefault(p.request_id, []).append(p)
+    for r in reqs:
         e = asked.setdefault(int(r.hour), {})
-        for k, n in (r.lines or {}).items():
+        for k, n in taken(r, parts.get(r.id, [])).items():
             e[k] = e.get(k, 0) + n
     out = []
     for h in sorted(need):
@@ -1770,8 +1916,8 @@ _TG_ASK = {
 
 
 def ask_slot(at: datetime) -> tuple:
-    """(production day, hour, its start) AXO asks for at `at`: the clock hour
-    ASK_FROM_MIN ahead, on the production day it belongs to (hours 24–31 are
+    """(container day, hour, its start) AXO asks for at `at`: the clock hour
+    ASK_FROM_MIN ahead, on the container day it belongs to (hours 24–29 are
     the night after it)."""
     t0 = (at.astimezone(TZ) + timedelta(minutes=ASK_FROM_MIN)).replace(minute=0, second=0, microsecond=0)
     d = production_day(t0)
@@ -1862,7 +2008,7 @@ def create_requests(db: Session, day: date, logistics_key: str, items: list, not
     item with `area_id` is a dispatch area's — one per area and hour."""
     if not items:
         raise FlowError("count")
-    slots = [(int(it.get("hour")), it.get("area_id")) for it in items]
+    slots = [(canon(day, int(it.get("hour"))), it.get("area_id")) for it in items]
     if len(set(slots)) != len(slots):
         raise FlowError("hour")
     return [create_request(db, day, it["hour"], logistics_key, it.get("counts") or {}, note, actor, actor_key,
@@ -1946,22 +2092,22 @@ _ALERT_L = {
            "overdue": "So'rov muddati o'tdi — hali taqsimlanmagan", "unconfirmed": "Brigadir konteynerlarni tasdiqlamadi",
            "hour": "Soat", "asked": "So'ralgan", "given": "Taqsimlangan", "sent": "Yuborilgan", "got": "Keldi",
            "why": "Sabab", "to": "Logistika", "due": "Muddat", "unit": "Brigadir",
-           "reason": {"short": "Yetishmadi", "damaged": "Shikastlangan", "wrong_type": "Boshqa turdagi", "other": "Boshqa"}},
+           "reason": {"short": "Yetishmadi", "damaged": "Shikastlangan", "wrong_type": "Boshqa turdagi", "other": "Boshqa", "limit": "Brigadirlar limiti to'lgan"}},
     "uz_cyrl": {"short_split": "Кам тақсимланди", "short_receipt": "Бригадирга кам келди",
                 "overdue": "Сўров муддати ўтди — ҳали тақсимланмаган", "unconfirmed": "Бригадир контейнерларни тасдиқламади",
                 "hour": "Соат", "asked": "Сўралган", "given": "Тақсимланган", "sent": "Юборилган", "got": "Келди",
                 "why": "Сабаб", "to": "Логистика", "due": "Муддат", "unit": "Бригадир",
-                "reason": {"short": "Етишмади", "damaged": "Шикастланган", "wrong_type": "Бошқа турдаги", "other": "Бошқа"}},
+                "reason": {"short": "Етишмади", "damaged": "Шикастланган", "wrong_type": "Бошқа турдаги", "other": "Бошқа", "limit": "Бригадирлар лимити тўлган"}},
     "ru": {"short_split": "Распределено меньше заявленного", "short_receipt": "Бригадиру пришло меньше",
            "overdue": "Срок заявки прошёл — ещё не распределена", "unconfirmed": "Бригадир не подтвердил контейнеры",
            "hour": "Час", "asked": "Заявлено", "given": "Распределено", "sent": "Отправлено", "got": "Пришло",
            "why": "Причина", "to": "Логистика", "due": "Срок", "unit": "Бригадир",
-           "reason": {"short": "Не хватило", "damaged": "Повреждены", "wrong_type": "Другой вид", "other": "Другое"}},
+           "reason": {"short": "Не хватило", "damaged": "Повреждены", "wrong_type": "Другой вид", "other": "Другое", "limit": "Лимиты бригадиров заполнены"}},
     "en": {"short_split": "Split short of the request", "short_receipt": "A brigadir received fewer",
            "overdue": "Request past its deadline — still not split", "unconfirmed": "A brigadir has not confirmed containers",
            "hour": "Hour", "asked": "Asked", "given": "Split", "sent": "Sent", "got": "Arrived",
            "why": "Reason", "to": "Logistics", "due": "Due", "unit": "Brigadir",
-           "reason": {"short": "Short", "damaged": "Damaged", "wrong_type": "Wrong type", "other": "Other"}},
+           "reason": {"short": "Short", "damaged": "Damaged", "wrong_type": "Wrong type", "other": "Other", "limit": "The brigadirs' limits are full"}},
 }
 
 
@@ -2199,9 +2345,10 @@ def escalate_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
 # ── the reminder (2026-11-15, the operator: «add a reminder for brigadirs who
 # don't confirm») ─────────────────────────────────────────────────────────────
 # ONE reminder per unit of a split request, while its containers are still not
-# confirmed: REMIND_AFTER_MIN into the hour they are for — delivery is due AT
-# the hour since 2026-11-26 (it was an hour ahead, and the reminder came as the
-# hour began) — or REMIND_AFTER_MIN after the split if that is later. Only
+# confirmed: REMIND_AFTER_MIN after the SPLIT (2026-11-30, the operator: «when
+# the logistics splits them send immediately, if they didn't accept it remind
+# them one more time after 30 minutes and that's enough» — it was 30 minutes
+# into the hour the containers are for, or after the split if later). Only
 # inside REMIND_WINDOW_MIN of that moment, so a clock that was down (a deploy,
 # the first run of this code) never sends a burst about hours long gone. The
 # part is claimed (`reminded_at`) and committed BEFORE the card goes out, so
@@ -2213,8 +2360,7 @@ REMIND_WINDOW_MIN = 120
 def remind_at(r: ContainerRequest) -> Optional[datetime]:
     if r.assigned_at is None:
         return None
-    after = timedelta(minutes=REMIND_AFTER_MIN)
-    return max(hour_start(r.day, r.hour) + after, r.assigned_at + after)
+    return r.assigned_at + timedelta(minutes=REMIND_AFTER_MIN)
 
 
 def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
@@ -2243,7 +2389,7 @@ def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
         p_cls = _cells_of(prow)
         p_shops = cell_workshops(db, {c for u in p_cls.values() for c in u})
         for mid, counts in pending.items():
-            if not receive_open(db, mid):
+            if not receive_open(db, mid) or not on_shift(db, mid, at, early=0):
                 continue
             claimed = db.execute(_update(ContainerRequestPart).where(
                 ContainerRequestPart.request_id == r.id, ContainerRequestPart.manager_id == mid,
@@ -2260,6 +2406,114 @@ def remind_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
             db.commit()
             sent += 1
     return sent
+
+
+# ── «Eslatish» (2026-12-01, the operator, on sixteen hours standing in «Brigadir
+# qabulini kutmoqda»: «work on this thing too») ─────────────────────────────
+# An admin's one tap: every brigadir still silent on the day's splits hears ONE
+# message listing ALL their waiting hours — never a card per hour, which for a
+# brigadir with ten open hours would be ten messages. Only to a brigadir who
+# may open «Qabul», only INSIDE their shift (`on_shift(…, early=0)`, the
+# reminder's own rule), and at most once per NUDGE_EVERY_MIN per unit — the
+# last one is kept in one settings row (`_NUDGE_KEY`), no column of its own.
+# The automatic reminder (`remind_unconfirmed`) is untouched by it.
+NUDGE_EVERY_MIN = 30
+NUDGE_LINES = 12
+_NUDGE_KEY = "container_flow.nudged"
+_TG_WAIT = {
+    "uz": {"title": "⏰ Tasdiqlanmagan konteynerlar — {n} ta soat", "more": "… va yana {n} ta",
+           "hint": "Kelganini «Qabul» sahifasida tasdiqlang.", "btn": "📦 Qabulni ochish"},
+    "uz_cyrl": {"title": "⏰ Тасдиқланмаган контейнерлар — {n} та соат", "more": "… ва яна {n} та",
+                "hint": "Келганини «Қабул» саҳифасида тасдиқланг.", "btn": "📦 Қабулни очиш"},
+    "ru": {"title": "⏰ Неподтверждённые контейнеры — часов: {n}", "more": "… и ещё {n}",
+           "hint": "Подтвердите приход на странице «Приём».", "btn": "📦 Открыть приём"},
+    "en": {"title": "⏰ Containers not confirmed — {n} hour(s)", "more": "… and {n} more",
+           "hint": "Confirm what arrived on the «Receipt» page.", "btn": "📦 Open receipts"},
+}
+
+
+def waiting_of(db: Session, day: date) -> dict:
+    """{manager_id: [(hour, request_id, {ctype: n})…]} — each brigadir's parts
+    of the day's split requests nobody confirmed yet, by hour."""
+    out: dict = {}
+    for p, rq in db.query(ContainerRequestPart, ContainerRequest).join(
+            ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
+            ContainerRequest.day == day, ContainerRequest.status == "assigned",
+            ContainerRequest.area_id.is_(None), ContainerRequestPart.received.is_(None)).all():
+        per = out.setdefault(p.manager_id, {})
+        per.setdefault((int(rq.hour), rq.id), {})[p.ctype] = p.count
+    return {mid: [(h, rid, c) for (h, rid), c in sorted(per.items())] for mid, per in out.items()}
+
+
+def _wait_body(lang: str, items: list) -> str:
+    from html import escape as _esc
+    t = _TG_WAIT.get(lang) or _TG_WAIT["uz"]
+    rows = [f"<b>{_esc(t['title'].format(n=len(items)), quote=False)}</b>", ""]
+    for h, _rid, c in items[:NUDGE_LINES]:
+        rows.append(f"• <b>{hour_span(h)}</b> — {_esc(counts_text(c, lang), quote=False)}")
+    if len(items) > NUDGE_LINES:
+        rows.append(_esc(t["more"].format(n=len(items) - NUDGE_LINES), quote=False))
+    rows += ["", f"<i>{_esc(t['hint'], quote=False)}</i>"]
+    return "\n".join(rows)
+
+
+def _wait_markup(lang: str):
+    from telebot import types
+    from app.config import settings as cfg
+    t = _TG_WAIT.get(lang) or _TG_WAIT["uz"]
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton(t["btn"], web_app=types.WebAppInfo(
+        url=f"{cfg.webapp_url.rstrip('/')}{NOTIFY_PAGE}?tab=receive")))
+    return kb
+
+
+def nudge_unconfirmed(db: Session, day: date, at: Optional[datetime] = None) -> dict:
+    """«Eslatish»: one message to each brigadir still silent on `day`'s splits
+    (above). Returns {"waiting", "sent", "off_shift", "recent", "closed",
+    "off"} — how many brigadirs wait, were told, and why the rest were not
+    (`off`: the brigadirs' switch is off, nobody is told)."""
+    import json
+    from app.routers.staff import notify_profile
+    at = at or now()
+    waiting = waiting_of(db, day)
+    out = {"waiting": len(waiting), "sent": 0, "off_shift": 0, "recent": 0, "closed": 0,
+           "off": not settings(db)["notify_brigadirs"]}
+    if out["off"] or not waiting:
+        return out
+    row = db.get(AppSetting, _NUDGE_KEY)
+    try:
+        last = json.loads(row.value) if row is not None else {}
+    except ValueError:
+        last = {}
+    floor = at - timedelta(minutes=NUDGE_EVERY_MIN)
+    for mid, items in sorted(waiting.items()):
+        if not receive_open(db, mid):
+            out["closed"] += 1
+            continue
+        if not on_shift(db, mid, at, early=0):
+            out["off_shift"] += 1
+            continue
+        try:
+            was = datetime.fromisoformat(last.get(str(mid), ""))
+        except ValueError:
+            was = None
+        if was is not None and was > floor:
+            out["recent"] += 1
+            continue
+        last[str(mid)] = at.isoformat()
+        hours = ", ".join(hour_span(h) for h, _r, _c in items[:NUDGE_LINES])
+        notify_profile(
+            db, f"supervisor:{mid}", "container_waiting", {"n": len(items), "hours": hours},
+            type="warning", html_fn=lambda lang, it=items: _wait_body(lang, it),
+            markup_fn=_wait_markup, subject=("page", NOTIFY_PAGE))
+        out["sent"] += 1
+    # only the units still waiting are kept — the row never grows past the plant
+    keep = json.dumps({k: v for k, v in last.items() if k.isdigit() and int(k) in waiting})
+    if row is None:
+        db.add(AppSetting(key=_NUDGE_KEY, value=keep))
+    else:
+        row.value = keep
+    return out
 
 
 def receive_from_bot(db: Session, request_id: int, manager_id: int, telegram_id: int) -> tuple:
@@ -2292,15 +2546,48 @@ _HOURS_TTL_S = 60
 _hours_cache: dict = {}
 
 
-def plant_hours(db: Session, day: date) -> dict:
-    """{hour: {ctype: n}} for the whole plant on `day` (hours past 23 belong
-    to the production day that started them)."""
+def day_hours(db: Session, day: date) -> dict:
+    """{manager_id: {hour: {ctype: n}}} for the CONTAINER day `day` (06:00 →
+    06:00, hours 6…29): the production day before's last two hours as its 6
+    and 7, then this production day's own up to 05:00 (`units_hours` is per
+    production day, hours 8…31)."""
     out: dict = {}
-    for h_map in units_hours(db, day).values():
+    for src in (day - timedelta(days=1), day):
+        for mid, h_map in units_hours(db, src).items():
+            for h, e in h_map.items():
+                d, ch = canon(src, h)
+                if d != day:
+                    continue
+                o = out.setdefault(mid, {}).setdefault(ch, {})
+                for k, n in e.items():
+                    o[k] = o.get(k, 0) + n
+    return out
+
+
+def plant_hours(db: Session, day: date) -> dict:
+    """{hour: {ctype: n}} for the whole plant on container day `day` (hours
+    past 23 are the night after it, up to 05:00)."""
+    out: dict = {}
+    for h_map in day_hours(db, day).values():
         for h, e in h_map.items():
             o = out.setdefault(h, {})
             for k, n in e.items():
                 o[k] = o.get(k, 0) + n
+    return out
+
+
+def shift_end_hours(db: Session) -> dict:
+    """{shift: the production-day hour its work ENDS at} by the platform clocks
+    (`cell_hours.defaults`) — shift 1 08:00–20:00 → 20, shift 2 20:00–08:00 →
+    32 (the production day's hours run 8…31, `PLAN_START_HOUR`). The clock
+    `on_shift` judges a brigadir's messages by, so the two rules agree."""
+    from app.services import cell_hours
+    out: dict = {}
+    for shift, pair in cell_hours.defaults(db).items():
+        a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
+        start_h = a // 60 + (24 if a // 60 < PLAN_START_HOUR else 0)
+        end_min = start_h * 60 + a % 60 + ((b - a) % 1440 or 1440)
+        out[shift] = -(-end_min // 60)
     return out
 
 
@@ -2317,22 +2604,46 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
     only what leaves every hour from H on within ITS cumulative need — a later
     hour's split that already used the carry-over is counted against it.
 
+    **The carry-over stops when the unit's SHIFT ends** (2026-12-01, the
+    operator, on a 21:00 request shared among sixteen shift-1 brigadirs: «why
+    the 1-shift supervisors got the containers?»): what a shift-1 unit was not
+    given by 20:00 used to stay `left` all night, so every evening request was
+    split to people who had gone home — and could never be confirmed. For an
+    hour at or past the unit's shift end (`shift_end_hours`, the unit's
+    `Manager.shift`) `left` is 0 for every type and the unit carries
+    `off_shift: True`; the split hint leaves it out and `assign_request`
+    refuses it («limit»). A unit with no shift is never cut.
+
+    **…and when its PLAN ends** (the operator, the same day: «after the plans
+    ends the containers should stop coming for them»): past the LAST hour the
+    unit's own «Konteynerlar» figures need anything, nothing is produced, so
+    nothing is carried there either — `left` 0, `plan_ended: True` — though
+    the shift still runs. A request FOR that last hour (even a late one) still
+    takes what the hour and the hours before it were owed.
+
     {manager_id: {"limit", "given", "left"}} per container type — `limit` the
     need through the hour, `given` what was split through it, `left` what may
-    still go. A unit with no figure by this hour has no limit: 0."""
-    hour = int(hour)
+    still go. A unit with no figure by this hour has no limit: 0.
+
+    **Counted along the PRODUCTION day** (2026-12-01, when the container day
+    moved to 06:00): `day` + `hour` are a request's own (hours 6…29) and are
+    turned into the production day's (`plan_slot`) — 06:00 and 07:00 are the
+    night shift's LAST two hours, so they carry what the night was not given
+    and never push anything into the next evening."""
+    day, hour = plan_slot(day, hour)
     per = units_hours(db, day)
+    ends = shift_end_hours(db)
     q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype, ContainerRequestPart.count,
-                 ContainerRequest.hour).join(
+                 ContainerRequest.day, ContainerRequest.hour).join(
         ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
-        ContainerRequest.day == day, ContainerRequest.status == "assigned",
+        _in_plan_day(day), ContainerRequest.status == "assigned",
         # an approved EXTRA was given past the limit — it never uses the plan's room up
         ~ContainerRequest.id.in_(_extra_request_ids(db)))
     if exclude_request_id is not None:
         q = q.filter(ContainerRequest.id != exclude_request_id)
     given: dict = {}
-    for mid, k, n, h in q.all():
-        e = given.setdefault(mid, {}).setdefault(int(h), {})
+    for mid, k, n, d, h in q.all():
+        e = given.setdefault(mid, {}).setdefault(plan_slot(d, h)[1], {})
         e[k] = e.get(k, 0) + n
     out: dict = {}
     for mid in set(per) | set(given):
@@ -2358,6 +2669,19 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
                 left[k] = max(0, slack or 0)
         if limit or giv:
             out[mid] = {"limit": limit, "given": giv, "left": left}
+    if out:
+        # past its shift's end, or past its plan's last hour, a unit takes nothing more
+        shifts = dict(db.query(Manager.id, Manager.shift).filter(Manager.id.in_(list(out))).all())
+        for mid, u in out.items():
+            needs = [h for h, e in (per.get(mid) or {}).items() if any(e.values())]
+            off = shifts.get(mid) in ends and hour >= ends[shifts[mid]]
+            done = bool(needs) and hour > max(needs)
+            if off or done:
+                u["left"] = {k: 0 for k in u["left"]}
+                if off:
+                    u["off_shift"] = True
+                if done:
+                    u["plan_ended"] = True
     return out
 
 
@@ -2464,18 +2788,20 @@ def cell_weights(db: Session, day: date, hour: int, exclude_request_id: Optional
     `unit_limits`) less what earlier splits already sent it; when that leaves
     nothing, its need alone. Never raises — a failure is no breakdown."""
     try:
-        hour = int(hour)
+        day, hour = plan_slot(day, hour)        # along the production day, like the limit
         per = units_cell_hours(db, day)
         q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype,
-                     ContainerRequestPart.cells).join(
+                     ContainerRequestPart.cells, ContainerRequest.day, ContainerRequest.hour).join(
             ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
-            ContainerRequest.day == day, ContainerRequest.status == "assigned",
-            ContainerRequest.hour <= hour, ContainerRequestPart.cells.isnot(None),
+            _in_plan_day(day), ContainerRequest.status == "assigned",
+            ContainerRequestPart.cells.isnot(None),
             ~ContainerRequest.id.in_(_extra_request_ids(db)))
         if exclude_request_id is not None:
             q = q.filter(ContainerRequest.id != exclude_request_id)
         given: dict = {}
-        for mid, k, cd in q.all():
+        for mid, k, cd, d, h in q.all():
+            if plan_slot(d, h)[1] > hour:
+                continue
             for c, n in (cd or {}).items():
                 e = given.setdefault(mid, {}).setdefault(c, {})
                 e[k] = e.get(k, 0) + int(n or 0)
@@ -2806,9 +3132,9 @@ def round_hours(rounds) -> list:
     workbook's «1 соатда керак» column — that column is not used.
 
     A start before `DAY_START_HOUR` is past midnight: night 20:00 · 00:00
-    · 03:30 → hours 20 · 24 · 27, day 06:00 · 09:00 · 12:30 → 30 · 9 · 12 —
-    the 06:00 round is the one at the END of the production day, so it no
-    longer sits before the day opens, overdue from the start."""
+    · 03:30 → hours 20 · 24 · 27, day 06:00 · 09:00 · 12:30 → 6 · 9 · 12 —
+    since 2026-12-01 the 06:00 round OPENS the container day (it was hour 30,
+    the end of the day before, while the day opened at 08:00)."""
     out = []
     for rd in rounds or []:
         m = _hm(rd[0] if rd else None)
@@ -2995,6 +3321,7 @@ def ask_extra(db: Session, day: date, hour: int, manager_id: int, counts: dict, 
     hour = int(hour)
     if not (0 <= hour <= 47) or hour_start(day, hour) + timedelta(hours=1) <= at:
         raise FlowError("hour")
+    day, hour = canon(day, hour)
     if db.get(Manager, int(manager_id)) is None:
         raise FlowError("unit")
     c = _clean_counts(counts)

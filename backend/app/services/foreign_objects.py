@@ -20,6 +20,9 @@ and keeps HR's arithmetic:
   resolves to a /cells cell (`cell_lookup`'s rule — '0028' and '28' are one
   cell). One not at the cell's fault, or with the flag left blank, is LISTED
   and never counted; a code on no cell counts toward nobody and is named.
+  **Hair («волос») is LISTED and never counted from 2026-11-01** (the
+  production director, 2026-12-01; HR's October file counted it, so October
+  stays as scored) — `HAIR_OFF_FROM`, `counted = "hair"`.
 * **The KPI is the CELL's, credited to its OWNER** («Egasi», `cells.owner_id`)
   on the month's last day, **one ranking row per OWNED cell** — the operator's
   rulings of 2026-10-13/14, read through `turnover.cell_map` + `turnover.owned`,
@@ -59,6 +62,9 @@ from app.services.turnover import (   # the shared month arithmetic and cell rea
 
 LINKS_FROM = date(2026, 10, 12)   # the dated cell links begin here (cell_links)
 CTYPE = "foreign"                 # sheets_reader._Q_TYPE: «инородный предмет»
+# Hair («волос», sheets_reader._Q_CATEGORY) is listed, never counted, from this
+# day (the production director, 2026-12-01); October stays as HR scored it.
+HAIR_OFF_FROM = "2026-11-01"
 
 RULE_KEY = "foreign_rule"
 DEFAULT_RULE = {
@@ -184,7 +190,7 @@ def aggregate(rows: list[dict], cmap: dict[str, dict], r: dict, scope: Optional[
     unreg: dict[str, dict] = {}
     out_rows: list[dict] = []
     tot = {"complaints": 0, "fault": 0, "fault_owner": 0, "fault_no_owner": 0, "fault_no_cell": 0,
-           "not_fault": 0, "unknown": 0}
+           "not_fault": 0, "unknown": 0, "hair": 0}
     by_kind: dict[str, int] = defaultdict(int)
     by_source: dict[str, int] = defaultdict(int)
 
@@ -201,6 +207,9 @@ def aggregate(rows: list[dict], cmap: dict[str, dict], r: dict, scope: Optional[
         if not at_fault:
             counted = "not_fault" if x["fault"] is False else "unknown"
             tot["not_fault" if x["fault"] is False else "unknown"] += 1
+        elif x["kind"] == "hair" and str(x["date"])[:10] >= HAIR_OFF_FROM:
+            counted = "hair"
+            tot["hair"] += 1
         elif c is None:
             counted = "no_cell"
             tot["fault"] += 1

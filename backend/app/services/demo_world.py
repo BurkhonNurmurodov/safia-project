@@ -44,7 +44,7 @@ SCHEMA = demo_mode.SCHEMA
 assert SCHEMA != "public"
 
 # Bump when the seed changes what it writes: the next boot rebuilds.
-SEED_VERSION = 2
+SEED_VERSION = 3
 # The build's advisory lock (arbitrary; distinct from every other key in use).
 LOCK_KEY = 8_140_573_112_009_211
 
@@ -188,8 +188,10 @@ def status(db: Session) -> dict:
     """What the admin card shows. Reads `demo` by qualified name from a real
     session; never raises on a missing schema."""
     stamp = _comment(db)
+    people = [{"telegram_id": int(k), **v} for k, v in members(db).items()]
+    people.sort(key=lambda m: (m.get("status") != "pending", m.get("at") or ""))
     if stamp is None:
-        return {"exists": False}
+        return {"exists": False, "members": people}
     from app import demo_world_proc, web_auth
     row = db.execute(text(f'SELECT username, password_enc FROM "{SCHEMA}".web_credentials '
                           "WHERE username = :u"), {"u": LOGIN_USERNAME}).first()
@@ -201,6 +203,7 @@ def status(db: Session) -> dict:
         "username": row[0] if row else None,
         "password": web_auth.open_password(row[1]) if row else None,
         "running": demo_world_proc.running(),
+        "members": people,
     }
 
 
@@ -228,13 +231,158 @@ def ensure() -> None:
     run_rebuild()
 
 
+# ── who opens the demo from Telegram ─────────────────────────────────────────
+# A Telegram account asks for the demo brigadir on the sign-in page, an admin
+# approves it in the bot, and from then on the real worker routes that
+# account's launches into the demo process (`demo_world_proc`). The list lives
+# in ONE `public` setting — no user or role row in `public`, so no Users list,
+# switcher, broadcast or KPI ever sees it; the account's own user and role
+# rows are made inside `demo` (`ensure_member`), again after every rebuild.
+MEMBERS_KEY = "demo_world_members"
+
+
+def exists(db: Session) -> bool:
+    return _comment(db) is not None
+
+
+def members(db: Session) -> dict:
+    """{telegram id (str): {status: pending | approved, name, username, at}}."""
+    from app.models import AppSetting
+    row = db.get(AppSetting, MEMBERS_KEY)
+    try:
+        return json.loads(row.value) if row else {}
+    except ValueError:
+        return {}
+
+
+def set_member(db: Session, telegram_id: int, entry: Optional[dict]) -> Optional[dict]:
+    """Write one account's entry (None drops it) and commit; the entry it had."""
+    from app.models import AppSetting
+    row = db.query(AppSetting).filter_by(key=MEMBERS_KEY).with_for_update().first()
+    try:
+        data = json.loads(row.value) if row else {}
+    except ValueError:
+        data = {}
+    before = data.pop(str(telegram_id), None)
+    if entry is not None:
+        data[str(telegram_id)] = entry
+    if row:
+        row.value = json.dumps(data, ensure_ascii=False)
+    else:
+        db.add(AppSetting(key=MEMBERS_KEY, value=json.dumps(data, ensure_ascii=False)))
+    db.commit()
+    return before
+
+
+def has_real_account(db: Session, telegram_id: int) -> bool:
+    """An admin, or an approved role on a real profile: the account has a
+    profile of its own to go back to from the demo."""
+    from app.models import Admin, TelegramUserRole
+    return bool(db.query(Admin.id).filter_by(telegram_id=telegram_id).first()
+                or db.query(TelegramUserRole.id).filter_by(telegram_id=telegram_id,
+                                                           status="approved").first())
+
+
+def member_route(telegram_id: int) -> Optional[str]:
+    """Where this account's Telegram sign-in goes: "demo", "pending", or None —
+    the real sign-in. The demo is one more profile of the account: an account
+    with a profile of its own enters it from the switcher (`active`, set by
+    `enter`) and leaves the same way; an account with none is always in it."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        entry = members(db).get(str(telegram_id)) or {}
+        if entry.get("status") not in ("approved", "pending"):
+            return None
+        real = has_real_account(db, telegram_id)
+        if entry["status"] == "pending":
+            return None if real else "pending"
+        if (entry.get("active") or not real) and exists(db):
+            return "demo"
+        return None
+    finally:
+        db.close()
+
+
+def enter(telegram_id: int) -> bool:
+    """«Demo brigadir» picked in the switcher: the next sign-in opens the demo."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        entry = members(db).get(str(telegram_id))
+        if not entry or entry.get("status") != "approved" or not exists(db):
+            return False
+        set_member(db, telegram_id, {**entry, "active": True})
+        return True
+    finally:
+        db.close()
+
+
+def leave(telegram_id: int, role_ref: Optional[int]) -> None:
+    """One of the account's own profiles picked in the demo's switcher: the
+    next sign-in is that profile (when it is really the account's)."""
+    from app.database import SessionLocal
+    from app.models import Admin, TelegramUser, TelegramUserRole
+    db = SessionLocal()
+    try:
+        entry = members(db).get(str(telegram_id))
+        if entry:
+            set_member(db, telegram_id, {**entry, "active": False})
+        user = db.query(TelegramUser).filter_by(telegram_id=telegram_id).first()
+        ok = (role_ref == 0 and db.query(Admin.id).filter_by(telegram_id=telegram_id).first()) or \
+            (role_ref and db.query(TelegramUserRole.id).filter_by(
+                id=role_ref, telegram_id=telegram_id, status="approved").first())
+        if user and ok:
+            user.active_role_ref = role_ref
+            db.commit()
+    finally:
+        db.close()
+
+
+def drop_member(telegram_id: int) -> None:
+    """«Chiqish» on «Demo brigadir»: the account no longer holds the demo."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        set_member(db, telegram_id, None)
+    finally:
+        db.close()
+
+
+def ensure_member(db: Session, telegram_id: int, username: Optional[str],
+                  tg_name: Optional[str]) -> None:
+    """Demo process: the account the real worker routed here as an approved
+    member holds the demo brigadir — its user and role rows live in `demo`."""
+    from app.models import Manager, TelegramUser, TelegramUserRole, WebCredential
+    if not demo_mode.PROCESS:
+        return
+    if db.query(TelegramUserRole.id).filter_by(telegram_id=telegram_id, status="approved").first():
+        return
+    cred = db.query(WebCredential).filter_by(username=LOGIN_USERNAME).first()
+    role, _, rid = ((cred.profile_key if cred else "") or "").partition(":")
+    unit = db.get(Manager, int(rid)) if role == "supervisor" and rid.isdigit() else None
+    if not unit:
+        return
+    now = datetime.now(timezone.utc)
+    user = db.query(TelegramUser).filter_by(telegram_id=telegram_id).first()
+    if not user:
+        db.add(TelegramUser(telegram_id=telegram_id, username=username, full_name=unit.name,
+                            tg_name=tg_name, role="supervisor", role_id=unit.id,
+                            language="uz", status="approved", approved_at=now))
+    db.add(TelegramUserRole(telegram_id=telegram_id, role="supervisor", role_id=unit.id,
+                            full_name=unit.name, profile_key=cred.profile_key,
+                            status="approved", approved_at=now))
+    db.commit()
+
+
 FRESH_FROM_HOUR = 5   # Tashkent: the morning's rebuild, before any recording
 
 
 def keep_fresh() -> None:
     """Hourly job of the real worker: a world built on an earlier Tashkent day is
     rebuilt once that day's morning comes — its dates are relative to the build
-    day, so every recording day opens on «today» with 14 closed days behind it."""
+    day, so every recording day opens on «today» with every day since the 1st of
+    last month closed behind it."""
     from zoneinfo import ZoneInfo
     from app.database import SessionLocal
     now = datetime.now(ZoneInfo("Asia/Tashkent"))

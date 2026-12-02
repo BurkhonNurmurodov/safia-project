@@ -271,6 +271,8 @@ try:
     add_equipment_responsible_column()
     from app.startup import add_api_token_scope_columns
     add_api_token_scope_columns()
+    from app.startup import add_api_access_endpoints
+    add_api_access_endpoints()
     migrate_cells_leaders_columns()
     # Every feature that calls an AI gets the key + model it ran on before the
     # per-feature «AI kalitlari» tab (once; services/ai_features.seed).
@@ -310,6 +312,12 @@ try:
     alisher_container_logistics()
     from app.startup import asqar_containers_no_idle
     asqar_containers_no_idle()          # after it: copies Alisher's grants
+    from app.startup import jumanazar_like_alisher
+    jumanazar_like_alisher()            # 1 Dec: Alisher's entries mirrored onto Mamatov Jumanazar
+    from app.startup import hasan_kitchen_guest
+    hasan_kitchen_guest()               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
+    from app.startup import artikova_a2733_group_b
+    artikova_a2733_group_b()            # 1 Dec: Artikova Masuda's A2733 eclair lines → group B
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24
@@ -339,6 +347,10 @@ try:
     leaders_kpi_open()
     from app.startup import guest_xasanov_tech_audit
     guest_xasanov_tech_audit()
+    from app.startup import guest_erkinov_cells
+    guest_erkinov_cells()
+    from app.startup import guests_cells_dec01
+    guests_cells_dec01()
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     assistant_top_managers()
     speech_on_voice_key()
@@ -362,6 +374,8 @@ try:
     container_watch_shift_managers_off()
     from app.startup import container_accept_step_on
     container_accept_step_on()          # 24 Nov: «Qabul qilish» open to logistics (once)
+    from app.startup import container_day_opens_at_06
+    container_day_opens_at_06()         # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.services.demo_world import ensure as demo_world_ensure
@@ -398,6 +412,8 @@ try:
     shift1_copy_nov26()
     from app.startup import undo_copy_nov27_five
     undo_copy_nov27_five()
+    from app.startup import shift1_copy_nov30
+    shift1_copy_nov30()
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

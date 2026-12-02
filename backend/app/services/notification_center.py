@@ -87,6 +87,7 @@ _EXACT = {
     "container_request_edited": "other", "container_request_moved": "other",
     "container_request_remind": "other", "container_request_accepted": "other",
     "container_split": "other", "container_split_remind": "other",
+    "container_waiting": "other",
     "container_split_cancelled": "other", "container_requests_new": "other",
     "container_short_split": "other", "container_short_receipt": "other",
     "container_request_overdue": "other", "container_unconfirmed": "other",

@@ -1306,37 +1306,72 @@ def _tell_rejected(db: Session, doc: LiveDocument, caller: dict) -> None:
 _SYSTEM = {"sub": 0, "full_name": "System", "role": "system"}
 
 
-def _reject_drafts_at_close(db: Session, mid: int, d: date, caller: dict) -> list:
-    """A document still a draft when its day closes is REJECTED by whoever
-    closed the day (the operator, 2026-11-26): a draft keeps a closed day from
-    being confirmed, so the day stayed off the /zagruzka tables for good
-    (Niyozov's 25.11, document #2350). Inside the close's own transaction, so
-    the day is confirmed the moment it closes; locked like every other decision
-    on a document, so an approval tapped in the same second either lands first
-    (and the document is no longer a draft here) or finds it rejected."""
+def _settle_drafts_at_close(db: Session, mid: int, d: date) -> tuple:
+    """A document still a draft when its day closes is APPROVED by «System»
+    (the operator, 2026-12-02: «if nobody approves by the deadline the system
+    approves it; a rejection only by clicking»). Until then the close REJECTED
+    it in the closer's name (2026-11-26, Niyozov's 25.11, document #2350) —
+    and a transfer nobody had looked at yet was thrown away with the day.
+
+    A draft keeps a closed day from being confirmed, so none may outlive the
+    close. Each one goes through `_approve` — the same checks a tap runs: the
+    workers still stand where the move takes them from, it breaks no approved
+    move, the day is not past `STALE_APPROVE_DAYS`. A draft those checks
+    REFUSE cannot be posted by anybody, so that one alone is rejected by
+    «System», with the refusal's own sentence in its history.
+
+    Inside the close's own transaction, so the day is confirmed the moment it
+    closes; the drafts are locked (`FOR UPDATE`) before the day
+    (`_day_lock`) — the order a tapped approval takes — so a tap in the same
+    second either lands first or finds the document decided.
+    Returns (approved, [(rejected, reason)])."""
     docs = (db.query(LiveDocument)
             .filter(LiveDocument.manager_id == mid, LiveDocument.day == d,
                     LiveDocument.status == "draft")
             .order_by(LiveDocument.id).with_for_update(of=LiveDocument).all())
+    if not docs:
+        return [], []
+    _day_lock(db, d)
+    approved, refused = [], []
     for doc in docs:
-        _reject(doc, caller, db)
-    return docs
+        try:
+            _approve(doc, _SYSTEM, db)
+            db.flush()                  # the next draft's checks see this one posted
+            approved.append(doc)
+        except HTTPException as e:      # raised before `_approve` wrote anything
+            det = e.detail
+            reason = (det.get("message") or det.get("code")) if isinstance(det, dict) else str(det)
+            doc.status = "rejected"
+            doc.approved_by_telegram_id = _tg(_SYSTEM)
+            doc.approved_by_name = _who(_SYSTEM)
+            doc.approved_at = datetime.now(timezone.utc)
+            _history(db, doc, "rejected", _SYSTEM, {"reason": reason, "at_close": True})
+            db.flush()
+            refused.append((doc, reason))
+    return approved, refused
 
 
-def _tell_drafts_rejected(db: Session, docs: list, caller: dict) -> None:
-    """After the close's commit: the journal row, the filer's notice and the
-    retired approval cards — what `reject_document` does for one document."""
-    for doc in docs:
+def _tell_drafts_settled(db: Session, settled: tuple, closer: dict) -> None:
+    """After the close's commit: per document what `approve_document` /
+    `reject_document` does — the journal row (actor «System», the closer named
+    in its details), the notices, the retired approval cards — then a re-copy
+    of every closed unit of the day, since a posted transfer moves hours into
+    the receiving unit too, which may have closed already."""
+    approved, refused = settled
+    for doc in approved:
+        log = _log_doc(doc, [("status", "draft", "approved")])
+        log["details"].append(("closed_by", _who(closer)))
+        action_log.record_system("documents", "lab.live_document_approved", db, **log)
+        _notify_doc(db, doc, "approved", _tg(_SYSTEM))
+        _retire("live_document", doc.id, "approved", _who(_SYSTEM))
+    for doc, reason in refused:
         log = _log_doc(doc, [("status", "draft", "rejected")])
-        log["details"].append(("closed_by", _who(caller)))
-        if caller is _SYSTEM:
-            action_log.record_system("documents", "lab.live_document_rejected", db, **log)
-        else:
-            action_log.record(db, category="documents", action="lab.live_document_rejected",
-                              source="web" if caller.get("web") else "telegram",
-                              actor=caller, **log)
-        _tell_rejected(db, doc, caller)
-        _retire("live_document", doc.id, "rejected", _who(caller))
+        log["details"] += [("closed_by", _who(closer)), ("reason", reason)]
+        action_log.record_system("documents", "lab.live_document_rejected", db, **log)
+        _tell_rejected(db, doc, _SYSTEM)
+        _retire("live_document", doc.id, "rejected", _who(_SYSTEM))
+    if approved:
+        _recopy(db, approved[0].day)
 
 
 @router.post("/documents", status_code=201)
@@ -2324,13 +2359,13 @@ def close_day(body: ApprovalBody, db: Session = Depends(get_db), caller: dict = 
         refuse("verifix_unreachable", 0,
                f"Verifix'ga ulanib bo'lmadi, oxirgi o'qish {CLOSE_READ_MAX_MIN} daqiqadan eski "
                f"({(out['read_at'] or '—')[11:16]}). Birozdan keyin qayta urinib ko'ring.")
-    rejected = _reject_drafts_at_close(db, mid, d, caller)
+    settled = _settle_drafts_at_close(db, mid, d)
     db.add(LiveDayClose(manager_id=mid, day=d, closed_by_name=_who(caller)))
     copied = None
     if live:
         copied = live_projection.close(db, mid, ctx, _tg(caller), _who(caller))
     db.commit()
-    _tell_drafts_rejected(db, rejected, caller)
+    _tell_drafts_settled(db, settled, caller)
     if live:
         # A document decided while this close was being built re-copied the
         # CLOSED units it could see, and this one's close was not committed yet:
@@ -2381,7 +2416,7 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
     if not (ud["counts"]["came"] or ud["counts"].get("extra_came")):
         _claim(db, "auto_close", mid, d)        # nobody came: no day to close
         return 0
-    rejected = _reject_drafts_at_close(db, mid, d, _SYSTEM)
+    settled = _settle_drafts_at_close(db, mid, d)
     db.add(LiveDayClose(manager_id=mid, day=d, closed_by_name="System"))
     # The once-only marker rides in the close's own transaction: without it a
     # day an admin reopened was closed again by the next minute's pass.
@@ -2392,7 +2427,7 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
     except IntegrityError:                       # a brigadir closed it in the same second
         db.rollback()
         return 0
-    _tell_drafts_rejected(db, rejected, _SYSTEM)
+    _tell_drafts_settled(db, settled, _SYSTEM)
     _recopy(db, d, only=mid)
     no_out, inside, no_cell = len(out["no_checkout"]), out["busy_count"], out["unplaced"]
     bad = no_out + inside + no_cell

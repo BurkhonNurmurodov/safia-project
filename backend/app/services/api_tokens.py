@@ -1,13 +1,15 @@
-"""Tokens for the external read API — per PROFILE and per API (2026-11-27).
+"""Tokens for the external read API — per PROFILE and per ENDPOINT (per API
+2026-11-27, per endpoint since 2026-12-01).
 
-The «API» page (/tokens) has one tab per API. An admin gives a PROFILE some of
-those tabs on «Profillar» (`ApiAccess`); the page then opens to whoever holds
-that profile, showing only those tabs, and they make tokens for themselves —
-or an admin makes one for them. A token names the ENDPOINTS it opens (within
-its owner's tabs) and when it expires; it reaches an endpoint only while its
-owner profile still has that endpoint's tab, so taking a tab away stops the
-endpoints at once and giving it back brings them back — and while the profile
-itself still stands: deleted, ended or an archived unit, its tokens stop too.
+An owner gives a PROFILE some endpoints on the «API» page's «Profillar»
+(`ApiAccess`); the page then opens to whoever holds that profile, showing only
+those endpoints, and they make tokens for themselves — or an owner makes one
+for them. A profile's "tabs" are the APIs its endpoints belong to (the manual
+and the reference are asked per API). A token names the ENDPOINTS it opens
+(within its owner's) and when it expires; it reaches an endpoint only while its
+owner profile is still granted that endpoint, so taking one away stops it at
+once and giving it back brings it back — and while the profile itself still
+stands: deleted, ended or an archived unit, its tokens stop too.
 
 A token is kept as a SHA-256 digest (what a call is checked against) AND
 sealed with the server's key (`web_auth.seal_password`), so its owner can copy
@@ -35,7 +37,7 @@ NEVER_DAYS = 36500
 MAX_ACTIVE = 10          # per owner profile
 _SEEN_EVERY = timedelta(minutes=1)
 
-# THE registry: an API is a tab of the «API» page, a part of the manual
+# THE registry: an API is a group of the «API» page's endpoint picker, a part of the manual
 # (`ext_api_manual.PARTS`) and a set of /api/ext/v1 endpoints. A new endpoint
 # is one entry here (a test holds every ext route to it).
 APIS: dict[str, tuple[str, ...]] = {
@@ -72,13 +74,27 @@ def endpoints_of(row: ApiToken) -> tuple[str, ...]:
     return tuple(e for e in (eps if eps is not None else LEGACY_ENDPOINTS) if e in ENDPOINT_API)
 
 
-def clean_endpoints(endpoints: Iterable[str], tabs: Iterable[str]) -> list[str]:
-    """The asked endpoints that exist and sit under one of `tabs`, in registry order."""
-    asked, tabs = set(endpoints), set(tabs)
-    return [e for e, api in ENDPOINT_API.items() if e in asked and api in tabs]
+def clean_endpoints(endpoints: Iterable[str], allowed: Iterable[str]) -> list[str]:
+    """The asked endpoints that exist and are among `allowed`, in registry order."""
+    asked, allowed = set(endpoints), set(allowed)
+    return [e for e in ENDPOINT_API if e in asked and e in allowed]
 
 
-# ── who has which tabs ───────────────────────────────────────────────────────
+def apis_of(endpoints: Iterable[str]) -> tuple[str, ...]:
+    """The APIs these endpoints belong to, in registry order — a profile's "tabs"."""
+    have = {ENDPOINT_API[e] for e in endpoints if e in ENDPOINT_API}
+    return tuple(a for a in APIS if a in have)
+
+
+def row_endpoints(row: ApiAccess) -> tuple[str, ...]:
+    """A «Profillar» row's endpoints; NULL (granted per API, before 1 Dec, or
+    written by an older worker) = every endpoint of its `tabs`."""
+    eps = row.endpoints if row.endpoints is not None \
+        else [e for t in (row.tabs or []) for e in APIS.get(t, ())]
+    return clean_endpoints(eps, ENDPOINT_API)
+
+
+# ── who has which endpoints ──────────────────────────────────────────────────
 
 _access_cache: dict = {"at": 0.0, "rows": {}, "every": {}}
 _ACCESS_TTL = 30.0
@@ -100,16 +116,15 @@ def _standing(db: Session, keys: Iterable[str]) -> set[str]:
 
 
 def access_rows(db: Session, every: bool = False) -> dict[str, tuple[str, ...]]:
-    """{profile_key: tabs} for every profile «Profillar» lists that still
-    stands (`_standing`): a person who left takes their tabs — and so their
+    """{profile_key: endpoints} for every profile «Profillar» lists that still
+    stands (`_standing`): a person who left takes their endpoints — and so their
     tokens — with them, and gets them back if they return. `every` = the rows
     as stored, standing or not, for «Profillar» itself to list and remove.
     Read at most every 30 s: `capability_pages` asks on every request through
     a page guard."""
     now = time.monotonic()
     if now - _access_cache["at"] > _ACCESS_TTL:
-        rows = {r.profile_key: tuple(t for t in (r.tabs or []) if t in APIS)
-                for r in db.query(ApiAccess).all()}
+        rows = {r.profile_key: tuple(row_endpoints(r)) for r in db.query(ApiAccess).all()}
         standing = _standing(db, rows)
         _access_cache["every"] = rows
         _access_cache["rows"] = {k: v for k, v in rows.items() if k in standing}
@@ -121,58 +136,68 @@ def forget_access() -> None:
     _access_cache["at"] = 0.0
 
 
-def set_access(db: Session, key: str, tabs: Iterable[str], by: Optional[str]) -> tuple[str, ...]:
-    """Write a profile's tabs (none = the profile leaves «Profillar»)."""
-    tabs = tuple(t for t in APIS if t in set(tabs))
+def set_access(db: Session, key: str, endpoints: Iterable[str], by: Optional[str]) -> tuple[str, ...]:
+    """Write a profile's endpoints (none = the profile leaves «Profillar»)."""
+    eps = tuple(clean_endpoints(endpoints, ENDPOINT_API))
     row = db.get(ApiAccess, key)
-    if not tabs:
+    if not eps:
         if row is not None:
             db.delete(row)
     elif row is None:
-        db.add(ApiAccess(profile_key=key, tabs=list(tabs), granted_by=by))
+        db.add(ApiAccess(profile_key=key, endpoints=list(eps), tabs=list(apis_of(eps)), granted_by=by))
     else:
-        row.tabs, row.granted_by = list(tabs), by
+        row.endpoints, row.tabs, row.granted_by = list(eps), list(apis_of(eps)), by
     db.commit()
     forget_access()
-    return tabs
+    return eps
 
 
 def is_admin_key(key: Optional[str]) -> bool:
     return bool(key) and key.startswith("admin:")
 
 
-def tabs_for_key(db: Session, key: Optional[str]) -> tuple[str, ...]:
-    """The APIs a PROFILE may use: an owner's admin profile every one; any
-    other profile — a regular admin's included — the tabs «Profillar» gives it."""
+def endpoints_for_key(db: Session, key: Optional[str]) -> tuple[str, ...]:
+    """The endpoints a PROFILE may read: an owner's admin profile every one;
+    any other profile — a regular admin's included — those «Profillar» gives it."""
     if not key:
         return ()
     if is_admin_key(key):
         from app.services import admin_guard
         if set(identity.profile_holders(db, key)) & set(admin_guard.owners(db)):
-            return tuple(APIS)
+            return tuple(ENDPOINT_API)
     return access_rows(db).get(key, ())
+
+
+def tabs_for_key(db: Session, key: Optional[str]) -> tuple[str, ...]:
+    """The APIs a PROFILE has an endpoint of — its manual and reference."""
+    return apis_of(endpoints_for_key(db, key))
 
 
 def manages(db: Session, payload: Optional[dict]) -> bool:
     """May this viewer run «Profillar», see every token and make tokens for
     others? The owners alone (the operator, 2026-11-27 — docs/plan-owners.md):
-    regular admins open the page only if an owner gives them a tab."""
+    regular admins open the page only if an owner gives them an endpoint."""
     from app.services import admin_guard
     return admin_guard.is_owner(db, payload)
 
 
-def tabs_for(db: Session, payload: Optional[dict]) -> tuple[str, ...]:
-    """The tabs this viewer sees on the page: every API for a manager, their
-    profile's otherwise."""
+def endpoints_for(db: Session, payload: Optional[dict]) -> tuple[str, ...]:
+    """The endpoints this viewer sees on the page: every one for a manager,
+    their profile's otherwise."""
     if manages(db, payload):
-        return tuple(APIS)
-    return tabs_for_key(db, identity.viewer_profile_key(db, payload))
+        return tuple(ENDPOINT_API)
+    return endpoints_for_key(db, identity.viewer_profile_key(db, payload))
+
+
+def tabs_for(db: Session, payload: Optional[dict]) -> tuple[str, ...]:
+    """The APIs this viewer has an endpoint of (their manuals, their references)."""
+    return apis_of(endpoints_for(db, payload))
 
 
 def owner_ok(db: Session, row: ApiToken) -> bool:
     """Is the token's owner still somebody who may hold one? A token from
     before profile keys (admin only) while its account is still an admin; any
-    other while its owner profile has at least one tab."""
+    other while its owner profile has at least one endpoint."""
     if row.owner_key is None:
         return bool(_legacy_tabs(db, row))
     return bool(tabs_for_key(db, row.owner_key))
@@ -191,12 +216,13 @@ def _legacy_tabs(db: Session, row: ApiToken) -> tuple[str, ...]:
 
 def reaches(db: Session, row: ApiToken, endpoint: str) -> bool:
     """Does this token open `endpoint`: chosen when it was made, and its
-    owner still has the endpoint's tab?"""
+    owner still granted that endpoint?"""
     api = ENDPOINT_API.get(endpoint)
     if api is None or endpoint not in endpoints_of(row):
         return False
-    tabs = _legacy_tabs(db, row) if row.owner_key is None else tabs_for_key(db, row.owner_key)
-    return api in tabs
+    if row.owner_key is None:
+        return api in _legacy_tabs(db, row)
+    return endpoint in endpoints_for_key(db, row.owner_key)
 
 
 def is_mine(row: ApiToken, tid: Optional[int], key: Optional[str]) -> bool:

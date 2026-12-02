@@ -724,6 +724,38 @@ The unit's «Zagruzka fayli» container columns (sig'im · soni) were opened for
 it on 2026-11-22 (`startup.container_cols_almaty`) — the record is in
 `docs/production-quantities.md`, beside the brigadirs' personal grants.
 
+## Mamatov Jumanazar → the same access as Maksudov Alisher (`startup.jumanazar_like_alisher`, 2026-12-01)
+
+The operator: «can you give access same access for Mamatov Jumanazar like
+Maksudov Alisher». Read from production first (the report door): both are
+GUEST profiles — Alisher `guest:470` (no longer the brigadir unit of 20 Nov),
+Jumanazar `guest:478`, one approved Telegram account each, no grants on either
+login. So the role opens the same for both, and what differs is the personal
+entries on the POSITION. One step, once (flag
+`oneshot:jumanazar_like_alisher_dec01`, `later`, after Asqar's):
+
+- **A mirror, like «Shaxsiy vakolatlar»'s copy.** Alisher's entries AS THEY
+  STAND on his live profile (`_alisher_profile`, `perms_for_profile`) — grants
+  with their scopes, blocks as blocks — and any entry Jumanazar holds that
+  Alisher does not is cleared (he held none). On 1 Dec that is: the Logistics
+  page `container-logistics` («Konteyner taqsimlash») and the «Konteynerlar»
+  board granted at «Hammasi», `/downtime` and `/idle-cell` DENIED.
+- **Consequence**: the Logistics page makes him one of the logistics people —
+  every AXO request reaches him in Telegram, with «Qabul qilish», like the
+  others.
+- A profile closed out of `/downtime` answers for no ojidaniya category
+  (Davron's and Asqar's rule): any he had is released, and the admins' DM
+  names them.
+- On the position, never the login — it holds in a browser and the Android
+  app too.
+
+How the profile is found: the ONE live unit or role profile whose name has
+both a «Mamatov…» word and a «Jumanazar…» word; with two, the one that is not
+a leader (Verifix's twin). If that settles on nobody, or Alisher is not found
+or holds nothing (an empty source is never mirrored — it would strip the
+target), nothing changes: the admins get the names that matched and the step
+runs again on the next start.
+
 ## Karimov Asqar → containers like Maksudov Alisher, and no idle time (`startup.asqar_containers_no_idle`, 2026-11-22)
 
 The operator: «Karimov Asqar can you make his profile same with Maksudov
@@ -1117,6 +1149,17 @@ pin. A line or count the supervisor typed before the copy, or changed after it,
 stays. A row left empty is deleted. The admins' report names, per unit, the
 lines and counts removed, what was kept as typed, and any name no unit matched.
 
+**…and 30 Nov → 1 Dec** (`startup.shift1_copy_nov30`, flags
+`oneshot:plan_copy_nov30_to_dec01_shift1` and
+`oneshot:people_copy_nov30_to_dec01_shift1`, 2026-11-30 23:00). The operator:
+«can you make plans for tomorrow getting from today and people too. dont touch
+the plan who already filled it». Plan first, then people, as on 26 Nov — and
+ONE thing tighter: a supervisor who had already typed ANY plan for 1 Dec is
+left alone ENTIRELY, the headcount copy skips their unit too (read before the
+plan copy runs, `plan_carry.has_plan`; the people helper's new `skip`). On
+26 → 27 such a unit could still take the 26th's people on a team it planned and
+left uncounted.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md
@@ -1202,3 +1245,58 @@ rule, the operator: «Just clear them».
 - **Left alone:** the rule itself, every other account, every profile entry.
 - Once, flag `oneshot:operator_account_grants_nov30`; the admins get a DM with
   what was removed.
+
+## Artikova Masuda's A2733 eclair lines set to group B (1 Dec)
+
+The operator, 2026-12-01, with a screenshot of her «Pozitsiyalar»: «make this
+products for A2733 B team for her workload file». The five lines at Команда
+A2733 — S00001104, S00001103, S00001105 (мини эклэры цветные п/ф), S00001197
+(Шоколадный эклэр весовой) and F00000437 (Маленький эклэр весовой), **their Опер.
+0020 lines only** (149 / 182 s, ids 602–606 — each SKU also stands at A2733 as an
+Опер. 0040 line of 341 / 288 s, which keeps no letter) — carry the letter **B**,
+the letter of her cell 7315 (7313 is A), written once by `startup.artikova_a2733_group_b` (flag
+`oneshot:artikova_a2733_group_b_dec01`) exactly as the catalog's bulk editor
+would: the unit's catalog frozen first (`pp_catalog.freeze`), so the letter
+counts from the shift in progress and no earlier day re-splits. A group is not
+part of a line's quantity key, so no typed quantity moved. The admins' DM lists
+the A2733 cells and their letters; where none carries B it says so, because the
+lines' minutes are then shared evenly over every A2733 cell (`wc_group.share`).
+The first deploy (v4.729.5) named `cells.archived`, a column that does not
+exist, so it failed and changed nothing; v4.729.6 reads `archived_at` and
+narrows the lines to Опер. 0020.
+
+## A guest who sees only «Yacheykalar» (`startup.guest_erkinov_cells`, 2026-12-01)
+
+The operator: «Create a guest profile for ERKINOV ANVARJON ALISHER O'G'LI and
+give his access for only the list of cells, the whole cells page. And block
+anything else.» Once, under `oneshot:guest_erkinov_cells_dec01`: the guest
+profile «Erkinov Anvarjon Alisher o'g'li» (a guest of that name already there
+is reused) with a login made with it, `page.view.cells` at «all» on the
+profile — the whole register, read-only (a guest is never narrowed,
+`profiles._cells_viewer_unit`; every write is `admin.cells.manage`) — and a
+DENY on every other page the guest ROLE opened at that moment (`education` by
+default). A page ticked for guests on the org chart LATER opens for him too.
+He claims it by name at the bot's /login, or signs in with the login on its
+profile page.
+
+## …and four more like him, tied to Verifix, logins to the operator (`startup.guests_cells_dec01`, 2026-12-01)
+
+The operator, the same day: «Open the same pages block the same pages for»
+KOLMIKOVA YEKATERINA PETROVNA, LISENKO SELENALAYLO DMITRIYQIZI, ABDUKADIROVA
+NOZIMA YADGAROVNA and SHMELEV DMITRIY RUSLANOVICH — «they don't exist yet»,
+«synch them with verifix, then send me the credentials on the Bot. I'll share
+with them.» Once, under `oneshot:guests_cells_verifix_dec01`:
+
+- each guest is made exactly as Erkinov's was — `_cells_only_guest` is now
+  the one helper both one-shots call (a guest of that name reused, a login,
+  `page.view.cells` at «all», a deny on every other page the guest role opens);
+- each of the five (Erkinov included) is tied to its Verifix person only
+  where the NAME alone settles it — the tie run's rule for a non-leader: the
+  full name, or surname + first name, one working person — through
+  `verifix_sync.tie_by_hand`, as if named on the profile page. Anything else
+  (two candidates, a namesake, not found) is left untied and said so; tie it
+  on the profile page;
+- ONE bot DM, to Burkhon alone (`REPORT_CHAT_BURKHON`), lists the five
+  logins with their passwords and each Verifix answer. A login whose password
+  cannot be read back gets a fresh one first, so the DM is never wrong. The
+  passwords are never printed or logged.

@@ -92,7 +92,9 @@ class StartTest(unittest.TestCase):
         self.assertIsNone(kr._queued)
         th.assert_called_once()
 
-    def test_a_press_during_a_run_is_queued_and_runs_after_it(self):
+    def test_a_press_during_a_run_is_folded_into_it(self):
+        """2026-12-01: the press reads again only what did not read well, then
+        does what only a press does — never every source a second time."""
         self.addCleanup(setattr, kr, "_queued", None)
         with mock.patch.object(kr, "_past_compute", return_value=None), \
                 mock.patch.object(kr, "_all_fresh", return_value=False), \
@@ -102,14 +104,33 @@ class StartTest(unittest.TestCase):
         self.assertEqual(out["reason"], "queued")
         self.assertEqual(kr._queued[:2], (date(2026, 10, 1), "hr"))
         th.assert_called_once()
-        with mock.patch.object(kr, "_quality", return_value={"ok": True}), \
-                mock.patch.object(kr, "_audit", return_value={"ok": True}), \
-                mock.patch.object(kr, "_read", return_value={"ok": True}), \
-                mock.patch.object(kr, "_start_queued") as sq:
-            kr._work(None, None, "page", True, None)
-        sq.assert_called_once()
-        self.assertEqual(sq.call_args.args[:2], (date(2026, 10, 1), "hr"))
+        reads = []
+
+        def read(fn, *a):
+            reads.append(fn)
+            if fn is kr.turnover_sync.run_read:
+                return {"ok": True}
+            # the journals fail on the page's run, read well on the press
+            return {"ok": reads.count(fn) > 1}
+
+        forgot = []
+        with mock.patch.object(kr, "_quality", return_value={"ok": True}) as q, \
+                mock.patch.object(kr, "_audit", return_value={"ok": True}) as au, \
+                mock.patch.object(kr, "_read", side_effect=read), \
+                mock.patch.object(kr, "_press_jobs", return_value=(None, date(2026, 10, 1), None)), \
+                mock.patch.object(kr, "_refreeze", return_value={"refrozen": "2026-10"}) as rf:
+            kr._work(None, None, "page", True, lambda: forgot.append(1), month=date(2026, 10, 1))
+        q.assert_called_once()
+        au.assert_called_once()
+        self.assertEqual(reads.count(kr.turnover_sync.run_read), 1)
+        self.assertEqual(reads.count(kr.category_sync.run_read), 2)
+        rf.assert_called_once_with(date(2026, 10, 1), "hr")
         self.assertIsNone(kr._queued)
+        self.assertIsNone(kr._run)
+        self.assertFalse(kr._last["auto"])
+        self.assertEqual(kr._last["steps"]["turnover"], {"ok": True, "refrozen": "2026-10"})
+        self.assertEqual(kr._last["steps"]["compliance"], {"ok": True})
+        self.assertEqual(len(forgot), 2)
 
 
 class RaceTest(unittest.TestCase):
@@ -127,13 +148,10 @@ class RaceTest(unittest.TestCase):
             return False
 
         out = {}
-        # November 2026 ENDED on 30 Nov: from 1 Dec `start` asks whether to
-        # close it again, which reads the database this test has none of —
-        # the race is the subject here, so those two answers are stood in for.
         with mock.patch.object(kr, "_past_compute", return_value=None), \
+                mock.patch.object(kr, "_audit_due", return_value=False), \
                 mock.patch.object(kr, "_refreeze_month", return_value=None), \
                 mock.patch.object(kr, "_foreign_month", return_value=None), \
-                mock.patch.object(kr, "_audit_due", return_value=False), \
                 mock.patch.object(kr, "_all_fresh", side_effect=other_page_wins), \
                 mock.patch.object(kr.turnover_sync, "running", return_value=False), \
                 mock.patch.object(kr.category_sync, "running", return_value=False), \
@@ -155,7 +173,8 @@ class WorkTest(unittest.TestCase):
         forgot = []
         with mock.patch.object(kr, "_quality", return_value={"ok": True}), \
                 mock.patch.object(kr, "_audit", return_value={"ok": True}), \
-                mock.patch.object(kr, "_read", side_effect=[{"ok": True}, {"ok": False, "error": "x"}]):
+                mock.patch.object(kr, "_read", side_effect=lambda fn, *a: (
+                    {"ok": True} if fn is kr.turnover_sync.run_read else {"ok": False, "error": "x"})):
             kr._work(None, None, "hr", False, lambda: forgot.append(1))
         self.assertIsNone(kr._run)
         self.assertEqual(kr._last["steps"], {"quality": {"ok": True}, "audit": {"ok": True},

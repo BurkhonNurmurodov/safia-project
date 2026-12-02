@@ -17,12 +17,14 @@ The operator's rulings (2026-11-06, asked one by one):
 * **A 0.00 rating is a real 0** — it is averaged in like any other.
 * **A cell with no audit in the month has no figure** («—», 0 in the total —
   how every KPI treats a missing figure).
-* **Which cell**: every code the panel workshop's name carries (3–5 digits, or
-  «A» + 4), resolved through `turnover.code_key` («0028» and «28» are one cell)
-  against the month's cell map — so a workshop naming two cells («8911 бисконти,
-  7411 - Цех Пирог и печенье») counts for both, and several workshops carrying
-  one code all count for it (2026-11-21, chosen when the operator left both
-  questions open; HR's VLOOKUP took only the first). A workshop the panel still
+* **Which cell**: the FIRST code the panel workshop's name carries (3–5 digits,
+  or «A» + 4) that is a cell of the month's map, resolved through
+  `turnover.code_key` («0028» and «28» are one cell) — a workshop naming two
+  cells («8911 бисконти, 7411 - Цех Пирог и печенье») is the first one's (the
+  operator, 2026-12-02: «the 1st one is correct»; it counted for both from
+  2026-11-21). Several workshops carrying one code all count for it (2026-11-21,
+  chosen when the operator left the question open; HR's VLOOKUP took only the
+  first). A workshop the panel still
   names by an OLD code is placed by its panel id (`PANEL_WORKSHOP_CELL`). A
   workshop that names no cell of ours counts toward nobody and is NAMED.
 * **Credited like every leaders' KPI**: one row per cell with an OWNER («Egasi»)
@@ -84,8 +86,14 @@ PANEL_WORKSHOP_CELL = {11: "7315", 176: "A0061", 122: "7414", 39: "7223", 129: "
 # workshop naming two cells does. The operator, 2026-11-30: «8917 cell's results
 # should be split into 2 — 7423 and 7425. Count its avg for both.» By the code
 # in the panel's name (its workshop id was not to hand); a cell given 8917 one
-# day would need this line gone.
-OLD_CODE_CELLS = {"8917": ("7423", "7425")}
+# day would need this line gone. 2735 → 7321: the operator, 2026-12-01, «7321
+# is 2735 on the panel for tech audits».
+OLD_CODE_CELLS = {"8917": ("7423", "7425"), "2735": ("7321",)}
+# A cell scored by another cell's audits as well: every audit credited to the
+# key counts for these too — here, in the KPI, only; the «Auditlar» register
+# (KRU rows included) still places a row by the codes its name carries. The
+# operator, 2026-11-30: «Take 9411's audit for 9412».
+AUDIT_ALSO_FOR = {"9411": ("9412",)}
 
 
 # ── the rule ──────────────────────────────────────────────────────────────────
@@ -254,17 +262,21 @@ def division_key(name: str, cmap: dict) -> Optional[str]:
 
 
 def division_keys(a: dict, cmap: dict) -> list[str]:
-    """Every cell of `cmap` a panel workshop counts for (the module notes)."""
+    """The cell(s) of `cmap` a panel workshop counts for (the module notes): the
+    FIRST code in its name that is a cell of ours — or every cell a retired
+    code was split into (`OLD_CODE_CELLS`)."""
     to = PANEL_WORKSHOP_CELL.get(a.get("workshop_id"))
     name = a.get("division") or ""
     codes = [to] if to else (_CODES.findall(name) or [division_key(name, cmap)])
-    codes = [x for c in codes for x in OLD_CODE_CELLS.get(c, (c,))]
-    keys: list[str] = []
     for c in codes:
-        k = code_key(c) if c else None
-        if k and k in cmap and k not in keys:
-            keys.append(k)
-    return keys
+        keys: list[str] = []
+        for x in (OLD_CODE_CELLS.get(c, (c,)) if c else ()):
+            k = code_key(x)
+            if k and k in cmap and k not in keys:
+                keys.append(k)
+        if keys:
+            return keys
+    return []
 
 
 # ── the month ─────────────────────────────────────────────────────────────────
@@ -298,7 +310,9 @@ def aggregate(audits: list[dict], cmap: dict[str, dict], r: dict, scope: Optiona
     out: list[dict] = []
     tot = {"audits": 0, "owner": 0, "no_owner": 0, "no_cell": 0}
     for a in audits:
-        cells = [(k, cmap[k]) for k in division_keys(a, cmap)]
+        keys = division_keys(a, cmap)
+        keys += [x for k in keys for x in AUDIT_ALSO_FOR.get(k, ()) if x in cmap and x not in keys]
+        cells = [(k, cmap[k]) for k in keys]
         if any_scope:
             cells = [(k, c) for k, c in cells if _in_scope(c, scope)]
             if not cells:
