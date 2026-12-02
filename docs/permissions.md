@@ -223,6 +223,19 @@ pickers — `docs/plan-custom-roles.md`'s larger redesign is still only a plan).
   wears a gold shield badge naming its roles on hover, and the details panel
   shows the chips under the name as plain labels (`special` on each person of
   `GET /admin/org-chart`, `special_roles.names_by_profile`).
+- **The special role's NAME in place of the category** (the operator, the same
+  day, over the header's «Azizkhon Yokutkhonov · Guest»: «if they have special
+  roles, it should be special role name instead of their profile category»):
+  the header under the name, the profile menu's current row and its other
+  profiles' rows, and the profile page's role chip (own view and an admin's
+  view of a profile — gold, `ShieldPlus`) print the special roles' names,
+  several joined by « · »; the category stays in the hover text. Read from
+  `GET /api/my-capabilities` — `special` (the ACTIVE profile's) and
+  `special_of` (`{profile_key: [names]}` for a Telegram account's other
+  profiles; a password session is one profile) — `settings._special_names`;
+  an admin's view of another profile reads `/admin/special-roles`. Only the
+  LABEL changes: the role itself, its tab, its pages and everything aimed at
+  it stay the category's.
 - **Not built**: special roles for one LOGIN (they go to the position, as the
   Profiles page does); deny inside a role.
 - `tests/test_special_roles.py` pins it.

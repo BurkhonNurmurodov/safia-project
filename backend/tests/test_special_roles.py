@@ -72,6 +72,28 @@ class SpecialRolesLogic(unittest.TestCase):
             self.assertEqual(e.exception.status_code, 400)
 
 
+class SpecialNamesInPlaceOfCategory(unittest.TestCase):
+    """The header, the switcher and the own profile page print a profile's
+    special roles instead of its category (2026-12-02) — read from
+    /api/my-capabilities' `special` / `special_of`."""
+
+    def test_active_and_other_profiles(self):
+        from app.routers import settings as st
+        from app.services import special_roles
+        names = {"guest:7": [{"id": 1, "name": "Director of Production"}],
+                 "leader:3": [{"id": 2, "name": "Auditor"}]}
+        with mock.patch.object(special_roles, "names_by_profile", return_value=names), \
+             mock.patch("app.identity.viewer_profile_key", return_value="guest:7"), \
+             mock.patch("app.capabilities.account_profile_keys", return_value={"guest:7", "leader:3", "x:1"}):
+            out = st._special_names(None, {"sub": "5", "role": "guest"})
+            self.assertEqual(out["special"], ["Director of Production"])
+            self.assertEqual(out["special_of"], {"guest:7": ["Director of Production"], "leader:3": ["Auditor"]})
+            web = st._special_names(None, {"sub": "5", "role": "guest", "web": True})
+            self.assertEqual(web["special_of"], {})          # a password session is ONE profile
+        with mock.patch.object(special_roles, "names_by_profile", return_value={}):
+            self.assertEqual(st._special_names(None, {"sub": "5"}), {"special": [], "special_of": {}})
+
+
 @unittest.skipUnless(pg_scratch.SERVER, "SAFIA_TEST_PG not set")
 class SpecialRolesFlow(unittest.TestCase):
     @classmethod

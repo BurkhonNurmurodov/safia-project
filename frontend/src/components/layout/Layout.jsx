@@ -23,6 +23,7 @@ import { usePwaInstall } from "../../hooks/usePwaInstall";
 import useActivityPing from "../../hooks/useActivityPing";
 import useLeaveRef from "../../hooks/useLeaveRef";
 import { useTranslit } from "../../utils/transliterate";
+import { useCapabilities } from "../../hooks/useCapabilities";
 import { ROLE_LABEL_KEYS } from "../../config/pages";
 import { usesLauncher } from "../../utils/launcherRoles";
 import { ScopedErrorBoundary } from "../ui/ErrorBoundary";
@@ -56,9 +57,12 @@ function UserProfile() {
   const { auth, switchRole, leaveRole, logout, webSession, botUsername,
           webProfiles, addWebProfile, switchWebProfile } = useAuth();
   const { t } = useLang();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // A profile holding a special role is called by IT, not by its category
+  // (the operator, 2026-12-02) — the category stays in the hover text.
+  const { special, specialOf } = useCapabilities();
   const [confirmLogout, setConfirmLogout] = useState(false);
   // { username, expired } while the credential dialog is up; null when closed.
   const [addProfile, setAddProfile] = useState(null);
@@ -87,7 +91,8 @@ function UserProfile() {
 
   const name   = tl(auth.full_name || "");
   const tkey   = ROLE_LABEL_KEYS[auth.role];
-  const role   = tkey ? t(tkey) : (auth.role ?? "");
+  const category = tkey ? t(tkey) : (auth.role ?? "");
+  const role   = special.length ? special.map(tx).join(" · ") : category;
   const others = (auth.roles ?? []).filter(r => r.id !== auth.active_role_ref);
   // Browser only: the other profiles this machine is signed in as. `roles` is
   // always empty on a web session, so these never appear alongside each other.
@@ -152,7 +157,7 @@ function UserProfile() {
         aria-label={phoneUi ? name : undefined}>
         <div className="hidden md:block leading-tight text-right">
           <div className="text-xs font-semibold" style={{ color: "var(--text-1)" }}>{name}</div>
-          <div className="text-[10px]" style={{ color: "var(--text-3)" }}>{role}</div>
+          <div className="text-[10px]" style={{ color: "var(--text-3)" }} title={special.length ? category : undefined}>{role}</div>
         </div>
         <ProfileAvatar name={name} colorKey={auth.full_name || ""}
                        profileKey={me?.profile_key} photoVer={me?.photo_ver} size={av} />
@@ -188,7 +193,7 @@ function UserProfile() {
                 read it whole. */}
             <div className="flex-1 min-w-0">
               <div className="text-xs font-semibold md:truncate max-md:line-clamp-2 max-md:break-words max-md:leading-snug" style={{ color: "var(--text-1)" }}>{name}</div>
-              <div className="text-[10px] max-md:text-xs truncate" style={{ color: "var(--text-3)" }}>{role}</div>
+              <div className="text-[10px] max-md:text-xs truncate" style={{ color: "var(--text-3)" }} title={special.length ? category : undefined}>{role}</div>
             </div>
             <Check size={14} style={{ color: "var(--brand-text)", flexShrink: 0 }} />
           </div>
@@ -208,7 +213,8 @@ function UserProfile() {
           {others.map(r => {
             const rName     = tl(r.full_name || "");
             const rTkey     = ROLE_LABEL_KEYS[r.role];
-            const rRole     = rTkey ? t(rTkey) : (r.role ?? "");
+            const rCategory = rTkey ? t(rTkey) : (r.role ?? "");
+            const rRole     = specialOf[r.profile_key]?.length ? specialOf[r.profile_key].map(tx).join(" · ") : rCategory;
             const isPending = r.status === "pending";
             return (
               <button

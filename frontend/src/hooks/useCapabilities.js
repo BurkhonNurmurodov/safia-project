@@ -43,6 +43,11 @@ export function useCapabilities() {
     capTabs: data?.tabs ?? [],
     /** Only ever true for an owner (the server never says it to anyone else). */
     owner: !!data?.owner,
+    /** The special roles the ACTIVE profile holds now, by name — printed in
+     *  place of its category (header, own profile page). */
+    special: data?.special ?? [],
+    /** The same for the account's other profiles: {profile_key: [names]}. */
+    specialOf: data?.special_of ?? {},
     // {page: "own" | "all"} for the personal page-view grants this person holds.
     pageScopes,
     /** Does this person hold the capability at all? */

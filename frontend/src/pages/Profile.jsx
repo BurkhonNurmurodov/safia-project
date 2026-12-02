@@ -5,7 +5,7 @@ import {
   AlertTriangle, Archive, ArchiveRestore, ArrowLeft, Award, Ban, BellOff, Camera, Check, Clock, Copy,
   Eye, EyeOff, Flag, Globe, IdCard, KeyRound, Languages, Loader2,
   LogIn, LogOut, Pencil, Plus, RotateCcw, Send, Shield, Star, Trash2,
-  UserCog, UserRound, Users, X, ShieldQuestion,
+  UserCog, UserRound, Users, X, ShieldQuestion, ShieldPlus,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import api from "../utils/api";
@@ -33,6 +33,7 @@ import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
 import { useExam } from "../context/ExamContext";
 import { useCapabilities } from "../hooks/useCapabilities";
+import { useSpecialRoles, specialByProfile } from "./admin/SpecialRoles";
 import { useTranslit, transliterate, convertFromUz } from "../utils/transliterate";
 import { ROLE_LABEL_KEYS } from "../config/pages";
 import { CATEGORY_COLORS, ROLE_COLORS } from "../utils/chartPalette";
@@ -133,16 +134,23 @@ function Detail({ label, children, className = "" }) {
   );
 }
 
-function RoleChip({ role }) {
+// The profile's category — or, when it holds special roles (2026-12-02, the
+// operator: «it should be special role name instead of their profile
+// category»), their names in gold with the category on hover.
+function RoleChip({ role, special = [] }) {
   const { t } = useLang();
-  const Icon = TYPE_META[role]?.icon || UserRound;
+  const { tx } = useTranslit();
   const tkey = ROLE_LABEL_KEYS[role];
-  const c = roleHue(role);
+  const category = tkey ? t(tkey) : role;
+  const isSpecial = special.length > 0;
+  const Icon = isSpecial ? ShieldPlus : (TYPE_META[role]?.icon || UserRound);
+  const c = isSpecial ? "#C8973F" : roleHue(role);
   return (
     <span className="chat-ink inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+          title={isSpecial ? category : undefined}
           style={{ "--ink": c, background: `${c}1f`, border: `1px solid ${c}40` }}>
       <Icon size={12} />
-      {tkey ? t(tkey) : role}
+      {isSpecial ? special.map(tx).join(" · ") : category}
     </span>
   );
 }
@@ -532,6 +540,7 @@ function WebLoginStatus({ web }) {
 
 function MyProfile() {
   const { auth } = useAuth();
+  const { special: mySpecial } = useCapabilities();
   // A phone (below md): the page is the person's own facts, not notes about
   // them — the cards' explanatory subtitles and the name spelt in four
   // languages (their own name, four times) stay on the desktop view.
@@ -570,7 +579,7 @@ function MyProfile() {
         photoVer={me?.photo_ver}
         chips={(
           <>
-            <RoleChip role={me?.role || auth?.role} />
+            <RoleChip role={me?.role || auth?.role} special={mySpecial} />
             {examBadge && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] max-md:text-xs font-semibold"
                     style={{ background: "rgba(34,197,94,0.12)", color: GREEN, border: "1px solid rgba(34,197,94,0.3)" }}
@@ -2155,6 +2164,9 @@ function AdminProfileBody({
   const photo = usePhotoActions({
     profileKey: item.profile_key, hasPhoto: Boolean(item.photo_ver), notify, onDone,
   });
+  // The special roles this profile holds — printed in place of its category.
+  const specialQ = useSpecialRoles();
+  const specialOf = useMemo(() => specialByProfile(specialQ.data), [specialQ.data]);
 
   return (
     <div className="space-y-4">
@@ -2170,7 +2182,7 @@ function AdminProfileBody({
         menu={photo.menu}
         chips={
           <>
-            <RoleChip role={ptype} />
+            <RoleChip role={ptype} special={(specialOf ?? {})[item.profile_key]?.map((r) => r.name)} />
             {ptype === "supervisor" && item.archived && (
               <StatusTag color={GREY}>{t("admin.profiles.archived")}</StatusTag>
             )}

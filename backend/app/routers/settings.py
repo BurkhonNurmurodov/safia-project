@@ -236,7 +236,32 @@ def capabilities_payload(db: Session, caller: dict) -> dict:
     from app.services import admin_guard
     if admin_guard.is_owner(db, caller):
         out["owner"] = True          # only an owner is ever told (docs/plan-owners.md)
+    out.update(_special_names(db, caller))
     return out
+
+
+def _special_names(db: Session, caller: dict) -> dict:
+    """The special roles the caller's profiles hold NOW, by name — what the
+    header, the profile switcher and the own profile page print INSTEAD of the
+    profile's category (the operator, 2026-12-02). ``special`` is the active
+    profile's, ``special_of`` every other profile of a Telegram account's."""
+    from app.capabilities import account_profile_keys
+    from app.identity import viewer_profile_key
+    from app.services import special_roles
+    names = special_roles.names_by_profile(db)
+    if not names:
+        return {"special": [], "special_of": {}}
+    active = viewer_profile_key(db, caller)
+    keys: set[str] = set()
+    if not caller.get("web"):
+        try:
+            keys = account_profile_keys(db, int(caller.get("sub")))
+        except (TypeError, ValueError):
+            keys = set()
+    return {
+        "special":    [r["name"] for r in names.get(active, [])],
+        "special_of": {k: [r["name"] for r in names[k]] for k in keys if k in names},
+    }
 
 
 def boot_extras(db: Session, caller: dict) -> dict | None:
