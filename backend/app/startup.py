@@ -15046,6 +15046,86 @@ def tasker_cells_add_4323() -> None:
         db.close()
 
 
+TASKER_CELLS_REST_FLAG = "oneshot:tasker_cells_add_rest_dec02"
+# The cells the operator's two workbooks place in a department but the 27 Nov
+# seed left out (no leader owing task 4 then) — Tasker's own spelling of each
+# department; its branch_id is read off the stored map, else Tasker's list.
+TASKER_CELLS_REST = (
+    ("Оформление Тортов 1.23", ("4314",)),
+    ("Сдоба Отдел", ("8218", "9413", "9429")),
+    ("Спец Заказ A1261", ("2611", "2612")),
+    ("Келес - Холодный цех", ("0612", "1611", "1612", "1621", "1622", "8219")),
+    ("Заготовка торт 1.21", ("4111", "4114")),
+    ("Заготовка Пирожных 1.24", ("4421", "4423")),
+    ("Цех приготовления кремов 1.22", ("4124",)),
+    ("Медовый Корж А2723", ("7221",)),
+    ("Марьям цех А1464", ("4611",)),
+)
+
+
+def tasker_cells_add_rest() -> None:
+    """2 Dec (the operator: «Add the other … cells too»): the rest of the
+    workbooks' cells join their departments on the Tasker map, each department
+    through `tasker.set_cells` (a cell another department holds is refused,
+    never moved). Once; the flag's value says what each department got."""
+    from app.models import Cell
+    from app.services import action_log, tasker
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=TASKER_CELLS_REST_FLAG).first():
+            return
+        ids = {code: cid for code, cid in db.query(Cell.verifix_code, Cell.id)
+               .filter(Cell.archived_at.is_(None)).all()}
+        fold = lambda n: tasker.clean(n).casefold()  # noqa: E731
+        live = None
+        notes = []
+        for name, want in TASKER_CELLS_REST:
+            cur = tasker.cells_map(db)
+            bid = next((b for b, d in cur.items() if fold(d.get("name")) == fold(name)), None)
+            if bid is None:
+                if live is None:
+                    try:
+                        cfg = tasker.config(db)
+                        with tasker.client(cfg) as c:
+                            live = {fold(d.get("branch_name")): str(d.get("branch_id") or "")
+                                    for d in tasker._items(tasker.call(c, "/departments"))}
+                    except Exception as exc:          # noqa: BLE001
+                        live = {}
+                        notes.append(f"Tasker list unread: {str(exc)[:60]}")
+                bid = live.get(fold(name)) or None
+            if not bid:
+                notes.append(f"{name}: department not found")
+                continue
+            old = list((cur.get(bid) or {}).get("cells") or [])
+            add = [ids[c] for c in want if c in ids and ids[c] not in old]
+            gone = [c for c in want if c not in ids]
+            if not add:
+                notes.append(f"{name}: nothing to add" + (f" (not live: {', '.join(gone)})" if gone else ""))
+                continue
+            try:
+                tasker.set_cells(db, bid, name, old + add)
+            except ValueError as exc:
+                db.rollback()
+                notes.append(f"{name}: refused — {exc}")
+                continue
+            codes = tasker.cell_codes(db)
+            fmt = lambda xs: ", ".join(sorted(codes.get(i, f"#{i}") for i in xs))  # noqa: E731
+            action_log.record_system(
+                "config", "config.tasker_cells_set", db=db,
+                target_kind="setting", target_id=f"tasker:{bid}", target_name=name,
+                changes=[("cells", fmt(old), fmt(old + add))])
+            notes.append(f"{name}: +{fmt(add)}" + (f" (not live: {', '.join(gone)})" if gone else ""))
+        db.add(AppSetting(key=TASKER_CELLS_REST_FLAG, value=" · ".join(notes)))
+        db.commit()
+        print(f"[startup] tasker cells: {' · '.join(notes)}")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] tasker cells (the rest) not added: {exc}")
+    finally:
+        db.close()
+
+
 def own_day_refill_nov27_28() -> None:
     from app.routers.production import (_autofill_manager_ids, _ingest_for_manager,
                                         _stored_slices)

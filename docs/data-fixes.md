@@ -1353,3 +1353,18 @@ to'ldirilgani.xlsx», which proposed this department). Added through
 so shift 2's task-4 switch at 16:30 on 3 Dec finds him mapped. Once
 (`oneshot:tasker_cells_add_4323_dec02`, whose value says what happened); the
 action register writes `config.tasker_cells_set`.
+
+## …and the workbooks' other cells (`startup.tasker_cells_add_rest`, 2026-12-02)
+
+The operator: «Add the other … cells too» — every cell the two workbooks place
+in a department that the 27 Nov seed left out (no leader owing task 4 then),
+the three «Obxod qilinmaydi» ones (8920, 4911, 6711) excepted: 4314 →
+Оформление Тортов 1.23 · 8218, 9413, 9429 → Сдоба Отдел · 2611, 2612 → Спец
+Заказ A1261 · 0612, 1611, 1612, 1621, 1622, 8219 → Келес - Холодный цех · 4111,
+4114 → Заготовка торт 1.21 · 4421, 4423 → Заготовка Пирожных 1.24 · 4124 → Цех
+приготовления кремов 1.22 · 7221 → Медовый Корж А2723 · 4611 → Марьям цех А1464
+(4111 and 9429 were the file's weak guesses, «o'xshashi topilmadi»). Each
+department through `tasker.set_cells`; a department not yet on the map («Спец
+Заказ A1261») is found by name in Tasker's own list. Once
+(`oneshot:tasker_cells_add_rest_dec02`, whose value says what each department
+got).
