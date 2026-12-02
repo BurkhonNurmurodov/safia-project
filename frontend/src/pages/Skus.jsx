@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Package, Layers, ShieldCheck, LayoutGrid, UserX, CircleDot } from "lucide-react";
+import { Package, Layers, ShieldCheck, LayoutGrid, UserX, CircleDot, AlertTriangle } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import KPICard from "../components/ui/KPICard";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
 import { Meter, SplitBar, SplitLegend } from "../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
@@ -61,6 +63,13 @@ export default function Skus() {
     staleTime: 60_000,
   });
   const loading = isPending;
+  // A failed first load is its own state: grey cards, never «all set».
+  const failed = isError && !data;
+  const dim = loading || failed;
+  const failedBox = (
+    <EmptyState tone="danger" icon={AlertTriangle} title={t("error.title")} message="" showUploadLink={false}
+      height="h-44" action={<Button variant="secondary" onClick={() => refetch()}>{t("error.reload")}</Button>} />
+  );
 
   const [search, setSearch] = useState("");
   const [brigSel, setBrigSel] = usePersistentState("skus_brig", "");
@@ -204,7 +213,8 @@ export default function Skus() {
     </div>
   ) : (
     <div className="grid gap-3">
-      {pageRows.length === 0 && (
+      {failed && <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>{failedBox}</div>}
+      {!failed && pageRows.length === 0 && (
         <div className="rounded-2xl py-10 text-center text-sm" style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-3)" }}>
           {t("skus.empty")}
         </div>
@@ -239,25 +249,25 @@ export default function Skus() {
           className="col-span-2"
           label={t("skus.kpiTotal")}
           icon={Package}
-          color={loading ? "#94a3b8" : SKU_HUE}
+          color={dim ? "#94a3b8" : SKU_HUE}
           valueColor="var(--text-1)"
           size="lg"
-          value={loading ? loadingVal : stats.total.toLocaleString("ru-RU")}
-          sub={loading ? " " : fill(t("skus.kpiSub"), { cells: stats.cells, units: stats.units })}
+          value={loading ? loadingVal : failed ? "—" : stats.total.toLocaleString("ru-RU")}
+          sub={dim ? " " : fill(t("skus.kpiSub"), { cells: stats.cells, units: stats.units })}
         >
-          <SplitBar parts={loading ? [] : split} height={8} />
-          <SplitLegend className="mt-2" parts={loading ? split.map((p) => ({ ...p, text: "—" })) : split} />
+          <SplitBar parts={dim ? [] : split} height={8} />
+          <SplitLegend className="mt-2" parts={dim ? split.map((p) => ({ ...p, text: "—" })) : split} />
         </KPICard>
         {gaps.map((k) => {
-          const color = loading ? "#94a3b8" : k.value > 0 ? "#eab308" : "#22c55e";
+          const color = dim ? "#94a3b8" : k.value > 0 ? "#eab308" : "#22c55e";
           const sub = k.value > 0 ? fill(t("skus.kpiOf"), { p: pct(k.value) }) : t("cells.kpiAllSet");
           return (
             <KPICard key={k.key} label={k.label} icon={k.icon} color={color}
-              valueColor={loading ? undefined : k.value > 0 ? "var(--status-warn)" : "var(--text-1)"}
-              value={loading ? loadingVal : k.value} sub={loading ? " " : sub}
+              valueColor={dim ? undefined : k.value > 0 ? "var(--status-warn)" : "var(--text-1)"}
+              value={loading ? loadingVal : failed ? "—" : k.value} sub={dim ? " " : sub}
               pressable
-              onValueClick={!loading && k.value > 0 ? () => { setSearch(""); setGap(k.key); } : undefined}>
-              <Meter value={loading ? 0 : pct(k.value)} color={color} height={8} label={loading ? undefined : sub} />
+              onValueClick={!dim && k.value > 0 ? () => { setSearch(""); setGap(k.key); } : undefined}>
+              <Meter value={dim ? 0 : pct(k.value)} color={color} height={8} label={dim ? undefined : sub} />
             </KPICard>
           );
         })}
@@ -297,9 +307,7 @@ export default function Skus() {
           ))}
           {!loading && pageRows.length === 0 && (
             <EmptyRow colSpan={5}>
-              <span className="text-sm" style={{ color: "var(--text-3)" }}>
-                {isError ? <button type="button" className="underline" onClick={() => refetch()}>{t("error.reload")}</button> : t("skus.empty")}
-              </span>
+              {failed ? failedBox : <span className="text-sm" style={{ color: "var(--text-3)" }}>{t("skus.empty")}</span>}
             </EmptyRow>
           )}
           {!loading && pageRows.map((r) => (
