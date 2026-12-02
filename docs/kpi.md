@@ -1124,6 +1124,11 @@ never in git.
   at once). Never put HR's file or the workers' data in git.
 - **Scoring**: the cell's figure as a percent, one decimal, through the rule's
   bands (100 → 5 · > 70 → 3 · > 65 → 2 · else 1), points = score × 0.2,
+  HR's sheet names a cell by its Verifix UNIT NAME; the cell is the code
+  Verifix gives that unit, read off the directory (`turnover_people`,
+  `_unit_codes`), else the digits the name starts with — «0611 Обработка
+  яиц» is A0061 (found on production the evening of the upload: A0061 had no
+  figure while HR's 0611 sat unranked). Then
   credited to the cell's OWNER (the Verifix seat on the month's last day — HR's
   leader column is not read; one leader per cell, the 30 Nov ruling). A ranked
   cell HR's file names no figure for gets no score and 0 points and is listed

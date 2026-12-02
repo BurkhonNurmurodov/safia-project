@@ -27,7 +27,7 @@ from typing import Any, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models import CategoryHrMonth
+from app.models import CategoryHrMonth, TurnoverPerson
 from app.services import turnover as tv
 
 FIRM = "SAFIA QANDOLAT"
@@ -58,13 +58,34 @@ def stamp(db: Session, m: date) -> Optional[str]:
     return at.isoformat() if at else None
 
 
-def _parse(row: CategoryHrMonth) -> dict:
+def _squeeze(s: Optional[str]) -> str:
+    return " ".join((s or "").split())
+
+
+def _unit_codes(db: Session) -> dict[str, str]:
+    """Verifix's unit name → the cell code Verifix gives it, off the directory.
+    HR's sheet names a unit by name alone, and a unit whose code is not the
+    digits its name starts with is placed by Verifix's code — «0611 Обработка
+    яиц» is A0061 (found on production 2026-12-02, its figure unranked)."""
+    rows = (db.query(TurnoverPerson.unit_name, TurnoverPerson.code)
+            .filter(TurnoverPerson.code.isnot(None)).distinct().all())
+    return {_squeeze(n): c for n, c in rows if n}
+
+
+def _parse(db: Session, row: CategoryHrMonth) -> dict:
+    codes = _unit_codes(db)
     cells: dict[str, dict] = {}
+    key_of: dict[str, str] = {}
     for c in row.data["cells"]:
-        cells[tv.code_key(c["code"])] = {**c, "people": []}
+        code = codes.get(_squeeze(c["unit"])) or c["code"]
+        k = tv.code_key(code)
+        if k in cells:                       # never fold two of HR's cells into one
+            code, k = c["code"], tv.code_key(c["code"])
+        key_of[tv.code_key(c["code"])] = k
+        cells[k] = {**c, "code": code, "people": []}
     for p in row.data["people"]:
         c = checks(p["med"], p["firm"], p.get("att"))
-        cells[tv.code_key(p["code"])]["people"].append({**p, "checks": c, "score": score(c)})
+        cells[key_of[tv.code_key(p["code"])]]["people"].append({**p, "checks": c, "score": score(c)})
     return {"file": row.file, "loaded_at": row.loaded_at.isoformat() if row.loaded_at else None,
             "by": row.loaded_by, "cells": cells}
 
@@ -78,7 +99,7 @@ def month(db: Session, m: date) -> Optional[dict]:
         return None
     kept = _CACHE.get(ym)
     if kept is None or kept[0] != at:
-        kept = (at, _parse(db.get(CategoryHrMonth, ym)))
+        kept = (at, _parse(db, db.get(CategoryHrMonth, ym)))
         _CACHE[ym] = kept
     return kept[1]
 

@@ -106,20 +106,29 @@ class HrMonthStoredTest(unittest.TestCase):
 
         from app.services import category_hr
 
+        from app.models import TurnoverPerson
+
         m = date(2026, 11, 1)
         with self.pg.Session() as db:
+            # Verifix codes «0611 Обработка яиц» A0061: HR's figure lands there.
+            db.add(TurnoverPerson(employee_id="e1", name="X", unit_name="0611  Обработка яиц", code="A0061"))
             self.assertIsNone(category_hr.stamp(db, m))
             self.assertIsNone(category_hr.month(db, m))
-            data = {"cells": [{"code": "0030", "unit": "0030 Мойка", "leader": None, "rate": 0.75}],
+            data = {"cells": [{"code": "0030", "unit": "0030 Мойка", "leader": None, "rate": 0.75},
+                              {"code": "0611", "unit": "0611 Обработка яиц", "leader": None, "rate": 1}],
                     "people": [{"code": "0030", "name": "A", "job": "j", "grade": "g", "med": "Годен",
                                 "firm": "SAFIA QANDOLAT", "att": None},
                                {"code": "0030", "name": "B", "job": "j", "grade": "g", "med": "Не осмотрен",
+                                "firm": "SAFIA QANDOLAT", "att": None},
+                               {"code": "0611", "name": "C", "job": "j", "grade": "g", "med": "Годен",
                                 "firm": "SAFIA QANDOLAT", "att": None}]}
-            self.assertEqual(category_hr.save(db, m, data, "admin", "f.xlsx"), {"month": "2026-11", "cells": 1, "people": 2})
+            self.assertEqual(category_hr.save(db, m, data, "admin", "f.xlsx"), {"month": "2026-11", "cells": 2, "people": 3})
             db.commit()
             hr = category_hr.month(db, m)
             self.assertIsNotNone(category_hr.stamp(db, m))
             self.assertEqual([p["score"] for p in hr["cells"]["30"]["people"]], [1, 0.5])
+            self.assertEqual([p["name"] for p in hr["cells"]["A0061"]["people"]], ["C"])
+            self.assertNotIn("611", hr["cells"])
             self.assertIsNone(category_hr.month(db, date(2026, 12, 1)))
 
 
