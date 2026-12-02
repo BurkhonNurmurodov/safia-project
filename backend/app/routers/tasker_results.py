@@ -44,8 +44,10 @@ def get_month(branch: str, month: Optional[str] = None, shift: Optional[int] = N
               factory: Optional[int] = None, db: Session = Depends(get_db),
               payload: dict = Depends(require_page(PAGE))):
     """The department's day scores over the month (default: this one) — `shift`
-    1 or 2 reads that shift's КРУ cards, none reads both."""
-    if not any(d["id"] == branch for d in _scope(db, payload, factory)):
+    1 or 2 reads that shift's КРУ cards, none reads both — and KRU's own
+    audits of its cells on those shifts beside them (`kru`)."""
+    dept = next((d for d in _scope(db, payload, factory) if d["id"] == branch), None)
+    if dept is None:
         raise HTTPException(404, detail={"code": "no_department"})
     try:
         first = (date.fromisoformat(month) if month else datetime.now(TZ).date()).replace(day=1)
@@ -54,7 +56,7 @@ def get_month(branch: str, month: Optional[str] = None, shift: Optional[int] = N
     if shift not in (None, 1, 2):
         raise HTTPException(400, detail={"code": "bad_shift"})
     try:
-        return tasker_results.month(db, branch, first, {shift} if shift else {1, 2})
+        return tasker_results.month(db, branch, first, {shift} if shift else {1, 2}, cells=dept["cells"])
     except tasker.TaskerError as e:
         raise HTTPException(400 if e.code == "no_token" else 502,
                             detail={"code": "tasker", "reason": e.code, "message": e.message})

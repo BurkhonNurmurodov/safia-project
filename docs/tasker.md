@@ -274,6 +274,41 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
   cache).
 - No band: nobody has ruled what a good score is, so nothing is painted as a
   verdict.
+- **KRU's own audits ride beside the self-score** (2026-12-02, the operator:
+  «that chart was meant to compare their own scores with KRU's actual scores.
+  KRU doesn't audit everyday. 1-5 times in a month … the same line chart for
+  KRU but different color … one average line for it also … compare the
+  difference of these 2 average lines»). The chart is two lines — Tasker blue
+  (the area, as before), KRU orange — each with a dashed average in its own hue
+  and its value printed on that line (Tasker's at the right edge, KRU's at the
+  left, so two close averages never collide); the orange that was Tasker's
+  average is KRU's now. Above it four figures: «Tasker o'rtachasi» · «KRU
+  o'rtachasi» (with how many audits) · «Farq» (Tasker − KRU in percentage
+  points, signed, with which is higher — no colour, no verdict) · the days
+  inspected, as before. **«Farq» is computed on the page from the two averages
+  AS SHOWN** (one decimal each), so the three numbers add up by eye. The
+  tooltip names both scores of the hovered day («—» where one has none).
+  - **The source is the panel's «По дням» for the KRU type** (`type` 10): every
+    audit, 100 % ones too — «Минусы» lists only inspections that lost points,
+    so it cannot give an average. `panel_audits.DAY_KINDS` is `{tech, kru}`
+    from this day, so the clock, «Yangilash» on «Auditlar» and the card's check
+    read and keep it in `panel_audit_days` kind `kru`, like the technical one.
+    **Its shape was not seen by the author** — `sd_panel.parse_days` refuses a
+    different table (`shape`) rather than misread it, and the page then says
+    «KRU o'qilmadi».
+  - **An audit counts for the department** when the cell it is placed on — the
+    audit KPI's rule, `tech_audit.division_keys` (the first code of ours in the
+    workshop's name) against the month's cell map — is one of the department's
+    cells (in the viewer's reach) on a shift asked. A day = the mean over the
+    shifts asked of each shift's audits that day — Tasker's own arithmetic
+    (`tasker_results.kru_scores`). A room on no cell counts for no department.
+  - **A month whose KRU «По дням» was never read** (every month before this
+    deploy, until the clock or «Yangilash» reaches it) is read from the panel on
+    a thread when the page asks (`_kru_behind`, both KRU reports of that one
+    month, `auto` — a refused login is not retried); the answer says
+    `kru.status` `reading` and the page asks again every 10 s until it lands. A
+    failed read is tried again only after 15 minutes. `no_login` / `error` are
+    said under the KRU figure. A KRU failure never takes Tasker's line down.
 
 ## The panel's «Минусы» report (`/panel/sdpanel`, 2026-11-17)
 

@@ -8,12 +8,22 @@ the two КРУ types only — the ones task 4 reads: a shift-day is the mean of 
 shift-day (Tasker's «mean over task types»). A night is its day's cards starting
 12:00–23:59 plus the next day's starting 00:00–11:59, as task 4 reads it. A day
 with no inspection is ABSENT, never 0.
+
+KRU's OWN audits ride beside it (2026-12-02, the operator: «that chart was meant
+to compare their own scores with KRU's actual scores»): the panel's «По дням»
+for the KRU type (every audit, 100 % ones too — `panel_audit_days` kind 'kru'),
+each audit placed on its cell by the audit KPI's rule
+(`tech_audit.division_keys`), a day = the mean over the shifts asked of each
+shift's audits that day — Tasker's own arithmetic. KRU audits a department 1–5
+times a month, so its line joins few dots. The page sets the two averages side
+by side with their difference.
 """
 from __future__ import annotations
 
 import json
 import logging
 import threading
+import time
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from typing import Iterable, Optional
@@ -212,18 +222,119 @@ def kept(db: Session, first: date) -> Optional[dict]:
     return rec
 
 
-def month(db: Session, branch_id: str, first: date, shifts: set[int]) -> dict:
-    """The month's day scores and their mean. TaskerError when Tasker fails."""
+# ── KRU's own audits (the panel's «По дням», kind 'kru') ─────────────────────
+# A month whose KRU «По дням» was never read (a month before 2026-12-02, or one
+# no clock reached) is read from the panel on a thread when the page asks for
+# it; a failed read is tried again only after KRU_RETRY_S.
+KRU_RETRY_S = 900.0
+_KRU_TRIED: dict[str, float] = {}
+_KRU_BEHIND: set[str] = set()
+
+
+def _kru_behind(first: date) -> bool:
+    """Read KRU's month `first` from the panel on a thread of its own. True
+    while a read runs (or was just started), False while a failed one waits
+    out KRU_RETRY_S."""
+    key = first.strftime("%Y-%m")
+    with _GUARD:
+        if key in _KRU_BEHIND:
+            return True
+        tried = _KRU_TRIED.get(key)
+        if tried is not None and time.monotonic() - tried < KRU_RETRY_S:
+            return False
+        _KRU_BEHIND.add(key)
+        _KRU_TRIED[key] = time.monotonic()
+
+    def run():
+        from app.database import SessionLocal
+        from app.services import panel_audits
+        db = SessionLocal()
+        try:
+            res = panel_audits.refresh(db, ["kru"], [first], actor="tasker-results", auto=True)
+            if res.get("code") == "busy":   # another read held the panel: the next ask tries again
+                with _GUARD:
+                    _KRU_TRIED.pop(key, None)
+        except Exception:
+            db.rollback()
+            log.warning("tasker results: reading KRU %s failed", key, exc_info=True)
+        finally:
+            db.close()
+            with _GUARD:
+                _KRU_BEHIND.discard(key)
+
+    threading.Thread(target=run, daemon=True, name=f"tasker-kru-{key}").start()
+    return True
+
+
+def kru_scores(audits: list[dict], cmap: dict, cells: list[dict], shifts: set[int],
+               first: date, last: date) -> tuple[dict[str, float], int]:
+    """({iso day: KRU score}, audits counted) — `audits` are «По дням» rows
+    {id, day, workshop, workshop_id, rating}; one counts for the department
+    when the cell it is placed on is one of `cells` on a shift asked."""
+    from app.services.tech_audit import division_keys
+
+    shift_of = {c["id"]: c.get("shift") for c in cells if c.get("shift") in shifts}
+    per: dict[tuple[int, date], dict] = {}
+    for a in audits:
+        if not first <= a["day"] <= last:
+            continue
+        for k in division_keys({"division": a.get("workshop") or "", "workshop_id": a.get("workshop_id")}, cmap):
+            s = shift_of.get(cmap[k].get("id"))
+            if s is not None:
+                per.setdefault((s, a["day"]), {})[a["id"]] = float(a["rating"])
+    by_shift: dict[str, dict[str, float]] = {}
+    for (s, d), vals in per.items():
+        by_shift.setdefault(str(s), {})[d.isoformat()] = sum(vals.values()) / len(vals)
+    return combine(by_shift, shifts), len({i for v in per.values() for i in v})
+
+
+def kru(db: Session, cells: list[dict], first: date, shifts: set[int]) -> dict:
+    """KRU's day scores of the department's `cells` over month `first`.
+    `status`: ok · reading (never read — a read runs behind) · no_login ·
+    error (never read well; `error` is the panel's code). Never raises."""
+    from app.services import panel_audits
+
+    out = {"status": "ok", "scores": {}, "average": None, "audits": 0, "read_at": None}
+    try:
+        slot, rows = panel_audits.days_of(db, "kru", first)
+        if slot is None:
+            login = panel_audits.configured(db)
+            if not login["configured"] or login["refused"] or login["readable"] is False:
+                return {**out, "status": "no_login"}
+            reading = _kru_behind(first)
+            st = (panel_audits.state(db)["months"].get("kru") or {}).get(panel_audits._mkey(first)) or {}
+            return {**out, "status": "reading" if reading else "error", "error": st.get("days_error")}
+        last = _last(first)
+        audits = [{"id": r.id, "day": r.day, "workshop": r.workshop, "workshop_id": r.workshop_id,
+                   "rating": r.rating} for r in rows]
+        scores, n = kru_scores(audits, panel_audits._cmap(db, last), cells, shifts, first, last)
+        vals = list(scores.values())
+        return {**out, "scores": scores, "average": round(sum(vals) / len(vals), 2) if vals else None,
+                "audits": n, "read_at": slot.get("days_at"), "stale": slot.get("days_error")}
+    except Exception as exc:  # noqa: BLE001 — KRU's line must never take Tasker's down with it
+        db.rollback()
+        log.warning("tasker results: KRU %s failed", first, exc_info=True)
+        return {**out, "status": "error", "error": type(exc).__name__}
+
+
+def month(db: Session, branch_id: str, first: date, shifts: set[int],
+          cells: Optional[list[dict]] = None) -> dict:
+    """The month's day scores and their mean, KRU's beside them (`cells` = the
+    department's, each with its `shift`). TaskerError when Tasker fails."""
     today = datetime.now(TZ).date()
     last = _last(first)
     days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
     scores: dict[str, float] = {}
+    k = {"status": "ok", "scores": {}, "average": None, "audits": 0, "read_at": None}
     if first <= today:
         rec = kept(db, first)
         scores = combine((rec.get("scores") or {}).get(branch_id, {}), shifts)
+        k = kru(db, cells or [], first, shifts)
     vals = list(scores.values())
+    avg = round(sum(vals) / len(vals), 2) if vals else None
     # Today counts once it has a score — its cards may still be coming.
     elapsed = sum(1 for d in days if d < today.isoformat()) + (today.isoformat() in scores)
     return {"month": first.isoformat(), "today": today.isoformat(), "days": days,
-            "scores": scores, "average": round(sum(vals) / len(vals), 2) if vals else None,
-            "scored": len(vals), "elapsed": elapsed, "shifts": sorted(shifts)}
+            "scores": scores, "average": avg,
+            "scored": len(vals), "elapsed": elapsed, "shifts": sorted(shifts),
+            "kru": k}

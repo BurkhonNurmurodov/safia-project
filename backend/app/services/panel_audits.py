@@ -38,7 +38,10 @@ from app.services.verifix import TZ, _get, _put
 log = logging.getLogger(__name__)
 
 KINDS = {"kru": 10, "tech": 16}
-DAY_KINDS = {"tech"}             # «По дням» is read too: the audit KPI's source (tech_audit)
+# «По дням» is read too: the audit KPI's source (tech_audit) and, from
+# 2026-12-02, KRU's own day scores beside a department's Tasker self-score
+# («Tasker natijalari», services/tasker_results.py).
+DAY_KINDS = {"tech", "kru"}
 K_STATE = "panel_audits_state"   # JSON: {"months": {kind: {YYYY-MM: {...}}}, "refused": fp}
 MAX_MONTHS = 6                   # one press reads at most this many months
 BUDGET_S = 70.0                  # inside Cloudflare's 100 s

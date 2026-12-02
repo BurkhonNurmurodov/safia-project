@@ -4,7 +4,8 @@ shift's day, a day with no inspection absent."""
 import unittest
 from datetime import date
 
-from app.services.tasker_results import day_scores
+from app.services.tasker_results import day_scores, kru_scores
+from app.services.turnover import code_key
 
 KRU1, KRU2 = "КРУ чек лист (1-смена) ", "КРУ чек лист (2-смена)"
 
@@ -39,6 +40,35 @@ class DayScoresTest(unittest.TestCase):
     def test_both_shifts_are_the_mean_of_each_shifts_day(self):
         self.assertEqual(day_scores(BRANCHES, "7", {1, 2}, FIRST, LAST),
                          {"2026-12-01": 70.0, "2026-12-02": 90.0})
+
+
+class KruScoresTest(unittest.TestCase):
+    """KRU's own audits beside the self-score: placed on a cell by the audit
+    KPI's rule (the FIRST code of ours in the name), counted when that cell is
+    the department's on a shift asked; a day = the mean over shifts."""
+    CMAP = {code_key("2811"): {"id": 1}, code_key("9422"): {"id": 2}, code_key("9122"): {"id": 3},
+            code_key("4111"): {"id": 4}}
+    CELLS = [{"id": 1, "shift": 1}, {"id": 2, "shift": 2}, {"id": 3, "shift": 1}]
+    AUDITS = [
+        {"id": 1, "day": date(2026, 12, 1), "workshop": "1 - 2811 - Фасовка", "workshop_id": 5, "rating": 80.0},
+        {"id": 2, "day": date(2026, 12, 1), "workshop": "9422 - Фасовка самса,9122 - Цех", "workshop_id": 6,
+         "rating": 100.0},
+        {"id": 3, "day": date(2026, 12, 9), "workshop": "2811 - Фасовка", "workshop_id": 7, "rating": 70.0},
+        {"id": 4, "day": date(2026, 12, 9), "workshop": "4111 - Пельмени", "workshop_id": 8, "rating": 10.0},
+        {"id": 5, "day": date(2026, 11, 30), "workshop": "2811 - Фасовка", "workshop_id": 7, "rating": 0.0},
+        {"id": 6, "day": date(2026, 12, 9), "workshop": "Келес морозильник", "workshop_id": 9, "rating": 5.0},
+    ]
+
+    def test_both_shifts(self):
+        # 1 Dec: shift 1 = 80 (2811), shift 2 = 100 (9422 — the first code, never 9122) → 90.
+        # 9 Dec: 70 only — 4111 is not the department's, a room on no cell counts for none.
+        scores, n = kru_scores(self.AUDITS, self.CMAP, self.CELLS, {1, 2}, FIRST, LAST)
+        self.assertEqual(scores, {"2026-12-01": 90.0, "2026-12-09": 70.0})
+        self.assertEqual(n, 3)
+
+    def test_one_shift(self):
+        scores, n = kru_scores(self.AUDITS, self.CMAP, self.CELLS, {2}, FIRST, LAST)
+        self.assertEqual((scores, n), ({"2026-12-01": 100.0}, 1))
 
 
 if __name__ == "__main__":

@@ -14,11 +14,19 @@
  * the chart takes the NEW month's days on its axis, the two figures turn to
  * placeholders, a soft band sweeps the days while Tasker is read, and the
  * line rises in when they land.
+ *
+ * KRU's own audits ride beside it (2026-12-02, the operator: the chart «was
+ * meant to compare their own scores with KRU's actual scores»): KRU audits a
+ * department 1–5 times a month, so its line joins few dots, in a hue of its
+ * own with a dashed average of its own. Each line's average sits in its hue on
+ * the chart and in the figures above it, and «Farq» is the one subtracted from
+ * the other — computed from the two averages AS SHOWN, so the three numbers
+ * add up by eye.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactApexChart from "react-apexcharts";
-import { Building2, ChartSpline, Layers, UserCog } from "lucide-react";
+import { ArrowDownUp, Building2, ChartSpline, Layers, Loader2, UserCog } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import CellLink from "../components/ui/CellLink";
@@ -36,13 +44,15 @@ import { usePersistentState } from "../hooks/usePersistentState";
 import { ticksForWidth } from "../utils/chartRange";
 import { useTranslit } from "../utils/transliterate";
 import api from "../utils/api";
+import { tipBox } from "../components/plan/planUtil";
 import { TXT, fill } from "./taskerResultsText";
 
 const NO_PARAMS = {};
 const ALL = "__all__";
-// One hue per thing on the card, worn wherever it appears.
-const LINE_HUE = "#3b82f6";   // the department's days
-const AVG_HUE = "#f97316";    // the month's average
+// One hue per thing on the card, worn wherever it appears — a line and its
+// dashed average share it.
+const TASKER_HUE = "#3b82f6"; // the department's own Tasker score
+const KRU_HUE = "#f97316";    // KRU's audits
 const DAYS_HUE = "#a855f7";   // the days it was inspected
 const MISS_HUE = "#ef4444";   // a day with no inspection — task 4's fail
 // Its stripe: the alpha in the colour — Apex paints a stripe's `opacity` only
@@ -65,7 +75,8 @@ export default function TaskerResults() {
   const T = TXT[lang] || TXT.uz;
   const { tl, tx } = useTranslit();
   const loc = lang === "en" ? "en-US" : "ru-RU";
-  const pct = (v) => (v == null ? "—" : `${Number(v).toLocaleString(loc, { maximumFractionDigits: 1 })}%`);
+  const num = (v) => Number(v).toLocaleString(loc, { maximumFractionDigits: 1 });
+  const pct = (v) => (v == null ? "—" : `${num(v)}%`);
 
   const factorySection = useFactorySection();
   const params = useFactoryParams(NO_PARAMS);
@@ -105,6 +116,9 @@ export default function TaskerResults() {
   const monthQ = useQuery({
     queryKey: ["tasker-results-month", dept?.id, month, shiftParam, params.factory],
     enabled: !!dept,
+    // A month whose KRU audits were never read is read from the panel behind
+    // the answer — ask again until it lands.
+    refetchInterval: (query) => (query.state.data?.kru?.status === "reading" ? 10000 : false),
     queryFn: () => api.get("/api/tasker-results/month", {
       params: { ...params, branch: dept.id, month, ...(shiftParam ? { shift: shiftParam } : {}) },
     }).then((r) => r.data),
@@ -168,7 +182,7 @@ export default function TaskerResults() {
       </Card>
     );
   } else {
-    body = <MonthCard T={T} tx={tx} pct={pct} dept={dept} shifts={deptShifts} q={monthQ} month={month} />;
+    body = <MonthCard T={T} tx={tx} pct={pct} num={num} dept={dept} shifts={deptShifts} q={monthQ} month={month} />;
   }
 
   return (
@@ -199,7 +213,7 @@ function Failed({ title, T, onRetry }) {
 }
 
 // ── the month: the department, its answer, its days ─────────────────────────
-function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
+function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
   const [ref, width] = useElementWidth();
   const { chartTheme, gridColor, labelColor, cardBg } = useChartTheme();
   const data = q.data;
@@ -210,6 +224,14 @@ function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
   const scores = data?.scores || {};
   const points = days.flatMap((d, i) => (scores[d] != null ? [[i + 1, scores[d]]] : []));
   const avg = data?.average ?? null;
+  // KRU's own audits: few days, the same arithmetic.
+  const kru = data?.kru || null;
+  const kScores = kru?.scores || {};
+  const kPoints = days.flatMap((d, i) => (kScores[d] != null ? [[i + 1, kScores[d]]] : []));
+  const kAvg = kru?.average ?? null;
+  // The difference of the two averages AS SHOWN (one decimal), so it adds up by eye.
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const gap = avg != null && kAvg != null ? r1(r1(avg) - r1(kAvg)) : null;
   const missed = data ? Math.max(0, data.elapsed - data.scored) : 0;
   const reason = q.error?.response?.data?.detail_raw?.reason;
   // Past days with no inspection: a faint red stripe where the dot is missing.
@@ -219,14 +241,24 @@ function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
   const fit = ticksForWidth(width, n, 28, 31);
   const step = fit ? Math.ceil((n - 1) / Math.max(1, fit - 1)) : 1;
 
+  // An average's value printed on its own dashed line, in its hue — Tasker's
+  // at the right edge, KRU's at the left, so two close averages never collide.
+  const avgLine = (y, hue, side) => ({
+    y, borderColor: hue, borderWidth: 2, strokeDashArray: 6,
+    label: { text: pct(y), position: side, textAnchor: side === "left" ? "start" : "end",
+      offsetX: side === "left" ? 4 : -4, borderColor: hue, borderRadius: 4,
+      style: { color: "#fff", background: hue, fontSize: "11px", fontWeight: 600,
+        padding: { left: 5, right: 5, top: 2, bottom: 2 } } },
+  });
+
   const options = {
-    chart: { type: "area", toolbar: { show: false }, background: "transparent", zoom: { enabled: false },
+    chart: { type: "line", toolbar: { show: false }, background: "transparent", zoom: { enabled: false },
       animations: { enabled: !still(), speed: 450, animateGradually: { enabled: false } }, fontFamily: "inherit" },
     theme: chartTheme,
-    colors: [LINE_HUE],
-    stroke: { width: 2.5, curve: "straight" },
-    fill: { type: "solid", opacity: 0.1 },
-    markers: { size: 4, strokeWidth: 2, strokeColors: cardBg, hover: { size: 6 } },
+    colors: [TASKER_HUE, KRU_HUE],
+    stroke: { width: [2.5, 2.5], curve: "straight" },
+    fill: { type: "solid", opacity: [0.1, 1] },
+    markers: { size: [4, 5], strokeWidth: 2, strokeColors: cardBg, hover: { size: 6 } },
     dataLabels: { enabled: false },
     xaxis: {
       type: "numeric", min: 1, max: Math.max(2, n), tickAmount: Math.max(1, n - 1),
@@ -238,47 +270,70 @@ function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
       labels: { style: { colors: labelColor, fontSize: "11px" }, formatter: (v) => `${Math.round(v)}%` } },
     grid: { borderColor: gridColor, strokeDashArray: 3, padding: { left: 4, right: 12 } },
     annotations: {
-      yaxis: avg != null ? [{ y: avg, borderColor: AVG_HUE, borderWidth: 2, strokeDashArray: 6 }] : [],
+      yaxis: [avg != null && avgLine(avg, TASKER_HUE, "right"), kAvg != null && avgLine(kAvg, KRU_HUE, "left")].filter(Boolean),
       xaxis: misses.map((d) => ({ x: Math.max(1, d - 0.4), x2: Math.min(n, d + 0.4), fillColor: MISS_FILL, opacity: 1, borderColor: "transparent" })),
     },
+    // One box per day naming both scores — the nearest dot decides the day.
     tooltip: {
-      x: { formatter: (v) => { const d = days[Math.round(v) - 1]; return d ? `${d.slice(8)}.${d.slice(5, 7)}` : ""; } },
-      y: { formatter: (v) => pct(v) },
+      shared: true, intersect: false,
+      custom: ({ seriesIndex, dataPointIndex, w }) => {
+        const x = w.globals.seriesX?.[seriesIndex]?.[dataPointIndex];
+        const d = x != null ? days[Math.round(x) - 1] : null;
+        if (!d) return "";
+        return tipBox(`${d.slice(8)}.${d.slice(5, 7)}`, [
+          ["Tasker", pct(scores[d]), TASKER_HUE],
+          [T.kName, pct(kScores[d]), KRU_HUE],
+        ]);
+      },
     },
     legend: { show: false },
   };
 
   const byShift = shifts.map((s) => [s, dept.scoped.filter((c) => c.shift === s)]);
+  const dash = (hue) => <span aria-hidden className="w-5 border-t-2 border-dashed" style={{ borderColor: hue }} />;
+  const big = (node) => (loading ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : node);
+
+  // KRU's figure: its average, or why there is none.
+  let kSub = null;
+  let kBusy = false;
+  if (kru?.status === "reading") { kSub = T.kReading; kBusy = true; }
+  else if (kru?.status === "no_login") kSub = T.kNoLogin;
+  else if (kru?.status === "error") kSub = T.kFail;
+  else if (kru && !kru.audits) kSub = T.kNone;
+  else if (kru) kSub = fill(T.kAudits, { n: kru.audits });
 
   return (
     <Card>
-      <div className="@container px-4 pt-4 sm:px-5 sm:pt-5">
-        <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold leading-snug" style={{ color: "var(--text-1)" }}>{tx(dept.name)}</h2>
-            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-              {byShift.map(([s, cs]) => (
-                <div key={s} className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="font-medium" style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { n: s })}</span>
-                  {cs.map((c) => (
-                    <CellLink key={c.id} id={c.id} className="font-mono font-semibold tabular-nums px-1.5 py-0.5 rounded-md"
-                      style={{ background: "var(--bg-inner)", color: "var(--text-1)" }}>{c.code}</CellLink>
-                  ))}
-                </div>
-              ))}
-            </div>
+      <div className="px-4 pt-4 sm:px-5 sm:pt-5">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold leading-snug" style={{ color: "var(--text-1)" }}>{tx(dept.name)}</h2>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+            {byShift.map(([s, cs]) => (
+              <div key={s} className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-medium" style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { n: s })}</span>
+                {cs.map((c) => (
+                  <CellLink key={c.id} id={c.id} className="font-mono font-semibold tabular-nums px-1.5 py-0.5 rounded-md"
+                    style={{ background: "var(--bg-inner)", color: "var(--text-1)" }}>{c.code}</CellLink>
+                ))}
+              </div>
+            ))}
           </div>
-          {!q.isError && <div className="flex flex-wrap gap-x-6 @2xl:gap-x-8 gap-y-3 shrink-0">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-3)" }}>
-                <span aria-hidden className="w-5 border-t-2 border-dashed" style={{ borderColor: AVG_HUE }} />
-                {T.avg}
-              </div>
-              <div className="mt-1 text-[32px] leading-none font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>
-                {loading ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : pct(avg)}
-              </div>
-            </div>
-            <div className="min-w-[160px]">
+        </div>
+        {!q.isError && (
+          <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:flex sm:flex-wrap sm:gap-x-10">
+            <Figure label={T.tAvg} swatch={dash(TASKER_HUE)} sub={null}>{big(pct(avg))}</Figure>
+            <Figure label={T.kAvg} swatch={dash(KRU_HUE)}
+              sub={kSub} subIcon={kBusy && <Loader2 aria-hidden size={12} className="animate-spin shrink-0" />}>
+              {loading || kBusy ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : pct(kAvg)}
+            </Figure>
+            <Figure label={T.gap} swatch={<ArrowDownUp aria-hidden size={13} style={{ color: "var(--text-3)" }} />}
+              sub={gap == null ? null : gap > 0 ? T.gapUp : gap < 0 ? T.gapDown : T.gapEven}>
+              {kBusy ? <SkeletonBlock className="h-8 w-24 rounded-lg" /> : big(gap == null ? "—" : (
+                <>{gap > 0 ? "+" : gap < 0 ? "−" : ""}{num(Math.abs(gap))}
+                  <span className="text-base font-medium ml-1" style={{ color: "var(--text-3)" }}>{T.pp}</span></>
+              ))}
+            </Figure>
+            <div className="min-w-0 sm:min-w-[160px]">
               <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-3)" }}>
                 <span aria-hidden className="w-2.5 h-2.5 rounded-full" style={{ background: DAYS_HUE }} />
                 {T.days}
@@ -296,20 +351,23 @@ function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
                 {missed > 0 && <><span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: MISS_HUE, opacity: 0.35 }} />{fill(T.daysLeft, { n: missed })}</>}
               </p>
             </div>
-          </div>}
-        </div>
+          </div>
+        )}
       </div>
       <div ref={ref} className="px-2 pt-2 pb-3">
         {q.isError ? (
           <EmptyState tone="danger" icon={ChartSpline} showUploadLink={false} height="h-[300px]" message=""
             title={reason === "no_token" ? T.noToken : reason ? T.taskerFail : T.loadFail}
             action={<Button variant="secondary" size="sm" onClick={() => q.refetch()}>{T.retry}</Button>} />
-        ) : loading || points.length ? (
+        ) : loading || points.length || kPoints.length ? (
           <div className="relative" aria-busy={loading || undefined}>
-            {/* A new key per month and per landing: the frame mounts at once, the line rises in fresh. */}
+            {/* A new key per month and per landing: the frame mounts at once, the lines rise in fresh. */}
             <ReactApexChart key={`${dept.id}|${month}|${shifts.join()}|${loading ? "frame" : "days"}`}
-              type="area" height={300} options={options}
-              series={[{ name: T.score, data: loading ? [] : points }]} />
+              className="apx-bare-tip" type="line" height={300} options={options}
+              series={[
+                { name: "Tasker", type: "area", data: loading ? [] : points },
+                { name: T.kName, type: "line", data: loading ? [] : kPoints },
+              ]} />
             {loading && (
               <div aria-hidden className="absolute overflow-hidden pointer-events-none" style={SCAN_BOX}>
                 <span className="tr-scan" />
@@ -321,5 +379,23 @@ function MonthCard({ T, tx, pct, dept, shifts, q, month }) {
         )}
       </div>
     </Card>
+  );
+}
+
+// One headline figure: its swatch and label, the number, and one line under it
+// that is always there, so nothing below moves when it fills in.
+function Figure({ label, swatch, sub, subIcon, children }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-3)" }}>
+        {swatch}<span className="truncate">{label}</span>
+      </div>
+      <div className="mt-1 text-[32px] leading-none font-semibold tabular-nums whitespace-nowrap" style={{ color: "var(--text-1)" }}>
+        {children}
+      </div>
+      <p className="mt-1.5 text-xs h-4 flex items-center gap-1.5 min-w-0" style={{ color: "var(--text-3)" }} title={sub || undefined}>
+        {subIcon}<span className="truncate">{sub}</span>
+      </p>
+    </div>
   );
 }

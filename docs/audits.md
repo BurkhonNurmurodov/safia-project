@@ -32,7 +32,9 @@ was built and dropped the same day: it duplicated that card.)
 - **«По дням» is read too, for the technical kind** (2026-11-21): the
   workshop × day grid of every audit, 100 % ones included, kept in
   `panel_audit_days` — the source of the leaders' audit KPI (docs/kpi.md
-  «Texnologlar auditi»). The page itself still shows «Минусы» only. What each
+  «Texnologlar auditi»). **And for KRU from 2026-12-02** (`DAY_KINDS` =
+  `{tech, kru}`): KRU's own day scores beside a department's Tasker self-score
+  on «Tasker natijalari» (docs/tasker.md). The page itself still shows «Минусы» only. What each
   month's «По дням» last read is `days` / `days_at` / `days_error` in the same
   state.
 - **A refused login is never repeated by the clock**: the refusal is kept with a
