@@ -8,7 +8,8 @@ import Button from "../ui/Button";
 import { fill } from "../../pages/leadersKpiText";
 import { bandLines, n0, scoreTone, toneInk, w100 } from "./kpiUtil";
 
-export default function ComplianceRules({ open, onClose, rule, T, tx }) {
+// `hr`: a month HR sent its own figures for — its three checks instead of the ladder.
+export default function ComplianceRules({ open, onClose, rule, T, tx, hr = false }) {
   const bands = bandLines("compliance", rule);
   const ladders = Object.entries(rule?.ladders || {});
   const jobs = Object.entries(rule?.jobs || {});
@@ -18,9 +19,9 @@ export default function ComplianceRules({ open, onClose, rule, T, tx }) {
       icon={<BookOpen size={18} style={{ color: "var(--brand-text)" }} />}
       bodyClassName="px-5 py-4 space-y-5"
       footer={<Button variant="secondary" onClick={onClose}>{T.done}</Button>}>
-      <p className="text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>{T.cpRuleIntro}</p>
+      <p className="text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>{hr ? T.cpHr.ruleIntro : T.cpRuleIntro}</p>
       <dl className="space-y-3">
-        {T.cpRuleSteps.map(([h, text]) => (
+        {(hr ? T.cpHr.ruleSteps : T.cpRuleSteps).map(([h, text]) => (
           <div key={h}>
             <dt className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>{h}</dt>
             <dd className="text-sm leading-relaxed mt-0.5" style={{ color: "var(--text-2)" }}>{text}</dd>
@@ -35,10 +36,13 @@ export default function ComplianceRules({ open, onClose, rule, T, tx }) {
           ))}
           <span className="whitespace-nowrap">· KPI = {T.colScore.toLowerCase()} × {w100(rule)}%</span>
         </p>
-        <p className="text-xs" style={{ color: "var(--text-3)" }}>
-          {rule?.mode === "exact" ? T.cpModeExact : T.cpModeAtLeast} · {rule?.no_category === "skip" ? T.cpNoCatSkip : T.cpNoCatFail}
-        </p>
+        {!hr && (
+          <p className="text-xs" style={{ color: "var(--text-3)" }}>
+            {rule?.mode === "exact" ? T.cpModeExact : T.cpModeAtLeast} · {rule?.no_category === "skip" ? T.cpNoCatSkip : T.cpNoCatFail}
+          </p>
+        )}
       </div>
+      {!hr && <>
       <div className="space-y-2">
         <div className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>{T.cpRuleLadders}</div>
         <ul className="space-y-2">
@@ -65,6 +69,7 @@ export default function ComplianceRules({ open, onClose, rule, T, tx }) {
           ))}
         </ul>
       </details>
+      </>}
     </Modal>
   );
 }

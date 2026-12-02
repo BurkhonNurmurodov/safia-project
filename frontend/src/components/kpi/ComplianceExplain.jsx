@@ -11,6 +11,7 @@ import { fill } from "../../pages/leadersKpiText";
 import { ScoreChip, VerdictChip } from "./KpiBits";
 import { bandLines, dmy, fetchPeople, n0, pct1, pts, scoreTone, toneInk, w100 } from "./kpiUtil";
 import { PersonLink } from "../people/peopleUtil";
+import { HrChecks, HrScore } from "./ComplianceHr";
 
 function Section({ icon: Icon, title, count, caption, children }) {
   return (
@@ -73,6 +74,27 @@ function PersonList({ rows, T, tl, tx }) {
   );
 }
 
+// HR's month: a worker is their score and the checks behind it.
+function HrPersonList({ rows, code, T, tl, tx }) {
+  const H = T.cpHr;
+  if (!rows.length) return <p className="text-sm" style={{ color: "var(--text-3)" }}>{T.cpPeopleNone}</p>;
+  return (
+    <ul className="divide-y rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)", borderColor: "var(--border)" }}>
+      {rows.map((p, i) => (
+        <li key={`${p.name}-${i}`} className="px-3 py-2 text-sm" style={{ borderColor: "var(--border)" }}>
+          <div className="flex items-start justify-between gap-3">
+            <span className="font-medium" style={{ color: "var(--text-1)" }}>
+              <PersonLink name={p.name} code={code}>{tl(p.name)}</PersonLink><span className="font-normal" style={{ color: "var(--text-2)" }}> · {p.job ? tx(p.job) : "—"}</span>
+            </span>
+            <HrScore score={p.score} />
+          </div>
+          <HrChecks p={p} H={H} tx={tx} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ComplianceExplain({ open, onClose, item, data, ym, T, tl, tx, title, subtitle, zIndex }) {
   const rule = data.rule;
   const w = w100(rule);
@@ -88,9 +110,11 @@ export default function ComplianceExplain({ open, onClose, item, data, ym, T, tl
     staleTime: 60_000,
   });
   const rows = peopleQ.data?.[item.key] || [];
-  const fail = rows.filter((p) => p.counted && !p.compliant);
-  const ok = rows.filter((p) => p.counted && p.compliant);
-  const out = rows.filter((p) => !p.counted);
+  const hr = data.source === "hr";
+  const fail = rows.filter((p) => (hr ? p.score < 1 : p.counted && !p.compliant));
+  const ok = rows.filter((p) => (hr ? p.score >= 1 : p.counted && p.compliant));
+  const out = hr ? [] : rows.filter((p) => !p.counted);
+  const List = hr ? HrPersonList : PersonList;
 
   return (
     <Modal open={open} onClose={onClose} title={title} subtitle={subtitle} maxWidth="max-w-2xl" zIndex={zIndex}
@@ -101,9 +125,9 @@ export default function ComplianceExplain({ open, onClose, item, data, ym, T, tl
       <Section icon={Calculator} title={T.cpRule}>
         <div className="rounded-xl p-3 space-y-3" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
           <div className="text-base font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>
-            {counted
-              ? fill(T.cpExRate, { ok: n0(compliant), n: n0(counted), pct: pct1(item.rate) })
-              : <span style={{ color: "var(--text-3)" }}>{T.cpExNoPeople}</span>}
+            {!counted ? <span style={{ color: "var(--text-3)" }}>{hr ? T.cpHr.figNone : T.cpExNoPeople}</span>
+              : hr ? fill(T.cpHr.exRate, { n: n0(counted), pct: pct1(item.rate) })
+                : fill(T.cpExRate, { ok: n0(compliant), n: n0(counted), pct: pct1(item.rate) })}
           </div>
           <Scale bands={bands} score={score} />
           <div className="flex items-center gap-2 text-sm" style={{ color: "var(--text-2)" }}>
@@ -123,12 +147,12 @@ export default function ComplianceExplain({ open, onClose, item, data, ym, T, tl
       {peopleQ.data && (
         <>
           {/* 2 — who does not comply */}
-          <Section icon={CircleAlert} title={T.cpExFail} count={n0(fail.length)} caption={T.cpExWhyFail}>
-            <PersonList rows={fail} T={T} tl={tl} tx={tx} />
+          <Section icon={CircleAlert} title={hr ? T.cpHr.exFail : T.cpExFail} count={n0(fail.length)} caption={hr ? null : T.cpExWhyFail}>
+            <List rows={fail} code={item.code} T={T} tl={tl} tx={tx} />
           </Section>
           {/* 3 — who does */}
-          <Section icon={CircleCheck} title={T.cpExOk} count={n0(ok.length)}>
-            <PersonList rows={ok} T={T} tl={tl} tx={tx} />
+          <Section icon={CircleCheck} title={hr ? T.cpHr.exOk : T.cpExOk} count={n0(ok.length)}>
+            <List rows={ok} code={item.code} T={T} tl={tl} tx={tx} />
           </Section>
           {/* 4 — in the cell, out of the count */}
           {out.length > 0 && (

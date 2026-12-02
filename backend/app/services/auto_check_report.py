@@ -261,8 +261,11 @@ class _Unit:
             try:
                 from app.routers.production import _build_dashboard
                 dash = _build_dashboard(self.db, self.m.id, _d(date))
+                # a cell listed only because it is the unit's (`cell_only`) was
+                # never typeable through a plan — kept out, as before 2026-12-02
                 self._panel[date] = {_norm(w.get("work_center") or w.get("code"))
-                                     for w in (dash.get("work_centers") or [])}
+                                     for w in (dash.get("work_centers") or [])
+                                     if not w.get("cell_only")}
             except Exception as exc:
                 self.db.rollback()
                 log.exception("auto check report: unit panel %s %s", self.m.id, date)

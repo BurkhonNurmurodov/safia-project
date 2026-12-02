@@ -38,6 +38,7 @@ import { TXT as TXT_F } from "../../pages/foreignObjectsText";
 import TurnoverExplain from "../turnover/TurnoverExplain";
 import ForeignExplain from "../foreign/ForeignExplain";
 import AuditExplain from "./AuditExplain";
+import ComplianceExplain from "./ComplianceExplain";
 import KpiRulesModal from "./KpiRulesModal";
 import { ConcernsCellModal, ConcernDetailModal } from "./ConcernsPieces";
 import { Delta, RulesButton } from "./KpiBits";
@@ -227,6 +228,7 @@ export default function MyKpi({ preview = null }) {
     const base = { key: row.key, id: row.id, code: row.code, owner: row.owner, brigadir: row.brigadir };
     if (ex === "turnover") return own("turnover") || { ...base, ...(row.turnover || {}) };
     if (ex === "foreign") return own("foreign") || { ...base, ...(row.foreign || {}) };
+    if (ex === "compliance") return own("compliance") || { ...base, ...(row.compliance || {}) };
     return row;
   }, [ex, row, data]);
   const exTitle = row ? `${row.code} · ${row.owner ? tl(row.owner) : "—"}` : "";
@@ -331,6 +333,10 @@ export default function MyKpi({ preview = null }) {
       {ex === "foreign" && exItem && data?.foreign && (
         <ForeignExplain open onClose={() => setEx(null)} item={exItem} data={data.foreign}
           T={TF} tx={tx} title={exTitle} subtitle={exSub} />
+      )}
+      {ex === "compliance" && exItem && data?.compliance && (
+        <ComplianceExplain open onClose={() => setEx(null)} item={exItem} data={data.compliance} ym={ym}
+          T={T} tl={tl} tx={tx} title={exTitle} subtitle={exSub} />
       )}
       {ex === "audit" && exItem && data && (
         <AuditExplain open onClose={() => setEx(null)} item={exItem} data={data}

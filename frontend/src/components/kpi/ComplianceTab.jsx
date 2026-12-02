@@ -19,6 +19,7 @@ import ComplianceRules from "./ComplianceRules";
 import { Count, MobileRow, Notes, RulesButton, ScoreChip, Summary, ViewHead, Warn, EmptyRow, VerdictChip } from "./KpiBits";
 import { VERDICT_RANK, dmHm, dmy, fetchPeople, n0, pct1, pts, scoreTone, sortRows, toneInk, useSort } from "./kpiUtil";
 import { PersonLink } from "../people/peopleUtil";
+import { HrCheck, HrScore, hrAtt, hrFirm, hrMed } from "./ComplianceHr";
 
 const LINKS_FROM = "12.10.2026";   // the dated cell links begin here (cell_links)
 
@@ -31,6 +32,10 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   const dir = cp.directory;
   const running = !!read?.running;
   const showMonth = ["open", "ended"].includes(state);
+  // A month HR sent its own figures for (`category_hr`, from November 2026):
+  // the Verifix reads behind our ladder figure do not matter for it.
+  const hr = cp.source === "hr";
+  const H = T.cpHr;
   const [view, setView] = usePersistentState("lkpi.cpView", "ranking");
   const [sortL, onSortL] = useSort("lkpi.sortCp", { key: "rate", dir: "asc" });
   const [sortP, onSortP] = useSort("lkpi.sortCpP", { key: "verdict", dir: "asc" });
@@ -51,7 +56,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
     const rows = (cp.ranking || []).filter((x) => has(x.code, ...nameBoth(x.owner), ...nameBoth(x.brigadir)));
     return sortRows(rows, sortL, (x, k) => ({
       code: x.code, owner: tl(x.owner || ""), brigadir: tl(x.brigadir || ""),
-      counted: x.counted, compliant: x.compliant, rate: x.rate, score: x.score, points: x.points,
+      counted: x.counted, compliant: x.compliant, failing: x.failing, rate: x.rate, score: x.score, points: x.points,
     })[k]);
   }, [cp.ranking, needle, sortL, T]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -69,21 +74,25 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
     for (const [k, list] of Object.entries(peopleQ.data || {})) {
       const cell = byKey[k];
       if (!cell) continue;
-      for (const p of list) out.push({ ...p, key: k, code: cell.code, cell_id: cell.id, owner: cell.owner });
+      list.forEach((p, i) => out.push({ ...p, key: k, rk: `${k}-${p.employee_id ?? i}`, code: cell.code, cell_id: cell.id, owner: cell.owner }));
     }
     const kept = out.filter((p) => has(...nameBoth(p.name), p.code, ...nameBoth(p.owner), ...textBoth(p.job),
-      ...textBoth(p.actual), ...textBoth(p.expected)));
+      ...textBoth(p.actual), ...textBoth(p.expected), ...textBoth(p.grade)));
     return sortRows(kept, sortP, (p, k) => ({
       name: tl(p.name || ""), code: p.code, owner: tl(p.owner || ""), job: p.job ? tx(p.job) : "", ladder: p.ladder ? tx(p.ladder) : "",
       tenure: p.tenure, expected: p.expected ? tx(p.expected) : "", actual: p.actual ? tx(p.actual) : "", since: p.since,
-      verdict: VERDICT_RANK[p.verdict] ?? 9,
+      verdict: hr ? p.score : VERDICT_RANK[p.verdict] ?? 9, grade: p.grade ? tx(p.grade) : "",
     })[k]);
   }, [peopleQ.data, byKey, needle, sortP, T]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const readBroken = !running && !!read?.last && read.last.ok === false;
 
   const notices = [];
-  if (tot && showMonth) {
+  if (tot && showMonth && hr) {
+    const nt = cp.notices || {};
+    if (nt.no_hr?.length) notices.push(fill(H.nNoHr, { codes: nt.no_hr.join(", ") }));
+    if (nt.hr_unranked?.length) notices.push(fill(H.nUnranked, { codes: nt.hr_unranked.join(", ") }));
+  } else if (tot && showMonth) {
     const nt = cp.notices || {};
     if (cp.approx_owners) notices.push(fill(T.cpNApproxOwners, { date: LINKS_FROM }));
     if (cp.approx_roster) notices.push(T.cpNApproxRoster);
@@ -110,7 +119,12 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
     : read?.ok && read?.stale ? <Warn>{T.cpReadStale}</Warn>
       : !dir?.ok ? <Warn>{T.cpDirNever}</Warn> : null;
 
-  const summary = showMonth && tot && (
+  const summary = showMonth && tot && hr ? (
+    <Summary value={tot.rate == null ? "—" : pct1(tot.rate)}
+      label={`${H.sum} · ${fill(H.sumOf, { n: n0(tot.scored_cells), f: n0(tot.failing) })}`}
+      meta={[fill(H.src, { d: dmy(cp.hr?.received) })]}
+      actions={<RulesButton label={T.rulesBtn} onClick={() => setRulesOpen(true)} />} />
+  ) : showMonth && tot && (
     <Summary value={tot.rate == null ? "—" : pct1(tot.rate)}
       label={`${T.sumCompliance} · ${fill(T.sumCompOf, { ok: n0(tot.compliant), n: n0(tot.counted) })}`}
       meta={[state === "open" && T.notOver, readMeta, warnMeta]}
@@ -134,7 +148,8 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
         <MobileRow key={x.key} onClick={() => openCell(x)}
           title={<span className="tabular-nums">{x.code} · {x.owner ? tl(x.owner) : "—"}</span>}
           sub={x.brigadir ? tl(x.brigadir) : ""}
-          foot={x.counted ? `${n0(x.compliant)} / ${n0(x.counted)}` : T.figComplianceNone}
+          foot={hr ? (x.counted ? fill(H.fig, { n: n0(x.counted), f: n0(x.failing), pct: pct1(x.rate) }) : H.figNone)
+            : x.counted ? `${n0(x.compliant)} / ${n0(x.counted)}` : T.figComplianceNone}
           right={<><span className="text-sm tabular-nums">{rateCell(x)}</span><ScoreChip score={x.score} size="sm" /></>} />
       )) : <p className="px-4 py-8 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.nothing}</p>}>
       <thead>
@@ -142,9 +157,11 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
           <Th label={T.colCell} k="code" sort={sortL} onSort={onSortL} />
           <Th label={T.colOwner} k="owner" sort={sortL} onSort={onSortL} hint={T.hOwner} />
           <Th label={T.colBrigadir} k="brigadir" sort={sortL} onSort={onSortL} />
-          <Th label={T.cpColCounted} k="counted" sort={sortL} onSort={onSortL} align="right" hint={T.cpHCounted} />
-          <Th label={T.cpColCompliant} k="compliant" sort={sortL} onSort={onSortL} align="right" hint={T.cpHCompliant} />
-          <Th label={T.cpColRate} k="rate" sort={sortL} onSort={onSortL} align="right" hint={T.cpHRate} />
+          <Th label={hr ? H.colPeople : T.cpColCounted} k="counted" sort={sortL} onSort={onSortL} align="right" hint={hr ? H.hPeople : T.cpHCounted} />
+          {hr
+            ? <Th label={H.colFailing} k="failing" sort={sortL} onSort={onSortL} align="right" hint={H.hFailing} />
+            : <Th label={T.cpColCompliant} k="compliant" sort={sortL} onSort={onSortL} align="right" hint={T.cpHCompliant} />}
+          <Th label={hr ? H.colRate : T.cpColRate} k="rate" sort={sortL} onSort={onSortL} align="right" hint={hr ? H.hRate : T.cpHRate} />
           <Th label={T.colScore} k="score" sort={sortL} onSort={onSortL} align="center" />
           <Th label={T.colPoints} k="points" sort={sortL} onSort={onSortL} align="right" />
         </tr>
@@ -161,7 +178,8 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
             </td>
             <td className="px-3 py-2 whitespace-nowrap" style={{ color: "var(--text-2)" }}>{x.brigadir ? tl(x.brigadir) : "—"}</td>
             <td className="px-3 py-2 text-right tabular-nums">{n0(x.counted)}</td>
-            <td className="px-3 py-2 text-right tabular-nums">{n0(x.compliant)}</td>
+            <td className="px-3 py-2 text-right tabular-nums"
+              style={hr && x.failing ? { color: "var(--status-bad)" } : undefined}>{n0(hr ? x.failing : x.compliant)}</td>
             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{rateCell(x)}</td>
             <td className="px-3 py-1.5 text-center"><ScoreChip score={x.score} size="sm" /></td>
             <td className="px-3 py-2 text-right tabular-nums">{x.points == null ? "0" : pts(x.points)}</td>
@@ -180,6 +198,64 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   };
   const peopleEmpty = peopleQ.isLoading ? T.cpPeopleLoading : peopleQ.isError ? T.cpPeopleErr
     : Object.keys(peopleQ.data || {}).length === 0 ? T.cpPeopleNone : T.nothing;
+  const hrPeopleTable = (
+    <TableCard head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
+      footer={peopleQ.isError ? (
+        <Button size="sm" variant="secondary" onClick={() => peopleQ.refetch()}>{T.retry}</Button>
+      ) : null}
+      mobile={people.length ? people.map((p) => (
+        <div key={p.rk} className="px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-sm font-medium" style={{ color: "var(--text-1)" }}><PersonLink name={p.name} code={p.code}>{tl(p.name)}</PersonLink></span>
+            <HrScore score={p.score} />
+          </div>
+          <div className="text-xs mt-0.5 flex flex-wrap gap-x-2" style={{ color: "var(--text-3)" }}>
+            <span className="tabular-nums">{p.code}</span>
+            <span>{word(p.job)}</span>
+            {p.grade && <span>{tx(p.grade)}</span>}
+          </div>
+          <div className="text-xs mt-1 flex flex-wrap gap-x-2" style={{ color: "var(--text-2)" }}>
+            <span>{H.colMed}: <HrCheck ok={p.checks?.med}>{hrMed(p, H, tx)}</HrCheck></span>
+            <span>{H.colFirm}: <HrCheck ok={p.checks?.firm}>{hrFirm(p, H)}</HrCheck></span>
+            {p.att && <span>{H.colAtt}: <HrCheck ok={p.checks?.att}>{hrAtt(p, H, tx)}</HrCheck></span>}
+          </div>
+        </div>
+      )) : <p className="px-4 py-8 text-center text-sm" style={{ color: "var(--text-3)" }}>{peopleEmpty}</p>}>
+      <thead>
+        <tr>
+          <Th label={T.cpColName} k="name" sort={sortP} onSort={onSortP} />
+          <Th label={T.colCell} k="code" sort={sortP} onSort={onSortP} />
+          <Th label={T.colOwner} k="owner" sort={sortP} onSort={onSortP} hint={T.hOwner} />
+          <Th label={T.cpColJob} k="job" sort={sortP} onSort={onSortP} />
+          <Th label={H.colGrade} k="grade" sort={sortP} onSort={onSortP} />
+          <Th label={H.colMed} />
+          <Th label={H.colFirm} />
+          <Th label={H.colAtt} />
+          <Th label={H.colScore} k="verdict" sort={sortP} onSort={onSortP} align="right" />
+        </tr>
+      </thead>
+      <tbody>
+        {people.length === 0 ? <EmptyRow cols={9} text={peopleEmpty} /> : people.map((p) => (
+          <tr key={p.rk}>
+            <td className="px-3 py-2 whitespace-nowrap font-medium" style={{ color: "var(--text-1)" }}><PersonLink name={p.name} code={p.code}>{tl(p.name)}</PersonLink></td>
+            <td className="px-3 py-2 tabular-nums whitespace-nowrap"><CellLink id={p.cell_id}>{p.code}</CellLink></td>
+            <td className="px-3 py-2 whitespace-nowrap" style={{ color: "var(--text-2)" }}>{p.owner ? tl(p.owner) : "—"}</td>
+            <td className="px-3 py-2" style={{ color: "var(--text-2)" }}>
+              <span className="block max-w-[16rem] truncate" title={word(p.job)}>{word(p.job)}</span>
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap" style={{ color: "var(--text-2)" }}>{word(p.grade)}</td>
+            <td className="px-3 py-2 whitespace-nowrap"><HrCheck ok={p.checks?.med}>{hrMed(p, H, tx)}</HrCheck></td>
+            <td className="px-3 py-2 whitespace-nowrap"><HrCheck ok={p.checks?.firm}>{hrFirm(p, H)}</HrCheck></td>
+            <td className="px-3 py-2 whitespace-nowrap">
+              <span className="block max-w-[18rem] truncate" title={hrAtt(p, H, tx)}><HrCheck ok={p.checks?.att}>{hrAtt(p, H, tx)}</HrCheck></span>
+            </td>
+            <td className="px-3 py-2 text-right whitespace-nowrap"><HrScore score={p.score} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </TableCard>
+  );
+
   const peopleTable = (
     <TableCard head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
       footer={peopleQ.isError ? (
@@ -243,6 +319,13 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   } else if (cp.hr_pending) {
     // Our own figure is the admins' alone until HR's is loaded (2026-11-30).
     body = <EmptyState icon={Users} title={T.cpHrTitle} message={T.cpHrMsg} showUploadLink={false} />;
+  } else if (hr) {
+    body = (
+      <>
+        {summary}
+        {view === "people" ? hrPeopleTable : rankingTable}
+      </>
+    );
   } else if (cp.configured === false) {
     body = <EmptyState icon={AlertTriangle} title={T.cpNotConfTitle} message={T.cpNotConfMsg} showUploadLink={false} />;
   } else if (!read?.ok) {
@@ -269,7 +352,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   return (
     <>
       {body}
-      {rulesOpen && rule && <ComplianceRules open onClose={() => setRulesOpen(false)} rule={rule} T={T} tx={tx} />}
+      {rulesOpen && rule && <ComplianceRules open onClose={() => setRulesOpen(false)} rule={rule} T={T} tx={tx} hr={hr} />}
     </>
   );
 }

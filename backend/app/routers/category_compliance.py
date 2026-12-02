@@ -89,8 +89,8 @@ def people(
     dialog's list, asked only when it opens."""
     want = [k.strip() for k in keys.split(",") if k.strip()][:40]
     m = _month(month)
-    # Our own figure is the admins' alone until HR's is loaded (2026-11-30).
-    if not leaders_kpi.COMPLIANCE_ON_BOARD and not leaders_kpi.viewer(db, payload)["admin"]:
+    # Our own figure is the admins' alone; a month HR sent is everyone's (2026-12-02).
+    if cc.category_hr.month(m) is None and not leaders_kpi.viewer(db, payload)["admin"]:
         return {"people": {}}
     seen = leaders_kpi.visible_keys(db, payload, m)
     if seen is not None:

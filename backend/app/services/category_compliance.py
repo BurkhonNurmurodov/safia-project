@@ -71,6 +71,7 @@ from typing import Any, Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.models import AppSetting, CategoryEvent, CategoryRead, TurnoverPerson
+from app.services import category_hr
 from app.services import turnover as tv
 from app.services import verifix
 
@@ -739,6 +740,10 @@ def month_payload(db: Session, m: date, scope: Optional[dict] = None,
     if state in ("before", "future"):
         return base
     cmap = tv.cell_map(db, d)
+    hr = category_hr.month(m)
+    if hr is not None:
+        # HR's own figure for the month (2026-12-02) — the ladder is not read.
+        return {**base, **category_hr.month_payload(hr, cmap, r, scope or {}), "options": tv.options(cmap)}
     ladder = Ladder(r)
     rows = person_rows(roster(db, d), events_by_person(db), ladder, r, m, now.date())
     agg = aggregate(rows, cmap, r, ladder, scope)
@@ -768,6 +773,9 @@ def people_of(db: Session, m: date, keys: Iterable[str], at: Optional[datetime] 
     now = tv.local(at)
     if month_state(m, now) in ("before", "future"):
         return {"people": {}}
+    hr = category_hr.month(m)
+    if hr is not None:
+        return category_hr.people_of(hr, keys)
     r = rule(db)
     ladder = Ladder(r)
     d = tv.last_day(m)

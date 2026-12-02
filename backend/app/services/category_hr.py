@@ -1,0 +1,207 @@
+"""HR's own monthly «Соответствие» — the category-compliance figure «Liderlar
+KPI» scores a month by once HR has sent it (2026-12-02, November first).
+
+HR does not read a grade ladder. It judges every worker of a cell and
+averages: a worker's score is the mean of the checks that apply to them —
+the medical check «Годен», hired into SAFIA QANDOLAT («Фирма (прием)»), and
+the month's attestation passed (only where they sat one, with a result) —
+and a cell's figure is the mean of its workers' scores (0, ½, ⅔ or 1 each).
+HR's workbook carries the cells' figures («Соответсвие Лидера») and the two
+sheets they come from («Verifix», «Аттестация»); the workers' own scores sit
+in a workbook it links to and does not send, so `from_workbook` rebuilds them
+from the two sheets and REFUSES a file where any cell does not come out at
+HR's figure — November: 213 of 213, to the last digit.
+
+A month is ON once its file is in the repo, `data/category_hr_<YYYY-MM>.json`
+(the operator chose «seed from the repo», 2026-12-02): `from_workbook(path)`
+writes it, committed by hand. The cell's figure is HR's own, verbatim; the
+people are the explanation. The record is docs/kpi.md «HR's compliance».
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+from app.services import turnover as tv
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+FIRM = "SAFIA QANDOLAT"
+FIT = "Годен"
+PASSED = "прошел"
+
+
+def checks(med: Optional[str], firm: Optional[str], att: Optional[list]) -> dict:
+    """Each check that applies: True / False; `att` None = no attestation."""
+    return {"med": med == FIT, "firm": firm == FIRM,
+            "att": None if not att else att[3] == PASSED}
+
+
+def score(c: dict) -> float:
+    vals = [v for v in c.values() if v is not None]
+    return sum(vals) / len(vals)
+
+
+# ── the month's file ──────────────────────────────────────────────────────────
+
+def _path(ym: str) -> Path:
+    return DATA / f"category_hr_{ym}.json"
+
+
+@lru_cache(maxsize=None)
+def _load(ym: str) -> Optional[dict]:
+    p = _path(ym)
+    if not p.exists():
+        return None
+    raw = json.loads(p.read_text("utf-8"))
+    cells: dict[str, dict] = {}
+    for c in raw["cells"]:
+        cells[tv.code_key(c["code"])] = {**c, "people": []}
+    for p_ in raw["people"]:
+        c = checks(p_["med"], p_["firm"], p_.get("att"))
+        cells[tv.code_key(p_["code"])]["people"].append({**p_, "checks": c, "score": score(c)})
+    return {**{k: raw[k] for k in ("month", "file", "received")}, "cells": cells}
+
+
+def month(m: date) -> Optional[dict]:
+    """HR's month, or None when HR has not sent it (the board then leaves
+    compliance off for that month)."""
+    return _load(tv.ym(m))
+
+
+def _pct(x: float) -> float:
+    return tv.round1(x * 100)
+
+
+def _whole(x: float) -> int:
+    return int(Decimal(str(x * 100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def month_payload(hr: dict, cmap: dict, r: dict, scope: dict) -> dict:
+    """The compliance half for an HR month, in the shape the board and the tab
+    read (`category_compliance.aggregate`'s): a row per ranked cell in scope,
+    worst first — HR's figure, its score by the rule's bands, the points."""
+    from app.services import category_compliance as cc
+
+    any_scope = bool(scope.get("factory") is not None or scope.get("shift") is not None or scope.get("managers"))
+
+    def row(k: str, c: dict) -> dict:
+        h = hr["cells"].get(k)
+        out = {"key": k, **{f: c.get(f) for f in cc._CELL_FIELDS}, "src": "hr",
+               "all": 0, "counted": 0, "compliant": 0, "failing": 0,
+               "rate": None, "pct0": None, "score": None, "points": None}
+        if h and h["people"]:
+            n = len(h["people"])
+            full = sum(1 for p in h["people"] if p["score"] >= 1)
+            rate = _pct(h["rate"])
+            sc = cc.score_of(rate, r)
+            out.update({"all": n, "counted": n, "compliant": full, "failing": n - full,
+                        "rate": rate, "pct0": _whole(h["rate"]), "score": sc, "points": cc.points_of(sc, r)})
+        return out
+
+    ranking = [row(k, c) for k, c in cmap.items()
+               if tv.ranked(c) and not (any_scope and not cc._in_scope(c, scope))]
+    ranking.sort(key=lambda x: (x["rate"] is None, x["rate"] if x["rate"] is not None else 0,
+                                -x["counted"], x["code"] or ""))
+    rated = [x for x in ranking if x["rate"] is not None]
+    by_score = {str(s): 0 for s in range(1, 6)}
+    for x in rated:
+        by_score[str(x["score"])] += 1
+    shown = {x["key"] for x in ranking}
+    return {
+        "source": "hr", "hr": {k: hr[k] for k in ("month", "file", "received")},
+        "totals": {
+            # HR's «Среднее»: the plain mean of the cells' figures.
+            "rate": tv.round1(sum(x["rate"] for x in rated) / len(rated)) if rated else None,
+            "people": sum(x["counted"] for x in ranking), "counted": sum(x["counted"] for x in ranking),
+            "compliant": sum(x["compliant"] for x in ranking), "failing": sum(x["failing"] for x in ranking),
+            "owners": len({x["owner_id"] for x in ranking if x["owner_id"]}), "owned_cells": len(ranking),
+            "scored_cells": len(rated), "no_people": len(ranking) - len(rated),
+            "full_cells": sum(1 for x in rated if x["rate"] >= 100), "by_score": by_score,
+        },
+        "ranking": ranking,
+        "notices": {
+            # Ranked cells HR's file names no figure for — 0 points, listed.
+            "no_hr": sorted(x["code"] for x in ranking if x["rate"] is None),
+            # HR figures for cells the board does not rank (no owner, KPI off…).
+            "hr_unranked": [] if any_scope else sorted(h["code"] for k, h in hr["cells"].items() if k not in shown),
+        },
+    }
+
+
+def people_of(hr: dict, keys: Iterable[str]) -> dict:
+    """Every worker HR judged in these cells, the lowest score first."""
+    out: dict[str, list] = {}
+    for k in keys:
+        h = hr["cells"].get(k)
+        if not h:
+            continue
+        out[k] = sorted(({x: p.get(x) for x in ("name", "job", "grade", "med", "firm", "att", "checks", "score")}
+                         for p in h["people"]), key=lambda p: (p["score"], p["name"] or ""))
+    return {"people": out}
+
+
+# ── making a month's file from HR's workbook (run by hand) ────────────────────
+
+def _ymd(v: Any) -> Optional[str]:
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    return str(v) if v else None
+
+
+def from_workbook(path: str, ym: str, received: str, file: str) -> dict:
+    """HR's workbook → the month's file, written to `data/` — and refused
+    (ValueError) unless every cell's workers average to HR's own figure."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+
+    def rows(name: str) -> tuple[dict, list]:
+        it = wb[name].iter_rows(values_only=True)
+        head = {str(h).strip(): i for i, h in enumerate(next(it)) if h}
+        return head, [r for r in it if any(v is not None for v in r)]
+
+    vh, vrows = rows("Verifix")
+    ah, arows = rows("Аттестация")
+    lh, lrows = rows("Соответсвие Лидера")
+    # By name alone, as HR matched it: an attestation's unit is often the one
+    # the worker sat it in, before a transfer.
+    att: dict[str, list] = {}
+    for a in arows:
+        if a[ah["Аттестация"]]:
+            att[(a[ah["Сотрудник"]] or "").strip()] = [
+                a[ah["Предыдущий разряд"]], a[ah["Новый разряд"]], _ymd(a[ah["Дата изменения"]]),
+                (a[ah["Аттестация"]] or "").strip()]
+    by_unit: dict[str, list] = {}
+    for v in vrows:
+        by_unit.setdefault((v[vh["Организационная единица"]] or "").strip(), []).append(v)
+
+    cells, people, bad = [], [], []
+    for x in lrows:
+        unit, rate = (x[lh["Орг. единица"]] or "").strip(), x[lh["Соответствие"]]
+        if not unit or not isinstance(rate, (int, float)):
+            continue                                   # the «Среднее» line
+        code = unit.split()[0]
+        mine = []
+        for v in by_unit.get(unit, []):
+            name = (v[vh["ФИО"]] or "").strip()
+            p = {"code": code, "name": name, "job": v[vh["Должность"]], "grade": v[vh["Разряд"]],
+                 "med": v[vh["Наличие медосмотра"]], "firm": v[vh["Фирма (прием)"]],
+                 "att": att.get(name)}
+            mine.append(p)
+        got = sum(score(checks(p["med"], p["firm"], p["att"])) for p in mine) / len(mine) if mine else None
+        if got is None or abs(got - rate) > 1e-9 or len(mine) != x[lh["Всего сотрудников"]]:
+            bad.append(f"{unit}: HR {rate} · rebuilt {got} ({len(mine)} people)")
+        leader = (x[lh["Лидер ФИО"]] or "").strip() or None
+        cells.append({"code": code, "unit": unit, "leader": leader, "rate": rate})
+        people += mine
+    if bad:
+        raise ValueError("HR's cells do not rebuild:\n" + "\n".join(bad))
+    out = {"month": ym, "file": file, "received": received, "cells": cells, "people": people}
+    _path(ym).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    return {"cells": len(cells), "people": len(people)}

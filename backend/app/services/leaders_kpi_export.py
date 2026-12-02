@@ -56,6 +56,7 @@ LABELS_UZ = {
     "colShare": "Hal bo'lgan, %", "colWorking": "Ishlayotganlar", "colLeft": "Ketganlar", "colRate": "Qo'nimsizlik, %",
     "colCount": "Aybli shikoyatlar", "colKinds": "Turlari",
     "colCpCounted": "Hisoblanganlar", "colCpCompliant": "Mos kelganlar", "colCpRate": "Mos kelish, %",
+    "colCpPeople": "Xodimlar", "colCpFailing": "To'liq mos emas",
     "colName": "F.I.Sh.", "colJob": "Lavozim", "colHired": "Ishga kirgan", "colLeftOn": "Ketgan sana",
     "colDays": "Ishlagan kuni", "colReason": "Sabab", "colCounted": "Kimga hisoblandi",
     "colDate": "Sana", "colKind": "Turi", "colSource": "Manba", "colProduct": "Mahsulot", "colPlace": "Joy",
@@ -326,7 +327,12 @@ def _compliance(wb: Workbook, p: dict) -> None:
     ws = _sheet(wb, _l(p, "sheetCompliance"), {2: 6, 3: 12, 4: 34, 5: 28, 6: 15, 7: 15, 8: 14, 9: 9, 10: 11},
                 landscape=True)
     C1 = 2
-    labels = [_l(p, k) for k in ("colN", "colCell", "colOwner", "colBrigadir", "colCpCounted", "colCpCompliant",
+    # HR's month (2026-12-02): an average of the workers' scores, so the
+    # column beside the people is who fell short, not who complied.
+    hr = any(r["compliance"].get("src") == "hr" for r in rows)
+    second = "failing" if hr else "compliant"
+    labels = [_l(p, k) for k in ("colN", "colCell", "colOwner", "colBrigadir",
+                                 "colCpPeople" if hr else "colCpCounted", "colCpFailing" if hr else "colCpCompliant",
                                  "colCpRate", "colScore", "colPoints")]
     row = _banner(ws, 2, C1, C1 + len(labels) - 1, p.get("title") or "", p.get("subtitle") or "")
     row = _section(ws, row, C1, C1 + len(labels) - 1, _l(p, "kCompliance"),
@@ -336,7 +342,7 @@ def _compliance(wb: Workbook, p: dict) -> None:
         c = x["compliance"]
         tone = _score_color(c.get("score"))
         out.append(([n, x.get("code"), _name(p, x.get("owner")), _name(p, x.get("brigadir")) if x.get("brigadir") else None,
-                     c.get("counted", 0), c.get("compliant", 0), c.get("rate"), c.get("score"), c.get("points")],
+                     c.get("counted", 0), c.get(second, 0), c.get("rate"), c.get("score"), c.get("points")],
                     {"fmts": {6: '0.0"%"', 8: "0.00"}, "tints": {7: tone} if tone else {}, "centers": (0, 1)}))
     _table(ws, row, C1, labels, out)
 

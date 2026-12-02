@@ -1,0 +1,57 @@
+"""HR's monthly compliance (2026-12-02): a worker scores the mean of the
+checks that apply, a ranked cell takes HR's own figure through the rule's
+bands, a ranked cell HR names no figure for gets none, and an HR month is
+everyone's — the board, `cut` and «Mening KPI» stop hiding it."""
+import unittest
+
+RULE = {"weight": 0.2, "full": 5, "bands": [{"above": 70, "score": 3}, {"above": 65, "score": 2}], "worst": 1}
+
+
+def _p(name, med="Годен", firm="SAFIA QANDOLAT", att=None):
+    from app.services.category_hr import checks, score
+
+    c = checks(med, firm, att)
+    return {"name": name, "med": med, "firm": firm, "att": att, "checks": c, "score": score(c)}
+
+
+def _cell(code, owner=7):
+    return {"id": 1, "code": code, "owner_id": owner, "owner": "X", "manager_id": 3, "factory_id": 1, "shift": 1}
+
+
+class HrComplianceTest(unittest.TestCase):
+    def test_a_worker_scores_the_mean_of_the_checks_that_apply(self):
+        self.assertEqual(_p("a")["score"], 1)
+        self.assertEqual(_p("b", med="Не осмотрен")["score"], 0.5)
+        self.assertAlmostEqual(_p("c", att=["Стажёр", "Младший", "2026-11-30", "непрошел"])["score"], 2 / 3)
+        self.assertEqual(_p("d", med="Негоден", firm="MADINA-QANDOLAT")["score"], 0)
+
+    def test_cells_take_hrs_figure_and_the_worst_come_first(self):
+        from app.services.category_hr import month_payload, people_of
+
+        hr = {"month": "2026-11", "file": "f", "received": "2026-12-02", "cells": {
+            "11": {"code": "0011", "rate": 0.75, "people": [_p("a"), _p("b", med="Не осмотрен")]},
+            "12": {"code": "0012", "rate": 1, "people": [_p("c")]},
+            "99": {"code": "0099", "rate": 1, "people": [_p("e")]}}}
+        cmap = {"11": _cell("0011"), "12": _cell("0012"), "13": _cell("0013"), "14": _cell("0014", owner=None)}
+        out = month_payload(hr, cmap, RULE, {})
+        by = {x["key"]: x for x in out["ranking"]}
+        self.assertEqual([x["key"] for x in out["ranking"]], ["11", "12", "13"])   # 14 has no owner
+        self.assertEqual((by["11"]["rate"], by["11"]["score"], by["11"]["points"], by["11"]["failing"]), (75.0, 3, 0.6, 1))
+        self.assertEqual((by["12"]["score"], by["12"]["points"]), (5, 1.0))
+        self.assertIsNone(by["13"]["score"])                                        # HR names no figure
+        self.assertEqual(out["notices"], {"no_hr": ["0013"], "hr_unranked": ["0099"]})
+        self.assertEqual(out["totals"]["rate"], 87.5)                               # HR's «Среднее»
+        self.assertEqual([p["name"] for p in people_of(hr, ["11"])["people"]["11"]], ["b", "a"])
+
+    def test_an_hr_month_is_shown_to_everyone(self):
+        from app.services.leaders_kpi import cut, mine
+
+        cp = {"source": "hr", "rule": {}, "ranking": [{"key": "a"}, {"key": "b"}]}
+        full = {"rows": [{"key": "a", "factory_id": 1, "owner_id": 7, "total": 1, "concerns": {}}], "compliance": cp}
+        self.assertIs(cut(full, {"admin": False}), full)
+        self.assertEqual(mine(full, {"a"})["compliance"]["ranking"], [{"key": "a"}])
+        self.assertTrue(cut({**full, "compliance": {"rule": {}}}, {"admin": False})["compliance"]["hr_pending"])
+
+
+if __name__ == "__main__":
+    unittest.main()

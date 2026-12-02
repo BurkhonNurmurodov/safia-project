@@ -80,13 +80,16 @@ MAX_POINTS = 5.0
 # technologists' audit).
 KPI_KEYS = ("concerns", "turnover", "foreign", "compliance", "audit")
 
-# shortcut: category compliance is OFF the board — not live, 0 points, for
-# every viewer — until HR's monthly figures are loaded (the operator,
-# 2026-11-30: «ours is not correct data … 0 for everyone for this category;
-# when HR finishes calculating it, I'll share it with you»). The Muvofiqlik tab
-# keeps our own figure for admins only (`cut`). Upgrade: read HR's figure here.
-COMPLIANCE_ON_BOARD = False
-LIVE = {"concerns", "turnover", "foreign"} | ({"compliance"} if COMPLIANCE_ON_BOARD else set())
+# Category compliance is live only for a month HR has sent its figures for
+# (`category_hr`, November 2026 first — 2026-12-02); any other month it is off
+# the board, 0 points for every viewer (the operator, 2026-11-30: «ours is not
+# correct data … 0 for everyone for this category»), and the Muvofiqlik tab
+# keeps our own ladder figure for admins only (`cut`).
+LIVE = {"concerns", "turnover", "foreign"}
+
+
+def hr_month(cp: Optional[dict]) -> bool:
+    return (cp or {}).get("source") == "hr"
 
 # The page opens for every role (2026-11-30); the first month anyone but an
 # admin may open is November 2026 — «no previous months». Admins keep the
@@ -312,7 +315,8 @@ def board(db: Session, m: date, scope: Optional[dict] = None,
         "compliance": _slim_cc_rule(cp.get("rule") or cc.rule(db)),
         "audit": au.get("rule") or tech_audit.rule(db),
     }
-    kpis = [{"key": k, "live": k in LIVE or (k == "audit" and au_live),
+    cc_live = hr_month(cp)
+    kpis = [{"key": k, "live": k in LIVE or (k == "audit" and au_live) or (k == "compliance" and cc_live),
              "weight": float(rules[k]["weight"]),
              "max_points": round(float(rules[k]["weight"]) * (rules[k].get("max_score") or 5), 2)}
             for k in KPI_KEYS]
@@ -338,7 +342,7 @@ def board(db: Session, m: date, scope: Optional[dict] = None,
     if full is not None:
         rows = [dict(r) for r in full.get("rows") or [] if _scope_ok(r, scope)]
     else:
-        rows = _rows(db, m, d, cmap, rules, tv, fo, cp, arank, au_live)
+        rows = _rows(db, m, d, cmap, rules, tv, fo, cp, arank, au_live, cc_live)
     totals = totals_of(rows)
     # The concerns tab's own headline: the month's filings over the rows.
     c_sum = {s: sum(r["concerns"][s] for r in rows) for s in ("done", "doing", "todo", "uplifted")}
@@ -353,7 +357,7 @@ def board(db: Session, m: date, scope: Optional[dict] = None,
 
 
 def _rows(db: Session, m: date, d: date, cmap: dict, rules: dict, tv: dict, fo: dict, cp: dict,
-          arank: dict, au_live: bool) -> list[dict]:
+          arank: dict, au_live: bool, cc_live: bool = False) -> list[dict]:
     """Every ranked cell of every plant, scored and placed — the board's rows."""
     from app.identity import photo_versions
 
@@ -383,9 +387,10 @@ def _rows(db: Session, m: date, d: date, cmap: dict, rules: dict, tv: dict, fo: 
                        "score": f.get("score"), "points": points_of(f.get("score"), w_f)}
         cm = crank.get(k)
         compliance = None
-        if COMPLIANCE_ON_BOARD and cm is not None:
+        if cc_live and cm is not None:
             compliance = {"all": cm.get("all", 0), "counted": cm.get("counted", 0),
-                          "compliant": cm.get("compliant", 0), "rate": cm.get("rate"), "pct0": cm.get("pct0"),
+                          "compliant": cm.get("compliant", 0), "failing": cm.get("failing", 0),
+                          "rate": cm.get("rate"), "pct0": cm.get("pct0"), "src": cm.get("src"),
                           "score": cm.get("score"), "points": points_of(cm.get("score"), w_c)}
         am = arank.get(k)
         audit = None
@@ -444,8 +449,8 @@ def viewer(db: Session, payload: dict) -> dict:
 
 
 def _cc_stub(cp: dict) -> dict:
-    """The compliance half for everyone but an admin while HR's figures are
-    not in: its rule (for «Qanday hisoblanadi?») and nothing measured."""
+    """The compliance half for everyone but an admin in a month HR's figures
+    are not in for: its rule (for «Qanday hisoblanadi?») and nothing measured."""
     return {**{k: cp[k] for k in ("month", "state", "rule", "configured") if k in cp},
             "hr_pending": True, "ranking": [], "totals": None, "notes": []}
 
@@ -453,9 +458,9 @@ def _cc_stub(cp: dict) -> dict:
 def cut(out: dict, view: dict) -> dict:
     """The board as this viewer may see it. The scope was already forced to
     their plant or unit before the build (the router); what is left is the
-    compliance half, which only an admin sees while HR's figures are not in.
-    A NEW dict: the answer it is cut from is kept and shared."""
-    if view["admin"] or COMPLIANCE_ON_BOARD or not out.get("compliance"):
+    compliance half, which only an admin sees in a month HR's figures are not
+    in for. A NEW dict: the answer it is cut from is kept and shared."""
+    if view["admin"] or hr_month(out.get("compliance")) or not out.get("compliance"):
         return out
     return {**out, "compliance": _cc_stub(out["compliance"])}
 
@@ -476,6 +481,7 @@ def mine(full: dict, keys: set, prev: Optional[dict] = None) -> dict:
     for fid in {r.get("factory_id") for r in rows}:
         plants[str(fid)] = totals_of([r for r in full.get("rows") or [] if r.get("factory_id") == fid])
     tv, fo, au = full.get("turnover") or {}, full.get("foreign") or {}, full.get("audit") or {}
+    cp = full.get("compliance") or {}
     own = lambda items, field="key": [x for x in items or [] if x.get(field) in keys]  # noqa: E731
     out = {
         **_pick(full, "month", "past_from", "state", "period", "as_of", "now", "max_points", "kpis", "rules"),
@@ -488,7 +494,8 @@ def mine(full: dict, keys: set, prev: Optional[dict] = None) -> dict:
         "foreign": {**_pick(fo, "month", "state", "as_of", "rule"),
                     "ranking": own(fo.get("ranking")), "complaints": own(fo.get("complaints"), "cell_key")},
         "audit": {**_pick(au, "month", "rule", "source"), "audits": own(au.get("audits"))},
-        "compliance": _cc_stub(full.get("compliance") or {}),
+        "compliance": ({**_pick(cp, "month", "state", "rule", "source", "hr"), "ranking": own(cp.get("ranking"))}
+                       if hr_month(cp) else _cc_stub(cp)),
         "prev": None,
     }
     if prev and prev.get("rows"):

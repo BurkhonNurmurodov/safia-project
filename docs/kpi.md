@@ -383,15 +383,16 @@ calculating it, I'll share it with you and you put the results».
   see** (`leaders_kpi.visible_keys`: a brigadir's unit, a leader's owned
   cells), and the three month reads `GET /api/turnover`, `/api/foreign-objects`,
   `/api/category-compliance` — no page calls them — answer only an `all` viewer.
-- **Category compliance is OFF the board** — `COMPLIANCE_ON_BOARD = False`:
-  not live, 0 points, for every viewer (the column leaves the ranking, the
-  radar spoke reads «hali hisoblanmaydi», the board's meta line states today's
-  maximum by itself; «Mening KPI» lists it last, «HR natijasi hali
-  kiritilmagan · 0 ball»). The Muvofiqlik tab keeps our own figure for admins
-  only; everyone else sees it empty (`cut` → `_cc_stub`, `hr_pending`), and
-  `/api/category-compliance/people` answers them nothing. **When HR sends its
-  results**, they are loaded as the month's compliance figure and the switch
-  goes back on.
+- **Category compliance is OFF the board** in any month HR has not sent its
+  own figures for: not live, 0 points, for every viewer (the column leaves the
+  ranking, the radar spoke reads «hali hisoblanmaydi», the board's meta line
+  states today's maximum by itself; «Mening KPI» lists it last, «HR natijasi
+  hali kiritilmagan · 0 ball»). The Muvofiqlik tab keeps our own ladder figure
+  for admins only; everyone else sees it empty (`cut` → `_cc_stub`,
+  `hr_pending`), and `/api/category-compliance/people` answers them nothing.
+  **HR's results arrived for November on 2026-12-02** and are the month's
+  figure — see «HR's compliance» below (`leaders_kpi.hr_month`; the
+  `COMPLIANCE_ON_BOARD` switch is gone).
 - **Months**: `VIEW_FROM` = November 2026 — the picker's first month for
   everyone (`KPI_FROM`), and the server refuses an earlier month to anyone but
   an admin (400 `before_view_from`; admins keep October, which the HR
@@ -1076,6 +1077,63 @@ migrate).
   read on a past month, the exact / skip modes, the bands' edges, a bad
   override falling back whole); the first real read lands with the deploy's
   boot catch-up.
+
+## «HR's compliance» — HR's own monthly figure is the KPI (`category_hr`, 2026-12-02)
+
+The operator, 2026-12-02, sending HR's «Соответствие за ноябрь.xlsx»: «The last
+category calculation for the Leader's KPI finally has arrived. Now we need to
+show these to everyone. Include details, which workers didn't match also.»
+Asked how the data reaches production, the operator chose **«seed from the
+repo»** over an upload button (named workers' medical-check flags in git and
+its GitHub mirror were put to them before the file was written).
+
+- **What HR measures is not our ladder.** HR's file is three sheets: «Verifix»
+  (an export of every worker: unit, job, grade «Разряд», «Наличие медосмотра»,
+  «Фирма (прием)» …), «Аттестация» (the month's attestations: grade before →
+  after, date, «прошел» / «непрошел») and «Соответсвие Лидера» (one line per
+  cell: HR's leader, the code, the unit, «Всего сотрудников», «Соответствие»).
+  The last column is `=AVERAGE([1]Сотрудники!H…)` over a workbook HR links to
+  and did not send (`Leader_sootvetstvie_updated.xlsx`); only its H values are
+  cached in the file, with no names. **Rebuilt rule, exact on all 213 cells**
+  (per-cell multisets of the cached H values and the averages, to the last
+  digit): a worker's score = the mean of the checks that apply — medical
+  check «Годен» · «Фирма (прием)» = SAFIA QANDOLAT (MADINA-QANDOLAT or blank
+  fails — one worker in 0111 is the only case telling «SAFIA» from «filled
+  in») · the month's attestation «прошел», only where the worker has an
+  attestation row WITH a result (matched by name alone: an attestation's unit
+  is often the one sat in before a transfer) — so 0, ½, ⅔ or 1. A cell =
+  the mean of its workers (its org unit in «Verifix», every status). HR's
+  «Среднее: 88%» is the plain mean of the cells (88.2 %).
+- **The data**: `backend/app/data/category_hr_<YYYY-MM>.json` — the cells
+  (code, unit, HR's leader, HR's figure VERBATIM) and the workers (code, name,
+  job, grade, med, firm, attestation) — written by
+  `category_hr.from_workbook(path, ym, received, file)`, run by hand with the
+  backend venv. It REFUSES a workbook where any cell's workers do not average
+  to HR's figure or the count differs, so a changed HR rule is caught before a
+  file exists. Never commit HR's xlsx itself (notes, dismissal reasons of
+  3,110 people). A month is ON once its file is in the repo — the file IS the
+  switch (`category_hr.month(m)`, read once per worker process).
+- **Scoring**: the cell's figure as a percent, one decimal, through the rule's
+  bands (100 → 5 · > 70 → 3 · > 65 → 2 · else 1), points = score × 0.2,
+  credited to the cell's OWNER (the Verifix seat on the month's last day — HR's
+  leader column is not read; one leader per cell, the 30 Nov ruling). A ranked
+  cell HR's file names no figure for gets no score and 0 points and is listed
+  (`notices.no_hr`); cells HR judged that the board does not rank are listed
+  too (`notices.hr_unranked`).
+- **Where it shows**: `category_compliance.month_payload` / `people_of` return
+  HR's month (`source: "hr"`, `hr` = file, received) instead of reading the
+  ladder — the Verifix journals are not needed for it; `leaders_kpi.board`
+  marks compliance live for that month only (`hr_month`), `_rows` scores it,
+  `cut` and «Mening KPI» (`mine`) stop hiding it, and the people endpoint
+  answers every viewer within `visible_keys`. The Muvofiqlik tab: «o'rtacha
+  muvofiqlik» (HR's mean of the cells), the ranking with «Xodimlar» · «To'liq
+  mos emas» · «Muvofiqlik, %», and «Xodimlar» — every worker with grade,
+  medical check, firm, attestation, a failed check in red, and their score,
+  lowest first (`ComplianceHr.jsx`); a cell's dialog lists who is not fully
+  compliant and who is; «Mening KPI» opens the same dialog; the rules dialog
+  states HR's checks; the workbook's «Muvofiqlik» sheet prints «Xodimlar» and
+  «To'liq mos emas». The KPI keeps its name «Kategoriya muvofiqligi».
+- **A new month**: HR's file → `from_workbook` → commit the JSON. Nothing else.
 
 ## Plan fulfilment is not a leaders' KPI (removed 2026-11-06)
 

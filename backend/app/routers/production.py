@@ -665,18 +665,38 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
     # its lone sibling a letter, counts from the move, and the day's catalog
     # lines still carry the old letters, so a past day must split by them too.
     from app.services import cell_links
-    for c in cell_links.with_letters_on(
-            _unit_cells_on(db, manager_id, day, Cell.sap_code.isnot(None),
-                           cell_archive.alive_clause(day),
-                           order=(Cell.verifix_code, Cell.id)), day):
+    day_cells = cell_links.with_letters_on(
+        _unit_cells_on(db, manager_id, day, Cell.sap_code.isnot(None),
+                       cell_archive.alive_clause(day),
+                       order=(Cell.verifix_code, Cell.id)), day)
+    for c in day_cells:
         n = norm_code(c.sap_code)
         if n:
             cells_at[n].append(c.wc_group or None)
             if c.verifix_code:
                 wc_of_code[c.verifix_code] = (n, c.wc_group or None)
+    # Every cell of the unit counted in the загрузка (`in_load`) keeps its team
+    # on the page, SKUs or none (2026-12-02, the operator, after A14312's seven
+    # lines were moved to A1437 and the team vanished: «don't stop showing the
+    # cells even after there's not any SKU left on that cell»). Spelled as the
+    # register / catalog / a pin already spells the code; a cell the catalog
+    # names by its VERIFIX code (Axmedova's lines) is on the page under that
+    # code already and is not added twice.
+    spell = {norm_code(c): c for c in ({w.code for w in wcs} | {p.work_center for p in products}
+                                       | {o.work_center for o in wc_daily}) if c}
+    reg_codes = {w.code for w in wcs}
+    cell_wcs: list[str] = []
+    for c in day_cells:
+        n = norm_code(c.sap_code)
+        if (not n or not c.in_load or not _in_scope(wc_scope, n)
+                or (c.verifix_code and norm_code(c.verifix_code) in spell)):
+            continue
+        code = spell.get(n, n)
+        if code not in reg_codes and code not in cell_wcs:
+            cell_wcs.append(code)
     wc_cells = {code: list(cells_at[norm_code(code)])
                 for code in ({w.code for w in wcs} | {p.work_center for p in products}
-                             | {o.work_center for o in wc_daily})
+                             | {o.work_center for o in wc_daily} | set(cell_wcs))
                 if code and norm_code(code) in cells_at}
 
     line_overrides: dict[tuple[str, str, str], dict] = {}
@@ -737,7 +757,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             "code": w.code, "shtatka": w.shtatka,
             "capacity": (float(w.capacity) if w.capacity is not None else None),
             "sort_order": w.sort_order,
-        } for w in wcs],
+        } for w in wcs] + [{"code": code, "shtatka": 0, "capacity": None, "sort_order": 999}
+                           for code in cell_wcs],
         shift_min=shift_min,
         productive_min=productive_min,
         wc_overrides=wc_overrides,
@@ -769,6 +790,13 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         planned_wcs=(None if wc_scope is None
                      else (_planned_at(db, manager_id, day) or frozenset())),
     )
+    # True ⇒ on the panel ONLY as a cell of the unit: not registered, no plan
+    # minutes, no typed pin — the list the page showed before 2026-12-02 is
+    # every row without it (`auto_check_report.panel` reads it that way).
+    pinned = {o.work_center for o in wc_daily if o.people is not None}
+    for w in result["work_centers"]:
+        w["cell_only"] = (w["work_center"] in cell_wcs and not w["total_labor"]
+                          and w["work_center"] not in pinned)
     if totals_only:
         return {"totals": result["totals"]}
     if group_scope is not None:

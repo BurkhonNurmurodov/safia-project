@@ -153,6 +153,10 @@ export function figureOf(row, key, T) {
   if (key === "compliance") {
     const c = row.compliance;
     if (!c) return T.notLive;
+    if (c.src === "hr") {
+      return c.rate == null ? T.cpHr.figNone
+        : fill(T.cpHr.fig, { n: c.counted, f: c.failing ?? 0, pct: `${Number(c.rate).toFixed(1)}%` });
+    }
     if (!c.counted) return T.figComplianceNone;
     return fill(T.figCompliance, { ok: c.compliant, n: c.counted, pct: c.rate == null ? "—" : `${Number(c.rate).toFixed(1)}%` });
   }

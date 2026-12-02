@@ -1188,3 +1188,30 @@ carries it, so the list never holds a team with nothing behind it. Its key is
 `${wc}|${letter}` (`gKey`, the same key the «Navbat» dialog uses, so opening it
 with one letter picked starts on that letter); «№» counts 1…n inside the letter
 (`letterSeq`), as it does inside a team.
+
+## A cell keeps its team on the page with no SKU left (2026-12-02)
+
+The operator, after an admin moved all seven lines of A14312 (cell 4323,
+Akbarov Tursunali) to A1437 and the team vanished from «Odamlar soni»: «don't
+stop showing the cells even after there's not any SKU left on that cell».
+Until then a team stood on the «Zagruzka fayli» page only while it was in the
+unit's work-centre register, carried plan minutes that day, or held a typed
+«O.soni» (`pp_calc.compute_dashboard`), and most units have no register.
+
+- **Every cell of the unit ON the day counted in the загрузка (`in_load`)
+  is now a team of the page** (`production._build_dashboard`, `cell_wcs`):
+  passed to the engine like a register row with штатка 0, spelled as the
+  register, the catalog or a pin already spells its code (`norm_code`), cut to
+  a leader's cells like everything else. A cell with `in_load` off is not added,
+  and a cell the catalog already names by its VERIFIX code (Axmedova's lines,
+  left as is on 2 Dec) is not added beside that code.
+- **Nothing about the headcount rule changes.** On a day with a plan elsewhere
+  such a row is `people_locked` — «Rejada yo'q», no box, counted nowhere (the
+  2026-10-26 ruling); on a unit-day that plans nothing it takes a pin like any
+  team. It adds 0 minutes, so no load, ΣN or «Bajarish %» moves. The team
+  is back among the catalog form's «Команда» choices too (`wcPickOpts`).
+- **`cell_only`** marks a row that is on the panel only as a cell (not
+  registered, no plan minutes, no typed pin) — exactly the rows the page did
+  not show before. `auto_check_report.panel` leaves them out, so its «was it
+  on the tab» test still means «could it have been typed».
+- Test: `tests/test_cell_teams_on_page.py`.
