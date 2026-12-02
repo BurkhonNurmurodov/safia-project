@@ -87,48 +87,69 @@ def cell_lines(db: Session, cell, days: Iterable[date]) -> dict[tuple, dict]:
     — every catalog line standing in `cell` on any of `days`, with its ПЛАН and
     ФАКТ on each day it had a quantity row. A day missing from `days` of a
     line = nothing typed there (0)."""
+    return cells_lines(db, [cell], days).get(cell.id, {})
+
+
+def cells_lines(db: Session, cells: Iterable, days: Iterable[date]) -> dict[int, dict[tuple, dict]]:
+    """:func:`cell_lines` for several cells at once — ``{cell id: its lines}``,
+    every unit's catalog and quantities read ONCE (`_labor_inputs` over the
+    union of the units), so «Ro'yxat» and «Tahlil» cost one read, not one per
+    cell. A cell is answered exactly as `cell_lines` alone answers it."""
     days = sorted(set(days))
-    code = norm_code(cell.sap_code)
-    if not days or not code:
-        return {}
-    unit_on = {d: cell_links.value_on(cell, "manager_id", d) for d in days}
-    letter_on = {d: norm_group(cell_links.letter_on(cell, d)) for d in days}
-    units = {u for u in unit_on.values() if u}
-    if not units:
-        return {}
-    prods, shared, per_line = zagruzka_source._labor_inputs(db, units, days[0], days[-1])
-    out: dict[tuple, dict] = {}
-    for mid, products, sh, pl in zagruzka_source._per_span(prods, shared, per_line):
-        keys = pp_calc.line_keys(products)
-        mine = {}
-        for p in products:
-            if p.active and norm_code(p.work_center) == code:
-                mine[(pp_calc.daily_key(p.sap_code, p.name), p.work_center or "",
-                      keys.get(p.id, ""))] = p
-        if not mine:
+    out: dict[int, dict[tuple, dict]] = {}
+    plan, units = [], set()
+    for cell in cells:
+        out[cell.id] = {}
+        code = norm_code(cell.sap_code)
+        if not days or not code:
             continue
-        # Every line of the cell, a Трудоемкость or not — a plan is a plan
-        # (`_lines_of` drops the labor-less ones: they have no minutes).
-        lbk, sap_off = {}, set()
-        for (qk, wc, lk), p in mine.items():
-            lbk.setdefault((wc, qk), []).append((lk, float(p.labor_time or 0)))
-            if not pp_calc.takes_sap(p.sap_code, p.auto_fill):
-                sap_off.add((wc, qk, lk))
+        unit_on = {d: cell_links.value_on(cell, "manager_id", d) for d in days}
+        letter_on = {d: norm_group(cell_links.letter_on(cell, d)) for d in days}
+        mids = {u for u in unit_on.values() if u}
+        if mids:
+            units |= mids
+            plan.append((cell.id, code, unit_on, letter_on, mids))
+    if not plan:
+        return out
+    prods, shared, per_line = zagruzka_source._labor_inputs(db, units, days[0], days[-1])
+    for mid, products, sh, pl in zagruzka_source._per_span(prods, shared, per_line):
+        keys = None
+        for cid, code, unit_on, letter_on, mids in plan:
+            if mid not in mids:
+                continue
+            if keys is None:
+                keys = pp_calc.line_keys(products)
+            mine = {}
+            for p in products:
+                if p.active and norm_code(p.work_center) == code:
+                    mine[(pp_calc.daily_key(p.sap_code, p.name), p.work_center or "",
+                          keys.get(p.id, ""))] = p
+            if not mine:
+                continue
+            # Every line of the cell, a Трудоемкость or not — a plan is a plan
+            # (`_lines_of` drops the labor-less ones: they have no minutes).
+            lbk, sap_off = {}, set()
+            for (qk, wc, lk), p in mine.items():
+                lbk.setdefault((wc, qk), []).append((lk, float(p.labor_time or 0)))
+                if not pp_calc.takes_sap(p.sap_code, p.auto_fill):
+                    sap_off.add((wc, qk, lk))
+            got = out[cid]
 
-        def emit(wc, qk, lk, d, qp, qa, _pv, _av, mid=mid, mine=mine):
-            if unit_on.get(d) != mid:
-                return
-            p = mine[(qk, wc, lk)]
-            mark, grp = letter_on.get(d), norm_group(p.wc_group)
-            if mark and grp and grp != mark:
-                return
-            rec = out.setdefault((qk, wc, lk), {"days": {}})
-            rec["days"][d] = (float(qp or 0), float(qa or 0))
-            rec.update(sap_code=p.sap_code or "", name=" ".join(str(p.name or "").split()),
-                       op=(p.op or "").strip() or None, uom=p.uom,
-                       labor=float(p.labor_time) if p.labor_time is not None else None)
+            def emit(wc, qk, lk, d, qp, qa, _pv, _av, mid=mid, mine=mine, got=got,
+                     unit_on=unit_on, letter_on=letter_on):
+                if unit_on.get(d) != mid:
+                    return
+                p = mine[(qk, wc, lk)]
+                mark, grp = letter_on.get(d), norm_group(p.wc_group)
+                if mark and grp and grp != mark:
+                    return
+                rec = got.setdefault((qk, wc, lk), {"days": {}})
+                rec["days"][d] = (float(qp or 0), float(qa or 0))
+                rec.update(sap_code=p.sap_code or "", name=" ".join(str(p.name or "").split()),
+                           op=(p.op or "").strip() or None, uom=p.uom,
+                           labor=float(p.labor_time) if p.labor_time is not None else None)
 
-        pp_calc.line_facts(lbk, sh, pl, emit, 60.0, sap_off)
+            pp_calc.line_facts(lbk, sh, pl, emit, 60.0, sap_off)
     return out
 
 
@@ -144,18 +165,29 @@ def listed(lines: dict[tuple, dict], days: Iterable[date]) -> list[dict]:
     twice."""
     days = list(days)
     keep = [(ident, rec) for ident, rec in lines.items() if any(worked(rec, d) for d in days)]
-    twice = {}
-    for ident, rec in keep:
-        twice[rec["name"]] = twice.get(rec["name"], 0) + 1
+    twice = _twice(rec for _i, rec in keep)
     out = []
     for ident, rec in keep:
-        extra = None
-        if twice[rec["name"]] > 1:
-            extra = rec["op"] or (("%g" % rec["labor"]) if rec["labor"] is not None else None)
         out.append({"id": sku_id(ident), "name": rec["name"], "sap_code": rec["sap_code"],
-                    "op": extra, "uom": rec["uom"]})
+                    "op": _extra(rec, twice), "uom": rec["uom"]})
     out.sort(key=lambda s: (s["name"].lower(), s["op"] or ""))
     return out
+
+
+def _twice(recs) -> dict:
+    """{SKU name: how many of the cell's lines carry it}."""
+    out: dict = {}
+    for rec in recs:
+        out[rec["name"]] = out.get(rec["name"], 0) + 1
+    return out
+
+
+def _extra(rec: dict, twice: dict) -> Optional[str]:
+    """What tells one SKU from its twin in the same cell: the operation
+    («Faza»), else its Трудоемкость — None for an SKU the cell has once."""
+    if twice.get(rec["name"], 0) > 1:
+        return rec["op"] or (("%g" % rec["labor"]) if rec["labor"] is not None else None)
+    return None
 
 
 # ── the rows, the counts and the figures ─────────────────────────────────────
@@ -209,6 +241,136 @@ def order(rows: list[DefectRow]) -> list[int]:
     for r in rows:
         pos[r.defect_id] = max(pos.get(r.defect_id, -1), r.pos or 0)
     return sorted(pos, key=lambda i: (pos[i], i))
+
+
+# ── every cell at once: «Ro'yxat» and «Tahlil» (2026-12-02) ──────────────────
+
+def line_name(ident: tuple, rec: Optional[dict], twice: dict) -> dict:
+    """An SKU as the register prints it — the sheet's own naming (`listed`).
+    A line the catalog no longer answers for keeps the name its key holds."""
+    if rec:
+        return {"name": rec["name"], "op": _extra(rec, twice), "sap_code": rec["sap_code"],
+                "uom": rec["uom"]}
+    qk = ident[0]
+    local = qk.startswith(pp_calc.LOCAL_PREFIX)
+    return {"name": qk[len(pp_calc.LOCAL_PREFIX):] if local else qk, "op": None,
+            "sap_code": "" if local else qk, "uom": None}
+
+
+def overview(db: Session, cells: list, lo: date, hi: date, today_of: dict,
+             only: Optional[set] = None) -> dict:
+    """Every defect of `cells` over ``lo … hi`` — what «Ro'yxat» lists and
+    «Tahlil» draws. `today_of` = {cell id: that cell's today}: no day past it
+    is read. `only` = the defect ids kept (None = every defect).
+
+    * ``counts`` — every stored count, one per line, defect and day.
+    * ``lines``  — per (cell, SKU line) standing in the period: the sheet's own
+      :func:`figures` over its days, so a line's % here is its «Hafta» / «Oy» %
+      on the sheet for the same days.
+    * a group's brak % POOLS its lines — Σ brak ÷ Σ ФАКТ over the line-days
+      with a typed ФАКТ (the sheet's rule, each line in its own unit); a count
+      in one unit is never added to another's, so the places are ranked by %,
+      and the defects by how often they were written down.
+    """
+    out = {"counts": [], "lines": [], "trend": {}, "defects": [], "cells": [],
+           "total": {"pct": None, "cells_tracked": 0, "cells_brak": 0,
+                     "skus_tracked": 0, "skus_brak": 0, "records": 0}}
+    by_id = {c.id: c for c in cells}
+    if not by_id or lo > hi:
+        return out
+    ids = list(by_id)
+    rows = [r for r in db.query(DefectRow).filter(
+        DefectRow.cell_id.in_(ids), DefectRow.from_date <= hi,
+        (DefectRow.to_date.is_(None)) | (DefectRow.to_date > lo)).all()
+        if only is None or r.defect_id in only]
+    span: dict = {}
+    for r in rows:
+        span.setdefault((r.cell_id, (r.qty_key, r.work_center, r.line_key)), []).append(r)
+    cnt: dict = {}
+    counts = []
+    for x in db.query(DefectCount.id, DefectCount.cell_id, DefectCount.qty_key,
+                      DefectCount.work_center, DefectCount.line_key, DefectCount.defect_id,
+                      DefectCount.date, DefectCount.value, DefectCount.by_name,
+                      DefectCount.updated_at).filter(
+            DefectCount.cell_id.in_(ids), DefectCount.date >= lo, DefectCount.date <= hi).all():
+        if only is not None and x.defect_id not in only:
+            continue
+        if x.date > today_of.get(x.cell_id, hi):
+            continue
+        key = (x.cell_id, (x.qty_key, x.work_center, x.line_key))
+        cnt.setdefault(key, {})[(x.defect_id, x.date)] = float(x.value)
+        counts.append(x)
+    keys = set(span) | set(cnt)
+    if not keys:
+        return out
+
+    firsts = [r.from_date for k in span for r in span[k]] + [x.date for x in counts]
+    start = max(lo, min(firsts))
+    end = min(hi, max(today_of.get(cid, hi) for cid, _i in keys))
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)] if start <= end else []
+    lines = cells_lines(db, [by_id[cid] for cid in {cid for cid, _i in keys}], days)
+    twice = {cid: _twice(recs.values()) for cid, recs in lines.items()}
+
+    trend: dict = {}
+    per_cell: dict = {}
+    for key in sorted(keys, key=lambda k: (k[0], k[1])):
+        cid, ident = key
+        rec = lines.get(cid, {}).get(ident)
+        mine = [d for d in days if d <= today_of.get(cid, hi)]
+        fig = figures(span.get(key, []), cnt.get(key, {}), rec, mine)
+        pb = tf = 0.0
+        tracked = False
+        for ds, v in fig["days"].items():
+            if v["brak"] is None:
+                continue
+            tracked = True
+            slot = trend.setdefault(ds, [0.0, 0.0])
+            if v["fact"]:
+                pb += v["brak"]
+                tf += v["fact"]
+                slot[0] += v["brak"]
+                slot[1] += v["fact"]
+        hit = [d for (_i, d), v in cnt.get(key, {}).items() if v > 0]
+        line = {"cell_id": cid, "ident": ident, "rec": rec,
+                **line_name(ident, rec, twice.get(cid, {})),
+                "tracked": tracked, "brak": bool(hit), "pb": pb, "tf": tf,
+                "pct": (pb * 100.0 / tf) if tf else None,
+                "last": max(hit) if hit else None}
+        out["lines"].append(line)
+        c = per_cell.setdefault(cid, {"cell_id": cid, "pb": 0.0, "tf": 0.0, "tracked": False,
+                                      "brak": False, "skus": 0})
+        c["pb"] += pb
+        c["tf"] += tf
+        c["tracked"] |= tracked
+        c["brak"] |= bool(hit)
+        c["skus"] += 1 if hit else 0
+
+    for c in per_cell.values():
+        c["pct"] = (c["pb"] * 100.0 / c["tf"]) if c["tf"] else None
+    out["cells"] = list(per_cell.values())
+    out["trend"] = {ds: {"brak": round(v[0], 3), "fact": round(v[1], 3)}
+                    for ds, v in sorted(trend.items())}
+
+    times: dict = {}
+    for x in counts:
+        t = times.setdefault(x.defect_id, {"defect_id": x.defect_id, "times": 0, "cells": set()})
+        t["times"] += 1
+        t["cells"].add(x.cell_id)
+    out["defects"] = sorted(({"defect_id": t["defect_id"], "times": t["times"], "cells": len(t["cells"])}
+                             for t in times.values()), key=lambda t: (-t["times"], t["defect_id"]))
+    out["counts"] = counts
+
+    pb = sum(c["pb"] for c in per_cell.values())
+    tf = sum(c["tf"] for c in per_cell.values())
+    out["total"] = {
+        "pct": (pb * 100.0 / tf) if tf else None,
+        "cells_tracked": sum(1 for c in per_cell.values() if c["tracked"] or c["brak"]),
+        "cells_brak": sum(1 for c in per_cell.values() if c["brak"]),
+        "skus_tracked": sum(1 for ln in out["lines"] if ln["tracked"] or ln["brak"]),
+        "skus_brak": sum(1 for ln in out["lines"] if ln["brak"]),
+        "records": len(counts),
+    }
+    return out
 
 
 # ── the shared list ──────────────────────────────────────────────────────────

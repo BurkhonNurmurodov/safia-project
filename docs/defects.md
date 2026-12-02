@@ -94,3 +94,58 @@ The operator's rulings, asked one by one on 2026-11-30:
   after the five job entries (`leaderPhoneMenu`), not as a job of its own.
 - Writes are in the «Jurnal» (`defects.count_set`, `row_added`, `row_removed`,
   `rows_ordered`, `name_edited`).
+
+## «Kiritish» · «Ro'yxat» · «Tahlil» — the page in three tabs (2026-12-02)
+
+The operator: the page was «so specific» — the only way to see a defect was to
+pick ONE cell and ONE SKU, so nobody could tell which cells and which SKUs had
+brak without opening every pair. The page is now three view tabs
+(`SegmentedToggle asTabs`, `?tab=input|register|analytics`, the last one used
+remembered per viewer as `defects.tab`):
+
+- **«Kiritish»** (ru «Ввод», en «Input») — the control sheet, Pareto and month
+  EXACTLY as before (the operator: «keep the 1st tab as it was»); only the tab
+  bar sits in front of its week stepper.
+- **«Ro'yxat»** (ru «Реестр», en «Register») — every stored count of the period
+  across every cell the viewer may read, ONE row each: date · cell (code ·
+  leader, `CellLink`) · brigadir · SKU · defect (its code chip) · brak in the
+  line's own unit · the line's ФАКТ that day · brak % of it · who typed it
+  (the time on hover). Newest first, sortable, searchable, 50 a page; below
+  md each row is a card. **A row opens its control sheet** on «Kiritish» — the
+  cell and SKU picked, the week and month of the row's day (a jump into the
+  cell's own current week is normalised to «this week», so rows can still be
+  added there).
+- **«Tahlil»** (ru «Аналитика», en «Analytics») — tiles: brak % of the period,
+  cells with brak «of N tracked», SKUs with brak «of N tracked»; then WHERE:
+  cells and SKUs ranked by brak % (`RankRow`, eight shown, «Hammasi · N» in the
+  card head); WHAT: the defects by HOW OFTEN they were written down («in N
+  cells»), each in its code's hue; WHEN: brak % per day (per week past 92
+  days, per month past two years) with the period's own % dashed across it.
+  A cell or a defect bar narrows «Ro'yxat» to it (on top of the picks already
+  made); an SKU bar opens its sheet on the week of its last brak.
+- **Units are never added together.** Counts are in each line's own unit (dona,
+  kg, litr, qozon), so a cross-cell «total brak» would add kilos to pieces:
+  places are compared by brak % and defects by how often. A group's brak %
+  POOLS its lines — Σ brak ÷ Σ ФАКТ over the line-days with a typed ФАКТ, the
+  sheet's own «Hafta»/«Oy» rule — so a single line's % on «Tahlil» is its % on
+  the sheet for the same days. A line or cell with brak but no ФАКТ ranks last,
+  its % «—».
+- **«Tracked»** = a defect stood on the line on some day of the period (it had
+  a control sheet); a cell or SKU «with brak» has at least one count.
+- **Period and filters** (shared by the two tabs): `DateRangePicker`, default
+  the LAST 30 DAYS (a month-to-date default opened on a day or two of data at
+  every month's start), and one `FilterPanel` — plant (viewers who may switch),
+  shift → brigadir → cell (each narrowing the next), defect. The lists are what
+  the period holds in the viewer's reach before these picks (`facets`).
+- **One answer**: `GET /api/defects/overview?date_from&date_to&factory&shift&unit&cell&defect`
+  (`routers/defects.py`) — the reach is the page's own (leader: their cells,
+  brigadir: their unit, managers: theirs, top-manager/admin: all, a pinned
+  plant respected); the arithmetic is `defects.overview`, which reads every
+  cell's lines at once through `defects.cells_lines` (one `_labor_inputs` over
+  the union of the units; `cell_lines` is now that for one cell). The read
+  starts at the period's first defect row, so «Barcha vaqt» costs no more than
+  the days defects exist. A count on «Kiritish» refreshes it.
+- Code: `components/defects/DefectsRegister.jsx`, `DefectsAnalysis.jsx`,
+  `defectsUtil.jsx` (the code hue, the code chip — the sheet uses the same
+  `hueOf`); `RankRow` moved from «Auditlar» into `components/ui/Meter.jsx`, so
+  both pages rank with one row. Test: `test_the_register_and_the_analysis`.

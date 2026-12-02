@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactApexChart from "react-apexcharts";
-import { CalendarRange, PieChart, Factory, MessageSquareText, ChevronRight } from "lucide-react";
+import { CalendarRange, PieChart, Factory, MessageSquareText } from "lucide-react";
 import KPICard from "../ui/KPICard";
-import { Meter, SplitBar, SplitLegend } from "../ui/Meter";
+import { Meter, RankRow, SplitBar, SplitLegend } from "../ui/Meter";
 import { SectionHead } from "../ui/DataTable";
 import EmptyState from "../ui/EmptyState";
 import Button from "../ui/Button";
@@ -82,26 +82,6 @@ function bucketize(trend, from, to) {
       return { key: k, n: b?.n || 0, avg: b ? Math.round((b.sum / b.n) * 10) / 10 : null };
     }),
   };
-}
-
-function RankRow({ label, title, value, valueText, sub, color, onClick }) {
-  return (
-    <li>
-      <button type="button" onClick={onClick} title={title}
-        className="w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] outline-none"
-        style={{ borderTop: "1px solid var(--border)" }}>
-        <span className="truncate text-sm" style={{ color: "var(--text-1)" }}>{label}</span>
-        <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
-          <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
-        </span>
-        <span className="flex items-center justify-end gap-2 whitespace-nowrap">
-          <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{valueText}</span>
-          {sub && <span className="hidden sm:inline text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sub}</span>}
-          <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />
-        </span>
-      </button>
-    </li>
-  );
 }
 
 export default function AuditsAnalysis({ period, f, T, onOpen, onClearAll }) {

@@ -1,3 +1,5 @@
+import { ChevronRight } from "lucide-react";
+
 /**
  * The small bars a figure carries so it reads without arithmetic — one file,
  * so a rate, a split and a give-and-take are drawn the same way on every page
@@ -9,6 +11,9 @@
  *              and printing their numbers — the answer to a row of chips
  *   FigureList the two or three rows behind a headline count («who») — a name
  *              and its figure per line, inside a KPI card
+ *   RankRow    one row of a RANKING card: its name, a bar against the list's
+ *              own top, its figure and a quiet note — the whole row a button
+ *              that opens what it ranks («Auditlar», «Nuqsonlar» · «Tahlil»)
  *
  * All presentational: labels and colours come from the caller. A FILL takes a
  * raw hue (a bar is not text); INK on the card takes a `--status-*` /
@@ -88,5 +93,29 @@ export function FigureList({ rows, empty }) {
         </div>
       ))}
     </div>
+  );
+}
+
+// One row of a ranking (an <li> — put it in a <ul>): `value` is the bar's
+// fill in percent of the LIST's top, `valueText` the figure printed, `sub` a
+// muted note beside it (hidden below sm). The row is a button: a ranking is
+// read to open what it ranks.
+export function RankRow({ label, title, value, valueText, sub, color, onClick }) {
+  return (
+    <li>
+      <button type="button" onClick={onClick} title={title}
+        className="w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] outline-none"
+        style={{ borderTop: "1px solid var(--border)" }}>
+        <span className="truncate text-sm min-w-0" style={{ color: "var(--text-1)" }}>{label}</span>
+        <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
+          <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
+        </span>
+        <span className="flex items-center justify-end gap-2 whitespace-nowrap">
+          <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{valueText}</span>
+          {sub && <span className="hidden sm:inline text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sub}</span>}
+          <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />
+        </span>
+      </button>
+    </li>
   );
 }

@@ -189,6 +189,56 @@ class DefectsTest(unittest.TestCase):
         self.assertAlmostEqual(f["total"]["pct"], 2.0)        # 10 ÷ 500, not 16 ÷ 500
         self.assertIsNone(f["days"][t.isoformat()]["pct"])
 
+    def test_the_register_and_the_analysis(self):
+        """«Ro'yxat» / «Tahlil»: every count as one row; a line's % is the
+        sheet's; a group pools its lines; defects ranked by how often."""
+        R = self.R
+        skus = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"]
+        dona = next(s["id"] for s in skus if s["name"] == "Эклер")
+        kg = next(s["id"] for s in skus if s["name"] == "Хамир")
+        big = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=dona, name="Катта размер"))["defect"]
+        fell = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=dona, name="Ерга тушган"))["defect"]
+        self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=kg, defect_id=big["id"]))
+        for s, i, v in ((dona, big["id"], 9), (dona, fell["id"], 5), (kg, big["id"], 1.4)):
+            self.call(R.put_count, R.CountIn(cell_id=self.cell.id, sku=s, defect_id=i,
+                                             date=D.isoformat(), value=v))
+
+        ov = lambda **kw: R.get_overview(**{"date_from": (D - timedelta(days=1)).isoformat(),  # noqa: E731
+                                            "date_to": None, "factory": None, "shift": None,
+                                            "unit": [], "cell": [], "defect": [], **kw},
+                                         db=self.db, payload=ADMIN)
+        o = ov()
+        self.assertEqual(o["period"], {"from": "2026-11-29", "to": "2026-11-30"})
+        self.assertEqual(len(o["rows"]), 3)
+        row = next(r for r in o["rows"] if r["sku_name"] == "Хамир")
+        self.assertEqual((row["value"], row["fact"], row["uom"]), (1.4, 28, "kg"))
+        self.assertAlmostEqual(row["pct"], 5.0)
+        # the lines ranked by their own %: the kg line's 5 % over the dona line's 2 %
+        self.assertEqual([s["name"] for s in o["skus"]], ["Хамир", "Эклер"])
+        self.assertAlmostEqual(o["skus"][1]["pct"], 2.0)
+        self.assertEqual(o["skus"][1]["last"], D.isoformat())
+        # the cell and the whole pool their lines: (14 + 1.4) ÷ (700 + 28)
+        self.assertAlmostEqual(o["total"]["pct"], 15.4 * 100 / 728)
+        self.assertAlmostEqual(o["cells"][0]["pct"], 15.4 * 100 / 728)
+        self.assertEqual((o["total"]["cells_brak"], o["total"]["skus_brak"], o["total"]["records"]), (1, 2, 3))
+        self.assertEqual([d["date"] for d in o["trend"]], [D.isoformat()])   # nothing stood on the 29th
+        # the defects by how often they were written down, never by summed units
+        self.assertEqual([(d["defect_id"], d["times"]) for d in o["defects"]],
+                         [(big["id"], 2), (fell["id"], 1)])
+        self.assertEqual([d["code"] for d in o["facets"]["defects"]], ["D01", "D02"])
+
+        # one defect: its own rows and its own %, the facets still whole
+        one = ov(defect=[fell["id"]])
+        self.assertEqual(len(one["rows"]), 1)
+        self.assertAlmostEqual(one["total"]["pct"], 5 * 100 / 700)
+        self.assertEqual(len(one["facets"]["defects"]), 2)
+        # a unit nobody wrote in: nothing
+        self.assertEqual(ov(unit=[99])["rows"], [])
+        # a leader of no cell reads nothing
+        leader = {"role": "leader", "sub": "9", "full_name": "L", "role_id": 1}
+        self.assertEqual(R.get_overview(date_from=None, date_to=None, factory=None, shift=None,
+                                        unit=[], cell=[], defect=[], db=self.db, payload=leader)["rows"], [])
+
     def test_rename_is_admins_and_unique(self):
         R = self.R
         sku = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"][0]["id"]

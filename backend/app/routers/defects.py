@@ -19,7 +19,7 @@ A count may be typed on a day that is not in the future, that the unit has not
 closed (`idle_lock` — the close that shuts «Zagruzka fayli»), on which the line
 had a ПЛАН or a ФАКТ, and on which the defect stood.
 """
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -264,6 +264,119 @@ def get_month(cell: int, sku: str, month: Optional[str] = None,
     return {"days": [d.isoformat() for d in days], "today": today.isoformat(),
             "figures": fig, "uom": rec["uom"] if rec else None,
             "decimals": defects.decimals(rec["uom"] if rec else None)}
+
+
+@router.get("/overview")
+def get_overview(date_from: Optional[str] = None, date_to: Optional[str] = None,
+                 factory: Optional[int] = None, shift: Optional[int] = None,
+                 unit: list[int] = Query(default=[]), cell: list[int] = Query(default=[]),
+                 defect: list[int] = Query(default=[]),
+                 db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """«Ro'yxat» and «Tahlil» (2026-12-02): every defect written in the period
+    across every cell the caller may read — one row per count, and the figures
+    that say where the brak is (`defects.overview`). `facets` list what the
+    period holds BEFORE the unit / cell / defect filters, so a pick never
+    empties its own list. The default period is the last 30 days."""
+    ctx = _viewer(db, payload)
+    todays: dict = {}
+
+    def today_of_shift(s):
+        if s not in todays:
+            todays[s] = _today(db, s)
+        return todays[s]
+
+    top = max(today_of_shift(s) for s in (None, 1, 2))
+    hi = min(_day(date_to, top), top)
+    lo = _day(date_from, hi - timedelta(days=29))
+    if lo > hi:
+        _refuse(400, "bad_date")
+
+    cand = [cid for (cid,) in db.query(DefectRow.cell_id).filter(
+        DefectRow.from_date <= hi,
+        or_(DefectRow.to_date.is_(None), DefectRow.to_date > lo)).distinct().all()]
+    cells = db.query(Cell).filter(Cell.id.in_(cand)).all() if cand else []
+    fac = None
+    if ctx["read_all"] or ctx["edit_all"]:
+        fac = resolve_factory(db, payload, factory)
+        mids = scoped_manager_ids(db, payload, factory, None)
+        if empty_scope(mids):
+            cells = []
+        elif mids is not None:
+            keep = set(mids)
+            cells = [c for c in cells if c.manager_id in keep]
+        kind = "all"
+    else:
+        kind = "leader" if ctx["role"] == "leader" else "unit"
+    cells = [c for c in cells if _can_read(ctx, c.manager_id, c.leader_id)]
+
+    mgr_ids = {c.manager_id for c in cells if c.manager_id}
+    mgrs = {m.id: m for m in db.query(Manager.id, Manager.name, Manager.shift)
+            .filter(Manager.id.in_(mgr_ids)).all()} if mgr_ids else {}
+    lids = {c.leader_id for c in cells if c.leader_id}
+    leaders = dict(db.query(RoleProfile.id, RoleProfile.name)
+                   .filter(RoleProfile.id.in_(lids)).all()) if lids else {}
+    cell_ids = [c.id for c in cells]
+    did = {i for (i,) in db.query(DefectRow.defect_id).filter(
+        DefectRow.cell_id.in_(cell_ids), DefectRow.from_date <= hi,
+        or_(DefectRow.to_date.is_(None), DefectRow.to_date > lo)).distinct().all()} if cell_ids else set()
+    names = {n.id: n for n in db.query(DefectName).filter(DefectName.id.in_(did)).all()} if did else {}
+    shift_of = lambda c: mgrs[c.manager_id].shift if c.manager_id in mgrs else None  # noqa: E731
+
+    facets = {
+        "units": sorted(({"id": m.id, "name": m.name, "shift": m.shift} for m in mgrs.values()),
+                        key=lambda u: (u["name"] or "").lower()),
+        "cells": sorted(({"id": c.id, "code": c.verifix_code, "leader": leaders.get(c.leader_id),
+                          "unit_id": c.manager_id, "shift": shift_of(c)} for c in cells),
+                        key=lambda c: c["code"] or ""),
+        "defects": sorted(({"id": n.id, "code": n.code, "name": n.name} for n in names.values()),
+                          key=lambda n: n["code"]),
+    }
+
+    units, picked, only = set(unit), set(cell), set(defect) or None
+    sel = [c for c in cells
+           if (shift is None or shift_of(c) == shift)
+           and (not units or c.manager_id in units)
+           and (not picked or c.id in picked)]
+    res = defects.overview(db, sel, lo, hi, {c.id: today_of_shift(shift_of(c)) for c in sel}, only)
+
+    by_cell = {c.id: c for c in sel}
+    line_of = {(ln["cell_id"], ln["ident"]): ln for ln in res["lines"]}
+    rows = []
+    for x in res["counts"]:
+        ident = (x.qty_key, x.work_center, x.line_key)
+        ln = line_of.get((x.cell_id, ident))
+        c = by_cell[x.cell_id]
+        rec = ln["rec"] if ln else None
+        fact = (rec["days"].get(x.date, (0.0, 0.0))[1] or None) if rec else None
+        value = float(x.value)
+        rows.append({
+            "id": x.id, "date": x.date.isoformat(), "cell_id": c.id,
+            "unit_id": c.manager_id, "defect_id": x.defect_id,
+            "sku": defects.sku_id(ident),
+            "sku_name": ln["name"] if ln else ident[0], "op": ln["op"] if ln else None,
+            "sap_code": ln["sap_code"] if ln else "", "uom": ln["uom"] if ln else None,
+            "value": value, "fact": fact,
+            "pct": (value * 100.0 / fact) if fact else None,
+            "by": x.by_name, "at": x.updated_at.isoformat() if x.updated_at else None,
+        })
+    rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
+
+    rank = lambda p: (p is None, -(p or 0))  # noqa: E731 — the highest %, a missing ФАКТ last
+    return {
+        "scope": {"kind": kind, "factory": fac},
+        "period": {"from": lo.isoformat(), "to": hi.isoformat()},
+        "facets": facets,
+        "rows": rows,
+        "total": res["total"],
+        "trend": [{"date": d, **v} for d, v in res["trend"].items()],
+        "cells": sorted(({"cell_id": c["cell_id"], "pct": c["pct"], "skus": c["skus"]}
+                         for c in res["cells"] if c["brak"]), key=lambda c: rank(c["pct"])),
+        "skus": sorted(({"cell_id": ln["cell_id"], "sku": defects.sku_id(ln["ident"]),
+                         "name": ln["name"], "op": ln["op"], "pct": ln["pct"],
+                         "last": ln["last"].isoformat()}
+                        for ln in res["lines"] if ln["brak"]), key=lambda s: rank(s["pct"])),
+        "defects": res["defects"],
+    }
 
 
 @router.get("/names")
