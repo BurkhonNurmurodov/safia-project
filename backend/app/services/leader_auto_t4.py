@@ -60,10 +60,10 @@ BY = "Tasker avtomatik tekshiruvi (#4)"
 # The job, never the pass mark (docs/checklist-auto-checks.md).
 DESCRIPTION = (
     "Tasker'dagi KRU obxodlarini o'z vaqtida o'tkazing: har bir raunddagi "
-    "har bir kartochka to'liq to'ldirilgan bo'lsin."
+    "har bir kartochka bo'yicha tekshiruv o'tkazilgan bo'lsin."
     "\n\nBu vazifani endi tizim o'zi Tasker'dan tekshiradi — skrinshot yuborish "
-    "shart emas. Tekshiruv smena oxirida, vazifa ekranida yozilgan vaqtda "
-    "o'tkaziladi; natija darhol yuboriladi.")
+    "shart emas. Tekshiruv vazifa ekranida yozilgan vaqtda o'tkaziladi; "
+    "natija darhol yuboriladi.")
 
 
 def units(db: Session, shift: int) -> list[Manager]:
