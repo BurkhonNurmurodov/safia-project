@@ -119,6 +119,15 @@ The plan: a `tasker_obxod` check in `leader_auto.CHECKS` (own `CHECK_FROM`
 day), the switch as a flagged one-shot like `leader_auto_rollout`, and a
 dated era in `leader_rule_eras` so past task-4 verdicts never move.
 
+**Only the two КРУ types count** (the operator, 2026-12-02): task 4 reads
+«КРУ чек лист (1-смена)» and «КРУ чек лист (2-смена)» and nothing else —
+«ВНУТРЕНЯЯ ЛОГИСТИКА» and «Аудит Алмата КЗ» stay out. November's catalogue
+(`GET /api/admin/tasker/checklists`, 4 types, 76 checklists) showed each
+КРУ type as three rounds × six sections, the round and its window written
+in the checklist's NAME: «1.1 Холодильник 09:30 - 10:30» … «3.6 Мойка
+14:30 - 15:30» on the day shift (30 checklists), 18:30 · 21:30 · 00:30 at
+night (24, a few departments with a 03:30 round).
+
 **It is blocked on the data.** Task 4's rule (7 Oct, `docs/checklist-ai-review.md`)
 judges COMPLETION — every card's bar full and its count n/n, three obxods at
 9:00 / 11:00 / 15:00, within the shift, both shifts — and says the score is
