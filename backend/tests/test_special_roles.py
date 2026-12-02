@@ -117,6 +117,8 @@ class SpecialRolesFlow(unittest.TestCase):
         self.assertEqual(caps.get("page.view.cells"), "all")
         self.assertEqual(caps.get("admin.tab.logs"), "all")   # an unscoped cap is stored «all»
         self.assertIn(self.key, cap_holder_targets(self.db, "page.view.cells")[0])
+        self.assertEqual(special_roles.names_by_profile(self.db).get(self.key),
+                         [{"id": rid, "name": "Director of Production"}])
 
         # an end date in the past stops it counting
         from app.models import SpecialRoleMember
@@ -125,6 +127,7 @@ class SpecialRolesFlow(unittest.TestCase):
         self.db.commit()
         self._fresh()
         self.assertNotIn("page.view.cells", caps_for_profile(self.db, self.key))
+        self.assertNotIn(self.key, special_roles.names_by_profile(self.db))   # no chip once ended
 
         with mock.patch.object(admin.action_log, "enrich"), \
              mock.patch.object(admin, "grantable_caps", return_value=None):

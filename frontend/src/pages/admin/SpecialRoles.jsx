@@ -11,7 +11,7 @@
 // Editing a role changes every holder at once; the server keeps the 30 Nov
 // rule — a non-admin writes only capabilities they hold (`grantable`, locked
 // rows here). Backend: routers/admin.py «Special roles», services/special_roles.py.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Lock, Pencil, Plus, ShieldPlus, Trash2, CalendarClock, X } from "lucide-react";
 import api from "../../utils/api";
@@ -57,6 +57,58 @@ export function specialCount(data) {
   return new Set((data?.roles || []).flatMap((r) => r.members.map((m) => m.profile_key))).size;
 }
 
+/** {profile_key: [{id, name}]} — the special roles each profile holds NOW
+ *  (an ended membership is left out), in the roles' own order. */
+export function specialByProfile(data) {
+  const out = {};
+  for (const r of data?.roles || []) {
+    for (const m of r.members) {
+      if (!m.ended) (out[m.profile_key] ||= []).push({ id: r.id, name: r.name });
+    }
+  }
+  return out;
+}
+
+/** The chips beside a profile's NAME (2026-12-02) — one outlined chip per
+ *  special role it holds, two at most and «+N» for the rest. With `onOpen` a
+ *  chip is a button that opens the role on «Maxsus rollar» (clicks never
+ *  reach the row under it); without, a plain label (the org chart). Renders
+ *  nothing for a profile with none. */
+export function SpecialChips({ roles, onOpen, className = "ml-1.5" }) {
+  const { t } = useLang();
+  const { tx } = useTranslit();
+  if (!roles?.length) return null;
+  const shown = roles.slice(0, 2);
+  const rest = roles.slice(2);
+  const label = (r) => `${t("admin.special.tab")}: ${tx(r.name)}`;
+  return (
+    <span className={`inline-flex items-center gap-1 align-middle max-w-full ${className}`}>
+      {shown.map((r) => {
+        // A label where nothing opens (the org chart), a button where it does.
+        const Tag = onOpen ? "button" : "span";
+        return (
+          <Tag
+            key={r.id} title={label(r)}
+            {...(onOpen ? { type: "button", "aria-label": label(r),
+              onClick: (e) => { e.stopPropagation(); onOpen(r); } } : {})}
+            className="inline-flex items-center gap-1 min-w-0 max-w-[11rem] px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+            style={{ border: "1px solid var(--border-md)", color: "var(--brand-text)" }}
+          >
+            <ShieldPlus size={10} className="flex-shrink-0" aria-hidden="true" />
+            <span className="truncate">{tx(r.name)}</span>
+          </Tag>
+        );
+      })}
+      {rest.length > 0 && (
+        <span className="text-[10px] font-semibold flex-shrink-0" style={{ color: "var(--text-3)" }}
+          title={rest.map((r) => tx(r.name)).join(", ")}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
 // The checkbox the Personal grants tab draws, for one capability row.
 function Box({ on }) {
   return (
@@ -71,7 +123,7 @@ function Box({ on }) {
 
 const errText = (e, fallback) => e?.response?.data?.detail || fallback;
 
-export default function SpecialRoles() {
+export default function SpecialRoles({ focus = null }) {
   const { t, lang } = useLang();
   const { tl, tx } = useTranslit();
   const qc = useQueryClient();
@@ -79,6 +131,8 @@ export default function SpecialRoles() {
   const { data, isLoading, isError } = useSpecialRoles();
 
   const [search, setSearch] = usePersistentState("special_roles_search", "");
+  // A chip pressed beside a profile's name opens its role here (`focus` = {name, at}).
+  useEffect(() => { if (focus) setSearch(tx(focus.name)); }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState(null);   // {id?, name, caps}
   const [adding, setAdding] = useState(null);     // role
   const [dating, setDating] = useState(null);     // {role, member}

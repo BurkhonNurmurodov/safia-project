@@ -214,9 +214,17 @@ pickers — `docs/plan-custom-roles.md`'s larger redesign is still only a plan).
   `PUT /admin/special-roles/{id}/members` (`profile_key`, `until`),
   `DELETE /admin/special-roles/{id}/members?profile_key=` — each one a named
   row in «Jurnal» (`identity.special_*`).
-- **Not built**: a chip naming the special role beside the profile in its own
-  role's tab or on the org chart; special roles for one LOGIN (they go to the
-  position, as the Profiles page does); deny inside a role.
+- **A chip beside the name** (the operator, the same day: «add the special role
+  chip next to names too») — `SpecialChips` in `SpecialRoles.jsx`, one outlined
+  gold-lettered chip per role the profile holds NOW (an ended one is left out),
+  two at most and «+N»: on every role tab of the Profiles page (the name cell,
+  kept on one line, and the phone card) a chip is a BUTTON opening its role on
+  «Maxsus rollar» (`focus` fills that tab's search); on the org chart a card
+  wears a gold shield badge naming its roles on hover, and the details panel
+  shows the chips under the name as plain labels (`special` on each person of
+  `GET /admin/org-chart`, `special_roles.names_by_profile`).
+- **Not built**: special roles for one LOGIN (they go to the position, as the
+  Profiles page does); deny inside a role.
 - `tests/test_special_roles.py` pins it.
 
 ## On a phone (2026-11-20)

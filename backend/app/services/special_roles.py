@@ -89,6 +89,21 @@ def holders(db: Session, capability: str) -> set[str]:
     return {k for k, caps in by_profile(db).items() if capability in caps}
 
 
+def names_by_profile(db: Session) -> dict[str, list[dict]]:
+    """``{profile_key: [{"id", "name"}]}`` — the special roles each profile
+    holds NOW, by name: the chips beside a person on the org chart."""
+    rows = (
+        db.query(SpecialRoleMember.profile_key, SpecialRole.id, SpecialRole.name)
+        .join(SpecialRole, SpecialRole.id == SpecialRoleMember.role_id)
+        .filter(or_(SpecialRoleMember.until.is_(None), SpecialRoleMember.until >= today()))
+        .all()
+    )
+    out: dict[str, list[dict]] = {}
+    for key, rid, name in sorted(rows, key=lambda r: r[2].lower()):
+        out.setdefault(key, []).append({"id": rid, "name": name})
+    return out
+
+
 def role_caps(db: Session, role_id: int) -> dict[str, str]:
     return {c: (s if s in SCOPES else "own") for c, s in
             db.query(SpecialRoleCap.capability, SpecialRoleCap.scope)

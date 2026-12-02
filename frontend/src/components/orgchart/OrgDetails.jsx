@@ -18,6 +18,7 @@ import { ADMIN_NAV, adminPage } from "../../config/adminNav";
 import { fmtDate, useCanOpenPeople } from "../people/peopleUtil";
 import { ROLE_ICON, roleHue, useNodeText } from "./orgNode";
 import { fill } from "../../pages/admin/orgChartText";
+import { SpecialChips } from "../../pages/admin/SpecialRoles";
 
 /**
  * «Tashkiliy tuzilma» — what the chart says about ONE node: a person's place,
@@ -405,6 +406,9 @@ export default function OrgDetails({ node, data, tree, P, onSelect, onClose, bar
             )}
             <span className="min-w-0 break-words">{sub}</span>
           </div>
+          {node.kind === "person" && (
+            <SpecialChips roles={node.profile?.special} className="mt-1.5 flex-wrap" />
+          )}
         </div>
         <button
           type="button" onClick={onClose} aria-label={P.close} title={P.close}

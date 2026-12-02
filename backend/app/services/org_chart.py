@@ -233,6 +233,7 @@ def build(db: Session) -> dict:
     a_grants, a_denies = _entries(db.query(UserCapability).all(), lambda r: r.telegram_id)
     from app.services import special_roles
     r_grants = special_roles.by_profile(db)
+    r_names = special_roles.names_by_profile(db)
 
     units = db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
     unit_ids = {m.id for m in units}
@@ -287,6 +288,8 @@ def build(db: Session) -> dict:
             "denies":    sorted(p_denies.get(key, [])) if role != "admin" else [],
             "access":    resolve_access(role, matrix, p_grants.get(key), p_denies.get(key),
                                         role_grants=r_grants.get(key)),
+            # the special roles it holds now — chips beside the name
+            "special":   r_names.get(key, []) if role != "admin" else [],
             **extra,
         }
 

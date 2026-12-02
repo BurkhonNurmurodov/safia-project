@@ -3,10 +3,13 @@ import {
   Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown,
   Clock3, Factory, KeyRound, List, LocateFixed, Lock, Maximize2, Minimize2, Minus, PackageOpen, Plus, UserRound,
   UserRoundX,
+  ShieldPlus,
 } from "lucide-react";
 import Button from "../ui/Button";
 import BrandLogo from "../ui/BrandLogo";
 import ProfileAvatar from "../ui/ProfileAvatar";
+import { useLang } from "../../context/LangContext";
+import { useTranslit } from "../../utils/transliterate";
 import { NODE_H, NODE_W, layoutTree, pathTo } from "../../utils/orgTree";
 import { ROLE_ICON, roleHue, useNodeText } from "./orgNode";
 import { heatFill, kindHue } from "./appsNode";
@@ -102,6 +105,11 @@ const Card = memo(function Card({
 }) {
   const { title, sub } = text(node, root);
   const p = node.profile;
+  const { t } = useLang();
+  const { tx } = useTranslit();
+  // The special roles this person holds — a gold shield beside the name,
+  // the roles named on hover (pages/admin/SpecialRoles.jsx).
+  const special = node.kind === "person" ? (p.special || []) : [];
   const vacant = node.kind === "person" && !p.accounts.length;
   // Nothing behind it yet: a position nobody claimed, an app with no screen,
   // the screens that sit in no app.
@@ -185,6 +193,10 @@ const Card = memo(function Card({
         <span className="flex items-center gap-1 flex-shrink-0">
           {mark === "on" && <Badge icon={Check} hue={GREEN} title={P.lensOpen} />}
           {mark === "part" && <Badge icon={Check} hue={YELLOW} title={P.lensLogin} />}
+          {special.length > 0 && (
+            <Badge icon={ShieldPlus} hue="#C8973F"
+              title={`${t("admin.special.tab")}: ${special.map((r) => tx(r.name)).join(", ")}`} />
+          )}
           {personal && <Badge icon={KeyRound} hue={BLUE} title={flag?.personalTip ?? P.personalTip} />}
           {vacant && <Badge icon={UserRoundX} title={P.vacantTip} />}
           {flag?.locked && <Badge icon={Lock} title={flag.lockedTip} />}
