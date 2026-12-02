@@ -130,8 +130,15 @@ inspection by its Tashkent calendar day (2 Dec read at 20:08 already held five
 whole pass (`tasker.cached_daily` — a day 10 min, the history 6 h, a failure
 2 min); a day with NO КРУ card of the shift anywhere is Tasker not answering —
 `no_data`, retried — never a fleet-wide fail. A leader with no cell on the map
-fails `no_department`. The verdict's lines name the missing cards per department (`leader_auto.result_lines` · `utils/autoResult.js`). `completion` is NOT checked: the API has no «n/n», so a
-half-filled card passes.
+fails `no_department`. The verdict's lines name the missing cards per department (`leader_auto.result_lines` · `utils/autoResult.js`). **Completion does not matter** (the operator, 2026-12-02: «What matters is
+if they're inspecting or not») — an inspection that exists is the answer;
+neither the score nor the app's «n/n» is judged. **A Tasker outage past
+`GIVE_UP` fails every leader `not_checked`** (the house rule for every
+automatic check) — accepted by the operator. **Cells in two departments**:
+one passing is enough; the operator asked to be TOLD who they are — on 2 Dec
+five leaders (Abduraupova Nargiza 7313 / 7315, Yo'ldoshev Abbos 9411 / 9414,
+Kenjayeva Dinora 8222 / 8610, Yusupova Visola 8225 / 8321, Jumaniyazov
+Sanjarbek 8821 / 9123).
 
 **The switch** (`services/leader_auto_t4.py`, TEMPORARY, `startup.register_leader_auto_t4`):
 each shift in its own gap — shift 1 at 00:30 on 3 Dec, shift 2 at 16:30 — since
