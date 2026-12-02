@@ -1,4 +1,4 @@
-/* What an AUTOMATIC check (#1, #8, #9, #11 — services/leader_auto.py) found at its
+/* What an AUTOMATIC check (#1, #4, #8, #9, #11 — services/leader_auto.py) found at its
  * hour, as plain lines in the reader's language.
  *
  * The reason sentinel (`__auto__|HH:MM|code`, utils/leaderReason.js) says WHEN
@@ -22,6 +22,8 @@ const T_ALL = {
     pct: "Bajarilishi: {v} (kerak: {target}%)",
     pctBare: "Bajarilishi: {v}",
     concerns: "Yozilgan xavotirlar: {n} ta ({from} – {to})",
+    kru: "Tasker'da tekshirilmagan ({dept}): {cards}",
+    kruUnmapped: "Tasker bo'limiga bog'lanmagan yacheykalar: {codes}",
     late: "Tekshiruv {n} daqiqa kechikib o'tkazilgan",
     kelishNoPlan: "Rejasi yo'q, tekshirilmadi: {codes}",
     kelishEmpty: "Ro'yxati bo'sh, tekshirilmadi: {codes}",
@@ -47,6 +49,8 @@ const T_ALL = {
     pct: "Бажарилиши: {v} (керак: {target}%)",
     pctBare: "Бажарилиши: {v}",
     concerns: "Ёзилган хавотирлар: {n} та ({from} – {to})",
+    kru: "Таскерда текширилмаган ({dept}): {cards}",
+    kruUnmapped: "Таскер бўлимига боғланмаган ячейкалар: {codes}",
     late: "Текширув {n} дақиқа кечикиб ўтказилган",
     kelishNoPlan: "Режаси йўқ, текширилмади: {codes}",
     kelishEmpty: "Рўйхати бўш, текширилмади: {codes}",
@@ -72,6 +76,8 @@ const T_ALL = {
     pct: "Выполнение: {v} (нужно: {target}%)",
     pctBare: "Выполнение: {v}",
     concerns: "Записано обеспокоенностей: {n} ({from} – {to})",
+    kru: "Не проверено в Tasker ({dept}): {cards}",
+    kruUnmapped: "Ячейки без отдела в Tasker: {codes}",
     late: "Проверка прошла с опозданием на {n} мин",
     kelishNoPlan: "Нет плана, не проверялись: {codes}",
     kelishEmpty: "Список пуст, не проверялись: {codes}",
@@ -97,6 +103,8 @@ const T_ALL = {
     pct: "Fulfilment: {v} (needed: {target}%)",
     pctBare: "Fulfilment: {v}",
     concerns: "Concerns written: {n} ({from} – {to})",
+    kru: "Not inspected in Tasker ({dept}): {cards}",
+    kruUnmapped: "Cells with no Tasker department: {codes}",
     late: "The check ran {n} min late",
     kelishNoPlan: "No plan, not checked: {codes}",
     kelishEmpty: "Empty list, not checked: {codes}",
@@ -222,6 +230,18 @@ export function autoResultLines(facts, lang) {
     if (Array.isArray(f.no_plan) && f.no_plan.length) out.push(put(T.kelishNoPlan, { codes: codes(f.no_plan) }));
     if (Array.isArray(f.empty) && f.empty.length) out.push(put(T.kelishEmpty, { codes: codes(f.empty) }));
     if (!lists.length && !(f.no_plan || []).length && !(f.empty || []).length) out.push(T.kelishNone);
+  }
+  // #4 (Tasker КРУ cards, `leader_auto._check_tasker_kru`): the cards with no
+  // inspection, per department.
+  if (Array.isArray(f.kru)) {
+    for (const d of f.kru) {
+      if (d && Array.isArray(d.missing) && d.missing.length) {
+        out.push(put(T.kru, { dept: d.department, cards: d.missing.join(", ") }));
+      }
+    }
+    if (Array.isArray(f.cells_unmapped) && f.cells_unmapped.length) {
+      out.push(put(T.kruUnmapped, { codes: codes(f.cells_unmapped) }));
+    }
   }
   if (f.late_by_min) out.push(put(T.late, { n: f.late_by_min }));
   return out;

@@ -130,7 +130,7 @@ inspection by its Tashkent calendar day (2 Dec read at 20:08 already held five
 whole pass (`tasker.cached_daily` — a day 10 min, the history 6 h, a failure
 2 min); a day with NO КРУ card of the shift anywhere is Tasker not answering —
 `no_data`, retried — never a fleet-wide fail. A leader with no cell on the map
-fails `no_department`. `completion` is NOT checked: the API has no «n/n», so a
+fails `no_department`. The verdict's lines name the missing cards per department (`leader_auto.result_lines` · `utils/autoResult.js`). `completion` is NOT checked: the API has no «n/n», so a
 half-filled card passes.
 
 **The switch** (`services/leader_auto_t4.py`, TEMPORARY, `startup.register_leader_auto_t4`):
@@ -139,8 +139,9 @@ filing refuses an automatic task (`is_auto`) and tonight's night still files
 the 2 Dec screenshot. Per per-task unit with a cell on the map: the hour DATED
 from 3 Dec (`set_deadline(from_day=…)`, no past closing hour moves), the
 leader's instruction, `auto_check`, then `proof_kind` "auto". A leader of such
-a unit with no mapped cell keeps the proof kind they file today (their own
-row); a unit with no mapped cell (Almaty) is not switched. Dry run on 1 Dec
+a unit with no mapped cell keeps the task as they file it today — its proof
+kind, instruction and closing hour, on their own row (the night's unit hour is
+08:00, before the 09:00 day sweep; a kept night leader still closes at 09:00); a unit with no mapped cell (Almaty) is not switched. Dry run on 1 Dec
 (leaders of the 30 Nov copy, the seed map): shift 1 — 16 pass, 42 fail, 9
 unmapped; shift 2 — 0 pass, 41 fail, 5 unmapped (no night department did all
 three rounds). On a scratch copy the switch moved 12 day and 8 night units.

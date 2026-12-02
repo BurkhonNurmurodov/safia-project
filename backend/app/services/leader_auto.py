@@ -2018,6 +2018,13 @@ def result_lines(facts: dict | None, lang: str = "uz",
             out.append(L["kelish_empty"].format(codes=", ".join(map(str, f["empty"][:8]))))
         if not f["lists"] and not f.get("no_plan") and not f.get("empty"):
             out.append(L["kelish_none"])
+    if isinstance(f.get("kru"), list):
+        for d in f["kru"]:
+            if isinstance(d, dict) and d.get("missing"):
+                out.append(L["kru"].format(dept=d.get("department"),
+                                           cards=", ".join(map(str, d["missing"]))))
+        if f.get("cells_unmapped"):
+            out.append(L["kru_unmapped"].format(codes=", ".join(map(str, f["cells_unmapped"][:8]))))
     if f.get("late_by_min"):
         out.append(L["late"].format(n=f["late_by_min"]))
     return out
@@ -2153,6 +2160,8 @@ _RESULT_TEXT = {
            "pct": "Bajarilishi: {v} (kerak: {target}%)",
            "pct_bare": "Bajarilishi: {v}",
            "concerns": "Yozilgan xavotirlar: {n} ta ({frm} – {to})",
+           "kru": "Tasker'da tekshirilmagan ({dept}): {cards}",
+           "kru_unmapped": "Tasker bo'limiga bog'lanmagan yacheykalar: {codes}",
            "late": "Tekshiruv {n} daqiqa kechikib o'tkazilgan",
            "kelish_noplan": "Rejasi yo'q, tekshirilmadi: {codes}",
            "kelish_empty": "Ro'yxati bo'sh, tekshirilmadi: {codes}",
@@ -2176,6 +2185,8 @@ _RESULT_TEXT = {
                 "pct": "Бажарилиши: {v} (керак: {target}%)",
                 "pct_bare": "Бажарилиши: {v}",
                 "concerns": "Ёзилган хавотирлар: {n} та ({frm} – {to})",
+                "kru": "Таскерда текширилмаган ({dept}): {cards}",
+                "kru_unmapped": "Таскер бўлимига боғланмаган ячейкалар: {codes}",
                 "late": "Текширув {n} дақиқа кечикиб ўтказилган",
                 "kelish_noplan": "Режаси йўқ, текширилмади: {codes}",
                 "kelish_empty": "Рўйхати бўш, текширилмади: {codes}",
@@ -2199,6 +2210,8 @@ _RESULT_TEXT = {
            "pct": "Выполнение: {v} (нужно: {target}%)",
            "pct_bare": "Выполнение: {v}",
            "concerns": "Записано обеспокоенностей: {n} ({frm} – {to})",
+           "kru": "Не проверено в Tasker ({dept}): {cards}",
+           "kru_unmapped": "Ячейки без отдела в Tasker: {codes}",
            "late": "Проверка прошла с опозданием на {n} мин",
            "kelish_noplan": "Нет плана, не проверялись: {codes}",
            "kelish_empty": "Список пуст, не проверялись: {codes}",
@@ -2222,6 +2235,8 @@ _RESULT_TEXT = {
            "pct": "Fulfilment: {v} (needed: {target}%)",
            "pct_bare": "Fulfilment: {v}",
            "concerns": "Concerns written: {n} ({frm} – {to})",
+           "kru": "Not inspected in Tasker ({dept}): {cards}",
+           "kru_unmapped": "Cells with no Tasker department: {codes}",
            "late": "The check ran {n} min late",
            "kelish_noplan": "No plan, not checked: {codes}",
            "kelish_empty": "Empty list, not checked: {codes}",

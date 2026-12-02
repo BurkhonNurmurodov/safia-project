@@ -76,9 +76,11 @@ def apply(db: Session, shift: int) -> dict:
         else:
             plan.append((m, cells))
 
-    # A leader with no cell on the map keeps what they file today — read BEFORE
-    # the unit flips, written on their own row.
-    keep: dict[int, str] = {}
+    # A leader with no cell on the map keeps the task as they file it today —
+    # its proof kind, instruction and closing hour, read BEFORE the unit
+    # changes and written on their own row (the hour dated like the unit's).
+    from app.services import leader_close
+    keep: dict[int, tuple[str, str, str]] = {}
     for m, cells in plan:
         for prof in (db.query(RoleProfile)
                      .filter(RoleProfile.role == "leader", RoleProfile.manager_id == m.id,
@@ -86,11 +88,17 @@ def apply(db: Session, shift: int) -> dict:
             own = [cid for cid, lid in cells if lid == prof.id]
             if not any(cid in mapped for cid in own):
                 cfg = leader_tasks.effective_leader_config(db, prof, shift).get(TASK_ID) or {}
-                keep[prof.id] = cfg.get("proof_kind") or "screenshot"
+                keep[prof.id] = (cfg.get("proof_kind") or "screenshot",
+                                 cfg.get("description") or "",
+                                 leader_close.closing_time(cfg, shift)[0])
                 out["kept_proof"].append(
                     f"{prof.name} · {', '.join(codes.get(c, str(c)) for c in own) or '—'}")
-    for pid, kind in keep.items():
+    for pid, (kind, text, hhmm) in keep.items():
         leader_tasks.set_proof_kind(db, task_id=TASK_ID, proof_kind=kind, leader_id=pid)
+        if text:
+            leader_tasks.set_description(db, task_id=TASK_ID, description=text, leader_id=pid)
+        leader_tasks.set_deadline(db, task_id=TASK_ID, deadline=hhmm, leader_id=pid,
+                                  from_day=FROM_DAY, by=BY)
 
     # ORDER (the 20 Sep lesson): the hour and the instruction first, the check
     # name next, the switch last.
