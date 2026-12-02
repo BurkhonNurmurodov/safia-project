@@ -11,6 +11,9 @@ with no inspection is ABSENT, never 0.
 """
 from __future__ import annotations
 
+import json
+import logging
+import threading
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from typing import Iterable, Optional
@@ -18,10 +21,26 @@ from typing import Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.services import tasker
-from app.services.verifix import TZ
+from app.services.verifix import TZ, _put
 
-PAST_TTL_S = 6 * 3600.0   # a month that is over changes no more
-LIVE_TTL_S = 600.0        # the month in progress: task 4's own day cache
+log = logging.getLogger(__name__)
+
+# A month's scores are KEPT (2026-12-02, the operator: «switching months are
+# taking soo long»): one Tasker read of a month holds EVERY department, so it is
+# stored whole — `app_settings` `tasker_month:YYYY-MM`, each department's
+# shift-day scores — and a department or month switch reads the store. A month
+# read more than CLOSED_AFTER days past its last night is final; the month in
+# progress is re-read once LIVE_TTL_S old, served from the store meanwhile for
+# up to STALE_S while a re-read runs behind it. Opening a month warms the one
+# before it, so stepping back finds it kept.
+K_MONTH = "tasker_month:"
+CLOSED_AFTER = 2          # days
+LIVE_TTL_S = 600.0        # the month in progress: as fresh as task 4's day cache
+STALE_S = 2 * 3600.0      # older than this, a request waits for the re-read
+
+_LOCKS: dict[str, threading.Lock] = {}
+_GUARD = threading.Lock()
+_BEHIND: set[str] = set()   # months being read in the background
 
 
 def departments(db: Session, unit_ids: Optional[Iterable[int]] = None) -> list[dict]:
@@ -52,16 +71,15 @@ def departments(db: Session, unit_ids: Optional[Iterable[int]] = None) -> list[d
     return out
 
 
-def day_scores(branches: list[dict], branch_id: str, shifts: set[int],
-               first: date, last: date) -> dict[str, float]:
-    """{iso day: score} for `first`…`last` — absent days are left out."""
-    per: dict[tuple[int, date], list[float]] = {}
+def shift_scores(branches: list[dict], first: date, last: date) -> dict[str, dict[str, dict[str, float]]]:
+    """{branch_id: {"1" | "2": {iso day: mean of that shift-day's КРУ card
+    values}}} for `first`…`last`, every department at once."""
+    per: dict[tuple[str, int, date], list[float]] = {}
     for b in branches:
-        if str(b.get("branch_id") or "") != branch_id:
-            continue
+        bid = str(b.get("branch_id") or "")
         for cl in tasker._items(b.get("checklists") or []):
             shift = tasker.KRU_TYPES.get(tasker.clean(cl.get("type_name")).casefold())
-            if shift not in shifts:
+            if not shift:
                 continue
             hour = tasker._start_hour(tasker.clean(cl.get("checklist_name")))
             for x in tasker._items(cl.get("daily") or []):
@@ -74,25 +92,135 @@ def day_scores(branches: list[dict], branch_id: str, shifts: set[int],
                     continue
                 if shift == 2 and hour is not None and hour < 12:
                     d -= timedelta(days=1)   # 00:30 round of the night before
-                per.setdefault((shift, d), []).append(v)
-    by_day: dict[date, list[float]] = {}
-    for (_, d), vals in per.items():
-        if first <= d <= last:
-            by_day.setdefault(d, []).append(sum(vals) / len(vals))
-    return {d.isoformat(): round(sum(v) / len(v), 2) for d, v in sorted(by_day.items())}
+                if first <= d <= last:
+                    per.setdefault((bid, shift, d), []).append(v)
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    for (bid, shift, d), vals in per.items():
+        out.setdefault(bid, {}).setdefault(str(shift), {})[d.isoformat()] = round(sum(vals) / len(vals), 6)
+    return out
+
+
+def combine(by_shift: dict, shifts: set[int]) -> dict[str, float]:
+    """A department-day = the mean over the shifts asked of each shift-day."""
+    by_day: dict[str, list[float]] = {}
+    for s in shifts:
+        for d, v in (by_shift.get(str(s)) or {}).items():
+            by_day.setdefault(d, []).append(v)
+    return {d: round(sum(v) / len(v), 2) for d, v in sorted(by_day.items())}
+
+
+def day_scores(branches: list[dict], branch_id: str, shifts: set[int],
+               first: date, last: date) -> dict[str, float]:
+    """{iso day: score} for `first`…`last` — absent days are left out."""
+    return combine(shift_scores(branches, first, last).get(branch_id, {}), shifts)
+
+
+# ── the kept months ──────────────────────────────────────────────────────────
+
+def _last(first: date) -> date:
+    return first.replace(day=monthrange(first.year, first.month)[1])
+
+
+def _key(first: date) -> str:
+    return K_MONTH + first.strftime("%Y-%m")
+
+
+def _load(db: Session, first: date) -> Optional[dict]:
+    from app.models import AppSetting
+    # A column read, never the ORM row: another thread may have just written it.
+    raw = db.query(AppSetting.value).filter(AppSetting.key == _key(first)).scalar()
+    try:
+        rec = json.loads(raw) if raw else None
+        rec["at"] = datetime.fromisoformat(rec["read_at"])
+        return rec
+    except (TypeError, ValueError, KeyError):
+        return None
+
+
+def _closed(first: date, at: datetime) -> bool:
+    return at.date() > _last(first) + timedelta(days=CLOSED_AFTER)
+
+
+def _age(rec: dict, now: datetime) -> float:
+    return (now - rec["at"]).total_seconds()
+
+
+def read(db: Session, first: date) -> dict:
+    """Read the month from Tasker and keep it; one read per month at a time —
+    a second caller waits for the first and takes what it kept."""
+    key = _key(first)
+    with _GUARD:
+        lock = _LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        now = datetime.now(TZ)
+        rec = _load(db, first)
+        if rec and (_closed(first, rec["at"]) or _age(rec, now) < LIVE_TTL_S):
+            return rec
+        last = _last(first)
+        to = min(last + timedelta(days=1), now.date())   # the last night's 00:30 round
+        scores = shift_scores(tasker._checklists_daily(db, first, to), first, last)
+        stamp = now.isoformat(timespec="seconds")
+        _put(db, key, json.dumps({"read_at": stamp, "scores": scores}, ensure_ascii=False, separators=(",", ":")))
+        db.commit()
+        return {"read_at": stamp, "at": now, "scores": scores}
+
+
+def _behind(first: date) -> None:
+    """Read `first` on a thread of its own, unless it is kept fresh already."""
+    key = _key(first)
+    with _GUARD:
+        if key in _BEHIND:
+            return
+        _BEHIND.add(key)
+
+    def run():
+        from app.database import SessionLocal
+        db = SessionLocal()
+        try:
+            read(db, first)
+        except Exception:
+            db.rollback()
+            log.warning("tasker results: reading %s behind failed", key, exc_info=True)
+        finally:
+            db.close()
+            with _GUARD:
+                _BEHIND.discard(key)
+
+    threading.Thread(target=run, daemon=True, name=f"tasker-month-{key}").start()
+
+
+def kept(db: Session, first: date) -> Optional[dict]:
+    """The month's scores from the store — read from Tasker only when there are
+    none, or the month in progress is older than STALE_S; a merely old one is
+    served and re-read behind. Opening a month warms the month before it."""
+    now = datetime.now(TZ)
+    rec = _load(db, first)
+    if rec is None or (not _closed(first, rec["at"]) and _age(rec, now) >= STALE_S):
+        try:
+            rec = read(db, first)
+        except tasker.TaskerError:
+            if rec is None:
+                raise
+            db.rollback()   # Tasker failed: the kept copy is better than nothing
+    elif not _closed(first, rec["at"]) and _age(rec, now) >= LIVE_TTL_S:
+        _behind(first)
+    prev = (first - timedelta(days=1)).replace(day=1)
+    before = _load(db, prev)
+    if before is None or not _closed(prev, before["at"]):
+        if before is None or _age(before, now) >= LIVE_TTL_S:
+            _behind(prev)
+    return rec
 
 
 def month(db: Session, branch_id: str, first: date, shifts: set[int]) -> dict:
     """The month's day scores and their mean. TaskerError when Tasker fails."""
     today = datetime.now(TZ).date()
-    last = first.replace(day=monthrange(first.year, first.month)[1])
+    last = _last(first)
     days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
     scores: dict[str, float] = {}
     if first <= today:
-        to = min(last + timedelta(days=1), today)   # the last night's 00:30 round
-        live = to >= today - timedelta(days=1)
-        data = tasker.cached_daily(db, first, to, LIVE_TTL_S if live else PAST_TTL_S)
-        scores = day_scores(data, branch_id, shifts, first, last)
+        rec = kept(db, first)
+        scores = combine((rec.get("scores") or {}).get(branch_id, {}), shifts)
     vals = list(scores.values())
     # Today counts once it has a score — its cards may still be coming.
     elapsed = sum(1 for d in days if d < today.isoformat()) + (today.isoformat() in scores)

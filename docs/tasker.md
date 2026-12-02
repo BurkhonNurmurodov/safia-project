@@ -250,7 +250,19 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
   faint red stripe stands where it is missing (a past day only); the card
   says how many days of the month so far had one («Tekshiruv bo'lgan kunlar»
   n / the days before today, plus today once it has a score; the rest named). The average is the mean of the dots.
-- Read through `tasker.cached_daily` (this month 10 min, a past one 6 h).
+- **A month is KEPT, every department at once** (2026-12-02, the operator:
+  «switching months are taking soo long»): one Tasker read of
+  `/checklists/daily` holds every department's month, so its shift-day scores
+  are stored whole in `app_settings` `tasker_month:YYYY-MM` (~65 KB) and every
+  department or month switch is served from there (well under a millisecond
+  of work). A month read more than 2 days past its last night is final and
+  never read again; the month in progress is re-read once 10 minutes old —
+  served from the store meanwhile, re-read behind the answer — and a request
+  waits for Tasker only when nothing is kept or the kept copy is over 2 hours
+  old (a Tasker failure then serves the kept copy). Opening a month reads the
+  month before it in the background, so «‹» finds it kept. One read per month
+  at a time (`read`'s lock). It survives deploys; the old in-memory cache
+  (`cached_daily`) did not.
 - **A switch answers at once** (the operator, 2026-12-02: «When you change the
   months until data loads nothing is changing … the user thinks the selector
   didn't work»): the old month is never kept on screen while the new one
