@@ -369,6 +369,8 @@ async def lifespan(app: FastAPI):
     later(hasan_kitchen_guest)               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
     from app.startup import artikova_a2733_group_b
     later(artikova_a2733_group_b)            # 1 Dec: Artikova Masuda's A2733 eclair lines → group B
+    from app.startup import artikova_a2733_group_a
+    later(artikova_a2733_group_a)            # 3 Dec: her other A2733 lines → group A
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
     # what the 24th leaves empty (once; mirrored in passenger_wsgi.py).
     from app.startup import carry_plan_nov24

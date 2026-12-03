@@ -1368,3 +1368,13 @@ department through `tasker.set_cells`; a department not yet on the map («Спе
 Заказ A1261») is found by name in Tasker's own list. Once
 (`oneshot:tasker_cells_add_rest_dec02`, whose value says what each department
 got).
+
+**3 Dec — the rest of her A2733 lines → group A.** The operator, on cell 7315's
+page: «can you move products to the A team which is not marked with the B».
+Every A2733 line of her unit with no letter — 13 that day (ids 586–598: the
+Опер. 0040 eclairs, «ПП Мини профитроли», «ПП Эклер», Рафаэлло / Тирамису and
+the three Шу эклеры) — takes **A**, the letter of her cell 7313
+(`startup.artikova_a2733_group_a`, flag `oneshot:artikova_a2733_group_a_dec03`,
+the same frozen-first writer). Unlettered, their minutes had been split evenly
+over 7313 and 7315, so on 3 Dec «A2733 · A» read 43 % and «A2733 · B» 118 %;
+each team now counts only its own lines (≈ 86 % / 84 % on that day's plan).

@@ -319,6 +319,8 @@ try:
     hasan_kitchen_guest()               # 1 Dec: a guest for Abdullayev Hasan, «Oshxona» only
     from app.startup import artikova_a2733_group_b
     artikova_a2733_group_b()            # 1 Dec: Artikova Masuda's A2733 eclair lines → group B
+    from app.startup import artikova_a2733_group_a
+    artikova_a2733_group_a()            # 3 Dec: her other A2733 lines → group A
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24

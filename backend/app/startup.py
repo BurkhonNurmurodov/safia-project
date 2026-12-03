@@ -11921,6 +11921,73 @@ def artikova_a2733_group_b() -> None:
         db.close()
 
 
+# ── 3 Dec: and every OTHER A2733 line of hers → group A ─────────────────────
+# The operator, 2026-12-03, on cell 7315's page: «can you move products to the
+# A team which is not marked with the B». Her A2733 lines carrying no letter —
+# 13 that day, ids 586–598 (the Опер. 0040 eclairs, the ПП lines, the Шу and
+# Рафаэлло/Тирамису lines) — take A, the letter of her cell 7313. Until then
+# their minutes were unclaimed and split evenly over 7313 and 7315
+# (`wc_group.share`), which read A at 43 % and B at 118 % on 3 Dec. Same writer
+# as the B fix: catalog frozen first, counts from the shift in progress.
+ARTIKOVA_A2733_A_FLAG = "oneshot:artikova_a2733_group_a_dec03"
+
+
+def artikova_a2733_group_a() -> None:
+    from app.models import PPProduct
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · A2733 qolgan pozitsiyalari A guruhiga"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_A2733_A_FLAG).first():
+            return
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        if len(units) != 1:
+            print(f"[startup] Artikova A2733 → A: {len(units)} units match — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Artikova Masuda» bo'limlari", [m.name for m in units] or "topilmadi")],
+                       open=_REPORT_PRODUCTION)
+            return
+        mid = units[0].id
+        pp_catalog.lock(db, [mid])
+        prods = (db.query(PPProduct)
+                 .filter(PPProduct.manager_id == mid,
+                         PPProduct.work_center == ARTIKOVA_A2733_B_WC,
+                         PPProduct.wc_group.is_(None))
+                 .order_by(PPProduct.sort_order, PPProduct.id).all())
+        if prods:
+            eff = pp_catalog.freeze(db, mid, "group A · A2733 (one-shot)")
+            for p in prods:
+                p.wc_group = "A"
+        db.add(AppSetting(key=ARTIKOVA_A2733_A_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        if not prods:
+            print(f"[startup] Artikova A2733 → A: no unlettered line in unit {mid} — nothing changed")
+            _dm_report("warn", title, status="Harfsiz pozitsiya qolmagan", open=_REPORT_PRODUCTION)
+            return
+        action_log.record_system(
+            "catalog", "catalog.group_set",
+            target_kind="catalog", target_id=f"{mid}:bulk:{len(prods)}",
+            target_name=f"{len(prods)} × {ARTIKOVA_A2733_B_WC}", unit_id=mid,
+            details=[("rows", len(prods)), ("group", "A"), ("from", eff.isoformat())],
+            reason="Operator, 2026-12-03: Artikova Masuda's A2733 lines not marked B → group A")
+        print(f"[startup] Artikova A2733 → A: unit {mid}, {len(prods)} lines from {eff}: "
+              f"{[p.id for p in prods]}")
+        _dm_report("ok", title,
+                   status=f"{len(prods)} ta pozitsiya A guruhida, {eff.isoformat()} dan",
+                   rows=[("📦", "A ga o'tdi", [f"{p.sap_code} · {p.op or '—'} · {p.name}" for p in prods])],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova A2733 → A failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 24 Nov: yesterday's plan and headcount carried into today (docs/data-fixes.md) ─
 # The operator, 2026-11-24, after the 06:00 container figures came out empty:
 # «put the plan and the workers for today getting information from yesterday
