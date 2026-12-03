@@ -424,7 +424,10 @@ requests is a fact, not a verdict.
 ## «Hisobotlar» — «Liderlar KPI — o'rtacha ball», the leaders' average KPI (2026-12-03)
 
 The operator, on «Asosiy ko'rsatkichlar»: «add the figure of all Leaders'
-average KPI in Key Figures». One row, `kpi.avgTotal`, the LAST of Key figures
+average KPI in Key Figures». One row, `kpi.avgTotal`, **named «Liderlar KPI»**
+(ru «KPI лидеров», en «Leaders' KPI») since the same day — the operator had the
+word «average» taken off it and the three audit rows below («o'rtacha ball»
+until then; the unit column still says «ball / 5»), the LAST of Key figures
 (a reader's saved order puts a new figure at the end anyway) and in no other
 table — the Executive summary does not carry it.
 
