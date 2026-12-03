@@ -467,6 +467,8 @@ async def lifespan(app: FastAPI):
     later(undo_copy_nov27_five)                 # 26 Nov: that copy taken back for five supervisors (once)
     from app.startup import shift1_copy_nov30
     later(shift1_copy_nov30)                    # 30 Nov: the first shift's ПЛАН, then «Odam soni», onto 1 Dec (once)
+    from app.startup import shift1_copy_dec03
+    later(shift1_copy_dec03)                    # 3 Dec: the first shift's ПЛАН, then «Odam soni», onto 4 Dec (once)
     from app.startup import own_day_refill_nov27_28
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
     from app.services import zaga_k_nov27_28

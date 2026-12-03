@@ -14184,13 +14184,14 @@ PLAN_COPY_NOV30_FLAG = "oneshot:plan_copy_nov30_to_dec01_shift1"
 PEOPLE_COPY_NOV30_FLAG = "oneshot:people_copy_nov30_to_dec01_shift1"
 
 
-def shift1_copy_nov30() -> None:
-    """…and a supervisor who had already filled ANY plan for 1 Dec is left
-    alone entirely — no people copied onto their unit either."""
+def _shift1_copy_day(plan_flag: str, people_flag: str, src: date, dst: date) -> None:
+    """The first shift's `src` ПЛАН, then its «Odam soni», into `dst` — and a
+    supervisor who had already filled ANY plan for `dst` is left alone
+    entirely: no plan copied and no people onto their unit either (read
+    before the plan copy runs). Once per flag pair."""
     from app.models import Manager
     from app.services import plan_carry
 
-    src, dst = date(2026, 11, 30), date(2026, 12, 1)
     db = SessionLocal()
     try:
         filled = frozenset(m.id for m in db.query(Manager).filter(Manager.shift == 1,
@@ -14198,8 +14199,25 @@ def shift1_copy_nov30() -> None:
                            if plan_carry.has_plan(db, m.id, dst))
     finally:
         db.close()
-    _shift1_plan_copy(PLAN_COPY_NOV30_FLAG, src, dst)
-    _shift1_people_copy(PEOPLE_COPY_NOV30_FLAG, src, dst, skip=filled)
+    _shift1_plan_copy(plan_flag, src, dst)
+    _shift1_people_copy(people_flag, src, dst, skip=filled)
+
+
+def shift1_copy_nov30() -> None:
+    _shift1_copy_day(PLAN_COPY_NOV30_FLAG, PEOPLE_COPY_NOV30_FLAG,
+                     date(2026, 11, 30), date(2026, 12, 1))
+
+
+# 3 Dec, 19:00: the same words — «make plans for tomorrow getting from today
+# and people too. dont touch the plan who already filled it … just for shift
+# one». 3 Dec → 4 Dec by the 30 Nov rule.
+PLAN_COPY_DEC03_FLAG = "oneshot:plan_copy_dec03_to_dec04_shift1"
+PEOPLE_COPY_DEC03_FLAG = "oneshot:people_copy_dec03_to_dec04_shift1"
+
+
+def shift1_copy_dec03() -> None:
+    _shift1_copy_day(PLAN_COPY_DEC03_FLAG, PEOPLE_COPY_DEC03_FLAG,
+                     date(2026, 12, 3), date(2026, 12, 4))
 
 
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni

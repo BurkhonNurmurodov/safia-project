@@ -1160,6 +1160,14 @@ plan copy runs, `plan_carry.has_plan`; the people helper's new `skip`). On
 26 → 27 such a unit could still take the 26th's people on a team it planned and
 left uncounted.
 
+**…and 3 Dec → 4 Dec** (`startup.shift1_copy_dec03`, flags
+`oneshot:plan_copy_dec03_to_dec04_shift1` and
+`oneshot:people_copy_dec03_to_dec04_shift1`, 2026-12-03 19:00), the same words
+again («dont touch the plan who already filled it … just for shift one»). The
+30 Nov step's body is now ONE helper, `startup._shift1_copy_day(plan_flag,
+people_flag, src, dst)` — filled supervisors read first, then the plan, then
+the people with them skipped — so a further day is one three-line one-shot.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md
