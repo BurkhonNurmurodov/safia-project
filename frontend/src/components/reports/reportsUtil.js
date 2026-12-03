@@ -39,6 +39,7 @@ const nf = (n, d = 0) => {
  *   num2  — two decimals (a KPI score out of 5.0 — the «Liderlar KPI» page's
  *           own «3.84 / 5»)
  *   pct   — a whole percent with its sign
+ *   pct2  — a percent to two decimals (brak %, «Nuqsonlar»' own precision)
  *   min   — minutes, whole
  *   money — MILLIONS of so'm, two decimals (TopSim's «MEUR»; the operator,
  *           2026-11-02: «Unit is MUZS not UZS») — the unit column says «mln»
@@ -51,6 +52,7 @@ export function fmtCell(v, fmt, bare = false) {
   switch (fmt) {
     case "text":  return String(v);
     case "pct":   return `${nf(v, Number.isInteger(Number(v)) ? 0 : 1)}${bare ? "" : "%"}`;
+    case "pct2":  return `${nf(v, 2)}${bare ? "" : "%"}`;
     case "num1":  return nf(v, 1);
     case "num2":  return nf(v, 2);
     case "min":   return nf(v, 0);
@@ -70,6 +72,7 @@ export function fmtDelta(d, fmt) {
   const sign = v > 0 ? "+" : "−";
   const abs = Math.abs(v);
   if (fmt === "pct") return `${sign}${nf(abs, Number.isInteger(abs) ? 0 : 1)} p.p.`;
+  if (fmt === "pct2") return `${sign}${nf(abs, 2)} p.p.`;
   if (fmt === "money") return `${sign}${nf(abs / 1e6, 2)}`;
   return `${sign}${nf(abs, fmt === "num2" ? 2 : fmt === "num1" ? 1 : 0)}`;
 }
@@ -80,7 +83,7 @@ export function fmtDelta(d, fmt) {
  *  «—». */
 export function deltaText(row) {
   if (row?.no_delta === "partial") return "·";
-  if (row?.delta != null && Number(row.delta) === 0) return row.fmt === "pct" ? "0 p.p." : "0";
+  if (row?.delta != null && Number(row.delta) === 0) return row.fmt === "pct" || row.fmt === "pct2" ? "0 p.p." : "0";
   return fmtDelta(row?.delta, row?.fmt) || DASH;
 }
 
@@ -91,6 +94,7 @@ export function deltaText(row) {
 const LOWER_IS_BETTER = new Set([
   "idle.idleMin", "idle.idlePct", "idle.idlePerDay", "cost.costSum",
   "production.shortMin", "personnel.turnRate", "quality.complaints",
+  "defects.brak",
 ]);
 const HIGHER_IS_BETTER = new Set([
   "production.fulfil", "production.eff", "personnel.attRate",
@@ -99,6 +103,8 @@ const HIGHER_IS_BETTER = new Set([
   // Tasker's SELF-score is left neutral: nobody has ruled what a good one is
   // («Tasker natijalari» paints no band), so a change in it is a fact.
   "audit.kru", "audit.tech",
+  // The leaders' Monitoring success — the board's own Reyting, banded there.
+  "checklist.avg",
 ]);
 
 export function deltaTone(rowKey, delta) {
@@ -167,7 +173,7 @@ const UOM_BY_KEY = {
   counted: "count", uplifted: "count", units: "count", cells: "count",
   avgTotal: "score",
 };
-const UOM_BY_FMT = { pct: "pct", min: "min", money: "money", int: "count" };
+const UOM_BY_FMT = { pct: "pct", pct2: "pct", min: "min", money: "money", int: "count" };
 
 export function uomOf(row, T) {
   const kind = UOM_BY_KEY[String(row.key).split(".").pop()] || UOM_BY_FMT[row.fmt];

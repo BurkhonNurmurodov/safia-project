@@ -366,6 +366,60 @@ def _audits_by_month(db: Session, months: list[dict], scope: dict,
     return out
 
 
+def _brak_by_month(db: Session, months: list[dict], scoped: Optional[list[int]],
+                   shift: Optional[int]) -> dict:
+    """Per month: brak % (the operator, 2026-12-03: «Add Brak %») — «Nuqsonlar»
+    «Tahlil»'s headline tile, `defects.overview`'s `total.pct`: Σ brak ÷ Σ ФАКТ
+    over the line-days with a typed ФАКТ, every line in its own unit. The cells
+    are the ones the page's «Tahlil» would read for a viewer who sees them all
+    (`routers/defects.get_overview`'s selection): a defect sheet standing in
+    the month, in the scope — the units of `scoped` (None = every unit; the
+    plant, the viewer's lock and the brigadir pick, as the KPI rows read them)
+    on `shift` — each read to its own shift-day. Two decimals, as the page
+    prints it. None («—») where no sheet stood or no ФАКТ was typed; a fault
+    costs this figure, never the report."""
+    from sqlalchemy import or_
+
+    from app.models import Cell, DefectRow, Manager
+    from app.routers import defects as defects_page
+    from app.services import defects
+
+    out: dict[str, Optional[float]] = {}
+    todays: dict = {}
+
+    def today_of(s):
+        if s not in todays:
+            todays[s] = defects_page._today(db, s)
+        return todays[s]
+
+    keep = None if scoped is None else set(scoped)
+    for m in months:
+        out[m["ym"]] = None
+        try:
+            lo = m["from"]
+            hi = min(m["to"], max(today_of(s) for s in (None, 1, 2)))
+            if lo > hi:
+                continue
+            cand = [cid for (cid,) in db.query(DefectRow.cell_id).filter(
+                DefectRow.from_date <= hi,
+                or_(DefectRow.to_date.is_(None), DefectRow.to_date > lo)).distinct().all()]
+            cells = [c for c in (db.query(Cell).filter(Cell.id.in_(cand)).all() if cand else [])
+                     if keep is None or c.manager_id in keep]
+            mids = {c.manager_id for c in cells if c.manager_id}
+            sh = dict(db.query(Manager.id, Manager.shift).filter(Manager.id.in_(mids)).all()) if mids else {}
+            sel = [c for c in cells if shift is None or sh.get(c.manager_id) == shift]
+            if not sel:
+                continue
+            pct = defects.overview(db, sel, lo, hi, {c.id: today_of(sh.get(c.manager_id)) for c in sel},
+                                   None)["total"]["pct"]
+            out[m["ym"]] = None if pct is None else round(float(pct), 2)
+        except Exception:                       # noqa: BLE001 — «—», never a failed report
+            log.exception("reports: brak %% %s failed", m["ym"])
+            db.rollback()
+            out[m["ym"]] = None
+    return out
+
+
 class _Clock:
     """How long each part of ONE build took — carried on the payload as
     `timings` and logged once, so «why does the report take so long to open»
@@ -439,6 +493,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     arc_n: dict = {}
     kpi_avg: dict = {}
     audits: dict = {}
+    brak: dict = {}
     # None = not this viewer's section (`_sees_cost`), and `services/reports`
     # then leaves «Xarajat» out of the payload; {} per month = theirs, empty.
     cost: Optional[dict] = {m0["ym"]: {} for m0 in months} if _sees_cost(db, payload) else None
@@ -505,6 +560,9 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         # averages, in the same scope (`_audits_by_month`).
         with clock("audits"):
             audits = _audits_by_month(db, months, kpi_scope, scoped)
+        # Brak % — «Nuqsonlar» «Tahlil»'s headline, in the same scope.
+        with clock("defects"):
+            brak = _brak_by_month(db, months, scoped, shift)
 
     # Verifix's own count of cells, shift-managers, brigadirs and leaders
     # (`services/verifix_scope.py`): the cells — and the brigadirs over them,
@@ -528,7 +586,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     return {
         "ym": mo["ym"], "built_at": built_at, "timings": timings,
         "plan": plan_tot, "eff": eff, "sload": sload, "att": att, "vkinds": vkinds,
-        "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "audits": audits,
+        "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "audits": audits, "brak": brak,
         "turnover": turn, "idle": idle,
         "idle_share": idle_pct,
         "cost": cost, "qual": qual, "qual_n": qual_n, "xav": xav, "vfx_scope": vfx_scope,
@@ -538,8 +596,8 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 # What `compose` reads per UNIT (unit → {field: [one figure per month]}) and
 # per MONTH ({ym: …}) — how two months built apart become one input.
 _BY_UNIT = ("eff", "sload", "att", "xav", "qual", "qual_n")
-_BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "audits", "turnover",
-             "vfx_scope")
+_BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "audits", "brak",
+             "turnover", "vfx_scope")
 
 
 def _merge(parts: list[dict]) -> dict:
@@ -604,7 +662,8 @@ def _merge(parts: list[dict]) -> dict:
 # 4 (2026-12-03): a part carries `kpi`, the leaders' average KPI total.
 # 5 (2026-12-03): a part carries `audits` — the Tasker, KRU and technical
 # audit averages.
-FORMAT = 5
+# 6 (2026-12-03): a part carries `brak`, the month's brak %.
+FORMAT = 6
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,
@@ -667,6 +726,53 @@ def get_report(
     if shift not in (None, 1, 2):
         raise HTTPException(status_code=400, detail="shift must be 1 or 2")
     return _report(db, payload, m, factory, shift, _ids(managers))
+
+
+@router.get("/checklist")
+def get_checklist(
+    month: Optional[str] = Query(None),
+    factory: Optional[int] = Query(None),
+    shift: Optional[int] = Query(None),
+    managers: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    payload: dict = Depends(require_page(PAGE)),
+):
+    """«Lider hisobotlari» (2026-12-03): the checklist pool the page scores the
+    leaders' Monitoring success from — `routers/leaderboard.checklist_pool`,
+    every leader an opaque code, the shape «Brigadirlar reytingi» scores with
+    `utils/leaderBoard.js` — over the report's months.
+
+    The units are the report's scope as the KPI rows read it: the viewer's
+    plant lock, the plant and the brigadir pick (`scoped_manager_ids`), every
+    unit on the whole plant — not only the загрузка's. The SHIFT is applied by
+    the page with the board's own functions (`inScope` / `rosterIn` /
+    `scopeBounds`), as Monitoring applies it; `shift` only names the months'
+    scope here. `labels` = unit id → the register's name for it, which the
+    link to /leaders picks a brigadir by."""
+    from app.models import Manager
+    from app.routers import leaderboard
+    from app.routers import leaders as leaders_page
+
+    m = _month(month)
+    if shift not in (None, 1, 2):
+        raise HTTPException(status_code=400, detail="shift must be 1 or 2")
+    today = turnover.local(turnover.now_aware()).date()
+    months = reports.months_for(m, today, bb.data_floor(db))
+    out = {"months": [{"ym": mo["ym"], "from": mo["from"].isoformat(), "to": mo["to"].isoformat()}
+                      for mo in months],
+           "pool": {"rows": [], "roster": [], "cutoffs": {}, "cutUnits": {}}, "labels": {}}
+    scoped = scoped_manager_ids(db, payload, factory, _ids(managers))
+    if empty_scope(scoped) or not months:
+        return out
+    q = db.query(Manager.id, Manager.name)
+    if scoped is not None:
+        q = q.filter(Manager.id.in_(scoped))
+    units = {mid: name for mid, name in q.all()}
+    out["pool"] = leaderboard.checklist_pool(db, units, months[0]["from"], months[-1]["to"])
+    std = leaders_page._standing_pool(db)
+    out["labels"] = {str(mid): label for mid, (label, _shift) in (std.get("units") or {}).items()
+                     if mid in units and label}
+    return out
 
 
 def _report(db: Session, payload: dict, m: date, factory, shift, mids: list[int]) -> dict:

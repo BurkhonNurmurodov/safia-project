@@ -149,3 +149,8 @@ remembered per viewer as `defects.tab`):
   `defectsUtil.jsx` (the code hue, the code chip — the sheet uses the same
   `hueOf`); `RankRow` moved from «Auditlar» into `components/ui/Meter.jsx`, so
   both pages rank with one row. Test: `test_the_register_and_the_analysis`.
+- **«Hisobotlar» prints this page's brak % in Key figures** (2026-12-03,
+  `defects.overview`'s `total.pct` per month — docs/reports-and-ontime.md
+  «Brak % and «Lider hisobotlari»»), and its row opens «Tahlil» through a link
+  this page reads once: `?tab=analytics&from&to&shift&brig` sets the period and
+  the shift / brigadir filters, then the four are dropped from the address bar.

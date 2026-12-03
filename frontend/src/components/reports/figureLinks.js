@@ -24,6 +24,7 @@ import { canAccessPage } from "../../config/pages";
 import {
   planLink, zagruzkaLink, attendanceLink, downtimeLink, qualityLink,
   concernsSpanLink, leadersKpiLink, ontimeLink, arcLink, taskerResultsLink,
+  defectsLink, leadersMonitorLink,
 } from "../../utils/scopeLinks";
 
 // `page` — the access key the viewer must hold («tab:<id>» = an admin tab);
@@ -54,6 +55,17 @@ const TASKER = {
 const TECH_AUDIT = {
   page: "leaders-kpi", label: "nav.leadersKpi",
   to: (s) => leadersKpiLink({ tab: "audit", month: s.ym, shift: s.shift, units: s.units }),
+};
+// Brak % — «Nuqsonlar» «Tahlil», whose headline it is, on the month.
+const DEFECTS = {
+  page: "defects", label: "nav.defects",
+  to: (s) => defectsLink({ from: s.from, to: s.to, shift: s.shift, units: s.units }),
+};
+// The leaders' Monitoring success — /leaders «Monitoring», on the month, the
+// shift and, for one brigadir picked, that brigadir (`leaderSup`).
+const LEADERS_MONITOR = {
+  page: "leaders", label: "nav.leaders",
+  to: (s) => leadersMonitorLink({ from: s.from, to: s.to, shift: s.shift, sup: s.leaderSup }),
 };
 const DOWNTIME = { page: "downtime", label: "nav.idleTime", to: (s) => downtimeLink(s, "analysis") };
 // «Xarajat» is in the payload only for those the tab is for (COST_ROLES), so
@@ -149,6 +161,8 @@ const TARGETS = {
   "audit.tasker": TASKER,
   "audit.kru": TASKER,
   "audit.tech": TECH_AUDIT,
+  "defects.brak": DEFECTS,
+  "checklist.avg": LEADERS_MONITOR,
 
   "summary.vfxCells": CELLS,
   "summary.vfxShiftManagers": ORG,
@@ -169,7 +183,7 @@ export const targetOf = (row, secKey) =>
  * `scope` is the report's own narrowing: `{ shift, units, unitNames }`, plus
  * `arcUnits` — the units the server narrowed the ARC count to.
  */
-export function useFigureLinks({ shift, units, unitNames, arcUnits }) {
+export function useFigureLinks({ shift, units, unitNames, arcUnits, leaderSup }) {
   const { auth } = useAuth();
   const { t } = useLang();
   const { access } = usePageAccess();
@@ -184,10 +198,11 @@ export function useFigureLinks({ shift, units, unitNames, arcUnits }) {
       const target = targetOf(row, secKey);
       if (!target || !month || !may(target.page)) return null;
       return {
-        to: target.to({ from: month.from, to: month.to, ym: month.ym, shift, units, unitNames, arcUnits }),
+        to: target.to({ from: month.from, to: month.to, ym: month.ym, shift, units, unitNames, arcUnits,
+          leaderSup }),
         page: t(target.label),
         timeless: !!target.timeless,
       };
     };
-  }, [role, access, capPages, deniedPages, capTabs, shift, units, unitNames, arcUnits, t]);
+  }, [role, access, capPages, deniedPages, capTabs, shift, units, unitNames, arcUnits, leaderSup, t]);
 }

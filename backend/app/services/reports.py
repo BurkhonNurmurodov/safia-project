@@ -49,6 +49,14 @@ section:
   (`tasker_results.averages`), and the technologists' audit, the «Liderlar
   KPI» Audit tab's month mean (`tech_audit`); `routers/reports
   ._audits_by_month`. Key figures only.
+* **Nuqsonlar** — brak %: «Nuqsonlar» «Tahlil»'s headline, Σ brak ÷ Σ ФАКТ
+  over the line-days with a typed ФАКТ (`defects.overview`,
+  `routers/reports._brak_by_month`). Key figures only.
+* **Lider hisobotlari** — the leaders' Monitoring «O'rtacha muvaffaqiyat»
+  (the mean Reyting of every leader, every day counting). Scored in the
+  BROWSER by `utils/leaderBoard.js` — the board's one rule — from the checklist
+  pool (`GET /api/reports/checklist`); the server only RESERVES the row
+  (`client: "checklist"`, every value None) and the page fills it.
 
 **A figure the platform has no source for is NOT in this report.** TopSim's
 financial half — equity, WACC, NOPAT, EVA, the cash-flow statement, the balance
@@ -72,7 +80,7 @@ plant's — or the scope's — whole; a brigadir's own figures live on the pages
 that own them.
 
 `fmt` says how a cell is printed and nothing else: int · num1 · num2 · pct ·
-min · money · text. `None` is «no answer» everywhere and is printed «—», never 0 —
+pct2 (a percent to two decimals — brak %) · min · money · text. `None` is «no answer» everywhere and is printed «—», never 0 —
 the platform's standing rule, and the one that keeps «nothing filed» apart from
 «nothing resolved».
 """
@@ -96,7 +104,8 @@ SECTIONS = ("summary", "production", "personnel", "figures")
 # «we dont need section called Cost of Waiting, Quality and Concerns»; and
 # 2026-11-03 the Idle Time one too): their headline figures still reach the
 # Executive summary and Key figures, which lift rows out of them.
-BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc", "kpi", "audit")
+BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc", "kpi", "audit", "defects",
+              "checklist")
 
 # The headline rows that are a TOTAL over the period rather than a rate. A
 # month still running holds fewer days than the one before it, so the change
@@ -151,11 +160,11 @@ def _pct(part: Optional[float], whole: Optional[float]) -> Optional[float]:
 
 def _delta(cur: Optional[float], prev: Optional[float], fmt: str = "") -> Optional[float]:
     """The change against the month before — one decimal, two for a figure
-    printed with two (`num2`: a KPI score out of 5.0, whose change is
-    hundredths)."""
+    printed with two (`num2`: a KPI score out of 5.0; `pct2`: brak %, whose
+    change is hundredths of a point)."""
     if cur is None or prev is None:
         return None
-    return _r(cur - prev, 2 if fmt == "num2" else 1)
+    return _r(cur - prev, 2 if fmt in ("num2", "pct2") else 1)
 
 
 def _pooled(per: list[tuple[Optional[float], Optional[float]]]) -> list[Optional[float]]:
@@ -462,6 +471,30 @@ def _audit(inp: dict, n: int) -> list[dict]:
     ])]
 
 
+def _defects(inp: dict, n: int) -> list[dict]:
+    """Brak % (the operator, 2026-12-03) — «Nuqsonlar» «Tahlil»'s headline,
+    two decimals as that page prints it (`routers/reports._brak_by_month`). A
+    rate, so its change is never withheld while the month runs; lifted into
+    Key figures, never a section of its own."""
+    b = inp.get("brak") or {}
+    return [periods_block("total", [
+        prow("brak", "pct2", [b.get(y) for y in inp["yms"]], bold=True),
+    ])]
+
+
+def _checklist(inp: dict, n: int) -> list[dict]:
+    """«Lider hisobotlari» (the operator, 2026-12-03: «Average Leader
+    Monitoring Success Percentage») — RESERVED here, every value None: the
+    figure is the Monitoring tab's «O'rtacha muvaffaqiyat», scored by
+    `utils/leaderBoard.js` in the browser (the board's ONE rule — a Python
+    copy would be a second leaderboard), from `GET /api/reports/checklist`.
+    The page fills the values and the change; the file carries what it
+    printed."""
+    return [periods_block("total", [
+        prow("avg", "pct", [None] * n, bold=True, client="checklist"),
+    ])]
+
+
 def _headline_row(section: str, key: str, r: dict, partial: bool) -> dict:
     """A figure lifted into the summary or the key-figures table, with its
     change against the month before — withheld on a TOTAL while the picked
@@ -473,7 +506,9 @@ def _headline_row(section: str, key: str, r: dict, partial: bool) -> dict:
     delta = None if (partial and full in CUMULATIVE) else _delta(cur, prev, r["fmt"])
     return prow(full, r["fmt"], vals, section=section, delta=delta,
                 **({"no_delta": "partial"} if delta is None and partial
-                   and full in CUMULATIVE else {}))
+                   and full in CUMULATIVE else {}),
+                # A row the PAGE fills (`_checklist`) says so wherever it is lifted.
+                **({"client": r["client"]} if r.get("client") else {}))
 
 
 def _figures(inp: dict, n: int, built: dict) -> list[dict]:
@@ -511,6 +546,10 @@ def _figures(inp: dict, n: int, built: dict) -> list[dict]:
         ("audit", "total", "tasker"),
         ("audit", "total", "kru"),
         ("audit", "total", "tech"),
+        # Brak % (2026-12-03) and the leaders' Monitoring success — the second
+        # filled in by the page (`_checklist`).
+        ("defects", "total", "brak"),
+        ("checklist", "total", "avg"),
     ]
     rows = []
     for section, block, key in want:
@@ -573,7 +612,7 @@ def compose(inp: dict) -> dict:
     `inp` carries, all already scoped and already period-bucketed by the
     router: `months` (the `months_for` list), `unit_ids`, `plan`, `eff`, `att`,
     `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `kpi`, `audits`,
-    `scope`. `idle` arrives through the viewer's category lock and
+    `brak`, `scope`. `idle` arrives through the viewer's category lock and
     `cost` is None for a viewer the «Xarajat» section is not for — both the
     router's decisions; nothing here knows a role.
     """
@@ -592,6 +631,8 @@ def compose(inp: dict) -> dict:
     built["arc"] = _arc(inp, n)
     built["kpi"] = _kpi(inp, n)
     built["audit"] = _audit(inp, n)
+    built["defects"] = _defects(inp, n)
+    built["checklist"] = _checklist(inp, n)
     built["summary"] = _summary(inp, n, built)
     built["figures"] = _figures(inp, n, built)
 

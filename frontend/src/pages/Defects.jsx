@@ -162,11 +162,31 @@ export default function Defects() {
     setParams((p) => { const n = new URLSearchParams(p); n.set("tab", v); return n; }, { replace: true });
   };
   const todayIso = localISO(new Date());
+  // A link may name the period and the scope (`defectsLink` — «Hisobotlar»'
+  // Brak %, 2026-12-03): `from` / `to`, `shift` and `brig` (unit ids), read
+  // once and then dropped from the address bar, the tab staying.
+  const [linked] = useState(() => {
+    const day = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) || "") ? params.get(k) : null);
+    const from = day("from"), to = day("to");
+    if (!from || !to || from > to) return null;
+    const sh = Number(params.get("shift"));
+    const units = params.getAll("brig").flatMap((v) => v.split(",")).map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0);
+    return { from, to: to > todayIso ? todayIso : to, shift: sh === 1 || sh === 2 ? sh : null, units };
+  });
+  useEffect(() => {
+    if (!linked) return;
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      ["from", "to", "shift", "brig"].forEach((k) => n.delete(k));
+      return n;
+    }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The last 30 days, the picker's own «Oxirgi 30 kun»: a month-to-date
   // default would open on a day or two of data at every month's start.
-  const [dateFrom, setDateFrom] = useState(() => addDays(todayIso, -29));
-  const [dateTo, setDateTo] = useState(todayIso);
-  const [f, setF] = useState(NO_FILTERS);
+  const [dateFrom, setDateFrom] = useState(() => linked?.from || addDays(todayIso, -29));
+  const [dateTo, setDateTo] = useState(() => linked?.to || todayIso);
+  const [f, setF] = useState(() => (linked ? { ...NO_FILTERS, shift: linked.shift, unit: linked.units } : NO_FILTERS));
   const ovBase = useMemo(() => ({ date_from: dateFrom, date_to: dateTo }), [dateFrom, dateTo]);
   const ovScope = useFactoryParams(ovBase);
   const ovParams = { ...ovScope, shift: f.shift ?? undefined, unit: f.unit, cell: f.cell, defect: f.defect };

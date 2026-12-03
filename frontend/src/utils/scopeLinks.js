@@ -139,6 +139,18 @@ export const leadersKpiLink = ({ tab, month, shift, units }) =>
 export const taskerResultsLink = ({ month, shift, units }) =>
   `/tasker-results${query({ month, shift, brig: units })}`;
 
+// «Nuqsonlar» «Tahlil» over a span, on the shift and the brigadirs —
+// «Hisobotlar»' Brak % (2026-12-03). The page keeps its period and filters as
+// state, so it reads these once and drops them from the address bar.
+export const defectsLink = ({ from, to, shift, units }) =>
+  `/defects${query({ tab: "analytics", from: isoDay(from), to: isoDay(to), shift, brig: units })}`;
+
+// /leaders «Monitoring» over a span, on the shift and ONE brigadir — the
+// register's name for the unit (its filter is single-pick) — «Hisobotlar»'
+// «Lider hisobotlari» (2026-12-03).
+export const leadersMonitorLink = ({ from, to, shift, sup }) =>
+  `/leaders${query({ tab: "monitor", from: isoDay(from), to: isoDay(to), shift, sup })}`;
+
 // «O'z vaqtida yetkazish» over a span (the sheet names no brigade or shift).
 export const ontimeLink = ({ from, to }) =>
   `/ontime${query({ from: isoDay(from), to: isoDay(to) })}`;

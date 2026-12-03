@@ -519,6 +519,59 @@ as the pages print them.
 - Tests: `tests/test_reports_audits.py` (the pooling, the shift rule, a scope,
   nothing kept, a failure, the fold).
 
+## «Hisobotlar» — Brak % and «Lider hisobotlari» (2026-12-03)
+
+The operator, picking from the Defects figures offered the same day: «Add Brak
+%, also we need to put Average Leader Monitoring Success Percentage with label
+of "Lider's Reports"». Two rows, the last of Key figures after «Texnik audit»
+— `defects.brak`, then `checklist.avg` — and in no other table.
+
+- **Brak %** («Brak %» · «Брак %» · en «Defect %», the «Nuqsonlar» page's own
+  words) is «Nuqsonlar» «Tahlil»'s headline tile: `defects.overview`'s
+  `total.pct`, Σ brak ÷ Σ ФАКТ over the line-days with a typed ФАКТ, every line
+  in its own unit (`routers/reports._brak_by_month`). The cells are the ones
+  «Tahlil» reads for a viewer who sees them all — a defect sheet standing in
+  the month — in the report's scope as the KPI rows read it (the plant, the
+  viewer's lock, the brigadir pick, every unit on the whole plant, the shift),
+  each read to its own shift-day. **Two decimals, as that page prints it** — a
+  new `fmt`, `pct2` (`fmtCell` / `fmtDelta` / `deltaText`, the unit column
+  «%»), whose change is in hundredths of a point (`reports._delta`). A rate,
+  so its change is shown while the month runs; a fall is green
+  (`LOWER_IS_BETTER`). «Nuqsonlar» opened on 2026-11-30, so October reads «—»
+  and November holds about one day. Opens `/defects` «Tahlil» on the month,
+  the shift and the brigadirs (`defectsLink`; the page now reads `from` · `to` ·
+  `shift` · `brig` from a link once, then drops them from the address bar).
+- **«Lider hisobotlari»** (ru «Отчёты лидеров», uz-Cyrl «Лидер ҳисоботлари»,
+  en «Leaders' reports» — the operator's «Lider's Reports») is the /leaders
+  Monitoring tab's «O'rtacha muvaffaqiyat»: the mean Reyting of every leader
+  in the scope, EVERY day of the month counting (a day nobody filed is 0 %),
+  whole percent, each month cut at the last FINISHED day (`lastFinishedDay`,
+  as «Brigadirlar reytingi» cuts its windows). **Scored in the BROWSER** by
+  the board's own functions (`utils/leaderBoard.js` — `boardScores("leader")`,
+  `rosterIn`, `scopeBounds` for the shift), exactly as «Mening o'rnim» and
+  «Brigadirlar reytingi» score theirs, over the checklist pool
+  `GET /api/reports/checklist` ships (`routers/leaderboard.checklist_pool`:
+  every leader an opaque code; the report's units — the plant, the lock, the
+  brigadir pick; `labels` = unit id → the register's name). A Python copy of
+  the ranking would be a second leaderboard (docs/leaders-page.md «Mening
+  o'rnim»). So the server RESERVES the row (`reports._checklist`, every value
+  None, `client: "checklist"` carried by `_headline_row`) and the page fills it
+  (`components/reports/checklistFigure.js`: `checklistByMonth`,
+  `withChecklist` — values and the change), before it renders and before it
+  exports — the file carries what the screen printed, as every row's does. «—»
+  until the pool lands. Checked on a synthetic pool against the Monitoring
+  formula (one leader 100 % every day, one 50 % on one day of three → 58 %).
+  A rise is green. Opens `/leaders` «Monitoring» on the month and the shift,
+  and on the brigadir when ONE is picked (its filter is single-pick, by the
+  register's name — `leadersMonitorLink`; the page gained a `useUrlScope`
+  reader writing `leaders_date_from` / `_to` / `_shift` / `_supervisor` /
+  `_tab`, the leader filter cleared).
+- A month's part gained `brak`, so `FORMAT` is 6; `timings` names the read
+  `defects`. The pool is not stored with the months: it is the leaders' own
+  kept pool (`_standing_pool`), cut per request.
+- Tests: `tests/test_reports_brak_checklist.py` (the fold, the reserved row,
+  `_delta`'s precision).
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we
@@ -546,7 +599,8 @@ LINK to that page — in every table, not only Key figures.
   `/quality` «Sochsiz»; concerns → `/concerns`; on-time → `/ontime`; ARC
   requests → `/arc`; the leaders' average KPI → `/leaders-kpi` (the board);
   Tasker and KRU averages → `/tasker-results`; the technical audit average →
-  `/leaders-kpi` «Audit»; «Faol
+  `/leaders-kpi` «Audit»; brak % → `/defects` «Tahlil»; «Lider hisobotlari» →
+  `/leaders` «Monitoring»; «Faol
   yacheykalar» → `/cells`; shift managers · brigadirs · leaders →
   `/panel/orgchart` (the last four are registers with no period, opened as
   they stand today — their hint names no month).

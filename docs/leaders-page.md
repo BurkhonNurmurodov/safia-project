@@ -265,6 +265,17 @@ page's period. `MyStanding` in `Leaders.jsx`, fed by `GET
   excluded/cut, or a unit that filed nothing) is said, never printed as a last
   place. A shift or unit the viewer has none of is said too.
 
+## «Hisobotlar» prints Monitoring's «O'rtacha muvaffaqiyat» (2026-12-03)
+
+«Lider hisobotlari» in the report's Key figures is this tab's headline — the
+mean Reyting of every leader, every day counting — per month, scored in the
+browser by `utils/leaderBoard.js` over the checklist pool
+(`GET /api/reports/checklist`), never re-spelled in Python
+(docs/reports-and-ontime.md «Brak % and «Lider hisobotlari»»). Its row opens
+this page through a link reader (`readMonitorLink` → `useUrlScope`):
+`?tab=monitor&from&to&shift&sup` writes the saved period, shift, brigadir (the
+register's name) and tab, the leader filter cleared.
+
 ## What is ON the `/leaders` tab strip
 
 From **2026-09-02** (the operator's call) the strip was five tabs; from

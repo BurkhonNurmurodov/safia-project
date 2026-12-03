@@ -20,6 +20,7 @@ import { useLang } from "../context/LangContext";
 import ReportSection from "../components/reports/ReportSection";
 import { useRowOrder, ordered } from "../components/reports/useRowOrder";
 import { useFigureLinks } from "../components/reports/figureLinks";
+import { checklistByMonth, withChecklist } from "../components/reports/checklistFigure";
 import CatLockNotice from "../components/idle/CatLockNotice";
 import { CATS } from "../components/idle/categories";
 import {
@@ -114,7 +115,19 @@ export default function Reports() {
       return Date.now() - pollSince.current < 60_000 ? 3000 : 20_000;
     },
   });
-  const data = q.data;
+  // «Lider hisobotlari» — the leaders' Monitoring success, scored HERE by the
+  // board's own functions over the checklist pool (the server reserves the
+  // row; `components/reports/checklistFigure.js`). Until the pool lands the
+  // row reads «—».
+  const clQ = useQuery({
+    queryKey: ["reports-checklist", params],
+    queryFn: () => api.get("/api/reports/checklist", { params }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+  const clByMonth = useMemo(
+    () => (clQ.data ? checklistByMonth(clQ.data, shift ?? null) : null), [clQ.data, shift]);
+  const data = useMemo(() => withChecklist(q.data, clByMonth), [q.data, clByMonth]);
   const updating = !!data && (q.isFetching || data.state === "refreshing");
   const builtAt = (() => {
     const [d, tm] = String(data?.built_at || "").split("T");
@@ -135,8 +148,11 @@ export default function Reports() {
   const brigRaw = useMemo(() => brig
     .map((id) => (data?.options?.brigadirs || []).find((b) => b.id === id)?.name)
     .filter(Boolean), [brig, data]);
+  // The /leaders Monitoring filter is ONE brigadir, by the register's name
+  // for the unit (`labels` of the checklist pool): named only for one pick.
+  const leaderSup = brig.length === 1 ? clQ.data?.labels?.[String(brig[0])] : undefined;
   const figureLink = useFigureLinks({
-    shift, units: brig, unitNames: brigRaw, arcUnits: data?.scope?.arc_managers,
+    shift, units: brig, unitNames: brigRaw, arcUnits: data?.scope?.arc_managers, leaderSup,
   });
 
   const shifts = data?.options?.shifts?.length ? data.options.shifts : [1, 2];

@@ -51,6 +51,8 @@ import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import { useChartTheme } from "../hooks/useChartTheme";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useUrlScope } from "../hooks/useUrlScope";
+import { dayParam, shiftParam } from "../utils/scopeLinks";
 import { showReason as expandReason } from "../utils/leaderReason";
 import { autoResultLines } from "../utils/autoResult";
 import StaffListAtCheckButton, { hasStaffList } from "../components/leaders/StaffListAtCheck";
@@ -2085,6 +2087,19 @@ function DayGrid({ rows, dates, dataMax, rawMax, T, nm, nameHead }) {
 // with S1/S2 chips on the standings so a mixed ranking stays readable. The DATA
 // is one feed: /api/leaders serves shift-2 days from the bot when the leader
 // closed one there and from the sheet otherwise, scoped per role server-side.
+const readMonitorLink = (q) => {
+  const from = dayParam(q, "from"), to = dayParam(q, "to");
+  if (!from || !to || from > to) return null;
+  return {
+    leaders_date_from: from,
+    leaders_date_to: to,
+    leaders_shift: shiftParam(q),
+    leaders_supervisor: q.get("sup") || null,
+    leaders_leader: null,
+    ...(q.get("tab") === "monitor" ? { leaders_tab: "monitor" } : {}),
+  };
+};
+
 export default function Leaders() {
   const { auth } = useAuth();
   const { on: examOn } = useExam();
@@ -2127,6 +2142,11 @@ export default function Leaders() {
   // Filters persist across visits under the pre-split "leaders" prefix; the
   // retired shift pages' leaders1_*/leaders2_* keys are orphaned, not read.
   const prefix = "leaders";
+  // A link that opens Monitoring on a period and scope (`leadersMonitorLink` —
+  // «Hisobotlar»' «Lider hisobotlari», 2026-12-03): `from` + `to`, `shift`,
+  // ONE brigadir by the register's name (`sup`); the leader filter cleared.
+  // Written into the saved filters below before they are read.
+  useUrlScope(readMonitorLink);
 
   // Period — a concrete date range picked with the same control as the global
   // filters (presets + calendar popover). Defaults to the last 7 days.

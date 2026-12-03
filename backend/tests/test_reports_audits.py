@@ -154,7 +154,8 @@ class ComposeTest(unittest.TestCase):
     def test_three_rows_in_key_figures_in_order_after_the_kpi(self):
         rows = _rows(_compose(self.AUD), "figures")
         keys = list(rows)
-        self.assertEqual(keys[-4:], ["kpi.avgTotal", "audit.tasker", "audit.kru", "audit.tech"])
+        i = keys.index("kpi.avgTotal")
+        self.assertEqual(keys[i:i + 4], ["kpi.avgTotal", "audit.tasker", "audit.kru", "audit.tech"])
         self.assertEqual(rows["audit.tasker"]["values"], [96.4, 97.0])
         self.assertEqual(rows["audit.kru"]["values"], [88.1, None])
         self.assertEqual(rows["audit.tech"]["fmt"], "pct")
