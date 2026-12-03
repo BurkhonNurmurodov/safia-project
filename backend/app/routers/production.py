@@ -1313,8 +1313,9 @@ def get_dashboard(
     if units:
         dash["leader_units"] = units
     # The «SAP» columns, and the two KPI cards worked out from them («Вып % ·
-    # SAP», «Ср. загруженность · SAP»), reach admins and shift managers only
-    # (the operator: admins 2026-11-04, shift managers 2026-11-06). The snapshot
+    # SAP», «Ср. загруженность · SAP»), reach admins, shift managers and
+    # brigadirs only (the operator: admins 2026-11-04, shift managers
+    # 2026-11-06, brigadirs 2026-12-03 — leaders still not). The snapshot
     # leaves this door for nobody else, so hiding them on the page is not the
     # only thing keeping them from the rest.
     if payload.get("role") not in SAP_ROLES and not page_admin(db, payload, PAGE):
@@ -1330,7 +1331,7 @@ def get_dashboard(
 # Who is served the «SAP» columns and the totals `pp_calc.compute_dashboard`
 # works out from them. The page draws the columns and the two cards for the
 # same roles (Production.jsx `SAP_ROLES`).
-SAP_ROLES = ("admin", "shift-manager")
+SAP_ROLES = ("admin", "shift-manager", "supervisor")
 SAP_TOTALS_KEYS = ("sap_plan_labor", "sap_actual_labor", "sap_completion", "sap_avg_load")
 
 

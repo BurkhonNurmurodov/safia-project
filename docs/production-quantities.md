@@ -85,8 +85,10 @@ only, and the SAP columns fill only for units on SAP auto-fill (today's reach).
   Shown on every day, sortable, in the ColumnsPicker, in the workbook (inserted
   after ПЛАН). Filled by whoever the upload reaches — unchanged: the unit's
   «SAP avto-to'ldirish» switch and an upload's own target picker.
-  **ADMINS and SHIFT-MANAGERS only** (the operator: «only visible to admin for
-  now» on 2026-11-04, shift managers added 2026-11-06): `GET
+  **ADMINS, SHIFT-MANAGERS and BRIGADIRS only** (the operator: «only visible to
+  admin for now» on 2026-11-04, shift managers added 2026-11-06, brigadirs —
+  role `supervisor` — 2026-12-03, «show it just for brigadirs»: leaders still
+  do not see them): `GET
   /api/production/dashboard` drops `sap_plan_qty` / `sap_actual_qty` from every
   row for any other role, and the page lists both in `absentCols` for anybody
   else (not drawn, not in the picker, not in the workbook). ONE list on each
@@ -105,7 +107,7 @@ only, and the SAP columns fill only for units on SAP auto-fill (today's reach).
   at all (`sapReached` — a manual unit, or a day not uploaded yet).
 - **Two KPI cards read the SAP columns** (2026-11-06, the operator): «Вып % ·
   SAP» beside «Вып %» and «Ср. загруженность · SAP» beside «Ср.
-  загруженность», for ADMINS and SHIFT-MANAGERS (`production.SAP_ROLES`, the
+  загруженность», for ADMINS, SHIFT-MANAGERS and BRIGADIRS (`production.SAP_ROLES`, the
   columns' own list — the totals are stripped from the dashboard for every
   other role, and the page draws the cards for the same two). `pp_calc.compute_dashboard` adds
   `sap_plan_labor` / `sap_actual_labor` (Σ over lines with a Трудоемкость of

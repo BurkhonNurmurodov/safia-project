@@ -231,11 +231,12 @@ const GROUP_COL = "wc_group";
 // «Manba» — absent on a day ПЛАН/ФАКТ are typed only (`typedOnly` below).
 const AUTOFILL_COL = "autofill";
 // «SAP reja» / «SAP fakt», and the two KPI cards worked out from them, are for
-// these roles only (the operator: admins 2026-11-04, shift managers 2026-11-06).
+// these roles only (the operator: admins 2026-11-04, shift managers 2026-11-06,
+// brigadirs 2026-12-03 — leaders still not).
 // The server serves their figures to the same roles and nobody else
 // (production.SAP_ROLES), so `absentCols` and the cards read this one list.
 const SAP_COLS = ["sap_plan", "sap_fact"];
-const SAP_ROLES = ["admin", "shift-manager"];
+const SAP_ROLES = ["admin", "shift-manager", "supervisor"];
 // The ten container columns (CONTAINERS above) — capacities and counts — are
 // for these roles only from 2026-11-15 (the operator: the brigadirs' time to
 // fill the capacities is over). Like the «SAP» pair they are ABSENT for
