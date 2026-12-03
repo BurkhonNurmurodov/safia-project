@@ -131,6 +131,15 @@ def _full(db: Session, payload: dict, view: dict, m) -> dict:
     return _kept(db, payload, view, m, {"factory": None, "shift": None, "managers": set()})
 
 
+def whole_board(db: Session, m) -> dict:
+    """The whole board of month `m`, uncut, kept under the very key the page
+    keeps it by (`_full`'s), so the page and a reader outside it share one
+    build — «Hisobotlar»' «Liderlar KPI — o'rtacha ball» (2026-12-03). Waits
+    for nobody's write: that reader keeps its own months and rebuilds them."""
+    whole = {"factory": None, "shift": None, "managers": set()}
+    return _KEPT.get(db, {}, _board_key(db, m, whole), lambda s: leaders_kpi.board(s, m, whole))
+
+
 def _board_for(db: Session, payload: dict, view: dict, m, scope: dict) -> dict:
     """The board as this viewer may see it: their scope's rows, placed on the
     whole board, cut (`leaders_kpi.cut`)."""

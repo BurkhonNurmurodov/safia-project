@@ -279,6 +279,18 @@ def totals_of(rows: list[dict]) -> dict:
     }
 
 
+def avg_in(full: Optional[dict], scope: Optional[dict] = None) -> Optional[float]:
+    """The board's «O'rtacha jami» over the rows `scope` shows — the very
+    `totals.avg_total` a board built for that scope prints (`board` with
+    `full=` keeps those rows and calls `totals_of`), read off the WHOLE board
+    without building the scoped one. «Hisobotlar» reads it («Liderlar KPI —
+    o'rtacha ball», 2026-12-03). None where the board has no rows to average —
+    a month before its first or still ahead, or a scope holding no cell."""
+    if not full or full.get("state") in ("before", "future"):
+        return None
+    return totals_of([r for r in full.get("rows") or [] if _scope_ok(r, scope or {})])["avg_total"]
+
+
 def board(db: Session, m: date, scope: Optional[dict] = None,
           at: Optional[datetime] = None, full: Optional[dict] = None) -> dict:
     """Everything the page shows for month `m`, within `scope`: the

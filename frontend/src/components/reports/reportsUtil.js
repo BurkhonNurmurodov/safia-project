@@ -36,6 +36,8 @@ const nf = (n, d = 0) => {
  *   text  — as it is
  *   int   — a whole number
  *   num1  — one decimal
+ *   num2  — two decimals (a KPI score out of 5.0 — the «Liderlar KPI» page's
+ *           own «3.84 / 5»)
  *   pct   — a whole percent with its sign
  *   min   — minutes, whole
  *   money — MILLIONS of so'm, two decimals (TopSim's «MEUR»; the operator,
@@ -50,6 +52,7 @@ export function fmtCell(v, fmt, bare = false) {
     case "text":  return String(v);
     case "pct":   return `${nf(v, Number.isInteger(Number(v)) ? 0 : 1)}${bare ? "" : "%"}`;
     case "num1":  return nf(v, 1);
+    case "num2":  return nf(v, 2);
     case "min":   return nf(v, 0);
     case "money": return nf(Number(v) / 1e6, 2);
     case "int":
@@ -68,7 +71,7 @@ export function fmtDelta(d, fmt) {
   const abs = Math.abs(v);
   if (fmt === "pct") return `${sign}${nf(abs, Number.isInteger(abs) ? 0 : 1)} p.p.`;
   if (fmt === "money") return `${sign}${nf(abs / 1e6, 2)}`;
-  return `${sign}${nf(abs, fmt === "num1" ? 1 : 0)}`;
+  return `${sign}${nf(abs, fmt === "num2" ? 2 : fmt === "num1" ? 1 : 0)}`;
 }
 
 /** A row's change cell as text — the screen and the downloaded file print
@@ -91,7 +94,7 @@ const LOWER_IS_BETTER = new Set([
 ]);
 const HIGHER_IS_BETTER = new Set([
   "production.fulfil", "production.eff", "personnel.attRate",
-  "quality.closure", "concerns.closure", "ontime.pct",
+  "quality.closure", "concerns.closure", "ontime.pct", "kpi.avgTotal",
 ]);
 
 export function deltaTone(rowKey, delta) {
@@ -158,6 +161,7 @@ const UOM_BY_KEY = {
   vfxShiftManagers: "person", vfxBrigadirs: "person", vfxLeaders: "person",
   actionable: "count", resolved: "count", openLeft: "count", filed: "count",
   counted: "count", uplifted: "count", units: "count", cells: "count",
+  avgTotal: "score",
 };
 const UOM_BY_FMT = { pct: "pct", min: "min", money: "money", int: "count" };
 

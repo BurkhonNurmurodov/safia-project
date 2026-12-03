@@ -40,6 +40,10 @@ section:
   register's own count for that period, through its own filter set
   (`routers/reports._arc_by_month`). One figure, in the summary and Key
   figures only.
+* **Liderlar KPI** — the leaders' average KPI total, out of 5.0: the
+  «Liderlar KPI» board's own «O'rtacha jami» in that page's scope
+  (`routers/reports._kpi_by_month` → `leaders_kpi.avg_in`). One figure, in
+  Key figures only.
 
 **A figure the platform has no source for is NOT in this report.** TopSim's
 financial half — equity, WACC, NOPAT, EVA, the cash-flow statement, the balance
@@ -62,8 +66,8 @@ same way. **The report carries no per-brigadir table** (the operator,
 plant's — or the scope's — whole; a brigadir's own figures live on the pages
 that own them.
 
-`fmt` says how a cell is printed and nothing else: int · num1 · pct · min ·
-money · text. `None` is «no answer» everywhere and is printed «—», never 0 —
+`fmt` says how a cell is printed and nothing else: int · num1 · num2 · pct ·
+min · money · text. `None` is «no answer» everywhere and is printed «—», never 0 —
 the platform's standing rule, and the one that keeps «nothing filed» apart from
 «nothing resolved».
 """
@@ -87,7 +91,7 @@ SECTIONS = ("summary", "production", "personnel", "figures")
 # «we dont need section called Cost of Waiting, Quality and Concerns»; and
 # 2026-11-03 the Idle Time one too): their headline figures still reach the
 # Executive summary and Key figures, which lift rows out of them.
-BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc")
+BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc", "kpi")
 
 # The headline rows that are a TOTAL over the period rather than a rate. A
 # month still running holds fewer days than the one before it, so the change
@@ -140,10 +144,13 @@ def _pct(part: Optional[float], whole: Optional[float]) -> Optional[float]:
     return _r(part / whole * 100)
 
 
-def _delta(cur: Optional[float], prev: Optional[float]) -> Optional[float]:
+def _delta(cur: Optional[float], prev: Optional[float], fmt: str = "") -> Optional[float]:
+    """The change against the month before — one decimal, two for a figure
+    printed with two (`num2`: a KPI score out of 5.0, whose change is
+    hundredths)."""
     if cur is None or prev is None:
         return None
-    return _r(cur - prev, 1)
+    return _r(cur - prev, 2 if fmt == "num2" else 1)
 
 
 def _pooled(per: list[tuple[Optional[float], Optional[float]]]) -> list[Optional[float]]:
@@ -427,6 +434,17 @@ def _arc(inp: dict, n: int) -> list[dict]:
     ])]
 
 
+def _kpi(inp: dict, n: int) -> list[dict]:
+    """The leaders' AVERAGE KPI total, out of 5.0 (the operator, 2026-12-03)
+    — the «Liderlar KPI» board's «O'rtacha jami» (`routers/reports
+    ._kpi_by_month`). An average, so its change is never withheld while the
+    month runs; lifted into Key figures, never a section of its own."""
+    kpi = inp.get("kpi") or {}
+    return [periods_block("total", [
+        prow("avgTotal", "num2", [kpi.get(y) for y in inp["yms"]], bold=True),
+    ])]
+
+
 def _headline_row(section: str, key: str, r: dict, partial: bool) -> dict:
     """A figure lifted into the summary or the key-figures table, with its
     change against the month before — withheld on a TOTAL while the picked
@@ -435,7 +453,7 @@ def _headline_row(section: str, key: str, r: dict, partial: bool) -> dict:
     cur = vals[-1] if vals else None
     prev = vals[-2] if len(vals) > 1 else None
     full = f"{section}.{key}"
-    delta = None if (partial and full in CUMULATIVE) else _delta(cur, prev)
+    delta = None if (partial and full in CUMULATIVE) else _delta(cur, prev, r["fmt"])
     return prow(full, r["fmt"], vals, section=section, delta=delta,
                 **({"no_delta": "partial"} if delta is None and partial
                    and full in CUMULATIVE else {}))
@@ -470,6 +488,8 @@ def _figures(inp: dict, n: int, built: dict) -> list[dict]:
         ("quality", "total", "closure"),
         ("concerns", "total", "closure"),
         ("arc", "total", "filed"),
+        # The leaders' average KPI total (the operator, 2026-12-03).
+        ("kpi", "total", "avgTotal"),
     ]
     rows = []
     for section, block, key in want:
@@ -531,7 +551,7 @@ def compose(inp: dict) -> dict:
 
     `inp` carries, all already scoped and already period-bucketed by the
     router: `months` (the `months_for` list), `unit_ids`, `plan`, `eff`, `att`,
-    `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `scope`. `idle` arrives through the viewer's category lock and
+    `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `kpi`, `scope`. `idle` arrives through the viewer's category lock and
     `cost` is None for a viewer the «Xarajat» section is not for — both the
     router's decisions; nothing here knows a role.
     """
@@ -548,6 +568,7 @@ def compose(inp: dict) -> dict:
     built["quality"] = _quality(inp, n)
     built["concerns"] = _concerns(inp, n)
     built["arc"] = _arc(inp, n)
+    built["kpi"] = _kpi(inp, n)
     built["summary"] = _summary(inp, n, built)
     built["figures"] = _figures(inp, n, built)
 
@@ -567,7 +588,7 @@ def compose(inp: dict) -> dict:
                     r["delta"] = None
                     r["no_delta"] = "partial"
                 else:
-                    r["delta"] = _delta(cur, prev)
+                    r["delta"] = _delta(cur, prev, r["fmt"])
 
     return {
         "month": months[-1]["ym"],

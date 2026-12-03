@@ -70,6 +70,7 @@ const uz = {
     "production.loadEnd": "Smena oxiri zagruzka",
     "ontime.pct": "O'z vaqtida yetkazish",
     "arc.filed": "ARC xizmat so'rovlari",
+    "kpi.avgTotal": "Liderlar KPI — o'rtacha ball",
     planMin: "Ishlab chiqarish plani",
     actualMin: "Trudoyomkost (fakt)",
     shortMin: "Yetishmagan",
@@ -154,7 +155,7 @@ const uz = {
   // The unit-of-measurement column of a periods table (components/reports/
   // reportsUtil.js `uomOf` picks the kind).
   colUnit: "O'lchov",
-  uom: { pct: "%", min: "daq", money: "mln so'm", count: "ta", day: "kun", personDay: "odam-kun", person: "kishi", personMin: "odam-daq", hour: "soat" },
+  uom: { pct: "%", min: "daq", money: "mln so'm", count: "ta", day: "kun", personDay: "odam-kun", person: "kishi", personMin: "odam-daq", hour: "soat", score: "ball / 5" },
   noUnits: "Tanlangan qamrovda brigada yo'q",
   noUnitsMsg: "Filtrlarni kengaytiring yoki boshqa zavodni tanlang.",
   loadFailed: "Hisobot yuklanmadi",
@@ -227,6 +228,7 @@ const uz_cyrl = {
     "production.loadStart": "Смена боши загрузка", "production.loadEnd": "Смена охири загрузка",
     "ontime.pct": "Ўз вақтида етказиш",
     "arc.filed": "ARC хизмат сўровлари",
+    "kpi.avgTotal": "Лидерлар KPI — ўртача балл",
     loadStart: "Смена боши загрузка", loadEnd: "Смена охири загрузка",
     planMin: "Ишлаб чиқариш плани", actualMin: "Трудоёмкост (факт)", shortMin: "Етишмаган",
     fulfil: "План бажарилиши", eff: "Самарадорлик", countedDays: "Ҳисобга олинган кунлар",
@@ -268,7 +270,7 @@ const uz_cyrl = {
   // The unit-of-measurement column of a periods table (components/reports/
   // reportsUtil.js `uomOf` picks the kind).
   colUnit: "Ўлчов",
-  uom: { pct: "%", min: "дақ", money: "млн сўм", count: "та", day: "кун", personDay: "одам-кун", person: "киши", personMin: "одам-дақ", hour: "соат" },
+  uom: { pct: "%", min: "дақ", money: "млн сўм", count: "та", day: "кун", personDay: "одам-кун", person: "киши", personMin: "одам-дақ", hour: "соат", score: "балл / 5" },
   noUnits: "Танланган қамровда бригада йўқ",
   noUnitsMsg: "Филтрларни кенгайтиринг ёки бошқа заводни танланг.",
   loadFailed: "Ҳисобот юкланмади",
@@ -327,6 +329,7 @@ const ru = {
     "production.loadStart": "Загрузка на начало смены", "production.loadEnd": "Загрузка на конец смены",
     "ontime.pct": "On time поставки",
     "arc.filed": "Сервисные заявки ARC",
+    "kpi.avgTotal": "KPI лидеров — средний балл",
     loadStart: "Загрузка на начало смены", loadEnd: "Загрузка на конец смены",
     planMin: "План производства", actualMin: "Трудоёмкость (факт)", shortMin: "Недовыполнено",
     fulfil: "Выполнение плана", eff: "Эффективность", countedDays: "Учтённых дней",
@@ -367,7 +370,7 @@ const ru = {
   // The unit-of-measurement column of a periods table (components/reports/
   // reportsUtil.js `uomOf` picks the kind).
   colUnit: "Ед. изм.",
-  uom: { pct: "%", min: "мин", money: "млн сум", count: "шт.", day: "дн.", personDay: "чел.-дн.", person: "чел.", personMin: "чел.-мин", hour: "ч" },
+  uom: { pct: "%", min: "мин", money: "млн сум", count: "шт.", day: "дн.", personDay: "чел.-дн.", person: "чел.", personMin: "чел.-мин", hour: "ч", score: "балл / 5" },
   noUnits: "В выбранном охвате нет бригад",
   noUnitsMsg: "Расширьте фильтры или выберите другой завод.",
   loadFailed: "Отчёт не загрузился",
@@ -426,6 +429,7 @@ const en = {
     "production.loadStart": "Load at shift start", "production.loadEnd": "Load at shift end",
     "ontime.pct": "On-time delivery",
     "arc.filed": "ARC service requests",
+    "kpi.avgTotal": "Leaders' KPI — average score",
     loadStart: "Load at shift start", loadEnd: "Load at shift end",
     planMin: "Production plan", actualMin: "Trudoyomkost (actual)", shortMin: "Shortfall",
     fulfil: "Plan fulfilment", eff: "Efficiency", countedDays: "Days counted",
@@ -465,7 +469,7 @@ const en = {
   // The unit-of-measurement column of a periods table (components/reports/
   // reportsUtil.js `uomOf` picks the kind).
   colUnit: "Unit",
-  uom: { pct: "%", min: "min", money: "MUZS", count: "qty", day: "days", personDay: "person-days", person: "people", personMin: "person-min", hour: "h" },
+  uom: { pct: "%", min: "min", money: "MUZS", count: "qty", day: "days", personDay: "person-days", person: "people", personMin: "person-min", hour: "h", score: "pts / 5" },
   noUnits: "No units in the selected scope",
   noUnitsMsg: "Widen the filters or pick another plant.",
   loadFailed: "The report did not load",

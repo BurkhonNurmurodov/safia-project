@@ -421,6 +421,47 @@ requests is a fact, not a verdict.
 - Tests: `tests/test_reports_arc.py` (the fold; and, with a Postgres, the
   count by period, shift, units, the running month, an empty mirror).
 
+## «Hisobotlar» — «Liderlar KPI — o'rtacha ball», the leaders' average KPI (2026-12-03)
+
+The operator, on «Asosiy ko'rsatkichlar»: «add the figure of all Leaders'
+average KPI in Key Figures». One row, `kpi.avgTotal`, the LAST of Key figures
+(a reader's saved order puts a new figure at the end anyway) and in no other
+table — the Executive summary does not carry it.
+
+- **It is the «Liderlar KPI» board's own «O'rtacha jami»** — Σ of every
+  ranked cell's total (out of 5.0) ÷ the cells, `leaders_kpi.totals_of`'s
+  `avg_total`, the figure the board's hero card prints. Read through
+  `leaders_kpi.avg_in(full, scope)` — the whole board's rows that scope shows,
+  exactly the rows a board built for it would keep — over the WHOLE board the
+  page keeps (`routers/leaders_kpi.whole_board`: the page's own `_KEPT` under
+  `_full`'s key, so the page and the report share one build, and the report
+  waits for nobody's write). Nothing re-measured.
+- **Its scope is the KPI page's, not the загрузка's.** The report's other
+  figures read the units the загрузка counts (`board_units`); this one reads
+  the cells «Liderlar KPI» lists for the plant (the viewer's lock winning —
+  `resolve_factory`), the shift and the brigadir pick (`scoped_manager_ids`),
+  so the number is the one the page it opens prints. A cell switched out of
+  the KPI is out, as on the board.
+- **Printed with two decimals** (`fmt` `num2`, new: `fmtCell` / `fmtDelta`,
+  and `reports._delta` gives a `num2` row its change in hundredths — every
+  other row keeps one decimal), unit «ball / 5» (`T.uom.score`). An AVERAGE,
+  so its change is shown while the month runs (not in `CUMULATIVE`); a rise
+  is green (`HIGHER_IS_BETTER`).
+- **«—», never 0**, for a month the board has no rows for — before its first,
+  still ahead, a scope holding no ranked cell — and for any month before
+  November 2026 to a viewer who is not an admin of «Liderlar KPI» (its «no
+  previous months», `leaders_kpi.VIEW_FROM`): the parts are shared by every
+  viewer of a scope, so `_report` cuts the earlier months per viewer after
+  `_merge`. A board that fails costs this figure, never the report.
+- **It opens `/leaders-kpi`** on the board tab («Reyting»), on the column's
+  month, the report's shift and its brigadirs (`figureLinks.js` `KPI_BOARD`,
+  `leadersKpiLink`); the plant is the shared one.
+- `reports.BUILT_ONLY` carries `kpi` — built, lifted, never a section. A
+  month's part gained `kpi`, so `FORMAT` is 4: the months stored before are
+  not read, and the first open after the deploy builds them (the board's
+  build joins that month's build — `timings` names it `leaders_kpi`).
+- Tests: `tests/test_reports_kpi.py` (`avg_in` per scope and the fold).
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we
@@ -446,7 +487,7 @@ LINK to that page — in every table, not only Key figures.
   day → `/downtime` «Tahlil» (the stopped half); cost of waiting → `/downtime`
   «Xarajat»; complaints → `/quality` «Soch bilan», the closure rate →
   `/quality` «Sochsiz»; concerns → `/concerns`; on-time → `/ontime`; ARC
-  requests → `/arc`; «Faol
+  requests → `/arc`; the leaders' average KPI → `/leaders-kpi` (the board); «Faol
   yacheykalar» → `/cells`; shift managers · brigadirs · leaders →
   `/panel/orgchart` (the last four are registers with no period, opened as
   they stand today — their hint names no month).

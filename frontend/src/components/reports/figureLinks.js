@@ -36,6 +36,12 @@ const TURNOVER = {
   page: "leaders-kpi", label: "nav.leadersKpi",
   to: (s) => leadersKpiLink({ tab: "turnover", month: s.ym, shift: s.shift, units: s.units }),
 };
+// The leaders' average KPI — the board's own «O'rtacha jami», on the month,
+// the report's shift and its brigadirs (the plant is the shared one).
+const KPI_BOARD = {
+  page: "leaders-kpi", label: "nav.leadersKpi",
+  to: (s) => leadersKpiLink({ tab: "board", month: s.ym, shift: s.shift, units: s.units }),
+};
 const DOWNTIME = { page: "downtime", label: "nav.idleTime", to: (s) => downtimeLink(s, "analysis") };
 // «Xarajat» is in the payload only for those the tab is for (COST_ROLES), so
 // the row this hangs on is already theirs.
@@ -126,6 +132,7 @@ const TARGETS = {
 
   "ontime.pct": ONTIME,
   "arc.filed": ARC,
+  "kpi.avgTotal": KPI_BOARD,
 
   "summary.vfxCells": CELLS,
   "summary.vfxShiftManagers": ORG,

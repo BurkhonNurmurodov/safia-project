@@ -41,8 +41,8 @@ from app.database import get_db
 from app.permissions import require_page
 from app.services import (
     action_log, assistant_documents, brigadir_board as bb, idle_scope, idle_share,
-    idle_source, kept_store, ojidaniya_cost, plan_fulfillment, quality_attribution, reports,
-    turnover, wage_rate,
+    idle_source, kept_store, leaders_kpi, ojidaniya_cost, plan_fulfillment, quality_attribution,
+    reports, turnover, wage_rate,
 )
 from app.services.factory_scope import empty_scope, resolve_factory, scoped_manager_ids
 from app.services import verifix_month_kinds, verifix_scope
@@ -307,6 +307,29 @@ def _turnover_by_month(db: Session, months: list[dict], scope: dict) -> dict:
     return out
 
 
+def _kpi_by_month(db: Session, months: list[dict], scope: dict) -> dict:
+    """Per month: the leaders' AVERAGE KPI total (the operator, 2026-12-03:
+    «add the figure of all Leaders' average KPI in Key Figures») — the
+    «Liderlar KPI» board's own «O'rtacha jami», out of 5.0
+    (`leaders_kpi.avg_in` over the whole board the page keeps,
+    `routers/leaders_kpi.whole_board`). Its scope is the one THAT page takes —
+    the plant (the viewer's lock winning), the shift, the brigadirs picked —
+    and not the загрузка's units the other figures read: the number is the
+    one the page this figure opens prints. A month the board has no rows for
+    is None («—»); a fault costs this figure, never the report."""
+    from app.routers import leaders_kpi as kpi_page
+
+    out: dict[str, Optional[float]] = {}
+    for m in months:
+        try:
+            out[m["ym"]] = leaders_kpi.avg_in(kpi_page.whole_board(db, m["from"]), scope)
+        except Exception:                       # noqa: BLE001 — «—», never a failed report
+            log.exception("reports: the leaders' KPI %s failed", m["ym"])
+            db.rollback()                       # a read-only build: nothing to lose
+            out[m["ym"]] = None
+    return out
+
+
 class _Clock:
     """How long each part of ONE build took — carried on the payload as
     `timings` and logged once, so «why does the report take so long to open»
@@ -378,6 +401,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     vkinds: dict = {}
     ontime_pct: dict = {}
     arc_n: dict = {}
+    kpi_avg: dict = {}
     # None = not this viewer's section (`_sees_cost`), and `services/reports`
     # then leaves «Xarajat» out of the payload; {} per month = theirs, empty.
     cost: Optional[dict] = {m0["ym"]: {} for m0 in months} if _sees_cost(db, payload) else None
@@ -433,6 +457,13 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         with clock("turnover"):
             turn = _turnover_by_month(db, months, {"factory": factory, "shift": shift,
                                                    "managers": set(ids)})
+        # The leaders' average KPI — the «Liderlar KPI» page's own figure, in
+        # that page's scope (`_kpi_by_month`): the viewer's plant, the shift,
+        # the brigadir pick, never the загрузка's units.
+        with clock("leaders_kpi"):
+            kpi_avg = _kpi_by_month(db, months, {
+                "factory": resolve_factory(db, payload, factory), "shift": shift,
+                "managers": set(scoped or ())})
 
     # Verifix's own count of cells, shift-managers, brigadirs and leaders
     # (`services/verifix_scope.py`): the cells — and the brigadirs over them,
@@ -456,7 +487,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     return {
         "ym": mo["ym"], "built_at": built_at, "timings": timings,
         "plan": plan_tot, "eff": eff, "sload": sload, "att": att, "vkinds": vkinds,
-        "ontime": ontime_pct, "arc": arc_n, "turnover": turn, "idle": idle,
+        "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "turnover": turn, "idle": idle,
         "idle_share": idle_pct,
         "cost": cost, "qual": qual, "qual_n": qual_n, "xav": xav, "vfx_scope": vfx_scope,
     }
@@ -465,7 +496,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 # What `compose` reads per UNIT (unit → {field: [one figure per month]}) and
 # per MONTH ({ym: …}) — how two months built apart become one input.
 _BY_UNIT = ("eff", "sload", "att", "xav", "qual", "qual_n")
-_BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "turnover", "vfx_scope")
+_BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "turnover", "vfx_scope")
 
 
 def _merge(parts: list[dict]) -> dict:
@@ -527,7 +558,8 @@ def _merge(parts: list[dict]) -> dict:
 # 2 (2026-11-20): a part carries `arc`, the month's ARC request count.
 # 3 (2026-11-20): `turnover` carries the workforce movement (initial, hired,
 # dismissed, attrition) — a month stored before would print «—» in those rows.
-FORMAT = 3
+# 4 (2026-12-03): a part carries `kpi`, the leaders' average KPI total.
+FORMAT = 4
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,
@@ -623,12 +655,20 @@ def _report(db: Session, payload: dict, m: date, factory, shift, mids: list[int]
     # the register it opens counts the tickets the figure counted — IT's
     # register knows no plant, only the units whose cells its tickets name.
     scoped = scoped_manager_ids(db, payload, factory, mids)
+    # «Liderlar KPI» opens on November 2026 for everybody but its admins
+    # («no previous months», `leaders_kpi.VIEW_FROM`), so its average is «—»
+    # here in any earlier month for them too. Cut per VIEWER after the parts,
+    # which are shared by everyone in the scope.
+    kpi_from = None if page_admin(db, payload, "leaders-kpi") else turnover.ym(leaders_kpi.VIEW_FROM)
 
     def composed() -> dict:
+        merged = _merge(parts)
+        if kpi_from:
+            merged["kpi"] = {y: v for y, v in merged["kpi"].items() if y >= kpi_from}
         return reports.compose({
             "months": months,
             "unit_ids": ids,
-            **_merge(parts),
+            **merged,
             "scope": {"factory": factory, "shift": shift, "managers": mids,
                       "units": len(units),
                       "arc_managers": None if scoped is None else sorted(scoped)},
