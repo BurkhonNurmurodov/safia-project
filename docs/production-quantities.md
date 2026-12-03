@@ -954,6 +954,24 @@ views; `PlanLegend`, `DayStrip` and `planUtil.js` are its shared vocabulary.
   code-less line) and a pick stays listed even where the period holds none.
 - The pre-redesign `GET /api/plan-fulfillment` stays for tabs still open on an
   older bundle; nothing in the current one calls it.
+- **A product row's quantities are in its line's «O'lchov birligi»**
+  (2026-12-03, the operator: «now we have units for each SKU in supervisors'
+  catalog — make sure Plan fulfillment considers it»). «Mahsulotlar» printed
+  every Reja / Fakt / Kamomad as «dona»; a row now carries its line's `uom`
+  (`pp_products.uom`, read off the dated line snapshot `line_facts` hands
+  over) and each number is printed with it — «4 260 kg», «221 dona» — the
+  headers reading «Reja, miqdor» / «Fakt, miqdor» / «Kamomad, miqdor». **Two
+  units are never added into one quantity** (`plan_fulfillment.row_unit`):
+  the unit is part of the row's identity, so a line whose stated unit changed
+  inside the period, or two operations of one product counted in two units,
+  are one row per unit. The unit is dated, so the days before a brigadir
+  stated it carry none; those days JOIN the row's one stated unit (nobody had
+  said so yet — not «counted in something else»), and only where the period
+  states two units does an unstated day stay a row of its own with no unit,
+  never guessed into either. A row with no unit at all prints the number
+  alone, «O'lchov birligi belgilanmagan» on hover — never «dona». Minutes,
+  hours, percentages, short days and every other tab are unchanged: the unit
+  splits quantities, it weighs nothing. Tests: `tests/test_plan_units.py`.
 
 ## The call forecast, sent by the clock (`forecast_autocall`)
 

@@ -566,7 +566,11 @@ four and nothing else.
   carry. A REGISTER, like `cells.one_process` — making a загрузка figure read
   it would move numbers on every page at once and needs the operator's
   decision first. Measured when it shipped: every total and every row figure
-  byte-identical.
+  byte-identical. **The one reader it has, from 2026-12-03, is «Reja
+  bajarilishi» «Mahsulotlar»** (the operator asked for it): each row's
+  quantities are printed in its line's unit and two units are never summed
+  into one row — still no minute, hour or percentage reads it
+  (`docs/production-quantities.md`, «Plan Bajarish»).
 - **Where an ADMIN sets it** — the row edit modal and the create form (a
   `StyledSelect` of «— Belgilanmagan» + the four, beside Трудоемкость, which is
   the seconds ONE of them costs), and **the bulk bar**, which is the fast path:

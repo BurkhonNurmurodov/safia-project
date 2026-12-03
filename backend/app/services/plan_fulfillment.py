@@ -338,6 +338,22 @@ def build(db: Session, managers: list, date_from: date, date_to: date, *,
             share_cache[k] = got
         return got
 
+    # ── the unit a product row counts its quantities in ──────────────────
+    # A catalog line's «O'lchov birligi» (`pp_products.uom`) is dated like
+    # every catalog field, so the days before a brigadir stated it carry
+    # None — «not stated then», never «counted in something else». A row
+    # takes the ONE unit its days state (`row_unit`); a line whose stated
+    # unit really changed inside the period, or two operations of one product
+    # counted in two units, become one row per unit — kg and pieces are never
+    # added into one quantity. The minutes, hours and percentages are the
+    # same whatever the unit says; only the quantities are split.
+    stated: dict[tuple, set] = defaultdict(set)
+    for (mid, d, line, wc, key, _qp, _qa, _pv, _av) in recs:
+        if lo <= d <= hi and line is not None:
+            u = getattr(line, "uom", None) or None
+            if u:
+                stated[(mid, norm(mid, wc), key, _name_key(getattr(line, "name", None)))].add(u)
+
     # ── accumulate ────────────────────────────────────────────────────────
     total = _Acc()
     prev_total = _Acc()
@@ -387,13 +403,16 @@ def build(db: Session, managers: list, date_from: date, date_to: date, *,
             continue
 
         i = (d - lo).days
-        pk = (mid, norm(mid, wc), key, _name_key(name))
+        base_pk = (mid, norm(mid, wc), key, _name_key(name))
+        uom = row_unit(stated.get(base_pk),
+                       (getattr(line, "uom", None) or None) if line is not None else None)
+        pk = (*base_pk, uom)
         pr = prods.get(pk)
         if pr is None:
             pr = prods[pk] = {
                 "manager_id": mid, "name": name, "sku": key, "wc": wc or "",
                 "group": grp, "cells": [c.id for c, _w in parts], "share": w,
-                "n_cells": len(owners(mid, wc, grp, d)),
+                "n_cells": len(owners(mid, wc, grp, d)), "uom": uom,
                 "s": _Series(), "pq": 0.0, "aq": 0.0, "sq": 0.0, "dq": {},
             }
         pr["name"] = name or pr["name"]
@@ -477,7 +496,9 @@ def build(db: Session, managers: list, date_from: date, date_to: date, *,
             "daily": daily,
         }
         # present only where they say something (absent = no group / one
-        # owning cell / the whole line)
+        # owning cell / the whole line / no unit stated)
+        if pr["uom"]:
+            row["uom"] = pr["uom"]
         if pr["group"]:
             row["group"] = pr["group"]
         if pr["n_cells"] > 1:
@@ -557,6 +578,23 @@ def build(db: Session, managers: list, date_from: date, date_to: date, *,
         "products": prod_rows,
         "product_options": options,
     }
+
+
+def row_unit(stated: Optional[set], own: Optional[str]) -> Optional[str]:
+    """The unit one line-day's quantities count in on the «Mahsulotlar» row.
+
+    `own` — what the line itself said that day (None = not stated yet);
+    `stated` — every unit the same product row states on some day of the
+    period. A stated unit is its own. An unstated day joins the row's ONE
+    stated unit — the brigadir declared what the line is counted in, and a
+    dated catalog only means nobody had said so before. With two stated units
+    in the period an unstated day cannot be placed, so it stays a row of its
+    own with no unit rather than being guessed into either."""
+    if own:
+        return own
+    if stated and len(stated) == 1:
+        return next(iter(stated))
+    return None
 
 
 def _totals_out(acc: _Acc, days: int, nf: int, np_: int) -> dict:

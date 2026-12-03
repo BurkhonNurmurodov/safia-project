@@ -20,6 +20,13 @@ import PlanLegend from "./PlanLegend";
 
 const PAGE = 50;
 
+// A unit of measure's label; an unknown stored key prints as itself.
+const uomLabel = (t, v) => {
+  if (!v) return "";
+  const s = t(`production.uom.${v}`);
+  return s && s !== `production.uom.${v}` ? s : v;
+};
+
 // «Mahsulotlar» — every catalog LINE (a product at its work centre, one
 // operation of it — the «Pozitsiyalar» row of the Production page) that had a
 // plan or a fact in the period: how much was planned and made, how much fell
@@ -44,7 +51,8 @@ export default function PlanProducts({ data, unitName, cellById }) {
     return {
       ...p, st, unit, cellList: cells,
       r: ratio(p.actual, p.plan),
-      hay: latinFold([p.name, tx(p.name), p.code, p.wc, tl(unit), ...cells.map((c) => c.code)].join(" ")),
+      uomText: uomLabel(t, p.uom),
+      hay: latinFold([p.name, tx(p.name), p.code, p.wc, tl(unit), uomLabel(t, p.uom), ...cells.map((c) => c.code)].join(" ")),
     };
   }), [data.products, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,6 +106,16 @@ export default function PlanProducts({ data, unitName, cellById }) {
     );
   };
 
+  // A quantity and the unit its line counts in («O'lchov birligi»). The unit
+  // sits in a box of one width so the numbers of a column still line up; a
+  // line with none stated prints the number alone and says why on hover.
+  const qtyOf = (p, v) => (
+    <span title={p.uomText ? undefined : t("plan.uomNone")}>
+      {fmtQty(v)}
+      <span className="inline-block min-w-[2.6rem] pl-1 text-left text-[11px] font-normal" style={{ color: "var(--text-3)" }}>{p.uomText}</span>
+    </span>
+  );
+
   const productCell = (p) => (
     <div className="min-w-0">
       <div className="truncate font-medium max-w-[22rem]" title={tx(p.name)}>{tx(p.name) || "—"}</div>
@@ -133,7 +151,7 @@ export default function PlanProducts({ data, unitName, cellById }) {
           </div>
           <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--text-3)" }}>
             <span className="truncate">{surnameInitial(tl(p.unit))}</span>
-            <span className="tabular-nums">{fmtQty(p.actual_qty)} / {fmtQty(p.plan_qty)} {t("plan.pcs")}</span>
+            <span className="tabular-nums" title={p.uomText ? undefined : t("plan.uomNone")}>{fmtQty(p.actual_qty)} / {fmtQty(p.plan_qty)}{p.uomText ? ` ${p.uomText}` : ""}</span>
           </div>
           <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--text-3)" }}>
             <span>{t("plan.kpi.shortfall")}: <b style={{ color: "var(--text-1)" }}>{fmtHours(p.short)} {t("plan.h")}</b></span>
@@ -162,8 +180,8 @@ export default function PlanProducts({ data, unitName, cellById }) {
             <Th label={t("plan.col.product")} k="name" sort={sort} onSort={onSort} />
             <Th label={t("plan.col.brigadir")} k="unit" sort={sort} onSort={onSort} />
             <Th label={t("plan.col.cell")} hint={t("plan.col.cellHint")} />
-            <Th label={t("plan.col.planQty")} k="plan_qty" sort={sort} onSort={onSort} align="right" />
-            <Th label={t("plan.col.factQty")} k="actual_qty" sort={sort} onSort={onSort} align="right" />
+            <Th label={t("plan.col.planQty")} k="plan_qty" sort={sort} onSort={onSort} align="right" hint={t("plan.col.qtyHint")} />
+            <Th label={t("plan.col.factQty")} k="actual_qty" sort={sort} onSort={onSort} align="right" hint={t("plan.col.qtyHint")} />
             <Th label={t("plan.col.fulfil")} k="r" sort={sort} onSort={onSort} align="center" hint={t("plan.col.fulfilHint")} />
             <Th label={t("plan.col.shortQty")} k="short_qty" sort={sort} onSort={onSort} align="right" hint={t("plan.col.shortQtyHint")} />
             <Th label={t("plan.col.shortH")} k="short" sort={sort} onSort={onSort} align="right" hint={t("plan.col.shortHHint")} />
@@ -177,14 +195,14 @@ export default function PlanProducts({ data, unitName, cellById }) {
               <td className="px-3 py-2">{productCell(p)}</td>
               <td className="px-3 py-2 max-w-[12rem] truncate" title={tl(p.unit)}>{surnameInitial(tl(p.unit))}</td>
               <td className="px-3 py-2">{cellsOf(p)}</td>
-              <td className={num}>{fmtQty(p.plan_qty)}</td>
-              <td className={num}>{fmtQty(p.actual_qty)}</td>
+              <td className={num}>{qtyOf(p, p.plan_qty)}</td>
+              <td className={num}>{qtyOf(p, p.actual_qty)}</td>
               <td className="px-3 py-2 text-center">
                 {p.plan > 0
                   ? <FulfilChip r={p.r} />
                   : <span className="text-[11px]" style={{ color: "var(--text-3)" }} title={t("plan.unplannedHint")}>{t("plan.unplanned")}</span>}
               </td>
-              <td className={num} style={{ color: p.short_qty > 0 ? "var(--text-1)" : "var(--text-4)" }}>{p.short_qty > 0 ? fmtQty(p.short_qty) : "—"}</td>
+              <td className={num} style={{ color: p.short_qty > 0 ? "var(--text-1)" : "var(--text-4)" }}>{p.short_qty > 0 ? qtyOf(p, p.short_qty) : <>—<span className="inline-block min-w-[2.6rem]" /></>}</td>
               <td className={`${num} font-semibold`} style={{ color: p.short > 0 ? "var(--text-1)" : "var(--text-4)" }}>{p.short > 0 ? fmtHours(p.short) : "—"}</td>
               <td className="px-3 py-2 text-center">
                 <DaysShort short={p.st.short} of={p.st.planned}
