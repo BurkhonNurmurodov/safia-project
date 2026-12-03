@@ -147,5 +147,19 @@ class TaskerTest(unittest.TestCase):
         self.assertTrue(tasker.any_kru(day, 2))
         self.assertFalse(tasker.any_kru(day, 1))
 
+    def test_task4_history_night_and_span(self):
+        from app.services import t4_history as h
+        hist = {"cards": {"b": {2: ["1.2 Сырье 18:30 - 19:30", "3.2 Сырье 00:30 - 01:30"]}},
+                "days": {"b": {2: {"2026-10-01": [0], "2026-10-03": [1], "2026-10-05": [0]}}}}
+        # the 00:30 card dated the 3rd belongs to the night of the 2nd
+        self.assertEqual(h.window(hist, "b", 2, "2026-10-02"), {"3.2 Сырье 00:30 - 01:30"})
+        self.assertEqual(h.window(hist, "b", 2, "2026-10-03"), set())
+        days = [f"2026-10-0{i}" for i in range(1, 7)]
+        span = h.spans(hist, days)
+        self.assertEqual(span[("b", 2)], ("2026-10-01", "2026-10-05"))
+        self.assertEqual(h.judge(hist, span, "b", 2, "2026-10-04"), "zero")
+        self.assertEqual(h.judge(hist, span, "b", 2, "2026-10-06"), "after")
+        self.assertEqual(h.judge(hist, span, "b", 1, "2026-10-04"), "never")
+
 if __name__ == "__main__":
     unittest.main()

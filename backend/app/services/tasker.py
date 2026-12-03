@@ -536,6 +536,49 @@ def cached_daily(db: Session, frm, to, ttl_s: float) -> list[dict]:
     return val
 
 
+HISTORY_PIECE_DAYS = 31     # one Tasker read per piece, well inside the 93-day limit
+HISTORY_TTL_S = 3600.0
+
+
+def kru_history(db: Session, frm, to) -> dict:
+    """Every КРУ card's inspected DAYS over a period of any length, read in
+    pieces: {"names": {branch_id: department}, "cards": {branch_id: {shift:
+    [card names]}}, "days": {branch_id: {shift: {Tasker day: [card indexes]}}},
+    "types": {type name: {day: inspections}}} — `types` covers every checklist
+    type, so a stretch before the КРУ types were in use reads as such."""
+    names: dict[str, str] = {}
+    cards: dict[str, dict[int, list[str]]] = {}
+    days: dict[str, dict[int, dict[str, set[int]]]] = {}
+    types: dict[str, dict[str, int]] = {}
+    start = frm
+    while start <= to:
+        end = min(to, start + timedelta(days=HISTORY_PIECE_DAYS - 1))
+        for b in cached_daily(db, start, end, HISTORY_TTL_S):
+            bid = str(b.get("branch_id") or "")
+            names[bid] = clean(b.get("branch_name")) or bid
+            for cl in _items(b.get("checklists") or []):
+                tname = clean(cl.get("type_name")) or "—"
+                shift = KRU_TYPES.get(tname.casefold())
+                name = clean(cl.get("checklist_name"))
+                for e in _items(cl.get("daily") or []):
+                    day = str(e.get("day") or "")[:10]
+                    if not day:
+                        continue
+                    per = types.setdefault(tname, {})
+                    per[day] = per.get(day, 0) + 1
+                    if shift:
+                        lst = cards.setdefault(bid, {}).setdefault(shift, [])
+                        if name not in lst:
+                            lst.append(name)
+                        (days.setdefault(bid, {}).setdefault(shift, {})
+                         .setdefault(day, set()).add(lst.index(name)))
+        start = end + timedelta(days=1)
+    return {"from": frm.isoformat(), "to": to.isoformat(), "names": names, "cards": cards,
+            "days": {b: {s: {d: sorted(ix) for d, ix in sorted(per.items())}
+                         for s, per in by.items()} for b, by in days.items()},
+            "types": types}
+
+
 def branch_of_cells(db: Session) -> dict[int, tuple[str, str]]:
     """cells.id → (branch_id, department name), off the stored map."""
     return {i: (bid, d.get("name") or bid)
