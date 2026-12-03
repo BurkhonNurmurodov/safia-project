@@ -100,3 +100,30 @@ is the register linked to cells and kept in step with Verifix.
   keeps each as «Brigadir o'rnida» of a unit of his own. So a linked Sdoba item
   (9412) prints «Niyozov Izzatilla» as its brigadir: the platform's version,
   until that unit is placed under Raximova.
+
+## Brigadir and leader SHORT, with their faces (2026-12-03)
+
+The operator: «Shorten the both leaders' and brigadirs' names (the first letter
+of their surname + dot + their name) and show their profile photo. First load
+with the default avatar (color + letter) then try to load their profile photo
+with ajax».
+
+- **The two columns print a person as «A. Masuda»** — `shortPerson`
+  (`utils/personName.js`, the ARC owner columns' rule), applied after `tl()`;
+  the full names are the cell's hover. Sorting and searching still read the
+  full names, so «Masuda» or «Artikova» finds the row.
+- **Each person wears a 20 px `ProfileAvatar`** — the text line's own height,
+  so a row with faces is exactly as tall as a row with «—». An item linked to
+  two cells shows both people on the same line; the last name is cut with «…».
+- **Initials first, the photo after, never in the list's way.** A linked row's
+  people come with their profile keys (`cell_brigadirs` / `cell_leaders` —
+  [{name, key}], `supervisor:<unit id>` and `leader:<profile id>`, from
+  `services/equipment_cells.py`); the page asks `/api/profiles/photo-versions`
+  (`roles=leader,supervisor`, the /leaders board's own cache key) BESIDE the
+  list, and each avatar on the page in view then fetches its own photo
+  (cached by the browser for good — `docs/web-clients.md`). A person with no
+  photo stays on initials and is never asked for bytes.
+- **An unlinked row's typed names get initials only** — typed text names no
+  profile, and a guess by name could put a namesake's face on it.
+- The lists are the PAGE's: the external API still carries only the two names
+  (`equipment.DERIVED`).

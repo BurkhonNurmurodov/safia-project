@@ -8,7 +8,11 @@
 // Verifix directory (`ResponsibleField`), never typed. A row whose «Mas'ul
 // yacheyka» names a platform cell is LINKED (2026-12-02): its brigadir and
 // leader are that cell's today, as the server reads them (`cells`,
-// `cell_brigadir`, `cell_leader`), and the typed ones step aside.
+// `cell_brigadir`, `cell_leader`), and the typed ones step aside. Both columns
+// print a person SHORT — «A. Masuda» (`shortPerson`), whole on hover — behind
+// their avatar (2026-12-03): the initials paint with the table, the photo
+// follows once `/api/profiles/photo-versions` answers (one small read, the
+// /leaders board's own cache key), and only for the rows on screen.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge } from "lucide-react";
@@ -26,6 +30,8 @@ import Button from "../components/ui/Button";
 import StyledSelect from "../components/ui/StyledSelect";
 import ColumnsPicker from "../components/ui/ColumnsPicker";
 import { PersonLink } from "../components/people/peopleUtil";
+import ProfileAvatar from "../components/ui/ProfileAvatar";
+import { shortPerson } from "../utils/personName";
 import CellLink from "../components/ui/CellLink";
 import { useTranslit } from "../utils/transliterate";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -58,6 +64,11 @@ const nameOf = (r) => r.name_real || r.name_doc || `#${r.id}`;
 // What the row's brigadir / leader columns print: the linked cell's, else the typed text.
 const isLinked = (r) => !!r.cells?.length;
 const shownOf = (r, k) => (isLinked(r) ? (k === "brigadir" ? r.cell_brigadir : r.cell_leader) || "" : r[k]);
+// The people a row's brigadir / leader column draws: the linked cell's, each
+// with a profile key (its face), else the typed text, name by name — no key.
+const peopleOf = (r, k) => (isLinked(r)
+  ? (k === "brigadir" ? r.cell_brigadirs : r.cell_leaders) || []
+  : String(r[k] || "").split(",").map((n) => n.trim()).filter(Boolean).map((name) => ({ name, key: null })));
 const CODE_SPLIT = /[\s,;/]+/;
 
 export default function Equipment() {
@@ -72,6 +83,16 @@ export default function Equipment() {
     placeholderData: keepPreviousData,
   });
   const rows = listQ.data || [];
+  // Whose face is on file — asked beside the list, never before it, so the
+  // table paints at once with initials and a photo replaces them as it lands.
+  const photoQ = useQuery({
+    queryKey: ["profile-photo-versions", "leader,supervisor"],
+    queryFn: () => api.get("/api/profiles/photo-versions",
+      { params: { roles: "leader,supervisor" } }).then((r) => r.data?.versions || {}),
+    staleTime: 5 * 60_000,
+    retry: 0,
+  });
+  const photoVers = photoQ.data;
 
   // ── filters, sort, page ────────────────────────────────────────────────────
   const [q, setQ] = useState("");
@@ -199,7 +220,7 @@ export default function Equipment() {
       case "inv_code": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.inv_code, 120)}</td>;
       case "department": return <td key={k} className="px-3 py-2">{txt(r.department, 200)}</td>;
       case "brigadir":
-      case "leader": { const v = shownOf(r, k); return <td key={k} className="px-3 py-2">{txt(v && tl(v), 180)}</td>; }
+      case "leader": return <td key={k} className="px-3 py-2"><People list={peopleOf(r, k)} vers={photoVers} tl={tl} dash={dash} /></td>;
       case "cell_code": return (
         <td key={k} className="px-3 py-2 tabular-nums">
           {isLinked(r)
@@ -349,6 +370,32 @@ export default function Equipment() {
       )}
       {toast.node}
     </Layout>
+  );
+}
+
+/** A brigadir / leader cell: each person's avatar and their name SHORT
+ *  («A. Masuda»), the full names on hover. One line whatever it holds — a
+ *  second person (an item answering to both shifts) follows on the same line
+ *  and the last name is cut with «…». The avatar is 20 px, the text line's own
+ *  height, so a row with faces is exactly as tall as one with «—». */
+function People({ list, vers, tl, dash }) {
+  if (!list.length) return dash;
+  const full = list.map((p) => tl(p.name)).join(", ");
+  return (
+    <span className="flex items-center gap-2 overflow-hidden whitespace-nowrap" style={{ maxWidth: 220 }} title={full}>
+      {list.map((p, i) => {
+        const nm = tl(p.name);
+        const short = shortPerson(nm);
+        const last = i === list.length - 1;
+        return (
+          <span key={`${i}:${p.key || p.name}`} className={`inline-flex items-center gap-1.5 ${last ? "min-w-0" : "shrink-0"}`}>
+            <ProfileAvatar name={short} colorKey={p.name} profileKey={p.key || undefined}
+              photoVer={p.key ? vers?.[p.key] : undefined} size={20} />
+            <span className={last ? "truncate" : undefined}>{short}{last ? "" : ","}</span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
