@@ -466,10 +466,13 @@ table — the Executive summary does not carry it.
 
 The operator, after the leaders' KPI row the same day: «Can you also add
 Tasker average, KRU average and Technical Audit average». Three rows, in %,
-after «Liderlar KPI — o'rtacha ball» at the end of Key figures — «Tasker
-o'rtachasi», «KRU o'rtachasi», «Texnik audit o'rtachasi» (`audit.tasker`,
-`audit.kru`, `audit.tech`) — and in no other table. Averages, so their change
-is shown while the month runs; one decimal, as the pages print them.
+after «Liderlar KPI — o'rtacha ball» at the end of Key figures — «Tasker»,
+«KRU», «Texnik audit» (`audit.tasker`, `audit.kru`, `audit.tech`) — and in no
+other table. **Named without «average»** (the operator, the same day: «remove
+the word average from all of them» — they were «Tasker o'rtachasi», «KRU
+o'rtachasi», «Texnik audit o'rtachasi»; the figures are still the averages
+below). Averages, so their change is shown while the month runs; one decimal,
+as the pages print them.
 
 - **Tasker and KRU — «Tasker natijalari»' two averages, over EVERY department
   the scope reaches** (`tasker_results.averages`; my reading — the page shows
