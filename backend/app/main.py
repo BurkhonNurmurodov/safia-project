@@ -1088,6 +1088,11 @@ async def lifespan(app: FastAPI):
     # switched in its gap. Delete with `startup.register_leader_auto_t4` + its
     # job and `services/leader_auto_t4.py` once both shift flags are set.
     later(register_leader_auto_t4)
+    # ⚠ TEMPORARY one-shot (03.12.2026): the task-4 «no obxod in Tasker» list
+    # since 1 Sep, DMed once with one button. Delete with
+    # `startup.report_t4_history` and the `t4h:` callback once pressed.
+    from app.startup import report_t4_history
+    later(report_t4_history)
     # ⚠ TEMPORARY one-shot (2026-09-18) — publish the new leader INSTRUCTIONS
     # early so leaders can read them and prepare. Descriptions only: nothing
     # they are scored by changes until the two passes above fire on the 19th.

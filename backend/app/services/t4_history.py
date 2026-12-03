@@ -3,7 +3,8 @@
 
 The operator, 2026-12-03: «Starting from the 1st September, remove the scores
 from Task 4 for the days without inspection. They had been lying to us. Make
-sure you do it fair.» This module LISTS; it writes nothing.
+sure you do it fair.» `build` only LISTS (the /t4-history preview); the
+operator's button (`apply`, below) is the one write.
 
 THE RULE: a leader-day loses task 4 only when Tasker shows NOT ONE КРУ
 inspection of the leader's shift in any department their cells sat in that day
@@ -34,12 +35,19 @@ Delete with its endpoint once the operator's decision is carried out.
 """
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import time
 from collections import Counter
-from datetime import date as _date, timedelta
+from datetime import date as _date, datetime, timedelta, timezone
 
+import requests
 from sqlalchemy.orm import Session
 
-from app.models import Cell, LeaderAiDispute, LeaderAiReview, LeaderTaskEntry
+from app.config import settings
+from app.models import (AppSetting, Cell, LeaderAiDispute, LeaderAiReview, LeaderTaskEntry,
+                        LeaderTaskOverride)
 from app.services import cell_links, tasker
 
 FROM_DAY, TO_DAY = "2026-09-01", "2026-12-02"
@@ -146,6 +154,17 @@ def build(db: Session) -> dict:
     dname = {bid: d.get("name") or hist["names"].get(bid) or bid for bid, d in bmap.items()}
     codes = tasker.cell_codes(db)
     all_cells = db.query(Cell.id, Cell.leader_id).all()
+    # A Tasker department that is NOT on the cells map and inspected that
+    # shift-day may be where a leader really did the obxod — nobody of that
+    # shift loses the day («Цех приготовления теста 2.21», 14 days of Oct).
+    unmapped: dict[tuple[int, str], list[str]] = {}
+    for bid, by in hist["cards"].items():
+        if bid in bmap:
+            continue
+        for s in by:
+            for d in days:
+                if window(hist, bid, s, d):
+                    unmapped.setdefault((s, d), []).append(hist["names"].get(bid, bid))
 
     rows = [r for r in _leaders_feed(db, {"role": None}, True, lite=True)["data"]
             if FROM_DAY <= str(r.get("date") or "")[:10] <= TO_DAY]
@@ -204,6 +223,7 @@ def build(db: Session) -> dict:
                 "cells": [codes.get(c, str(c)) for c in cells],
                 "departments": [dname.get(b, b) for b in depts],
                 "group": group, "ruling": ruling, "cov": list(cover[(shift, day)]),
+                "unmapped": unmapped.get((shift, day)),
             })
     return {
         "rule": "zero КРУ inspections of the shift in every department of the leader's cells",
@@ -222,3 +242,209 @@ def build(db: Session) -> dict:
                   for t, v in hist["types"].items()},
         "items": items,
     }
+
+
+# ── the operator's ruling (2026-12-03): every group loses the score ──────────
+# Shown the four groups, the operator ruled that all of them were supposed to
+# inspect: each sent a Tasker screenshot that cannot have been their own
+# department's shift. Two steps, the 22 Sep give-back's (`auto_check_restore`):
+# `send` builds the list on production, STORES it and DMs a summary, the Excel
+# and ONE button; `apply` (the button) writes exactly the stored list.
+
+LIST_KEY = "t4_history_list_2026_12_03"
+CALLBACK = "t4h:apply"
+SET_BY = "Tasker: obxod yo'q"
+THIN = 0.3          # a night under this share of night departments inspecting is «quiet»
+KIND = {"zero": "1 · no inspection that day", "thin": "2 · quiet night (night shift barely used КРУ)",
+        "after": "3 · department stopped КРУ on that shift", "never": "4 · never on КРУ for that shift"}
+_API = "https://api.telegram.org"
+SEND_RETRIES = 3
+
+
+def _kind(i: dict) -> str:
+    if i["group"] != "zero":
+        return i["group"]
+    n, a = i["cov"]
+    return "thin" if n < THIN * a else "zero"
+
+
+def collect(db: Session) -> dict:
+    """The list the button writes: every candidate day, minus a day a person
+    ruled on and a day an unmapped Tasker department inspected."""
+    out = build(db)
+    remove, kept = [], []
+    for i in out["items"]:
+        i["kind"] = KIND[_kind(i)]
+        if i["ruling"]:
+            kept.append({**i, "why": f"a person ruled on it: {i['ruling']}"})
+        elif i.get("unmapped"):
+            kept.append({**i, "why": "a Tasker department not on the map inspected that day: "
+                                     + ", ".join(i["unmapped"])})
+        else:
+            remove.append(i)
+    return {"built_at": datetime.now(timezone.utc).isoformat(), "remove": remove, "kept": kept}
+
+
+def list_id(items: list[dict]) -> str:
+    return hashlib.sha1(json.dumps(sorted(i["uid"] for i in items)).encode()).hexdigest()[:10]
+
+
+def summary_text(rep: dict) -> str:
+    rm, kept = rep["remove"], rep["kept"]
+    kinds = Counter(i["kind"] for i in rm)
+    months = Counter(i["date"][:7] for i in rm)
+    return "\n".join([
+        "Task 4 (obxod), 1 Sep → 2 Dec: days scored DONE while Tasker shows NO КРУ "
+        "inspection on the leader's shift in their department.",
+        "",
+        f"Remove: {len(rm)} day(s) — {len({i['leader_id'] for i in rm})} leader(s), "
+        f"{len({i['unit'] for i in rm})} brigade(s).",
+        *[f"  {k}: {n}" for k, n in sorted(kinds.items())],
+        "By month: " + ", ".join(f"{m[5:7]}.{m[:4]}: {n}" for m, n in sorted(months.items())),
+        "",
+        f"Not touched: {len(kept)} — a person had ruled on the task, or a Tasker "
+        "department missing from the cells map inspected that day (sheet «Kept»).",
+        "",
+        "Each removed day becomes an admin ruling «not done» on task 4: the score "
+        "drops, the leader may object, no message goes to the leaders.",
+    ])
+
+
+def build_workbook(rep: dict) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    cols = [("Date", 11), ("Shift", 6), ("Brigadir", 24), ("Leader", 30), ("Cells", 14),
+            ("Tasker department", 34), ("Group", 44), ("Departments inspecting that shift-day", 16),
+            ("Report", 12)]
+    for n, (title, rows) in enumerate((("Remove", rep["remove"]), ("Kept", rep["kept"]))):
+        ws = wb.active if n == 0 else wb.create_sheet()
+        ws.title = title
+        head = [c for c, _ in cols] + (["Why kept"] if title == "Kept" else [])
+        ws.append(head)
+        for i in sorted(rows, key=lambda i: (i["date"], i["unit"] or "", i["leader"] or "")):
+            ws.append([i["date"], i["shift"], i["unit"], i["leader"], ", ".join(i["cells"]),
+                       " + ".join(i["departments"]), i["kind"], f"{i['cov'][0]} / {i['cov'][1]}",
+                       i["uid"]] + ([i["why"]] if title == "Kept" else []))
+        for j, (_c, width) in enumerate(cols, start=1):
+            ws.column_dimensions[ws.cell(1, j).column_letter].width = width
+        if title == "Kept":
+            ws.column_dimensions[ws.cell(1, len(head)).column_letter].width = 70
+        for c in ws[1]:
+            c.font = Font(bold=True)
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _post(method: str, data: dict, files: dict | None = None) -> None:
+    from app.services.auto_check_restore import _clean
+    last = ""
+    for attempt in range(1, SEND_RETRIES + 1):
+        wait = 0
+        try:
+            r = requests.post(f"{_API}/bot{settings.telegram_bot_token}/{method}",
+                              data=data, files=files, timeout=120)
+            body = r.json()
+            if body.get("ok"):
+                return
+            last = body.get("description") or f"HTTP {r.status_code}"
+            wait = int(((body.get("parameters") or {}).get("retry_after")) or 0)
+        except Exception as exc:        # noqa: BLE001
+            last = f"{type(exc).__name__}: {exc}"
+        if attempt < SEND_RETRIES:
+            time.sleep(max(wait, 3 * attempt))
+    raise RuntimeError(_clean(last or f"{method} failed")[:300])
+
+
+def send(db: Session, chat_id: int, *_window) -> int:
+    """Step 1: build the list, STORE it, DM it with the button."""
+    if not settings.telegram_bot_token:
+        raise RuntimeError("telegram bot token not configured")
+    rep = collect(db)
+    db.rollback()
+    rm = rep["remove"]
+    lid = list_id(rm)
+    row = db.query(AppSetting).filter_by(key=LIST_KEY).first()
+    if row and row.value and json.loads(row.value).get("applied"):
+        raise RuntimeError("the task-4 list was already applied — not rebuilt")
+    value = json.dumps({"list_id": lid, "built_at": rep["built_at"], "applied": None,
+                        "items": [{k: i[k] for k in ("uid", "date", "leader")} for i in rm]},
+                       ensure_ascii=False)
+    if row is None:
+        db.add(AppSetting(key=LIST_KEY, value=value))
+    else:
+        row.value = value
+    db.commit()
+
+    _post("sendMessage", {"chat_id": chat_id, "text": summary_text(rep)[:4000]})
+    _post("sendDocument", {"chat_id": chat_id,
+                           "caption": "Task 4 — every day to remove, and the days left alone."},
+          files={"document": ("task4-no-inspection.xlsx", build_workbook(rep),
+                              "application/vnd.openxmlformats-officedocument."
+                              "spreadsheetml.sheet")})
+    if not rm:
+        return 2
+    text = (f"Tap to remove task 4 on the {len(rm)} day(s) of the «Remove» sheet. "
+            "Each becomes an admin ruling «not done» (reversible on the day report, "
+            "objectable by the leader). Nothing is sent to the leaders.")
+    markup = {"inline_keyboard": [[{"text": f"❌ Remove task 4 on {len(rm)} days",
+                                    "callback_data": f"{CALLBACK}:{lid}"}]]}
+    _post("sendMessage", {"chat_id": chat_id, "text": text,
+                          "reply_markup": json.dumps(markup)})
+    return 3
+
+
+def apply(db: Session, *, actor_tid: int, actor_name: str, lid: str) -> dict:
+    """Step 2, the button: remove task 4 on every STORED day — all at once,
+    once. A day somebody has ruled on since the list was built is left alone."""
+    from app.services import action_log
+    row = db.query(AppSetting).filter_by(key=LIST_KEY).with_for_update().first()
+    if row is None or not row.value:
+        return {"status": "missing"}
+    data = json.loads(row.value)
+    if data.get("list_id") != lid:
+        return {"status": "stale"}
+    if data.get("applied"):
+        return {"status": "already", **data["applied"]}
+    at = datetime.now(timezone.utc)
+    who = f"{actor_name} · {SET_BY}"[:160]
+    done, skipped = 0, 0
+    # One read, not one per day: the tap must answer inside Telegram's window.
+    ruled = {u for (u,) in db.query(LeaderTaskOverride.uid).filter(
+        LeaderTaskOverride.task_id == TASK_ID, LeaderTaskOverride.date >= FROM_DAY,
+        LeaderTaskOverride.date <= TO_DAY).all()}
+    for it in data.get("items") or []:
+        if it["uid"] in ruled:
+            skipped += 1
+            continue
+        ruled.add(it["uid"])
+        db.add(LeaderTaskOverride(uid=it["uid"], task_id=TASK_ID, date=it["date"],
+                                  leader=(it.get("leader") or "")[:160] or None,
+                                  done=False, set_by=who, set_at=at))
+        done += 1
+    data["applied"] = {"at": at.astimezone(tasker.TZ).strftime("%d.%m %H:%M"),
+                       "by": actor_name, "removed": done, "skipped": skipped}
+    row.value = json.dumps(data, ensure_ascii=False)
+    db.commit()
+    action_log.record_bot(
+        db, actor_tid, "leader_review", "checklist.t4_no_inspection_removed",
+        actor_name=actor_name, target_kind="task", target_id=f"batch:{done}",
+        details=[("count", done), ("skipped", skipped or None), ("list", lid)])
+    return {"status": "done", "removed": done, "skipped": skipped}
+
+
+def result_text(res: dict) -> str:
+    st = res.get("status")
+    if st == "done":
+        return (f"✅ Task 4 removed on {res['removed']} day(s)"
+                + (f"; {res['skipped']} left alone (somebody had ruled on them since)"
+                   if res.get("skipped") else "") + ".")
+    if st == "already":
+        return (f"Already done on {res.get('at')} by {res.get('by')} — "
+                f"{res.get('removed')} day(s).")
+    if st == "stale":
+        return "This button belongs to an older list — nothing was changed."
+    return "The list is gone — nothing was changed."

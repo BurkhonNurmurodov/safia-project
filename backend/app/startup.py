@@ -15478,3 +15478,34 @@ def guests_cells_dec01() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── one-shot (2026-12-03): task 4 removed on days Tasker shows no obxod ─────
+# The operator: «Starting from the 1st September, remove the scores from Task 4
+# for the days without inspection.» `services/t4_history.py` builds the list
+# on production, stores it and DMs a summary, the Excel and ONE button; the
+# button (`t4h:` in telegram_bot.py) writes the stored list. Delete this, the
+# calls in BOTH entrypoints, the callback and t4_history's send/apply once the
+# operator has pressed (or declined) the button. A NEW flag to send again.
+T4_HISTORY_FLAG = "t4_history_list_2026_12_03_v1"
+_T4_HISTORY_DELAY_S = 180
+
+
+def report_t4_history() -> None:
+    """The task-4 «no obxod in Tasker» list, DMed once. Never raises."""
+    try:
+        if not _report_pending(T4_HISTORY_FLAG):
+            return
+        from datetime import timedelta
+        from app.scheduler import schedule_at
+        schedule_at("t4-history-list",
+                    datetime.now(timezone.utc) + timedelta(seconds=_T4_HISTORY_DELAY_S),
+                    _t4_history_job)
+    except Exception as exc:
+        print(f"[startup] task-4 history list could not be scheduled: {exc}")
+
+
+def _t4_history_job() -> None:
+    from app.services import t4_history
+    _send_report_once(T4_HISTORY_FLAG, "task-4 history list", t4_history.send,
+                      UNPRICED_DM_CHAT)

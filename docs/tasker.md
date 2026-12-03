@@ -221,6 +221,60 @@ Without (1)–(3) the only way to automate task 4 is an operator ruling that
 changes its question to the department's score — and every leader of a
 department would then share one verdict.
 
+## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
+
+The operator, 2026-12-03: «Starting from the 1st September, remove the scores
+from Task 4 for the days without inspection. They had been lying to us. Make
+sure you do it fair.» `services/t4_history.py` (TEMPORARY) finds every task-4
+day the register COUNTS as done (overlays applied, excluded days and cutoffs
+skipped) and judges it against Tasker's КРУ history (`tasker.kru_history`,
+read in 31-day pieces; `GET /api/admin/tasker/kru-history` serves it raw).
+
+- **The rule: NOT ONE КРУ inspection** of the leader's shift that day in any
+  department their cells sat in (cells on the day: the day's own `cell_id`,
+  else `cell_links` leader links on that date; the shift: the unit's). A night
+  reads its evening's Tasker day from 12:00 and the next day before 12:00 —
+  **Tasker dates by calendar day, proven 2026-12-03**: at 10:55 that day it
+  already held 27 night cards of the 00:30 round, which only the night of 2→3
+  Dec can have filled. A partly inspected day keeps its score; the 3 Dec «every
+  card» rule is NOT applied backwards.
+- **Tasker never went quiet**: every day and night of the period had at least
+  one department inspecting (day shift ≥ 27 of 31 on its worst day; the night
+  shift fell to 1–2 of 14 in late October and rose to 10–18 from 3 Nov). So a
+  day with no inspection is a missed obxod, never Tasker's fault.
+- **Four groups, ALL removed — the operator's ruling.** (1) no inspection that
+  day in a department that inspected before and after; (2) the same on a night
+  when under 30 % of the night departments inspected (mostly October); (3)
+  after the department's last КРУ inspection on that shift — the platform shows
+  no move to the other shift, the leaders kept filing; (4) a department with no
+  КРУ inspection on that shift in the whole period (8624 предзаготовка блинчик,
+  8225 заготовка самса by day, Слойка Отдел А2721 by night). Every one of them
+  sent a Tasker screenshot the AI accepted, so the list they showed was not
+  their own shift's: «they were supposed to inspect».
+- **Left alone**: a task a PERSON ruled on (an admin's «done», an AI verdict a
+  person approved, an open objection — 4 days), and a day-shift day on which a
+  Tasker department missing from the cells map inspected («Цех приготовления
+  теста 2.21», 14 days of Oct–Nov, 52 days) — somebody may have inspected
+  there. Measured on the preview: 1,539 days to remove.
+- **The write is the operator's button.** A boot one-shot
+  (`startup.report_t4_history`, flag `t4_history_list_2026_12_03_v1`) builds the
+  list on production, STORES it (`t4_history_list_2026_12_03`) and DMs a
+  summary, the Excel («Remove» / «Kept») and one button; the tap (`t4h:` in
+  telegram_bot.py) writes exactly the stored list as `LeaderTaskOverride`
+  `done=false`, `set_by` «<who> · Tasker: obxod yo'q», skipping a day someone
+  ruled on since. It is an admin ruling: the score drops on every surface that
+  reads the register (Monitoring, «Mening o'rnim», «Brigadirlar reytingi»), and
+  the leader may OBJECT to it (`rejected_by` "admin"). **No message goes to the
+  leaders** — the operator announces it. The rulings alone wake nothing: a
+  brigadir's digest is re-sent only when a checklist closes again or `note()`
+  runs (an objection ruled, an AI verdict changed), proven on a copy (0 sends
+  with 1,814 rulings in place); such an update for a day in the last 14 then
+  lists the task-4 change beside its own. To undo: delete the overrides whose
+  `set_by` ends with «Tasker: obxod yo'q».
+- Delete `t4_history.py`, its two endpoints' `/t4-history`, the one-shot, the
+  callback and the calls in BOTH entrypoints once the button is pressed (or
+  declined); keep `tasker.kru_history`.
+
 ## «Tasker natijalari» — a department's month (`/tasker-results`, 2026-12-02)
 
 The operator, 2026-12-02 (`/ui-ux-designer`): a page in the Leaders app showing
