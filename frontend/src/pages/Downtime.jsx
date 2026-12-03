@@ -49,8 +49,10 @@ import CatLockNotice from "../components/idle/CatLockNotice";
 const isoLocal = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (s, n) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() + n); return isoLocal(d); };
-// Monday of the ISO week the date falls in — the weekly column key.
-const weekStart = (s) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoLocal(d); };
+// First day of the week the date falls in — the weekly column key. `wd` is the
+// weekday the week OPENS on (JS getDay: 0 = Sunday, 1 = Monday — the default);
+// the «Hafta boshi» picker lets a reader cut weeks Friday → Thursday instead.
+const weekStart = (s, wd = 1) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return isoLocal(d); };
 const ddmm = (s) => `${s.slice(8, 10)}.${s.slice(5, 7)}`;
 // The shift report speaks "DD.MM.YYYY"; the pickers and week keys speak ISO.
 const isoOfDmy = (s) => { const [d, m, y] = (s || "").split("."); return `${y}-${m}-${d}`; };
@@ -608,6 +610,9 @@ export default function Downtime() {
   // («тўхтаганда» / «тўхтамаганда») the shares are taken from.
   const [seasonMode, setSeasonMode] = usePersistentState("downtime_season_mode", "month"); // "day" | "week" | "month"
   const [seasonYear, setSeasonYear] = usePersistentState("downtime_season_year", null);
+  // The weekday a «Haftalik» column opens on (0 = Sunday … 6 = Saturday).
+  const [seasonWeekDay, setSeasonWeekDay] = usePersistentState("downtime_season_weekday", 1);
+  const weekDay = Number.isInteger(seasonWeekDay) && seasonWeekDay >= 0 && seasonWeekDay <= 6 ? seasonWeekDay : 1;
 
   // The seasonality grid keeps its own time axis but must obey the SAME plant
   // as everything above it — a year matrix from another factory under a factory
@@ -644,17 +649,17 @@ export default function Downtime() {
         (ns ? seasonData?.by_category_ns : seasonData?.by_category) || {},
       );
     }
-    // Daily / weekly: every day (resp. every Mon-start ISO week) in the page
+    // Daily / weekly: every day (resp. every week opening on `weekDay`) in the page
     // range gets a column, including silent ones, so the axis reads as a
     // continuous timeline rather than a list of the days that reported.
     const step = seasonMode === "day" ? 1 : 7;
     const keys = [];
-    const start = seasonMode === "day" ? dateFrom : weekStart(dateFrom);
-    const end = seasonMode === "day" ? dateTo : weekStart(dateTo);
+    const start = seasonMode === "day" ? dateFrom : weekStart(dateFrom, weekDay);
+    const end = seasonMode === "day" ? dateTo : weekStart(dateTo, weekDay);
     for (let k = start; k <= end; k = addDays(k, step)) keys.push(k);
     const pos = new Map(keys.map((k, i) => [k, i]));
     const labels = keys.map((k) => (seasonMode === "day" ? ddmm(k) : `${ddmm(k)}–${ddmm(addDays(k, 6))}`));
-    const bucket = (d) => (seasonMode === "day" ? d : weekStart(d));
+    const bucket = (d) => (seasonMode === "day" ? d : weekStart(d, weekDay));
     const colTotals = Array(labels.length).fill(0);
     const catCol = {};
     for (const r of data?.rows || []) {
@@ -667,7 +672,7 @@ export default function Downtime() {
       }
     }
     return seasonMatrix(labels, colTotals, catCol);
-  }, [seasonMode, seasonData, ns, catKey, data, dateFrom, dateTo, MONTHS]);
+  }, [seasonMode, seasonData, ns, catKey, data, dateFrom, dateTo, MONTHS, weekDay]);
 
   // "Cat A — Xolodilnikdan mahsulot kutish" (plain code when untranslated).
   const catFull = (cat) => {
@@ -1483,12 +1488,26 @@ export default function Downtime() {
           <div className="text-xs font-semibold text-[var(--text-2)] uppercase tracking-wider">
             {t("downtime.season")}
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {seasonMode === "month" && seasonYears.length > 0 && (
               <StyledSelect
                 value={seasonYearShown}
                 onChange={setSeasonYear}
                 options={seasonYears.map((y) => ({ value: String(y), label: String(y) }))}
+                triggerClassName="px-2.5 py-1.5 text-xs"
+              />
+            )}
+            {seasonMode === "week" && (
+              <StyledSelect
+                value={String(weekDay)}
+                onChange={(v) => setSeasonWeekDay(Number(v))}
+                // Listed Monday first; each option names the span it cuts
+                // («Juma – Payshanba»), the trigger the day it opens on.
+                options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({
+                  value: String(d),
+                  label: `${t(`downtime.wd${d}`)} – ${t(`downtime.wd${(d + 6) % 7}`)}`,
+                  short: `${t("downtime.weekFrom")}: ${t(`downtime.wd${d}`)}`,
+                }))}
                 triggerClassName="px-2.5 py-1.5 text-xs"
               />
             )}

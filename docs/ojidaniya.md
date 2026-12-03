@@ -1394,3 +1394,15 @@ offered the whole day and the end wheel 24 hours past the start.
 - «Jonli» is untouched — its finish is the moment the button is pressed.
 - Rows filed ahead before this day are left as they are; `created_at` earlier
   than date + end finds them.
+
+## «Mavsumiylik» — the week's first day is the reader's (2026-12-03)
+
+The Ojidaniya page's «Mavsumiylik» heatmap cut its «Haftalik» columns Monday →
+Sunday and nothing else; the operator asked to choose where a week starts, so a
+week can be compared Friday → Thursday (or any other span). In «Haftalik» mode a
+`StyledSelect` beside the toggle lists the seven spans («Juma – Payshanba»…),
+its trigger naming the opening day («Hafta boshi: Juma»). The choice is the
+reader's own, kept in the browser (`downtime_season_weekday`, 0 = Sunday …
+6 = Saturday, Monday by default) — `weekStart(date, wd)` in `pages/Downtime.jsx`
+is the one bucketing rule. Frontend only: the rows are the page's daily rows,
+regrouped; the Quality page's heatmap is unchanged.
