@@ -46,7 +46,6 @@ FROM_DAY, TO_DAY = "2026-09-01", "2026-12-02"
 TASK_ID = 4
 # Most lenient first: a leader in two departments takes the first that applies.
 ORDER = ("inspected", "before", "never", "after", "zero")
-LOW_COVERAGE = 0.3
 
 
 def _next(day: str) -> str:
@@ -132,15 +131,15 @@ def build(db: Session) -> dict:
     hist = tasker.kru_history(db, frm, to)
     days = [(frm + timedelta(days=i)).isoformat() for i in range((to - frm).days)]
     span = spans(hist, days)
-    # A day Tasker went quiet across the plant is Tasker's, not the leaders':
-    # fewer than LOW_COVERAGE of the department-shifts on КРУ that day show an
-    # inspection → nobody is judged on it.
+    # How many department-shifts on КРУ that day show an inspection.
     cover = {}
     for s in (1, 2):
         for d in days:
             act = [b for b in hist["cards"] if (b, s) in span and span[(b, s)][0] <= d <= span[(b, s)][1]]
             cover[(s, d)] = (sum(1 for b in act if window(hist, b, s, d)), len(act))
-    fleet = {k: bool(n) and n >= LOW_COVERAGE * a for k, (n, a) in cover.items()}
+    # Only a day with NO inspection at all is Tasker's; a thin day is judged and
+    # carries its coverage, so the operator sees it (`cov` on every item).
+    fleet = {k: bool(n) for k, (n, a) in cover.items()}
 
     bmap = tasker.cells_map(db)
     dept_of = {i: bid for bid, d in bmap.items() for i in d.get("cells") or []}
@@ -204,7 +203,7 @@ def build(db: Session) -> dict:
                 "leader": r.get("leader"), "unit": r.get("supervisor"),
                 "cells": [codes.get(c, str(c)) for c in cells],
                 "departments": [dname.get(b, b) for b in depts],
-                "group": group, "ruling": ruling,
+                "group": group, "ruling": ruling, "cov": list(cover[(shift, day)]),
             })
     return {
         "rule": "zero КРУ inspections of the shift in every department of the leader's cells",
