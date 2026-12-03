@@ -4,7 +4,7 @@ import unittest
 from app.services.equipment_cells import codes, live
 
 BY_CODE = {"4421": {"id": 5, "brigadir": "Ergashev Muxriddin", "leader": None,
-                    "brigadir_key": "supervisor:40", "leader_key": None},
+                    "brigadir_key": "supervisor:40", "leader_key": None, "brigadir_vid": "1077"},
            "9412": {"id": 1, "brigadir": "Niyozov Izzatilla", "leader": "Niyozov Izzatilla"},
            "9414": {"id": 3, "brigadir": "Niyozov Izzatilla", "leader": "Yo'ldoshev Abbos"},
            "A0061": {"id": 9, "brigadir": "Axmedova Munisa", "leader": "Umarov Komiljon"}}
@@ -26,7 +26,7 @@ class EquipmentCellsTest(unittest.TestCase):
         out = live("4421", BY_CODE)
         self.assertEqual(out, {"cells": [{"code": "4421", "id": 5}],
                                "cell_brigadir": "Ergashev Muxriddin", "cell_leader": None,
-                               "cell_brigadirs": [{"name": "Ergashev Muxriddin", "key": "supervisor:40"}],
+                               "cell_brigadirs": [{"name": "Ergashev Muxriddin", "key": "supervisor:40", "vid": "1077"}],
                                "cell_leaders": []})
 
     def test_two_cells_keep_order_and_name_a_person_once(self):

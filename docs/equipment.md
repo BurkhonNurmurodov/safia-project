@@ -127,3 +127,11 @@ with ajax».
   profile, and a guess by name could put a namesake's face on it.
 - The lists are the PAGE's: the external API still carries only the two names
   (`equipment.DERIVED`).
+- **A name opens the person's «Xodim kartasi»** (the operator, the same day:
+  «Make the names open their Xodim kartasi too») — a `PersonLink`. A linked
+  person goes straight to `/people/<id>` by their Verifix employee id (each
+  list entry's `vid` — the unit's / the leader profile's `vfx_employee_id`); a
+  person with no id, and every typed name, goes by name to `/people?find=…`
+  with the row's first cell code, which opens the card when the name is ONE
+  person and lists the namesakes when it is not. The avatar stays beside the
+  link; a viewer who may not open `people` sees plain text.

@@ -12,7 +12,8 @@
 // print a person SHORT — «A. Masuda» (`shortPerson`), whole on hover — behind
 // their avatar (2026-12-03): the initials paint with the table, the photo
 // follows once `/api/profiles/photo-versions` answers (one small read, the
-// /leaders board's own cache key), and only for the rows on screen.
+// /leaders board's own cache key), and only for the rows on screen. A name
+// opens the person's «Xodim kartasi» (`PersonLink`).
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge } from "lucide-react";
@@ -65,7 +66,8 @@ const nameOf = (r) => r.name_real || r.name_doc || `#${r.id}`;
 const isLinked = (r) => !!r.cells?.length;
 const shownOf = (r, k) => (isLinked(r) ? (k === "brigadir" ? r.cell_brigadir : r.cell_leader) || "" : r[k]);
 // The people a row's brigadir / leader column draws: the linked cell's, each
-// with a profile key (its face), else the typed text, name by name — no key.
+// with a profile key (its face) and a Verifix id (their card), else the typed
+// text, name by name — no key, no id (the card is then found by the name).
 const peopleOf = (r, k) => (isLinked(r)
   ? (k === "brigadir" ? r.cell_brigadirs : r.cell_leaders) || []
   : String(r[k] || "").split(",").map((n) => n.trim()).filter(Boolean).map((name) => ({ name, key: null })));
@@ -220,7 +222,7 @@ export default function Equipment() {
       case "inv_code": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.inv_code, 120)}</td>;
       case "department": return <td key={k} className="px-3 py-2">{txt(r.department, 200)}</td>;
       case "brigadir":
-      case "leader": return <td key={k} className="px-3 py-2"><People list={peopleOf(r, k)} vers={photoVers} tl={tl} dash={dash} /></td>;
+      case "leader": return <td key={k} className="px-3 py-2"><People list={peopleOf(r, k)} code={(r.cells?.[0]?.code) || r.cell_code?.split(CODE_SPLIT).find(Boolean)} vers={photoVers} tl={tl} dash={dash} /></td>;
       case "cell_code": return (
         <td key={k} className="px-3 py-2 tabular-nums">
           {isLinked(r)
@@ -374,11 +376,14 @@ export default function Equipment() {
 }
 
 /** A brigadir / leader cell: each person's avatar and their name SHORT
- *  («A. Masuda»), the full names on hover. One line whatever it holds — a
+ *  («A. Masuda»), the full names on hover. The name is a `PersonLink` to their
+ *  «Xodim kartasi» — by their Verifix id where the linked cell names one,
+ *  otherwise by name (+ the row's cell code, which only narrows namesakes):
+ *  one person opens the card, namesakes are listed, never guessed. One line whatever it holds — a
  *  second person (an item answering to both shifts) follows on the same line
  *  and the last name is cut with «…». The avatar is 20 px, the text line's own
  *  height, so a row with faces is exactly as tall as one with «—». */
-function People({ list, vers, tl, dash }) {
+function People({ list, code, vers, tl, dash }) {
   if (!list.length) return dash;
   const full = list.map((p) => tl(p.name)).join(", ");
   return (
@@ -391,7 +396,9 @@ function People({ list, vers, tl, dash }) {
           <span key={`${i}:${p.key || p.name}`} className={`inline-flex items-center gap-1.5 ${last ? "min-w-0" : "shrink-0"}`}>
             <ProfileAvatar name={short} colorKey={p.name} profileKey={p.key || undefined}
               photoVer={p.key ? vers?.[p.key] : undefined} size={20} />
-            <span className={last ? "truncate" : undefined}>{short}{last ? "" : ","}</span>
+            <span className={last ? "truncate" : undefined}>
+              <PersonLink employeeId={p.vid || undefined} name={p.name} code={code} title={nm}>{short}</PersonLink>{last ? "" : ","}
+            </span>
           </span>
         );
       })}

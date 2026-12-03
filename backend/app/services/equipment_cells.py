@@ -9,10 +9,12 @@ new leader therefore moves every item of the cell by itself. A code the
 platform does not know links nothing, and the row keeps its typed names.
 
 Beside the two names a linked row carries the same people as a list each
-(`cell_brigadirs`, `cell_leaders` — [{name, key}]): `key` is the person's
-profile (`supervisor:<unit id>`, `leader:<profile id>`), so the page can draw
-their face (2026-12-03). The photo itself is read by the page afterwards
-(`/api/profiles/photo-versions`, then the avatar's own fetch), never here.
+(`cell_brigadirs`, `cell_leaders` — [{name, key, vid}]): `key` is the
+person's profile (`supervisor:<unit id>`, `leader:<profile id>`), so the page
+can draw their face (2026-12-03), and `vid` their Verifix employee id
+(`vfx_employee_id`), so the name opens their «Xodim kartasi». The photo itself
+is read by the page afterwards (`/api/profiles/photo-versions`, then the
+avatar's own fetch), never here.
 """
 from __future__ import annotations
 
@@ -33,15 +35,17 @@ def codes(cell_code: Optional[str]) -> list[str]:
 
 def cells(db: Session) -> dict[str, dict]:
     """Every cell by its code (upper case): id, its unit's name and its leader's
-    name, each with its profile key."""
-    rows = (db.query(Cell.verifix_code, Cell.id, Manager.id, Manager.name, RoleProfile.id, RoleProfile.name)
+    name, each with its profile key and Verifix employee id."""
+    rows = (db.query(Cell.verifix_code, Cell.id, Manager.id, Manager.name, Manager.vfx_employee_id,
+                     RoleProfile.id, RoleProfile.name, RoleProfile.vfx_employee_id)
             .outerjoin(Manager, Manager.id == Cell.manager_id)
             .outerjoin(RoleProfile, RoleProfile.id == Cell.leader_id)
             .all())
     return {str(code).upper(): {"id": cid, "brigadir": brig, "leader": lead,
                                 "brigadir_key": f"supervisor:{mid}" if mid and brig else None,
-                                "leader_key": f"leader:{lid}" if lid and lead else None}
-            for code, cid, mid, brig, lid, lead in rows if code}
+                                "leader_key": f"leader:{lid}" if lid and lead else None,
+                                "brigadir_vid": bvid or None, "leader_vid": lvid or None}
+            for code, cid, mid, brig, bvid, lid, lead, lvid in rows if code}
 
 
 def _names(xs: Iterable[Optional[str]]) -> Optional[str]:
@@ -49,12 +53,12 @@ def _names(xs: Iterable[Optional[str]]) -> Optional[str]:
     return ", ".join(seen) or None
 
 
-def _people(xs: Iterable[tuple[Optional[str], Optional[str]]]) -> list[dict]:
-    """(name, key) pairs → [{name, key}], each name once (as `_names` prints it)."""
+def _people(xs: Iterable[tuple[Optional[str], Optional[str], Optional[str]]]) -> list[dict]:
+    """(name, key, vid) → [{name, key, vid}], each name once (as `_names` prints it)."""
     out: dict[str, dict] = {}
-    for name, key in xs:
+    for name, key, vid in xs:
         if name and name not in out:
-            out[name] = {"name": name, "key": key}
+            out[name] = {"name": name, "key": key, "vid": vid}
     return list(out.values())
 
 
@@ -68,6 +72,6 @@ def live(cell_code: Optional[str], by_code: dict[str, dict]) -> dict:
         "cells": [{"code": c, "id": v["id"]} for c, v in hit],
         "cell_brigadir": _names(v["brigadir"] for _, v in hit),
         "cell_leader": _names(v["leader"] for _, v in hit),
-        "cell_brigadirs": _people((v["brigadir"], v.get("brigadir_key")) for _, v in hit),
-        "cell_leaders": _people((v["leader"], v.get("leader_key")) for _, v in hit),
+        "cell_brigadirs": _people((v["brigadir"], v.get("brigadir_key"), v.get("brigadir_vid")) for _, v in hit),
+        "cell_leaders": _people((v["leader"], v.get("leader_key"), v.get("leader_vid")) for _, v in hit),
     }
