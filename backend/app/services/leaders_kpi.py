@@ -103,13 +103,13 @@ OPEN_PREV_DAYS = 3
 
 def _slim_cc_rule(r: dict) -> dict:
     """The compliance rule's SCORING part for the board: weight, mode, how a
-    person with no category counts, the score at 100 %, the bands (rate
-    strictly above → score) and the worst score. The ladders, levels and the
+    person with no category counts, the score at 100 %, the bands (from an
+    edge, or strictly above it → score) and the worst score. The ladders, levels and the
     job map stay on the tab's own payload (`category_compliance.rule`)."""
     return {"weight": float(r.get("weight", 0.2)), "mode": r.get("mode", "at_least"),
             "no_category": r.get("no_category", "fail"), "full": int(r.get("full", 5)),
-            "bands": [{"above": float(b["above"]), "score": int(b["score"])} for b in (r.get("bands") or [])],
-            "worst": int(r.get("worst", 1)), "max_score": 5}
+            "bands": [dict(b) for b in (r.get("bands") or [])],
+            "worst": int(r.get("worst", 0)), "max_score": 5}
 
 CONCERNS_RULE_KEY = "concerns_rule"
 DEFAULT_CONCERNS_RULE = {

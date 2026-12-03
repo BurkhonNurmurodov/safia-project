@@ -179,9 +179,10 @@ def _bands_text(key: str, rule: dict) -> str:
         return " · ".join(parts)
     if key == "compliance":
         parts = [f"= 100% → {rule.get('full', 5)}"]
-        parts += [f"> {float(b['above']):g}% → {b['score']}"
-                  for b in sorted(rule.get("bands") or [], key=lambda b: -float(b["above"]))]
-        parts.append(f"→ {rule.get('worst', 1)}")
+        edge = lambda b: float(b.get("from", b.get("above")))          # noqa: E731
+        parts += [f"{'≥' if 'from' in b else '>'} {edge(b):g}% → {b['score']}"
+                  for b in sorted(rule.get("bands") or [], key=lambda b: -edge(b))]
+        parts.append(f"→ {rule.get('worst', 0)}")
         return " · ".join(parts)
     return " · ".join(f"{rng} → {sc}" for rng, sc in (rule.get("bands") or []))
 

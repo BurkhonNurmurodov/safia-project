@@ -160,7 +160,7 @@ def month_payload(hr: dict, cmap: dict, r: dict, scope: dict) -> dict:
     ranking.sort(key=lambda x: (x["rate"] is None, x["rate"] if x["rate"] is not None else 0,
                                 -x["counted"], x["code"] or ""))
     rated = [x for x in ranking if x["rate"] is not None]
-    by_score = {str(s): 0 for s in range(1, 6)}
+    by_score = {str(s): 0 for s in range(0, 6)}
     for x in rated:
         by_score[str(x["score"])] += 1
     shown = {x["key"] for x in ranking}

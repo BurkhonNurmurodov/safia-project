@@ -27,6 +27,14 @@ class HrComplianceTest(unittest.TestCase):
         self.assertAlmostEqual(_p("c", att=["Стажёр", "Младший", "2026-11-30", "непрошел"])["score"], 2 / 3)
         self.assertEqual(_p("d", med="Негоден", firm="MADINA-QANDOLAT")["score"], 0)
 
+    def test_hrs_scale_runs_0_to_5_edges_inclusive(self):
+        from app.services.category_compliance import _clean_rule, score_of
+
+        r = _clean_rule({})
+        got = [score_of(x, r) for x in (100, 99.9, 85, 84.9, 70, 69.9, 65, 64.9, 0.1, 0)]
+        self.assertEqual(got, [5, 4, 4, 3, 3, 2, 2, 1, 1, 0])
+        self.assertEqual(score_of(70, _clean_rule(RULE)), 2)     # an old «above» rule still reads
+
     def test_cells_take_hrs_figure_and_the_worst_come_first(self):
         from app.services.category_hr import month_payload, people_of
 

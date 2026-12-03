@@ -111,9 +111,17 @@ export function bandLines(key, rule) {
     return [...bands.map((b) => [`> ${b.above}%`, b.score]), [low, rule.worst ?? 0]];
   }
   if (key === "compliance") {
-    // HR's IFS: exactly 100 % → full; strictly above a band's edge → its score; else the worst.
-    const bands = [...(rule.bands || [])].sort((a, b) => b.above - a.above);
-    return [["= 100%", rule.full ?? 5], ...bands.map((b) => [`> ${b.above}%`, b.score]), ["", rule.worst ?? 1]];
+    // HR's scale, printed as HR writes it: exactly 100 % → full; a band runs
+    // from its edge («from» inclusive, «above» strictly) up to the next one; else the worst.
+    const edge = (b) => Number(b.from ?? b.above);
+    const bands = [...(rule.bands || [])].sort((a, b) => edge(b) - edge(a));
+    const rows = bands.map((b, i) => {
+      const hi = (i ? edge(bands[i - 1]) : 100) - 0.01;
+      return [`${b.from != null ? "" : "> "}${edge(b)}–${hi.toFixed(2)}%`, b.score];
+    });
+    const last = bands[bands.length - 1];
+    const low = !last ? "" : last.from == null && edge(last) === 0 ? "0%" : `< ${edge(last)}%`;
+    return [["100%", rule.full ?? 5], ...rows, [low, rule.worst ?? 0]];
   }
   if (key === "foreign") {
     const bands = [...(rule.bands || [])].sort((a, b) => a.max - b.max);

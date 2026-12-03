@@ -216,8 +216,10 @@ DEFAULT_RULE: dict[str, Any] = {
     "mode": "at_least",            # at_least | exact
     "no_category": "fail",         # fail | skip — a person with no category, or an old S-grade
     "full": 5,                     # the score at exactly 100 %
-    "bands": [{"above": 70, "score": 3}, {"above": 65, "score": 2}],   # rate strictly above, highest first
-    "worst": 1,                    # everything else, 0 % included
+    # HR's scale (2026-12-03): «from» an edge (inclusive) or strictly «above» it.
+    "bands": [{"from": 85, "score": 4}, {"from": 70, "score": 3}, {"from": 65, "score": 2},
+              {"above": 0, "score": 1}],
+    "worst": 0,                    # everything else — 0 %
     "levels": LEVELS,
     "ladders": {k: [[c, m] for c, m in v] for k, v in LADDERS.items()},
     "jobs": JOBS,
@@ -260,19 +262,20 @@ def _clean_rule(raw: Any) -> dict:
         raise BadRule("weight, full and worst must be numbers")
     if not 0 < r["weight"] <= 1:
         raise BadRule("weight must be between 0 and 1")
-    if not (1 <= r["full"] <= 5 and 1 <= r["worst"] <= 5):
-        raise BadRule("full and worst must be scores 1–5")
+    if not (1 <= r["full"] <= 5 and 0 <= r["worst"] <= 5):
+        raise BadRule("full must be a score 1–5 and worst 0–5")
     if r["mode"] not in ("at_least", "exact"):
         raise BadRule("mode must be at_least or exact")
     if r["no_category"] not in ("fail", "skip"):
         raise BadRule("no_category must be fail or skip")
     try:
-        bands = sorted(({"above": float(b["above"]), "score": int(b["score"])} for b in r["bands"]),
-                       key=lambda b: -b["above"])
+        bands = sorted(({("from" if "from" in b else "above"): float(b["from"] if "from" in b else b["above"]),
+                         "score": int(b["score"])} for b in r["bands"]),
+                       key=lambda b: (-_edge(b), "from" not in b))
     except (TypeError, ValueError, KeyError):
-        raise BadRule("bands must be [{above, score}]")
-    if any(not (0 <= b["above"] < 100 and 1 <= b["score"] <= 5) for b in bands):
-        raise BadRule("a band's above is a percent below 100 and its score 1–5")
+        raise BadRule("bands must be [{from or above, score}]")
+    if any(not (0 <= _edge(b) < 100 and 1 <= b["score"] <= 5) for b in bands):
+        raise BadRule("a band's edge is a percent below 100 and its score 1–5")
     r["bands"] = bands
     if not isinstance(r["levels"], dict) or any(not isinstance(k, str) or not isinstance(v, int) or isinstance(v, bool)
                                                 for k, v in r["levels"].items()):
@@ -348,15 +351,20 @@ def save_rule(db: Session, raw: Optional[dict]) -> dict:
     return clean
 
 
+def _edge(b: dict) -> float:
+    return float(b["from"] if "from" in b else b["above"])
+
+
 def score_of(rate: Optional[float], r: dict) -> Optional[int]:
-    """HR's IFS: exactly 100 → full; strictly above a band's edge → its
-    score; else the worst. Judged on the rate AS PRINTED (one decimal)."""
+    """HR's scale: exactly 100 → full; at or past a band's «from» (strictly
+    past its «above») → its score; else the worst. Judged on the rate AS
+    PRINTED (one decimal)."""
     if rate is None:
         return None
     if rate >= 100:
         return int(r["full"])
-    for b in sorted(r["bands"], key=lambda b: -b["above"]):
-        if rate > float(b["above"]):
+    for b in sorted(r["bands"], key=lambda b: (-_edge(b), "from" not in b)):
+        if (rate >= _edge(b)) if "from" in b else (rate > _edge(b)):
             return int(b["score"])
     return int(r["worst"])
 
@@ -677,7 +685,7 @@ def aggregate(rows: list[dict], cmap: dict[str, dict], r: dict, ladder: Ladder,
              if not (any_scope and not _in_scope(c, scope)) and not (c.get("archived") and not per.get(k))]
     cells.sort(key=order)
 
-    by_score = {str(s): 0 for s in range(1, 6)}
+    by_score = {str(s): 0 for s in range(0, 6)}
     for x in ranking:
         if x["score"] is not None:
             by_score[str(x["score"])] += 1

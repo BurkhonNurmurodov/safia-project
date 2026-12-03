@@ -1020,8 +1020,11 @@ migrate).
   (`no_category: fail`; `skip` leaves them out); a job the ladder does not
   name (office / HR titles, «Практикант») is OUT of the count and listed.
   rate = compliant ÷ counted per cell, one decimal, judged as printed:
-  100 % → 5 · > 70 % → 3 · > 65 % → 2 · else 1 (HR's IFS names no band for
-  0 %, so it takes the worst); points = score × 0.2. `pct0` beside it is the
+  100 % → 5 · 85–99.99 % → 4 · 70–84.99 % → 3 · 65–69.99 % → 2 · above 0 –
+  64.99 % → 1 · 0 % → 0 — HR's scale sent on 2026-12-03 in answer to «where is
+  4?» (the July IFS had no 4: > 70 → 3 · > 65 → 2 · else 1, so 72.7 % and
+  98.6 % both scored 3). A band's edge is «from» (inclusive) or «above»
+  (strictly; the old rules' key, still read); points = score × 0.2. `pct0` beside it is the
   half-up whole percent (`whole_pct`).
 - **Credited to the cell's OWNER («Egasi») on the month's last day**,
   `turnover.cell_map` + `turnover.owned` — one ranking row per owned cell,
@@ -1123,7 +1126,7 @@ never in git.
   `stamp` is part of the kept board's key, so an upload reaches every viewer
   at once). Never put HR's file or the workers' data in git.
 - **Scoring**: the cell's figure as a percent, one decimal, through the rule's
-  bands (100 → 5 · > 70 → 3 · > 65 → 2 · else 1), points = score × 0.2,
+  bands (HR's 0–5 scale above, from 2026-12-03), points = score × 0.2,
   HR's sheet names a cell by its Verifix UNIT NAME; the cell is the code
   Verifix gives that unit, read off the directory (`turnover_people`,
   `_unit_codes`), else the digits the name starts with — «0611 Обработка
