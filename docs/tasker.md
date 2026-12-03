@@ -223,9 +223,17 @@ department would then share one verdict.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 
+**DONE 2026-12-03 12:2x — the operator pressed the button: task 4 removed on
+1,511 leader-days** (`already_zero` on the preview went 992 → 2,503, nothing
+on the list left). 85 left alone: 80 day-shift days an unmapped Tasker
+department inspected, 5 a person had ruled on. The module, its preview
+endpoint, the one-shot and the button were then DELETED; the list stays in
+`AppSetting` `t4_history_list_2026_12_03` (uids + `applied`). What follows is
+how it was built.
+
 The operator, 2026-12-03: «Starting from the 1st September, remove the scores
 from Task 4 for the days without inspection. They had been lying to us. Make
-sure you do it fair.» `services/t4_history.py` (TEMPORARY) finds every task-4
+sure you do it fair.» `services/t4_history.py` (deleted after the tap) found every task-4
 day the register COUNTS as done (overlays applied, excluded days and cutoffs
 skipped) and judges it against Tasker's КРУ history (`tasker.kru_history`,
 read in 31-day pieces; `GET /api/admin/tasker/kru-history` serves it raw).
@@ -255,7 +263,7 @@ read in 31-day pieces; `GET /api/admin/tasker/kru-history` serves it raw).
   person approved, an open objection — 4 days), and a day-shift day on which a
   Tasker department missing from the cells map inspected («Цех приготовления
   теста 2.21», 14 days of Oct–Nov, 52 days) — somebody may have inspected
-  there. Measured on the preview: 1,539 days to remove.
+  there.
 - **The write is the operator's button.** A boot one-shot
   (`startup.report_t4_history`, flag `t4_history_list_2026_12_03_v1`) builds the
   list on production, STORES it (`t4_history_list_2026_12_03`) and DMs a
@@ -271,9 +279,8 @@ read in 31-day pieces; `GET /api/admin/tasker/kru-history` serves it raw).
   with 1,814 rulings in place); such an update for a day in the last 14 then
   lists the task-4 change beside its own. To undo: delete the overrides whose
   `set_by` ends with «Tasker: obxod yo'q».
-- Delete `t4_history.py`, its two endpoints' `/t4-history`, the one-shot, the
-  callback and the calls in BOTH entrypoints once the button is pressed (or
-  declined); keep `tasker.kru_history`.
+- Kept: `tasker.kru_history` and `GET /api/admin/tasker/kru-history` (the raw
+  КРУ history over any period, ≤ 100 days per call).
 
 ## «Tasker natijalari» — a department's month (`/tasker-results`, 2026-12-02)
 

@@ -6761,45 +6761,6 @@ def _acr_callback(call: types.CallbackQuery):
             logger.warning("auto-check restore: could not edit the card", exc_info=True)
 
 
-# ⚠ TEMPORARY (2026-12-03) — the one button under the task-4 «no obxod in
-# Tasker» list (services/t4_history.py). Delete with that module's send/apply.
-@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("t4h:"))
-def _t4h_callback(call: types.CallbackQuery):
-    """Remove task 4 on every day of the stored list — all at once, once.
-    Admin-only, checked here: callback data is typeable and a message can be
-    forwarded. English, like the list it sits under."""
-    tid = call.from_user.id
-    if tid not in _admin_ids():
-        bot.answer_callback_query(call.id, "Admins only.", show_alert=True)
-        return
-    parts = call.data.split(":")
-    lid = parts[2] if len(parts) > 2 else ""
-    name = (admin_profile_name(tid)
-            or " ".join(filter(None, (call.from_user.first_name,
-                                      call.from_user.last_name)))
-            or str(tid))
-    from app.services import t4_history
-    try:
-        with SessionLocal() as db:
-            res = t4_history.apply(db, actor_tid=tid, actor_name=name, lid=lid)
-    except Exception:
-        logger.exception("task-4 history: the button failed for %s", tid)
-        bot.answer_callback_query(call.id, "Failed — nothing was changed. "
-                                           "Tap again, or tell the developer.",
-                                  show_alert=True)
-        return
-    text = t4_history.result_text(res)
-    bot.answer_callback_query(call.id, text[:190], show_alert=True)
-    if res.get("status") in ("done", "already"):
-        try:
-            bot.edit_message_text(f"{call.message.text or ''}\n\n{text}",
-                                  chat_id=call.message.chat.id,
-                                  message_id=call.message.message_id,
-                                  reply_markup=None)
-        except Exception:
-            logger.warning("task-4 history: could not edit the card", exc_info=True)
-
-
 # ⚠ TEMPORARY (2026-09-23) — the two buttons under the missed day-report list
 # (services/missed_report_resend.py). Delete with that module.
 @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("mrr:"))

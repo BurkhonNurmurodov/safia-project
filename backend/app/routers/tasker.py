@@ -143,18 +143,6 @@ def tasker_kru_history(date_from: date, date_to: date, db: Session = Depends(get
                             detail={"code": e.code, "message": e.message})
 
 
-@router.get("/t4-history")
-def tasker_t4_history(db: Session = Depends(get_db),
-                      _: dict = Depends(require_tab("tasker"))):
-    """TEMPORARY, read-only: the task-4 days since 1 Sep scored done while
-    Tasker shows no КРУ inspection (services/t4_history.py)."""
-    from app.services import t4_history
-    try:
-        return t4_history.build(db)
-    except tasker.TaskerError as e:
-        raise HTTPException(status_code=502, detail={"code": e.code, "message": e.message})
-
-
 # ── panel.safiabakery.uz — the technical audit's «Минусы» (services/sd_panel.py) ──
 # The same «Задачник (фабрика)», read from its web panel with a login: that
 # report has no API. An admin or the «sdpanel» tab's grant; the GET shows the
