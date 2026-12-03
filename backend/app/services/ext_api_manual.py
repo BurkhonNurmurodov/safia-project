@@ -48,7 +48,8 @@ _EQ_WORDS = {"id": "f_eq_id", "name_real": "f_eq_real", "name_doc": "f_eq_doc", 
              "status": "f_eq_status", "inv_code": "f_eq_inv", "department": "f_eq_dept",
              "brigadir": "f_eq_brigadir", "leader": "f_eq_leader", "cell_code": "f_eq_cell",
              "responsible": "f_eq_resp", "responsible_id": "f_eq_resp_id",
-             "cell_brigadir": "f_eq_cell_brig", "cell_leader": "f_eq_cell_lead"}
+             "cell_brigadir": "f_eq_cell_brig", "cell_leader": "f_eq_cell_lead",
+             "cell_department": "f_eq_cell_dept"}
 
 
 def _rows(key: str) -> list[tuple[str, str, str]]:
@@ -126,6 +127,7 @@ _S = {
         "f_eq_cell": "Responsible cell's Verifix code — or two, shift 1 then shift 2 («9412, 9423»).",
         "f_eq_cell_brig": "Brigadir of the linked cell(s) today, as the platform names them (follows Verifix); null when cell_code names no platform cell.",
         "f_eq_cell_lead": "Leader of the linked cell(s) today, as the platform names them (follows Verifix); null when not linked or the cell has no leader.",
+        "f_eq_cell_dept": "Department (bo'lim) of the linked cell(s) on the platform — the room, its number, block and floor, in Uzbek («Keks bo'limi · A blok · 2-qavat»); null when not linked or the cell has no bo'lim.",
         "f_eq_resp": "Responsible person's full name.",
         "f_eq_resp_id": "That person's Verifix id; null when the name was typed by hand or nobody is set.",
         "f_eq_any": "A column of the «Uskunalar» register, as the page shows it; blank = null.",
@@ -217,6 +219,7 @@ _S = {
         "f_eq_cell": "Код Verifix ответственной ячейки — или два: 1-я смена, затем 2-я («9412, 9423»).",
         "f_eq_cell_brig": "Бригадир связанной ячейки (ячеек) сегодня, как его называет платформа (следует за Verifix); null, если cell_code не называет ячейку платформы.",
         "f_eq_cell_lead": "Лидер связанной ячейки (ячеек) сегодня, как его называет платформа (следует за Verifix); null, если связи нет или у ячейки нет лидера.",
+        "f_eq_cell_dept": "Отдел (bo'lim) связанной ячейки (ячеек) на платформе — помещение, его номер, блок и этаж, на узбекском («Keks bo'limi · A blok · 2-qavat»); null, если связи нет или у ячейки нет bo'lim.",
         "f_eq_resp": "ФИО ответственного лица.",
         "f_eq_resp_id": "ID этого человека в Verifix; null, если имя введено вручную или никто не указан.",
         "f_eq_any": "Колонка реестра «Uskunalar», как на странице; пусто = null.",
@@ -309,6 +312,7 @@ _S = {
         "f_eq_cell": "Mas'ul yacheykaning Verifix kodi — yoki ikkitasi: 1-smena, keyin 2-smena («9412, 9423»).",
         "f_eq_cell_brig": "Bog'langan yacheyka(lar)ning bugungi brigadiri, platformadagi nomi bilan (Verifixga ergashadi); cell_code platforma yacheykasini nomlamasa null.",
         "f_eq_cell_lead": "Bog'langan yacheyka(lar)ning bugungi lideri, platformadagi nomi bilan (Verifixga ergashadi); bog'lanmagan yoki yacheykada lider bo'lmasa null.",
+        "f_eq_cell_dept": "Bog'langan yacheyka(lar)ning platformadagi bo'limi — xona, uning raqami, bloki va qavati («Keks bo'limi · A blok · 2-qavat»); bog'lanmagan yoki yacheykaning bo'limi bo'lmasa null.",
         "f_eq_resp": "Mas'ul shaxsning to'liq ismi.",
         "f_eq_resp_id": "O'sha odamning Verifix ID raqami; ism qo'lda yozilgan yoki hech kim belgilanmagan bo'lsa null.",
         "f_eq_any": "«Uskunalar» reyestridagi ustun, sahifadagidek; bo'sh bo'lsa null.",
@@ -402,6 +406,7 @@ _S = {
         "f_eq_cell": "Масъул ячейканинг Verifix коди — ёки иккитаси: 1-смена, кейин 2-смена («9412, 9423»).",
         "f_eq_cell_brig": "Боғланган ячейка(лар)нинг бугунги бригадири, платформадаги номи билан (Verifixга эргашади); cell_code платформа ячейкасини номламаса null.",
         "f_eq_cell_lead": "Боғланган ячейка(лар)нинг бугунги лидери, платформадаги номи билан (Verifixга эргашади); боғланмаган ёки ячейкада лидер бўлмаса null.",
+        "f_eq_cell_dept": "Боғланган ячейка(лар)нинг платформадаги бўлими — хона, унинг рақами, блоки ва қавати, ўзбекча лотинда («Keks bo'limi · A blok · 2-qavat»); боғланмаган ёки ячейканинг бўлими бўлмаса null.",
         "f_eq_resp": "Масъул шахснинг тўлиқ исми.",
         "f_eq_resp_id": "Ўша одамнинг Verifix ID рақами; исм қўлда ёзилган ёки ҳеч ким белгиланмаган бўлса null.",
         "f_eq_any": "«Uskunalar» реестридаги устун, саҳифадагидек; бўш бўлса null.",

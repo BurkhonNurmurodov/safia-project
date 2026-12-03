@@ -71,11 +71,14 @@ register (`docs/equipment.md`). A fourth GET on the same router, same token.
 
 - **`GET /equipment`** → `{equipment: [{id, name_real, name_doc, serial,
   status, inv_code, department, brigadir, leader, cell_code, responsible,
-  responsible_id, cell_brigadir, cell_leader}]}`, every row in register order
-  (`Equipment.id`). `cell_brigadir` / `cell_leader` (2026-12-02) are READ off
-  the row's linked cell — its brigadir and leader today by the platform's names,
-  `null` where `cell_code` names no platform cell (`equipment.DERIVED`,
-  `docs/equipment.md` «An item is linked to its cell»). No `date`,
+  responsible_id, cell_brigadir, cell_leader, cell_department}]}`, every row
+  in register order (`Equipment.id`). `cell_brigadir` / `cell_leader`
+  (2026-12-02) are READ off the row's linked cell — its brigadir and leader
+  today by the platform's names, `null` where `cell_code` names no platform
+  cell (`equipment.DERIVED`, `docs/equipment.md` «An item is linked to its
+  cell»); `cell_department` (2026-12-03) is that cell's bo'lim in Uzbek words
+  («Keks bo'limi · A blok · 2-qavat»), `null` where no linked cell has one
+  (`docs/equipment.md` ««Otdel» is the cell's BO'LIM on the platform»). No `date`,
   no `cell`: the register is not dated. **A blank column is `null`**, as
   everywhere on this API (the table stores `""`); `id` is the stable key —
   serial and INV code are blank on many rows. `status` is the grade letter

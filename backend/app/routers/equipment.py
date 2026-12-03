@@ -62,7 +62,7 @@ class EquipmentIn(BaseModel):
 FIELDS = tuple(EquipmentIn.model_fields)
 # Read off the linked cell, never stored: its brigadir and leader today (None
 # when the row is not linked, or the cell has nobody in that place).
-DERIVED = ("cell_brigadir", "cell_leader")
+DERIVED = ("cell_brigadir", "cell_leader", "cell_department")
 
 
 def _out(e: Equipment, by_code: dict) -> dict:

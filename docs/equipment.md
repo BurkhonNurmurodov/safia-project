@@ -135,3 +135,32 @@ with ajax».
   with the row's first cell code, which opens the card when the name is ONE
   person and lists the namesakes when it is not. The avatar stays beside the
   link; a viewer who may not open `people` sees plain text.
+
+## «Otdel» is the cell's BO'LIM on the platform (2026-12-03)
+
+The operator: «Also on the department column show the department of the cell
+on our platform». The sheet's «Отдел» («Keks A 2.08», «Novvoyxona A 2») is a
+room with its block and floor — on the platform that is the cell's BO'LIM
+(`cells.bolim_id`, `docs/cells-and-org.md` «Bo'lims»).
+
+- **A linked row prints its cell's bo'lim** — `cell_bolims` ([{id, names,
+  code, block, floor}], `services/equipment_cells.py`), each printed the /cells
+  way (`utils/bolim.js` `bolimLine`: «Pirog tayyorlash sexi · 2.07 · A blok ·
+  2-qavat», in the reader's language), cut with «…» and whole on hover; two
+  cells in two rooms print both, «; » between them, one room once.
+- **No bo'lim → the typed text.** A row that is not linked, or whose cell has
+  no bo'lim (the cells the seed left unplaced — 7611 among them), keeps
+  printing its typed «Otdel»: unlike a brigadir, a bo'lim not set is a gap in
+  the register, not a fact about the item, and «—» would blank rows that do
+  say where they stand. Placing the cell on /cells changes the row by itself.
+- **The filter, the search and the sort read what the column prints.** The
+  «Otdel» filter offers one option per department shown (a bo'lim keyed by
+  its id, so a language switch keeps the pick; a typed one by its text).
+- **The edit form** shows the bo'lim read-only («{code} yacheykasidan») while
+  «Mas'ul yacheyka» is unchanged and its cell has one; otherwise the typed
+  field, with the typed departments as suggestions. The typed `department`
+  stays stored either way.
+- **The external API carries it as `cell_department`** (`equipment.DERIVED`,
+  after `cell_leader`) — one string, Uzbek: name, room number, «A blok ·
+  2-qavat» (`equipment_cells.bolim_text`); `null` where no linked cell has a
+  bo'lim. Its manual line is in all four languages (`f_eq_cell_dept`).

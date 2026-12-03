@@ -13,7 +13,10 @@
 // their avatar (2026-12-03): the initials paint with the table, the photo
 // follows once `/api/profiles/photo-versions` answers (one small read, the
 // /leaders board's own cache key), and only for the rows on screen. A name
-// opens the person's «Xodim kartasi» (`PersonLink`).
+// opens the person's «Xodim kartasi» (`PersonLink`). «Bo'lim» (department) is
+// the linked cell's BO'LIM on the platform where it has one (2026-12-03 —
+// `cell_bolims`, printed the /cells way by `bolimLine`), else the typed text;
+// the filter, the search and the sort read what the column prints.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge } from "lucide-react";
@@ -34,6 +37,8 @@ import { PersonLink } from "../components/people/peopleUtil";
 import ProfileAvatar from "../components/ui/ProfileAvatar";
 import { shortPerson } from "../utils/personName";
 import CellLink from "../components/ui/CellLink";
+import { useLang } from "../context/LangContext";
+import { bolimLine } from "../utils/bolim";
 import { useTranslit } from "../utils/transliterate";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
@@ -75,7 +80,8 @@ const CODE_SPLIT = /[\s,;/]+/;
 
 export default function Equipment() {
   const T = useET();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
+  const { t, lang } = useLang();
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -133,17 +139,39 @@ export default function Equipment() {
   // A sort on a column the reader has just hidden falls back to the list's own order.
   const sortNow = sort.key === "id" || visible.includes(sort.key) ? sort : { key: "id", dir: "asc" };
 
-  const depts = useMemo(() => [...new Set(rows.map((r) => r.department).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
+  // The department each row prints: its linked cell's bo'lim(s) on the platform,
+  // else the typed text. `key` is what the filter picks (a bo'lim by id, so a
+  // language switch keeps the pick); `label` is the column's text.
+  const deptOf = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) {
+      const bs = isLinked(r) ? r.cell_bolims || [] : [];
+      m.set(r.id, bs.length
+        ? { key: `b:${bs.map((b) => b.id).join(",")}`, label: bs.map((b) => bolimLine(t, tx, lang, b)).join("; ") }
+        : { key: r.department ? `t:${r.department}` : "", label: r.department ? tx(r.department) : "" });
+    }
+    return m;
+  }, [rows, t, tx, lang]);
+  const deptLabel = (r) => deptOf.get(r.id)?.label || "";
+  const depts = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) { const d = deptOf.get(r.id); if (d?.key && !m.has(d.key)) m.set(d.key, d.label); }
+    return [...m].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [rows, deptOf]);
+  // The typed departments — the form's suggestions for a row with no bo'lim.
+  const typedDepts = useMemo(() => [...new Set(rows.map((r) => r.department).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
 
   const shown = useMemo(() => {
+    const deptLabel = (r) => deptOf.get(r.id)?.label || "";
     const n = fold(q).trim();
     const list = rows.filter((r) =>
-      (!dept || r.department === dept) && (!grade || r.status === grade) &&
-      (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) ||
+      (!dept || deptOf.get(r.id)?.key === dept) && (!grade || r.status === grade) &&
+      (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) || fold(deptLabel(r)).includes(n) ||
         [r.responsible, shownOf(r, "brigadir"), shownOf(r, "leader")].some((v) => v && (fold(v).includes(n) || fold(tl(v)).includes(n)))));
     const dir = sortNow.dir === "asc" ? 1 : -1;
     const key = sortNow.key;
-    const val = (r) => (key === "id" ? r.id : fold(key === "brigadir" || key === "leader" ? shownOf(r, key) : r[key]));
+    const val = (r) => (key === "id" ? r.id
+      : fold(key === "brigadir" || key === "leader" ? shownOf(r, key) : key === "department" ? deptLabel(r) : r[key]));
     return list.slice().sort((a, b) => {
       const x = val(a), y = val(b);
       // blanks always last, whichever way the column runs
@@ -151,7 +179,7 @@ export default function Equipment() {
       if (y === "" && x !== "") return -1;
       return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
     });
-  }, [rows, q, dept, grade, sortNow, tl]);
+  }, [rows, q, dept, grade, sortNow, tl, deptOf]);
 
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const at = Math.min(page, pageCount);
@@ -162,8 +190,9 @@ export default function Equipment() {
 
   const sections = [
     {
-      key: "dept", icon: Building2, label: T.fDept, active: !!dept, display: dept, onClear: () => reset(setDept)(""),
-      render: ({ close }) => <PickFilter searchable opts={depts.map((d) => ({ value: d, label: d }))} value={dept} onChange={reset(setDept)} close={close} />,
+      key: "dept", icon: Building2, label: T.fDept, active: !!dept, display: depts.find((d) => d.value === dept)?.label || "",
+      onClear: () => reset(setDept)(""),
+      render: ({ close }) => <PickFilter searchable opts={depts} value={dept} onChange={reset(setDept)} close={close} />,
     },
     {
       key: "status", icon: Gauge, label: T.fStatus, active: !!grade, display: grade ? T.grade.replace("{g}", grade.toUpperCase()) : "",
@@ -190,10 +219,13 @@ export default function Equipment() {
     onSuccess: () => { setGone(null); after(T.deleted); },
   });
 
-  const openNew = () => setForm({ id: null, ...EMPTY, department: dept });
+  const openNew = () => setForm({ id: null, ...EMPTY, department: dept.startsWith("t:") ? dept.slice(2) : "" });
   const openEdit = (r) => setForm({
     id: r.id, ...Object.fromEntries(FIELD_KEYS.map((k) => [k, r[k] ?? ""])),
-    _live: isLinked(r) ? { cell: r.cell_code, brigadir: r.cell_brigadir || "", leader: r.cell_leader || "" } : null,
+    _live: isLinked(r) ? {
+      cell: r.cell_code, brigadir: r.cell_brigadir || "", leader: r.cell_leader || "",
+      department: r.cell_bolims?.length ? deptLabel(r) : "",   // the bo'lim; none → the typed field stays editable
+    } : null,
   });
   // The linked cell's names stand in the form while its «Mas'ul yacheyka» is unchanged.
   const live = form?._live && form.cell_code === form._live.cell ? form._live : null;
@@ -220,7 +252,7 @@ export default function Equipment() {
         </td>
       );
       case "inv_code": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.inv_code, 120)}</td>;
-      case "department": return <td key={k} className="px-3 py-2">{txt(r.department, 200)}</td>;
+      case "department": return <td key={k} className="px-3 py-2">{txt(deptLabel(r), 240)}</td>;
       case "brigadir":
       case "leader": return <td key={k} className="px-3 py-2"><People list={peopleOf(r, k)} code={(r.cells?.[0]?.code) || r.cell_code?.split(CODE_SPLIT).find(Boolean)} vers={photoVers} tl={tl} dash={dash} /></td>;
       case "cell_code": return (
@@ -337,9 +369,11 @@ export default function Equipment() {
             <FormField label={T.colInv}>
               <input className={inputCls} style={inputStyle} value={form.inv_code} onChange={set("inv_code")} maxLength={50} />
             </FormField>
-            <FormField label={T.colDept}>
-              <input className={inputCls} style={inputStyle} value={form.department} onChange={set("department")} maxLength={120} list="equipment-depts" />
-              <datalist id="equipment-depts">{depts.map((d) => <option key={d} value={d} />)}</datalist>
+            <FormField label={T.colDept} hint={live?.department ? fill(T.fromCell, { code: live.cell }) : null}>
+              <input className={inputCls} style={live?.department ? { ...inputStyle, color: "var(--text-3)" } : inputStyle}
+                value={live?.department || form.department} onChange={set("department")} maxLength={120} list="equipment-depts"
+                disabled={!!live?.department} />
+              <datalist id="equipment-depts">{typedDepts.map((d) => <option key={d} value={d} />)}</datalist>
             </FormField>
             <FormField label={T.colBrig} hint={live ? fill(T.fromCell, { code: live.cell }) : null}>
               <input className={inputCls} style={live ? { ...inputStyle, color: "var(--text-3)" } : inputStyle} maxLength={120}
