@@ -462,6 +462,57 @@ table — the Executive summary does not carry it.
   build joins that month's build — `timings` names it `leaders_kpi`).
 - Tests: `tests/test_reports_kpi.py` (`avg_in` per scope and the fold).
 
+## «Hisobotlar» — Tasker, KRU and technical audit averages (2026-12-03)
+
+The operator, after the leaders' KPI row the same day: «Can you also add
+Tasker average, KRU average and Technical Audit average». Three rows, in %,
+after «Liderlar KPI — o'rtacha ball» at the end of Key figures — «Tasker
+o'rtachasi», «KRU o'rtachasi», «Texnik audit o'rtachasi» (`audit.tasker`,
+`audit.kru`, `audit.tech`) — and in no other table. Averages, so their change
+is shown while the month runs; one decimal, as the pages print them.
+
+- **Tasker and KRU — «Tasker natijalari»' two averages, over EVERY department
+  the scope reaches** (`tasker_results.averages`; my reading — the page shows
+  one department at a time and nobody had ruled how a plant's is made): the
+  mean of every dot that page draws, each department-day of Tasker's
+  self-score and each of KRU's audit days, pooled across the departments. One
+  department's figures are therefore the page's own two averages; a department
+  inspected on more days weighs more. A department is in scope through its
+  cells: the cells of the report's units (`scoped_manager_ids` — the plant,
+  the viewer's lock, the brigadir pick; every unit on the whole plant) on the
+  shift picked; its cards and KRU's audits are read for their shift when
+  those cells share one, else for both — the page's `deptShifts` rule. A
+  KRU room on no cell counts for no department, as on the page.
+- **Read only from what is KEPT** — Tasker's month store (`tasker_month:`)
+  and `panel_audit_days` kind `kru`. A Tasker month never read, or the running
+  one past 10 minutes old, is read BEHIND (`_behind`, its own session — a
+  report build never waits on Tasker nor commits), a KRU month never read
+  likewise (`_kru_behind`, only with a usable panel login), and the figure is
+  «—» until the report's next build of that month. A failure costs that one
+  figure.
+- **The technical audit — the «Liderlar KPI» Audit tab's month mean**:
+  `tech_audit.month_payload(…, scope)`'s `totals.pct`, the mean of every
+  audit of the RANKED cells in the scope (owned, «KPI hisoblanadi» on), the
+  panel's «По дням» (every audit, 100 % ones included). Not «Auditlar»'
+  «Tahlil» tile: that one reads «Минусы», which lists only the inspections
+  that lost points. Like the KPI average it is «—» before November 2026 for a
+  viewer who is not an admin of «Liderlar KPI» (`_report`'s per-viewer cut).
+- **The scope is the KPI page's, not the загрузка's units** — the same as
+  «Liderlar KPI — o'rtacha ball» above.
+- **Colour**: a rise in KRU's or the technical audit is green
+  (`HIGHER_IS_BETTER`) — audits scored against a target. Tasker's SELF-score is
+  neutral: nobody has ruled what a good one is («Tasker natijalari» paints no
+  band), so its change is a fact, not a verdict.
+- **Where they open**: Tasker and KRU → `/tasker-results` on the column's
+  month, the report's shift and brigadirs (`taskerResultsLink`; the page gained
+  a link reader — `month` sets its month, `shift` / `brig` its saved filters —
+  and stays on the department the reader last looked at); the technical audit
+  → `/leaders-kpi` «Audit» tab on the month.
+- `reports.BUILT_ONLY` carries `audit`. A month's part gained `audits`, so
+  `FORMAT` is 5; `timings` names the reads `audits`.
+- Tests: `tests/test_reports_audits.py` (the pooling, the shift rule, a scope,
+  nothing kept, a failure, the fold).
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we
@@ -487,7 +538,9 @@ LINK to that page — in every table, not only Key figures.
   day → `/downtime` «Tahlil» (the stopped half); cost of waiting → `/downtime`
   «Xarajat»; complaints → `/quality` «Soch bilan», the closure rate →
   `/quality` «Sochsiz»; concerns → `/concerns`; on-time → `/ontime`; ARC
-  requests → `/arc`; the leaders' average KPI → `/leaders-kpi` (the board); «Faol
+  requests → `/arc`; the leaders' average KPI → `/leaders-kpi` (the board);
+  Tasker and KRU averages → `/tasker-results`; the technical audit average →
+  `/leaders-kpi` «Audit»; «Faol
   yacheykalar» → `/cells`; shift managers · brigadirs · leaders →
   `/panel/orgchart` (the last four are registers with no period, opened as
   they stand today — their hint names no month).

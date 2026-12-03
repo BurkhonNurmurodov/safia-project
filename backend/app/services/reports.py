@@ -44,6 +44,11 @@ section:
   «Liderlar KPI» board's own «O'rtacha jami» in that page's scope
   (`routers/reports._kpi_by_month` → `leaders_kpi.avg_in`). One figure, in
   Key figures only.
+* **Auditlar** — three averages, in %: Tasker's self-score and KRU's audits,
+  «Tasker natijalari»' two averages over every department in the scope
+  (`tasker_results.averages`), and the technologists' audit, the «Liderlar
+  KPI» Audit tab's month mean (`tech_audit`); `routers/reports
+  ._audits_by_month`. Key figures only.
 
 **A figure the platform has no source for is NOT in this report.** TopSim's
 financial half — equity, WACC, NOPAT, EVA, the cash-flow statement, the balance
@@ -91,7 +96,7 @@ SECTIONS = ("summary", "production", "personnel", "figures")
 # «we dont need section called Cost of Waiting, Quality and Concerns»; and
 # 2026-11-03 the Idle Time one too): their headline figures still reach the
 # Executive summary and Key figures, which lift rows out of them.
-BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc", "kpi")
+BUILT_ONLY = ("idle", "cost", "quality", "concerns", "arc", "kpi", "audit")
 
 # The headline rows that are a TOTAL over the period rather than a rate. A
 # month still running holds fewer days than the one before it, so the change
@@ -445,6 +450,18 @@ def _kpi(inp: dict, n: int) -> list[dict]:
     ])]
 
 
+def _audit(inp: dict, n: int) -> list[dict]:
+    """Three averages, in % (the operator, 2026-12-03): Tasker's self-score,
+    KRU's audits and the technologists' audit (`routers/reports
+    ._audits_by_month`). Averages, so their change is never withheld while the
+    month runs; lifted into Key figures, never a section of their own."""
+    a = inp.get("audits") or {}
+    return [periods_block("total", [
+        prow(key, "pct", [(a.get(y) or {}).get(key) for y in inp["yms"]], bold=True)
+        for key in ("tasker", "kru", "tech")
+    ])]
+
+
 def _headline_row(section: str, key: str, r: dict, partial: bool) -> dict:
     """A figure lifted into the summary or the key-figures table, with its
     change against the month before — withheld on a TOTAL while the picked
@@ -490,6 +507,10 @@ def _figures(inp: dict, n: int, built: dict) -> list[dict]:
         ("arc", "total", "filed"),
         # The leaders' average KPI total (the operator, 2026-12-03).
         ("kpi", "total", "avgTotal"),
+        # Tasker's, KRU's and the technical audit's averages (2026-12-03).
+        ("audit", "total", "tasker"),
+        ("audit", "total", "kru"),
+        ("audit", "total", "tech"),
     ]
     rows = []
     for section, block, key in want:
@@ -551,7 +572,8 @@ def compose(inp: dict) -> dict:
 
     `inp` carries, all already scoped and already period-bucketed by the
     router: `months` (the `months_for` list), `unit_ids`, `plan`, `eff`, `att`,
-    `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `kpi`, `scope`. `idle` arrives through the viewer's category lock and
+    `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `kpi`, `audits`,
+    `scope`. `idle` arrives through the viewer's category lock and
     `cost` is None for a viewer the «Xarajat» section is not for — both the
     router's decisions; nothing here knows a role.
     """
@@ -569,6 +591,7 @@ def compose(inp: dict) -> dict:
     built["concerns"] = _concerns(inp, n)
     built["arc"] = _arc(inp, n)
     built["kpi"] = _kpi(inp, n)
+    built["audit"] = _audit(inp, n)
     built["summary"] = _summary(inp, n, built)
     built["figures"] = _figures(inp, n, built)
 

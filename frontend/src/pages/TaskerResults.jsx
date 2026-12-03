@@ -41,6 +41,8 @@ import { useLang } from "../context/LangContext";
 import { useChartTheme } from "../hooks/useChartTheme";
 import useElementWidth from "../hooks/useElementWidth";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useUrlScope } from "../hooks/useUrlScope";
+import { idsParam, shiftParam } from "../utils/scopeLinks";
 import { ticksForWidth } from "../utils/chartRange";
 import { useTranslit } from "../utils/transliterate";
 import api from "../utils/api";
@@ -70,7 +72,24 @@ const daysOf = (month) => {
 };
 const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+// A link that opens this page on one MONTH, on the shift and the brigadirs a
+// figure was read over (utils/scopeLinks.js `taskerResultsLink` — «Hisobotlar»'
+// Tasker and KRU averages, 2026-12-03); none named means every one. The shift
+// and the brigadirs are saved filters (`useUrlScope`); the month is the
+// page's own state, taken from the same link (`linkedMonth`).
+const linkMonth = (q) => {
+  const m = q.get("month") || "";
+  return /^\d{4}-\d{2}$/.test(m) ? `${m}-01` : null;
+};
+const readLinkScope = (q) => (linkMonth(q) ? {
+  "taskerResults.shift": shiftParam(q),
+  "taskerResults.brigs": idsParam(q, "brig"),
+} : null);
+
 export default function TaskerResults() {
+  // Above every saved filter: the link's scope is written before they read it.
+  const [linkedMonth] = useState(() => linkMonth(new URLSearchParams(window.location.search)));
+  useUrlScope(readLinkScope);
   const { lang } = useLang();
   const T = TXT[lang] || TXT.uz;
   const { tl, tx } = useTranslit();
@@ -91,7 +110,8 @@ export default function TaskerResults() {
   const [deptPick, setDept] = usePersistentState("taskerResults.dept", null);
   const today = localIso(new Date());
   const thisMonth = `${today.slice(0, 8)}01`;
-  const [monthPick, setMonth] = useState(null);       // a past month's first day; null = this one
+  // a past month's first day; null = this one (a link may name one)
+  const [monthPick, setMonth] = useState(() => (linkedMonth && linkedMonth < thisMonth ? linkedMonth : null));
   const month = monthPick || thisMonth;
 
   // ── the cascade: plant (server) → shift → brigadir → department ──────────

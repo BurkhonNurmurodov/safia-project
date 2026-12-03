@@ -133,6 +133,12 @@ export const concernsSpanLink = ({ from, to, shift, units }) =>
 export const leadersKpiLink = ({ tab, month, shift, units }) =>
   `/leaders-kpi${query({ tab, month, shift, brig: units })}`;
 
+// «Tasker natijalari» on one MONTH (YYYY-MM), on the shift and the brigadirs
+// a figure was read over — «Hisobotlar»' Tasker and KRU averages,
+// 2026-12-03. The page keeps showing ONE department (the reader's last).
+export const taskerResultsLink = ({ month, shift, units }) =>
+  `/tasker-results${query({ month, shift, brig: units })}`;
+
 // «O'z vaqtida yetkazish» over a span (the sheet names no brigade or shift).
 export const ontimeLink = ({ from, to }) =>
   `/ontime${query({ from: isoDay(from), to: isoDay(to) })}`;

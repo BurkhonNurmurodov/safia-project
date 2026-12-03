@@ -23,7 +23,7 @@ import { useCapabilities } from "../../hooks/useCapabilities";
 import { canAccessPage } from "../../config/pages";
 import {
   planLink, zagruzkaLink, attendanceLink, downtimeLink, qualityLink,
-  concernsSpanLink, leadersKpiLink, ontimeLink, arcLink,
+  concernsSpanLink, leadersKpiLink, ontimeLink, arcLink, taskerResultsLink,
 } from "../../utils/scopeLinks";
 
 // `page` — the access key the viewer must hold («tab:<id>» = an admin tab);
@@ -41,6 +41,19 @@ const TURNOVER = {
 const KPI_BOARD = {
   page: "leaders-kpi", label: "nav.leadersKpi",
   to: (s) => leadersKpiLink({ tab: "board", month: s.ym, shift: s.shift, units: s.units }),
+};
+// Tasker's self-score and KRU's audits — «Tasker natijalari», which draws both
+// for one department at a time: opened on the month, the shift and the
+// brigadirs, on the department the reader last looked at.
+const TASKER = {
+  page: "tasker-results", label: "nav.taskerResults",
+  to: (s) => taskerResultsLink({ month: s.ym, shift: s.shift, units: s.units }),
+};
+// The technologists' audit — the «Liderlar KPI» Audit tab, whose month mean
+// the figure is.
+const TECH_AUDIT = {
+  page: "leaders-kpi", label: "nav.leadersKpi",
+  to: (s) => leadersKpiLink({ tab: "audit", month: s.ym, shift: s.shift, units: s.units }),
 };
 const DOWNTIME = { page: "downtime", label: "nav.idleTime", to: (s) => downtimeLink(s, "analysis") };
 // «Xarajat» is in the payload only for those the tab is for (COST_ROLES), so
@@ -133,6 +146,9 @@ const TARGETS = {
   "ontime.pct": ONTIME,
   "arc.filed": ARC,
   "kpi.avgTotal": KPI_BOARD,
+  "audit.tasker": TASKER,
+  "audit.kru": TASKER,
+  "audit.tech": TECH_AUDIT,
 
   "summary.vfxCells": CELLS,
   "summary.vfxShiftManagers": ORG,

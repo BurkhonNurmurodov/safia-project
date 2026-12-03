@@ -317,6 +317,81 @@ def kru(db: Session, cells: list[dict], first: date, shifts: set[int]) -> dict:
         return {**out, "status": "error", "error": type(exc).__name__}
 
 
+def _mean1(vals: list[float]) -> Optional[float]:
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def averages(db: Session, first: date, unit_ids: Optional[Iterable[int]] = None,
+             shift: Optional[int] = None) -> dict:
+    """«Hisobotlar»' «Tasker o'rtachasi» and «KRU o'rtachasi» (the operator,
+    2026-12-03) — over EVERY department the scope reaches, the mean of every
+    dot this page draws: each department-day of Tasker's self-score, and each
+    of KRU's audit days. One department's two figures are therefore the
+    page's own two averages (to one decimal, as the page shows them).
+
+    A department's cells are those of `unit_ids` (None = every unit) on
+    `shift` (None = both); its cards and KRU's audits are read for their shift
+    when those cells share one, else for both — the page's rule
+    (`TaskerResults.jsx` `deptShifts`). Reads only what is KEPT: a Tasker month
+    never read, or the running one older than LIVE_TTL_S, is read behind
+    (`_behind`), a KRU month never read likewise (`_kru_behind`, only with a
+    usable panel login), and each figure is None until it lands. Never raises.
+
+    {tasker, kru, departments, tasker_days, kru_days}"""
+    from app.services import panel_audits
+
+    out = {"tasker": None, "kru": None, "departments": 0, "tasker_days": 0, "kru_days": 0}
+    now = datetime.now(TZ)
+    if first > now.date():
+        return out
+    last = _last(first)
+    depts: list[tuple[str, list[dict], set[int]]] = []
+    try:
+        for d in departments(db, unit_ids):
+            cells = [c for c in d["cells"] if shift is None or c.get("shift") == shift]
+            if not cells:
+                continue
+            s = {c.get("shift") for c in cells}
+            depts.append((d["id"], cells, s if len(s) == 1 and s <= {1, 2} else {1, 2}))
+    except Exception:  # noqa: BLE001 — no department map: both «—»
+        db.rollback()
+        log.warning("tasker averages: the departments of %s failed", first, exc_info=True)
+        return out
+    out["departments"] = len(depts)
+    if not depts:
+        return out
+
+    try:
+        rec = _load(db, first)
+        if rec is None or (not _closed(first, rec["at"]) and _age(rec, now) >= LIVE_TTL_S):
+            _behind(first)
+        if rec is not None:
+            scores = rec.get("scores") or {}
+            dots = [v for bid, _cells, sh in depts for v in combine(scores.get(bid) or {}, sh).values()]
+            out.update(tasker=_mean1(dots), tasker_days=len(dots))
+    except Exception:  # noqa: BLE001 — Tasker's figure only
+        db.rollback()
+        log.warning("tasker averages: Tasker %s failed", first, exc_info=True)
+
+    try:
+        slot, rows = panel_audits.days_of(db, "kru", first)
+        if slot is None:
+            login = panel_audits.configured(db)
+            if login["configured"] and not login["refused"] and login["readable"] is not False:
+                _kru_behind(first)
+        else:
+            audits = [{"id": r.id, "day": r.day, "workshop": r.workshop, "workshop_id": r.workshop_id,
+                       "rating": r.rating} for r in rows]
+            cmap = panel_audits._cmap(db, last)
+            dots = [v for _bid, cells, sh in depts
+                    for v in kru_scores(audits, cmap, cells, sh, first, last)[0].values()]
+            out.update(kru=_mean1(dots), kru_days=len(dots))
+    except Exception:  # noqa: BLE001 — KRU's figure only
+        db.rollback()
+        log.warning("tasker averages: KRU %s failed", first, exc_info=True)
+    return out
+
+
 def month(db: Session, branch_id: str, first: date, shifts: set[int],
           cells: Optional[list[dict]] = None) -> dict:
     """The month's day scores and their mean, KRU's beside them (`cells` = the

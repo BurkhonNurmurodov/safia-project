@@ -95,6 +95,10 @@ const LOWER_IS_BETTER = new Set([
 const HIGHER_IS_BETTER = new Set([
   "production.fulfil", "production.eff", "personnel.attRate",
   "quality.closure", "concerns.closure", "ontime.pct", "kpi.avgTotal",
+  // The two AUDITS — scored against a target («Auditlar»' 90 %, HR's bands).
+  // Tasker's SELF-score is left neutral: nobody has ruled what a good one is
+  // («Tasker natijalari» paints no band), so a change in it is a fact.
+  "audit.kru", "audit.tech",
 ]);
 
 export function deltaTone(rowKey, delta) {

@@ -319,6 +319,12 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
     failed read is tried again only after 15 minutes. `no_login` / `error` are
     said under the KRU figure. A KRU failure never takes Tasker's line down.
 
+- **«Hisobotlar» reads both averages over a whole scope** (2026-12-03,
+  `tasker_results.averages` — every department's dots pooled; docs/reports-and-ontime.md
+  «Tasker, KRU and technical audit averages»), and its rows open this page
+  through a link reader: `?month=YYYY-MM` sets the month, `shift` / `brig` the
+  saved filters (`taskerResultsLink`, `useUrlScope`).
+
 ## The panel's «Минусы» report (`/panel/sdpanel`, 2026-11-17)
 
 The operator asked for a page where they type the login and password of
