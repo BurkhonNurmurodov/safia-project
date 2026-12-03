@@ -4,7 +4,7 @@ import {
   Trophy, Gauge, Zap, ClipboardCheck, Lightbulb, ShieldCheck, UserCheck,
   ListOrdered, TrendingUp, ArrowUp, ArrowDown, Minus, Info, ChevronDown,
   Download, Layers, CircleCheck, TriangleAlert, CalendarX2, Target,
-  MessageSquareWarning, Loader2, Hourglass,
+  MessageSquareWarning, Loader2, Hourglass, ListChecks, SearchCheck, FlaskConical,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th, SectionHead } from "../components/ui/DataTable";
@@ -62,27 +62,41 @@ import {
  * ════════════════════════════════════════════════════════════════════ */
 
 /* ── categories (the ranked statistics) ──────────────────────────────── */
-/* The live weights add up to 1, so each is its share of the score as it is.
- * Plan fulfilment took 22% when it joined (2026-10-23) and the four before it
- * kept their proportions (35 · 18 · 18 · 29 → 28 · 14 · 14 · 22); quality
- * control took 14% the same day — the weight the other closure rate beside it
- * carries — and the five before it kept theirs again (× 0.86). Kaizen's own
- * weight is set aside until it is measured. NONE of these is the operator's
- * ruling: they are a starting point, one line each to change. `tiny` = the
- * podium's short label. */
+/* Each live weight is the statistic's SHARE of the score; with IDLE_W they
+ * add up to 1. Plan fulfilment took 22% when it joined (2026-10-23) and the
+ * four before it kept their proportions (35 · 18 · 18 · 29 → 28 · 14 · 14 ·
+ * 22); quality control took 14% the same day — the weight the other closure
+ * rate beside it carries — and the five before it kept theirs again (× 0.86),
+ * giving 24 · 19 · 12 · 12 · 14 · 19. Ojidaniya took 10% on 2026-11-29 (× 0.9),
+ * and Tasker, KRU and the technical audit 10% each on 2026-12-03 (the
+ * operator: «All three scored»), every share before them × 0.7 — so the six
+ * are × 0.63 (`PRE`) and Ojidaniya 7%. Kaizen's own weight is set aside until
+ * it is measured. NONE of the numbers is the operator's ruling: they are a
+ * starting point, one line each to change. `tiny` = the podium's short label;
+ * `tail` = a column drawn after Ojidaniya's, `podium: false` = not on the
+ * player cards (their grid holds six). */
+const PRE = 0.9 * 0.7;
 const CATS = [
-  { key: "eff",  icon: Zap,                  weight: 0.24, tiny: true },
-  { key: "plan", icon: Target,               weight: 0.19, tiny: true },
-  { key: "naz",  icon: ClipboardCheck,       weight: 0.12 },
-  { key: "kai",  icon: Lightbulb,            weight: 0.15, live: false },
-  { key: "xav",  icon: ShieldCheck,          weight: 0.12 },
-  { key: "qual", icon: MessageSquareWarning, weight: 0.14 },
-  { key: "kir",  icon: UserCheck,            weight: 0.19 },
+  { key: "eff",    icon: Zap,                  weight: 0.24 * PRE, tiny: true },
+  { key: "plan",   icon: Target,               weight: 0.19 * PRE, tiny: true },
+  { key: "naz",    icon: ClipboardCheck,       weight: 0.12 * PRE },
+  { key: "kai",    icon: Lightbulb,            weight: 0.15, live: false },
+  { key: "xav",    icon: ShieldCheck,          weight: 0.12 * PRE },
+  { key: "qual",   icon: MessageSquareWarning, weight: 0.14 * PRE },
+  { key: "kir",    icon: UserCheck,            weight: 0.19 * PRE },
+  { key: "tasker", icon: ListChecks,           weight: 0.10, tail: true, podium: false },
+  { key: "kru",    icon: SearchCheck,          weight: 0.10, tail: true, podium: false },
+  { key: "tech",   icon: FlaskConical,         weight: 0.10, tail: true, podium: false },
 ];
 const LIVE = CATS.filter((c) => c.live !== false);
 const LIVE_W = LIVE.reduce((a, c) => a + c.weight, 0);
-/* What a category weighs once the ones not measured yet are shared out. */
-const shareOf = (c) => (c.live === false ? 0 : c.weight / LIVE_W);
+/* The columns before Ojidaniya's and after it, and the player cards' grid. */
+const HEAD = CATS.filter((c) => !c.tail);
+const TAIL = CATS.filter((c) => c.tail);
+const PODIUM = LIVE.filter((c) => c.podium !== false);
+/* Tasker, KRU, the technical audit: the hover names how many dots or audits
+ * stand behind the figure (`leaderboard.tip.*`). */
+const COUNTED = new Set(TAIL.map((c) => c.key));
 
 /* «Ojidaniya» (2026-11-29, the operator: «add ojidaniya as a stat with
  * column … just for me, then for others who can see this page»): ONE column
@@ -94,14 +108,18 @@ const shareOf = (c) => (c.live === false ? 0 : c.weight / LIVE_W);
  * scored `100 − 4 × minutes` (0 min = 100, 5 min = 80, 25+ min = 0): the plain
  * `100 − minutes` was tried on the week of 23 Nov and moved nobody, since the
  * real figures run 0–13 minutes. It takes 10% and the others keep their
- * proportions (× 0.9). Not the operator's ruling on the weight or the rule. */
-const IDLE_W = 0.10;
+ * proportions (× 0.9); 7% from 2026-12-03, when Tasker, KRU and the technical
+ * audit joined (× 0.7). Not the operator's ruling on the weight or the rule. */
+const IDLE_W = 0.07;
+/* A category's share of the score as it is — the ones not measured yet
+ * shared out, and Ojidaniya's share left to it when it is drawn. */
+const shareOf = (c, withIdle = true) => (c.live === false ? 0 : c.weight / (LIVE_W + (withIdle ? IDLE_W : 0)));
 const idleScore = (m) => (m == null ? null : clamp(100 - 4 * m, 0, 100));
 /* The breakdown radar draws «Ojidaniya» too, as its SCORE (2026-11-29, «add
  * ojidaniya in the graph too») — an eighth spoke after the seven of CATS.
  * The strengths / weak-zones chips beside it stay on CATS. */
 const IDLE_AXIS = { key: "idle", icon: Hourglass };
-const RADAR_AXES = [...CATS, IDLE_AXIS];
+const RADAR_AXES = [...HEAD, IDLE_AXIS, ...TAIL];
 const fmtMin = (m) => (m == null ? "—" : m.toFixed(1).replace(".", ","));
 
 /* Category identity hues — one per statistic in the shared generic-first
@@ -109,8 +127,8 @@ const fmtMin = (m) => (m == null ? "—" : m.toFixed(1).replace(".", ","));
  * contrast. Identity only: they tint the icon chip and the header dot, never
  * a value — a value is always traffic-light. */
 const CAT_HUES = {
-  dark:  { eff: "#ef4444", naz: "#22c55e", kai: "#3b82f6", xav: "#eab308", kir: "#f97316", plan: "#a855f7", qual: "#14b8a6", idle: "#ec4899" },
-  light: { eff: "#dc2626", naz: "#16a34a", kai: "#2563eb", xav: "#ca8a04", kir: "#ea580c", plan: "#9333ea", qual: "#0d9488", idle: "#db2777" },
+  dark:  { eff: "#ef4444", naz: "#22c55e", kai: "#3b82f6", xav: "#eab308", kir: "#f97316", plan: "#a855f7", qual: "#14b8a6", idle: "#ec4899", tasker: "#6366f1", kru: "#84cc16", tech: "#06b6d4" },
+  light: { eff: "#dc2626", naz: "#16a34a", kai: "#2563eb", xav: "#ca8a04", kir: "#ea580c", plan: "#9333ea", qual: "#0d9488", idle: "#db2777", tasker: "#4f46e5", kru: "#65a30d", tech: "#0891b2" },
 };
 
 /* Traffic-light status bands (fill + higher-contrast ink per theme). */
@@ -135,8 +153,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * as it is and enters the score as 100. Null when no figure exists at all. */
 function composite(s, withIdle) {
   let num = 0, den = 0;
-  const k = withIdle ? 1 - IDLE_W : 1;
-  LIVE.forEach((c) => { const v = s[c.key]; if (v != null) { num += Math.min(v, 100) * c.weight * k; den += c.weight * k; } });
+  LIVE.forEach((c) => { const v = s[c.key]; if (v != null) { num += Math.min(v, 100) * c.weight; den += c.weight; } });
   const iv = withIdle ? idleScore(s.idle) : null;
   if (iv != null) { num += iv * IDLE_W; den += IDLE_W; }
   return den ? num / den : null;
@@ -225,6 +242,9 @@ function buildBoard(pay, withIdle) {
       qual: P.map((_, i) => f.qual?.v?.[i] ?? null),
       kir: P.map((_, i) => f.att?.v?.[i] ?? null),
       idle: P.map((_, i) => f.idle?.v?.[i] ?? null),
+      tasker: P.map((_, i) => f.tasker?.v?.[i] ?? null),
+      kru: P.map((_, i) => f.kru?.v?.[i] ?? null),
+      tech: P.map((_, i) => f.tech?.v?.[i] ?? null),
     };
     const at = (i) => ({ ...Object.fromEntries(CATS.map((c) => [c.key, series[c.key][i]])), idle: series.idle[i] });
     const hist = P.map((_, i) => composite(at(i), withIdle));
@@ -237,6 +257,8 @@ function buildBoard(pay, withIdle) {
       // says which, since the row itself stays one line high.
       qual: f.qual ? { n: f.qual.n?.[L] ?? 0, done: f.qual.done?.[L] ?? 0 } : null,
       days: { eff: f.eff?.days?.[L] ?? 0, plan: f.plan?.days?.[L] ?? 0, kir: f.att?.days?.[L] ?? 0, idle: f.idle?.days?.[L] ?? 0 },
+      // Tasker's department-days, KRU's and the technical audits — the hover's count.
+      counts: Object.fromEntries(TAIL.map((c) => [c.key, f[c.key]?.n?.[L] ?? 0])),
     };
   });
   const rankHist = new Map(all.map((s) => [s.id, P.map(() => null)]));
@@ -273,6 +295,10 @@ function bandInk(st, v) { const b = bandOf(v); return b === "ok" ? st.okInk : b 
 function cellTip(s, key, t) {
   const c = s[key];
   const name = t(`leaderboard.cat.${key}`);
+  if (COUNTED.has(key)) {
+    const n = s.counts?.[key];
+    return n ? `${name}: ${t(`leaderboard.tip.${key}`).replace("{n}", n)}` : name;
+  }
   return c && c.n ? `${name}: ${c.done} / ${c.n}` : name;
 }
 
@@ -408,7 +434,9 @@ function FloatTip({ tip }) {
  * name band and the measured statistics (the grid is one column per LIVE
  * statistic — six since quality control joined — so a statistic not measured
  * yet, Kaizen, is left off it; each column shrinks as one joins, and a label
- * too long for its column is cut with the full name on hover).
+ * too long for its column is cut with the full name on hover). Ojidaniya,
+ * Tasker, KRU and the technical audit are on no card (`podium: false`): nine
+ * columns would not fit a runner-up's card on a phone.
  *
  * A card is its own surface, so its palette is fixed in both themes (like the
  * chart identity colours): three stops of the medal metal, the dark ink
@@ -531,8 +559,8 @@ function PlayerCard({ s, place, selected, onSelect, catMeta, st, t, nm }) {
           {s.shift && <span className="rounded tabular-nums flex-shrink-0" style={{ fontSize: first ? 9.5 : 9, fontWeight: 800, letterSpacing: "0.05em", padding: "1px 5px", background: "rgba(255,255,255,0.16)", color: "#FFFFFF" }}>S{s.shift}</span>}
         </span>
         <span className="block" style={{ height: 1, background: `linear-gradient(90deg, transparent, ${hexA(p.hi, 0.6)}, transparent)` }} />
-        <span className="grid" style={{ gridTemplateColumns: `repeat(${LIVE.length}, minmax(0, 1fr))`, paddingTop: 6 }}>
-          {LIVE.map((c, i) => (
+        <span className="grid" style={{ gridTemplateColumns: `repeat(${PODIUM.length}, minmax(0, 1fr))`, paddingTop: 6 }}>
+          {PODIUM.map((c, i) => (
             <span key={c.key} title={`${catMeta[c.key].name}: ${c.live === false ? t("leaderboard.notYet") : s.s[c.key] == null ? t("leaderboard.noData") : `${fmt(s.s[c.key])}%`}`} className="flex flex-col items-center" style={{ borderLeft: i ? "1px solid rgba(255,255,255,0.2)" : undefined, opacity: c.live === false ? 0.55 : 1 }}>
               <b className="tabular-nums" style={{ fontSize: first ? 15 : 12.5, fontWeight: 900, lineHeight: 1 }}>{fmt(s.s[c.key])}</b>
               <span className="truncate max-w-full" style={{ fontSize: first ? 9 : 8.5, fontWeight: 800, letterSpacing: "0.02em", textTransform: "uppercase", opacity: 0.88, marginTop: 3 }}>{catMeta[c.key].tiny}</span>
@@ -666,11 +694,23 @@ function radarLayout(width, blocks) {
     return rMin;
   };
   let r = fit();
+  const crowded = (row) => row.some((ax, k) => k > 0 && span(row[k - 1], r)[1] + 12 > span(ax, r)[0]);
   // Labels under the web centre on their vertices while they clear each
   // other; once two would touch, both turn outward instead.
   const below = axes.filter((ax) => ax.place === "below").sort((p, q) => p.ux - q.ux);
-  if (below.some((ax, k) => k > 0 && span(below[k - 1], r)[1] + 12 > span(ax, r)[0])) {
+  if (crowded(below)) {
     below.forEach((ax) => { ax.align = ax.ux < 0 ? "end" : "start"; });
+    r = fit();
+  }
+  // Above the web, the top label keeps its place; flank labels crowding it
+  // (eleven spokes since Tasker, KRU and the technical audit joined) go
+  // BESIDE their vertex instead — lower than the top label, so the two never
+  // share a line.
+  const above = axes.filter((ax) => ax.place === "above").sort((p, q) => p.ux - q.ux);
+  if (crowded(above)) {
+    above.forEach((ax) => {
+      if (Math.abs(ax.ux) > 1e-6) { ax.place = "side"; ax.align = ax.ux < 0 ? "end" : "start"; }
+    });
     r = fit();
   }
   const top = (ax) => ax.uy * r + (ax.place === "above" ? -gapY - blockH : ax.place === "below" ? gapY : -blockH / 2);
@@ -948,6 +988,21 @@ function BreakdownBody({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
 /* ═══════════════════════ register rows ═══════════════════════════════ */
 function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, showIdle }) {
   const onKey = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } };
+  const catCell = (c) => {
+    const v = s.s[c.key];
+    return (
+      <td key={c.key} className="px-3 py-2 text-right hidden md:table-cell"
+        title={v == null ? undefined : cellTip(s, c.key, t)}
+        style={sortKey === c.key ? { background: "var(--bg-inner)" } : undefined}>
+        {v == null
+          ? <span className="font-semibold" style={{ color: st.none, opacity: c.live === false ? 0.6 : 1 }} title={t(c.live === false ? "leaderboard.notYet" : "leaderboard.noData")}>—</span>
+          : <>
+            <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, v) }}>{fmt(v)}%</span>
+            <Meter pct={v} color={bandFill(st, v)} align="right" />
+          </>}
+      </td>
+    );
+  };
   return (
     <>
       <tr onClick={onClick} onKeyDown={onKey} tabIndex={0} aria-expanded={isExp}
@@ -978,21 +1033,7 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
             <i className="block h-full rounded-full" style={{ width: `${clamp(s.comp, 0, 100)}%`, background: bandFill(st, s.comp) }} />
           </span>
         </td>
-        {CATS.map((c) => {
-          const v = s.s[c.key];
-          return (
-            <td key={c.key} className="px-3 py-2 text-right hidden md:table-cell"
-              title={v == null ? undefined : cellTip(s, c.key, t)}
-              style={sortKey === c.key ? { background: "var(--bg-inner)" } : undefined}>
-              {v == null
-                ? <span className="font-semibold" style={{ color: st.none, opacity: c.live === false ? 0.6 : 1 }} title={t(c.live === false ? "leaderboard.notYet" : "leaderboard.noData")}>—</span>
-                : <>
-                  <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, v) }}>{fmt(v)}%</span>
-                  <Meter pct={v} color={bandFill(st, v)} align="right" />
-                </>}
-            </td>
-          );
-        })}
+        {HEAD.map(catCell)}
         {showIdle && (() => {
           const m = s.s.idle, sc = idleScore(m);
           return (
@@ -1008,6 +1049,7 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
             </td>
           );
         })()}
+        {TAIL.map(catCell)}
         <td className="px-3 py-2 hidden lg:table-cell">
           <span className="flex justify-center"><Spark vals={s.hist} tone={sparkTone(st, s.hist)} /></span>
         </td>
@@ -1442,6 +1484,28 @@ export default function Leaderboard() {
   const chartTips = board.periods.map((p) => periodLabel(p, shownGrain, t));
   const prevAnchor = cur ? isoAdd(cur.from, -1) : null;
 
+  // A statistic's line in «how the score is made»: its share and its source.
+  const methodItem = (c) => (
+    <li key={c.key} className="flex items-start gap-2">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
+        style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", opacity: c.live === false ? 0.6 : 1 }}>
+        <span className="rounded-full" style={{ width: 8, height: 8, background: catMeta[c.key].hue }} />
+        {catMeta[c.key].short} <b>{c.live === false ? "—" : `${Math.round(shareOf(c, showIdle) * 100)}%`}</b>
+      </span>
+      <span className="pt-0.5">{t(`leaderboard.src.${c.key}`)}</span>
+    </li>
+  );
+
+  // A statistic's column head — sortable once it is measured.
+  const catTh = (c) => {
+    const live = c.live !== false;
+    return (
+      <Th key={c.key} {...(live ? { k: c.key, sort: { key: sortKey, dir: "desc" }, onSort: setSortKey } : {})} align="right" cls="hidden md:table-cell w-[112px]"
+        hint={live ? catMeta[c.key].name : `${catMeta[c.key].name} — ${t("leaderboard.notYet")}`}
+        label={<span className="inline-flex items-center gap-1.5" style={live ? undefined : { opacity: 0.6 }}><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: catMeta[c.key].hue }} />{catMeta[c.key].short}</span>} />
+    );
+  };
+
   const rowProps = (s) => ({
     s, isSel: s.id === effSelectedId, isExp: s.id === expandedId, onClick: () => selectSup(s.id, true),
     catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, showIdle,
@@ -1460,7 +1524,7 @@ export default function Leaderboard() {
           filename: `brigadirlar-reytingi-${cur.from}`,
           caption: `📊 ${t("leaderboard.subtitle")} — ${periodLabel(cur, shownGrain, t)}`,
           columns: LIVE.map((c) => ({ key: c.key, label: catMeta[c.key].name })),
-          weights: [...LIVE.map((c) => `${catMeta[c.key].short} ${Math.round(shareOf(c) * (showIdle ? 1 - IDLE_W : 1) * 100)}%`),
+          weights: [...LIVE.map((c) => `${catMeta[c.key].short} ${Math.round(shareOf(c, showIdle) * 100)}%`),
             ...(showIdle ? [`${t("leaderboard.cat.idle")} ${Math.round(IDLE_W * 100)}%`] : [])].join(" · "),
           labels: {
             sheet: t("leaderboard.overallShort"), place: t("leaderboard.rank"), brigadir: t("leaderboard.brigadir"),
@@ -1593,19 +1657,13 @@ export default function Leaderboard() {
                 <Th label={t("leaderboard.rank")} cls="w-[84px]" />
                 <Th label={t("leaderboard.brigadir")} />
                 <Th label={t("leaderboard.score")} k="overall" sort={{ key: sortKey, dir: "desc" }} onSort={setSortKey} cls="w-[136px]" />
-                {CATS.map((c) => {
-                  const live = c.live !== false;
-                  return (
-                    <Th key={c.key} {...(live ? { k: c.key, sort: { key: sortKey, dir: "desc" }, onSort: setSortKey } : {})} align="right" cls="hidden md:table-cell w-[112px]"
-                      hint={live ? catMeta[c.key].name : `${catMeta[c.key].name} — ${t("leaderboard.notYet")}`}
-                      label={<span className="inline-flex items-center gap-1.5" style={live ? undefined : { opacity: 0.6 }}><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: catMeta[c.key].hue }} />{catMeta[c.key].short}</span>} />
-                  );
-                })}
+                {HEAD.map(catTh)}
                 {showIdle && (
                   <Th k="idle" sort={{ key: sortKey, dir: "desc" }} onSort={setSortKey} align="right" cls="hidden md:table-cell w-[112px]"
                     hint={t("leaderboard.idleHint")}
                     label={<span className="inline-flex items-center gap-1.5"><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: hues.idle }} />{t("leaderboard.cat.idle")}</span>} />
                 )}
+                {TAIL.map(catTh)}
                 <Th label={t("leaderboard.trend")} align="center" cls="hidden lg:table-cell w-[116px]" hint={t(`leaderboard.trendHint.${shownGrain}`)} />
                 <Th label="" cls="w-8" />
               </tr>
@@ -1645,16 +1703,7 @@ export default function Leaderboard() {
           <div className="px-4 pb-4 text-[13px] max-w-[760px] flex flex-col gap-2" style={{ color: "var(--text-2)" }}>
             <p>{t("leaderboard.methodBody")}</p>
             <ul className="flex flex-col gap-1.5">
-              {CATS.map((c) => (
-                <li key={c.key} className="flex items-start gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
-                    style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", opacity: c.live === false ? 0.6 : 1 }}>
-                    <span className="rounded-full" style={{ width: 8, height: 8, background: catMeta[c.key].hue }} />
-                    {catMeta[c.key].short} <b>{c.live === false ? "—" : `${Math.round(shareOf(c) * (showIdle ? 1 - IDLE_W : 1) * 100)}%`}</b>
-                  </span>
-                  <span className="pt-0.5">{t(`leaderboard.src.${c.key}`)}</span>
-                </li>
-              ))}
+              {HEAD.map(methodItem)}
               {showIdle && (
                 <li className="flex items-start gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
@@ -1665,6 +1714,7 @@ export default function Leaderboard() {
                   <span className="pt-0.5">{t("leaderboard.src.idle")}</span>
                 </li>
               )}
+              {TAIL.map(methodItem)}
             </ul>
             <div className="flex flex-wrap gap-2 mt-1">
               {[["ok", "bandGood"], ["warn", "bandMid"], ["bad", "bandBad"]].map(([b, key]) => (

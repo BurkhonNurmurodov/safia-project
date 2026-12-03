@@ -28,7 +28,9 @@ from app import identity
 from app.database import get_db
 from app.permissions import require_page
 from app.routers.brigadirs import build_metrics_list
-from app.services import action_log, brigadir_board as bb, gc_pause, kept_store, quality_attribution
+from app.services import (
+    action_log, brigadir_board as bb, gc_pause, kept_store, quality_attribution, tasker_results, tech_audit,
+)
 from app.services.factory_scope import empty_scope, scoped_manager_ids
 from app.services.kept_answer import KeptAnswers
 from app.services.ojidaniya_matrix import TZ, today_local
@@ -71,7 +73,7 @@ PAGE = "leaderboard"
 # FORMAT is the SHAPE of the payload `_build` returns, as the page reads it.
 # It rides the key, so a stored board of another shape is never served: bump
 # it whenever a release renames or re-shapes a field of that payload.
-FORMAT = 2   # 2: figures carry "idle" (2026-11-29)
+FORMAT = 3   # 2: figures carry "idle" (2026-11-29) · 3: "tasker", "kru", "tech" (2026-12-03)
 _KEEP_DAYS = 45
 _KEPT = KeptAnswers("leaderboard", ttl=600, stale=_KEEP_DAYS * 86400, max_keys=12,
                     writers_refresh=True,
@@ -167,7 +169,7 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
     ids = {m.id for m in managers}
     d_from, d_to = pers[0]["from"], pers[-1]["to"]
 
-    eff = plan = att = xav = qual = idle = {}
+    eff = plan = att = xav = qual = idle = tasker = kru = tech = {}
     pool = {"rows": [], "roster": [], "cutoffs": {}, "cutUnits": {}}
     if ids:
         metrics = build_metrics_list(db, d_from, d_to, None, sorted(ids), require_closed=True)
@@ -181,6 +183,16 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
         qrows = _quality_rows(db, d_from, d_to)
         qual = bb.quality(qrows, ids, pers)
         pool = checklist_pool(db, {m.id: m.name for m in managers}, d_from, d_to)
+        # Tasker · KRU · Texnik audit (2026-12-03) — read from what is kept;
+        # what is missing is read behind (`warm`) for the next build.
+        dots = tasker_results.unit_dots(db, ids, d_from, d_to)
+        tasker = bb.dot_means(dots["tasker"], ids, pers)
+        kru = bb.dot_means(dots["kru"], ids, pers, counted=dots["kru_audits"])
+        ratings, tech_missing = tech_audit.unit_ratings(db, d_from, d_to)
+        tech = bb.dot_means(ratings, ids, pers)
+        tasker_results.warm(dots["want"]["tasker"], {
+            "kru": dots["want"]["kru"],
+            "tech": [m for m in tech_missing if m >= tasker_results.READ_FROM]})
 
     keys = {m.id: identity.profile_key("supervisor", m.id) for m in managers}
     photos = identity.photo_versions(db, keys.values())
@@ -198,7 +210,8 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
         } for m in managers],
         "figures": {str(mid): {"eff": eff.get(mid), "plan": plan.get(mid), "att": att.get(mid),
                                "xav": xav.get(mid), "qual": qual.get(mid),
-                               "idle": idle.get(mid)}
+                               "idle": idle.get(mid), "tasker": tasker.get(mid),
+                               "kru": kru.get(mid), "tech": tech.get(mid)}
                     for mid in ids},
         "checklist": pool,
         "kaizen": {"live": False},

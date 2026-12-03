@@ -60,7 +60,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AppSetting
 from app.services.turnover import (
-    PAST_FROM, cell_map, code_key, last_day, local, now_aware, options, owned, ranked, unit_code, ym,
+    PAST_FROM, cell_map, code_key, last_day, local, next_month, now_aware, options, owned, ranked, unit_code, ym,
 )
 
 AUDIT_TYPE = "Технический аудит"
@@ -277,6 +277,46 @@ def division_keys(a: dict, cmap: dict) -> list[str]:
         if keys:
             return keys
     return []
+
+
+def unit_ratings(db: Session, d_from: date, d_to: date) -> tuple[dict[int, list[tuple[date, float]]], list[date]]:
+    """«Brigadirlar reytingi»' «Texnik audit» (2026-12-03, the operator: «add
+    Tasker, KRU and Tech audit»): ({unit: [(day, rating)]}, months never read).
+
+    Every audit of the panel's «По дням» dated `d_from`…`d_to`, credited to the
+    unit of each RANKED cell it counts for — `aggregate`'s placement
+    (`division_keys`, `AUDIT_ALSO_FOR`), the map as on its month's last day —
+    so a unit's month is «Hisobotlar»' «Texnik audit» with that brigadir picked
+    (`totals.pct`, the audits of the scope's ranked cells pooled). Fines are
+    left out, as that figure leaves them: a fine is a cell's MONTH, the board's
+    period may be a week. Reads only what is kept and never raises; a month
+    never read comes back in the second list (`tasker_results.warm`)."""
+    out: dict[int, list[tuple[date, float]]] = {}
+    missing: list[date] = []
+    m = max(d_from.replace(day=1), PAST_FROM)
+    while m <= d_to:
+        src, audits = read_month(db, m)
+        if not src["ok"]:
+            if src.get("why") == "missing":
+                missing.append(m)
+        elif audits:
+            try:
+                cmap = cell_map(db, last_day(m))
+            except Exception:  # noqa: BLE001 — one month's map
+                db.rollback()
+                cmap = {}
+            for a in audits:
+                day = date.fromisoformat(a["date"])
+                if not d_from <= day <= d_to:
+                    continue
+                keys = division_keys(a, cmap)
+                keys += [x for k in keys for x in AUDIT_ALSO_FOR.get(k, ()) if x in cmap and x not in keys]
+                for k in keys:
+                    c = cmap[k]
+                    if ranked(c) and c.get("manager_id") is not None:
+                        out.setdefault(c["manager_id"], []).append((day, a["rating"]))
+        m = next_month(m)
+    return out, missing
 
 
 # ── the month ─────────────────────────────────────────────────────────────────

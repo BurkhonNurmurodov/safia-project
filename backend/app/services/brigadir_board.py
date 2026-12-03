@@ -54,6 +54,14 @@ read through that page's own code:
 * **Kaizen** — not measured yet (the operator, 2026-10-23: hide it, share its
   weight out over the others); the Notion task list names Notion people, not
   profiles.
+* **Tasker · KRU · Texnik audit** (2026-12-03, the operator: «add Tasker, KRU
+  and Tech audit», all three in the score) — «Hisobotlar»' three figures with
+  the unit as the scope: the mean of the dots «Tasker natijalari» draws for the
+  departments holding the unit's cells (Tasker's self-score per
+  department-day, KRU's audits per department-day —
+  `tasker_results.unit_dots`), and the mean of every technical audit of the
+  unit's ranked cells (`tech_audit.unit_ratings`), bucketed by each dot's own
+  day (`dot_means`). Read from what is KEPT; not gated on the day close.
 
 Periods are a WEEK (Mon–Sun), a MONTH or a YEAR (the operator: «pick year,
 month, or certain week, not certain date-to-date»). The history is the
@@ -457,3 +465,33 @@ def quality(rows: Iterable[tuple], unit_ids: set[int], pers: list[dict]) -> dict
         }
         for mid, per in acc.items()
     }
+
+
+# ── Tasker · KRU · Texnik audit ─────────────────────────────────────────────
+def dot_means(dots: dict[int, list[tuple[date, float]]], unit_ids: set[int], pers: list[dict],
+              counted: Optional[dict[int, dict]] = None) -> dict[int, dict]:
+    """unit → {"v": [the mean of the period's dots, one decimal | None], "n":
+    [how many]} — a figure the unit's dots carry their own day for (Tasker's
+    department-days, KRU's audit days, the technical audits). `n` is the dots
+    a period holds, or — given `counted` (unit → {id: day}) — the records
+    behind them (KRU's audits), for the cell's hover: «95% of one audit» and
+    «95% of twelve» are different facts. A period with no dot is None, never
+    0: no inspection is not a failed one."""
+    out: dict[int, dict] = {}
+    for uid in set(dots) | set(counted or {}):
+        if uid not in unit_ids:
+            continue
+        acc: list[list[float]] = [[] for _ in pers]
+        for d, v in dots.get(uid) or ():
+            i = _bucket(pers, d)
+            if i is not None:
+                acc[i].append(float(v))
+        n = [len(x) for x in acc]
+        if counted is not None:
+            n = [0] * len(pers)
+            for d in (counted.get(uid) or {}).values():
+                i = _bucket(pers, d)
+                if i is not None:
+                    n[i] += 1
+        out[uid] = {"v": [round(sum(x) / len(x), 1) if x else None for x in acc], "n": n}
+    return out

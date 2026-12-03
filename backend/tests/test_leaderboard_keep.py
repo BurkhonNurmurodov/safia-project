@@ -375,8 +375,18 @@ class WholeBoard(unittest.TestCase):
                 mock.patch.object(lb, "_quality_rows", return_value=[]), \
                 mock.patch.object(lb, "checklist_pool", return_value=empty), \
                 mock.patch.object(lb.identity, "photo_versions", return_value={}), \
-                mock.patch.object(lb.bb, "factory_names", return_value={}):
+                mock.patch.object(lb.bb, "factory_names", return_value={}), \
+                mock.patch.object(lb.tasker_results, "unit_dots", return_value={
+                    "tasker": {1: [(date(2026, 11, 10), 90.0)]}, "kru": {}, "kru_audits": {},
+                    "want": {"tasker": [], "kru": []}}), \
+                mock.patch.object(lb.tech_audit, "unit_ratings", return_value=({2: [(date(2026, 11, 11), 80.0)]}, [])), \
+                mock.patch.object(lb.tasker_results, "warm") as warm:
             out = lb._build("db", "week", date(2026, 11, 9), TODAY)
+        warm.assert_called_once()
+        last = len(out["periods"]) - 1
+        self.assertEqual(out["figures"]["1"]["tasker"]["v"][last], 90.0)
+        self.assertEqual(out["figures"]["2"]["tech"]["v"][last], 80.0)
+        self.assertIsNone(out["figures"]["1"]["kru"])
         board_units.assert_called_once_with("db", None, None)       # no viewer's scope, no shift
         self.assertEqual(headcount.call_args.args[1], {"role": None})
         self.assertEqual([u["id"] for u in out["units"]], [1, 2])

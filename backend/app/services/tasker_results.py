@@ -63,6 +63,12 @@ def departments(db: Session, unit_ids: Optional[Iterable[int]] = None) -> list[d
     keep = set(unit_ids) if unit_ids is not None else None
     cells = {c.id: c for c in db.query(Cell.id, Cell.verifix_code, Cell.manager_id).all()}
     units = {m.id: m for m in db.query(Manager.id, Manager.name, Manager.factory_id).all()}
+    shifts: dict = {}          # a unit's shift, read once — a department lists several of its cells
+
+    def shift_of(mid):
+        if mid not in shifts:
+            shifts[mid] = unit_shift(db, mid)
+        return shifts[mid]
     out = []
     for bid, d in tasker.cells_map(db).items():
         rows = []
@@ -73,7 +79,7 @@ def departments(db: Session, unit_ids: Optional[Iterable[int]] = None) -> list[d
             m = units.get(c.manager_id)
             rows.append({"id": c.id, "code": c.verifix_code, "unit_id": c.manager_id,
                          "unit": m.name if m else None, "factory_id": m.factory_id if m else None,
-                         "shift": unit_shift(db, c.manager_id)})
+                         "shift": shift_of(c.manager_id)})
         if rows:
             rows.sort(key=lambda r: r["code"] or "")
             out.append({"id": bid, "name": d.get("name") or bid, "cells": rows})
@@ -266,26 +272,47 @@ def _kru_behind(first: date) -> bool:
     return True
 
 
+def by_cell(audits: list[dict], cmap: dict) -> dict:
+    """{cell id: [audits placed on it]} — every «По дням» row {id, day, workshop,
+    workshop_id, rating} placed by the audit KPI's rule
+    (`tech_audit.division_keys`) against `cmap`. Placed once, read per
+    department (`kru_scores`, «Brigadirlar reytingi»' `unit_dots`)."""
+    from app.services.tech_audit import division_keys
+
+    out: dict = {}
+    for a in audits:
+        for k in division_keys({"division": a.get("workshop") or "", "workshop_id": a.get("workshop_id")}, cmap):
+            out.setdefault(cmap[k].get("id"), []).append(a)
+    return out
+
+
+def kru_days(placed: dict, cells: list[dict], shifts: set[int],
+             first: date, last: date) -> tuple[dict[str, float], dict]:
+    """({iso day: KRU score}, {audit id: its day}) over the audits `placed`
+    (`by_cell`) on `cells` — each with its `shift` — on a shift asked: a
+    shift-day is the mean of its audits (each once), a day the mean over the
+    shifts asked (`combine`)."""
+    per: dict[tuple[int, date], dict] = {}
+    for c in cells:
+        s = c.get("shift")
+        if s not in shifts:
+            continue
+        for a in placed.get(c.get("id")) or ():
+            if first <= a["day"] <= last:
+                per.setdefault((s, a["day"]), {})[a["id"]] = float(a["rating"])
+    by_shift: dict[str, dict[str, float]] = {}
+    for (s, d), vals in per.items():
+        by_shift.setdefault(str(s), {})[d.isoformat()] = sum(vals.values()) / len(vals)
+    return combine(by_shift, shifts), {i: d for (_s, d), v in per.items() for i in v}
+
+
 def kru_scores(audits: list[dict], cmap: dict, cells: list[dict], shifts: set[int],
                first: date, last: date) -> tuple[dict[str, float], int]:
     """({iso day: KRU score}, audits counted) — `audits` are «По дням» rows
     {id, day, workshop, workshop_id, rating}; one counts for the department
     when the cell it is placed on is one of `cells` on a shift asked."""
-    from app.services.tech_audit import division_keys
-
-    shift_of = {c["id"]: c.get("shift") for c in cells if c.get("shift") in shifts}
-    per: dict[tuple[int, date], dict] = {}
-    for a in audits:
-        if not first <= a["day"] <= last:
-            continue
-        for k in division_keys({"division": a.get("workshop") or "", "workshop_id": a.get("workshop_id")}, cmap):
-            s = shift_of.get(cmap[k].get("id"))
-            if s is not None:
-                per.setdefault((s, a["day"]), {})[a["id"]] = float(a["rating"])
-    by_shift: dict[str, dict[str, float]] = {}
-    for (s, d), vals in per.items():
-        by_shift.setdefault(str(s), {})[d.isoformat()] = sum(vals.values()) / len(vals)
-    return combine(by_shift, shifts), len({i for v in per.values() for i in v})
+    scores, ids = kru_days(by_cell(audits, cmap), cells, shifts, first, last)
+    return scores, len(ids)
 
 
 def kru(db: Session, cells: list[dict], first: date, shifts: set[int]) -> dict:
@@ -390,6 +417,166 @@ def averages(db: Session, first: date, unit_ids: Optional[Iterable[int]] = None,
         db.rollback()
         log.warning("tasker averages: KRU %s failed", first, exc_info=True)
     return out
+
+
+# ── «Brigadirlar reytingi» (2026-12-03) ─────────────────────────────────────
+# The board ranks every unit by Tasker's self-score and KRU's audits too (the
+# operator: «add Tasker, KRU and Tech audit»). It reads only what is KEPT, and
+# asks Tasker or the panel for nothing before READ_FROM — the first month the
+# platform takes Tasker's record as a fact (task 4 was taken back from 1 Sep
+# 2026 on it). A month kept from before it is still read.
+READ_FROM = date(2026, 9, 1)
+PANEL_MONTHS = 6            # a panel read covers at most this many months (`panel_audits.MAX_MONTHS`)
+_WARMING = False
+_PANEL_TRIED: dict[tuple[str, str], float] = {}
+
+
+def _months(d_from: date, d_to: date) -> list[date]:
+    out, m = [], d_from.replace(day=1)
+    while m <= d_to:
+        out.append(m)
+        m = (m + timedelta(days=32)).replace(day=1)
+    return out
+
+
+def unit_dots(db: Session, unit_ids: Iterable[int], d_from: date, d_to: date) -> dict:
+    """«Brigadirlar reytingi»' Tasker and KRU, per UNIT: the dots «Tasker
+    natijalari» draws for every department holding the unit's cells — each
+    department-day of Tasker's self-score and each of KRU's audit days — the
+    department cut to the unit's cells and read for their shift (the page's
+    `deptShifts` rule). A unit's month is therefore «Hisobotlar»' «Tasker» and
+    «KRU» with that brigadir picked (`averages`). A cell is its unit's as the
+    map stands now, for every month — `averages`' reading too.
+
+    Reads only what is KEPT and never raises; what it found missing or old
+    comes back in `want` for `warm`.
+
+    {"tasker": {unit: [(day, score)]}, "kru": {unit: [(day, score)]},
+     "kru_audits": {unit: {audit id: day}}, "want": {"tasker": [months], "kru": [months]}}"""
+    from app.services import panel_audits
+
+    out: dict = {"tasker": {}, "kru": {}, "kru_audits": {}, "want": {"tasker": [], "kru": []}}
+    now = datetime.now(TZ)
+    months = _months(d_from, min(d_to, now.date()))
+    if not months:
+        return out
+    try:
+        pairs: list[tuple[str, int, list[dict], set[int]]] = []   # department, unit, its cells there, shifts
+        for d in departments(db, unit_ids):
+            mine: dict[int, list[dict]] = {}
+            for c in d["cells"]:
+                mine.setdefault(c["unit_id"], []).append(c)
+            for uid, cells in mine.items():
+                s = {c.get("shift") for c in cells}
+                pairs.append((d["id"], uid, cells, s if len(s) == 1 and s <= {1, 2} else {1, 2}))
+    except Exception:  # noqa: BLE001 — no department map: no Tasker or KRU figure
+        db.rollback()
+        log.warning("leaderboard: the Tasker departments failed", exc_info=True)
+        return out
+    if not pairs:
+        return out
+
+    login = None
+    for first in months:
+        last = _last(first)
+        try:
+            rec = _load(db, first)
+            if rec is None:
+                if first >= READ_FROM:
+                    out["want"]["tasker"].append(first)
+            else:
+                if not _closed(first, rec["at"]) and _age(rec, now) >= LIVE_TTL_S:
+                    out["want"]["tasker"].append(first)
+                scores = rec.get("scores") or {}
+                for bid, uid, _cells, sh in pairs:
+                    for day, v in combine(scores.get(bid) or {}, sh).items():
+                        out["tasker"].setdefault(uid, []).append((date.fromisoformat(day), v))
+        except Exception:  # noqa: BLE001 — Tasker's figure only
+            db.rollback()
+            log.warning("leaderboard: Tasker %s failed", first, exc_info=True)
+        try:
+            slot, rows = panel_audits.days_of(db, "kru", first)
+            if slot is None:
+                if first >= READ_FROM:
+                    if login is None:
+                        cf = panel_audits.configured(db)
+                        login = bool(cf["configured"] and not cf["refused"] and cf["readable"] is not False)
+                    if login:
+                        out["want"]["kru"].append(first)
+                continue
+            placed = by_cell([{"id": r.id, "day": r.day, "workshop": r.workshop, "workshop_id": r.workshop_id,
+                               "rating": r.rating} for r in rows], panel_audits._cmap(db, last))
+            for _bid, uid, cells, sh in pairs:
+                scores, ids = kru_days(placed, cells, sh, first, last)
+                for day, v in scores.items():
+                    out["kru"].setdefault(uid, []).append((date.fromisoformat(day), v))
+                out["kru_audits"].setdefault(uid, {}).update(ids)
+        except Exception:  # noqa: BLE001 — KRU's figure only
+            db.rollback()
+            log.warning("leaderboard: KRU %s failed", first, exc_info=True)
+    return out
+
+
+def warm(tasker_months: Iterable[date], panel: dict[str, Iterable[date]]) -> None:
+    """Read what a board build found missing — the Tasker months (never read,
+    or the running one past LIVE_TTL_S) and the panel's «По дням» months never
+    read, per kind (`kru`, `tech`) — ONE after another on a thread of its own,
+    so a build never waits on Tasker or the panel and never hits them side by
+    side. One warm-up at a time; a panel month whose read did not land waits
+    KRU_RETRY_S before it is asked again, and a read covers the newest
+    PANEL_MONTHS. The board shows the new figures on its next build."""
+    global _WARMING
+    now = time.monotonic()
+    with _GUARD:
+        if _WARMING:
+            return
+        tas = sorted({m for m in tasker_months if _key(m) not in _BEHIND})
+        kinds: dict[str, list[date]] = {}
+        for kind, months in (panel or {}).items():
+            fresh = [m for m in sorted(set(months))
+                     if not (kind == "kru" and m.strftime("%Y-%m") in _KRU_BEHIND)
+                     and now - _PANEL_TRIED.get((kind, m.strftime("%Y-%m")), -1e9) >= KRU_RETRY_S]
+            if fresh:
+                kinds[kind] = fresh[-PANEL_MONTHS:]
+        if not tas and not kinds:
+            return
+        _WARMING = True
+        for m in tas:
+            _BEHIND.add(_key(m))
+        for kind, months in kinds.items():
+            for m in months:
+                _PANEL_TRIED[(kind, m.strftime("%Y-%m"))] = now
+
+    def run():
+        global _WARMING
+        from app.database import SessionLocal
+        from app.services import panel_audits
+        db = SessionLocal()
+        try:
+            for m in tas:
+                try:
+                    read(db, m)
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+                    log.warning("leaderboard: reading Tasker %s failed", m, exc_info=True)
+            for kind, months in kinds.items():
+                try:
+                    res = panel_audits.refresh(db, [kind], months, actor="leaderboard", auto=True)
+                    if res.get("code") == "busy":   # another read held the panel: the next build asks again
+                        with _GUARD:
+                            for m in months:
+                                _PANEL_TRIED.pop((kind, m.strftime("%Y-%m")), None)
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+                    log.warning("leaderboard: reading the panel's %s %s failed", kind, months, exc_info=True)
+        finally:
+            db.close()
+            with _GUARD:
+                _WARMING = False
+                for m in tas:
+                    _BEHIND.discard(_key(m))
+
+    threading.Thread(target=run, daemon=True, name="leaderboard-warm").start()
 
 
 def month(db: Session, branch_id: str, first: date, shifts: set[int],

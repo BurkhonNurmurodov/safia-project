@@ -1657,3 +1657,37 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   that day. Known risk, told to the operator: a unit whose leaders
   file no waiting reads 0 minutes = a perfect 100. Not the operator's ruling
   on the weight or the rule.
+- **«Tasker» · «KRU» · «Texnik audit» — three columns and 10% of the score
+  each** (2026-12-03, v4.761.0, the operator: «add Tasker, KRU and Tech
+  audit», then, asked whether they count, «All three scored»). A brigadir's
+  figure is «Hisobotlar»' own with that brigadir picked, by the same rule
+  and the same code: **Tasker** and **KRU** are the dots «Tasker natijalari»
+  draws for the departments holding the unit's cells, on the shift(s) those
+  cells work (`tasker_results.unit_dots` — one unit's month equals
+  `averages(unit_ids=[unit])`, a KRU dot is one department-day; the KRU rule
+  is ONE function now, `kru_days` / `kru_scores`, shared with the page);
+  **Texnik audit** is every technologists' audit of the unit's RANKED cells
+  (`tech_audit.unit_ratings` — the cell map at each month's end,
+  `AUDIT_ALSO_FOR` included, «KPI hisoblanadi» off left out, fines left
+  out). `brigadir_board.dot_means` buckets the dots into the board's periods
+  and sends `figures[unit].tasker|kru|tech` = `{v, n}` (`FORMAT` 3); `n` is
+  the inspection days, for KRU the audits, named in the hover. The build
+  reads ONLY what is kept (`tasker_month:*`, `panel_audit_days`, the tech
+  month store) — never Tasker or the panel while somebody waits: a month
+  missing (or a running Tasker month older than `LIVE_TTL_S`) is read
+  BEHIND by `tasker_results.warm`, one thread at a time, Tasker months one
+  after another, then the panel per kind for its newest `PANEL_MONTHS`
+  (a panel month is not asked again within `KRU_RETRY_S`; a «busy» refresh is
+  asked again by the next build), never before `READ_FROM` = 1 Sep 2026 —
+  so an older period, or the first build after a month opens, reads «—»
+  until the next build. **Weights**: the three 10% each, Ojidaniya 7%, the
+  six others × 0.63 (their old shares × 0.9 × 0.7: Samaradorlik 15, Plan 12,
+  Nazorat 8, Xavotirlar 8, Sifat 9, Davomat 12) — `CATS[].weight` is now the
+  absolute share (`PRE`), `IDLE_W` 0.07. They sit after Ojidaniya in the
+  table, the methodology list, the Excel weights line and the radar (eleven
+  spokes — `RADAR_AXES` = HEAD + idle + TAIL; a crowded flank label goes to
+  the side, `crowded`), and on NO podium (`podium: false`). Known, told to
+  the operator: Tasker is the department's own self-score; a unit whose
+  departments have no Tasker cell, or whose cells nobody audited, reads «—»
+  and the score is shared over the rest. `leaderboard.src.qual` was missing
+  in every language (the methodology printed the key) — added the same day.
