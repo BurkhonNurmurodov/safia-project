@@ -49,10 +49,11 @@ import CatLockNotice from "../components/idle/CatLockNotice";
 const isoLocal = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (s, n) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() + n); return isoLocal(d); };
-// First day of the week the date falls in — the weekly column key. `wd` is the
-// weekday the week OPENS on (JS getDay: 0 = Sunday, 1 = Monday — the default);
-// the «Hafta boshi» picker lets a reader cut weeks Friday → Thursday instead.
-const weekStart = (s, wd = 1) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return isoLocal(d); };
+// The weekly column key: the first day of the 7-day run the date falls in,
+// counted from `start` — the first day of the card's period — so a period
+// picked from a Friday cuts Friday → Thursday weeks.
+const dayNo = (s) => Math.round(new Date(s + "T00:00:00").getTime() / 86400000);
+const weekOf = (s, start) => addDays(start, Math.floor((dayNo(s) - dayNo(start)) / 7) * 7);
 const ddmm = (s) => `${s.slice(8, 10)}.${s.slice(5, 7)}`;
 // The shift report speaks "DD.MM.YYYY"; the pickers and week keys speak ISO.
 const isoOfDmy = (s) => { const [d, m, y] = (s || "").split("."); return `${y}-${m}-${d}`; };
@@ -604,15 +605,21 @@ export default function Downtime() {
   // of the page date range (which there only contributes the shift / supervisor
   // scope): the 12 calendar months of a chosen year, served pre-aggregated by
   // /api/downtime/seasonality so a whole year costs one small response instead
-  // of ~11k daily rows. Daily and weekly bucket the page range itself — one
-  // column per day / per ISO week — computed from the rows the page already
-  // holds, so they cost nothing. The page tab decides which half
+  // of ~11k daily rows. Daily and weekly bucket the card's own period — the
+  // page range until its date picker says otherwise — one column per day / per
+  // 7 days from the period's first day; on the page range they reuse the rows
+  // the page already holds. The page tab decides which half
   // («тўхтаганда» / «тўхтамаганда») the shares are taken from.
   const [seasonMode, setSeasonMode] = usePersistentState("downtime_season_mode", "month"); // "day" | "week" | "month"
   const [seasonYear, setSeasonYear] = usePersistentState("downtime_season_year", null);
-  // The weekday a «Haftalik» column opens on (0 = Sunday … 6 = Saturday).
-  const [seasonWeekDay, setSeasonWeekDay] = usePersistentState("downtime_season_weekday", 1);
-  const weekDay = Number.isInteger(seasonWeekDay) && seasonWeekDay >= 0 && seasonWeekDay <= 6 ? seasonWeekDay : 1;
+  // The card's OWN period in «Kunlik» / «Haftalik» (its date picker). Unpicked,
+  // it is the page's period; a pick reads the rows of that span alone, and a
+  // week opens on the period's first day. A new page period clears it.
+  const [seasonFrom, setSeasonFrom] = useState(null);
+  const [seasonTo, setSeasonTo] = useState(null);
+  useEffect(() => { setSeasonFrom(null); setSeasonTo(null); }, [dateFrom, dateTo]);
+  const sFrom = seasonFrom || dateFrom;
+  const sTo = seasonTo || dateTo;
 
   // The seasonality grid keeps its own time axis but must obey the SAME plant
   // as everything above it — a year matrix from another factory under a factory
@@ -624,6 +631,16 @@ export default function Downtime() {
     ...(kpiOnly ? { kpi_only: 1 } : {}),
     ...(factory == null ? {} : { factory }),
   }), [shift, brigadirIds, seasonYear, kpiOnly, factory]);
+  const seasonOwn = seasonMode !== "month" && (sFrom !== dateFrom || sTo !== dateTo);
+  const seasonSpanParams = useMemo(
+    () => ({ ...scopedParams, date_from: sFrom, date_to: sTo }),
+    [scopedParams, sFrom, sTo]);
+  const { data: seasonSpan, isLoading: seasonSpanLoading } = useQuery({
+    queryKey: ["downtime", seasonSpanParams],
+    queryFn: () => api.get("/api/downtime", { params: seasonSpanParams }).then((r) => r.data),
+    enabled: ready && !isCost && seasonOwn,
+  });
+  const seasonSrc = seasonOwn ? seasonSpan : data;
   const { data: seasonData, isLoading: seasonLoading } = useQuery({
     queryKey: ["downtime-season", seasonParams],
     queryFn: () => api.get("/api/downtime/seasonality", { params: seasonParams }).then((r) => r.data),
@@ -649,20 +666,22 @@ export default function Downtime() {
         (ns ? seasonData?.by_category_ns : seasonData?.by_category) || {},
       );
     }
-    // Daily / weekly: every day (resp. every week opening on `weekDay`) in the page
+    // Daily / weekly: every day (resp. every 7 days from the period's first) in the card's
     // range gets a column, including silent ones, so the axis reads as a
     // continuous timeline rather than a list of the days that reported.
     const step = seasonMode === "day" ? 1 : 7;
     const keys = [];
-    const start = seasonMode === "day" ? dateFrom : weekStart(dateFrom, weekDay);
-    const end = seasonMode === "day" ? dateTo : weekStart(dateTo, weekDay);
+    const start = sFrom;
+    const end = seasonMode === "day" ? sTo : weekOf(sTo, sFrom);
     for (let k = start; k <= end; k = addDays(k, step)) keys.push(k);
     const pos = new Map(keys.map((k, i) => [k, i]));
-    const labels = keys.map((k) => (seasonMode === "day" ? ddmm(k) : `${ddmm(k)}–${ddmm(addDays(k, 6))}`));
-    const bucket = (d) => (seasonMode === "day" ? d : weekStart(d, weekDay));
+    // A last week cut short by the period's end is labelled to that end.
+    const wkEnd = (k) => { const e = addDays(k, 6); return e > sTo ? sTo : e; };
+    const labels = keys.map((k) => (seasonMode === "day" ? ddmm(k) : `${ddmm(k)}–${ddmm(wkEnd(k))}`));
+    const bucket = (d) => (d < sFrom || d > sTo ? null : seasonMode === "day" ? d : weekOf(d, sFrom));
     const colTotals = Array(labels.length).fill(0);
     const catCol = {};
-    for (const r of data?.rows || []) {
+    for (const r of seasonSrc?.rows || []) {
       const c = pos.get(bucket(isoOfDmy(r.date)));
       if (c == null) continue;
       for (const [cat, val] of Object.entries(r[catKey] || {})) {
@@ -672,7 +691,7 @@ export default function Downtime() {
       }
     }
     return seasonMatrix(labels, colTotals, catCol);
-  }, [seasonMode, seasonData, ns, catKey, data, dateFrom, dateTo, MONTHS, weekDay]);
+  }, [seasonMode, seasonData, ns, catKey, seasonSrc, sFrom, sTo, MONTHS]);
 
   // "Cat A — Xolodilnikdan mahsulot kutish" (plain code when untranslated).
   const catFull = (cat) => {
@@ -1497,18 +1516,15 @@ export default function Downtime() {
                 triggerClassName="px-2.5 py-1.5 text-xs"
               />
             )}
-            {seasonMode === "week" && (
-              <StyledSelect
-                value={String(weekDay)}
-                onChange={(v) => setSeasonWeekDay(Number(v))}
-                // Listed Monday first; each option names the span it cuts
-                // («Juma – Payshanba»), the trigger the day it opens on.
-                options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({
-                  value: String(d),
-                  label: `${t(`downtime.wd${d}`)} – ${t(`downtime.wd${(d + 6) % 7}`)}`,
-                  short: `${t("downtime.weekFrom")}: ${t(`downtime.wd${d}`)}`,
-                }))}
-                triggerClassName="px-2.5 py-1.5 text-xs"
+            {seasonMode !== "month" && sFrom && sTo && (
+              // The card's own period: a week opens on its first day.
+              <DateRangePicker
+                dateFrom={sFrom}
+                dateTo={sTo}
+                setDateFrom={setSeasonFrom}
+                setDateTo={setSeasonTo}
+                max={todayISO}
+                compactLabel
               />
             )}
             <SegmentedToggle
@@ -1528,7 +1544,7 @@ export default function Downtime() {
             : seasonMode === "week" ? t("downtime.seasonSubWeek")
               : t("downtime.seasonSub")}
         </div>
-        {(seasonMode === "month" ? seasonLoading : isLoading) ? (
+        {(seasonMode === "month" ? seasonLoading : seasonOwn ? seasonSpanLoading : isLoading) ? (
           <SkeletonChart className="h-64" />
         ) : seasonRows.length ? (
           <SeasonalityHeatmap
