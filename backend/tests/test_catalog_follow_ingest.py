@@ -236,7 +236,10 @@ class SapGuard(_PG):
         self.assertEqual(self._faza_orders(D), ["O2", "O3"])
         self.assertEqual(self._daily(47, D), [("F001", C, 100.0, 90.0)])
 
-    def test_a_day_with_its_own_file_is_never_overwritten(self):
+    def test_a_day_with_its_own_file_keeps_it_and_gains_the_missing_step(self):
+        """2026-12-04: order 1854450 (due 4.12) had its A1461 step re-dated by
+        SAP to 3.12 after the 3.12 file was exported. 3.12's own steps stay as
+        they were, the missing one is appended, and D counts it."""
         from app.models import PPUpload
         self._units(48)
         self._line(48, "F001", "Tort")
@@ -246,7 +249,39 @@ class SapGuard(_PG):
         self._settle()
         self._gap_upload([48])
         self.db.expire_all()
-        self.assertEqual(self._faza_orders(D - timedelta(days=1)), ["O9"])
+        self.assertEqual(self._faza_orders(D - timedelta(days=1)), ["O1", "O9"])
+        self.assertEqual(self._daily(48, D), [("F001", C, 100.0, 90.0)])
+
+    def test_a_stored_step_is_not_added_again(self):
+        from app.models import PPUpload
+        self._units(46)
+        self._line(46, "F001", "Tort")
+        self.db.add(PPUpload(manager_id=None, date=D - timedelta(days=2), file_type="faza",
+                             columns=prod.FAZA_COLUMNS, row_count=1, filename="old.xlsx",
+                             rows=[["O1", "0010", C, "F001", "", 100,
+                                    "", (D - timedelta(days=2)).isoformat(), 0]]))
+        self._settle()
+        self._gap_upload([46])
+        self.db.expire_all()
+        self.assertEqual(self._faza_orders(D - timedelta(days=1)), None)
+        self.assertEqual(self._daily(46, D), [("F001", C, 100.0, 90.0)])
+
+    def test_a_later_dated_step_of_an_order_due_today_counts_today(self):
+        """A step the file dates D+1 of an order finishing on D belongs to D —
+        read from the file, stored on no later date."""
+        self._units(45)
+        self._line(45, "F001", "Tort")
+        self._settle()
+        sl = _slices(D)
+        sl["faza"]["raw"][0]["date"] = (D + timedelta(days=1)).isoformat()
+        f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="sap.xlsx")
+        with mock.patch.object(prod, "validate_spreadsheet"), \
+                mock.patch.object(prod, "read_workbook_slices", return_value=sl):
+            prod.upload_phase(files=[f], manager_id=None, manager_ids=[45],
+                              date=D.isoformat(), mode="both", file_type=None, _={}, db=self.db)
+        self.db.expire_all()
+        self.assertEqual(self._faza_orders(D + timedelta(days=1)), None)
+        self.assertEqual(self._daily(45, D), [("F001", C, 100.0, 90.0)])
 
     def test_t13_a_unit_with_no_line_receives_nothing(self):
         from app.models import PPDaily

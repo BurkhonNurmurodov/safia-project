@@ -3321,6 +3321,68 @@ _SLICE_BACK = 30
 _SLICE_FWD = 7
 
 
+def _faza_row(op: dict, order_sku: dict) -> list:
+    """A parsed фаза operation as the row a stored slice keeps:
+    [order, op, wc, sku, name, plan, status, date, conf]."""
+    return [op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
+            op["name"], op["plan"], op["status"], op["date"], op["conf"]]
+
+
+def _stored_op_keys(db, day: date) -> set:
+    """Every (order, operation) a stored plant-wide фаза slice of the day's
+    window holds, the day's own slice excepted."""
+    lo = day - timedelta(days=_SLICE_BACK)
+    hi = day + timedelta(days=_SLICE_FWD)
+    ups = db.query(PPUpload).filter(
+        PPUpload.file_type == "faza", PPUpload.manager_id.is_(None),
+        PPUpload.date >= lo, PPUpload.date <= hi, PPUpload.date != day).all()
+    return {(str(r[0]), str(r[1])) for u in ups for r in (u.rows or [])
+            if len(r) >= 2 and r[0]}
+
+
+def merge_slice_rows(stored_rows, ops, known: set, order_sku: dict):
+    """(the rows an earlier date's slice should hold, how many were added).
+
+    `stored_rows` is the date's stored slice (None when it has none), `ops`
+    this file's operations dated it, `known` every (order, operation) already
+    stored anywhere in the window — updated in place. A step already stored is
+    never added again (a slice counted twice counts its plan twice) and never
+    rewritten (what an earlier file said about it stays)."""
+    rows = list(stored_rows or [])
+    added = 0
+    for op in ops:
+        key = (str(op["order"]), str(op["op"]))
+        if key in known:
+            continue
+        known.add(key)
+        rows.append(_faza_row(op, order_sku))
+        added += 1
+    return rows, added
+
+
+def _merge_earlier_slices(db, day: date, earlier: dict, order_sku: dict, filename) -> None:
+    """Put this file's operations dated an EARLIER day into that day's stored
+    slice — a new slice where the day has none, the missing steps appended
+    where it has one. A date holding only legacy per-brigadir crops is left
+    alone (a global slice would hide them). The earlier day is not re-ingested;
+    the days that pool it read the steps."""
+    known = _stored_op_keys(db, day)
+    ups = db.query(PPUpload).filter(
+        PPUpload.file_type == "faza", PPUpload.date.in_(list(earlier))).all()
+    for od, ops_d in sorted(earlier.items()):
+        mine = [u for u in ups if u.date == od]
+        glob = next((u for u in mine if u.manager_id is None), None)
+        if glob is None and mine:
+            continue
+        rows, added = merge_slice_rows(glob.rows if glob else None, ops_d, known, order_sku)
+        if glob is None:
+            if rows:
+                _upsert_upload(db, None, od, "faza", FAZA_COLUMNS, rows, filename)
+        elif added:
+            glob.rows = rows
+            glob.row_count = len(rows)
+
+
 def _load_slices(db, lo: date, hi: date) -> dict:
     """Every stored фаза operation and order fact filed between two dates.
 
@@ -3592,9 +3654,11 @@ def upload_phase(
     faza_file = zaga_file = None
     file_reports = []
 
-    # Operations the file dates BEFORE this day, by date — kept only to fill an
-    # earlier date that has no фаза of its own (see the gap fill below).
+    # Operations the file dates BEFORE this day, by date — merged into the
+    # earlier date's slice (see the gap fill below) — and AFTER it, read only by
+    # this day's ingest when their order finishes on this day.
     faza_earlier: dict = {}
+    faza_later: list = []
     for name, content in blobs:
         slices = read_workbook_slices(content, None, set(), set(), force_type=force_type)
         rep = {"file": name, "faza": None, "zaga": None}
@@ -3607,6 +3671,8 @@ def upload_phase(
                     faza_ops.append(op)
                 elif od is not None and day - timedelta(days=_SLICE_BACK) <= od < day:
                     faza_earlier.setdefault(od, []).append(op)
+                elif od is not None and day < od <= day + timedelta(days=_SLICE_FWD):
+                    faza_later.append(op)
             fz["raw"] = [op for op in fz["raw"] if _as_iso_day(op.get("date")) == day]
             faza_dates.update(fz["dates"])
             faza_file = name
@@ -3658,29 +3724,20 @@ def upload_phase(
     # Store the raw slices ONCE, globally (manager_id NULL) — the file is
     # plant-wide; the raw views scope it to a brigadir at read time.
     if faza_present:
-        faza_rows = [[op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
-                      op["name"], op["plan"], op["status"], op["date"], op["conf"]]
-                     for op in faza_ops]
+        faza_rows = [_faza_row(op, order_sku) for op in faza_ops]
         _upsert_upload(db, None, day, "faza", FAZA_COLUMNS, faza_rows, faza_file)
-        # GAP FILL (2026-11-30). A day's slice holds only the operations dated
-        # that day, and a position counts on the day its order FINISHES — so a
-        # step dated a day nobody uploaded (a Sunday) was lost: order 1849635
-        # (F00001225, due 30.11) did its A1461 step «on» 29.11, no 29.11 file
-        # came, and the 30.11 file's copy of it was cut away, leaving «SAP reja»
-        # «—». An earlier date in the window with NO stored фаза now takes this
-        # file's operations dated it. A date that has its own file is never
-        # touched, and a real file for it, uploaded later, replaces the fill.
+        # GAP FILL (2026-11-30, widened 2026-12-04). A day's slice holds only
+        # the operations dated that day, and a position counts on the day its
+        # order FINISHES — so a step this file dates an earlier day has to be
+        # in that day's slice, or the day that owns it never sees it. 30.11:
+        # order 1849635 (F00001225, due 30.11) did its A1461 step «on» Sunday
+        # 29.11 and no 29.11 file came. 4.12: order 1854450 (F00001225, 1,320,
+        # due 4.12) had its A1461 step re-dated by SAP to 3.12 AFTER the 3.12
+        # file was exported — 3.12 had a file, so the old fill skipped it and
+        # «SAP reja» read «—». `_merge_earlier_slices` adds every such step
+        # the window does not already hold; a stored step is never rewritten.
         if faza_earlier:
-            have = {d for (d,) in db.query(PPUpload.date).filter(
-                PPUpload.file_type == "faza",
-                PPUpload.date.in_(list(faza_earlier))).distinct().all()}
-            for od, ops_d in sorted(faza_earlier.items()):
-                if od in have:
-                    continue
-                _upsert_upload(db, None, od, "faza", FAZA_COLUMNS, [
-                    [op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
-                     op["name"], op["plan"], op["status"], op["date"], op["conf"]]
-                    for op in ops_d], faza_file)
+            _merge_earlier_slices(db, day, faza_earlier, order_sku, faza_file)
     if zaga_present:
         _upsert_upload(db, None, day, "zaga", zaga_cols, zaga_rows_all, zaga_file)
 
@@ -3740,6 +3797,17 @@ def upload_phase(
     if faza_present:
         db.flush()
         faza_own, order_sku, order_deliv = _stored_slices(db, day)
+        # A step this file dates LATER than the day, of an order that finishes
+        # ON the day, belongs to the day too (its finish day is the one SAP
+        # gives). It is read from the file here and stored nowhere — the later
+        # date's own file is what fills that date — unless a stored slice
+        # already holds that step.
+        if faza_later:
+            known = _stored_op_keys(db, day)
+            extra, _later = ops_for_day(
+                [op for op in faza_later
+                 if (str(op["order"]), str(op["op"])) not in known], order_due, day)
+            faza_own = list(faza_own) + extra
     taken_in = max(0, len(faza_own) - len(_kept_here))
     # A target whose catalog that day holds no line is handed nothing
     # (`_scoped_faza`) — named, so a unit that lost its last position with a cell
