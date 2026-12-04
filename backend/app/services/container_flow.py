@@ -2599,6 +2599,12 @@ def _end_hour(pair) -> int:
     return -(-end_min // 60)
 
 
+def _start_hour(hhmm: str) -> float:
+    """The production-day hour (8…31.x) a "HH:MM" clock falls on."""
+    m = int(hhmm[:2]) * 60 + int(hhmm[3:5])
+    return m / 60 + (24 if m // 60 < PLAN_START_HOUR else 0)
+
+
 def _own_cell_clocks(db: Session, manager_ids) -> dict:
     """{manager_id: [(start, end), …]} — the units' live cells that carry a
     clock of their OWN («Smena vaqtlari»), e.g. a team that starts at 10:00."""
@@ -2617,19 +2623,25 @@ def _own_cell_clocks(db: Session, manager_ids) -> dict:
 
 def unit_end_hours(db: Session, shifts: dict) -> dict:
     """{manager_id: the production-day hour the unit's work ENDS at} — its
-    shift's (`shift_end_hours`), or LATER where one of its cells works a clock
-    of its own that ends later (2026-12-04, the operator: Abdukarimov Sanjar's
-    A1283 starts at 10:00 — «end time: look at when he finishes his plan»).
-    A unit with no shift is left out (never cut)."""
+    shift's (`shift_end_hours`). A unit with no shift is left out (never cut)
+    — and so is a unit with a cell that STARTS LATER than its shift on a clock
+    of its own (2026-12-04, the operator: Abdukarimov Sanjar's A1283 starts at
+    10:00 — «do its containers by its plan's finishing time; the plan has its
+    minutes»): its day ends when its PLAN ends (`plan_ended` in
+    `unit_limits`, the last hour its timeline needs anything), never at a clock."""
+    from app.services import cell_hours
     ends = shift_end_hours(db)
+    starts = {sh: _start_hour(p[0]) for sh, p in cell_hours.defaults(db).items()}
     own = _own_cell_clocks(db, list(shifts))
     out: dict = {}
     for mid, sh in shifts.items():
         if sh not in ends:
             continue
-        later = [h for h in (_end_hour(p) for p in own.get(mid, []))
-                 if 0 < h - ends[sh] <= 12]   # a clock ending within 12 h after the shift's
-        out[mid] = max([ends[sh]] + later)
+        late = [p for p in own.get(mid, [])
+                if 0 < _start_hour(p[0]) - starts[sh] <= 12]
+        if late:
+            continue
+        out[mid] = ends[sh]
     return out
 
 
