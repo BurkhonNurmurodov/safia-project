@@ -3409,6 +3409,7 @@ def _load_slices(db, lo: date, hi: date) -> dict:
         ops[d] = [
             # stored faza row: [order, op, wc, sku, name, plan, status, date, conf]
             {"order": str(r[0]), "wc": str(r[2] or ""), "plan": _num(r[5]),
+             "sku": (str(r[3]) if len(r) > 3 and r[3] and r[3] != "—" else None),
              "date": (r[7] if len(r) > 7 and r[7] else d)}
             for up in faza_ups for r in (up.rows or [])
             if len(r) >= 6 and r[0]
@@ -3476,7 +3477,7 @@ def _stored_slices(db, day: date, data: dict | None = None) -> tuple[list[dict],
         order_sku.update(o["sku"])
         order_deliv.update(o["deliv"])
         order_due.update(o["due"])
-    ops, _other = ops_for_day(pool, order_due, day)
+    ops, _other = ops_for_day(pool, order_due, day, order_sku)
     return ops, order_sku, order_deliv
 
 
@@ -3717,7 +3718,7 @@ def upload_phase(
     # date it was given: in mode «Reja + Fakt» an ingest DELETES the date's rows
     # and clears its overrides, so silently reaching into a neighbouring day
     # would wipe numbers somebody typed there.
-    _kept_here, moved = ops_for_day(faza_ops, order_due, day)
+    _kept_here, moved = ops_for_day(faza_ops, order_due, day, order_sku)
     moved_days = sorted(moved)
     moved_rows = sum(len(v) for v in moved.values())
 
@@ -3806,7 +3807,7 @@ def upload_phase(
             known = _stored_op_keys(db, day)
             extra, _later = ops_for_day(
                 [op for op in faza_later
-                 if (str(op["order"]), str(op["op"])) not in known], order_due, day)
+                 if (str(op["order"]), str(op["op"])) not in known], order_due, day, order_sku)
             faza_own = list(faza_own) + extra
     taken_in = max(0, len(faza_own) - len(_kept_here))
     # A target whose catalog that day holds no line is handed nothing

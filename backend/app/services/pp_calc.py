@@ -40,7 +40,7 @@ The two constants are configurable (app_settings):
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 DEFAULT_SHIFT_MIN = 480.0
@@ -250,7 +250,24 @@ def sap_counts(day) -> bool:
     return d is None or d < TYPED_ONLY_FROM
 
 
-def ops_for_day(ops, order_due: dict, day) -> tuple[list, dict]:
+# Steps done a set number of days BEFORE (negative) their order's finish day —
+# the operator's call per product and work centre, 2026-12-04: «A2751 does the
+# plan for 1225 yesterday and A1461 does it today». Talipova's F00001225 is
+# baked at A2751 the day before it is finished at A1461: order 1856090 (1,800,
+# due 5.12) is A2751's plan on 4.12 and A1461's on 5.12. SAP's own step dates
+# cannot say this (they move — 1854450's A1461 step was re-dated to 3.12), so
+# it is a fixed offset from the finish day. A pair added here counts so from
+# the next upload; a stored day changes only when it is ingested again.
+STEP_DAY_SHIFT: dict = {("F00001225", "A2751"): -1}
+
+
+def step_day(due, sku, wc):
+    """The day one фаза step of an order due `due` counts on — THE rule."""
+    shift = STEP_DAY_SHIFT.get((str(sku or "").strip().upper(), str(wc or "").strip().upper()))
+    return due + timedelta(days=shift) if shift and due is not None else due
+
+
+def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tuple[list, dict]:
     """(the фаза operations this day OWNS, {other day: [ops]}) — THE day filter.
 
     `ops` are the raw operation dicts (`order`, `wc`, `plan`, `date`), handed in
@@ -283,6 +300,9 @@ def ops_for_day(ops, order_due: dict, day) -> tuple[list, dict]:
                 kept.append(op)
             continue
         due = _as_day((order_due or {}).get(op.get("order")))
+        if due is not None:
+            due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
+                           op.get("wc"))
         target = due if due is not None else own
         if target == d:
             kept.append(op)

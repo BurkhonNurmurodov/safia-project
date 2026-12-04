@@ -43,5 +43,38 @@ class MergeSliceRows(unittest.TestCase):
         self.assertEqual(rows[0][2], "A1461")
 
 
+class StepDayShift(unittest.TestCase):
+    """2026-12-04, the operator: F00001225 is baked at A2751 the day BEFORE its
+    order's finish day and finished at A1461 on it (`pp_calc.STEP_DAY_SHIFT`)."""
+
+    def _ops(self):
+        from datetime import date
+        due = {"1856090": date(2026, 12, 5), "1854450": date(2026, 12, 4)}
+        ops = [{"order": "1856090", "wc": "A2751", "plan": 1800, "date": "2026-12-04"},
+               {"order": "1856090", "wc": "A1461", "plan": 1800, "date": "2026-12-04"},
+               {"order": "1854450", "wc": "A2751", "plan": 1320, "date": "2026-12-03"},
+               {"order": "1854450", "wc": "A1461", "plan": 1320, "date": "2026-12-03"}]
+        return ops, due, {"1856090": "F00001225", "1854450": "F00001225"}
+
+    def test_a2751_counts_the_day_before_the_finish(self):
+        from datetime import date
+        from app.services.pp_calc import ops_for_day
+        ops, due, sku = self._ops()
+        kept, other = ops_for_day(ops, due, date(2026, 12, 4), sku)
+        self.assertEqual(sorted((o["order"], o["wc"]) for o in kept),
+                         [("1854450", "A1461"), ("1856090", "A2751")])
+        self.assertEqual([(o["order"], o["wc"]) for o in other[date(2026, 12, 5)]],
+                         [("1856090", "A1461")])
+        self.assertEqual([(o["order"], o["wc"]) for o in other[date(2026, 12, 3)]],
+                         [("1854450", "A2751")])
+
+    def test_another_product_at_a2751_keeps_its_finish_day(self):
+        from datetime import date
+        from app.services.pp_calc import ops_for_day
+        kept, _ = ops_for_day([{"order": "1", "wc": "A2751", "plan": 5, "date": "2026-12-03"}],
+                              {"1": date(2026, 12, 4)}, date(2026, 12, 4), {"1": "F00001411"})
+        self.assertEqual(len(kept), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
