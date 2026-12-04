@@ -123,6 +123,16 @@ const AuditTable = lazyWithReload(() => import("./pages/AuditTable"));
 const Equipment = lazyWithReload(() => import("./pages/Equipment"));
 const Defects = lazyWithReload(() => import("./pages/Defects"));
 const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
+// «Texnologlar» — the cold rooms' temperature journal, seven screens (2026-12-04).
+const TechEntry = lazyWithReload(() => import("./pages/technologists/TechEntry"));
+const TechJournal = lazyWithReload(() => import("./pages/technologists/TechJournal"));
+const TechReport = lazyWithReload(() => import("./pages/technologists/TechReport"));
+const TechArchive = lazyWithReload(() => import("./pages/technologists/TechArchive"));
+const TechProblems = lazyWithReload(() => import("./pages/technologists/TechProblems"));
+const TechAnalytics = lazyWithReload(() => import("./pages/technologists/TechAnalytics"));
+const TechStandards = lazyWithReload(() => import("./pages/technologists/TechStandards"));
+const TECH_PAGES = { "": TechEntry, journal: TechJournal, report: TechReport, archive: TechArchive,
+  problems: TechProblems, analytics: TechAnalytics, standards: TechStandards };
 // «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz.
 const Audits = lazyWithReload(() => import("./pages/Audits"));
 // «Verifix (test)» — the attendance system's API, page by page (admin-only).
@@ -190,6 +200,7 @@ function preloadOpenedRoute() {
         : second === "composition" ? WorkersComposition : WorkersAttendance;
     } else if (first === "cells" && second) Page = CellDetails;
     else if (first === "tg-user") Page = TgProfile;
+    else if (first === "technologists") Page = TECH_PAGES[second || ""];
     else if (first === "education" && second) Page = EducationLesson;
     else if (first === "targets" && second) Page = TargetGoal;
     else if (first === "assessment" && second) Page = AssessmentGrade;
@@ -794,6 +805,13 @@ function AppWithLang() {
             <Route path="/equipment" element={<AuthGate><RequirePage page="equipment"><Equipment /></RequirePage></AuthGate>} />
             <Route path="/defects" element={<AuthGate><RequirePage page="defects"><Defects /></RequirePage></AuthGate>} />
             <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />
+            <Route path="/technologists" element={<AuthGate><RequirePage page="technologists"><TechEntry /></RequirePage></AuthGate>} />
+            <Route path="/technologists/journal" element={<AuthGate><RequirePage page="technologists"><TechJournal /></RequirePage></AuthGate>} />
+            <Route path="/technologists/report" element={<AuthGate><RequirePage page="technologists"><TechReport /></RequirePage></AuthGate>} />
+            <Route path="/technologists/archive" element={<AuthGate><RequirePage page="technologists"><TechArchive /></RequirePage></AuthGate>} />
+            <Route path="/technologists/problems" element={<AuthGate><RequirePage page="technologists"><TechProblems /></RequirePage></AuthGate>} />
+            <Route path="/technologists/analytics" element={<AuthGate><RequirePage page="technologists"><TechAnalytics /></RequirePage></AuthGate>} />
+            <Route path="/technologists/standards" element={<AuthGate><RequirePage page="technologists"><TechStandards /></RequirePage></AuthGate>} />
             <Route path="/ovens" element={<AuthGate><RequirePage page="ovens"><Ovens /></RequirePage></AuthGate>} />
             <Route path="/kitchen" element={<AuthGate><RequirePage page="kitchen"><Kitchen /></RequirePage></AuthGate>} />
             <Route path="/tokens" element={<AuthGate><RequirePage page="api"><ApiAccess /></RequirePage></AuthGate>} />

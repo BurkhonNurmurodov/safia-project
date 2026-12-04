@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -198,6 +198,18 @@ export const ALL_LINKS = [
   { to: "/verifix/timebooks", page: "verifix-test", key: "nav.vfx.timebooks", icon: BookOpenCheck, group: "verifix" },
   { to: "/verifix/shifts", page: "verifix-test", key: "nav.vfx.shifts", icon: CalendarClock, group: "verifix" },
   { to: "/verifix/dictionaries", page: "verifix-test", key: "nav.vfx.dictionaries", icon: BookMarked, group: "verifix" },
+  // «Texnologlar» — the cold rooms' temperature journal (2026-12-04, the ДКК
+  // «Журнал температур» brought onto the platform; pages/technologists/*,
+  // routers/technologists.py, docs/technologists.md). ONE page key
+  // `technologists` for all seven screens, admin-only until opened; «Tahlil»
+  // and the standards' changes are its manager's (`page.admin.technologists`).
+  { to: "/technologists", page: "technologists", key: "nav.techEntry", icon: ThermometerSnowflake, group: "technologists" },
+  { to: "/technologists/journal", page: "technologists", key: "nav.techJournal", icon: NotebookTabs, group: "technologists" },
+  { to: "/technologists/report", page: "technologists", key: "nav.techReport", icon: FileSpreadsheet, group: "technologists" },
+  { to: "/technologists/archive", page: "technologists", key: "nav.techArchive", icon: Archive, group: "technologists" },
+  { to: "/technologists/problems", page: "technologists", key: "nav.techProblems", icon: Siren, group: "technologists" },
+  { to: "/technologists/analytics", page: "technologists", key: "nav.techAnalytics", icon: ChartColumn, group: "technologists" },
+  { to: "/technologists/standards", page: "technologists", key: "nav.techStandards", icon: Snowflake, group: "technologists" },
   // «Ta'lim» — video lessons published to profiles. First entry in its own
   // group: training is neither production data nor a register, and the group is
   // where the rest of it (courses, tests) will land.
@@ -220,6 +232,8 @@ export const NAV_GROUPS = [
   // the lab is where pilots live, and lessons are not a pilot. First member of
   // a group built to take the rest of the training surfaces.
   { id: "education", labelKey: "navgrp.education", icon: GraduationCap },
+  // «Texnologlar» — the cold rooms' temperature journal (2026-12-04).
+  { id: "technologists", labelKey: "apps.technologists", icon: Microscope },
   // «Verifix (test)» — the attendance system's API, page by page (admin-only).
   { id: "verifix", labelKey: "navgrp.verifix",    icon: ScanFace },
   { id: "lab",     labelKey: "navgrp.lab",        icon: TestTubes },
@@ -281,6 +295,11 @@ export const APPS = [
   // the containers themselves are («сарик контенер»), and its look-alikes
   // (gold, amber) sit rows away from it.
   { id: "containers", labelKey: "apps.containers",  icon: Package,         hue: "yellow" },
+  // «Texnologlar» / «Технологи» (2026-12-04, the operator: «Open a new app
+  // called Technologists … visible only to admin for now») — the ДКК cold
+  // rooms' temperature journal, seven screens. Teal: cold, and no neighbour
+  // wears it. Shows only to whoever may open `technologists` (admins today).
+  { id: "technologists", labelKey: "apps.technologists", icon: Microscope, hue: "teal" },
   // Its pages come from config/adminNav.js; inside it the sidebar groups them
   // by `sections` (the six admin groups) instead of listing one flat column.
   { id: "admin",     labelKey: "nav.admin",         icon: Settings,        hue: "slate", sections: ADMIN_GROUPS },

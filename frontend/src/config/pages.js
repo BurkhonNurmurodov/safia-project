@@ -86,6 +86,7 @@ export const PAGES = [
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
   { key: "defects", route: "/defects", labelKey: "nav.defects" },
   { key: "tasker-results", route: "/tasker-results", labelKey: "nav.taskerResults" },
+  { key: "technologists", route: "/technologists", labelKey: "apps.technologists" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
   { key: "gamification", route: "/gamification", labelKey: "nav.gamification" },
   { key: "targets", route: "/targets", labelKey: "nav.targets" },
@@ -130,6 +131,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Admin-only until the operator opens it (2026-12-02).
   "tasker-results": [],
+  // «Texnologlar» — the cold rooms' temperature journal (2026-12-04).
+  // Admin-only until the operator opens it.
+  technologists: [],
   // «Oshxona» — the people at work in the factory now (Verifix): counts only.
   // Admin-only until the operator opens it.
   kitchen: [],

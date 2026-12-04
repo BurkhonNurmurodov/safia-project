@@ -6699,3 +6699,148 @@ class DefectCount(Base):
     by_key = Column(String(64), nullable=True)
     by_name = Column(String(200), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+# ── «Texnologlar» — the cold rooms' temperature journal (2026-12-04) ──────────
+# The ДКК «Журнал температур» brought onto the platform (docs/technologists.md):
+# a reading every four hours per cold room, judged against the room's own
+# standard; a reading off its standard opens a PROBLEM that is closed by
+# corrective actions a manager checks. Locations are codes — department
+# (`services/technologists.DEPARTMENTS`), block A / B, floor 0 / 1 / 2 — and a
+# camera's free-text name; the words are the browser's.
+
+class TechCameraStandard(Base):
+    """The temperature one cold room must hold, °C. A reading is judged against
+    the standard in force when it was SAVED (copied onto the reading), so a
+    later change never re-judges the past."""
+    __tablename__ = "tech_camera_standards"
+    __table_args__ = (UniqueConstraint("department", "block", "floor", "camera",
+                                       name="uq_tech_camera_standards_place"),)
+
+    id = Column(Integer, primary_key=True)
+    department = Column(String(32), nullable=False)
+    block = Column(String(2), nullable=False)
+    floor = Column(String(2), nullable=False)
+    camera = Column(String(80), nullable=False)
+    value = Column(Numeric(6, 1), nullable=False)
+    version = Column(Integer, nullable=False, default=1)
+    updated_by_key = Column(String(64), nullable=True)
+    updated_by_name = Column(String(200), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TechMeasurement(Base):
+    """One reading: one camera at one control time (`slot`, every four hours,
+    Tashkent clock) — never two for the same place and time. `standard` is the
+    camera's standard when it was saved (None = none set). `person` is the
+    name of the profile that took it, kept through every correction."""
+    __tablename__ = "tech_measurements"
+    __table_args__ = (
+        UniqueConstraint("department", "block", "floor", "camera", "date", "slot",
+                         name="uq_tech_measurements_slot"),
+        Index("ix_tech_measurements_date", "date", "slot"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    owner_key = Column(String(64), nullable=True, index=True)
+    department = Column(String(32), nullable=False)
+    block = Column(String(2), nullable=False)
+    floor = Column(String(2), nullable=False)
+    camera = Column(String(80), nullable=False)
+    date = Column(Date, nullable=False)
+    slot = Column(String(5), nullable=False)
+    standard = Column(Numeric(6, 1), nullable=True)
+    sensor = Column(Numeric(6, 1), nullable=False)
+    actual = Column(Numeric(6, 1), nullable=False)
+    person = Column(String(200), nullable=False)
+    version = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    saved_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechMeasurementRevision(Base):
+    """A reading as it stood before one correction — the history is kept, never
+    rewritten."""
+    __tablename__ = "tech_measurement_revisions"
+
+    id = Column(Integer, primary_key=True)
+    measurement_id = Column(Integer, ForeignKey("tech_measurements.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    actor_key = Column(String(64), nullable=True)
+    actor_name = Column(String(200), nullable=True)
+    changed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    previous = Column(JSONB, nullable=False)
+
+
+class TechProblem(Base):
+    """A reading saved off its standard — one per VERSION of the reading, so a
+    correction that is still off opens a new one beside the first. `snapshot`
+    is the reading as judged. open → submitted (corrective actions written) →
+    closed (a manager checked them, with a comment); a manager may reopen."""
+    __tablename__ = "tech_problems"
+    __table_args__ = (
+        UniqueConstraint("measurement_id", "record_version", name="uq_tech_problems_version"),
+        Index("ix_tech_problems_status", "status", "opened_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    measurement_id = Column(Integer, ForeignKey("tech_measurements.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    record_version = Column(Integer, nullable=False)
+    owner_key = Column(String(64), nullable=True, index=True)
+    snapshot = Column(JSONB, nullable=False)
+    status = Column(String(12), nullable=False, default="open")
+    version = Column(Integer, nullable=False, default=1)
+    review = Column(Text, nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    reviewed_by_name = Column(String(200), nullable=True)
+    opened_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechAction(Base):
+    """One corrective action written on a problem — what was done, by whom,
+    with its photos (`TechFile.action_id`)."""
+    __tablename__ = "tech_actions"
+
+    id = Column(Integer, primary_key=True)
+    problem_id = Column(Integer, ForeignKey("tech_problems.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    author_key = Column(String(64), nullable=True)
+    person = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechProblemEvent(Base):
+    """A problem's history line: actions handed in, closed, reopened."""
+    __tablename__ = "tech_problem_events"
+
+    id = Column(Integer, primary_key=True)
+    problem_id = Column(Integer, ForeignKey("tech_problems.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    actor_name = Column(String(200), nullable=True)
+    kind = Column(String(16), nullable=False)
+    message = Column(Text, nullable=False, default="")
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechFile(Base):
+    """A photo or video on a reading (`measurement_id`, with the reading's
+    version it was added at) or on a corrective action (`action_id`). The
+    archive-channel copy, like a chat attachment (`LeaderTaskCommentFile`):
+    the bytes never live in this database."""
+    __tablename__ = "tech_files"
+
+    id = Column(Integer, primary_key=True)
+    measurement_id = Column(Integer, ForeignKey("tech_measurements.id", ondelete="CASCADE"),
+                            nullable=True, index=True)
+    record_version = Column(Integer, nullable=True)
+    action_id = Column(Integer, ForeignKey("tech_actions.id", ondelete="CASCADE"),
+                       nullable=True, index=True)
+    name = Column(String(255), nullable=False)
+    mime = Column(String(160), nullable=True)
+    size = Column(Integer, nullable=True)
+    file_id = Column(String, nullable=False)
+    tg_message_id = Column(BigInteger, nullable=True)
+    author_key = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

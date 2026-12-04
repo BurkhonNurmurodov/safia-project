@@ -1,0 +1,254 @@
+"""«Texnologlar» (/technologists/*, 2026-12-04): the cold rooms' temperature
+journal — the four-hour clock, a reading judged against the camera's standard
+in force when saved, a problem per off version, the corrective-action flow,
+the analysis counting one incident per reading, and who may do what.
+
+    SAFIA_TEST_PG=postgresql://me@localhost:5432/postgres \\
+        ./venv/bin/python -m unittest tests.test_technologists
+"""
+import unittest
+from datetime import date, datetime
+from decimal import Decimal
+from unittest import mock
+
+from fastapi import HTTPException
+
+from app.services import technologists as T
+
+try:
+    from tests.pg_scratch import SERVER, ScratchDB
+except ImportError:  # run from inside tests/
+    from pg_scratch import SERVER, ScratchDB
+
+
+class RulesTest(unittest.TestCase):
+    def test_clock_is_a_four_hour_grid(self):
+        at = lambda h, m=0: datetime(2026, 12, 4, h, m)
+        self.assertEqual(T.clock(at(3, 59)), (date(2026, 12, 4), "00:00"))
+        self.assertEqual(T.clock(at(4)), (date(2026, 12, 4), "04:00"))
+        self.assertEqual(T.clock(at(23, 30)), (date(2026, 12, 4), "20:00"))
+
+    def test_temperature_as_typed(self):
+        self.assertEqual(T.temp("-18"), Decimal("-18.0"))
+        self.assertEqual(T.temp("−18,5"), Decimal("-18.5"))
+        self.assertEqual(T.temp(" 4.50 "), Decimal("4.5"))
+        for bad in ("-18.55", "101", "-100.1", "abc", "", None, True, "nan", "inf"):
+            self.assertIsNone(T.temp(bad), bad)
+
+    def test_off_means_either_figure_differs(self):
+        self.assertFalse(T.differs(None, -30, 5))            # no standard: never off
+        self.assertFalse(T.differs(Decimal("-18"), Decimal("-18.0"), -18))
+        self.assertTrue(T.differs(-18, -18, -17.5))
+        self.assertTrue(T.differs(-18, -20, -18))              # colder counts too
+
+    def test_kind_of_deviation(self):
+        snap = lambda s, a: {"standard": -18, "sensor": s, "actual": a}
+        self.assertEqual(T.kind(snap(-16, -18)), "warmer")
+        self.assertEqual(T.kind(snap(-20, -19)), "colder")
+        self.assertEqual(T.kind(snap(-16, -20)), "mixed")
+        self.assertIsNone(T.kind({"standard": None, "sensor": 1, "actual": 1}))
+
+    def test_least_finished_status_wins(self):
+        self.assertEqual(T.worst_status(["closed", "submitted"]), "submitted")
+        self.assertEqual(T.worst_status(["closed", "open"]), "open")
+        self.assertIsNone(T.worst_status([]))
+
+    def test_months(self):
+        self.assertEqual(T.month_bounds("2026-12"), (date(2026, 12, 1), date(2027, 1, 1)))
+        self.assertEqual(T.month_shift("2026-02", -5), "2025-09")
+        self.assertRaises(ValueError, T.month_bounds, "2026-13")
+
+    def test_report_grid_has_every_day_and_time(self):
+        grid = T.report_grid("2026-02", [{"date": "2026-02-03", "slot": "08:00", "x": 1}])
+        self.assertEqual(len(grid), 28)
+        self.assertEqual(grid[2]["slots"][2], {"date": "2026-02-03", "slot": "08:00", "x": 1})
+        self.assertEqual(grid[2]["slots"][0], None)
+
+    def test_analysis(self):
+        def inc(d, cam, std=-18, probs=()):
+            return T.incident({"date": d, "department": "dkk", "block": "A", "floor": "1",
+                               "camera": cam, "standard": std}, list(probs))
+        off = lambda status, s=-16: {"status": status, "snapshot": {
+            "date": None, "standard": -18, "sensor": s, "actual": -18}}
+        rows = [
+            inc("2026-12-01", "12", probs=[off("open")]),
+            inc("2026-12-02", "12", probs=[off("closed"), off("submitted", s=-20)]),  # one incident
+            inc("2026-12-02", "17"),
+            inc("2026-12-03", "17", std=None),                                       # not assessed
+            inc("2026-11-10", "12", probs=[off("closed")]),
+            inc("2026-11-11", "17"),
+        ]
+        a = T.analyse(rows, "2026-12", {})
+        cur = a["current"]
+        self.assertEqual((cur["total"], cur["assessed"], cur["issues"]), (4, 3, 2))
+        self.assertEqual((cur["open"], cur["submitted"], cur["closed"]), (1, 1, 0))
+        self.assertEqual((cur["warmer"], cur["colder"], cur["mixed"]), (2, 0, 0))  # the FIRST snapshot's kind
+        self.assertEqual(cur["rate"], 66.7)
+        self.assertEqual(a["previous"]["rate"], 50.0)
+        self.assertEqual(a["delta"]["issues_absolute"], 1)
+        self.assertEqual(a["repeated_cameras"], 1)              # «12» was off on two dates
+        self.assertEqual([c["camera"] for c in a["cameras"]], ["12", "17"])
+        self.assertEqual(len(a["trend"]), 6)
+        self.assertEqual(T.analyse(rows, "2026-12", {"camera": "17"})["current"]["issues"], 0)
+
+
+ADMIN = {"role": "admin", "sub": "1", "full_name": "Admin", "key": "admin:1"}
+TECH = {"role": "guest", "sub": "2", "full_name": "Kamron", "key": "guest:2"}
+OTHER = {"role": "guest", "sub": "3", "full_name": "Dilnoza", "key": "guest:3"}
+NOW = datetime(2026, 12, 4, 9, 15)        # control time 08:00
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class JournalTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = ScratchDB()
+        cls._patch = mock.patch("app.database.SessionLocal", cls.pg.Session)
+        cls._patch.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._patch.stop()
+        cls.pg.drop()
+
+    def setUp(self):
+        from app.routers import technologists as R
+        self.R = R
+        self.patches = [
+            mock.patch.object(R, "_me", lambda _db, p: {"key": p["key"], "name": p["full_name"],
+                                                        "manager": p["role"] == "admin"}),
+            mock.patch.object(R.live_overview, "now_local", lambda: NOW),
+            mock.patch.object(R.action_log, "record", lambda *a, **k: None),
+        ]
+        for p in self.patches:
+            p.start()
+        self.db = self.pg.Session()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.db.rollback()
+        self.db.execute(__import__("sqlalchemy").text(
+            "TRUNCATE tech_files, tech_problem_events, tech_actions, tech_problems, "
+            "tech_measurement_revisions, tech_measurements, tech_camera_standards RESTART IDENTITY CASCADE"))
+        self.db.commit()
+        self.db.close()
+
+    def refused(self, code, fn, *a, **kw):
+        with self.assertRaises(HTTPException) as cm:
+            fn(*a, db=self.db, **kw)
+        self.assertEqual(cm.exception.detail["code"], code)
+        return cm.exception
+
+    def reading(self, who, **over):
+        f = {"department": "dkk", "block": "A", "floor": "1", "camera": "12",
+             "date": "2026-12-04", "slot": "08:00", "sensor": "-18", "actual": "-18", **over}
+        return {"fields": f, "files": []}
+
+    def standard(self, who, value="-18", **over):
+        body = {"department": "dkk", "block": "A", "floor": "1", "camera": "12", "value": value, **over}
+        return self.R.save_standard(self.R.StandardIn(**body), db=self.db, payload=who)
+
+    def test_a_reading_at_the_control_time_now(self):
+        R = self.R
+        r = R.create_measurement(self.reading(TECH), db=self.db, payload=TECH)
+        self.assertEqual((r["state"], r["person"], r["can_edit"]), ("none", "Kamron", True))
+        # once per place and time
+        self.refused("duplicate", R.create_measurement, self.reading(TECH), payload=OTHER)
+        # a past interval is the manager's
+        self.refused("not_now", R.create_measurement, self.reading(TECH, slot="04:00"), payload=TECH)
+        self.refused("future", R.create_measurement, self.reading(ADMIN, date="2026-12-05"), payload=ADMIN)
+        past = R.create_measurement(self.reading(ADMIN, slot="04:00"), db=self.db, payload=ADMIN)
+        self.assertEqual(past["slot"], "04:00")
+        # everybody else sees only their own readings
+        rows = R.list_measurements(month="2026-12", page=1, db=self.db, payload=OTHER)["rows"]
+        self.assertEqual(rows, [])
+        self.assertEqual(R.list_measurements(month="2026-12", page=1, db=self.db, payload=ADMIN)["total"], 2)
+        self.refused("bad_temp", R.create_measurement, self.reading(TECH, camera="13", sensor="-18.55"),
+                     payload=TECH)
+
+    def test_standards_first_by_anybody_then_by_a_manager(self):
+        s = self.standard(TECH)
+        self.assertEqual(s["value"], -18.0)
+        self.refused("manager_only", self.R.save_standard,
+                     self.R.StandardIn(department="dkk", block="A", floor="1", camera="12",
+                                       value="-20", version=1), payload=TECH)
+        self.refused("stale", self.R.save_standard,
+                     self.R.StandardIn(department="dkk", block="A", floor="1", camera="12",
+                                       value="-20", version=7), payload=ADMIN)
+        s2 = self.standard(ADMIN, "-20", version=1)
+        self.assertEqual((s2["value"], s2["version"]), (-20.0, 2))
+
+    def test_off_reading_opens_a_problem_per_version(self):
+        R = self.R
+        self.standard(ADMIN)
+        r = R.create_measurement(self.reading(TECH, sensor="-15"), db=self.db, payload=TECH)
+        self.assertEqual((r["state"], r["problem_status"]), ("off", "open"))
+        # a stale correction is refused, a current one still off opens a second
+        self.refused("stale", R.update_measurement, r["id"],
+                     {"fields": {**self.reading(TECH)["fields"], "version": "9"}, "files": []}, payload=TECH)
+        fixed = R.update_measurement(r["id"], {"fields": {**self.reading(TECH, actual="-17")["fields"],
+                                                         "version": "1"}, "files": []},
+                                     db=self.db, payload=TECH)
+        self.assertEqual((fixed["version"], fixed["state"]), (2, "off"))
+        probs = R.list_problems(status="all", page=1, db=self.db, payload=TECH)
+        self.assertEqual(probs["total"], 2)
+        # somebody else's reading is not theirs to touch
+        self.refused("not_found", R.update_measurement, r["id"],
+                     {"fields": {**self.reading(OTHER)["fields"], "version": "2"}, "files": []}, payload=OTHER)
+        # the analysis counts the reading ONCE
+        a = R.analytics(month="2026-12", page=1, db=self.db, payload=ADMIN)
+        self.assertEqual((a["current"]["total"], a["current"]["issues"], a["current"]["open"]), (1, 1, 1))
+        self.refused("manager_only", R.analytics, month="2026-12", page=1, payload=TECH)
+        # a later standard never re-judges it
+        self.standard(ADMIN, "-15", version=1)
+        row = R.list_measurements(month="2026-12", page=1, db=self.db, payload=ADMIN)["rows"][0]
+        self.assertEqual(row["standard"], -18.0)
+
+    def test_corrective_actions_then_the_managers_check(self):
+        R = self.R
+        self.standard(ADMIN)
+        R.create_measurement(self.reading(TECH, sensor="-12"), db=self.db, payload=TECH)
+        p = R.list_problems(status="active", page=1, db=self.db, payload=TECH)["problems"][0]
+        self.assertEqual((p["status"], p["kind"], p["can_act"], p["can_review"]), ("open", "warmer", True, False))
+        self.refused("not_found", R.add_action, p["id"],
+                     {"fields": {"description": "Door closed", "version": "1"}, "files": []}, payload=OTHER)
+        self.refused("bad_description", R.add_action, p["id"],
+                     {"fields": {"description": "ok", "version": "1"}, "files": []}, payload=TECH)
+        self.refused("not_submitted", R.review_problem, p["id"],
+                     R.ReviewIn(operation="close", comment="Checked", version=1), payload=ADMIN)
+        out = R.add_action(p["id"], {"fields": {"description": "Door sealed, defrosted", "version": "1"},
+                                     "files": []}, db=self.db, payload=TECH)
+        self.assertEqual(out["version"], 2)
+        self.refused("manager_only", R.review_problem, p["id"],
+                     R.ReviewIn(operation="close", comment="Checked", version=2), payload=TECH)
+        done = R.review_problem(p["id"], R.ReviewIn(operation="close", comment="Checked on site", version=2),
+                                db=self.db, payload=ADMIN)
+        self.assertEqual(done["status"], "closed")
+        self.refused("closed", R.add_action, p["id"],
+                     {"fields": {"description": "More words", "version": "3"}, "files": []}, payload=TECH)
+        got = R.list_problems(status="closed", page=1, db=self.db, payload=ADMIN)["problems"][0]
+        self.assertEqual([e["kind"] for e in got["events"]], ["submitted", "closed"])
+        self.assertEqual(got["actions"][0]["person"], "Kamron")
+        periods = R.periods(db=self.db, payload=ADMIN)["periods"]
+        self.assertEqual((periods[0]["month"], periods[0]["count"], periods[0]["off"], periods[0]["open"]),
+                         ("2026-12", 1, 1, 0))
+
+    def test_report_is_one_camera_month(self):
+        R = self.R
+        R.create_measurement(self.reading(ADMIN), db=self.db, payload=ADMIN)
+        R.create_measurement(self.reading(ADMIN, slot="04:00"), db=self.db, payload=ADMIN)
+        out = R.report(month="2026-12", department="dkk", block="A", floor="1", camera="12",
+                       db=self.db, payload=ADMIN)
+        self.assertEqual(len(out["days"]), 31)
+        day4 = out["days"][3]["slots"]
+        self.assertEqual([s and s["slot"] for s in day4[:3]], [None, "04:00", "08:00"])
+        # Up to the control time it is now (4 Dec 08:00): 3 whole days + 3 slots.
+        self.assertEqual(out["counts"], {"readings": 2, "off": 0, "expected": 21})
+        past = R.report(month="2026-11", department="dkk", block="A", floor="1", camera="12",
+                        db=self.db, payload=ADMIN)
+        self.assertEqual(past["counts"]["expected"], 180)
+
+
+if __name__ == "__main__":
+    unittest.main()
