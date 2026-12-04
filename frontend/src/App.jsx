@@ -131,8 +131,9 @@ const TechArchive = lazyWithReload(() => import("./pages/technologists/TechArchi
 const TechProblems = lazyWithReload(() => import("./pages/technologists/TechProblems"));
 const TechAnalytics = lazyWithReload(() => import("./pages/technologists/TechAnalytics"));
 const TechStandards = lazyWithReload(() => import("./pages/technologists/TechStandards"));
+const TechCells = lazyWithReload(() => import("./pages/technologists/TechCells"));
 const TECH_PAGES = { "": TechEntry, journal: TechJournal, report: TechReport, archive: TechArchive,
-  problems: TechProblems, analytics: TechAnalytics, standards: TechStandards };
+  problems: TechProblems, analytics: TechAnalytics, standards: TechStandards, cells: TechCells };
 // «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz.
 const Audits = lazyWithReload(() => import("./pages/Audits"));
 // «Verifix (test)» — the attendance system's API, page by page (admin-only).
@@ -812,6 +813,7 @@ function AppWithLang() {
             <Route path="/technologists/problems" element={<AuthGate><RequirePage page="technologists"><TechProblems /></RequirePage></AuthGate>} />
             <Route path="/technologists/analytics" element={<AuthGate><RequirePage page="technologists"><TechAnalytics /></RequirePage></AuthGate>} />
             <Route path="/technologists/standards" element={<AuthGate><RequirePage page="technologists"><TechStandards /></RequirePage></AuthGate>} />
+            <Route path="/technologists/cells" element={<AuthGate><RequirePage page="technologists"><TechCells /></RequirePage></AuthGate>} />
             <Route path="/ovens" element={<AuthGate><RequirePage page="ovens"><Ovens /></RequirePage></AuthGate>} />
             <Route path="/kitchen" element={<AuthGate><RequirePage page="kitchen"><Kitchen /></RequirePage></AuthGate>} />
             <Route path="/tokens" element={<AuthGate><RequirePage page="api"><ApiAccess /></RequirePage></AuthGate>} />

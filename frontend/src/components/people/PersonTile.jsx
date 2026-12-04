@@ -10,10 +10,14 @@ const LABEL = "text-[11px] font-semibold uppercase tracking-wider";
 // (wrapping, never cut) pressable into their «Xodim kartasi», and the notes
 // that belong to them on one line under it. Nobody there: a dashed circle, the
 // gap in words — amber where somebody has to be given (`warn`).
-export default function PersonTile({ role, raw, shown, code, empty, warn, meta, tip, action }) {
+// `employeeId` opens the card by the Verifix id instead of searching the name
+// (a cell's technologist, who is none of the cell's own workers); `plain`
+// prints the name with no link at all — somebody the directory does not know.
+// `className` is the tile's place in its grid (a span), never its skin.
+export default function PersonTile({ role, raw, shown, code, empty, warn, meta, tip, action, employeeId, plain = false, className = "" }) {
   const notes = (meta || []).filter(Boolean);
   return (
-    <div className="rounded-xl p-3 flex items-start gap-3 min-w-0"
+    <div className={`rounded-xl p-3 flex items-start gap-3 min-w-0 ${className}`}
          style={{ background: "var(--bg-inner)", border: `1px ${raw ? "solid" : "dashed"} ${raw ? "var(--border)" : warn ? "rgba(234,179,8,0.45)" : "var(--border-md)"}` }}>
       {raw ? (
         <ProfileAvatar name={shown} colorKey={raw} size={40} className="flex-shrink-0" />
@@ -27,7 +31,9 @@ export default function PersonTile({ role, raw, shown, code, empty, warn, meta, 
         <div className={LABEL} style={{ color: "var(--text-3)" }}>{role}</div>
         <div className="mt-0.5 text-sm font-medium leading-snug break-words"
              style={{ color: raw ? "var(--text-1)" : warn ? "var(--status-warn)" : "var(--text-3)" }}>
-          {raw ? <PersonLink name={raw} code={code} title={tip || undefined}>{shown}</PersonLink> : empty}
+          {!raw ? empty : plain ? shown : (
+            <PersonLink employeeId={employeeId} name={employeeId ? undefined : raw} code={code} title={tip || undefined}>{shown}</PersonLink>
+          )}
         </div>
         {notes.length > 0 && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] min-w-0" style={{ color: "var(--text-3)" }}>

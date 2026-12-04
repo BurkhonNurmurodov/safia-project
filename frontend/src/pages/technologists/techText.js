@@ -1,6 +1,7 @@
 // «Texnologlar» (/technologists/*) — the app's words in the four platform
 // languages, beside its pages (the defects page's pattern). docs/technologists.md.
 import { fill } from "../turnoverText";
+import { CELLS_TXT } from "./techCellsText";
 
 export { fill };
 
@@ -290,4 +291,9 @@ const en = {
   e_generic: "Could not save",
 };
 
-export const TXT = { uz, uz_cyrl, ru, en };
+// The assignments screen's words (`techCellsText.js`) ride in the same object,
+// so one `useT()` serves every screen of the app.
+export const TXT = {
+  uz: { ...uz, ...CELLS_TXT.uz }, uz_cyrl: { ...uz_cyrl, ...CELLS_TXT.uz_cyrl },
+  ru: { ...ru, ...CELLS_TXT.ru }, en: { ...en, ...CELLS_TXT.en },
+};

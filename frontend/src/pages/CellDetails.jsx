@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, Clock, Factory as FactoryIcon, Settings2, Activity, Pencil, SearchX,
-  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, Package,
+  AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, Package, Phone,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
@@ -15,6 +15,7 @@ import PersonTile from "../components/people/PersonTile";
 import { useCanOpen } from "../components/people/peopleUtil";
 import GroupBadge from "../components/ui/GroupBadge";
 import { wcGroupLabel } from "../utils/wcGroup";
+import { phoneHref, phoneText } from "../utils/phone";
 import TableCard, { SectionHead, Th } from "../components/ui/DataTable";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
@@ -485,6 +486,9 @@ export default function CellDetails() {
   const factory = data.factory;
   const act = data.activity || {};
   const skus = data.skus ?? [];   // ?? — an old worker during a swap sends none
+  // The cell's technologists («Texnologlar biriktiruvi», docs/technologists.md)
+  // — null on a worker that predates them, which says nothing either way.
+  const technologists = data.technologists ?? null;
   const skuOps = skus.some((s) => s.op);
   // Working hours come resolved from the server (own pair, or the shift default
   // it inherits). Undefined on a backend that predates the register — the line
@@ -583,7 +587,35 @@ export default function CellDetails() {
       raw: owner?.name || null, empty: t("admin.profiles.cellUnassigned"), warn: false,
       tip: own.tip, meta: own.notes,
     },
+    // Each technologist answering for the cell — their shift and the phone to
+    // reach them on. A cell in the загрузка with nobody says so, quietly (the
+    // register is kept on «Texnologlar biriktiruvi», not here); a cell outside
+    // it gets no tile at all.
+    ...(technologists || []).map((p) => ({
+      key: `tech-${p.id}`, role: t("cellPage.technologist"), raw: p.name,
+      employeeId: p.employee_id || undefined, plain: !p.employee_id,
+      meta: [
+        p.shifts?.length > 0 && <span key="shift" className="tabular-nums">{fill(t("cellPage.techShift"), { s: p.shifts.join(" · ") })}</span>,
+        p.phone && (
+          <a key="phone" href={phoneHref(p.phone)} className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap hover:underline underline-offset-2"
+             style={{ color: "var(--text-2)" }}>
+            <Phone size={11} aria-hidden="true" />{phoneText(p.phone)}
+          </a>
+        ),
+      ],
+    })),
+    technologists && technologists.length === 0 && c.in_load && !c.archived_at && {
+      key: "tech-none", role: t("cellPage.technologist"), raw: null, empty: t("cellPage.techNone"), warn: false,
+    },
   ].filter(Boolean);
+  // The tiles' grid, with no empty slot at any count: two side by side, three
+  // in a row, four as 2 × 2, five as three over two.
+  const n = tiles.length;
+  const tileGrid = n === 3 ? "@2xl:grid-cols-3"
+    : n === 5 ? "@md:grid-cols-2 @2xl:grid-cols-6"
+    : n >= 6 ? "@md:grid-cols-2 @2xl:grid-cols-3"
+    : "@md:grid-cols-2";
+  const tileSpan = (i) => (n === 5 ? (i < 3 ? "@2xl:col-span-2" : "@2xl:col-span-3") : "");
 
   // The tables that hold days for this cell — the rest say nothing worth a row.
   const days = (n) => t("cellPage.actDays").replace("{n}", String(n));
@@ -658,13 +690,14 @@ export default function CellDetails() {
               )}
             </div>
 
-            <div className={`mt-5 grid grid-cols-1 gap-3 ${tiles.length === 3 ? "@2xl:grid-cols-3" : "@md:grid-cols-2"}`}>
-              {tiles.map((p) => (
+            <div className={`mt-5 grid grid-cols-1 gap-3 ${tileGrid}`}>
+              {tiles.map((p, i) => (
                 <PersonTile key={p.key} role={p.role} raw={p.raw} shown={p.raw ? tl(p.raw) : ""}
                             // The cell's code narrows namesakes on /people — a
                             // brigadir is not one of the cell's own workers.
                             code={p.key === "sup" ? undefined : c.verifix_code} empty={p.empty} warn={p.warn}
-                            meta={p.meta} tip={p.tip} action={p.action} />
+                            meta={p.meta} tip={p.tip} action={p.action}
+                            employeeId={p.employeeId} plain={p.plain} className={tileSpan(i)} />
               ))}
             </div>
           </div>

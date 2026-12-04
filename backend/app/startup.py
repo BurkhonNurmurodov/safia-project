@@ -13911,6 +13911,27 @@ def seed_bolims() -> None:
         db.close()
 
 
+def seed_technologist_cells() -> None:
+    """2026-12-04, once: the technologists of the operator's sheet «Список
+    технологов» and the cells each answers for (`services/tech_cells.py`).
+    Flag-guarded — after it the register is kept on /technologists/cells and
+    never overwritten."""
+    from app.services import tech_cells
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=tech_cells.SEED_FLAG).first():
+            return
+        made, ties = tech_cells.seed(db)
+        db.add(AppSetting(key=tech_cells.SEED_FLAG, value="1"))
+        db.commit()
+        print(f"[startup] technologists seeded: {made} people, {ties} cells tied")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] technologists seed skipped: {exc}")
+    finally:
+        db.close()
+
+
 # 2026-11-24, the operator: «delete all not connected guests except PwC». The
 # 29 guest profiles with no pending or approved request on production that day,
 # confirmed one by one: 26 job seekers refused before 9 Nov (when a refusal

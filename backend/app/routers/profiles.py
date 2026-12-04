@@ -2099,7 +2099,7 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
     eff_start, eff_end, hours_source = cell_hours.resolve(
         c.shift_start, c.shift_end, mgr.shift if mgr else None,
         cell_hours.defaults(db))
-    from app.services import pp_calc, pp_catalog, verifix_sync
+    from app.services import pp_calc, pp_catalog, tech_cells, verifix_sync
 
     # The SKUs the cell makes NOW — its unit's current catalog at its work
     # centre and letter, the rows «Zagruzka fayli» → «Pozitsiyalar» lists.
@@ -2176,6 +2176,9 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
             "production": prod,
         },
         "skus": skus,
+        # The technologists answering for the cell (services/tech_cells.py,
+        # 2026-12-04) — name, shifts, phone; kept on /technologists/cells.
+        "technologists": tech_cells.of_cell(db, c.id),
     }
 
 

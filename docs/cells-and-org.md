@@ -141,6 +141,13 @@ what moved is what a reader sees first.
   session-only gate as the rest of the page.
 - The workshop name stays OFF `/cells/:id` — asked in the audit, not answered.
 
+- **A cell's TECHNOLOGISTS are tiles on `/cells/:id`** (2026-12-04): one
+  `PersonTile` per technologist tied to the cell on «Texnologlar biriktiruvi»
+  (`tech_cells.of_cell` in `cell_details`) — shift and phone under the name;
+  a cell in the загрузка with nobody shows one dashed «Texnolog —
+  Biriktirilmagan» tile, a cell out of it none. The record is
+  `docs/technologists.md`, «Texnologlar biriktiruvi».
+
 ## A leader's cell may stand in ANOTHER unit (`cells_unit_for_leader`)
 
 From **2026-09-26** (the operator's ruling) a leader can be COUNTED under one

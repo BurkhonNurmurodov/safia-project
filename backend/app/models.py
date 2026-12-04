@@ -6844,3 +6844,35 @@ class TechFile(Base):
     tg_message_id = Column(BigInteger, nullable=True)
     author_key = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Technologist(Base):
+    """A plant technologist and how to reach them — «Texnologlar biriktiruvi»
+    (/technologists/cells, docs/technologists.md): the name the platform
+    prints, the phone, the shifts they work («1», «1,2,3»; "" = not stated) and,
+    when they were picked from the Verifix directory, that person's
+    `employee_id` (the way to their «Xodim kartasi»). Seeded once from the
+    operator's sheet (`services/tech_cells.SEED`), kept on the page after."""
+    __tablename__ = "technologists"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    phone = Column(String(20), nullable=False, default="", server_default="")
+    shifts = Column(String(8), nullable=False, default="", server_default="")
+    employee_id = Column(String(64), nullable=True, index=True)
+    updated_by = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TechnologistCell(Base):
+    """A technologist answers for a cell. Many to many: one technologist covers
+    several cells, and a cell may have two (a shared team, or one per shift)."""
+    __tablename__ = "technologist_cells"
+    __table_args__ = (UniqueConstraint("technologist_id", "cell_id", name="uq_technologist_cells_pair"),)
+
+    id = Column(Integer, primary_key=True)
+    technologist_id = Column(Integer, ForeignKey("technologists.id", ondelete="CASCADE"),
+                             nullable=False, index=True)
+    cell_id = Column(Integer, ForeignKey("cells.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

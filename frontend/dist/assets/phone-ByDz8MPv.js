@@ -1,0 +1,1 @@
+var t=n=>String(n!=null?n:"").replace(/\D/g,"");function r(n){const e=t(n);return e?e.length===9?"+998 ".concat(e.slice(0,2)," ").concat(e.slice(2,5)," ").concat(e.slice(5,7)," ").concat(e.slice(7)):"+".concat(e):""}function i(n){const e=t(n);return e?"tel:+".concat(e.length===9?"998".concat(e):e):null}export{r as n,i as t};

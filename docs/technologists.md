@@ -105,3 +105,95 @@ within its edit rights; an action's files are evidence and stay.
 - **«Фото и видеоотчёт»** (files without temperatures) — not built.
 - **Its data**: nothing was imported (the export's five standards were test
   entries). The journal starts empty.
+
+## «Texnologlar biriktiruvi» — who answers for which cell (`/technologists/cells`, 2026-12-04)
+
+The operator sent the sheet «Список технологов» — a column per technologist
+(name, shift, phone) and under it the cells they cover — and asked for the
+assigned technologists on the cell page and ONE page for the list, «analytic /
+register». The sheet answers «what does Zarifa cover?»; the plant asks it the
+other way round — «who is 7416's technologist?», «which production cells have
+nobody?». So the page is **the sheet turned inside out: coverage first, then
+one register read through two lenses.** The eighth screen of the app, same
+page key (`technologists`, admin-only for now), menu row «Texnologlar
+biriktiruvi».
+
+**The data** — two tables, `technologists` (name, `employee_id` = the Verifix
+id or none, `phone` as its digits, `shifts` «1,2,3» or empty) and
+`technologist_cells` (a tie; a cell may have several technologists, a
+technologist many cells). `services/tech_cells.py` reads them both ways
+(`board` for the page, `of_cell` for a cell's own page), `routers/tech_cells.py`
+is `/api/technologists/staff`.
+
+**The seed** (`tech_cells.seed`, `startup.seed_technologist_cells`, `later`,
+once — `oneshot:technologist_cells_seed_dec04`): the sheet as read on 4 Dec —
+15 technologists and 141 codes. After it the PAGE owns the data; `SEED` is
+history. What the seed did and did not do:
+
+- Names are the Verifix directory's with that person's id — 14 of 15 found.
+  Three were matched by FIRST NAME alone («Мархабо» → Mukimova Marxabo 3301,
+  «Дильмурад» → Raimov Dilmurod 2341, «Ибрагимов Фаррух» → Ibragimjonov Farrux
+  3172): each the only technologist of that name. «Басида опа» was not found
+  and has no phone on the sheet — she is stored under the sheet's words.
+- Excel had dropped the leading zero (811 → `0811`, 812, 822, 611) — put back.
+- **A code that names no ACTIVE cell ties nothing**, and nothing is guessed:
+  0611, 2311, 2322, 3711, 3811, 4615, 5012 are not in the register; 7016 and
+  7621 are archived. Two rows carry a product name and no code («Афганка
+  коржи», «Выпекания биск») and were left out.
+- The sheet is copied AS WRITTEN where it looks wrong: cell 8219 under two
+  people (Rasulova Barno, Mukimova Marxabo), 8920 under two, Salixova Oytula
+  on «2 smena» with eight first-shift cells. The page shows each; the operator
+  or a manager corrects them there.
+
+**The rules**
+
+- **Coverage counts cells that are active AND «Zagruzkada»** (`cells.in_load`)
+  — the production cells. A cell out of the загрузка with no technologist is
+  no gap; it is still listed on the «Yacheykalar» lens and can be tied.
+- **«Boshqa smenada»**: a cell whose brigadir's shift is not among the shifts
+  typed for its technologist. A technologist with NO shift typed is checked
+  against nothing (the sheet left Marxabo's blank) — never a guess.
+- **Plant**: the page takes the shared plant switcher; a viewer pinned to one
+  plant gets that plant's cells only (`factory_scope.viewer_unit_ids`), and
+  their edit never touches a tie to a cell outside it (`set_cells(scope)`).
+- **Who writes**: a holder of the page reads; a manager —
+  `page.admin.technologists` — adds, edits, removes a technologist and ties
+  cells (from the technologist's form, or «Texnologni tanlash» on a cell's
+  row). Deleting a technologist removes their ties. Every write is in the
+  action register. Refusals carry a `code` (`no_name`, `duplicate_name`,
+  `duplicate_person`, `unknown_person`, `unknown_technologist`, `forbidden`).
+- **Verifix is optional**: «Verifix'dagi xodim» is a server-side search of the
+  directory (`/staff/people`); picked, the name becomes a link to «Xodim
+  kartasi». A technologist not in Verifix is a typed name.
+- An ARCHIVED cell's ties stay stored and are not read; a restored cell gets
+  them back.
+
+**The page** (`pages/technologists/TechCells.jsx`, parts in
+`techCellsParts.jsx`, words in `techCellsText.js` — merged into `TXT` by
+`techText.js`):
+
+- Three cards over the scope: **«Texnologi bor»** — the share of production
+  cells with a technologist, its meter, and the same split by plant (all
+  plants shown) or by shift (one plant); **«Texnologsiz»** — how many have
+  nobody, the brigadirs with the most, and ONE press opens exactly those cells;
+  **«Bir texnologga»** — cells per technologist, the most and the least loaded.
+- `?v=` picks the lens: **«Texnologlar»** (name · shift · phone · cells with a
+  bar against the busiest · «Boshqa smenada») — a row opens the technologist's
+  card (`?t=<id>`, their cells grouped by brigadir, an off-shift one dashed);
+  **«Yacheykalar»** (`?v=cells`: code · brigadir · shift · «Zagruzka» ·
+  technologist · phone) — sorted production cells first, filters «Texnolog»,
+  «Qamrov» (has / none / two or more) and «Zagruzka».
+- A phone number is stored as digits and printed by `utils/phone.js`
+  (`phoneText` «+998 90 919 96 82», `phoneHref` a `tel:` link).
+
+**The cell page** (`/cells/:id`): `cell_details` answers `technologists`
+(`of_cell`), and each is a `PersonTile` beside the brigadir's and the
+«Boshqaruvchi»'s — role «Texnolog», their shift, their phone as a `tel:` link,
+the name opening «Xodim kartasi» where a Verifix id is stored (`PersonTile`
+`employeeId` / `plain`). A production cell with nobody shows ONE dashed tile
+«Texnolog — Biriktirilmagan»; a cell out of the загрузка shows none. The tile
+is on the cell page for everybody who opens the cell — the register page
+itself stays behind `technologists`.
+
+Tests: `tests/test_tech_cells.py` (the sheet whole, the seed once, both reads,
+what is refused, a plant-bound writer).

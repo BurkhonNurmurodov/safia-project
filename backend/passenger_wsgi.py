@@ -369,6 +369,8 @@ try:
     containers_who_sees_what()
     from app.startup import seed_bolims
     seed_bolims()
+    from app.startup import seed_technologist_cells
+    seed_technologist_cells()
     from app.startup import seed_owners
     seed_owners()
     from app.startup import link_equipment_cells

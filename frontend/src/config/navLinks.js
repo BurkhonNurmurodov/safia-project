@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -210,6 +210,10 @@ export const ALL_LINKS = [
   { to: "/technologists/problems", page: "technologists", key: "nav.techProblems", icon: Siren, group: "technologists" },
   { to: "/technologists/analytics", page: "technologists", key: "nav.techAnalytics", icon: ChartColumn, group: "technologists" },
   { to: "/technologists/standards", page: "technologists", key: "nav.techStandards", icon: Snowflake, group: "technologists" },
+  // «Texnologlar biriktiruvi» (2026-12-04): which technologist answers for
+  // which cell — the same page key, an eighth screen (pages/technologists/
+  // TechCells.jsx, routers/tech_cells.py).
+  { to: "/technologists/cells", page: "technologists", key: "nav.techCells", icon: Waypoints, group: "technologists" },
   // «Ta'lim» — video lessons published to profiles. First entry in its own
   // group: training is neither production data nor a register, and the group is
   // where the rest of it (courses, tests) will land.
