@@ -805,3 +805,36 @@ lists nobody under no cell.
   (`kitchen`), which lays the stored read over its own report, simply finds
   fresher marks for them.
 - Tests: `tests/test_live_off_load.py`.
+
+## A unit's incoming transfers can be confirmed by ANOTHER brigadir (`exchange_approver`, 2026-12-04)
+
+The operator, 2026-12-04, about Suvonov Elshod, who confirms the workers moved
+into his unit: «take out this permission and give to Abdukarimov Sanjar».
+
+A brigadir's right to confirm a move INTO his unit was his ROLE's
+(`_native_can_approve` here, `staff._native_can_approve_doc` on file days) — no
+grant to untick. So a unit can now hand that right to another unit's brigadir:
+ONE `app_settings` row, `exchange_approver_units`, `{"<receiving unit id>":
+<approving unit id>}` (`services/exchange_approver.py`; unit ids, so a rename
+moves nothing). For a handed-over unit:
+
+- **The receiving brigadir LOSES it** — no «Tasdiqlash» on the row, no Telegram
+  card, and the server refuses his tap (both native checks and the «own» reach
+  of the documents grant ask `approver_unit`, never the target itself). He still
+  SEES the transfer in his list and hears its decision; he can still reject one
+  he filed himself, as any creator can.
+- **The named brigadir GETS it** — the card (`approvals._exchange_supervisor_recipients`),
+  the tap on it (`_caller_for_doc`), the draft's bell, and the transfers into
+  the handed-over unit in his requests list (`handed_in` in both `_scope_*`).
+- The page reads `approver_manager_id` on each document (served beside
+  `target_manager_id`, read at most once a minute — `approver_of`); a tab from
+  before falls back to `target_manager_id`, and the server's refusal stands.
+- Admins, shift-managers' own rules, the «Ko'chirish so'rovlarini ko'rib
+  chiqish» grant and the close's «System» approval are unchanged.
+
+First and only entry: Suvonov Elshod's unit → Abdukarimov Sanjar's, written once
+by `startup.exchange_approver_suvonov` (flag
+`oneshot:exchange_approver_suvonov_to_abdukarimov_dec04`; each name must fold to
+ONE unit, else nothing is handed over and the admins' DM says why). There is no
+screen for it yet: another hand-over, or giving it back, is
+`exchange_approver.set_delegate(db, unit, other_unit_or_None)`.

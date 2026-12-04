@@ -564,7 +564,9 @@ def _exchange_supervisor_recipients(db, doc) -> set[int]:
     if not target_mid:
         return set()
     from app.routers.staff import _find_supervisor
-    sup = _find_supervisor(db, target_mid)
+    from app.services import exchange_approver
+    # A unit's incoming transfers may be handed to another brigadir (2026-12-04)
+    sup = _find_supervisor(db, exchange_approver.approver_unit(db, target_mid))
     if not sup or sup.telegram_id == doc.created_by_telegram_id:
         return set()
     return {sup.telegram_id}
@@ -1181,7 +1183,8 @@ def _caller_for_doc(call, doc, db) -> dict | None:
     if u.id in _admin_ids():
         return {"sub": str(u.id), "role": "admin", "full_name": _display_name(u)}
 
-    target_mid = (doc.payload or {}).get("target_manager_id")
+    from app.services import exchange_approver
+    target_mid = exchange_approver.approver_unit(db, (doc.payload or {}).get("target_manager_id"))
     if target_mid:
         role_row = db.query(TelegramUserRole).filter_by(
             telegram_id=u.id, role="supervisor", role_id=target_mid, status="approved",

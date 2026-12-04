@@ -3560,7 +3560,9 @@ function DocumentsPanel({ role, myManagerId, myTelegramId, documents = [], isLoa
     const isCreatorRole = role === "supervisor";
     const isCreator     = myTelegramId != null && doc.created_by_telegram_id === myTelegramId;
     const isExchangeReceiver = isExchange && doc.target_type === "supervisor"
-      && role === "supervisor" && doc.target_manager_id === myManagerId;
+      && role === "supervisor"
+      // the receiving unit's brigadir — or the one its transfers are handed to
+      && (doc.approver_manager_id ?? doc.target_manager_id) === myManagerId;
     const hasPending = isDeletion && (doc.workers || []).some(w => w.status === "pending");
     // Who may post / un-post THIS document (one approval is enough):
     //  • exchange → supervisor: admin or the receiving supervisor

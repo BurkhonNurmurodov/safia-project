@@ -334,7 +334,15 @@ def _notify_doc(db: Session, doc: LiveDocument, event: str, actor: int) -> None:
         return
     target = pl.get("target_manager_id") if exch and pl.get("target_type") == "supervisor" else None
     # A draft waits on its approvers; a decision is news to the units too.
-    sups = (doc.manager_id, target) if event != "created" else ((target,) if target else ())
+    # A unit whose incoming transfers are handed to another brigadir
+    # (`exchange_approver`, 2026-12-04): the draft waits on HIM, not on the
+    # receiving brigadir; the decision is news to all three.
+    from app.services import exchange_approver
+    approver = exchange_approver.approver_unit(db, target) if target else None
+    if event == "created":
+        sups = (approver,) if approver else ()
+    else:
+        sups = tuple(dict.fromkeys(u for u in (doc.manager_id, target, approver) if u))
     carded: set = set()
     if event == "created":
         # The CARD first: whoever may decide the draft (admins, the receiving
@@ -652,8 +660,10 @@ def _scope_docs(q, caller: dict, db: Session):
     if role == "supervisor":
         if not rid:
             return q.filter(LiveDocument.created_by_telegram_id == _tg(caller))
+        from app.services import exchange_approver
+        receiving = [rid] + exchange_approver.handed_in(db, rid)
         incoming = (LiveDocument.doc_type == "people_exchange") & (
-            LiveDocument.payload["target_manager_id"].astext == str(rid))
+            LiveDocument.payload["target_manager_id"].astext.in_([str(u) for u in receiving]))
         return q.filter((LiveDocument.manager_id == rid) | incoming)
     if role == "shift-manager":
         return q.filter(LiveDocument.manager_id.in_(shift_scope.unit_ids(db, rid) or [-1]))
@@ -673,7 +683,10 @@ def _native_can_approve(doc: LiveDocument, caller: dict, db: Session) -> bool:
         return role == "shift-manager"
     pl = doc.payload or {}
     if pl.get("target_type") == "supervisor":
-        return role == "supervisor" and caller.get("role_id") == pl.get("target_manager_id")
+        from app.services import exchange_approver
+        return (role == "supervisor" and caller.get("role_id") is not None
+                and caller.get("role_id") == exchange_approver.approver_unit(
+                    db, pl.get("target_manager_id")))
     return role == "shift-manager" and shift_scope.covers(db, caller.get("role_id"), doc.manager_id)
 
 
@@ -687,7 +700,9 @@ def _granted_over(doc: LiveDocument, caller: dict, db: Session) -> bool:
     if units is None or doc.manager_id in units:
         return True
     pl = doc.payload or {}
-    return doc.doc_type == "people_exchange" and pl.get("target_manager_id") in units
+    from app.services import exchange_approver
+    return (doc.doc_type == "people_exchange"
+            and exchange_approver.approver_unit(db, pl.get("target_manager_id")) in units)
 
 
 def _can_approve(doc: LiveDocument, caller: dict, db: Session) -> bool:
@@ -710,6 +725,11 @@ def _history(db: Session, doc: LiveDocument, action: str, caller: dict, detail: 
                                actor_name=_who(caller), detail=detail))
 
 
+def _exchange_approver_of(target):
+    from app.services import exchange_approver
+    return exchange_approver.approver_of(target)
+
+
 def _serialize(doc: LiveDocument, unit_name: Optional[str] = None, detailed: bool = False) -> dict:
     pl = doc.payload or {}
     emps = pl.get("employees") or []
@@ -720,6 +740,7 @@ def _serialize(doc: LiveDocument, unit_name: Optional[str] = None, detailed: boo
         "status": doc.status, "approved": doc.status == "approved",
         "new_role": pl.get("new_role"),
         "target_type": pl.get("target_type"), "target_manager_id": pl.get("target_manager_id"),
+        "approver_manager_id": _exchange_approver_of(pl.get("target_manager_id")),
         "target_manager_name": pl.get("target_manager_name"), "task_name": pl.get("task_name"),
         "transfer_time": pl.get("transfer_time"), "return_time": pl.get("return_time"),
         "employee_count": len(emps),

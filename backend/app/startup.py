@@ -15518,3 +15518,62 @@ def guests_cells_dec01() -> None:
     finally:
         db.close()
 
+
+
+# ── 4 Dec: Suvonov Elshod's incoming transfers are confirmed by Abdukarimov
+# Sanjar (the operator: «take out this permission and give to Abdukarimov
+# Sanjar»). `services/exchange_approver` — ONE `app_settings` row mapping the
+# receiving unit to the approving one. Each name must fold to exactly ONE
+# non-archived unit (`_grant_container_cols`' rule); anything else hands nothing
+# over and says so in the admins' DM. Once, under its flag.
+EXCHANGE_APPROVER_SUVONOV_FLAG = "oneshot:exchange_approver_suvonov_to_abdukarimov_dec04"
+
+
+def exchange_approver_suvonov() -> None:
+    from app.services import exchange_approver
+    from app.services.people import fold_name
+
+    title = "Odam almashish · Suvonov Elshodga kelganlarni Abdukarimov Sanjar tasdiqlaydi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=EXCHANGE_APPROVER_SUVONOV_FLAG).first():
+            return
+        units = db.query(Manager).filter(Manager.archived.is_(False)).all()
+        fold = lambda s: fold_name(s).replace("kh", "x")  # noqa: E731
+
+        def one(want):
+            w = fold(want)
+            n = len(w.split())
+            hits = [m for m in units
+                    if fold(m.name) == w or fold(m.name).startswith(w + " ")
+                    or sorted(fold(m.name).split()[:n]) == sorted(w.split())]
+            # «Suvonov Elshod OF» was renamed away on 24 Oct; prefer the exact name
+            exact = [m for m in hits if fold(m.name) == w]
+            return exact if len(exact) == 1 else hits
+
+        recv, appr = one("Suvonov Elshod"), one("Abdukarimov Sanjar")
+        if len(recv) != 1 or len(appr) != 1:
+            why = (f"Suvonov Elshod — {len(recv)} ta mos; "
+                   f"Abdukarimov Sanjar — {len(appr)} ta mos")
+            db.add(AppSetting(key=EXCHANGE_APPROVER_SUVONOV_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] exchange approver (Suvonov): nothing handed over — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        exchange_approver.set_delegate(db, recv[0].id, appr[0].id)
+        db.add(AppSetting(key=EXCHANGE_APPROVER_SUVONOV_FLAG,
+                          value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] exchange approver: unit {recv[0].id} «{recv[0].name}» → "
+              f"unit {appr[0].id} «{appr[0].name}»")
+        _dm_report("ok", title, status="1 / 1",
+                   rows=[("📥", "Qabul qiluvchi", [f"{recv[0].name} · №{recv[0].id}"]),
+                         ("✅", "Tasdiqlaydi", [f"{appr[0].name} · №{appr[0].id}"])],
+                   notes=[("ℹ️", "Suvonov Elshod endi o'ziga kelgan ko'chirishni tasdiqlay olmaydi; "
+                                 "adminlar o'z huquqini saqlaydi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] exchange approver (Suvonov) failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

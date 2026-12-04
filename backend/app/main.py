@@ -1122,6 +1122,9 @@ async def lifespan(app: FastAPI):
     # made. Remove this line, `startup.land_waiting_leader_links` and its flag
     # constant once the flag reads «done».
     later(land_waiting_leader_links)
+    # Suvonov Elshod's incoming transfers confirmed by Abdukarimov Sanjar (4 Dec, once).
+    from app.startup import exchange_approver_suvonov
+    later(exchange_approver_suvonov)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

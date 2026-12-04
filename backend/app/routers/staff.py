@@ -4151,9 +4151,11 @@ def _scope_documents(q, caller, db: Session):
         # Own unit's documents + people-exchange documents addressed TO this
         # supervisor's unit, so the receiving supervisor can see and approve
         # incoming worker moves.
+        from app.services import exchange_approver
+        receiving = [role_id] + exchange_approver.handed_in(db, role_id)
         incoming = and_(
             HrDocument.doc_type == "people_exchange",
-            HrDocument.payload["target_manager_id"].astext == str(role_id),
+            HrDocument.payload["target_manager_id"].astext.in_([str(u) for u in receiving]),
         )
         return q.filter(or_(HrDocument.manager_id == role_id, incoming))
     if role == "shift-manager":
@@ -4186,9 +4188,10 @@ def _granted_over_doc(doc: HrDocument, caller: dict, db: Session) -> bool:
     if doc.manager_id in units:
         return True
     payload = doc.payload or {}
+    from app.services import exchange_approver
     return (doc.doc_type == "people_exchange"
             and payload.get("target_type") == "supervisor"
-            and payload.get("target_manager_id") in units)
+            and exchange_approver.approver_unit(db, payload.get("target_manager_id")) in units)
 
 
 def _native_can_approve_doc(doc: HrDocument, caller: dict, db: Session) -> bool:
@@ -4206,7 +4209,10 @@ def _native_can_approve_doc(doc: HrDocument, caller: dict, db: Session) -> bool:
         return _can_approve(caller)
     payload = doc.payload or {}
     if payload.get("target_type") == "supervisor":
-        return role == "supervisor" and caller.get("role_id") == payload.get("target_manager_id")
+        from app.services import exchange_approver
+        return (role == "supervisor" and caller.get("role_id") is not None
+                and caller.get("role_id") == exchange_approver.approver_unit(
+                    db, payload.get("target_manager_id")))
     # task target → a shift-manager answerable for the SENDING unit
     if role == "shift-manager":
         return shift_scope.covers(db, caller.get("role_id"), doc.manager_id)
@@ -5015,6 +5021,22 @@ def _notify_exchange(db: Session, doc: HrDocument, event: str, actor_tg_id: int,
                     nkey=nkey, params=params,
                     profile=_profile_key("supervisor", sup.role_id),
                     subject=("hr_doc", doc.id))
+        # The brigadir this unit's incoming transfers are handed to
+        # (`exchange_approver`, 2026-12-04) decides it, so he hears of it too.
+        from app.services import exchange_approver
+        appr = exchange_approver.approver_unit(db, payload["target_manager_id"])
+        if appr and appr != payload["target_manager_id"]:
+            asup = _find_supervisor(db, appr)
+            if asup and asup.telegram_id != actor_tg_id:
+                _notify(db, asup.telegram_id, type="info", dm=event != "created",
+                        nkey=nkey, params=params,
+                        profile=_profile_key("supervisor", asup.role_id),
+                        subject=("hr_doc", doc.id))
+
+
+def _exchange_approver_of(target):
+    from app.services import exchange_approver
+    return exchange_approver.approver_of(target)
 
 
 def _serialize_doc(doc: HrDocument, mgr_name: str | None = None, detailed: bool = False):
@@ -5032,6 +5054,8 @@ def _serialize_doc(doc: HrDocument, mgr_name: str | None = None, detailed: bool 
         "new_role":         payload.get("new_role"),
         "target_type":          payload.get("target_type"),
         "target_manager_id":    payload.get("target_manager_id"),
+        # whose brigadir confirms it — the receiving unit's, unless handed over
+        "approver_manager_id":  _exchange_approver_of(payload.get("target_manager_id")),
         "target_manager_name":  payload.get("target_manager_name"),
         "task_name":            payload.get("task_name"),
         "transfer_time":        payload.get("transfer_time"),

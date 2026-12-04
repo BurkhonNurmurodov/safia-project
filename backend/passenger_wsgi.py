@@ -889,6 +889,8 @@ try:
     # made. Remove this line, `startup.land_waiting_leader_links` and its flag
     # constant once the flag reads «done».
     land_waiting_leader_links()
+    from app.startup import exchange_approver_suvonov
+    exchange_approver_suvonov()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()
