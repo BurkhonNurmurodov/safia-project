@@ -85,6 +85,7 @@ export const PAGES = [
   { key: "audit", route: "/audit", labelKey: "nav.audit" },
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
   { key: "defects", route: "/defects", labelKey: "nav.defects" },
+  { key: "brak", route: "/brak", labelKey: "nav.brak" },
   { key: "tasker-results", route: "/tasker-results", labelKey: "nav.taskerResults" },
   { key: "technologists", route: "/technologists", labelKey: "apps.technologists" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
@@ -128,6 +129,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Nuqsonlar» — a cell's brak per SKU per day; leaders and brigadirs fill it,
   // shift and top managers read it. Open from day one (2026-11-30).
   defects: ["top-manager", "shift-manager", "supervisor", "leader"],
+  // «Brak hisoboti» — the quality department's defect sheet (2026-12-04).
+  // Admin-only until the operator opens it: its rows name the people a defect is put on.
+  brak: [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Admin-only until the operator opens it (2026-12-02).
   "tasker-results": [],

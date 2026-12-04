@@ -951,6 +951,9 @@ try:
     # «O'z vaqtida yetkazish»: the on-time sheet read (mirrors main.py).
     from app.services.ontime_sync import register_jobs as register_ontime_jobs
     register_ontime_jobs()
+    # «Brak hisoboti»: the defect sheet read (mirrors main.py).
+    from app.services.brak_sync import register_jobs as register_brak_jobs
+    register_brak_jobs()
     from app.services.verifix_month_kinds import register_jobs as register_vfx_month_jobs
     register_vfx_month_jobs()
     # «Verifix (test)» «Отчёт по посещениям» kept warm (mirrors main.py).

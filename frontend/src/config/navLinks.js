@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -115,6 +115,10 @@ export const ALL_LINKS = [
   // «Nuqsonlar» — a cell's brak per SKU per day, the paper «Контрольный лист»
   // (pages/Defects.jsx). Page key `defects`: leaders, brigadirs, managers.
   { to: "/defects", page: "defects", key: "nav.defects", icon: PackageX, group: "quality" },
+  // «Brak hisoboti» — the quality department's defect sheet («Отчет по браку»):
+  // its analysis and its register (pages/Brak.jsx, routers/brak.py). Page key
+  // `brak`: admin-only until the operator opens it.
+  { to: "/brak", page: "brak", key: "nav.brak", icon: ReceiptText, group: "quality" },
   // ARC service-ticket register — synced from the ARC API, admin-only by default.
   { to: "/arc", page: "arc", key: "nav.arc", icon: Repair, group: "quality", app: "arc" },
   // THE task board — both tiers (smena menejeri → brigadir, brigadir → lider)

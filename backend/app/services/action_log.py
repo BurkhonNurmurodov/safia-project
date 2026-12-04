@@ -488,6 +488,8 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/reports/export.{}",                    "sync_export", "export.reports"),
     (("POST",),   "/api/leaderboard/export.xlsx",              "sync_export", "export.leaderboard"),
     (("POST",),   "/api/ontime/read",                          "sync_export", "sync.ontime_read"),
+    (("POST",),   "/api/brak/read",                            "sync_export", "sync.brak_read"),
+    (("POST",),   "/api/brak/export.xlsx",                     "sync_export", "export.brak"),
     (("POST",),   "/api/trello/read",                          "sync_export", "sync.trello_read"),
     (("POST",),   "/api/admin/trello/test",                    "sync_export", "sync.trello_tested"),
     (("POST",),   "/api/admin/trello/boards",                  "config", "config.trello_board_added"),

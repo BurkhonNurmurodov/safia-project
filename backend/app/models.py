@@ -5775,6 +5775,69 @@ class OntimeRead(Base):
     notes         = Column(JSONB, nullable=True)     # rows left out and why, duplicate windows
 
 
+class BrakRecord(Base):
+    """One row of the quality department's «Отчет по браку» sheet — a
+    written-off product (`services/brak_sync.py` reads the sheet; docs/brak.md).
+    The table is a COPY, replaced whole by every complete read, so an id does
+    not outlive a read; `sheet_row` is the row it came from. Every text is as
+    the form's author typed it, folded only where the page groups by it
+    (`unit`, `category`, `decision`, `paid_by` — `services/brak_parse.py`).
+    `cost` is the sheet's own «Реальная стоимость», NULL where the sheet has
+    not priced the row. `unusual` marks a quantity 100× the product's usual
+    one (`usual_qty`, the median over its records) — marked, never corrected."""
+    __tablename__ = "brak_records"
+
+    # BIGINT: every read replaces ~56 000 rows, twelve times a day — an INTEGER
+    # sequence would run out within a decade. (SQLite, in the tests, only
+    # autoincrements an INTEGER key.)
+    id           = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    sheet_row    = Column(Integer, nullable=False)
+    ext_id       = Column(String(40), nullable=True)      # the form's own «ID»
+    day          = Column(Date, nullable=False, index=True)   # the day it was filed
+    secs         = Column(Integer, nullable=True)         # …and the clock, seconds after midnight
+    reporter     = Column(String(160), nullable=True)     # who filed it (quality inspector)
+    direction    = Column(String(80), nullable=True)      # Производство · Логистика · Розница …
+    branch       = Column(String(160), nullable=True)     # the shop, retail records only
+    cell_code    = Column(String(40), nullable=True, index=True)   # Verifix code, in Latin
+    brigadir     = Column(String(160), nullable=True, index=True)  # as the sheet names them
+    product      = Column(String(300), nullable=False, index=True)
+    sap_code     = Column(String(40), nullable=True)
+    batch_no     = Column(String(80), nullable=True)
+    batch_qty    = Column(Float, nullable=True)
+    unit         = Column(String(20), nullable=True)      # «шт» · «кг» …
+    price        = Column(Float, nullable=True)           # the form's price
+    qty          = Column(Float, nullable=True)
+    real_price   = Column(Float, nullable=True)           # «Реальные цены»
+    cost         = Column(Float, nullable=True)           # «Реальная стоимость»; NULL = not priced
+    made_on      = Column(Date, nullable=True)
+    best_before  = Column(Date, nullable=True)
+    reason       = Column(Text, nullable=True)            # the cause, in the author's words
+    category     = Column(String(60), nullable=True, index=True)   # the cause picklist, folded
+    guilty       = Column(Text, nullable=True)            # who it is put on — a person or «компания»
+    decision     = Column(String(20), nullable=False, default="none")   # brak_parse.DECISIONS
+    decision_raw = Column(String(300), nullable=True)
+    paid_by      = Column(String(20), nullable=False, default="none")   # company · employee · none
+    usual_qty    = Column(Float, nullable=True)
+    unusual      = Column(Boolean, nullable=False, default=False)
+
+
+class BrakRead(Base):
+    """One read of the defect sheet — when, why, how much, what failed. The
+    page names the last one; a failed read leaves the stored rows as they were."""
+    __tablename__ = "brak_reads"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    started_at  = Column(DateTime(timezone=True), server_default=func.now())
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    trigger     = Column(String, nullable=True)      # schedule · boot · admin:<name>
+    ok          = Column(Boolean, nullable=True)
+    error       = Column(Text, nullable=True)
+    rows        = Column("n_rows", Integer, nullable=True)   # records stored
+    first_day   = Column(Date, nullable=True)
+    last_day    = Column(Date, nullable=True)
+    notes       = Column(JSONB, nullable=True)       # columns found, rows skipped, unusual / unpriced counts
+
+
 class OpsAsk(Base):
     """One question asked of production through the report door
     (services/ops_door.py, CLAUDE.md «The report door»): a read-only SQL query

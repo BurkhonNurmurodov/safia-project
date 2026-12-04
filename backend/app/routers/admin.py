@@ -419,6 +419,15 @@ def refresh_sheet(
             _log_sheet_refresh(name, None, started=started)
             return {"status": "started" if started else "busy", "sheet": name}
 
+        if name == "brak":
+            # ~56 000 rows × 45 columns: a read of its own thread, like «ontime»
+            # (services/brak_sync.py); /brak shows it land.
+            from app.services import brak_sync
+            started = brak_sync.start_read(
+                f"admin:{caller.get('full_name') or caller.get('username') or ''}")
+            _log_sheet_refresh(name, None, started=started)
+            return {"status": "started" if started else "busy", "sheet": name}
+
         _log_sheet_refresh(name)
         return {"status": "ok", "sheet": name}
 

@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, brak
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -796,6 +796,10 @@ async def lifespan(app: FastAPI):
     # 07:20, and catch up after boot (mirrored in passenger_wsgi.py).
     from app.services.ontime_sync import register_jobs as register_ontime_jobs
     run(register_ontime_jobs)
+    # «Brak hisoboti»: read the defect sheet every two hours from 07:40, and
+    # catch up after boot (mirrored in passenger_wsgi.py).
+    from app.services.brak_sync import register_jobs as register_brak_jobs
+    run(register_brak_jobs)
     # «Hisobotlar» Personnel → Verifix time kinds: read the current month every
     # three hours (the month before until the 7th), catch up after boot
     # (mirrored in passenger_wsgi.py).
@@ -1654,6 +1658,9 @@ app.include_router(category_compliance.router)
 # «O'z vaqtida yetkazish» (/ontime): the on-time delivery report read out of
 # the logistics team's Google sheet — page-gated, the read is admin-only.
 app.include_router(ontime.router)
+# «Brak hisoboti» (/brak): the quality department's defect sheet, its analysis
+# and register — page-gated, the read is the page admin's (docs/brak.md).
+app.include_router(brak.router)
 # «Trello» (/trello): a Trello board's analytics — page-gated; the
 # connection card (/api/admin/trello) is admin-only and never grantable.
 app.include_router(trello.router)

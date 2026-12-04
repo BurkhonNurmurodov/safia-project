@@ -33,6 +33,9 @@ const SOURCES = [
   // The logistics team's «on time report» (/ontime). Its read takes minutes, so
   // Refresh only starts it (services/ontime_sync.py) and the page shows it land.
   { name: "ontime",       labelKey: "admin.ontimeSheet" },
+  // The quality department's «Отчет по браку» (/brak). Refresh starts the read
+  // (services/brak_sync.py) and the page shows it land.
+  { name: "brak",         labelKey: "admin.brakSheet" },
 ];
 
 export default function DataSources() {
@@ -119,6 +122,7 @@ export default function DataSources() {
 
   function refreshDetail(name, data) {
     if (name === "quality") return t("admin.refreshDetail.quality").replace("{n}", data.quality_rows ?? 0);
+    if (name === "brak") return t(data.status === "busy" ? "admin.refreshDetail.brakBusy" : "admin.refreshDetail.brak");
     return t(data.status === "busy" ? "admin.refreshDetail.ontimeBusy" : "admin.refreshDetail.ontime");
   }
 
