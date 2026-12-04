@@ -1678,12 +1678,6 @@ def on_shift(db: Session, manager_id: int, at: Optional[datetime] = None,
     mins = t.hour * 60 + t.minute
     lo = (a - early) % 1440
     span = (b - lo) % 1440 or 1440
-    # a cell of the unit on a clock of its own that ends later (a team starting
-    # at 10:00 — 2026-12-04) keeps the brigadir on shift until it ends
-    for s_, e_ in _own_cell_clocks(db, [manager_id]).get(manager_id, []):
-        own_e = int(e_[:2]) * 60 + int(e_[3:5])
-        if 0 < (own_e - b) % 1440 <= 12 * 60:
-            span = max(span, (own_e - lo) % 1440 or 1440)
     return (mins - lo) % 1440 < span
 
 
@@ -2588,60 +2582,12 @@ def shift_end_hours(db: Session) -> dict:
     32 (the production day's hours run 8…31, `PLAN_START_HOUR`). The clock
     `on_shift` judges a brigadir's messages by, so the two rules agree."""
     from app.services import cell_hours
-    return {shift: _end_hour(pair) for shift, pair in cell_hours.defaults(db).items()}
-
-
-def _end_hour(pair) -> int:
-    """The production-day hour a ("HH:MM", "HH:MM") window ends at (8…32)."""
-    a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
-    start_h = a // 60 + (24 if a // 60 < PLAN_START_HOUR else 0)
-    end_min = start_h * 60 + a % 60 + ((b - a) % 1440 or 1440)
-    return -(-end_min // 60)
-
-
-def _start_hour(hhmm: str) -> float:
-    """The production-day hour (8…31.x) a "HH:MM" clock falls on."""
-    m = int(hhmm[:2]) * 60 + int(hhmm[3:5])
-    return m / 60 + (24 if m // 60 < PLAN_START_HOUR else 0)
-
-
-def _own_cell_clocks(db: Session, manager_ids) -> dict:
-    """{manager_id: [(start, end), …]} — the units' live cells that carry a
-    clock of their OWN («Smena vaqtlari»), e.g. a team that starts at 10:00."""
-    from app.models import Cell
-    ids = [m for m in manager_ids if m is not None]
-    if not ids:
-        return {}
     out: dict = {}
-    for mid, s, e in db.query(Cell.manager_id, Cell.shift_start, Cell.shift_end).filter(
-            Cell.manager_id.in_(ids), Cell.archived_at.is_(None),
-            Cell.shift_start.isnot(None), Cell.shift_end.isnot(None)).all():
-        if s and e and s != e:
-            out.setdefault(mid, []).append((s, e))
-    return out
-
-
-def unit_end_hours(db: Session, shifts: dict) -> dict:
-    """{manager_id: the production-day hour the unit's work ENDS at} — its
-    shift's (`shift_end_hours`). A unit with no shift is left out (never cut)
-    — and so is a unit with a cell that STARTS LATER than its shift on a clock
-    of its own (2026-12-04, the operator: Abdukarimov Sanjar's A1283 starts at
-    10:00 — «do its containers by its plan's finishing time; the plan has its
-    minutes»): its day ends when its PLAN ends (`plan_ended` in
-    `unit_limits`, the last hour its timeline needs anything), never at a clock."""
-    from app.services import cell_hours
-    ends = shift_end_hours(db)
-    starts = {sh: _start_hour(p[0]) for sh, p in cell_hours.defaults(db).items()}
-    own = _own_cell_clocks(db, list(shifts))
-    out: dict = {}
-    for mid, sh in shifts.items():
-        if sh not in ends:
-            continue
-        late = [p for p in own.get(mid, [])
-                if 0 < _start_hour(p[0]) - starts[sh] <= 12]
-        if late:
-            continue
-        out[mid] = ends[sh]
+    for shift, pair in cell_hours.defaults(db).items():
+        a, b = (int(x[:2]) * 60 + int(x[3:5]) for x in pair)
+        start_h = a // 60 + (24 if a // 60 < PLAN_START_HOUR else 0)
+        end_min = start_h * 60 + a % 60 + ((b - a) % 1440 or 1440)
+        out[shift] = -(-end_min // 60)
     return out
 
 
@@ -2686,6 +2632,7 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
     and never push anything into the next evening."""
     day, hour = plan_slot(day, hour)
     per = units_hours(db, day)
+    ends = shift_end_hours(db)
     q = db.query(ContainerRequestPart.manager_id, ContainerRequestPart.ctype, ContainerRequestPart.count,
                  ContainerRequest.day, ContainerRequest.hour).join(
         ContainerRequest, ContainerRequest.id == ContainerRequestPart.request_id).filter(
@@ -2725,10 +2672,9 @@ def unit_limits(db: Session, day: date, hour: int, exclude_request_id: Optional[
     if out:
         # past its shift's end, or past its plan's last hour, a unit takes nothing more
         shifts = dict(db.query(Manager.id, Manager.shift).filter(Manager.id.in_(list(out))).all())
-        ends = unit_end_hours(db, shifts)
         for mid, u in out.items():
             needs = [h for h, e in (per.get(mid) or {}).items() if any(e.values())]
-            off = mid in ends and hour >= ends[mid]
+            off = shifts.get(mid) in ends and hour >= ends[shifts[mid]]
             done = bool(needs) and hour > max(needs)
             if off or done:
                 u["left"] = {k: 0 for k in u["left"]}

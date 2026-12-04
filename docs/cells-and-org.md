@@ -921,12 +921,6 @@ columns, edited on the admin «Smena vaqtlari» destination
   brigadir's shift default — so every shift-2 cell on 20:00–08:00) ends its
   month when the shift that began on the last day ends — docs/kpi.md, «A night
   cell's month of concerns ends with its shift».
-- **A second consumer since 2026-12-04**: the container flow — a cell's own
-  clock STARTING after its unit's shift start lets that unit be served until
-  its plan ends, not cut at the shift's end, and keeps its brigadir «on shift»
-  until the clock's end (`container_flow.unit_end_hours`, the first case
-  Abdukarimov Sanjar's A1283 at 10:00–22:00 — docs/containers-flow.md). «Soatlik»
-  already timed a team from its cell's start.
   (The tab's card 1b, each shift's DAY-CLOSE clock, is a separate setting and
   IS enforced — «A brigadir closes a day only from the shift's clock».)
 - **`services/cell_hours.py` is THE definition** — `defaults`, `resolve`,

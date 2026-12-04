@@ -1692,16 +1692,11 @@ The operator: Abdukarimov Sanjar's team A1283 (Napoleon fasovka) starts work at
 `oneshot:cell_hours_a1283_abdukarimov_10_dec04`; the admins' DM names the
 cells), so «Soatlik» and the flow time the team's lines from 10:00.
 
-- **A unit with a team that starts LATE ends with its PLAN** (the operator,
-  the same evening, on a first cut that ran the unit to the cell's 22:00: «no
-  — do its containers by its plan's finishing time; the plan has its
-  minutes»): a unit with a live cell whose own clock STARTS later than its
-  shift (within 12 h) is not cut at the shift's end at all
-  (`container_flow.unit_end_hours` leaves it out); `plan_ended` stops it past
-  the last hour its timeline needs anything. The timeline itself was always
-  the plan's: from the cell's start, each line Σ Общ.трудаёмкость ÷ N ÷ the
-  productive pace (`hourly_containers.team_timeline`). The cell's 22:00 is
-  only the register's required other half; it keeps the brigadir «on shift»
-  for messages (`on_shift`) and moves no container.
+- **Nothing else changed** (the operator, the next morning, on two cuts that
+  moved the unit's cut-off with the cell's clock: «he has a plan, just a
+  plan — no need adding this»): the team's containers are its plan's,
+  timed from 10:00 (`hourly_containers.team_timeline`), and stop when the
+  plan ends (`plan_ended`) as for every unit. The cell's 22:00 is only the
+  register's required other half and moves no container.
 - The clock is an ordinary «Smena vaqtlari» value from then on — change it
   there, no deploy.

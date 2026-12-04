@@ -15583,9 +15583,9 @@ def exchange_approver_suvonov() -> None:
 # 10:00 (the operator: «the containers … should be provided for him at 10 am»;
 # end: «look at when he finishes his plan»). The team's cell(s) get their own
 # clock 10:00–22:00 on «Smena vaqtlari» — «Soatlik» and the container flow
-# time the team's lines from 10:00 on, and the split stops when its plan ends
-# (`container_flow.unit_limits` — the unit's day runs to 22:00 now,
-# `unit_end_hours`). Once, under its flag; edit it later on «Smena vaqtlari».
+# time the team's lines from 10:00 on by its plan, and the split stops when its
+# plan ends (`plan_ended`). 22:00 is only the register's required other half.
+# Once, under its flag; edit it later on «Smena vaqtlari».
 A1283_TEN_FLAG = "oneshot:cell_hours_a1283_abdukarimov_10_dec04"
 
 
