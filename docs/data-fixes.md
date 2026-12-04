@@ -1168,6 +1168,11 @@ again («dont touch the plan who already filled it … just for shift one»). Th
 people_flag, src, dst)` — filled supervisors read first, then the plan, then
 the people with them skipped — so a further day is one three-line one-shot.
 
+**…and 4 Dec → 5 Dec** (`startup.shift1_copy_dec04`, flags
+`oneshot:plan_copy_dec04_to_dec05_shift1` and
+`oneshot:people_copy_dec04_to_dec05_shift1`, 2026-12-05 00:37 — run just
+after midnight, so the 5th is already «today»), the same words and rule.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md

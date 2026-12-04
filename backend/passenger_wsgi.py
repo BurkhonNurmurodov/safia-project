@@ -431,6 +431,8 @@ try:
     shift1_copy_nov30()
     from app.startup import shift1_copy_dec03
     shift1_copy_dec03()
+    from app.startup import shift1_copy_dec04
+    shift1_copy_dec04()
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

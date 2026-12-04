@@ -14241,6 +14241,17 @@ def shift1_copy_dec03() -> None:
                      date(2026, 12, 3), date(2026, 12, 4))
 
 
+# 5 Dec, 00:37: «make plans for 05.12.2026 getting from 04.12.2026 and people
+# too. dont touch the plan who already filled it … just for shift one».
+PLAN_COPY_DEC04_FLAG = "oneshot:plan_copy_dec04_to_dec05_shift1"
+PEOPLE_COPY_DEC04_FLAG = "oneshot:people_copy_dec04_to_dec05_shift1"
+
+
+def shift1_copy_dec04() -> None:
+    _shift1_copy_day(PLAN_COPY_DEC04_FLAG, PEOPLE_COPY_DEC04_FLAG,
+                     date(2026, 12, 4), date(2026, 12, 5))
+
+
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
 # from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
 # for their units: a 27 Nov row the copy's own transaction stamped (its
