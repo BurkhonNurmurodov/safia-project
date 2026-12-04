@@ -1125,6 +1125,9 @@ async def lifespan(app: FastAPI):
     # Suvonov Elshod's incoming transfers confirmed by Abdukarimov Sanjar (4 Dec, once).
     from app.startup import exchange_approver_suvonov
     later(exchange_approver_suvonov)
+    # Abdukarimov Sanjar's A1283 starts at 10:00 (4 Dec, once).
+    from app.startup import cell_hours_a1283_ten
+    later(cell_hours_a1283_ten)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

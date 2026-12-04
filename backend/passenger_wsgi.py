@@ -891,6 +891,8 @@ try:
     land_waiting_leader_links()
     from app.startup import exchange_approver_suvonov
     exchange_approver_suvonov()
+    from app.startup import cell_hours_a1283_ten
+    cell_hours_a1283_ten()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()

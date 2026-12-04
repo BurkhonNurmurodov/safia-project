@@ -1682,3 +1682,22 @@ today too» and «new hours to ask for».
   zaxirasi», above.)
 - Returns from the brigadirs (containers coming back to AXO are only what AXO
   records on «AXO zaxirasi»).
+
+## A team on a clock of its own — A1283 from 10:00 (2026-12-04)
+
+The operator: Abdukarimov Sanjar's team A1283 (Napoleon fasovka) starts work at
+10:00, «so the containers … should be provided for him at 10 am»; the end —
+«look at when he finishes his plan». Its cell(s) got their own clock
+10:00–22:00 on «Smena vaqtlari» (`startup.cell_hours_a1283_ten`, once, flag
+`oneshot:cell_hours_a1283_abdukarimov_10_dec04`; the admins' DM names the
+cells), so «Soatlik» and the flow time the team's lines from 10:00.
+
+- **A unit's day ends with its LATEST cell** (`container_flow.unit_end_hours`):
+  the shift's end (`shift_end_hours`), or later where one of its live cells
+  carries an own clock ending within 12 h after it. The split's shift-end cut
+  (`unit_limits`, `off_shift`) and a brigadir's «on shift» for messages
+  (`on_shift`) both read it — a team that starts two hours late is not cut at
+  20:00. The plan's end still stops it (`plan_ended`), which is the «when he
+  finishes his plan» half: 22:00 is only the latest the unit may be served.
+- The clock is an ordinary «Smena vaqtlari» value from then on — change it
+  there, no deploy.

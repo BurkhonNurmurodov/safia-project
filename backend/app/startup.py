@@ -15577,3 +15577,58 @@ def exchange_approver_suvonov() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 4 Dec: Abdukarimov Sanjar's team A1283 (Napoleon fasovka) starts work at
+# 10:00 (the operator: «the containers … should be provided for him at 10 am»;
+# end: «look at when he finishes his plan»). The team's cell(s) get their own
+# clock 10:00–22:00 on «Smena vaqtlari» — «Soatlik» and the container flow
+# time the team's lines from 10:00 on, and the split stops when its plan ends
+# (`container_flow.unit_limits` — the unit's day runs to 22:00 now,
+# `unit_end_hours`). Once, under its flag; edit it later on «Smena vaqtlari».
+A1283_TEN_FLAG = "oneshot:cell_hours_a1283_abdukarimov_10_dec04"
+
+
+def cell_hours_a1283_ten() -> None:
+    from app.models import Cell
+    from app.services import cell_lookup
+    from app.services.people import fold_name
+
+    title = "Smena vaqtlari · Abdukarimov Sanjar A1283 — 10:00 dan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A1283_TEN_FLAG).first():
+            return
+        w = fold_name("Abdukarimov Sanjar").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == w
+                 or fold_name(m.name).replace("kh", "x").startswith(w + " ")]
+        cells = []
+        if len(units) == 1:
+            cells = [c for c in cell_lookup.unit_cells(db, units[0].id)
+                     if cell_lookup.norm_code(c.get("sap_code")) == "A1283"]
+        if len(units) != 1 or not cells:
+            why = f"brigadir — {len(units)} ta mos; A1283 yacheykalari — {len(cells)}"
+            db.add(AppSetting(key=A1283_TEN_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] A1283 10:00: nothing set — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        done = []
+        for c in db.query(Cell).filter(Cell.id.in_([c["id"] for c in cells])).all():
+            was = f"{c.shift_start or '—'}–{c.shift_end or '—'}"
+            c.shift_start, c.shift_end = "10:00", "22:00"
+            done.append(f"{c.verifix_code} · {was} → 10:00–22:00")
+        db.add(AppSetting(key=A1283_TEN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A1283 10:00: {done}")
+        _dm_report("ok", title, status=f"{len(done)} ta yacheyka",
+                   rows=[("🕙", "Yacheykalar", done)],
+                   notes=[("ℹ️", "Konteynerlar endi 10:00–11:00 soatidan hisoblanadi; "
+                                 "reja tugagach to'xtaydi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A1283 10:00 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
