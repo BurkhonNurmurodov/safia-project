@@ -164,3 +164,45 @@ room with its block and floor — on the platform that is the cell's BO'LIM
   after `cell_leader`) — one string, Uzbek: name, room number, «A blok ·
   2-qavat» (`equipment_cells.bolim_text`); `null` where no linked cell has a
   bo'lim. Its manual line is in all four languages (`f_eq_cell_dept`).
+
+## Four cards over the register (2026-12-05)
+
+The operator asked for «main 4 info cards» on the page; these four were
+proposed and approved. They sit above the table (`Cards` in
+`pages/Equipment.jsx`), two by two on a phone, and are computed in the browser
+from the rows `/api/admin/equipment` already serves — no endpoint changed.
+
+- **What they count**: the WHOLE register, never the filtered rows (the /cells
+  cards' rule) — so pressing one never changes its own number.
+  1. **«Jami uskunalar»** — the row count, «Otdellar: N» (distinct departments
+     as the «Otdel» column prints them, the linked cell's bo'lim first) and the
+     three biggest of them (`FigureList`). While a filter narrows the table,
+     pressing it clears every filter.
+  2. **«Holati»** — the graded count, and A · B · C · «Baholanmagan» as ONE
+     `SplitBar` + `SplitLegend`. **The letters wear one neutral indigo ramp
+     (`GRADE_COLOR`, A darkest) and «no letter» the slate fold — never a
+     traffic light**: what the letters mean is still not stated (on the seed,
+     29 A · 66 B · 209 C reads more like an ABC criticality ranking than a
+     condition grade — the operator's call). Each legend item is a button
+     (`SplitLegend` `onPick`, the template's new prop): it shows only that
+     letter; pressed again, it clears it. «Baholanmagan» is now also an option
+     of the «Holati» filter (`NO_GRADE`).
+  3. **«Mas'ul biriktirilmagan»** — rows with no brigadir, no leader (both as
+     the columns print them: a LINKED row's are its cell's), no «Mas'ul
+     yacheyka» text and no «Mas'ul shaxs» (`GAPS.noOwner`); a meter of its
+     share and, under it, how many rows have a «Mas'ul shaxs» picked from
+     Verifix (`responsible_id`).
+  4. **«INV-kodi yoki seriyasi yo'q»** — rows missing either (`GAPS.noId`),
+     with «INV yo'q · seriya yo'q» under its meter.
+- **A gap card is ONE button** (KPICard `pressable`) opening exactly its rows:
+  the search and every filter are cleared, then the NEW «Kamchilik» filter is
+  set — its options are the four `GAPS` predicates (no one responsible · no
+  INV or serial · no INV · no serial), so the pick stands as a chip and is
+  cleared like any other. A card and its filter are ONE predicate, so the
+  number on the card is the number of rows it opens. With nothing missing a
+  gap card reads «Hammasida bor» in green and opens nothing.
+- Loading draws skeletons of the final size and every bar, legend and line is
+  always present, so the table never moves under the cards.
+- **A new card or gap**: a predicate in `GAPS` (+ its label in `GAP_LABEL`
+  and `equipmentText.js`, four languages) gives the filter option and the
+  count at once.

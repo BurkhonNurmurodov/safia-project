@@ -17,9 +17,19 @@
 // the linked cell's BO'LIM on the platform where it has one (2026-12-03 —
 // `cell_bolims`, printed the /cells way by `bolimLine`), else the typed text;
 // the filter, the search and the sort read what the column prints.
+//
+// Four cards head the page (2026-12-05, `Cards`): the total with the three
+// biggest departments, the condition letters as ONE split bar, then the two
+// gaps — no one responsible (no brigadir, leader, cell or «Mas'ul shaxs», the
+// linked cell's people counted) and no INV code or serial. Counted over the
+// whole register, never the filtered rows (the /cells cards' rule). A gap card
+// is ONE button opening exactly its rows (`showOnly`: every other filter and
+// the search cleared), and a letter in the condition legend does the same; the
+// pick stands as a chip of the «Kamchilik» / «Holati» filter. The letters wear
+// one neutral ramp, never a traffic light — what A · B · C mean is not stated.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge } from "lucide-react";
+import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
@@ -41,6 +51,9 @@ import { useLang } from "../context/LangContext";
 import { bolimLine } from "../utils/bolim";
 import { useTranslit } from "../utils/transliterate";
 import { SkeletonBlock } from "../components/ui/Skeleton";
+import KPICard from "../components/ui/KPICard";
+import { Meter, SplitBar, SplitLegend, FigureList } from "../components/ui/Meter";
+import { FOLD_COLOR } from "../utils/chartPalette";
 import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useET, fill } from "./equipmentText";
@@ -78,6 +91,24 @@ const peopleOf = (r, k) => (isLinked(r)
   : String(r[k] || "").split(",").map((n) => n.trim()).filter(Boolean).map((name) => ({ name, key: null })));
 const CODE_SPLIT = /[\s,;/]+/;
 
+// The register's gaps — the two gap cards and the «Kamchilik» filter read
+// these, so a card's number and the rows it opens are one predicate.
+const blank = (v) => !String(v ?? "").trim();
+const hasOwner = (r) => !blank(shownOf(r, "brigadir")) || !blank(shownOf(r, "leader")) || !blank(r.cell_code) || !blank(r.responsible);
+const GAPS = {
+  noOwner: (r) => !hasOwner(r),
+  noId: (r) => blank(r.inv_code) || blank(r.serial),
+  noInv: (r) => blank(r.inv_code),
+  noSerial: (r) => blank(r.serial),
+};
+const GAP_LABEL = { noOwner: "kpiNoOwner", noId: "kpiNoId", noInv: "gapNoInv", noSerial: "gapNoSerial" };
+// «Holati» without a letter — the condition filter's and the legend's fourth pick.
+const NO_GRADE = "none";
+const gradeOf = (r) => (GRADES.includes(r.status) ? r.status : NO_GRADE);
+// The letters' colours: ONE neutral ramp, darkest first — an order, never a
+// verdict (what A · B · C mean was never stated); no letter is the slate fold.
+const GRADE_COLOR = { a: "#4338ca", b: "#6366f1", c: "#a5b4fc", [NO_GRADE]: FOLD_COLOR };
+
 export default function Equipment() {
   const T = useET();
   const { tl, tx } = useTranslit();
@@ -90,7 +121,7 @@ export default function Equipment() {
     queryFn: () => api.get("/api/admin/equipment").then((r) => r.data.rows),
     placeholderData: keepPreviousData,
   });
-  const rows = listQ.data || [];
+  const rows = useMemo(() => listQ.data || [], [listQ.data]);
   // Whose face is on file — asked beside the list, never before it, so the
   // table paints at once with initials and a photo replaces them as it lands.
   const { data: photoVers } = usePhotoVersions();
@@ -99,6 +130,7 @@ export default function Equipment() {
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
   const [grade, setGrade] = useState("");
+  const [gap, setGap] = useState("");       // a key of GAPS — what a gap card opened
   const [sort, setSort] = useState({ key: "id", dir: "asc" });
   const [page, setPage] = useState(1);
   const reset = (fn) => (v) => { fn(v); setPage(1); };
@@ -158,7 +190,7 @@ export default function Equipment() {
     const deptLabel = (r) => deptOf.get(r.id)?.label || "";
     const n = fold(q).trim();
     const list = rows.filter((r) =>
-      (!dept || deptOf.get(r.id)?.key === dept) && (!grade || r.status === grade) &&
+      (!dept || deptOf.get(r.id)?.key === dept) && (!grade || gradeOf(r) === grade) && (!gap || GAPS[gap]?.(r)) &&
       (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) || fold(deptLabel(r)).includes(n) ||
         [r.responsible, shownOf(r, "brigadir"), shownOf(r, "leader")].some((v) => v && (fold(v).includes(n) || fold(tl(v)).includes(n)))));
     const dir = sortNow.dir === "asc" ? 1 : -1;
@@ -172,14 +204,38 @@ export default function Equipment() {
       if (y === "" && x !== "") return -1;
       return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
     });
-  }, [rows, q, dept, grade, sortNow, tl, deptOf]);
+  }, [rows, q, dept, grade, gap, sortNow, tl, deptOf]);
+
+  // The cards' figures — over the WHOLE register, never the filtered rows.
+  const stats = useMemo(() => {
+    const byDept = new Map();
+    const grades = { a: 0, b: 0, c: 0, [NO_GRADE]: 0 };
+    const gaps = Object.fromEntries(Object.keys(GAPS).map((k) => [k, 0]));
+    let picked = 0;
+    for (const r of rows) {
+      const d = deptOf.get(r.id);
+      if (d?.key) {
+        const e = byDept.get(d.key) || { key: d.key, label: d.label, n: 0 };
+        e.n += 1;
+        byDept.set(d.key, e);
+      }
+      grades[gradeOf(r)] += 1;
+      for (const k in GAPS) if (GAPS[k](r)) gaps[k] += 1;
+      if (r.responsible_id) picked += 1;
+    }
+    const top = [...byDept.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, 3);
+    return { total: rows.length, depts: byDept.size, top, grades, gaps, picked };
+  }, [rows, deptOf]);
 
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const at = Math.min(page, pageCount);
   const pageRows = shown.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE);
   const onSort = (k) => setSort((s) => (s.key === k ? { key: k, dir: s.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
-  const filtered = !!q || !!dept || !!grade;
-  const clearAll = () => { setQ(""); setDept(""); setGrade(""); setPage(1); };
+  const filtered = !!q || !!dept || !!grade || !!gap;
+  const clearAll = () => { setQ(""); setDept(""); setGrade(""); setGap(""); setPage(1); };
+  // A card opens exactly the rows it counted: everything else cleared, then its own pick.
+  const showOnly = (apply) => { clearAll(); apply(); };
+  const gradeLabel = (g) => (g === NO_GRADE ? T.noGrade : fill(T.grade, { g: g.toUpperCase() }));
 
   const sections = [
     {
@@ -188,9 +244,14 @@ export default function Equipment() {
       render: ({ close }) => <PickFilter searchable opts={depts} value={dept} onChange={reset(setDept)} close={close} />,
     },
     {
-      key: "status", icon: Gauge, label: T.fStatus, active: !!grade, display: grade ? T.grade.replace("{g}", grade.toUpperCase()) : "",
+      key: "status", icon: Gauge, label: T.fStatus, active: !!grade, display: grade ? gradeLabel(grade) : "",
       onClear: () => reset(setGrade)(""),
-      render: ({ close }) => <PickFilter opts={GRADES.map((g) => ({ value: g, label: fill(T.grade, { g: g.toUpperCase() }) }))} value={grade} onChange={reset(setGrade)} close={close} />,
+      render: ({ close }) => <PickFilter opts={[...GRADES, NO_GRADE].map((g) => ({ value: g, label: gradeLabel(g) }))} value={grade} onChange={reset(setGrade)} close={close} />,
+    },
+    {
+      key: "gap", icon: ListX, label: T.fGap, active: !!gap, display: gap ? T[GAP_LABEL[gap]] : "",
+      onClear: () => reset(setGap)(""),
+      render: ({ close }) => <PickFilter opts={Object.keys(GAPS).map((k) => ({ value: k, label: T[GAP_LABEL[k]] }))} value={gap} onChange={reset(setGap)} close={close} />,
     },
   ];
 
@@ -304,6 +365,11 @@ export default function Equipment() {
           action={<Button variant="secondary" onClick={() => listQ.refetch()} icon={<RotateCw size={14} />}>{T.retry}</Button>} />
       ) : (
         <>
+          <Cards T={T} stats={stats} loading={listQ.isPending} filtered={filtered} grade={grade}
+            onClear={clearAll}
+            onGap={(k) => showOnly(() => setGap(k))}
+            onGrade={(g) => (g === grade ? reset(setGrade)("") : showOnly(() => setGrade(g)))}
+            gradeLabel={gradeLabel} />
           <TableCard
             icon={Hammer}
             title={T.title}
@@ -315,7 +381,7 @@ export default function Equipment() {
             maxHeight="68vh"
             toolbar={<>
               <SearchInput value={q} onChange={reset(setQ)} placeholder={T.search} clearLabel={T.clear} className="w-full sm:w-72" />
-              <FilterPanel sections={sections} onClearAll={() => { setDept(""); setGrade(""); setPage(1); }} />
+              <FilterPanel sections={sections} onClearAll={() => { setDept(""); setGrade(""); setGap(""); setPage(1); }} />
               <Button size="lg" className="ml-auto" onClick={openNew} icon={<Plus size={15} />}>{T.add}</Button>
               <ColumnsPicker columns={pickerCols} order={colCfg.order} hidden={colCfg.hidden} onChange={onColsChange} />
             </>}
@@ -399,6 +465,96 @@ export default function Equipment() {
       )}
       {toast.node}
     </Layout>
+  );
+}
+
+/** The four cards over the register (2026-12-05). Figures load as skeletons of
+ *  their final size and every bar, legend and sub-line is always drawn, so the
+ *  table under them never moves. A gap card is ONE button (KPICard
+ *  `pressable`) opening exactly its rows; with nothing missing it reads «all
+ *  set» in green and opens nothing. */
+function Cards({ T, stats, loading, filtered, grade, onClear, onGap, onGrade, gradeLabel }) {
+  const loadingVal = <SkeletonBlock className="h-8 max-sm:h-7 w-14" />;
+  const gapColor = (n) => (n > 0 ? "#eab308" : "#22c55e");
+  const gapText = (n) => (n > 0 ? "var(--status-warn)" : "var(--text-1)");
+  const pct = (n) => (stats.total ? Math.round((n * 100) / stats.total) : 0);
+  const share = (n) => fill(T.kpiShare, { p: pct(n) });
+
+  const split = [...GRADES, NO_GRADE].map((g) => ({
+    key: g, label: g === NO_GRADE ? T.noGrade : g.toUpperCase(),
+    value: stats.grades[g], text: NUM.format(stats.grades[g]), color: GRADE_COLOR[g],
+  }));
+  const graded = stats.total - stats.grades[NO_GRADE];
+
+  const { noOwner, noId, noInv, noSerial } = stats.gaps;
+  const gaps = [
+    {
+      key: "noOwner", label: T.kpiNoOwner, tip: T.kpiNoOwnerTip, icon: UserX, n: noOwner,
+      sub: `${noOwner ? share(noOwner) : T.allSet} · ${fill(T.kpiPicked, { n: NUM.format(stats.picked) })}`,
+    },
+    {
+      key: "noId", label: T.kpiNoId, tip: T.kpiNoIdTip, icon: ScanBarcode, n: noId,
+      sub: noId ? fill(T.kpiNoIdSub, { inv: NUM.format(noInv), ser: NUM.format(noSerial) }) : T.allSet,
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <KPICard
+        label={T.kpiTotal}
+        icon={Boxes}
+        color={loading ? FOLD_COLOR : "#6366f1"}
+        valueColor="var(--text-1)"
+        value={loading ? loadingVal : NUM.format(stats.total)}
+        sub={loading ? " " : fill(T.kpiDepts, { n: NUM.format(stats.depts) })}
+        // While a filter narrows the table, the total is the way back to all of it.
+        pressable
+        onValueClick={!loading && filtered ? onClear : undefined}
+      >
+        <FigureList
+          rows={loading
+            ? [0, 1, 2].map((i) => ({ key: i, label: <SkeletonBlock className="inline-block align-middle h-2.5 w-24" />, value: "—" }))
+            : stats.top.map((d) => ({ key: d.key, label: d.label, title: d.label, value: NUM.format(d.n) }))}
+          empty={T.kpiNoDepts}
+        />
+      </KPICard>
+
+      <KPICard
+        label={T.kpiGrade}
+        tooltip={T.kpiGradeTip}
+        icon={Gauge}
+        color={FOLD_COLOR}
+        valueColor="var(--text-1)"
+        value={loading ? loadingVal : NUM.format(graded)}
+        unit={loading ? undefined : T.kpiGradedUnit}
+      >
+        <SplitBar parts={loading ? [] : split} height={8} />
+        <SplitLegend className="mt-2"
+          parts={loading ? split.map((p) => ({ ...p, text: "—" })) : split}
+          onPick={loading ? undefined : onGrade}
+          picked={grade}
+          pickTitle={(p) => (grade === p.key ? T.clear : fill(T.showOnly, { x: gradeLabel(p.key) }))} />
+      </KPICard>
+
+      {gaps.map((k) => (
+        <KPICard
+          key={k.key}
+          label={k.label}
+          tooltip={k.tip}
+          icon={k.icon}
+          color={loading ? FOLD_COLOR : gapColor(k.n)}
+          valueColor={loading ? undefined : gapText(k.n)}
+          value={loading ? loadingVal : NUM.format(k.n)}
+          sub={loading ? " " : k.sub}
+          // The whole card opens its rows, at every width.
+          pressable
+          onValueClick={!loading && k.n > 0 ? () => onGap(k.key) : undefined}
+        >
+          <Meter value={loading ? 0 : pct(k.n)} color={gapColor(k.n)} height={8}
+            label={loading ? undefined : `${k.label}: ${share(k.n)}`} />
+        </KPICard>
+      ))}
+    </div>
   );
 }
 
