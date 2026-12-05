@@ -2024,6 +2024,21 @@ def _named_history(db: Session, rows: list) -> list:
     return out
 
 
+def _tech_faces(db: Session, techs: list[dict]) -> list[dict]:
+    """`photo` on each technologist — Verifix holds their face, the answer
+    «Texnologlar biriktiruvi» gives (`routers/tech_cells._photo_emps`). It only
+    says a face EXISTS: the bytes stay behind that page's own door
+    (`/api/technologists/staff/{id}/photo`), so the cell page draws the face
+    for a viewer who may open that page and initials for everybody else."""
+    if any(t.get("employee_id") for t in techs):
+        from app.routers.tech_cells import _photo_emps
+        emps = _photo_emps(db)
+        for t in techs:
+            t["photo"] = bool(t.get("employee_id")
+                              and (emps.get(str(t["employee_id"])) or {}).get("photo"))
+    return techs
+
+
 @router.get("/cells/{cid}/details")
 def cell_details(cid: int, caller: dict = Depends(_caller),
                  db: Session = Depends(get_db)):
@@ -2178,7 +2193,7 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
         "skus": skus,
         # The technologists answering for the cell (services/tech_cells.py,
         # 2026-12-04) — name, shifts, phone; kept on /technologists/cells.
-        "technologists": tech_cells.of_cell(db, c.id),
+        "technologists": _tech_faces(db, tech_cells.of_cell(db, c.id)),
     }
 
 

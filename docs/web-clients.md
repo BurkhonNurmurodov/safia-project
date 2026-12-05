@@ -653,6 +653,44 @@ avatar drawn at 30 px. Every page that draws a `ProfileAvatar` paid the same.
 - Not done: the Verifix people photos (`/api/people/:id/photo`, `photoUrl`) —
   their URL names no version, so they stay `no-store`.
 
+## A profile's avatar is their photo, wherever it is drawn (2026-12-05)
+
+The operator, on a screenshot of `/cells/:id` whose brigadir and «Boshqaruvchi»
+tiles wore initials while both people had a photo on file: «Wherever you show
+the avatar for the profile, show the profile picture». The photo reached a
+surface only where its payload happened to carry `photo_ver` — the header, the
+rankings, the org chart, the chats — and every other one drew initials.
+
+- **The template holds the rule, not the call site.** `ProfileAvatar` takes
+  WHO — `profileKey`, `identity.profile_key`'s «supervisor:<unit id>» /
+  «<role>:<role_profiles id>» — and finds the photo itself. `photoVer` is now
+  three-valued: a number = that photo (a payload that already knows it, no
+  lookup); `null` / 0 = known to have none, no request at all; **left out
+  (undefined) = the avatar looks the version up**. A new surface that draws a
+  person with a profile passes their key and nothing else.
+- **The lookup is ONE read, shared**: `usePhotoVersions()` (same file) —
+  `GET /api/profiles/photo-versions` for every role in `PROFILE_TYPES`, under
+  the one key `PHOTO_VERSIONS_KEY`, five minutes fresh. It is asked only while
+  an avatar on screen needs it. `/leaders`, «Uskunalar» and «Brigadirlar KPI»
+  each kept a private copy of that read under a key of their own (two roles,
+  or one); they call the shared hook now. A photo upload or removal on
+  `/profile` invalidates it beside `my-profile-details`.
+- **Given a key with this release**: the people tiles of `/cells/:id`
+  (brigadir, «Boshqaruvchi», «Egasi») and `/skus/view` (`PersonTile`'s
+  `profileKey`), both people columns of `/skus`, the «Rahbariyat vazifalari»
+  cards (`p.key` is already «kind:id»), and the «Foydalanuvchilar» register —
+  `GET /admin/users` sends each registration's stamped `profile_key`, and the
+  row wears the profile's face **only once the request is approved**: the
+  claimed person's photo beside a waiting request would vouch for somebody
+  nobody has checked.
+- **A person with no platform profile has a Verifix face at most** —
+  `photoUrl`, behind the door of the page that keeps them. The cell page's
+  technologist tile draws it through «Texnologlar biriktiruvi»'s door for a
+  viewer who may open that page (`docs/technologists.md`), initials otherwise.
+- **Still initials, on purpose**: a profile with no photo; a worker on
+  «Yacheyka havotirlari» (no profile, no door of their own); and the «Safia
+  Honors» preview (`/gamification`), whose people are invented.
+
 ## «Yangilanish kerak» repairs the device before it gives up (2026-11-26)
 
 The operator's installed Safari app («Add to Dock») stood on «Yangilanish

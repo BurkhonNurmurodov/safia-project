@@ -25,6 +25,7 @@ import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import { usePersistentState } from "../hooks/usePersistentState";
 import api from "../utils/api";
+import { usePhotoVersions } from "../components/ui/ProfileAvatar";
 import { exportXlsx } from "../utils/exportXlsx";
 import { TXT, fill } from "./brigadirsKpiText";
 import { OkkTab, PlaceholderTab, TurnoverTab } from "../components/brigadirkpi/BkpiTabs";
@@ -94,14 +95,9 @@ export default function BrigadirsKpi() {
     staleTime: 5 * 60_000,
   });
 
-  // The brigadirs' faces — one small read of every unit profile with a photo
-  // (the /leaders ranking's own), keyed «supervisor:<unit id>».
-  const { data: photoVers } = useQuery({
-    queryKey: ["profile-photo-versions", "supervisor"],
-    queryFn: () => api.get("/api/profiles/photo-versions", { params: { roles: "supervisor" } }).then((r) => r.data?.versions || {}),
-    staleTime: 5 * 60_000,
-    retry: 0,
-  });
+  // The brigadirs' faces — the one small read every avatar shares
+  // (`usePhotoVersions`), keyed «supervisor:<unit id>».
+  const { data: photoVers } = usePhotoVersions();
 
   // A brigadir pick the narrowed list no longer offers is dropped.
   const brigOpts = useMemo(() => (data?.options?.brigadirs || [])

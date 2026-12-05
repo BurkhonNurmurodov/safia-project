@@ -71,6 +71,12 @@ function Chip({ color, dot = false, children }) {
   );
 }
 
+// Whose FACE a registration's avatar wears: the profile's, and only once the
+// request is APPROVED — the account is then a holder of that profile. A waiting
+// or refused request keeps its initials: the claimed person's photo beside it
+// would vouch for somebody nobody has checked yet.
+const faceOf = (role) => (role.status === "approved" && role.profile_key) || undefined;
+
 function StatusBadge({ status }) {
   const { t } = useLang();
   return <Chip dot color={STATUS_COLOR[status] ?? STATUS_COLOR.pending}>{t(`admin.users.status.${status}`)}</Chip>;
@@ -357,7 +363,7 @@ export default function UsersManagement() {
                   style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}
                 >
                   <div className="flex items-center gap-2.5">
-                    <ProfileAvatar name={shown} colorKey={raw} size={36} />
+                    <ProfileAvatar name={shown} colorKey={raw} profileKey={faceOf(role)} size={36} />
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-sm truncate" style={{ color: "var(--text-1)" }}>{shown}</div>
                       <div className="text-[11px] truncate" style={{ color: "var(--text-3)" }}>
@@ -427,7 +433,7 @@ export default function UsersManagement() {
                   <tr key={`${user.id}-${role.id}`} className="group">
                     <td className="py-2 px-3">
                       <div className="flex items-center gap-2.5">
-                        <ProfileAvatar name={shown} colorKey={raw} size={28} />
+                        <ProfileAvatar name={shown} colorKey={raw} profileKey={faceOf(role)} size={28} />
                         <span className="font-medium truncate max-w-[18rem]" style={{ color: "var(--text-1)" }} title={shown}>
                           {shown || "—"}
                         </span>

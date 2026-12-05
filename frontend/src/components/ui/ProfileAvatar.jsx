@@ -21,6 +21,16 @@ import { useAuth } from "../../context/AuthContext";
  * request carries `_browserKept` — see utils/api.js. The picture is asked for
  * at the size it is drawn (`servedSize`): a 30 px avatar in a table row was
  * the full 512 px file, twelve times the bytes it needed.
+ *
+ * A PROFILE'S AVATAR IS THEIR PHOTO, WHEREVER IT IS DRAWN (the operator,
+ * 2026-12-05). The caller says WHO — `profileKey`, "supervisor:<unit id>" or
+ * "<role>:<role_profiles id>" — and the avatar finds the photo itself: a
+ * payload that already carries the photo's version passes `photoVer` (a
+ * number, or null for «none»), and one that does not leaves it OUT, which
+ * makes the avatar look the version up in `usePhotoVersions` — one small read
+ * shared by every avatar on the page. So a new surface that draws a person
+ * with a profile only has to pass their key; initials stay for a profile with
+ * no photo and for a person with no profile.
  */
 
 /** The size to ask the server for, for an avatar drawn at `size` CSS px: the
@@ -38,6 +48,28 @@ export function useMyProfileDetails() {
     queryFn: () => api.get("/api/profiles/me/details").then((r) => r.data),
     enabled: auth?.status === "approved",
     staleTime: 60_000,
+  });
+}
+
+/** Every role a profile key can name (backend `profiles.PROFILE_TYPES`). Spelled
+ *  out, never «all»: the endpoint answers nothing for a word it does not know. */
+const PHOTO_ROLES = "top-manager,shift-manager,supervisor,leader,admin,guest,idle-owner";
+
+/** {profile key: photo version} for every profile that HAS a photo — ONE read
+ *  under ONE key, shared by every avatar and every page that needs to know
+ *  whose face is on file (a profile with no photo is absent, and is never
+ *  asked for bytes). `ProfileAvatar` reads it by itself when it is given a
+ *  `profileKey` and no `photoVer`; a page calls it only to decide something
+ *  of its own from the answer. A photo upload or removal invalidates it. */
+export const PHOTO_VERSIONS_KEY = ["profile-photo-versions"];
+export function usePhotoVersions(enabled = true) {
+  return useQuery({
+    queryKey: PHOTO_VERSIONS_KEY,
+    queryFn: () => api.get("/api/profiles/photo-versions", { params: { roles: PHOTO_ROLES } })
+      .then((r) => r.data?.versions || {}),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: 0,
   });
 }
 
@@ -63,8 +95,11 @@ export function nameToColor(name = "") {
 export default function ProfileAvatar({
   name = "",        // display name (initials fallback)
   colorKey,         // hue source — raw canonical name, stable across languages
-  profileKey,       // "role:id" — enables the photo fetch
-  photoVer,         // photo version from the API; falsy = no photo, no request
+  profileKey,       // "role:id" — WHO this is; enables the photo
+  // The photo's version, where the payload carries it: a number = fetch that
+  // photo, null / 0 = known to have none (no request at all). Left OUT
+  // (undefined) the avatar looks it up itself by `profileKey`.
+  photoVer,
   // An API path to fetch the photo from instead of a profile's — a person
   // with no platform profile (the «Xodim kartasi» Verifix photo,
   // /api/people/:id/photo). Same blob fetch, same initials fallback.
@@ -84,17 +119,21 @@ export default function ProfileAvatar({
   fallback,
 }) {
   const s = servedSize(size);
+  // The version: the caller's where it gave one, else the shared lookup's.
+  const lookup = Boolean(profileKey) && photoVer === undefined && !photoUrl;
+  const { data: versions } = usePhotoVersions(lookup);
+  const ver = lookup ? versions?.[profileKey] : photoVer;
   const { data: blob } = useQuery({
-    queryKey: photoUrl ? ["avatar-url", photoUrl] : ["avatar", profileKey, photoVer, s ?? 0],
+    queryKey: photoUrl ? ["avatar-url", photoUrl] : ["avatar", profileKey, ver, s ?? 0],
     queryFn: () =>
       (photoUrl
         ? api.get(photoUrl, { responseType: "blob" })
         : api.get(`/api/profiles/photo/${encodeURIComponent(profileKey)}`, {
           responseType: "blob",
-          params: s ? { v: photoVer, s } : { v: photoVer },
+          params: s ? { v: ver, s } : { v: ver },
           _browserKept: true,
         })).then((r) => r.data),
-    enabled: Boolean(photoUrl || (profileKey && photoVer)),
+    enabled: Boolean(photoUrl || (profileKey && ver)),
     staleTime: Infinity,
     retry: 0,
   });

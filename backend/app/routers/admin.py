@@ -579,6 +579,10 @@ def list_users(
                     "role_id":     r.role_id,
                     "full_name":   r.full_name,
                     "status":      r.status,
+                    # The profile this registration is stamped to — whose
+                    # photo the row's avatar wears once it is approved. None
+                    # for a row never stamped (its avatar stays initials).
+                    "profile_key": r.profile_key,
                     "created_at":  r.created_at.isoformat()  if r.created_at  else None,
                     "approved_at": r.approved_at.isoformat() if r.approved_at else None,
                 }

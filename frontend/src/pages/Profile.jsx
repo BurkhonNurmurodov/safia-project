@@ -17,7 +17,7 @@ import FormField from "../components/ui/FormField";
 import StyledSelect from "../components/ui/StyledSelect";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import LangTextInput from "../components/ui/LangTextInput";
-import ProfileAvatar, { useMyProfileDetails } from "../components/ui/ProfileAvatar";
+import ProfileAvatar, { useMyProfileDetails, PHOTO_VERSIONS_KEY } from "../components/ui/ProfileAvatar";
 import CellLink from "../components/ui/CellLink";
 import CellFormModal from "../components/CellFormModal";
 import GroupBadge from "../components/ui/GroupBadge";
@@ -2081,6 +2081,8 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
     qc.invalidateQueries({ queryKey: ["admin-users"] });
     // Editing yourself must reach the header and sidebar avatar/name too.
     qc.invalidateQueries({ queryKey: ["my-profile-details"] });
+    // …and a new or removed photo every avatar that looks its version up.
+    qc.invalidateQueries({ queryKey: PHOTO_VERSIONS_KEY });
     reloadTranslations();
   };
   const notify = (msg, tone) => toast.show(msg, tone);

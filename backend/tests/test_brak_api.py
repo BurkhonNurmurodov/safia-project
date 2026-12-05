@@ -18,9 +18,9 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app.database import get_db  # noqa: E402
-from app.models import BrakRead, BrakRecord, SheetSource  # noqa: E402
+from app.models import AdminBlock, BrakRead, BrakRecord, SheetSource, SuperAdmin  # noqa: E402
 from app.routers import brak as brak_router  # noqa: E402
-from app.services import brak  # noqa: E402
+from app.services import admin_guard, brak  # noqa: E402
 from app.services import brak_parse as bp  # noqa: E402
 
 try:
@@ -40,7 +40,12 @@ def _jsonb(element, compiler, **kw):   # noqa: ANN001 — the read log's notes, 
 def make_client():
     """(client, Session, engine) — a bare app carrying only the brak router."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    for model in (BrakRecord, BrakRead, SheetSource):
+    # The two tables the admin guard reads on every admin request
+    # (`admin_guard.owners` / `blocks`) stand here too, empty. Without them
+    # these tests passed only inside the 30 s another test had left that
+    # guard's cache warm — so they failed wherever the Postgres tests skip (a
+    # cloud session), and the commit gate refused every deploy from there.
+    for model in (BrakRecord, BrakRead, SheetSource, SuperAdmin, AdminBlock):
         model.__table__.create(engine)
     Session = sessionmaker(bind=engine)
     rows = [dict(r) for r in ROWS]
@@ -73,11 +78,13 @@ class Api(unittest.TestCase):
         cls.client, cls.Session, cls.engine = make_client()
         cls._ids = mock.patch.object(brak, "cell_ids", lambda db, codes: {})
         cls._ids.start()
+        admin_guard.forget()      # this database's answer, not a neighbour's
 
     @classmethod
     def tearDownClass(cls):
         cls._ids.stop()
         cls.engine.dispose()
+        admin_guard.forget()
 
     def test_every_route_is_behind_the_page(self):
         guarded = 0

@@ -470,7 +470,9 @@ export default function DayTasksCard({ params }) {
         {/* WHO it was set for — the card's foot, on every card. */}
         <div className="mt-auto flex items-center gap-2 px-3 py-2 min-w-0"
           style={{ background: "var(--bg-inner)", borderTop: line }}>
-          <ProfileAvatar name={name} colorKey={p.name} size={24} />
+          {/* `p.key` is «kind:id» — a brigadir's unit, a leader's profile:
+              the very key their photo is filed under. */}
+          <ProfileAvatar name={name} colorKey={p.name} profileKey={p.key || undefined} size={24} />
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-xs font-semibold truncate" style={{ color: "var(--text-1)" }} title={name}>{name}</span>
             <span className="block text-[11px] truncate" style={{ color: "var(--text-3)" }} title={caption}>{caption}</span>

@@ -902,6 +902,16 @@ was never set. The operator asked for them in the gate after the first full run.
 - **A failure here is a real stop.** If a Postgres test fails on a machine that
   has a server, the commit and the deploy both wait. Fix the test or the code;
   do not unset `SAFIA_TEST_PG` to get past it.
+- **A test that runs WITHOUT Postgres must pass alone** (2026-12-05). The
+  guards keep 30-second caches in the process (`admin_guard.owners` /
+  `blocks`), and `tests/test_brak_api.py` — a bare app on SQLite holding three
+  tables — passed only while a Postgres test just before it had left those
+  caches warm. Where the Postgres tests skip (every cloud session) the guard
+  asked SQLite for `super_admins`, three tests errored, and the gate refused
+  every cloud deploy from v4.768.0 on. Its database now holds the guard's two
+  tables and the class drops the caches around itself. Check a new SQLite test
+  the same way: `python -m unittest tests.<module>` on its own, no
+  `SAFIA_TEST_PG`.
 
 ## The speed audit of 14 Nov 2026 — what repeated, and the rules it leaves
 

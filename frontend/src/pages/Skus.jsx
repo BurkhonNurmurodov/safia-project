@@ -39,10 +39,12 @@ const CODED = "#3b82f6";
 const CODELESS = "#a855f7";
 const NO_ROWS = [];
 
-function Person({ raw, shown }) {
+// `pkey` is the person's profile key — their photo is the avatar where they
+// have one (`ProfileAvatar` looks it up), their initials where they do not.
+function Person({ raw, shown, pkey }) {
   return (
     <span className="flex items-center gap-2 min-w-0">
-      <ProfileAvatar name={shown} colorKey={raw} size={22} className="flex-shrink-0" />
+      <ProfileAvatar name={shown} colorKey={raw} profileKey={pkey || undefined} size={22} className="flex-shrink-0" />
       <span className="truncate" title={shown}>{shown}</span>
     </span>
   );
@@ -91,7 +93,9 @@ export default function Skus() {
           id: `${s.key}|${p.cell ?? `u${p.unit}:${p.wc}`}`, key: s.key, sap: s.sap,
           name: tx(s.name), cellId: p.cell, cell: c, wc: p.wc,
           unit: p.unit, unitShift: u.shift, sup: u.name || "", supShown: tl(u.name || ""),
+          supKey: p.unit ? `supervisor:${p.unit}` : null,
           owner, ownerShown: owner ? tl(owner) : "",
+          ownerKey: owner ? `leader:${c.owner_id}` : null,
         });
       }
     }
@@ -205,7 +209,7 @@ export default function Skus() {
   ) : (
     <span style={{ color: "var(--status-warn)" }} title={r.wc}>{t("skus.noCell")}</span>
   ));
-  const ownerOf = (r) => (r.owner ? <Person raw={r.owner} shown={r.ownerShown} />
+  const ownerOf = (r) => (r.owner ? <Person raw={r.owner} shown={r.ownerShown} pkey={r.ownerKey} />
     : r.cellId ? <span style={{ color: "var(--status-warn)" }}>{t("skus.noOwner")}</span> : null);
 
   const mobile = loading ? (
@@ -231,7 +235,7 @@ export default function Skus() {
             <div className="flex-shrink-0 text-sm">{cellOf(r, false)}</div>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]" style={{ color: "var(--text-1)" }}>
-            {[[t("admin.profiles.colCellOwner"), ownerOf(r)], [t("admin.profiles.colSupervisor"), <Person key="s" raw={r.sup} shown={r.supShown} />]].map(([label, v]) => (
+            {[[t("admin.profiles.colCellOwner"), ownerOf(r)], [t("admin.profiles.colSupervisor"), <Person key="s" raw={r.sup} shown={r.supShown} pkey={r.supKey} />]].map(([label, v]) => (
               <div key={label} className="min-w-0">
                 <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-3)" }}>{label}</div>
                 {v || <span style={{ color: "var(--text-4)" }}>—</span>}
@@ -319,7 +323,7 @@ export default function Skus() {
               <td className="px-3 py-2 truncate font-medium" style={{ color: "var(--text-1)" }} title={r.name}>{r.name}</td>
               <td className="px-3 py-2 whitespace-nowrap">{cellOf(r)}</td>
               <td className="px-3 py-2">{ownerOf(r)}</td>
-              <td className="px-3 py-2"><Person raw={r.sup} shown={r.supShown} /></td>
+              <td className="px-3 py-2"><Person raw={r.sup} shown={r.supShown} pkey={r.supKey} /></td>
             </tr>
           ))}
         </tbody>

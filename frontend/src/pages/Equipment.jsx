@@ -12,7 +12,7 @@
 // print a person SHORT — «A. Masuda» (`shortPerson`), whole on hover — behind
 // their avatar (2026-12-03): the initials paint with the table, the photo
 // follows once `/api/profiles/photo-versions` answers (one small read, the
-// /leaders board's own cache key), and only for the rows on screen. A name
+// one every avatar shares — `usePhotoVersions`), and only for the rows on screen. A name
 // opens the person's «Xodim kartasi» (`PersonLink`). «Bo'lim» (department) is
 // the linked cell's BO'LIM on the platform where it has one (2026-12-03 —
 // `cell_bolims`, printed the /cells way by `bolimLine`), else the typed text;
@@ -34,7 +34,7 @@ import Button from "../components/ui/Button";
 import StyledSelect from "../components/ui/StyledSelect";
 import ColumnsPicker from "../components/ui/ColumnsPicker";
 import { PersonLink } from "../components/people/peopleUtil";
-import ProfileAvatar from "../components/ui/ProfileAvatar";
+import ProfileAvatar, { usePhotoVersions } from "../components/ui/ProfileAvatar";
 import { shortPerson } from "../utils/personName";
 import CellLink from "../components/ui/CellLink";
 import { useLang } from "../context/LangContext";
@@ -93,14 +93,7 @@ export default function Equipment() {
   const rows = listQ.data || [];
   // Whose face is on file — asked beside the list, never before it, so the
   // table paints at once with initials and a photo replaces them as it lands.
-  const photoQ = useQuery({
-    queryKey: ["profile-photo-versions", "leader,supervisor"],
-    queryFn: () => api.get("/api/profiles/photo-versions",
-      { params: { roles: "leader,supervisor" } }).then((r) => r.data?.versions || {}),
-    staleTime: 5 * 60_000,
-    retry: 0,
-  });
-  const photoVers = photoQ.data;
+  const { data: photoVers } = usePhotoVersions();
 
   // ── filters, sort, page ────────────────────────────────────────────────────
   const [q, setQ] = useState("");

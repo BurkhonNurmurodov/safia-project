@@ -202,9 +202,14 @@ history. What the seed did and did not do:
   `GET /staff/{tid}/photo` serves it to anybody who may open the page — keyed
   by the TECHNOLOGIST, never by an employee id (the assessment's
   `candidate_photo` rule), so the door opens nobody else's face. No photo, or
-  nobody in Verifix: initials on the name's hue (`ProfileAvatar`). The cell
-  page's tile keeps its initials, like the brigadir's beside it — that page is
-  open to every signed-in user, and a Verifix photo there was not asked for.
+  nobody in Verifix: initials on the name's hue (`ProfileAvatar`). **The cell
+  page's tile wears the same face from 5 Dec** (the operator: «Wherever you
+  show the avatar for the profile, show the profile picture»): `cell_details`
+  answers `photo` per technologist (`profiles._tech_faces`) and the tile asks
+  THIS page's door for the bytes — so the face is drawn for a viewer who may
+  open «Texnologlar biriktiruvi» (`useCanOpen("technologists")`) and stays
+  initials for everybody else. The cell page is open to every signed-in user;
+  the door is not widened for it.
 
 **The cell page** (`/cells/:id`): `cell_details` answers `technologists`
 (`of_cell`), and each is a `PersonTile` beside the brigadir's and the

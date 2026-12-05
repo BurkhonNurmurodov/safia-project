@@ -378,6 +378,10 @@ export default function CellDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const canSku = useCanOpen("skus");   // a line opens its SKU page (/skus/view)
+  // A technologist's face is their Verifix photo, served by «Texnologlar
+  // biriktiruvi»'s own door — so it is drawn for a viewer who may open that
+  // page, and never asked for by anybody else (initials there).
+  const canTechFace = useCanOpen("technologists");
   const { t, lang } = useLang();
   const { tl, tx } = useTranslit();
   // «Zagruzkada hisoblanadi» is written through the register's own PUT
@@ -561,6 +565,8 @@ export default function CellDetails() {
     {
       key: "sup", role: t("admin.profiles.colSupervisor"),
       raw: sup?.name || null, empty: t("admin.profiles.cellNoSupervisor"), warn: true,
+      // Whose face the tile wears — the profile's key (`identity.profile_key`).
+      profileKey: sup?.id ? `supervisor:${sup.id}` : undefined,
       meta: [
         sup?.archived && <span key="arch">{t("cellPage.archived")}</span>,
         pendChip("manager_id"),
@@ -570,6 +576,7 @@ export default function CellDetails() {
       key: "mgr",
       role: same ? `${t("admin.profiles.colCellManager")} · ${t("admin.profiles.colCellOwner")}` : t("admin.profiles.colCellManager"),
       raw: leader?.name || null, empty: t("admin.profiles.cellUnassigned"), warn: true,
+      profileKey: leader?.id ? `leader:${leader.id}` : undefined,
       tip: same ? own.tip : "",
       meta: [
         vfx?.manager_mode === "manual" && <ManualMark key="manual" />,
@@ -585,6 +592,7 @@ export default function CellDetails() {
     !same && {
       key: "owner", role: t("admin.profiles.colCellOwner"),
       raw: owner?.name || null, empty: t("admin.profiles.cellUnassigned"), warn: false,
+      profileKey: owner?.id ? `leader:${owner.id}` : undefined,
       tip: own.tip, meta: own.notes,
     },
     // Each technologist answering for the cell — their shift and the phone to
@@ -594,6 +602,7 @@ export default function CellDetails() {
     ...(technologists || []).map((p) => ({
       key: `tech-${p.id}`, role: t("cellPage.technologist"), raw: p.name,
       employeeId: p.employee_id || undefined, plain: !p.employee_id,
+      photoUrl: p.photo && canTechFace ? `/api/technologists/staff/${p.id}/photo?size=96` : undefined,
       meta: [
         p.shifts?.length > 0 && <span key="shift" className="tabular-nums">{fill(t("cellPage.techShift"), { s: p.shifts.join(" · ") })}</span>,
         p.phone && (
@@ -696,7 +705,7 @@ export default function CellDetails() {
                             // The cell's code narrows namesakes on /people — a
                             // brigadir is not one of the cell's own workers.
                             code={p.key === "sup" ? undefined : c.verifix_code} empty={p.empty} warn={p.warn}
-                            meta={p.meta} tip={p.tip} action={p.action}
+                            meta={p.meta} tip={p.tip} action={p.action} profileKey={p.profileKey} photoUrl={p.photoUrl}
                             employeeId={p.employeeId} plain={p.plain} className={tileSpan(i)} />
               ))}
             </div>

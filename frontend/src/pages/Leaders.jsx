@@ -13,7 +13,7 @@ import {
   ChevronRight, ChevronDown, ChevronLeft, Medal, Globe,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import ProfileAvatar from "../components/ui/ProfileAvatar";
+import ProfileAvatar, { usePhotoVersions } from "../components/ui/ProfileAvatar";
 import StyledSelect from "../components/ui/StyledSelect";
 import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -2709,15 +2709,9 @@ export default function Leaders() {
   // prints, so the name is resolved to a profile here — a leader by the
   // profile id their rows and roster entry carry, a brigadir by their unit's
   // id — and a name that resolves to two profiles (namesakes) keeps its
-  // initials rather than wearing somebody's photo. Versions come from one
-  // small read of every leader / brigadir profile that has a photo.
-  const { data: photoVers } = useQuery({
-    queryKey: ["profile-photo-versions", "leader,supervisor"],
-    queryFn: () => api.get("/api/profiles/photo-versions",
-      { params: { roles: "leader,supervisor" } }).then((r) => r.data?.versions || {}),
-    staleTime: 5 * 60_000,
-    retry: 0,
-  });
+  // initials rather than wearing somebody's photo. Versions come from the
+  // one small read every avatar shares (`usePhotoVersions`).
+  const { data: photoVers } = usePhotoVersions();
   const profileOfName = useMemo(() => {
     const lead = new Map(), unit = new Map();
     const add = (m, name, key) => {
