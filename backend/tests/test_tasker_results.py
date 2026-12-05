@@ -70,6 +70,17 @@ class KruScoresTest(unittest.TestCase):
         scores, n = kru_scores(self.AUDITS, self.CMAP, self.CELLS, {2}, FIRST, LAST)
         self.assertEqual((scores, n), ({"2026-12-01": 100.0}, 1))
 
+    def test_one_department_audit_copied_onto_its_cells_counts_once(self):
+        # KRU rates the department: 2811 and 9122 (both shift 1) carry the SAME
+        # audit on 3 Dec (80) — one audit, not two — beside a second one at 60.
+        audits = [
+            {"id": 11, "day": date(2026, 12, 3), "workshop": "2811 - Фасовка", "workshop_id": 7, "rating": 80.0},
+            {"id": 12, "day": date(2026, 12, 3), "workshop": "9122 - Цех", "workshop_id": 10, "rating": 80.0},
+            {"id": 13, "day": date(2026, 12, 3), "workshop": "2811 - Фасовка", "workshop_id": 7, "rating": 60.0},
+        ]
+        scores, n = kru_scores(audits, self.CMAP, self.CELLS, {1}, FIRST, LAST)
+        self.assertEqual((scores, n), ({"2026-12-03": 70.0}, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

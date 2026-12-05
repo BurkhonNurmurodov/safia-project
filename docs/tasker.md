@@ -372,6 +372,18 @@ operator opens it on the Access tab**; reach = the plant the viewer may see.
     cells (in the viewer's reach) on a shift asked. A day = the mean over the
     shifts asked of each shift's audits that day — Tasker's own arithmetic
     (`tasker_results.kru_scores`). A room on no cell counts for no department.
+  - **KRU rates the DEPARTMENT, not the cell** (2026-12-05, the operator:
+    «everyone is confirming KRU rates the departments not cells … group the
+    cells with same date of inspection and the same scores»): the panel writes
+    one audit onto a row per cell, so a department's rows of ONE date and ONE
+    score (to the hundredth) are one audit — counted once in «KRU o'rtachasi
+    · N audit», weighed once in the day's mean, and once in «Brigadirlar
+    reytingi»' audit count (keyed by department too, so two departments' audits
+    never merge; `kru_days`). Production, November 2026: 1,245 rows, 1,057
+    distinct date + score pairs plant-wide, 96 pairs on 2–8 rows. KRU's scores
+    are coarse (75 · 83.78 · 100 recur), so two separate audits of one
+    department on one day with the same score also count once — the rule as
+    asked.
   - **A month whose KRU «По дням» was never read** (every month before this
     deploy, until the clock or «Yangilash» reaches it) is read from the panel on
     a thread when the page asks (`_kru_behind`, both KRU reports of that one

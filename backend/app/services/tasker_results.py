@@ -288,29 +288,32 @@ def by_cell(audits: list[dict], cmap: dict) -> dict:
 
 def kru_days(placed: dict, cells: list[dict], shifts: set[int],
              first: date, last: date) -> tuple[dict[str, float], dict]:
-    """({iso day: KRU score}, {audit id: its day}) over the audits `placed`
-    (`by_cell`) on `cells` — each with its `shift` — on a shift asked: a
-    shift-day is the mean of its audits (each once), a day the mean over the
-    shifts asked (`combine`)."""
-    per: dict[tuple[int, date], dict] = {}
+    """({iso day: KRU score}, {(day, score): day}) over the audits `placed`
+    (`by_cell`) on `cells` — each with its `shift` — on a shift asked. KRU
+    rates the DEPARTMENT, not the cell (2026-12-05, the operator): the panel
+    writes one audit onto a row per cell, so the department's rows of ONE date
+    and ONE score are one audit. A shift-day is the mean of its audits, a day
+    the mean over the shifts asked (`combine`)."""
+    per: dict[tuple[int, date], set[float]] = {}
     for c in cells:
         s = c.get("shift")
         if s not in shifts:
             continue
         for a in placed.get(c.get("id")) or ():
             if first <= a["day"] <= last:
-                per.setdefault((s, a["day"]), {})[a["id"]] = float(a["rating"])
+                per.setdefault((s, a["day"]), set()).add(round(float(a["rating"]), 2))
     by_shift: dict[str, dict[str, float]] = {}
     for (s, d), vals in per.items():
-        by_shift.setdefault(str(s), {})[d.isoformat()] = sum(vals.values()) / len(vals)
-    return combine(by_shift, shifts), {i: d for (_s, d), v in per.items() for i in v}
+        by_shift.setdefault(str(s), {})[d.isoformat()] = sum(vals) / len(vals)
+    return combine(by_shift, shifts), {(d, v): d for (_s, d), vals in per.items() for v in vals}
 
 
 def kru_scores(audits: list[dict], cmap: dict, cells: list[dict], shifts: set[int],
                first: date, last: date) -> tuple[dict[str, float], int]:
     """({iso day: KRU score}, audits counted) — `audits` are «По дням» rows
     {id, day, workshop, workshop_id, rating}; one counts for the department
-    when the cell it is placed on is one of `cells` on a shift asked."""
+    when the cell it is placed on is one of `cells` on a shift asked, and the
+    department's rows of one date and one score count once (`kru_days`)."""
     scores, ids = kru_days(by_cell(audits, cmap), cells, shifts, first, last)
     return scores, len(ids)
 
@@ -506,11 +509,12 @@ def unit_dots(db: Session, unit_ids: Iterable[int], d_from: date, d_to: date) ->
                 continue
             placed = by_cell([{"id": r.id, "day": r.day, "workshop": r.workshop, "workshop_id": r.workshop_id,
                                "rating": r.rating} for r in rows], panel_audits._cmap(db, last))
-            for _bid, uid, cells, sh in pairs:
+            for bid, uid, cells, sh in pairs:
                 scores, ids = kru_days(placed, cells, sh, first, last)
                 for day, v in scores.items():
                     out["kru"].setdefault(uid, []).append((date.fromisoformat(day), v))
-                out["kru_audits"].setdefault(uid, {}).update(ids)
+                # One audit per department, date and score: two departments' never merge.
+                out["kru_audits"].setdefault(uid, {}).update({(bid, *k): d for k, d in ids.items()})
         except Exception:  # noqa: BLE001 — KRU's figure only
             db.rollback()
             log.warning("leaderboard: KRU %s failed", first, exc_info=True)
