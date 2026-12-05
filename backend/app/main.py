@@ -412,6 +412,8 @@ async def lifespan(app: FastAPI):
     later(assistant_top_managers)
     later(speech_on_voice_key)
     later(orb_on_voice_key)
+    from app.startup import equipment_on_review_key
+    later(equipment_on_review_key)        # 5 Dec: the equipment judge on the reviewer's key
     from app.startup import container_receive_brigadirs
     later(container_receive_brigadirs)
     from app.startup import container_flow_managers_alerts_on

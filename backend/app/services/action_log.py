@@ -656,6 +656,9 @@ _SKIP = (
     "/api/ops/",
     # «Pechlar»: the oven collector's readings, one post a minute — telemetry.
     "/api/ovens/collector/",
+    # «AI kalitlari» → «Uskuna tozaligi — sinov»: a photo judged by hand.
+    # Nothing is stored and nothing changes; the call is counted in `ai_usage`.
+    "/api/admin/ai/equipment/try",
 )
 
 _PREFIXES = ("/api/", "/admin/")

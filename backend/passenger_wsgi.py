@@ -358,6 +358,8 @@ try:
     assistant_top_managers()
     speech_on_voice_key()
     orb_on_voice_key()
+    from app.startup import equipment_on_review_key
+    equipment_on_review_key()
     from app.startup import container_receive_brigadirs
     container_receive_brigadirs()
     from app.startup import container_flow_managers_alerts_on

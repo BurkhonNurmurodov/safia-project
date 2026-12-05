@@ -554,7 +554,10 @@ tab, and so does the choice of key + model for every feature that calls an AI.
   re-derives a rule.
 - **THE FIVE FEATURES** — six from 2026-11-26, with `speech` («Yordamchi»'s
   spoken answer, Gemini only; see «The voice orb»), seven from 2026-11-27 with
-  `orb` (the voice orb's own fast model for hearing and answering) (`ai_features.FEATURES`, one row each in
+  `orb` (the voice orb's own fast model for hearing and answering), eight from
+  2026-12-05 with `equipment` («is this equipment clean?», an equipment photo
+  judged — `docs/equipment-clean.md`; its bench «Uskuna tozaligi — sinov» is
+  the tab's third card) (`ai_features.FEATURES`, one row each in
   `ai_features`): `review` (the checklist proof checker, Lider nazorati → AI
   tekshiruvi), `assistant` («Yordamchi», the chat), `voice` (a voice message
   turned into text), `deck_ojidaniya` and `deck_concerns` (the two weekly

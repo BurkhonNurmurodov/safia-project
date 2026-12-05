@@ -14,14 +14,16 @@ data in one step instead of re-asking.
 from __future__ import annotations
 
 import logging
+import time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.capabilities import require_tab
-from app.services import action_log, ai_features, ai_keys
+from app.services import action_log, ai_features, ai_keys, equipment_clean
+from app.services.gemini import GeminiError
 
 log = logging.getLogger(__name__)
 
@@ -188,3 +190,66 @@ def set_feature(feature: str, body: FeatureIn, db: Session = Depends(get_db),
     if feature == "review" and after.key:
         _kick_review()
     return {"ok": True, "check": out["check"], "overview": ai_features.overview(db)}
+
+
+# ── «Uskuna tozaligi — sinov»: the equipment judge, tried by hand ────────────
+# The most one photo may weigh on its way in (a phone's largest are ~12 MB).
+TRY_PHOTO_MAX = 20 * 1024 * 1024
+
+
+def _try_photo(upload: UploadFile) -> tuple[bytes, str]:
+    """One uploaded photo as the judge takes it, or a 400 that names the file."""
+    from app.services.leader_checklist import normalize_image
+
+    raw = upload.file.read(TRY_PHOTO_MAX + 1)
+    name = (upload.filename or "")[:200]
+    if not raw:
+        raise HTTPException(status_code=400, detail={"code": "bad_photo", "why": "empty", "file": name})
+    if len(raw) > TRY_PHOTO_MAX:
+        raise HTTPException(status_code=413, detail={"code": "bad_photo", "why": "too_big", "file": name})
+    try:
+        return normalize_image(raw), "image/jpeg"
+    except ValueError:
+        raise HTTPException(status_code=400, detail={"code": "bad_photo", "why": "not_image", "file": name})
+
+
+@router.post("/equipment/try")
+def try_equipment(
+    photos: list[UploadFile] = File(...),
+    name: str = Form("", max_length=200),
+    inv: str = Form("", max_length=40),
+    reference: UploadFile | None = File(None),
+    reference_state: str = Form("clean", max_length=10),
+    _: dict = Depends(_admin),
+):
+    """Judge the photos of ONE item now, on the «equipment» row's own key and
+    model, and answer with the verdict (services/equipment_clean) — the bench
+    the judge is tuned on. NOTHING is stored: no photo, no verdict. The call is
+    counted in the tab's «Shu oy» like any other, which is the whole record of
+    it (the action register skips this door: it changes nothing).
+
+    `photos` — 1…4 of the same item; `name` / `inv` — what the register calls
+    it and its inventory number, both optional; `reference` — one photo of this
+    kind of equipment in a known state (`reference_state`: clean · dirty)."""
+    a = equipment_clean.active()
+    if not a.key:
+        raise HTTPException(status_code=409, detail={"code": "off"})
+    if len(photos) > equipment_clean.MAX_IMAGES:
+        raise HTTPException(status_code=400, detail={"code": "too_many",
+                                                     "max": equipment_clean.MAX_IMAGES})
+    images = [_try_photo(f) for f in photos]
+    refs = []
+    if reference is not None:
+        raw, mime = _try_photo(reference)
+        refs.append((raw, mime, "dirty" if reference_state == "dirty" else "clean"))
+    started = time.monotonic()
+    try:
+        v = equipment_clean.judge(images, name=name, inv_code=inv, references=refs, assign=a)
+    except GeminiError as exc:
+        # The provider's own sentence, with the kind the tab already words
+        # (`aik.err.<kind>`): a bench that says only «failed» teaches nothing.
+        raise HTTPException(status_code=502, detail={
+            "code": "ai", "kind": ai_features.error_kind(exc), "message": str(exc)[:300]})
+    return {"ok": True, "verdict": v.as_dict(),
+            "seconds": round(time.monotonic() - started, 1),
+            "references": len(refs)}

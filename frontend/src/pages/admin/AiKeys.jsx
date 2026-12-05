@@ -16,6 +16,7 @@ import TableCard, { Th } from "../../components/ui/DataTable";
 import EmptyState from "../../components/ui/EmptyState";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
+import EquipmentTry from "./EquipmentTry";
 
 /**
  * «AI kalitlari» — every AI API key the platform holds, and which key + model
@@ -32,6 +33,8 @@ import { useToast } from "../../components/ui/Toast";
  *   2. the saved KEYS — who uses each, its last test, this month; tested,
  *      renamed, deleted (never while a feature runs on it).
  *   3. a NEW key — pick the AI, paste, name it; tested on the way in.
+ *   4. the equipment judge's BENCH (`EquipmentTry`) — photos tried by hand on
+ *      the pair its row holds; nothing stored.
  * Everything comes off ONE payload (`GET /api/admin/ai`) and every write
  * answers with that payload again, so the page never re-derives a rule.
  * A key's value never comes back: the last four characters do.
@@ -577,6 +580,18 @@ export default function AiKeys() {
           </>
         )}
       </TableCard>
+
+      {(() => {
+        const f = features.find((x) => x.id === "equipment");
+        if (!f) return null;
+        const k = f.keyRef ? keyById[String(f.keyRef)] : null;
+        return (
+          <EquipmentTry feature={f} featureName={featName(f.id)} toast={toast}
+            runsOn={k ? `${k.providerLabel} · ${modelLabel(k, f.model)}` : ""}
+            modelName={(id) => keys.map((x) => modelLabel(x, id)).find((label) => label !== id) || id}
+            onUsed={() => qc.invalidateQueries({ queryKey: QK })} />
+        );
+      })()}
 
       {adding && (
         <Modal open onClose={closeAdd} title={t("aik.add.title")} subtitle={t("aik.add.subtitle")}

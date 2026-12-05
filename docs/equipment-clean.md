@@ -1,0 +1,206 @@
+# Equipment cleanliness from a photo
+
+## «Uskuna tozaligi» — the AI that says whether equipment is clean (2026-12-05)
+
+The operator, 2026-12-05, with six photos of one dough sheeter: «we have the
+leaders monitoring where AI checks images. We need to make daily tasks for new
+special user we create. But first we need to make the AI review perfect and
+ready to analyze. The task is these special users will upload the images of
+their equipments. They select if the equipment broken or not. And then uploads
+the image. The AI should analyze if the equipment is clean or not if not
+broken. 1st 3 unclean, the last 3 clean.»
+
+**What exists after that turn is the JUDGE and nothing built on it**: photos
+in, one verdict out (`services/equipment_clean.py`), its own row on «AI
+kalitlari» (`equipment`), and a bench on that tab to try it on real photos.
+**Not built**: the special users, their daily tasks, the «broken / not broken»
+step, and anywhere a verdict is stored — that is the next step, and its notes
+close this section.
+
+### How a photo is judged
+
+- **The model LOOKS, the platform DECIDES** — the proof reviewer's rule for
+  clocks (`leader_ai`), applied to dirt. The model answers, in this order:
+  what the photo shows (`about`, `equipment`), whether it can be judged
+  (`checkable`), every residue it can SEE (`findings`: part · residue · size),
+  the grade of the equipment itself (`level`) and of the spot it stands on
+  (`place`), every inventory number on it (`inv`), and one or two sentences in
+  the four languages. `verdict()` turns that into the answer on rules kept in
+  the module — **pure**: the same stored answer always gives the same verdict,
+  so a rule can change without one photo being read again.
+- **The evidence is written before the grade.** The schema's keys are named so
+  that alphabetical order IS the asking order (about → checkable → equipment →
+  findings → inv → level → place → reason_*): one provider writes properties as
+  listed, another sorts them, and a grade written first is a guess the evidence
+  is then bent to fit.
+- **Three levels, and only one fails**: `clean` · `traces` (nothing more than
+  a few specks — it HAS been cleaned) · `dirty` (at least one clearly visible
+  patch). A judge that refuses a cleaned machine over two dots is switched off
+  within a week. Sizes: `specks` (countable on your fingers) · `patch` ·
+  `heavy`. Parts: `working` (what touches the product) · `body` · `place`.
+  Residues: flour · dough · crumbs · product · grease · burnt · dust · other.
+- **The spot it stands on is graded apart and costs nothing** —
+  `PLACE_COUNTS = False`. The question asked is the EQUIPMENT's state; flour on
+  the table under a clean machine is shown («Turgan joyi: mayda izlar») and
+  passes. Turning the constant on fails such a photo (`dirty_place`) and needs
+  no new reading.
+- **A fault counts only when it is SEEN.** The prompt names what residue is
+  NOT, because each of these reads as «flour» to a careless eye: scratches and
+  worn metal, glare and reflections on polished steel, water left by washing
+  (a wet machine is a clean one), stickers and painted numbers, rust and
+  chipped paint (condition, not cleanliness), lubricant where the machine
+  needs it, a cloth or a scraper left beside it, and parts that are white or
+  cream BY DESIGN — nylon rollers, belts, cutting boards. «Unsure» is never
+  residue.
+- **The model is told the item's NAME and never its inventory number** — the
+  name says which machine in the frame is meant; a number it expects is a
+  number it will «read». The prompt shows no example number at all (an early
+  draft's example was the photographed machine's own). A register's name is as
+  often a brand as a kind («Matas PM30»), so only a name that is PLAINLY
+  another kind of thing makes a photo «not the equipment».
+- **Statuses**: `clean` (passes; `level` clean or traces) · `dirty` (clean it
+  and photograph it again) · `unclear` (the photo cannot answer — flags
+  `unreadable`: too dark, blurred, too far; or `off_topic`: no equipment in
+  it, or plainly not the item named). A dark frame graded «clean» is
+  `unclear`, never clean; dirt seen in a poor photo still counts.
+- **Photos**: up to `MAX_IMAGES` = 4 of ONE item, judged together as its
+  sides; up to `MAX_REFERENCES` = 2 reference photos ahead of them (the same
+  kind of equipment, labelled CLEAN or DIRTY, never judged). Every image goes
+  out right after its own label (`image_labels`). A phone photo lying on its
+  side is stood up first (`_upright` — the resize on the way to the model
+  drops the EXIF note).
+- **`note`** — the plant's own rule for an item, where one is written; it
+  outranks the general rules. Nothing fills it yet.
+
+### The inventory number is a fact for the reader, never a gate
+
+`inv` is every number read off the subject's own housing, digits only;
+`inv_state` sets them against the register's code for the item: `None` (the
+register holds none) · `none` (nothing readable) · `match` (a number read IS
+the item's) · `partial` (no whole number was read, but what was read is a part
+of the item's — a roller hides a plate's last digit as often as not; every
+register number opens «1300…», so the fewer digits were read the less it says)
+· `other` (numbers were read and none is the item's).
+
+**Nothing fails on it and nothing may be LOOKED UP by it**, for two things the
+six photos showed:
+
+- **One machine carries two numbers.** The sheeter has an engraved plate
+  «ИНВ-13000853» on its front and a painted stencil «ИНВ-13000761» down its
+  side. A photo of the side with the other number reads `other` about the
+  right machine. Neither number is in the register's seed
+  (`data/equipment_seed.json`) — which one the register holds is the
+  operator's to say.
+- **A sideways stencil is misread.** On the shipped prompt the plate was read
+  right every time it was in view (whole twice, its visible seven digits
+  once); the stencil was read right where it fills the frame (photo 6) and
+  came back once as «13000781» where it runs up the edge (photo 1) — one digit
+  off, and the number of a different machine in the same plant («Раскатка
+  большой»). The number of a machine BEHIND the subject (photo 6 has
+  «13000785» on the cabinet behind) is left out, as asked.
+
+### Where it runs
+
+- **Feature `equipment`** on «AI kalitlari» (`ai_features.FEATURES`, Gemini or
+  Claude; the eighth row). Every call goes through
+  `ai_features.generate_json`, so its key, model, month's usage and alerts are
+  that tab's like any other feature's.
+- **Switched on by a one-shot** — `startup.equipment_on_review_key` (flag
+  `oneshot:equipment_on_review_key_dec05`, a `later` step, both entrypoints).
+  A feature the list gains after the first seed starts OFF; this one does the
+  proof reviewer's kind of work, so it took the `review` row's KEY and MODEL,
+  once. A row somebody already set and a reviewer that is itself off are left
+  alone; an admin's later «off» sticks. Admins get one DM saying what
+  happened — the model it now runs on, or that nothing changed — with a button
+  to the tab. Nothing calls the judge but the bench, so the key spends nothing
+  until a person drops a photo.
+
+### The bench — «Uskuna tozaligi — sinov» on «AI kalitlari»
+
+The last card of `/panel/aikeys` (`pages/admin/EquipmentTry.jsx`, its
+four-language text in `equipmentTryText.js`). Drop photos; each is judged at
+once and gets a row: the verdict («Toza» · «Toza · mayda izlar bor» · «Iflos» ·
+«Aniqlab bo'lmadi» · «Rasmda boshqa narsa»), the AI's sentence in the reader's
+language, the residue list as chips (amber a patch, red heavy), then small
+print — what the photo shows, the spot it stands on, the number read and how
+it compares, the model that judged THIS row and how long it took.
+
+- **It runs on the `equipment` row above it** — so a model change is tried
+  here before anything depends on it: change the row, save, press «Qayta
+  tekshirish» on a result, and the row names the new model.
+- **Optional**: «Uskuna nomi» (told to the model), «Inventar raqami» (compared
+  afterwards, never told), «Har biri alohida / Bitta uskuna» (a drop of up to
+  4 photos judged as one item's sides), and a reference photo taken from a
+  result's ⋮ («Namuna qilish — toza holati / iflos holati») that every later
+  check is judged beside.
+- **`POST /api/admin/ai/equipment/try`** (multipart: `photos` ×1–4, `name`,
+  `inv`, `reference`, `reference_state`; behind the tab's own guard). Each
+  file comes in the way every web upload does (`leader_checklist
+  .normalize_image`: proved an image, upright, JPEG, ≤ 20 MB). Refusals carry a
+  code the page words: `off` (409 — no key on the row), `too_many`,
+  `bad_photo` (`empty` · `too_big` · `not_image`, with the file's name), `ai`
+  (502, with the provider's `kind` and message — a failed row offers «Qayta
+  tekshirish»).
+- **Nothing is stored** — no photo, no verdict; the list lives in the tab and
+  is gone with it. The action register skips the route (`action_log._SKIP`):
+  nothing changes, nothing to undo. The call IS counted in the feature's
+  usage. Two checks are in flight at once, the rest wait their turn.
+
+### What was measured, and what was not
+
+The six photos are one Bogazici dough sheeter on a steel table: 1–3 with flour
+and dough on its plate, rollers and the table; 4–6 clean (5 with a few crumbs
+on the table under it).
+
+- **Method — blind.** A model was handed the prompt as a file and one photo
+  under a meaningless name, shrunk exactly as the transport shrinks it, and
+  returned only the JSON; it was never told an expected answer. Run through
+  two Claude models, a larger and a smaller one (Sonnet and Haiku).
+- **51 verdicts, 51 right**, over successive wordings of the question. The
+  last six are the six photos on the text that ships: 1, 2, 3 → `dirty` (flour on the
+  working parts and body in each); 4, 5, 6 → `clean` (5 with `place: traces`).
+- **Probes beyond the six**, on earlier wordings: a close-up of the white
+  nylon rollers of a clean machine (clean — colour alone is not residue);
+  crops of the foot and of the painted side (clean); copies dimmed to 30 % and
+  shrunk to 300×400 (each answered its true state or «cannot be judged», never
+  the opposite); a photo turned on its side; a near-black copy and a blurred
+  one (`unreadable`); a page of text (`off_topic`); the clean machine named
+  «Planetar mikser» (`off_topic`) and named by a brand it does not know
+  (clean); a clean and a dirty reference photo ahead of the photo judged;
+  three photos judged as one item.
+- **NOT measured — and this is the gap that matters**: the cloud session that
+  built this held no AI key, so nothing ran through production's own
+  transport or production's own model. Whether the `review` row runs Gemini or
+  Claude, and on which model, was not readable from there; Gemini has never
+  seen this prompt or its schema. **The first run on production is the bench:
+  drop the six photos and read the six rows.** Also unmeasured: any other kind
+  of equipment (ovens, fridges, mixers, tables — one machine is one machine),
+  a machine photographed while in use, night lighting.
+
+### Open rulings (the operator's)
+
+1. **Flour on the table under a clean machine** — passes today, shown as a
+   note (`PLACE_COUNTS`). Photo 5 is the case.
+2. **A machine in use** reads `dirty` — it has product on it. The task's hour
+   decides whether that is right (after cleaning, at shift end).
+3. **The number** — which of the two on this sheeter the register holds, and
+   whether a mismatch should ever do more than be shown. As measured, it must
+   not reject.
+4. **Which model** the feature should run on in production, once the bench
+   has been tried.
+
+### For whoever builds the daily tasks on it
+
+- One call: `equipment_clean.judge(images, name=…, inv_code=…, note=…,
+  references=…)` → `Verdict` (`as_dict()` for storage). It raises the AI
+  callers' errors — `GeminiQuotaError` means stop and try later, the proof
+  reviewer's queue is the pattern — and `ValueError` with no photo.
+- Keep the model's answer or the whole verdict, not just pass/fail: the
+  verdict is re-derivable under a changed rule, and the findings are what a
+  person disputes.
+- «Broken» skips the judge altogether — a broken machine's photo is evidence
+  of the fault, not of cleaning.
+- `dirty` → clean and photograph again; `unclear` → take another photo; show
+  the reader the reason in their language (`reasons[lang]`).
+- A stored clean photo of each item (or each KIND of item) is the natural
+  `references` — it teaches the model what belongs to that machine.

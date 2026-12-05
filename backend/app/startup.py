@@ -15643,3 +15643,57 @@ def cell_hours_a1283_ten() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 5 Dec: the equipment-cleanliness judge starts on the proof reviewer's pair ─
+# A feature this list gains after the first seed gets its row switched OFF
+# (`ai_features.seed`), and the judge would then wait for somebody to find it.
+# It does the proof reviewer's kind of work — photos in, a verdict out — so it
+# takes that row's KEY and its MODEL, once, under a flag: the pair an admin
+# already chose for judging photos. A row somebody already set, and a reviewer
+# that is itself off, are left alone. Nothing calls the judge yet but the
+# «Uskuna tozaligi — sinov» bench on «AI kalitlari», so the key spends nothing until a
+# person presses it (docs/equipment-clean.md).
+EQUIPMENT_ON_FLAG = "oneshot:equipment_on_review_key_dec05"
+
+
+def equipment_on_review_key() -> None:
+    from app.models import AiFeature
+    from app.services import ai_features
+
+    title = "«AI kalitlari» · uskuna tozaligini rasmdan tekshirish"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=EQUIPMENT_ON_FLAG).first():
+            return
+        review = db.get(AiFeature, "review")
+        row = db.get(AiFeature, "equipment")
+        if row is None:
+            row = AiFeature(feature="equipment")
+            db.add(row)
+        took = bool(review is not None and review.key_ref and not row.key_ref)
+        if took:
+            row.key_ref, row.model = review.key_ref, review.model
+            row.updated_at = datetime.now(timezone.utc)
+            row.updated_by = "took the proof reviewer's key"
+        db.add(AppSetting(key=EQUIPMENT_ON_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        ai_features.invalidate()
+        # What the row now runs on: the resolved pair, or — where the key cannot
+        # be opened from here — the model as it was written.
+        model = ai_features.resolve("equipment", db).model or row.model or ""
+        print(f"[startup] equipment judge on the review key: "
+              f"{'on · ' + model if took else 'left as it was'}")
+        _dm_report("ok", title,
+                   status=("Yoqildi — isbotlarni tekshirish kaliti va modelida" if took
+                           else "O'zgarmadi (allaqachon sozlangan yoki isbot tekshiruvi kaliti yo'q)"),
+                   rows=[("⚡", "Model", model)] if took and model else [],
+                   notes=[("ℹ️", "Rasmlarni «AI kalitlari» sahifasidagi «Uskuna tozaligi — sinov» "
+                                 "bo'limida sinab ko'ring; kalit va model ham o'sha yerda almashtiriladi.")],
+                   open=("AI kalitlari", "/panel/aikeys"))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] equipment judge on the review key failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

@@ -43,6 +43,7 @@ loaded by themselves:
 - `docs/checklist-auto-checks.md` — the tasks the platform answers itself (`leader_auto`).
 - `docs/checklist-camera.md` — in-app camera proofs (`/proof/camera`, `proof_kind`).
 - `docs/checklist-ai-review.md` — automatic AI proof verification, and the 19 Sep, 26 Sep and 7 Oct rule passes (`leader_rule_eras`).
+- `docs/equipment-clean.md` — **«is this equipment clean?» judged from a photo (2026-12-05)**: `services/equipment_clean.py` — the model lists the residue it SEES, the platform decides (clean · traces pass, only dirty fails; the spot under the machine graded apart and free — `PLACE_COUNTS`); feature `equipment` on «AI kalitlari», switched on once on the proof reviewer's key and model; **the bench «Uskuna tozaligi — sinov» on that tab is where it is tried** (`POST /api/admin/ai/equipment/try`, nothing stored); **an inventory number read off a photo is a fact, never a gate or a lookup key** (one machine carries two; a sideways stencil is misread); the daily tasks, their special users and the «broken» step are NOT built yet.
 - `docs/checklist-not-counting.md` — unfinished bot days, «Liderlar kunlik vazifalari», day exclusions, leaders who owe nothing, leader cutoffs.
 - `docs/appeals.md` — late proofs, the appeal chat, objections and their three stages, every judge that can be objected to, `APPEALS_FROM`.
 - `docs/leaders-page.md` — the /leaders page: its tabs, the kept register, «Mening o'rnim», empty days, photos, the phone layout, the «Lider nazorati — admin» grant.

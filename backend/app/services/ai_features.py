@@ -2,8 +2,10 @@
 picked PER FEATURE on the admin «AI kalitlari» tab (from 2026-10-19, the
 operator: «we'll decide which feature uses which key and which model»).
 
-Seven features call an AI today, each its own row (`FEATURES`):
+Eight features call an AI today, each its own row (`FEATURES`):
   review          the checklist proof checker (Lider nazorati → AI tekshiruvi)
+  equipment       «is this equipment clean?» — an equipment photo judged
+                  (services/equipment_clean)
   assistant       «Yordamchi», the chat
   voice           «Yordamchi», a voice message turned into text
   speech          «Yordamchi», an answer spoken aloud (the voice orb)
@@ -55,6 +57,8 @@ Feature = namedtuple("Feature", "id providers defaults")
 FEATURES = (
     Feature("review", ("gemini", "claude"),
             {"gemini": "gemini-pro-latest", "claude": "claude-sonnet-5-5"}),
+    Feature("equipment", ("gemini", "claude"),
+            {"gemini": "gemini-pro-latest", "claude": "claude-sonnet-5-5"}),
     Feature("assistant", ("gemini", "claude"),
             {"gemini": "gemini-pro-latest", "claude": "claude-sonnet-5-5"}),
     Feature("voice", ("gemini",), {"gemini": "gemini-flash-latest"}),
@@ -71,6 +75,7 @@ BY_ID = {f.id: f for f in FEATURES}
 # words in the bundle, `aik.f.<id>`).
 NAMES_UZ = {
     "review": "Chek-list isbotlarini tekshirish",
+    "equipment": "Uskuna tozaligini rasmdan tekshirish",
     "assistant": "Yordamchi — suhbat",
     "voice": "Yordamchi — ovozli xabarni matnga aylantirish",
     "speech": "Yordamchi — javobni ovoz chiqarib aytish",
@@ -490,6 +495,9 @@ def seed(db) -> dict:
         own = ai_keys.adopt_assistant(db)
         before = {
             "review": review,
+            # Two photo judges, one pair: on a database that boots fresh the
+            # equipment judge starts where the proof checker does.
+            "equipment": review,
             "assistant": (own or shared, "gemini-pro-latest") if (own or shared) else (None, None),
             "voice": (own or shared, "gemini-flash-latest") if (own or shared) else (None, None),
             "deck_ojidaniya": (shared, gemini.active_model()) if shared else (None, None),
