@@ -60,10 +60,7 @@ _ZG_DUE_HEADS = ("конц",)
 # already reads as «each operation on its own date». Every other product keeps
 # the finish day (Talipova's F00001225: 1,200 on 28.11). A product added here
 # counts so from the next upload; stored days change only when re-ingested.
-# S00001436 «ПФ-ГП Мини тарталетка» joined on 2026-12-05 (the operator: «it
-# should count today for this product») — A2731's 5.12 plan is the 700 order
-# started that day, not the 1260 started 4.12 and due 5.12.
-OP_DAY_SKUS = frozenset({"F00000548", "S00001436"})
+OP_DAY_SKUS = frozenset({"F00000548"})
 
 # render-ready headers for the view switcher (faza shows the resolved SKU)
 FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв."]
