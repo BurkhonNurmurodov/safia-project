@@ -1,0 +1,89 @@
+// «Uskunalar tozaligi» — one machine on one day: every sending of it, newest
+// first, each with its photos and what the AI said about them.
+import { useQuery } from "@tanstack/react-query";
+import { Wrench } from "lucide-react";
+import Modal from "../../components/ui/Modal";
+import { SkeletonBlock } from "../../components/ui/Skeleton";
+import { useLang } from "../../context/LangContext";
+import { useTranslit } from "../../utils/transliterate";
+import api from "../../utils/api";
+import { fill } from "./ecText";
+import { StatusTag, ServerPhotos } from "./parts";
+import { hhmm, useWhere, verdictWords } from "./ecUtil";
+
+export default function ItemDialog({ item, day, T, onClose }) {
+  const { tx, tl } = useTranslit();
+  const where = useWhere();
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["equipment-clean-item", item?.id, day],
+    queryFn: () => api.get(`/api/equipment-clean/item/${item.id}`, { params: day ? { day } : undefined }).then((r) => r.data),
+    enabled: !!item,
+    refetchInterval: (q) => (q.state.data?.status === "pending" ? 4000 : false),
+  });
+  if (!item) return null;
+  const shown = data || item;
+  const history = data?.history || [];
+  const person = shown.person ? tl(shown.person.name) : "";
+
+  return (
+    <Modal open onClose={onClose} title={tx(shown.name)} maxWidth="max-w-xl"
+      subtitle={<>{where(shown, { link: false })}{person && <><span aria-hidden> · </span>{person}</>}</>}>
+      {isPending && (
+        <div className="space-y-3" aria-hidden>
+          <SkeletonBlock className="h-5 w-40" />
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((i) => <SkeletonBlock key={i} className="aspect-square w-full rounded-xl" />)}
+          </div>
+        </div>
+      )}
+      {isError && !data && (
+        <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>
+          {T.loadFail} · <button type="button" className="underline underline-offset-2" onClick={() => refetch()}>{T.retry}</button>
+        </div>
+      )}
+      {data && history.length === 0 && (
+        <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.noSend}</div>
+      )}
+      {history.map((c, i) => (
+        <div key={c.id}>
+          {i === 1 && (
+            <div className="pt-2 pb-3 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>
+              {T.earlier}
+            </div>
+          )}
+          <Sending check={c} T={T} />
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
+function Sending({ check, T }) {
+  const { lang } = useLang();
+  const { tl, tx } = useTranslit();
+  const { reason, findings, failed } = verdictWords(check, T, lang);
+  return (
+    <div className="space-y-2.5 pb-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <StatusTag status={check.status} T={T} />
+        <span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
+          {fill(T.sentBy, { name: tl(check.by || ""), time: hhmm(check.at) }).replace(/^ · /, "")}
+        </span>
+      </div>
+      {check.photos?.length > 0 && <ServerPhotos ids={check.photos} T={T} />}
+      {check.broken && check.note && (
+        <p className="flex items-start gap-2 text-[13px]" style={{ color: "var(--text-1)" }}>
+          <Wrench size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--status-over)" }} aria-hidden />
+          <span>{tx(check.note)}</span>
+        </p>
+      )}
+      {failed && <p className="text-[13px]" style={{ color: "var(--status-warn)" }}>{T.aiFailed}</p>}
+      {reason && <p className="text-[13px] leading-snug" style={{ color: "var(--text-1)" }}>{reason}</p>}
+      {findings.length > 0 && (
+        <ul className="space-y-0.5 text-xs" style={{ color: "var(--text-2)" }}>
+          {findings.map((f, i) => <li key={i} className="flex gap-1.5"><span aria-hidden>–</span><span>{f}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+}

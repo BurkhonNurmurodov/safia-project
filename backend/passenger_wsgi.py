@@ -1001,6 +1001,8 @@ try:
     register_container_flow_jobs()
     from app.services.demo_world import register_jobs as register_demo_world_jobs
     register_demo_world_jobs()
+    from app.services.equipment_clean_day import register_jobs as register_equipment_clean_jobs
+    register_equipment_clean_jobs()
     from app.services.verifix_sync import register_jobs as register_verifix_sync_jobs
     register_verifix_sync_jobs()
     from app.services.cell_links import register_jobs as register_cell_link_jobs

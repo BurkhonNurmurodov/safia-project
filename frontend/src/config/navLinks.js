@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -182,6 +182,10 @@ export const ALL_LINKS = [
   // «Uskunalar» — the equipment register, edited by hand (routers/equipment.py).
   // Page key `equipment`: admins, and anybody granted it personally. A page of the «Avtomatizatsiya» app.
   { to: "/equipment", page: "equipment", key: "nav.equipment", icon: Hammer, group: "lab", app: "automation" },
+  // «Uskunalar tozaligi» — each machine's three photos a day and the AI's word
+  // on them (routers/equipment_clean.py). Page key `equipment-clean`: shift and
+  // top managers, admins, and every person a machine names as «Mas'ul shaxs».
+  { to: "/equipment-clean", page: "equipment-clean", key: "nav.equipmentClean", icon: SprayCan, group: "quality", app: "automation" },
   { to: "/ovens", page: "ovens", key: "nav.ovens", icon: CookingPot, group: "lab", app: "automation" },
   // «Ishdagilar soni» — how many people are at work in the factory right now,
   // read from Verifix (services/kitchen.py): counts only, for the kitchen that

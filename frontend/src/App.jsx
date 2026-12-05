@@ -121,6 +121,7 @@ const TrelloAnalytics = lazyWithReload(() => import("./pages/TrelloAnalytics"));
 // «Audit jadvali» — the public.audit table, read-only (Laboratory, admins only).
 const AuditTable = lazyWithReload(() => import("./pages/AuditTable"));
 const Equipment = lazyWithReload(() => import("./pages/Equipment"));
+const EquipmentClean = lazyWithReload(() => import("./pages/EquipmentClean"));
 const Defects = lazyWithReload(() => import("./pages/Defects"));
 const Brak = lazyWithReload(() => import("./pages/Brak"));
 const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
@@ -165,7 +166,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, defects: Defects, brak: Brak, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -805,6 +806,7 @@ function AppWithLang() {
                 until the operator opens it on the Access tab. */}
             <Route path="/reports" element={<AuthGate><RequirePage page="reports"><Reports /></RequirePage></AuthGate>} />
             <Route path="/equipment" element={<AuthGate><RequirePage page="equipment"><Equipment /></RequirePage></AuthGate>} />
+            <Route path="/equipment-clean" element={<AuthGate><RequirePage page="equipment-clean"><EquipmentClean /></RequirePage></AuthGate>} />
             <Route path="/defects" element={<AuthGate><RequirePage page="defects"><Defects /></RequirePage></AuthGate>} />
             <Route path="/brak" element={<AuthGate><RequirePage page="brak"><Brak /></RequirePage></AuthGate>} />
             <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />

@@ -6603,6 +6603,53 @@ class Equipment(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class EquipmentCheck(Base):
+    """One SENDING of an item's daily photos — «Uskunalar tozaligi»
+    (/equipment-clean, services/equipment_clean_day.py, docs/equipment-clean.md).
+    Who sent it for which day, whether they said the machine is broken, and what
+    the AI made of the photos. An item sent again the same day (after «iflos» or
+    «noaniq») is a NEW row: the latest is the day's answer, the earlier ones its
+    history. `status`: pending (the AI has not answered) · clean · dirty ·
+    unclear · broken (no AI — the machine is out of order)."""
+    __tablename__ = "equipment_checks"
+    __table_args__ = (Index("ix_equipment_checks_day_item", "day", "equipment_id"),)
+
+    id = Column(Integer, primary_key=True)
+    equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    broken = Column(Boolean, nullable=False, default=False)
+    note = Column(Text, nullable=True)                 # what is broken, in the sender's words
+    status = Column(String(12), nullable=False, default="pending")
+    verdict = Column(JSONB, nullable=True)             # equipment_clean.Verdict.as_dict()
+    tries = Column(Integer, nullable=False, default=0)  # AI calls that failed
+    error = Column(String(200), nullable=True)         # the last failure, for the admins
+    claimed_at = Column(DateTime(timezone=True), nullable=True)  # a worker's lease on it
+    author_key = Column(String(64), nullable=True)
+    author_name = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    judged_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class EquipmentCheckPhoto(Base):
+    """One of a sending's three photos. Kept on the archive channel like every
+    proof photo (`file_id`, `thumb_id` — Telegram's ~320 px copy for the lists);
+    `data` holds the photo only until it is relayed, or for good where no channel
+    is set. `sha` is of the bytes as SENT: a photo this item was sent with before
+    is refused."""
+    __tablename__ = "equipment_check_photos"
+
+    id = Column(Integer, primary_key=True)
+    check_id = Column(Integer, ForeignKey("equipment_checks.id", ondelete="CASCADE"), nullable=False, index=True)
+    slot = Column(Integer, nullable=False)             # 0 · 1 · 2, the order they were sent in
+    file_id = Column(String, nullable=True)
+    thumb_id = Column(String, nullable=True)
+    tg_message_id = Column(BigInteger, nullable=True)
+    data = Column(LargeBinary, nullable=True)
+    sha = Column(String(64), nullable=False, index=True)
+    taken_at = Column(DateTime, nullable=True)         # the camera's own clock (EXIF), as written
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class PanelAuditRow(Base):
     """One row of panel.safiabakery.uz's «Минусы» report — ONE checklist
     question that lost points in one inspection (services/panel_audits.py,

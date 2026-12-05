@@ -58,7 +58,8 @@ def resolve_access(role: str, matrix: dict,
                    account_grants: Optional[dict] = None,
                    account_denies: Optional[list] = None,
                    account: bool = False,
-                   role_grants: Optional[dict] = None) -> dict:
+                   role_grants: Optional[dict] = None,
+                   own_pages: Optional[list] = None) -> dict:
     """What ONE position — or one login acting as it (``account=True``) — may
     open, as the guards would answer it.
 
@@ -71,6 +72,10 @@ def resolve_access(role: str, matrix: dict,
     admin pages those open. ``role_grants`` are what the position's special
     roles add (``special_roles.for_profile``) — part of its grants, the widest
     scope winning, as ``capabilities.caps_for_profile`` merges them.
+    ``own_pages`` are pages the position opens by a list of its own, as
+    ``capabilities.capability_pages`` adds them (being responsible for a
+    machine opens «Uskunalar tozaligi» — ``equipment_clean_day.own_pages``);
+    a row opened that way carries ``own``.
     """
     if role == "admin":
         return {"all": True, "pages": [], "denied": [], "caps": {}, "tabs": []}
@@ -96,7 +101,8 @@ def resolve_access(role: str, matrix: dict,
         if c["key"] in held and not c["page"]:
             for p in c["pages"]:
                 implied.setdefault(p, []).append(c["key"])
-    cap_pages = sorted(granted | set(implied))
+    own = set(own_pages or ())
+    cap_pages = sorted(granted | set(implied) | own)
 
     whole = {p for cap, p in _READS_PAGE_WHOLE.items() if cap in held}
     pages = []
@@ -108,6 +114,7 @@ def resolve_access(role: str, matrix: dict,
             "role":  role in matrix.get(p, []),
             "grant": "all" if p in whole else held.get(page_cap(p)),
             "caps":  implied.get(p, []),
+            **({"own": True} if p in own else {}),
         })
 
     tabs: list[str] = []
@@ -132,7 +139,8 @@ def page_baseline(role: str, matrix: dict,
                   p_grants: Optional[dict] = None, p_denies: Optional[list] = None,
                   a_grants: Optional[dict] = None, a_denies: Optional[list] = None,
                   account: bool = False,
-                  role_grants: Optional[dict] = None) -> dict[str, str]:
+                  role_grants: Optional[dict] = None,
+                  own_pages: Optional[list] = None) -> dict[str, str]:
     """``{page: "own" | "all"}`` a position — or a login acting as it — opens
     WITHOUT its own ``page.view`` entries: its role, its special roles
     (``role_grants``, never stripped — they are not its own entries), its other
@@ -146,10 +154,10 @@ def page_baseline(role: str, matrix: dict,
     if account:
         acc = resolve_access(role, matrix, p_grants, p_denies,
                              strip(a_grants), strip_l(a_denies), account=True,
-                             role_grants=role_grants)
+                             role_grants=role_grants, own_pages=own_pages)
     else:
         acc = resolve_access(role, matrix, strip(p_grants), strip_l(p_denies),
-                             role_grants=role_grants)
+                             role_grants=role_grants, own_pages=own_pages)
     return {r["page"]: ("all" if r["grant"] == "all" else DEFAULT_SCOPE)
             for r in acc["pages"]}
 
@@ -234,6 +242,7 @@ def build(db: Session) -> dict:
     from app.services import special_roles
     r_grants = special_roles.by_profile(db)
     r_names = special_roles.names_by_profile(db)
+    from app.services.equipment_clean_day import own_pages
 
     units = db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
     unit_ids = {m.id for m in units}
@@ -273,7 +282,7 @@ def build(db: Session) -> dict:
             "access":      resolve_access(
                 role, matrix, p_grants.get(key), p_denies.get(key),
                 a_grants.get(tid), a_denies.get(tid), account=True,
-                role_grants=r_grants.get(key),
+                role_grants=r_grants.get(key), own_pages=own_pages(db, key),
             ) if own and role != "admin" else None,
         }
 
@@ -287,7 +296,8 @@ def build(db: Session) -> dict:
             "grants":    p_grants.get(key, {}) if role != "admin" else {},
             "denies":    sorted(p_denies.get(key, [])) if role != "admin" else [],
             "access":    resolve_access(role, matrix, p_grants.get(key), p_denies.get(key),
-                                        role_grants=r_grants.get(key)),
+                                        role_grants=r_grants.get(key),
+                                        own_pages=own_pages(db, key)),
             # the special roles it holds now — chips beside the name
             "special":   r_names.get(key, []) if role != "admin" else [],
             **extra,

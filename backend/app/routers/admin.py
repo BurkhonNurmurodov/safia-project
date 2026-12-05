@@ -1155,6 +1155,7 @@ def admin_list_capabilities(db: Session = Depends(get_db),
     matrix = get_page_access(db)
     # A position's special roles are part of what it opens (special_roles).
     from app.services import special_roles
+    from app.services.equipment_clean_day import own_pages
     r_grants = special_roles.by_profile(db)
 
     def user_node(tid: int, role: str, pkey: str) -> dict:
@@ -1168,7 +1169,7 @@ def admin_list_capabilities(db: Session = Depends(get_db),
             "base":        org_chart.page_baseline(
                 role, matrix, p_grants.get(pkey), p_denies.get(pkey),
                 grants.get(tid), denies.get(tid), account=True,
-                role_grants=r_grants.get(pkey)),
+                role_grants=r_grants.get(pkey), own_pages=own_pages(db, pkey)),
         }
 
     # `shift` / `unit` stay structured rather than a pre-joined caption, so the
@@ -1185,7 +1186,7 @@ def admin_list_capabilities(db: Session = Depends(get_db),
             node["denies"] = sorted(p_denies.get(p["key"], []))
             node["base"] = org_chart.page_baseline(
                 b["role"], matrix, p_grants.get(p["key"]), p_denies.get(p["key"]),
-                role_grants=r_grants.get(p["key"]))
+                role_grants=r_grants.get(p["key"]), own_pages=own_pages(db, p["key"]))
             profiles.append(node)
         tree.append({"role": b["role"], "profiles": profiles})
 
@@ -1349,12 +1350,14 @@ def _plan_opens(db: Session, payload: "CapabilitiesPayload") -> dict:
         return pg, pd, pr
 
     from app.services import special_roles
+    from app.services.equipment_clean_day import own_pages
     out: dict = {}
     for key in payload.profiles:
         role, _ref = identity.parse_profile_key(key)
         g, d = entries(_profile_rows(db, key), with_save=True)
         out[("p", key)] = plan(org_chart.page_baseline(
-            role, matrix, g, d, role_grants=special_roles.for_profile(db, key)))
+            role, matrix, g, d, role_grants=special_roles.for_profile(db, key),
+            own_pages=own_pages(db, key)))
     if payload.keys:
         held: dict[int, list] = {}
         for b in _profile_holders(db):
@@ -1368,7 +1371,8 @@ def _plan_opens(db: Session, payload: "CapabilitiesPayload") -> dict:
             out[("u", tid)] = plan(org_chart.merge_baselines([
                 org_chart.page_baseline(role, matrix, *entries(_profile_rows(db, key)),
                                         ag, ad, account=True,
-                                        role_grants=special_roles.for_profile(db, key))
+                                        role_grants=special_roles.for_profile(db, key),
+                                        own_pages=own_pages(db, key))
                 for role, key in held.get(tid, [])]))
     return out
 

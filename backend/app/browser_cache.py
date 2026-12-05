@@ -29,7 +29,9 @@ from typing import Optional
 
 # An audit photo's URL is the panel's own file name, which the panel never
 # reuses (it serves them with a one-year max-age) — routers/audits.py.
-PATHS = ("/api/profiles/photo/", "/api/audits/photo/")
+# An «Uskunalar tozaligi» photo is one row's bytes, written once
+# (routers/equipment_clean.py).
+PATHS = ("/api/profiles/photo/", "/api/audits/photo/", "/api/equipment-clean/photo/")
 
 # What the no-store rule adds and a kept answer must not carry.
 _STRIP = (b"pragma", b"expires", b"x-litespeed-cache-control")

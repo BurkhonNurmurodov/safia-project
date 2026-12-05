@@ -50,7 +50,7 @@ def cells(db: Session) -> dict[str, dict]:
             .outerjoin(RoleProfile, RoleProfile.id == Cell.leader_id)
             .outerjoin(Bolim, Bolim.id == Cell.bolim_id)
             .all())
-    return {str(code).upper(): {"id": cid, "brigadir": brig, "leader": lead,
+    return {str(code).upper(): {"id": cid, "unit": mid, "brigadir": brig, "leader": lead,
                                 "brigadir_key": f"supervisor:{mid}" if mid and brig else None,
                                 "leader_key": f"leader:{lid}" if lid and lead else None,
                                 "brigadir_vid": bvid or None, "leader_vid": lvid or None,

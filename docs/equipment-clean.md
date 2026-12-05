@@ -204,3 +204,121 @@ on the table under it).
   the reader the reason in their language (`reasons[lang]`).
 - A stored clean photo of each item (or each KIND of item) is the natural
   `references` — it teaches the model what belongs to that machine.
+
+## «Uskunalar tozaligi» — the daily page (2026-12-05)
+
+The operator: «Whoever's profile is connected, the page will be open for
+them. They will be asked to upload exactly 3 images per equipment they are
+responsible for daily. We'll discuss about the time later … For Shift and top
+managers, for admins and for responsible people.» Built as ONE page,
+`/equipment-clean` (page key `equipment-clean`, launcher app «Avtomatizatsiya»,
+group `quality`), on the judge above.
+
+**Insight**: the responsible person must finish today's photos of each machine
+fast; the managers must see which machines are not sent or not clean while
+there is still time. **Concept**: for the responsible person, today's machines
+as a list that empties itself; for managers and admins, exceptions first.
+
+### Who is «responsible», and who opens the page
+
+- **The tie is the Verifix id.** «Mas'ul shaxs» on /equipment is picked from
+  Verifix (`equipment.responsible_id`); a platform profile carries the same id
+  (`role_profiles.vfx_employee_id`, `managers.vfx_employee_id` — set by the
+  Verifix sync or by hand). A machine whose id matches a profile is THAT
+  profile's machine. No second picker: setting «Mas'ul shaxs» is the whole
+  assignment. On 2026-12-05 all 319 rows had it blank.
+- **A responsible person holds the page by being one** —
+  `capabilities.capability_pages` adds `equipment-clean` for a profile in
+  `equipment_clean_day.responsible_keys` (a 30 s cache, dropped by every
+  /equipment write). They see only their own machines and only today.
+- **The board** — every machine in reach, any past day — is for top- and
+  shift-managers by role (`DEFAULT_PAGE_ACCESS`), admins, and anyone granted
+  the page. Reach follows `factory_scope` (a plant-bound top-manager sees that
+  plant's machines; machines whose cell is no platform cell then fall out).
+  Someone who holds both sees two tabs, «Mening uskunalarim» · «Kunlik
+  nazorat», and opens on their own machines while they still owe photos.
+- The org chart says so: `org_chart.resolve_access(own_pages=…)` marks the page
+  `own` on a responsible profile, and `page_baseline` counts it — a personal
+  «no» on «Shaxsiy vakolatlar» is stored against it.
+- A person with no profile tied to their Verifix id cannot send. The board
+  says «profili yo'q» beside them, in the table and in «Hali yubormaganlar».
+
+### A sending
+
+`POST /api/equipment-clean/{id}/send` — exactly `PHOTOS` = 3, «Ishlayapti» /
+«Buzilgan» (+ an optional note), and `taken[]`, each photo's camera clock as
+the page read it. Refused, by code and by photo (`Refused.code` / `.slot`, the
+page clears that frame): not the sender's machine; the last sending still
+being read (`pending`); already clean today (`done`); a count other than 3;
+the same photo twice; a photo sent for this machine before (sha256, any day);
+**a photo older than 12 h** (EXIF `DateTimeOriginal` of the bytes, else the
+clock the page sent — the page shrinks to 2560 px JPEG before upload and the
+shrink drops EXIF); an unreadable or > 20 MB file. The old-photo rule is a
+deterrent, not a proof: a gallery photo with no clock passes. Only the in-app
+camera (`/proof/camera`, the leaders' checklist) would make it a proof — an
+open question for the operator.
+
+- **Broken** is stored `broken` at once and never judged (the photos are
+  evidence of the fault). It counts as done for the day; a later sending the
+  same day is allowed (it was repaired and cleaned).
+- **Dirty / unclear** puts the machine back on the person's list with the AI's
+  reason in their language, its findings and the photos it judged; they clean
+  and send three NEW photos. **Clean** ends the machine's day.
+
+### The worker
+
+`equipment_clean_day.process(check_id)` on a 2-thread pool, kicked by the
+request and by a sweep every 5 minutes (`register_jobs`, in BOTH the lifespan
+and `passenger_wsgi.py`), leased by `claimed_at` so two never read one sending:
+
+1. each photo still held in the database is relayed to the archive channel
+   (`leader_tasks.channel_chat_id`, caption «Uskuna tozaligi · INV · name ·
+   date · who · n/3»); its `file_id` / thumb `file_id` are kept and the bytes
+   dropped once the sending stops waiting. No channel or Telegram down → the
+   bytes stay and the sweep tries again;
+2. a working machine's photos go to `equipment_clean.judge(...)`; the verdict
+   is stored whole (`verdict` JSONB). `GeminiQuotaError` → `error` «quota: …»,
+   not counted; any other failure counts (`tries`), and the sixth makes the
+   sending `unclear` with the flag `ai_failed` («the AI could not check it —
+   send again»); **the feature switched off** → `error` «ai_off», the page
+   says «the AI has not answered yet», and the sweep reads it once it is on.
+
+Photos are served by `GET /api/equipment-clean/photo/{id}` (`s=thumb` for the
+tiles) to whoever may read the machine — the browser keeps them
+(`browser_cache.PATHS`; a photo id never changes).
+
+### The page
+
+- **The responsible person** (`pages/equipmentClean/MyMachines.jsx`): «Bugun
+  tayyor N / M» with a meter, then «Suratga olish kerak», one card per machine:
+  where it stands (INV · cell · bo'lim), «Ishlayapti / Buzilgan», three frames,
+  and ONE button that always does the next thing — «Yana 3 ta rasm» opens the
+  camera (`capture="environment"`) for the next empty frame, then «Yuborish».
+  A machine sent back shows the AI's verdict on its card. The list opens with
+  the sent-back machines first and then **never reorders under a thumb**: a
+  card keeps its place while the AI reads it (a compact «AI tekshirmoqda…»
+  with the three thumbs) and only a finished machine leaves for «Tayyor»
+  below. The AI's answer arrives as a toast — clean goes by itself, dirty /
+  unclear persists with «Ko'rish», which scrolls to the card.
+- **The board** (`Board.jsx`): `DayStepper` + `FilterPanel` (plant → brigadir
+  → responsible person → status); «Bugun toza N / M» with ONE split bar whose
+  legend is the status filter (`SplitLegend onPick`); «Hali yubormaganlar» —
+  the people with machines not sent, the count opening exactly those rows;
+  the list ordered dirty → unclear → not sent → checking → broken → clean
+  (`equipment_clean_day._ORDER`), 50 to a page, a row opening the machine's
+  day (`ItemDialog.jsx` — every sending, newest first, photos, reason,
+  findings). Machines with nobody responsible are counted under the list,
+  with «Biriktirish» → /equipment for those who may open it; with none at all
+  the page is one empty state saying how to start.
+- The day is the Tashkent calendar day (`equipment_clean_day.today()`), the
+  one place a shift-shaped day would change it.
+
+### Not built — the operator's next rulings
+
+1. **The time**: by when the photos are due, and what a late one is. Today a
+   machine is «not sent» all day and nothing else happens.
+2. **Reminders**: none are sent (Telegram or otherwise).
+3. **Camera only?** — the page uses the phone's camera input; Telegram on iOS
+   still offers the gallery. The in-app camera would close that.
+4. **Cost**: every working machine's sending is one AI call with three photos
+   (a sent-back machine, one more each time).

@@ -647,6 +647,11 @@ def capability_pages(db: Session, payload: dict) -> list[str]:
         rows = api_tokens.access_rows(db)
         if rows and rows.get(viewer_profile_key(db, payload)):
             pages.append("api")
+    if "equipment-clean" not in pages and payload and payload.get("role") != "admin":
+        # a profile tied to a machine's «Mas'ul shaxs» sends its photos there
+        from app.services import equipment_clean_day
+        if viewer_profile_key(db, payload) in equipment_clean_day.responsible_keys(db):
+            pages.append("equipment-clean")
     return pages
 
 

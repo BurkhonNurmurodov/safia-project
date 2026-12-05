@@ -50,6 +50,7 @@ export const PAGES = [
   { tier: "test", key: "people", route: "/people", labelKey: "nav.people" },
   { tier: "test", key: "ovens", route: "/ovens", labelKey: "nav.ovens" },
   { tier: "test", key: "equipment", route: "/equipment", labelKey: "nav.equipment" },
+  { key: "equipment-clean", route: "/equipment-clean", labelKey: "nav.equipmentClean" },
   { tier: "test", key: "api", route: "/tokens", labelKey: "nav.api" },
   { tier: "test", key: "kitchen", route: "/kitchen", labelKey: "nav.kitchen" },
   { tier: "test", key: "container-flow", route: "/containers/flow", labelKey: "nav.containerFlow" },
@@ -126,6 +127,9 @@ export const DEFAULT_PAGE_ACCESS = {
   ovens: [],
   // «Uskunalar» — the equipment register. Admin-only until a person is granted it.
   equipment: [],
+  // «Uskunalar tozaligi» — the machines' daily photos and the AI's word. Shift
+  // and top managers by role; the responsible people open it by being named.
+  "equipment-clean": ["top-manager", "shift-manager"],
   // «Nuqsonlar» — a cell's brak per SKU per day; leaders and brigadirs fill it,
   // shift and top managers read it. Open from day one (2026-11-30).
   defects: ["top-manager", "shift-manager", "supervisor", "leader"],

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Equipment
 from app.permissions import require_page
-from app.services import action_log, equipment_cells, people
+from app.services import action_log, equipment_cells, equipment_clean_day, people
 
 router = APIRouter(prefix="/api/admin/equipment", tags=["equipment"])
 
@@ -136,6 +136,7 @@ def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: di
     db.add(e)
     db.commit()
     db.refresh(e)
+    equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     action_log.record(db, category="config", action="equipment.created", actor=admin,
                       target_kind="equipment", target_id=e.id, target_name=_title(e))
     return _out(e, equipment_cells.cells(db))
@@ -157,6 +158,7 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
             setattr(e, k, v)
     db.commit()
     db.refresh(e)
+    equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     if changes:
         action_log.record(db, category="config", action="equipment.updated", actor=admin,
                           target_kind="equipment", target_id=e.id, target_name=_title(e), changes=changes)
@@ -171,6 +173,7 @@ def delete_equipment(eid: int, db: Session = Depends(get_db), admin: dict = Depe
     name = _title(e)
     db.delete(e)
     db.commit()
+    equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     action_log.record(db, category="config", action="equipment.deleted", actor=admin,
                       target_kind="equipment", target_id=eid, target_name=name)
     return {"ok": True}

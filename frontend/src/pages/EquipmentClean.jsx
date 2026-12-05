@@ -1,0 +1,147 @@
+// «Uskunalar tozaligi» (/equipment-clean, page key `equipment-clean`) — every
+// machine's three photos a day and the AI's word on them (backend
+// services/equipment_clean_day.py, docs/equipment-clean.md «The daily page»).
+//
+// Insight: the responsible person must finish today's photos of each machine
+// fast, and the managers must see which machines are not sent or not clean
+// while there is still time to act.
+// Concept: for the responsible person, today's machines as a list that empties
+// itself — three frames and one button per machine, the AI's answer on the
+// card; for managers and admins, exceptions first — the day split by state on
+// top (a tap on a state filters the list), who has not sent beside it, the
+// list ordered dirty → unclear → not sent. One answer, two views: whoever holds
+// both switches between them.
+import { useEffect, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
+import Layout from "../components/layout/Layout";
+import SegmentedToggle from "../components/ui/SegmentedToggle";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
+import { SkeletonBlock } from "../components/ui/Skeleton";
+import { useToast } from "../components/ui/Toast";
+import api from "../utils/api";
+import { useTranslit } from "../utils/transliterate";
+import useIsMobile from "../hooks/useIsMobile";
+import { useEcT } from "./equipmentClean/ecText";
+import MyMachines from "./equipmentClean/MyMachines";
+import Board from "./equipmentClean/Board";
+import ItemDialog from "./equipmentClean/ItemDialog";
+
+const KEY = "equipment-clean";
+const anyPending = (d) => !!d && [d.mine?.items, d.board?.items].some((l) => l?.some((i) => i.status === "pending"));
+const owes = (d) => !!d?.mine?.items.some((i) => i.status !== "clean" && i.status !== "broken");
+
+export default function EquipmentClean() {
+  const T = useEcT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [day, setDay] = useState(null);       // null = the server's today
+  const [tab, setTab] = useState(null);       // null = the view the day calls for
+  const [opened, setOpened] = useState(null); // { item, day }
+  const { tx } = useTranslit();
+  const phone = useIsMobile(768);
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: [KEY, day],
+    queryFn: () => api.get("/api/equipment-clean", { params: day ? { day } : undefined }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+    // the AI's answer comes in seconds; otherwise the day moves slowly
+    refetchInterval: (q) => (anyPending(q.state.data) ? 4000 : 60_000),
+  });
+
+  // A sending's answer is the machine as it now stands: on the card at once,
+  // then the day read again.
+  const onSent = (item) => {
+    if (item) {
+      const fresh = { ...item };
+      delete fresh.history;
+      const swap = (list) => list.map((i) => (i.id === fresh.id ? { ...i, ...fresh } : i));
+      qc.setQueryData([KEY, day], (d) => d && {
+        ...d,
+        mine: d.mine && { ...d.mine, items: swap(d.mine.items) },
+        board: d.board && d.board.day === d.today ? { ...d.board, items: swap(d.board.items) } : d.board,
+      });
+    }
+    qc.invalidateQueries({ queryKey: [KEY] });
+  };
+
+  // The AI's answer on one of the viewer's own machines is said where they are
+  // — they have moved on to the next machine by then. Sent back, it persists
+  // and leads to the card; clean, it goes by itself.
+  const seen = useRef(null);
+  const { show } = toast;
+  useEffect(() => {
+    const items = data?.mine?.items;
+    if (!items) return;
+    const was = seen.current;
+    seen.current = new Map(items.map((i) => [i.id, i.status]));
+    if (!was) return;
+    for (const i of items) {
+      if (was.get(i.id) !== "pending" || i.status === "pending") continue;
+      const msg = `${tx(i.name)} — ${T.status[i.status] || i.status}`;
+      if (i.status === "clean") show(msg, "success");
+      else {
+        show(msg, i.status === "dirty" ? "error" : "warning", undefined, {
+          action: { label: T.see, onClick: () => document.getElementById(`ec-m-${i.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }) },
+        });
+      }
+    }
+  }, [data, tx, T, show]);
+
+  const hasMine = !!data?.mine;
+  const hasBoard = !!data?.board;
+  // Somebody who holds both opens on their own machines while they still owe
+  // photos today, on the board once they do not.
+  const view = tab ?? (hasMine && (!hasBoard || owes(data)) ? "mine" : "board");
+  const lead = hasMine && hasBoard ? (
+    <SegmentedToggle asTabs fill={phone} value={view} onChange={setTab}
+      options={[["mine", T.tabMine], ["board", T.tabBoard]]} />
+  ) : null;
+
+  let body;
+  if (isPending) {
+    body = (
+      <div className="space-y-4" aria-hidden>
+        <SkeletonBlock className="h-[132px] w-full rounded-xl" />
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-[300px] w-full rounded-2xl" />)}
+        </div>
+      </div>
+    );
+  } else if (isError && !data) {
+    body = (
+      <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+        <EmptyState tone="danger" icon={AlertTriangle} title={T.loadFail} message="" showUploadLink={false} height="h-56"
+          action={<Button variant="secondary" onClick={() => refetch()}>{T.retry}</Button>} />
+      </div>
+    );
+  } else if (view === "mine" && hasMine) {
+    body = (
+      <div className="space-y-4">
+        {lead && <div className="flex flex-wrap items-center gap-2">{lead}</div>}
+        <MyMachines mine={data.mine} photos={data.photos} T={T} onSent={onSent}
+          onOpen={(item) => setOpened({ item, day: data.mine.day })} toast={toast.show} />
+      </div>
+    );
+  } else if (hasBoard) {
+    body = (
+      <Board board={data.board} today={data.today} photos={data.photos} T={T} lead={lead}
+        onDay={(d) => setDay(d >= data.today ? null : d)}
+        onOpen={(item) => setOpened({ item, day: data.board.day })} />
+    );
+  } else {
+    body = (
+      <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+        <EmptyState title={T.emptyTitle} message={T.emptyAsk} showUploadLink={false} height="h-56" />
+      </div>
+    );
+  }
+
+  return (
+    <Layout title={T.title}>
+      {body}
+      {opened && <ItemDialog item={opened.item} day={opened.day} T={T} onClose={() => setOpened(null)} />}
+      {toast.node}
+    </Layout>
+  );
+}
