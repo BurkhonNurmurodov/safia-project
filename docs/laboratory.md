@@ -495,6 +495,61 @@ Laboratory, **ADMIN-ONLY until the operator opens it on the org chart's «Iloval
   live read (`live_staff.person`, every approved document laid over it — never
   a Verifix call). The spec asked for id-keyed live closed days; the copy
   carries no id, so the cell match above is the id-keyed part.
+- **A PERSON ON NO BRIGADIR'S LIST IS READ FROM VERIFIX BY EMPLOYEE ID**
+  (2026-12-05, `services/people_verifix.py`; the operator, shown a
+  technologist's empty «Davomat»: «Read from Verifix by employee id»). An
+  `attendance` row exists only for somebody a live day lists — a person whose
+  Verifix org unit is a /cells cell counted in the загрузка that HAS a brigadir
+  (`verifix_live._registry` + `_homes`); the close's copy writes nobody else.
+  A department that is no cell («Отдел технологов»), a cell nobody runs and a
+  cell off the загрузка therefore had no stored day at all — about 1,100 of
+  the 3,088 working people on 4 Dec 2026 (744 in 124 non-cell departments,
+  320 in 26 cells with no brigadir), and their cards were empty by
+  construction, not by a failure.
+  - **Who** — `people_verifix.applies(db, cell)`: the person's CURRENT cell is
+    not a counted cell with a brigadir. Somebody on a brigadir's list is NEVER
+    read here: their days are the unit's own, closed by its brigadir, and the
+    card keeps saying what /workers says.
+  - **What** — `core/timesheet$export` for ONE employee id, a calendar month
+    per call (the shape `verifix_cell_hours` reads), up to 4 months side by
+    side. A finished day becomes the row «Davomat» would store
+    (`verifix_attendance._row`, the parity rule) and is folded by the card's
+    own `people.by_day` under /workers' predicates — so the tiles' rule is
+    unchanged, a day off («—») and a no-show («X») both counting as not come,
+    as they do for a cell's worker. A day still being worked — today's, or a
+    night shift begun yesterday — is read as the live engine reads a person
+    (`verifix_live._person`, no door marks: the report's own clocks) and wears
+    the live day's shape; it also feeds the hero's «today» line and the
+    schedule. **A stored day always wins** (`merge`): a closed row, a row not
+    closed yet and the stored live day are never replaced — a technologist
+    who stood in a cell in August keeps those days as the unit closed them.
+  - **What these days are not**: no cell, no unit, no day close (`vfx: true`,
+    `closed: false` — counted in the tiles and painted like a counted day,
+    never dimmed «not closed yet»; a row opens nothing, there is no unit-day
+    behind it), not in «Oxirgi voqealar», not in «Yacheyka tarixi», and never
+    written to `attendance` — /workers, /staff and every KPI read exactly what
+    they read before.
+  - **Which months** — `plan`: the period shown, the «Davomat» calendar's
+    month, today's (the hero), then the previous period and the seven weekly
+    points; newest wanted first, at most `MAX_MONTHS` (14 — the longest period
+    is 400 days). When the previous period is not read whole (a period past
+    that, or a failed month) the tiles compare against STORED days only,
+    never against a part (`prev_ok`).
+  - **Bounds** — never an empty employee filter (Verifix reads that as
+    everybody; an id that is no number asks nothing). One read of a person at
+    a time; a month is kept in the process — the running month 5 min, last
+    month 30 min, older 6 h — and only while it reaches today. One call waits
+    10 s, a card's whole read 12 s; a failure is remembered 60 s (for
+    EVERYBODY after a timeout / network / sign-in failure), a month that
+    cannot be re-read is served from its last read, and the card is served
+    whatever happens: `hero.verifix_days = {error}` (null for a person this
+    does not apply to) puts «read from Verifix by employee id» under the
+    table, and an amber line when the read failed. The DB transaction is
+    released before the calls. It runs AROUND the kept fold, per request —
+    the fold stays viewer- and period-independent.
+  - Not built: storing these days, a brigadir-less person's day on /staff, a
+    Verifix read for somebody who moved INTO a counted cell (the days before
+    the move stay empty), the feed's absences for these people.
 - **The hero** (every tab): photo (initials when none) · name (Verifix's
   capitals in title case, `nameCase`) · job · status (dismissed on …) · tenure
   from the CURRENT employment's hiring date · cell as CODE + letter + its
@@ -562,7 +617,8 @@ Laboratory, **ADMIN-ONLY until the operator opens it on the org chart's «Iloval
   «Qidiruv» (workers, the sixth kind). Not linked: «Tarkib» — its breakdown is
   by brigadir / job / cell and lists no person.
 - Not built: an export, editing anything but honours, a candidate-facing view,
-  id-keyed attendance before the copy carries an id, and a Monitoring % /
+  id-keyed attendance of a STORED day before the copy carries an id (a person
+  on no brigadir's list is read by id — above), and a Monitoring % /
   brigadir-board figure on «Rahbarlik».
 
 ## «Trello tahlili» — a Trello board's analytics (`/trello`, Laboratory, 2026-11-01)

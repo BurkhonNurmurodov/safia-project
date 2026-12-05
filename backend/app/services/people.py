@@ -27,6 +27,11 @@ placement that day — the live read's cell (`emps[eid].c`, id-keyed) from
 stood there; anything else is WITHHELD and counted, never guessed. The day
 still being worked is read by id from the stored live read.
 
+A PERSON ON NO BRIGADIR'S LIST HAS NO ATTENDANCE ROW AT ALL — the close copies
+only the people a live day lists (a counted cell with a brigadir). Their days
+are read from Verifix by employee id, per request, and laid under whatever is
+stored: `services/people_verifix.py` (2026-12-05).
+
 Privacy: name, job, unit, cell, dates, category and attendance — nothing else.
 Gender, birth month, address, phone, passport, PINFL, family and wages are not
 read here at all.

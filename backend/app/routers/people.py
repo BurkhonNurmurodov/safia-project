@@ -29,7 +29,7 @@ from app.identity import viewer_leader_profile_ids, viewer_profile_key
 from app.models import Cell, EmployeeHonour, Manager
 from app.permissions import page_allowed, require_page
 from app.services import factory_scope
-from app.services import action_log, people, shift_scope
+from app.services import action_log, people, people_verifix, shift_scope
 from app.services import turnover as tv
 from app.services.day_state import confirmed_pairs
 from app.services.kept_answer import KeptAnswers
@@ -304,7 +304,7 @@ def _sum(days: dict, docs: list, a: date, b: date) -> dict:
     listed = came = leave = 0
     hours = 0.0
     for d, x in days.items():
-        if not (a <= d <= b) or not (x["closed"] or x.get("live")):
+        if not (a <= d <= b) or not (x["closed"] or x.get("live") or x.get("vfx")):
             continue
         listed += 1
         if x["came"]:
@@ -360,7 +360,8 @@ def _day_out(f: dict, d: date, moves_by_day: dict) -> Optional[dict]:
         out.update({"in": x["in"], "out": x["out"], "hours": x["hours"] if x["came"] else None,
                     "mark": x["mark"], "cells": x["cells"], "units": x["units"],
                     "unit_id": f["unit_of_day"].get(d), "closed": x["closed"],
-                    "live": bool(x.get("live")), "no_out": x["no_out"]})
+                    "live": bool(x.get("live")), "no_out": x["no_out"],
+                    "vfx": bool(x.get("vfx"))})
     return out
 
 
@@ -374,7 +375,9 @@ def _feed(f: dict, assess: list, honours: list) -> list:
     out = []
     for d, x in f["days"].items():
         iso = d.isoformat()
-        if iso < since or not (x["closed"] or x.get("live")):
+        # A day read from Verifix by employee id is no unit's day: nothing
+        # behind it to open, so it is not a feed event.
+        if iso < since or x.get("vfx") or not (x["closed"] or x.get("live")):
             continue
         unit = f["unit_of_day"].get(d)
         if x["no_out"] and not x.get("live"):
@@ -464,6 +467,30 @@ def card(eid: str,
         a = b - timedelta(days=MAX_SPAN_DAYS)
 
     f = _KEPT.get(db, payload, ("card", eid), lambda s: _facts(s, eid))
+    try:
+        att_month = tv.parse_month(month) if (month and tab == "attendance") else None
+    except Exception:  # noqa: BLE001
+        att_month = None
+    if tab == "attendance":
+        att_month = att_month or tv.month_start(b)
+
+    # A person on no brigadir's counted list has no stored day at all: their
+    # days are read from Verifix by employee id and laid UNDER whatever is
+    # stored (`people_verifix`). Around the kept fold, never into it — the
+    # read depends on the period asked.
+    vfx = None
+    tile_f = f
+    if people_verifix.applies(db, cell):
+        vfx = people_verifix.days(db, eid, p, a, b, att_month, today)
+        if vfx["days"]:
+            f = {**f, "days": people_verifix.merge(f["days"], vfx["days"])}
+            tile_f = f
+            if not vfx["prev_ok"]:
+                # The previous period was not read whole (a period past the
+                # months one card asks for, or Verifix failed): the tiles
+                # compare against stored days only, never against a part.
+                tile_f = {**f, "days": {d: x for d, x in f["days"].items()
+                                        if d >= a or not x.get("vfx")}}
     honours = people.honours(db, eid)
     tie = people.ties(db, eid)
     lead = bool(tie["leaders"] or tie["units"])
@@ -474,19 +501,25 @@ def card(eid: str,
     if hired:
         end = p["dismissed"] if p["status"] == "D" and p["dismissed"] else today
         tenure = max(0, (end.year - hired.year) * 12 + (end.month - hired.month) - (1 if end.day < hired.day else 0))
-    live = f["live"]
+    live = f["live"] or (vfx or {}).get("today")
+    schedule = f["schedule"]
+    if vfx and vfx["schedule"] and not (f["live"] or {}).get("schedule"):
+        schedule = vfx["schedule"]       # Verifix's schedule today, not an old row's
     hero = {
         "employee_id": eid, "name": p["name"], "job": p["job"], "status": p["status"],
         "hired": _iso(hired), "dismissed": _iso(p["dismissed"]), "tenure_months": tenure,
         "unit_name": p["unit"], "code": p["code"], "cell": _cell_out(db, cell),
         "category": f["category"], "photo": _has_photo(db, eid),
-        "today": live, "schedule": f["schedule"],
+        "today": live, "schedule": schedule,
         "namesakes": f["namesakes"], "withheld": f["withheld"],
         "first_day": f["first_day"], "live_from": LIVE_FROM.isoformat(),
         "leadership": lead,
+        # Set for a person whose days come from Verifix by employee id;
+        # `error` names why some could not be read (the card says so).
+        "verifix_days": {"error": vfx["error"]} if vfx else None,
     }
     out = {"hero": hero, "period": {"from": a.isoformat(), "to": b.isoformat()},
-           "tiles": _tiles(f, a, b), "rights": _rights(db, payload, cell), "tab": tab,
+           "tiles": _tiles(tile_f, a, b), "rights": _rights(db, payload, cell), "tab": tab,
            "honour_kinds": list(people.HONOUR_KINDS)}
 
     moves_by_day: dict = {}
@@ -502,7 +535,7 @@ def card(eid: str,
     while d <= b:
         x = f["days"].get(d)
         one = {"s": _day_state(x, bool(moves_by_day.get(d.isoformat())))}
-        if x and not (x["closed"] or x.get("live")):
+        if x and not (x["closed"] or x.get("live") or x.get("vfx")):
             one["p"] = 1
         strip.append(one)
         d += timedelta(days=1)
@@ -511,11 +544,7 @@ def card(eid: str,
     if tab == "overview":
         out["feed"] = _feed(f, people.assessments_brief(db, eid), honours)
     elif tab == "attendance":
-        try:
-            m = tv.parse_month(month) if month else None
-        except Exception:  # noqa: BLE001
-            m = None
-        m = m or tv.month_start(b)
+        m = att_month
         last = tv.last_day(m)
         grid = []
         d = m

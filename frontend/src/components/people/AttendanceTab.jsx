@@ -29,7 +29,7 @@ function Square({ day, P, tx, todayIso, i }) {
     (day.cells || []).join(", ") || null,
     (day.moves || []).length ? `→ ${day.moves.map((m) => m.to_unit || tx(m.task || "")).join(", ")}` : null,
     plan ? `${P.plan}: ${plan}` : null,
-    day.closed === false && !day.live && st ? P.notClosed : null,
+    day.closed === false && !day.live && !day.vfx && st ? P.notClosed : null,
   ].filter(Boolean).join(" · ");
   // A day still to come is only its number; a past day with no row is a
   // dashed slot — two different blanks, never one.
@@ -45,7 +45,7 @@ function Square({ day, P, tx, todayIso, i }) {
       className="pc-cal relative aspect-square rounded-lg flex items-start justify-start p-1.5 text-[11px] font-semibold tabular-nums leading-none"
       style={{ ...style, "--d": `${Math.min(i, 30) * 12}ms`,
                ...(day.live ? { outline: "2px solid var(--brand)", outlineOffset: 2 } : {}),
-               ...(day.closed === false && !day.live && st ? { opacity: 0.55 } : {}) }}>
+               ...(day.closed === false && !day.live && !day.vfx && st ? { opacity: 0.55 } : {}) }}>
       {n}
       {(day.moves || []).length > 0 && (
         <ArrowRightLeft size={11} strokeWidth={2.6} aria-hidden="true" className="absolute right-1 bottom-1" />
@@ -128,7 +128,7 @@ function StateCell({ row, P }) {
       {row.mark && (st === "leave" || st === "absent") && (
         <span className="text-[11px]" style={{ color: "var(--text-3)" }}>«{row.mark}»</span>
       )}
-      {row.closed === false && !row.live && (
+      {row.closed === false && !row.live && !row.vfx && (
         <Hourglass size={12} aria-label={P.notClosed} className="flex-shrink-0" style={{ color: "var(--text-3)" }}>
           <title>{P.notClosed}</title>
         </Hourglass>
@@ -158,8 +158,22 @@ export default function AttendanceTab({ data, P, ready, month, setMonth }) {
     return (first.getDay() + 6) % 7;
   }, [att]);
 
+  // A person on no brigadir's list: their days are Verifix's own, read by
+  // employee id (`hero.verifix_days`) — said here, with the reason when the
+  // read failed. Below the list, so the notes never move it.
+  const vfx = h.verifix_days;
   const notes = (
     <div className="space-y-1.5">
+      {vfx && (
+        <p className="flex items-start gap-1.5 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
+          <Info size={12} className="flex-shrink-0 mt-[1px]" aria-hidden="true" />{P.vfxNote}
+        </p>
+      )}
+      {vfx?.error && (
+        <p className="flex items-start gap-1.5 text-[11px] leading-snug" style={{ color: "var(--status-warn)" }}>
+          <AlertTriangle size={12} className="flex-shrink-0 mt-[1px]" aria-hidden="true" />{P.vfxFail}
+        </p>
+      )}
       <p className="flex items-start gap-1.5 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
         <Info size={12} className="flex-shrink-0 mt-[1px]" aria-hidden="true" />{P.nameNote}
       </p>
