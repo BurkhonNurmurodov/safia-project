@@ -376,7 +376,40 @@ def _leader_group_scope(db: Session, payload: Optional[dict],
     pid = viewer_leader_profile_id(db, payload)
     if not pid:
         raise HTTPException(status_code=403, detail="No leader profile resolved for this account")
-    return sap_groups_for_leader(db, pid, day, unit=_leader_cut(db, pid, day, mid))
+    return _whole_at_lone(db, sap_groups_for_leader(db, pid, day, unit=_leader_cut(db, pid, day, mid)),
+                          mid, day)
+
+
+def _lone_wcs(db: Session, mid: Optional[int], day: Optional[date]) -> set[str]:
+    """The normalised work centres ONE cell of the unit stands at on `day` —
+    THE single-cell rule (`wc_group.is_lone`), counted over the very cells
+    `_build_dashboard` hands the engine as `wc_cells` (the unit's cells ON the
+    day that carry a SAP code and are not archived). Such a work centre has no
+    groups: the letter its cell, a line or a pin still carries there is read
+    as none on this page and by every door behind it."""
+    if mid is None:
+        return set()
+    day = day or cell_archive.today()
+    cells = _unit_cells_on(db, int(mid), day, Cell.sap_code.isnot(None),
+                           cell_archive.alive_clause(day))
+    return {code for (_m, code) in wc_group.lone_codes(cells, units={c.id: int(mid) for c in cells})}
+
+
+def _whole_at_lone(db: Session, pairs: Optional[set], mid: Optional[int],
+                   day: Optional[date], lone: Optional[set] = None) -> Optional[set]:
+    """A group scope with every single-cell work centre read WHOLE: the pair
+    of a lettered cell that stands alone at its code becomes (code, None),
+    which `wc_group.in_scope` reads as «the whole work centre is theirs». A
+    letter tells cells apart, and there is nobody to tell this one from — so
+    its leader (or a «Yacheyka» pick of it) reaches every line and every pin
+    of the work centre, the ones filed under another letter included. `lone`
+    = `_lone_wcs` already read by the caller. Asked only when a pair carries a
+    letter, so a scope with none costs no query."""
+    if not pairs or not any(g for _c, g in pairs):
+        return pairs
+    if lone is None:
+        lone = _lone_wcs(db, mid, day)
+    return {(c, None if c in lone else g) for c, g in pairs}
 
 
 # Cells the «Yacheyka» pick never offers (the operator, 2026-11-24: «in
@@ -404,7 +437,8 @@ def _pick_cells(db: Session, payload: dict, day: Optional[date], mid: int) -> li
 
 
 def _cell_pick(db: Session, payload: dict, day: Optional[date], mid: int,
-               cell_ids, offered: Optional[list[dict]] = None) -> Optional[tuple[set[str], set]]:
+               cell_ids, offered: Optional[list[dict]] = None,
+               lone: Optional[set] = None) -> Optional[tuple[set[str], set]]:
     """The «Yacheyka» pick (2026-11-10) as the scope a leader's page is read
     by: (work-centre codes, {(code, group|None)}) of the picked cells, handed
     to `_build_dashboard` as `wc_scope` / `group_scope`. So a picked cell's
@@ -415,7 +449,10 @@ def _cell_pick(db: Session, payload: dict, day: Optional[date], mid: int,
     `None` = no pick. A picked id that is not one of `_pick_cells` that day (a
     pick carried over from another unit or day, or another leader's cell) is
     dropped, and a pick left with nothing is no pick — the whole page, never an
-    empty one. `offered` = `_pick_cells` already read by the caller."""
+    empty one. `offered` = `_pick_cells` already read by the caller.
+
+    A picked cell standing ALONE at its work centre is picked whole
+    (`_whole_at_lone`; `lone` = `_lone_wcs` already read by the caller)."""
     # A handler called directly (the tests) hands over its unresolved Query default.
     ids = {int(i) for i in cell_ids if i} if isinstance(cell_ids, (list, tuple, set)) else set()
     if not ids:
@@ -426,7 +463,8 @@ def _cell_pick(db: Session, payload: dict, day: Optional[date], mid: int,
     if not cells:
         return None
     return ({norm_code(c["sap_code"]) for c in cells},
-            {(norm_code(c["sap_code"]), c.get("wc_group") or None) for c in cells})
+            _whole_at_lone(db, {(norm_code(c["sap_code"]), c.get("wc_group") or None)
+                                for c in cells}, mid, day, lone))
 
 
 def _group_or_400(value) -> Optional[str]:
@@ -903,6 +941,13 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
     sap_tbl = by_sap(db, with_leader=True, manager_ids=[manager_id], day=day)
     for wc in result["work_centers"]:
         wc["cell"] = resolve_sap(sap_tbl, wc.get("work_center"), manager_id)
+        # A single-cell work centre has no groups (`wc_group.is_lone`), so the
+        # cell it names is named without the letter it may still carry — the
+        # chip's tooltip would otherwise print «7421 · A» over a row that
+        # lists no group.
+        if wc["cell"] and wc["cell"].get("wc_group") and wc_group.is_lone(
+                cells_at.get(norm_code(wc.get("work_center")), ())):
+            wc["cell"] = {**wc["cell"], "wc_group": None}
         # A letter names ONE cell or none — an orphan letter must not borrow the
         # work centre's first cell, which is somebody else's (resolve_sap).
         for g in wc.get("groups") or []:
@@ -1294,17 +1339,23 @@ def get_dashboard(
     # that cell's leader reads it (`_cell_pick`); no pick, the caller's own
     # scope — the whole unit, or a leader's cells.
     offered = _pick_cells(db, payload, day, mid)
-    pick = _cell_pick(db, payload, day, mid, cell, offered)
+    # The work centres a single cell stands at (`_lone_wcs`) — read once, and
+    # only for a unit where some offered cell carries a letter at all.
+    lone = _lone_wcs(db, mid, day) if any(c.get("wc_group") for c in offered) else set()
+    pick = _cell_pick(db, payload, day, mid, cell, offered, lone)
     if pick is not None:
         dash = _build_dashboard(db, mid, day, pick[0], payload, group_scope=pick[1])
         dash["scope"]["kind"] = "pick"
     else:
         dash = _build_dashboard(db, mid, day, _leader_wc_scope(db, payload, day, mid), payload)
     # What the pick offers — computed whether or not one is in force, so the
-    # list never shrinks to the cell already picked.
+    # list never shrinks to the cell already picked. A cell alone at its work
+    # centre is offered without its letter: the pick names the team card the
+    # reader will find on the page, and that card prints the bare work centre.
     dash["unit_cells"] = [
         {"id": c["id"], "code": c["verifix_code"], "sap": c["sap_code"],
-         "group": c.get("wc_group"), "leader": c.get("leader")}
+         "group": (None if norm_code(c["sap_code"]) in lone else c.get("wc_group")),
+         "leader": c.get("leader")}
         for c in offered]
     # A leader whose cells stand in two or more units that day (one cell moved
     # to another brigadir and took its positions, one stayed): the units the
@@ -1377,7 +1428,11 @@ def export_positions(
 
     Column L carries each line's GROUP (services/wc_group.py) under a «Группа»
     header on EVERY unit's file — blank for a line of the whole work centre — so
-    an exported form re-imports its groups. Only the X:Y block depends on groups:
+    an exported form re-imports its groups. It is the letter the line CARRIES,
+    also at a work centre a single cell stands at, which the page lists no
+    group under (`wc_group.is_lone`): such a team gets no X:Y entry and its
+    lines look ЛЮДИ up in M:N like any ungrouped team's, but the letter stays in
+    L so the round trip never erases it. Only the X:Y block depends on groups:
     a work centre whose cells carry letters adds «A2894 · A» and that group's
     O. SONI, the headcount the page divides the group's lines by, and those lines
     look ЛЮДИ up there by D&" · "&L, so file and page print one ЛЮДИ/Минут per
@@ -1611,7 +1666,11 @@ def export_positions(
         act, plan = r.get("actual_qty"), r.get("plan_qty")
         ws.cell(row=rn, column=7, value=act if act else None)
         ws.cell(row=rn, column=8, value=plan if plan else None)
-        ws.cell(row=rn, column=at(12), value=r.get("wc_group") or None)   # L Группа
+        # L Группа — the letter the catalog line CARRIES (`wc_group_stored`), also
+        # at a single-cell work centre, where the page lists no group: a
+        # re-import believes this column, and a blank would erase the letter.
+        ws.cell(row=rn, column=at(12),
+                value=r.get("wc_group_stored", r.get("wc_group")) or None)
     for rn in range(ds, data_end + 1):
         r = rows[rn - ds] if rn - ds < len(rows) else {}
         if r.get("wc_group") and wc_group.label(r.get("work_center"), r["wc_group"]) in block_labels:
@@ -1954,17 +2013,22 @@ def set_override(
 
 def _team_ctx(db: Session, payload: dict, day: date, mid: int):
     """(the day's active lines as [(qty_key, wc, line_key, group)] in table
-    order, the caller's (wc scope, group scope))."""
+    order, the caller's (wc scope, group scope)).
+
+    `group` is the one the PAGE lists the line under: none at a work centre a
+    single cell stands at (`_lone_wcs`), whatever letter the line carries — the
+    table shows that work centre as one team, so its order is one 1…k."""
     cat = pp_catalog.at(db, mid, day)
     keys = line_keys(cat.lines)
     groups = wc_group.line_groups(cat.lines)
+    lone = _lone_wcs(db, mid, day) if any(groups.values()) else set()
     lines = []
     for p in cat.active_lines:
         lk = keys.get(p.id)
         if not lk:
             continue
         qk, wc = daily_key(p.sap_code, p.name), p.work_center or ""
-        lines.append((qk, wc, lk, groups.get((wc, qk, lk))))
+        lines.append((qk, wc, lk, None if norm_code(wc) in lone else groups.get((wc, qk, lk))))
     scope = _leader_wc_scope(db, payload, day, mid)
     gscope = _leader_group_scope(db, payload, day, mid) if scope is not None else None
     return lines, scope, gscope

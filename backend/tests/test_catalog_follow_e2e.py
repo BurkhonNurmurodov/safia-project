@@ -31,6 +31,7 @@ whole range — was fixed on 2026-10-26.)
 """
 from __future__ import annotations
 
+import json
 import unittest
 from datetime import timedelta
 from decimal import Decimal
@@ -329,11 +330,15 @@ class Lettered(_E2E):
             # Both work-centre rows stay where they were: cells stay at C in both.
             self.assertEqual([r.id for r in pp_catalog.at(self.db, X, d).work_centers], [w.w_x.id])
             self.assertEqual([r.id for r in pp_catalog.at(self.db, Y, d).work_centers], [w.w_y.id])
-            # The pages: X keeps d's group, Y carries both groups, each its cell.
-            gx = {g["group"]: g for g in self.dash_wc(post1["dashboard"][(X, iso)])["groups"]}
+            # The pages: d is left ALONE at C in X, so from D X's work centre
+            # has no groups and names d itself (`wc_group.is_lone` — the letter
+            # d keeps tells it apart from nobody; its pin is the centre's
+            # headcount); Y carries both groups, each its cell.
+            wx = self.dash_wc(post1["dashboard"][(X, iso)])
             gy = {g["group"]: g for g in self.dash_wc(post1["dashboard"][(Y, iso)])["groups"]}
-            self.assertEqual(set(gx), {"B"})
-            self.assertEqual(gx["B"]["cell"]["id"], w.d.id)
+            self.assertEqual(wx["groups"], [])
+            self.assertEqual((wx["cell"]["id"], wx["cell"]["wc_group"]), (w.d.id, None))
+            self.assertEqual((wx["people"], wx["pin_groups"]), (2, ["B"]))
             self.assertEqual(set(gy), {"A", "B"})
             self.assertEqual((gy["A"]["cell"]["id"], gy["B"]["cell"]["id"]), (w.y1.id, w.c.id))
             self.assertEqual(gy["B"]["people"], 3)
@@ -701,7 +706,11 @@ class Swap(_E2E):
             for u, cid in ((X, b.id), (Y, a.id)):
                 wc = next(x for x in post1["dashboard"][(u, iso)]["work_centers"]
                           if x["work_center"] == C)
-                self.assertEqual(wc["groups"][0]["cell"]["id"], cid)
+                # ONE cell at C in each unit: the work centre names it itself
+                # and lists no group, whatever letter the cell carries
+                # (`wc_group.is_lone`).
+                self.assertEqual(wc["groups"], [])
+                self.assertEqual(wc["cell"]["id"], cid)
         pins = {(r.manager_id, r.wc_group): r.people
                 for r in self.db.query(PPWorkCenterDaily).filter(PPWorkCenterDaily.date == D)}
         self.assertEqual(pins, {(Y, "A"): 2, (X, "A"): 3})
@@ -1562,6 +1571,22 @@ class Review(_E2E):
         return (dumps({**{k: r[k] for k in ("at", "wc_labor", "unit_labor", "typed_pins",
                                             "typed_people")}, "pages": pages}), self.rows())
 
+    @staticmethod
+    def _letterless(untouched):
+        """`_untouched` with the letter each PAGE row reads set aside. That
+        one follows how many cells stand at the row's work centre
+        (`wc_group.is_lone`): a cell leaving its lettered sibling ALONE there
+        turns the rows' letter into none — and their people from the group's
+        2.0 into the work centre's 2 — while no figure moves."""
+        doc, stored = untouched
+        doc = json.loads(doc)
+        for page in doc["pages"].values():
+            for r in page["rows"]:
+                r.pop("wc_group")
+                if r.get("people") is not None:
+                    r["people"] = float(r["people"])
+        return dumps(doc), stored
+
     def test_cell_without_a_code(self):
         w = self.world_lone()
         n = self.cell("0109", X, sap=None)
@@ -1616,9 +1641,15 @@ class Review(_E2E):
         self.assertEqual((row.state, row.to_unit), ("named", None))
         self.assertIn("to_no_unit", [x["kind"] for x in row.named])
         dm.assert_called_once()
-        self.assertEqual(self._untouched(), before)
+        # c left 0412 ALONE at C, so from D the page reads the work centre
+        # without groups: its rows name no letter (`_letterless`). Nothing else
+        # moved, and the lines keep the letter they are stored with.
+        self.assertEqual(self._letterless(self._untouched()), self._letterless(before))
         for d in days(*POST):
             self.assertEqual(self.ids_on(X, d), {l1.id, l2.id})
+            self.assertEqual({(r["wc_group"], r["wc_group_stored"]) for r in self.dash(X, d)["rows"]},
+                             {(None, "B")})
+        self.assertEqual({r["wc_group"] for r in self.dash(X, D - timedelta(days=1))["rows"]}, {"B"})
 
     def test_archived_between_the_ask_and_the_landing(self):
         """The cell is archived the afternoon its move was asked: it is gone

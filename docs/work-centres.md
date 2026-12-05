@@ -288,3 +288,82 @@ ojidaniya weight, their ojidaniya COST and their per-cell загрузка were 
   OPEN question in «A work centre is NOT unique»), a cell's label (still its
   verifix code; the letter sits beside it), and штатка, which stays per work
   centre.
+
+## A work centre ONE cell stands at has no groups (2026-12-05)
+
+The operator, 2026-12-05, over a «Bugungi fakt» card that drew «A1444 · A»
+under A1444 and «A1445 · B» under A1445: «Remove the groups when there's a
+single cell on the workstation.» A group tells the cells of ONE work centre
+apart. A cell left alone at its code — its sibling moved to another brigadir,
+was archived or changed its SAP code — kept its stored letter, and so did the
+lines and the pins lettered while the work centre was shared; read as groups
+they drew a second row repeating the first and moved the headcount input onto
+it.
+
+- **`wc_group.is_lone` is THE rule, `lone_codes` its reader over cells**: a
+  work centre ONE cell of the unit stands at ON THE DAY has no groups,
+  whatever letter that cell, a catalog line or a typed pin there carries. It
+  is a READING — nothing stored changes: `cells.wc_group` and the lines' and
+  the pins' letters stay, the days the work centre was shared still split by
+  them, and they answer again the day a second cell arrives at the code. A
+  work centre with NO cell is not lone — its letters are orphans, shown as
+  before. Never re-spell the test at a call site.
+- **No figure moves.** `share` already handed a lone cell everything its work
+  centre carried — the lettered lines, the unlettered ones, every pin. The
+  rule changes what is SHOWN and where the people are TYPED, so the per-cell
+  readers (the ojidaniya weight, the per-cell загрузка, the checklist's
+  auto-checks) are untouched.
+- **The hourly container plan times such a work centre as ONE team**
+  (`hourly_containers.unit_hours` / `unit_teams` split by the page's `groups`,
+  so «Soatlik» and the container flow's need follow): every line at the code
+  runs in one sequence with the work centre's people. Before, the lone cell's
+  letter made one team of its lettered lines and a second «rest» team of the
+  unlettered ones — both starting at the shift's first hour, each with the
+  full headcount — and a line under a letter no cell carried was in neither.
+  The day's containers are the same lines' (plus those of such an orphan
+  line); only their hours can move, and only where the work centre mixes
+  lettered and unlettered lines — on the day of the change that was A1444
+  alone (cell 4414: 4 lines lettered A among 34; A1445 and A2736 carried no
+  lettered line). «Navbat» numbers such a work centre as one 1…k for the same
+  reason: two orders merged show a repeat until the next write renumbers them
+  (`_current_order`), and a reorder sent by a tab still listing the lettered
+  team is refused (400) until that tab reads the page again.
+- **The engine** (`pp_calc.compute_dashboard`): at such a code `groups` is
+  `[]`, every row's `wc_group` is None (`wc_group_stored` keeps the catalog's
+  letter), and the Σ of the GROUP pins stored for it answers as its typed
+  `people` — group pins outrank a whole-centre pin, as in `share`.
+  `pin_groups` lists the letters those pins are stored under. A work centre
+  with no plan that day publishes the Σ as `people_ignored`, as it does a
+  whole pin.
+- **Emptying the box clears the pins by name.** `save_staffing` leaves group
+  pins standing on a whole-centre clear (the echo rule, «Old tabs and
+  leaders» above), so the page sends `{group, people: null}` for every letter
+  in `pin_groups` beside the whole-centre clear (`pinLetters` in
+  `Production.jsx`). A typed number is an ordinary whole-centre pin and
+  deletes the group pins, as it always did; the Σ re-sent unchanged is an
+  echo and writes nothing. **A tab still on an older bundle cannot clear such
+  a number** — it comes back until that tab reloads.
+- **The doors behind the page read the same rule** (`routers/production.py`
+  `_lone_wcs` / `_whole_at_lone`): the leader of the one cell holds the WHOLE
+  work centre — a line or a pin lettered for a cell that left is theirs to
+  read, type and clear (a scope of `(code, letter)` becomes `(code, None)`);
+  a cell picked on the page likewise; «Navbat» lists the work centre as ONE
+  team; the chip's link and the page's cell list name the cell without a
+  letter.
+- **Kept on purpose**: /cells, `/cells/:id` and the cell form still show the
+  stored letter (the register's fact, and what a second cell arriving will be
+  told apart by); the ABC form's «Группа» column prints the line's STORED
+  letter — a re-import believes that column line by line, so a blank would
+  erase letters the rule only stopped reading — while the X:Y group block
+  has no entry for the work centre and its ЛЮДИ come from M:N; the external
+  API's `group` is the stored letter and a SKU's `shared` is false at a lone
+  cell (the manual's wording already says so).
+- **Where the screenshot's letters came from** (asked the same day, read off
+  the Jurnal through the report door): nobody typed them. On 9 Sep 2026 an
+  admin moved cell 4414 from A1443 to A1444, where 4415 already stood in
+  Aripova Manzura's unit; on 14 Sep the one-shot `letter_shared_cells`
+  lettered the pair A and B by verifix code; on 23 Sep an admin moved 4415 on
+  to A1445. Each cell then stood alone and kept its letter. On the day of the
+  change three lettered cells stood alone at their code: 4414 (A1444 · A),
+  4415 (A1445 · B) and 7331 (A2736 · A).
+- Tests: `backend/tests/test_single_cell_groups.py`.

@@ -720,6 +720,13 @@ def compute_dashboard(
                  the per-cell pages hand out one work centre the same way), its
                  typed pin and the formula's suggestion. With nothing lettered
                  `groups` is empty and every other figure is byte-identical.
+
+                 **Unless ONE cell stands at the code** (`wc_group.is_lone`,
+                 2026-12-05): such a work centre is never grouped — `groups` is
+                 empty, its rows carry no `wc_group`, and the Σ of the group
+                 pins stored for it is published as its own typed `people`
+                 (`people_whole` too). Every figure is what the lettered
+                 reading gave: a lone cell took the whole work centre anyway.
     ignore_capacity: the day carries a pinned efficiency, so S is W × productive_min
                  for EVERY work center and the configured capacity is bypassed.
                  `capacity` is only ever W × a per-head rate anyway (the rate
@@ -745,6 +752,15 @@ def compute_dashboard(
     # {wc: letters named by an active line}. Kept apart from the minutes: a
     # lettered line with no labour still makes its work centre grouped.
     line_letters: dict[str, set] = {}
+    # THE single-cell rule (`wc_group.is_lone`, 2026-12-05, the operator: «remove
+    # the groups when there's a single cell on the workstation»): a work centre
+    # ONE cell of the unit stands at has no groups. A letter its lines, its pins
+    # or the cell itself still carry there is read as none — every line is the
+    # work centre's, the group pins are its headcount — so it is ONE row with
+    # one typed number, like a work centre nobody lettered. No figure moves:
+    # `wc_group.share` already hands a lone cell everything.
+    from app.services.wc_group import is_lone  # local: wc_group imports this module
+    lone_wcs = {code for code, cs in (wc_cells or {}).items() if is_lone(cs)}
 
     line_overrides = line_overrides or {}
     for i, p in enumerate(products, start=1):
@@ -784,7 +800,8 @@ def compute_dashboard(
         if actual_labor:
             qa_by_wc[wc] = qa_by_wc.get(wc, 0.0) + actual_labor
 
-        grp = p.get("wc_group") or None
+        # …and a line at a single-cell work centre names no group (`lone_wcs`).
+        grp = None if wc in lone_wcs else (p.get("wc_group") or None)
         if grp:
             line_letters.setdefault(wc, set()).add(grp)
         if total_labor:
@@ -810,6 +827,10 @@ def compute_dashboard(
             # the group of its work centre this line is produced by — None for
             # a line of the whole work centre (services/wc_group.py)
             "wc_group": grp,
+            # …and the letter the catalog line itself carries, whatever the rule
+            # above reads it as: the ABC form's «Группа» column prints it (a
+            # re-import believes that column, so a blank would erase the letter).
+            "wc_group_stored": p.get("wc_group") or None,
             # «O'lchov birligi» — what this line's quantities are counted in
             # (services/pp_uom), None = not stated. Passed through untouched:
             # nothing here converts, sums or compares across units, so the
@@ -959,7 +980,7 @@ def compute_dashboard(
             wc_codes.append(code)
             pin_only.add(code)
 
-    ov_all = wc_overrides or {}
+    ov_all = dict(wc_overrides or {})
     cells_all = wc_cells or {}
     # {wc: {letter: typed people}} — a group pin with no people is no pin, the
     # `people IS NOT NULL` predicate `zagruzka_source.typed_pins` reads by.
@@ -968,6 +989,21 @@ def compute_dashboard(
         n = _opt_int((gv or {}).get("people"))
         if gcode and letter and n is not None:
             typed_by_wc.setdefault(gcode, {})[letter] = n
+    # A single-cell work centre's GROUP pins are its headcount (`lone_wcs`):
+    # their Σ answers as the whole-centre pin — the pin rule of `wc_group.share`,
+    # under which group pins outrank a whole-centre one — and no letter is left
+    # to list. What the one cell reads is that same Σ, so nothing is re-split.
+    # …and the letters those pins are stored under are published per work centre
+    # (`pin_groups`): the page shows one box holding their Σ, and emptying it
+    # has to clear each pin by name — a whole-centre clear leaves group pins
+    # standing (`routers/production.save_staffing`), so the number would come
+    # straight back.
+    lone_pin_letters: dict[str, list] = {}
+    for lcode in lone_wcs:
+        lone_pins = typed_by_wc.pop(lcode, None)
+        if lone_pins:
+            ov_all[lcode] = {**(ov_all.get(lcode) or {}), "people": sum(lone_pins.values())}
+            lone_pin_letters[lcode] = sorted(lone_pins)
 
     people_by_wc: dict[str, int] = {}
     # {(wc, letter): people} for the letters a CELL carries — what a lettered
@@ -1014,6 +1050,9 @@ def compute_dashboard(
         people_overridden = people_ov is not None
 
         cell_groups = list(cells_all.get(code) or [])
+        if code in lone_wcs:
+            # the one cell's letter tells it apart from nobody (`lone_wcs`)
+            cell_groups = [None]
         cell_letters = {g for g in cell_groups if g}
         typed_groups = typed_by_wc.get(code, {})
         # …and the same for the GROUP pins of a locked centre. Their letters
@@ -1157,6 +1196,10 @@ def compute_dashboard(
             # other row, and never counted anywhere.
             "people_ignored": people_ignored,
             "groups": groups,
+            # A single-cell work centre lists no group (`lone_wcs`); the letters
+            # of the GROUP pins it still holds — the ones its `people` (or, on a
+            # locked row, `people_ignored`) is the Σ of. [] everywhere else.
+            "pin_groups": lone_pin_letters.get(code, []),
         })
     wc_panel.sort(key=lambda x: (x["sort_order"], x["work_center"]))
 

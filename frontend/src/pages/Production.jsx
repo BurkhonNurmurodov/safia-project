@@ -279,6 +279,15 @@ const isGrouped = (w) => Array.isArray(w?.groups) && w.groups.length > 0;
 // letters stay on screen as display-only badges. This decides every INPUT shape
 // and every typed/complete rule; `isGrouped` is left deciding only the display.
 const typesPerGroup = (w) => isGrouped(w) && w.groups.some((g) => !g.orphan);
+// The letters a centre NOT typed per group still holds GROUP pins under. Two
+// kinds of centre have them: one lettered by orphans alone (the pins sit on its
+// `groups`), and a work centre ONE cell stands at — which lists no group at all
+// (pp_calc's single-cell rule, 2026-12-05) and names the pins typed while it was
+// shared in `pin_groups`. Either way the centre's one box shows their Σ, and
+// emptying it has to clear each of them by name (`centreStaffRows`).
+const pinLetters = (w) => (isGrouped(w)
+  ? w.groups.filter((g) => g.people_overridden).map((g) => g.group)
+  : (w?.pin_groups || []));
 
 // A work centre the day plans NOTHING at (2026-10-26, the operator: «make it
 // only possible to write Odam soni on the cells with plans» / «ignore the Odam
@@ -799,20 +808,21 @@ function groupedStaffRows(w, shtatka, groupPeople) {
 }
 
 // The rows a centre NOT typed per group contributes (`typesPerGroup` false) —
-// ungrouped, or lettered by orphans alone. The ordinary row, with one exception
-// that CLEARS: a stored orphan pin still answers for such a centre (pp_calc folds
-// it into `people`, and the box seeds from that), while a whole-centre row with
-// no people leaves group pins standing — the backend drops them only for a typed
-// figure — so an emptied box would spring back to the very number just removed.
+// ungrouped, lettered by orphans alone, or a single-cell work centre. The
+// ordinary row, with one exception that CLEARS: a stored group pin still answers
+// for such a centre (`pinLetters` — pp_calc folds it into `people`, and the box
+// seeds from that), while a whole-centre row with no people leaves group pins
+// standing — the backend drops them only for a typed figure — so an emptied box
+// would spring back to the very number just removed.
 // Emptying goes out as the grouped shape instead, every stored letter null: a
 // clear is never refused for a letter no cell carries, only a NEW pin is.
 // Shared by the tab's Save and its undo snapshot, like `groupedStaffRows`.
 function centreStaffRows(w, people, shtatka) {
-  const stored = isGrouped(w) ? w.groups.filter((g) => g.people_overridden) : [];
+  const stored = pinLetters(w);
   if (people == null && stored.length) {
     return [
       { work_center: w.work_center, people: null, shtatka },
-      ...stored.map((g) => ({ work_center: w.work_center, group: g.group, people: null })),
+      ...stored.map((group) => ({ work_center: w.work_center, group, people: null })),
     ];
   }
   return [{ work_center: w.work_center, people, shtatka }];
@@ -822,7 +832,9 @@ function centreStaffRows(w, people, shtatka) {
 // ordinary Save re-sends them and only a ✕ turns one into null. A centre holding
 // GROUP pins sends the grouped shape (the backend answers at one level: a listed
 // group is authoritative and the whole-centre pin is cleared), which is why the
-// two are never mixed; one holding only a whole-centre pin sends that.
+// two are never mixed; one holding only a whole-centre pin sends that — through
+// `centreStaffRows`, so the ✕ on a single-cell work centre whose stray is stored
+// under a letter clears that pin too (`pinLetters`).
 function lockedStaffRows(w, shtatka, people, groupPeople) {
   if (groupPeople.length) {
     return [
@@ -830,7 +842,7 @@ function lockedStaffRows(w, shtatka, people, groupPeople) {
       ...groupPeople.map(([group, p]) => ({ work_center: w.work_center, group, people: p })),
     ];
   }
-  return [{ work_center: w.work_center, people, shtatka }];
+  return centreStaffRows(w, people, shtatka);
 }
 
 // The groups of a locked centre that hold a pin — the ones `lockedStaffRows`
@@ -3454,11 +3466,11 @@ export default function Production() {
         shtatka: w.shtatka_overridden ? w.shtatka : null,
       };
       const next = { people: num(wcDraft.people), shtatka: num(wcDraft.shtatka) };
-      // An emptied box on an orphan-only centre also clears its stored orphan
-      // pins, one awaited call each (see `centreStaffRows`): a whole-centre write
-      // with no people leaves them answering, and the number would spring back.
-      const stale = next.people == null && isGrouped(w)
-        ? w.groups.filter((g) => g.people_overridden).map((g) => g.group) : [];
+      // An emptied box on an orphan-only centre — or on a single-cell work
+      // centre — also clears the group pins it still holds (`pinLetters`), one
+      // awaited call each (see `centreStaffRows`): a whole-centre write with no
+      // people leaves them answering, and the number would spring back.
+      const stale = next.people == null ? pinLetters(w) : [];
       op = {
         forward: async () => {
           for (const group of stale) await wcOverride.mutateAsync({ ...at, group, people: null });

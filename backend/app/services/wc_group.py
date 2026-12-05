@@ -48,6 +48,15 @@ The rules, each spelled once, here:
   for one (unit, day, work centre) never both answer. The moment any group pin
   exists the whole-centre pin is ignored; the writers delete the other kind, so
   this matters only for a race.
+* **The single-cell rule** (`is_lone`, 2026-12-05, the operator: «remove the
+  groups when there's a single cell on the workstation»): a group tells the
+  cells of ONE work centre apart, so a work centre ONE cell of the unit stands
+  at that day has NO groups — whatever letter that cell, a catalog line or a
+  typed pin there still carries. Its «Zagruzka fayli» row is one row with one
+  headcount, and no page lists a letter under it. No number moves: `share`
+  already hands a lone cell everything its work centre carries. The stored
+  letters are KEPT — the days the cell shared the work centre still split by
+  them, and they answer again the day a second cell arrives.
 """
 from __future__ import annotations
 
@@ -133,6 +142,34 @@ def cells_by_wc(cells: Iterable, units: Optional[Mapping] = None) -> dict[tuple[
             continue
         by[(int(mid), code)].append(c)
     return dict(by)
+
+
+def is_lone(cell_groups: Sequence) -> bool:
+    """THE single-cell rule: does ONE cell of the unit stand at the work centre
+    — so that it has no groups? `cell_groups` is the work centre's cells of one
+    unit on one day (their letters, or the cells themselves — only how many
+    there are is read).
+
+    A letter exists to tell cells apart (the operator, 2026-12-05: «remove the
+    groups when there's a single cell on the workstation»). A cell left alone —
+    its sibling moved to another brigadir, was archived, or changed its SAP
+    code — keeps its stored letter, and so do the lines and the pins lettered
+    while the work centre was shared; read as groups they drew a second row
+    under a work centre that has nobody to share with, and moved its headcount
+    input onto that row. `share` hands a lone cell everything either way, so
+    the rule changes what is SHOWN and where the people are TYPED, never a
+    figure. A work centre with no cell at all is not lone: its letters are
+    orphans and stay visible as what was filed."""
+    return len(cell_groups) == 1
+
+
+def lone_codes(cells: Iterable, units: Optional[Mapping] = None) -> dict[tuple[int, str], Any]:
+    """``{(unit, normalised code): the one cell}`` for every work centre a
+    SINGLE cell of its unit stands at (`is_lone`) — matched through
+    `cells_by_wc`, so pass every cell of the unit(s) ON the day, as that
+    function is passed: judged over a shorter list, a shared work centre
+    would read as lone."""
+    return {key: cs[0] for key, cs in cells_by_wc(cells, units).items() if is_lone(cs)}
 
 
 def share(cell_groups: Sequence[Optional[str]],

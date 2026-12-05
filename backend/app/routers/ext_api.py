@@ -152,11 +152,17 @@ def production(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
         zagruzka_source.wc_group_labor(db, mids, day, day)) if mids else {}
     # rows_only: the page's dressing (day lock, staffing, clocks …) is ~60% of a build
     rows_of = {mid: _build_dashboard(db, mid, day, rows_only=True).get("rows") or [] for mid in mids}
+    # A cell standing ALONE at its work centre shares it with nobody
+    # (`wc_group.is_lone`): the page reads every line there as that cell's own,
+    # so none of its SKUs is `shared`, whatever letter the cell still carries.
+    alone = wc_group.lone_codes([c for c, _m, _l in every],
+                                units={c.id: mid for c, mid, _l in every})
     iso = day.isoformat()
     out = []
     for c, mid, _leader in picked:
         code = norm_code(c.sap_code)
         grp = getattr(c, "wc_group", None) or None
+        shares = bool(grp) and (mid, code) not in alone
         pa = labor.get((c.id, iso))
         out.append({
             "code": c.verifix_code, "sap_code": c.sap_code, "group": grp,
@@ -166,7 +172,7 @@ def production(date: Optional[str] = Query(None), cell: Optional[str] = Query(No
                 "sap_code": r.get("sap_code"), "name": r.get("name"), "unit": r.get("uom"),
                 "plan": _r(r.get("plan_qty")), "fact": _r(r.get("actual_qty")),
                 "plan_minutes": _r(r.get("total_labor")),
-                "shared": bool(grp) and not r.get("wc_group"),
+                "shared": shares and not r.get("wc_group"),
                 "containers": _containers(r),
             } for r in rows_of[mid]
                 if norm_code(r.get("work_center")) == code
