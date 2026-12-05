@@ -106,8 +106,9 @@ class UnitDots(_Patched):
         self.assertEqual(sorted(v for _d, v in out["tasker"][10]), [80.0, 90.0, 100.0])
         self.assertEqual(sorted(v for _d, v in out["tasker"][20]), [70.0, 80.0])
         self.assertEqual(sorted(v for _d, v in out["kru"][10]), [90.0, 95.0])  # 6 Nov: A 95, B 90 — a dot per department-day
-        self.assertEqual(out["kru_audits"][10], {1: date(2026, 11, 6), 2: date(2026, 11, 6)})
-        self.assertEqual(out["kru_audits"][20], {3: date(2026, 11, 13)})
+        # An audit is one per department, date and score (`kru_days`) — the board reads only their days.
+        self.assertEqual(sorted(out["kru_audits"][10].values()), [date(2026, 11, 6), date(2026, 11, 6)])
+        self.assertEqual(sorted(out["kru_audits"][20].values()), [date(2026, 11, 13)])
 
     def test_what_is_missing_is_wanted_from_read_from_on(self):
         out = self.dots(d_from=date(2026, 8, 1))
