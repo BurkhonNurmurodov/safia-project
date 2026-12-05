@@ -558,6 +558,20 @@ The operator: «make finishing a leader's task require a comment like concerns»
   saved, and a refusal stays on the dialog. A tab from before this sends no
   note and gets the 400 until it reloads.
 
+## One new task to several people at once (2026-12-05)
+
+The operator, on «Yangi vazifa» opened from «Smena kunligi»: «choose two or 3
+supervisors or choose all». The assignee picker of `TaskFormModal` (THE task
+form — /tasks and «Rahbariyat vazifalari» alike, every tier) is a multi-select
+`StyledSelect` with «select all»; the trigger reads one name, «N kishi
+tanlandi», or «Hammasi (N)». **The backend is unchanged**: the save posts the
+same create call once per picked person, in turn — each a task of its own (its
+own card, thread, reminder and `task_from_top` bot message), as if set one by
+one. A person whose task was created leaves the selection at once, so a save
+that fails part-way leaves the form open with only the people still owed and a
+retry never sets anybody's task twice. Editing a task still names its one
+assignee, fixed.
+
 ## Every new concern to Umarbek Karimov — RETIRED 2026-11-16
 
 From 2026-11-11 Umarbek Karimov (shift manager) got EVERY new concern in

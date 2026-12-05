@@ -14,6 +14,13 @@
  *
  * Each picker is exactly the set its endpoint accepts — the list offered and
  * the people the create call takes can never be two sets.
+ *
+ * A NEW task may go to several people at once (2026-12-05, the operator: «two
+ * or three supervisors, or all»): the picker is multi-select with «select all»,
+ * and the save creates ONE task per person through the same create call — each
+ * its own row, card, thread and bot message, exactly as if set one by one. A
+ * save that fails part-way keeps the form open with only the people still
+ * owed, so a retry never sets anybody's task twice.
  */
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -50,7 +57,7 @@ export default function TaskFormModal({ kinds = [], initial = {}, showUnit = tru
   const offered = TOGGLE_ORDER.filter((k) => kinds.includes(k));
   const [form, setForm] = useState(() => ({
     kind: initial.kind && (editing || offered.includes(initial.kind)) ? initial.kind : offered[0],
-    assignee_id: initial.assignee_id ?? null,
+    assignees: initial.assignee_id != null ? [String(initial.assignee_id)] : [],
     task_text: initial.task_text || "",
     due_date: initial.due_date || "",
     comment: "",
@@ -90,25 +97,37 @@ export default function TaskFormModal({ kinds = [], initial = {}, showUnit = tru
   }[form.kind] || [];
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const base = endpointFor(form.kind);
       if (editing) {
         return api.put(`${base}/${initial.id}`, { task_text: form.task_text.trim(), due_date: form.due_date }).then((r) => r.data);
       }
-      return api.post(base, {
-        task_text: form.task_text.trim(),
-        due_date: form.due_date,
-        comment: form.comment.trim() || null,
-        urgent: !!form.urgent,
-        [ASSIGNEE_FIELD[form.kind]]: form.assignee_id,
-      }).then((r) => r.data);
+      // One create per person, in turn; whoever is done leaves the selection,
+      // so a failure part-way leaves exactly the people still owed.
+      let row = null;
+      for (const id of form.assignees) {
+        try {
+          row = await api.post(base, {
+            task_text: form.task_text.trim(),
+            due_date: form.due_date,
+            comment: form.comment.trim() || null,
+            urgent: !!form.urgent,
+            [ASSIGNEE_FIELD[form.kind]]: Number(id),
+          }).then((r) => r.data);
+        } catch (e) {
+          if (row) onSaved?.(row);
+          throw e;
+        }
+        setForm((f) => ({ ...f, assignees: f.assignees.filter((x) => x !== id) }));
+      }
+      return row;
     },
     onSuccess: (row) => { onSaved?.(row); onClose?.(); },
     onError: (e) => setError(e?.response?.data?.detail || t("tasks.saveError")),
   });
 
   const submit = () => {
-    if (!editing && !form.assignee_id) return setError(t(PICK_KEY[form.kind]));
+    if (!editing && !form.assignees.length) return setError(t(PICK_KEY[form.kind]));
     if (!form.task_text.trim()) return setError(t("tasks.textRequired"));
     if (!form.due_date) return setError(t("tasks.dueRequired"));
     setError("");
@@ -133,7 +152,7 @@ export default function TaskFormModal({ kinds = [], initial = {}, showUnit = tru
           <SegmentedToggle
             fill
             value={form.kind}
-            onChange={(k) => set({ kind: k, assignee_id: null })}
+            onChange={(k) => set({ kind: k, assignees: [] })}
             options={offered.map((k) => [k, t(TAB_KEY[k])])}
           />
         </Field>
@@ -157,10 +176,16 @@ export default function TaskFormModal({ kinds = [], initial = {}, showUnit = tru
           </div>
         ) : (
           <StyledSelect
-            value={form.assignee_id ? String(form.assignee_id) : ""}
-            onChange={(v) => set({ assignee_id: v ? Number(v) : null })}
+            multiple
+            searchable={options.length > 8}
+            value={form.assignees}
+            onChange={(v) => set({ assignees: v })}
             options={options}
             placeholder={t(PICK_KEY[form.kind])}
+            allLabel={form.assignees.length
+              ? t("tasks.pickedAll").replace("{n}", options.length)
+              : t(PICK_KEY[form.kind])}
+            countLabel={(n) => t("tasks.pickedN").replace("{n}", n)}
           />
         )}
       </Field>
