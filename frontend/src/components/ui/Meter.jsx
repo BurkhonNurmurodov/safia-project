@@ -99,13 +99,16 @@ export function FigureList({ rows, empty }) {
 // One row of a ranking (an <li> — put it in a <ul>): `value` is the bar's
 // fill in percent of the LIST's top, `valueText` the figure printed, `sub` a
 // muted note beside it (hidden below sm). The row is a button: a ranking is
-// read to open what it ranks.
-export function RankRow({ label, title, value, valueText, sub, color, onClick }) {
+// read to open what it ranks. `pressed` (true / false) makes it a PICK instead
+// of a door — `aria-pressed`, the picked row tinted, no chevron — for a list
+// whose pick fills a pane beside it («Auditlar»' brigadirs, 2026-12-05).
+export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed }) {
+  const pick = pressed !== undefined;
   return (
     <li>
-      <button type="button" onClick={onClick} title={title}
+      <button type="button" onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
         className="w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] outline-none"
-        style={{ borderTop: "1px solid var(--border)" }}>
+        style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
         <span className="truncate text-sm min-w-0" style={{ color: "var(--text-1)" }}>{label}</span>
         <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
           <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
@@ -113,7 +116,7 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick })
         <span className="flex items-center justify-end gap-2 whitespace-nowrap">
           <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{valueText}</span>
           {sub && <span className="hidden sm:inline text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sub}</span>}
-          <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />
+          {!pick && <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />}
         </span>
       </button>
     </li>

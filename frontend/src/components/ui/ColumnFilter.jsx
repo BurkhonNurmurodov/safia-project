@@ -210,8 +210,10 @@ export function OptsFilter({ opts, sel, onChange, render, searchable: searchable
   // filter option. A caller that hands the list objects instead of values (the
   // «Xarajat» category fallback did, 2026-09-09) reads its own `label` here
   // instead of crashing.
+  // With no `render` the row reads `labelOf` — it printed the raw option, so a
+  // list of ids showed ids («Auditlar»' brigadirs, «Nuqsonlar»' units, 2026-12-05).
   const node = (o) => {
-    const r = render ? render(o) : (o || "—");
+    const r = render ? render(o) : labelOf ? label(o) || "—" : (o || "—");
     if (r !== null && typeof r === "object" && !Array.isArray(r) && !isValidElement(r))
       return label(o);
     return r;

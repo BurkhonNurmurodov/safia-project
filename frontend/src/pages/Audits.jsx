@@ -17,6 +17,7 @@ import FineFormModal from "../components/audits/FineFormModal";
 import { fmtAt } from "./admin/VerifixParity";
 import { shopLabel } from "../components/audits/auditUtil";
 import { cellLabel } from "../utils/cellName";
+import { givenInitial } from "../utils/personName";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import { useTranslit } from "../utils/transliterate";
@@ -154,7 +155,10 @@ export default function Audits() {
   };
   const shifts = [...new Set(brigList.map((b) => b.shift).filter((n) => n === 1 || n === 2))].sort();
   const brigs = brigList.filter((b) => inShift(b, f));
-  const brigName = (id) => tl(brigList.find((b) => b.id === id)?.name || `#${id}`);
+  // «Munisa A.» — the given name + the surname's initial (a brigadir is «Surname Name»);
+  // the whole name stays for the search and on hover.
+  const brigFull = (id) => tl(brigList.find((b) => b.id === id)?.name || "") || `#${id}`;
+  const brigName = (id) => givenInitial(brigFull(id));
   const cellOpts = cells.filter((c) => inShift(c, f) && inBrig(c, f));
   const cellName = (k) => { const c = cells.find((x) => x.key === k); return c ? cellLabel(c.code, tl(c.leader || "")) : k; };
   const shiftNote = f.shift != null ? fill(T.shiftN, { n: f.shift }) : null;
@@ -183,8 +187,10 @@ export default function Audits() {
     {
       key: "manager", icon: UserCog, label: T.fBrigadir, group: T.grpWhere, active: f.manager.length > 0,
       display: f.manager.map(brigName).join(", "), onClear: () => setF((s) => narrow({ ...s, manager: [] })),
+      // Listed by the name they read as («Munisa A.»), not by the surname.
       render: () => (
-        <OptsFilter searchable opts={brigs.map((b) => b.id)} sel={f.manager} labelOf={brigName}
+        <OptsFilter searchable opts={brigs.map((b) => b.id).sort((a, b) => brigName(a).localeCompare(brigName(b)))} sel={f.manager}
+          labelOf={brigFull} render={brigName}
           onChange={(v) => setF((s) => narrow({ ...s, manager: v }))}
           note={shiftNote ? `${shiftNote} · ${brigs.length}` : null} />
       ),

@@ -143,6 +143,35 @@ was built and dropped the same day: it duplicated that card.)
     reads the panel's name (a code is found, a leader's name is not — the
     «Yacheyka» filter's own search finds leaders), and «Tahlil»'s figures are
     still grouped per panel workshop.
+- **«Eng ko'p minus olgan brigadirlar» on «Tahlil»** (2026-12-05, the operator:
+  «add the analytics of top brigadirs with the most minuses and the top minuses
+  reasons»). ONE card between the day columns and the weakest cells, who → why:
+  the brigadirs ranked by minuses on the left (the top `BRIG_TOP` 10, «10 / 12
+  brigadir» when more are reached), the one picked — the first by default —
+  filling the right with the questions they lost points on most (`BRIG_REASONS`
+  8, each with its share of their minuses, «yana n ta sabab» for the rest) under
+  their minuses · inspections · cells · average. The accent marks the pick: its
+  bar and its reasons gold, the other brigadirs slate. A reason opens «Ro'yxat»
+  on that brigadir AND that question; «Ro'yxatda ochish» on the brigadir alone.
+  Below lg the reasons sit under the list and a pick scrolls them into view.
+  One brigadir in scope shows the reasons alone; none hides the card.
+  - **Placement is the filters' own** (`panel_audits._by_brigadir`, in
+    `/analysis` as `brigadirs` · `brigadirs_n` · `unplaced`): a minus is the
+    brigadir's of the cell it falls on (`_keys`, the map as on the period's last
+    day) or of the room naming them (`_room_brig`); on two brigadirs' cells it
+    counts for both; on nobody's place (stores, hubs) it is `unplaced`, said
+    once under the list. A shift / brigadir / cell filter keeps only what it names.
+  - The questions card is titled «Eng ko'p minus sabablari» from the same day —
+    the operator's word for what it ranks (it was «Eng ko'p takrorlanadigan
+    savollar»).
+- **Brigadirs are NAMED «Munisa A.»** — the given name + the surname's initial
+  (`personName.givenInitial`, a brigadir being «Surname Name») — in the
+  «Brigadir» filter, its chip and the new card, listed by that name; the whole
+  name stays for the filter's search and on hover. The filter had printed the
+  brigadir's ID: `OptsFilter` drew a row from `render` or the raw option and
+  never from `labelOf`. **The template now falls back to `labelOf`** — which
+  also named «Nuqsonlar»' brigadir and cell lists, `/ovens`' oven list and the fines'
+  filters, all of which had shown raw keys the same way.
 - Verified with unit tests (`tests/test_panel_audits.py`) and on mock rows in
   headless Chrome (both themes, a phone, the click-through). **The real report
   for KRU (type 10) has not been read by the code's author** — its rows are

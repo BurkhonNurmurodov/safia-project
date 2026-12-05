@@ -615,6 +615,75 @@ def _avg(xs) -> Optional[float]:
     return round(mean(xs), 1) if xs else None
 
 
+BRIG_TOP = 10      # brigadirs on «Tahlil»' ranking
+BRIG_REASONS = 8   # the questions shown for each of them
+
+
+def _by_brigadir(db: Session, items: list[PanelAuditRow], d2: date, f: dict) -> dict:
+    """«Eng ko'p minus olgan brigadirlar» (2026-12-05, the operator: «top
+    brigadirs with the most minuses and the top minus reasons»): every minus
+    credited to the brigadir of the cell it falls on — or of the room naming
+    them — by the Smena → Brigadir → Yacheyka filters' own placement (`_keys`,
+    `_room_brig`, the map as on the period's last day), each with the questions
+    they lost points on most. A minus on two cells of two brigadirs counts for
+    both; one on no brigadir's place (a store, a hub) is `unplaced`. A filter
+    on shift / brigadir / cell keeps only what it names."""
+    cmap, brigs = _cmap(db, d2), _brigs(db)
+
+    def wanted(c: dict, k: Optional[str]) -> bool:
+        return (bool(c.get("manager_id"))
+                and (not f.get("shift") or c.get("shift") == f["shift"])
+                and (not f.get("manager") or c.get("manager_id") in f["manager"])
+                and (k is None or not f.get("cell") or k in f["cell"]))
+
+    whose: dict[tuple, list[dict]] = {}   # workshop → its brigadirs, worked out once
+    out: dict[int, dict] = {}
+    unplaced = 0
+    for r in items:
+        wk = (r.workshop, r.workshop_id)
+        bs = whose.get(wk)
+        if bs is None:
+            ks = _keys(r.workshop, r.workshop_id, cmap)
+            room = None if ks else _room_brig(r.workshop, brigs)
+            found = [(cmap[k], k) for k in ks] or ([(room, None)] if room else [])
+            mine: dict[int, dict] = {}
+            for c, k in found:
+                if wanted(c, k):
+                    m = mine.setdefault(c["manager_id"], {**c, "keys": set()})
+                    if k:
+                        m["keys"].add(k)
+            bs = whose[wk] = list(mine.values())
+        if not bs:
+            unplaced += 1
+            continue
+        for c in bs:
+            b = out.get(c["manager_id"])
+            if b is None:
+                b = out[c["manager_id"]] = {"id": c["manager_id"], "name": c.get("brigadir"),
+                                            "shift": c.get("shift"), "minuses": 0, "top": 0,
+                                            "insp": {}, "cells": set(), "q": defaultdict(lambda: [0, 0])}
+            b["minuses"] += 1
+            b["top"] += 1 if r.top is not None else 0
+            b["insp"][(r.workshop_id or r.workshop, r.inspector, r.day, r.total)] = r.total
+            b["cells"] |= c["keys"]
+            q = b["q"][r.question or "—"]
+            q[0] += 1
+            q[1] += 1 if r.top is not None else 0
+
+    ranked = sorted(out.values(), key=lambda b: (-b["minuses"], b["name"] or ""))
+    return {
+        "brigadirs": [{
+            "id": b["id"], "name": b["name"], "shift": b["shift"], "minuses": b["minuses"], "top": b["top"],
+            "inspections": len(b["insp"]), "avg": _avg(b["insp"].values()), "cells": len(b["cells"]),
+            "reasons_n": len(b["q"]),
+            "reasons": [{"name": k, "minuses": n, "top": t} for k, (n, t) in
+                        sorted(b["q"].items(), key=lambda kv: (-kv[1][0], kv[0]))[:BRIG_REASONS]],
+        } for b in ranked[:BRIG_TOP]],
+        "brigadirs_n": len(ranked),
+        "unplaced": unplaced,
+    }
+
+
 def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
     items = _scoped(db, kind, d1, d2, f).all()
     insp = list(_inspections(items).values())
@@ -680,6 +749,7 @@ def analysis(db: Session, kind: str, d1: date, d2: date, f: dict) -> dict:
         "bands": bands, "trend": trend, "weakest": shop_list, "questions": q_list[:10],
         "tasks": t_list, "inspectors": inspectors[:8],
         "per_inspection": round(len(items) / len(insp), 1) if insp else None,
+        **(_by_brigadir(db, items, d2, f) if items else {"brigadirs": [], "brigadirs_n": 0, "unplaced": 0}),
     }
 
 

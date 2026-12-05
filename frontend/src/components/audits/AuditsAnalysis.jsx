@@ -17,6 +17,7 @@ import { CATEGORY_COLORS, FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/auditsText";
 import { BANDS, TARGET, bandColor, fmtPct, fmtDay, shopLabel } from "./auditUtil";
 import { cellLabel } from "../../utils/cellName";
+import AuditBrigadirs from "./AuditBrigadirs";
 import { tipBox, esc } from "../plan/planUtil";
 
 /**
@@ -29,6 +30,8 @@ import { tipBox, esc } from "../plan/planUtil";
  *              past two years), each bar in its band's colour against the 90 %
  *              line — days are sparse, so a bar per day, not a broken line
  *   donut      minuses by checklist section — a whole in ≤ 7 parts
+ *   brigadirs  who collects the minuses — ranked, the one picked showing
+ *              the reasons they lost points on (`AuditBrigadirs`)
  *   rankings   the weakest workshops and the most repeated questions, as
  *              labelled bars a person can read whole; a click opens «Ro'yxat»
  *              filtered to it
@@ -226,6 +229,9 @@ export default function AuditsAnalysis({ period, f, T, onOpen, onClearAll }) {
           </div>
         </div>
       </div>
+
+      {/* ── who collects the minuses, and for what ─────────────────────── */}
+      <AuditBrigadirs A={A} f={f} T={T} onOpen={onOpen} />
 
       {/* ── what keeps failing — a click opens the rows ─────────────────── */}
       <div className="grid gap-4 lg:grid-cols-2">
