@@ -23,6 +23,13 @@ const uz = {
   respDirEmpty: "Verifix ro'yxati hali o'qilmagan", respNone: "Mas'ul shaxsni olib tashlash",
   respTyped: "Qo'lda yozilgan", respTypedHint: "Qo'lda yozilgan — Verifixdan xodimni tanlang", fromCell: "{code} yacheykasidan",
   errTitle: "Ma'lumotlarni yuklab bo'lmadi", errMsg: "Server javob bermadi.", retry: "Qayta urinish",
+  fGap: "Kamchilik", gapNoInv: "INV-kodi yo'q", gapNoSerial: "Seriya raqami yo'q", noGrade: "Baholanmagan",
+  kpiTotal: "Jami uskunalar", kpiDepts: "Otdellar: {n}", kpiNoDepts: "Otdel ko'rsatilmagan",
+  kpiGrade: "Holati", kpiGradeTip: "Harfni bosing — jadvalda faqat o'sha toifadagi uskunalar qoladi", kpiGradedUnit: "baholangan",
+  kpiNoOwner: "Mas'ul biriktirilmagan", kpiNoOwnerTip: "Brigadir, lider, yacheyka va mas'ul shaxs — hech biri ko'rsatilmagan uskunalar",
+  kpiNoId: "INV-kodi yoki seriyasi yo'q", kpiNoIdTip: "INV-kodisiz uskunani buxgalteriya bilan solishtirib bo'lmaydi, seriyasizini sexda topish qiyin",
+  kpiNoIdSub: "INV yo'q: {inv} · seriya yo'q: {ser}", kpiShare: "Hammasining {p}%", kpiPicked: "mas'ul shaxsi tanlangan: {n}",
+  allSet: "Hammasida bor", showOnly: "Faqat: {x}",
 };
 
 const uz_cyrl = {
@@ -42,6 +49,13 @@ const uz_cyrl = {
   respDirEmpty: "Verifix рўйхати ҳали ўқилмаган", respNone: "Масъул шахсни олиб ташлаш",
   respTyped: "Қўлда ёзилган", respTypedHint: "Қўлда ёзилган — Verifixдан ходимни танланг", fromCell: "{code} ячейкасидан",
   errTitle: "Маълумотларни юклаб бўлмади", errMsg: "Сервер жавоб бермади.", retry: "Қайта уриниш",
+  fGap: "Камчилик", gapNoInv: "INV-коди йўқ", gapNoSerial: "Серия рақами йўқ", noGrade: "Баҳоланмаган",
+  kpiTotal: "Жами ускуналар", kpiDepts: "Отделлар: {n}", kpiNoDepts: "Отдел кўрсатилмаган",
+  kpiGrade: "Ҳолати", kpiGradeTip: "Ҳарфни босинг — жадвалда фақат ўша тоифадаги ускуналар қолади", kpiGradedUnit: "баҳоланган",
+  kpiNoOwner: "Масъул бириктирилмаган", kpiNoOwnerTip: "Бригадир, лидер, ячейка ва масъул шахс — ҳеч бири кўрсатилмаган ускуналар",
+  kpiNoId: "INV-коди ёки серияси йўқ", kpiNoIdTip: "INV-кодисиз ускунани бухгалтерия билан солиштириб бўлмайди, сериясизини сехда топиш қийин",
+  kpiNoIdSub: "INV йўқ: {inv} · серия йўқ: {ser}", kpiShare: "Ҳаммасининг {p}%", kpiPicked: "масъул шахси танланган: {n}",
+  allSet: "Ҳаммасида бор", showOnly: "Фақат: {x}",
 };
 
 const ru = {
@@ -61,6 +75,13 @@ const ru = {
   respDirEmpty: "Справочник Verifix ещё не прочитан", respNone: "Убрать ответственное лицо",
   respTyped: "Введено вручную", respTypedHint: "Введено вручную — выберите сотрудника из Verifix", fromCell: "Из ячейки {code}",
   errTitle: "Не удалось загрузить данные", errMsg: "Сервер не ответил.", retry: "Повторить",
+  fGap: "Пробелы", gapNoInv: "Нет INV-кода", gapNoSerial: "Нет серийного номера", noGrade: "Без оценки",
+  kpiTotal: "Всего оборудования", kpiDepts: "Отделов: {n}", kpiNoDepts: "Отдел не указан",
+  kpiGrade: "Состояние", kpiGradeTip: "Нажмите на букву — в таблице останется оборудование только этой категории", kpiGradedUnit: "с оценкой",
+  kpiNoOwner: "Без ответственного", kpiNoOwnerTip: "Оборудование, у которого не указаны ни бригадир, ни лидер, ни ячейка, ни ответственное лицо",
+  kpiNoId: "Нет INV-кода или серии", kpiNoIdTip: "Без INV-кода оборудование не сверить с бухгалтерией, без серийного номера его трудно найти в цеху",
+  kpiNoIdSub: "без INV: {inv} · без серии: {ser}", kpiShare: "{p}% от всех", kpiPicked: "выбрано отв. лицо: {n}",
+  allSet: "У всех есть", showOnly: "Только: {x}",
 };
 
 const en = {
@@ -80,6 +101,13 @@ const en = {
   respDirEmpty: "The Verifix directory has not been read yet", respNone: "Remove the responsible person",
   respTyped: "Typed by hand", respTypedHint: "Typed by hand — pick the worker from Verifix", fromCell: "From cell {code}",
   errTitle: "Could not load the data", errMsg: "The server did not answer.", retry: "Try again",
+  fGap: "Gaps", gapNoInv: "No INV code", gapNoSerial: "No serial number", noGrade: "Not graded",
+  kpiTotal: "Total equipment", kpiDepts: "Departments: {n}", kpiNoDepts: "No department set",
+  kpiGrade: "Condition", kpiGradeTip: "Press a letter — the table keeps only that grade's equipment", kpiGradedUnit: "graded",
+  kpiNoOwner: "No one responsible", kpiNoOwnerTip: "Equipment with no brigadir, leader, cell or responsible person set",
+  kpiNoId: "No INV code or serial", kpiNoIdTip: "Without an INV code a machine can't be matched to the books; without a serial number it is hard to find on the floor",
+  kpiNoIdSub: "no INV: {inv} · no serial: {ser}", kpiShare: "{p}% of all", kpiPicked: "with a person picked: {n}",
+  allSet: "All set", showOnly: "Only: {x}",
 };
 
 export const TXT = { uz, uz_cyrl, ru, en };
