@@ -339,6 +339,11 @@ def _day_state(x: Optional[dict], moved: bool) -> Optional[str]:
         return "moved" if moved else ("no_out" if x["no_out"] else "came")
     if x["leave"]:
         return "leave"
+    # A day read from Verifix with an arrival and no departure: no brigadir
+    # closed it as an absence, and Verifix fills a night's check-out late —
+    # what is known is the missing check-out. (Not counted as come either way.)
+    if x.get("vfx") and x["no_out"] and x.get("in"):
+        return "no_out"
     m = (x.get("mark") or "").strip()
     if m in ("—", "-", "–"):
         return "off"

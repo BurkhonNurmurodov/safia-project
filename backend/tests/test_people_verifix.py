@@ -127,6 +127,20 @@ class FoldTest(unittest.TestCase):
         self.assertNotIn("live", out)
         self.assertEqual((out["came"], out["in"], out["out"], out["no_out"]), (False, "08:01", None, True))
 
+    def test_a_night_with_no_check_out_yet_is_at_work_until_six(self):
+        # «24 час»: the schedule's day ends at midnight, the person came at 19:21.
+        got = month((YDAY, day(YDAY, begin="00:00", end="00:00", came="19:21", next_day=True)),
+                    (TODAY, day(TODAY, begin="00:00", end="00:00", next_day=True)))
+        night = fold(got, now=datetime(2026, 12, 5, 2, 0))
+        self.assertEqual((night[YDAY].get("live"), night[YDAY]["came"], night[YDAY]["in"]), (True, True, "19:21"))
+        hero = pv._hero_today(night, TODAY)
+        self.assertEqual((hero["date"], hero["in"], hero["out"]), (YDAY.isoformat(), "19:21", None))
+        # …and once the night is over it is a finished day with a missing check-out.
+        morning = fold(got, now=datetime(2026, 12, 5, 6, 30))
+        self.assertNotIn("live", morning[YDAY])
+        self.assertEqual((morning[YDAY]["came"], morning[YDAY]["no_out"]), (False, True))
+        self.assertEqual(pv._hero_today(morning, TODAY)["date"], TODAY.isoformat())
+
     def test_the_hero_names_the_shift_at_work(self):
         out = fold(month((YDAY, day(YDAY, begin="20:00", end="11:00", came="19:50", next_day=True)),
                          (TODAY, day(TODAY, begin="20:00", end="08:00", next_day=True))))
@@ -155,6 +169,15 @@ class CardRulesTest(unittest.TestCase):
         self.assertEqual((s["listed"], s["came"], s["absent"], s["hours"], s["att"]), (2, 1, 1, 8.0, 50.0))
         self.assertEqual(card._day_state(days[worked], False), "came")
         self.assertEqual(card._day_state(days[absent], False), "absent")
+        # An arrival with no departure is a missing check-out, not an absence
+        # — but it is not counted as come: there are no hours yet.
+        open_ = date(2026, 12, 1)
+        one = fold(month((open_, day(open_, came="19:21"))))
+        self.assertEqual(card._day_state(one[open_], False), "no_out")
+        self.assertEqual(card._sum(one, [], open_, open_)["came"], 0)
+        # …a STORED day's verdict is its brigadir's and stays as it was.
+        stored = {**one[open_], "vfx": False, "closed": True}
+        self.assertEqual(card._day_state(stored, False), "absent")
         f = {"days": days, "plan": {}, "unit_of_day": {}}
         out = card._day_out(f, worked, {})
         self.assertEqual((out["vfx"], out["closed"], out["live"], out["unit_id"]), (True, False, False, None))

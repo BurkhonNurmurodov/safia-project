@@ -60,6 +60,7 @@ CALL_S = 10.0            # one Verifix call (the shared client waits 25 s)
 SIDE_BY_SIDE = 4         # months read at the same time
 MAX_MONTHS = 14          # a card's longest period (400 days) and no more
 KEEP = 600               # months kept in this process
+NIGHT_ENDS_H = 6         # a day whose schedule names no window is over at 06:00 (`verifix_live._person`)
 
 # Codes after which Verifix would answer everybody the same way.
 _EVERYBODY = {"unauthorized", "redirect", "not_found", "network", "timeout"}
@@ -307,6 +308,20 @@ def _running(day: date, d: dict, pd: dict, schedule: str, read_at: Optional[str]
             "schedule": schedule or None, "read_at": read_at}
 
 
+def _still_at_work(pd: dict, now: datetime, midnight: datetime) -> bool:
+    """Yesterday's day is still being worked: a shift the schedule itself
+    carries past midnight and the live engine still reads as inside — or an
+    arrival with no departure while the night is not over. The second is for a
+    schedule that names no such window («24 час» ends at midnight; the plant's
+    technologists come at 19:00 and leave at 04:00): 06:00 is the engine's own
+    end of a day without a window. After it the day is a finished one with a
+    missing check-out, as a stored row would be."""
+    if pd["status"] in ("inside", "break") and pd["end"] is not None and pd["end"] > midnight:
+        return True
+    return (pd["in"] is not None and pd["out"] is None
+            and now < midnight + timedelta(hours=NIGHT_ENDS_H))
+
+
 def fold(got: dict, p: dict, today: date, now: datetime, rule: dict,
          formula: Optional[dict]) -> dict[date, dict]:
     """{date: the card's day} from the months read. No day after today; a day
@@ -326,10 +341,7 @@ def fold(got: dict, p: dict, today: date, now: datetime, rule: dict,
                 continue
             if day >= today - timedelta(days=1):
                 pd = verifix_live._person(day, now, {"schedule": schedule, "days": [d]}, [], formula)
-                # Yesterday is still running only as a shift that crosses
-                # midnight; a day shift nobody checked out of is finished.
-                if day == today or (pd["status"] in ("inside", "break")
-                                    and pd["end"] is not None and pd["end"] > midnight):
+                if day == today or _still_at_work(pd, now, midnight):
                     out[day] = _running(day, d, pd, schedule, month.get("at"))
                     continue
             r = verifix_attendance._row({"schedule_name": schedule}, d, rule)
@@ -354,12 +366,14 @@ def _schedule(got: dict) -> Optional[str]:
 
 
 def _hero_today(days: dict, today: date) -> Optional[dict]:
-    """The card's «today» line: the shift being worked (a night shift begun
-    yesterday is one), else calendar today's day."""
+    """The card's «today» line: the shift being worked (a night begun
+    yesterday is one — also one with no check-out yet), else calendar today's
+    day."""
     run = [x for x in days.values() if x.get("live")]
     if not run:
         return None
-    at_work = [x for x in run if x.get("status") in ("inside", "break")]
+    at_work = ([x for x in run if x.get("status") in ("inside", "break")]
+               or [x for x in run if x["date"] < today and x["came"] and not x["out"]])
     x = max(at_work or [y for y in run if y["date"] == today] or run, key=lambda y: y["date"])
     return {"date": x["date"].isoformat(), "status": x["status"], "in": x["in"], "out": x["out"],
             "hours": x["hours"] if x["came"] else None, "came": x["came"], "mark": x["mark"],

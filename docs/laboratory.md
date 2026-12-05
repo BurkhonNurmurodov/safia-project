@@ -520,7 +520,14 @@ Laboratory, **ADMIN-ONLY until the operator opens it on the org chart's «Iloval
     night shift begun yesterday — is read as the live engine reads a person
     (`verifix_live._person`, no door marks: the report's own clocks) and wears
     the live day's shape; it also feeds the hero's «today» line and the
-    schedule. **A stored day always wins** (`merge`): a closed row, a row not
+    schedule. Yesterday is still «at work» as a shift the schedule carries
+    past midnight, or — the technologists' «24 час» names no such window, they
+    come at 19:00 and leave at 04:00 — as an arrival with no departure until
+    06:00, the engine's own end of a window-less day (`_still_at_work`). **An
+    arrival with no departure on a finished Verifix day is painted «no
+    check-out», not «did not come»** (`_day_state`): no brigadir ruled it an
+    absence and Verifix fills a night's check-out late; it is not counted as
+    come either way, and a STORED day keeps its own verdict. **A stored day always wins** (`merge`): a closed row, a row not
     closed yet and the stored live day are never replaced — a technologist
     who stood in a cell in August keeps those days as the unit closed them.
   - **What these days are not**: no cell, no unit, no day close (`vfx: true`,
