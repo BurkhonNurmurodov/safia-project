@@ -11,10 +11,12 @@ import Button from "../../components/ui/Button";
 import CellLink from "../../components/ui/CellLink";
 import FormField from "../../components/ui/FormField";
 import Modal from "../../components/ui/Modal";
+import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import StyledSelect from "../../components/ui/StyledSelect";
 import { PersonLink, nameCase, useCanOpen } from "../../components/people/peopleUtil";
 import { useTranslit } from "../../utils/transliterate";
 import { phoneHref, phoneText } from "../../utils/phone";
+import { givenInitial } from "../../utils/personName";
 import api from "../../utils/api";
 import { API, errorText, fill, HUE, inputCls, inputStyle, useT, useTechRefresh } from "./techUtil";
 
@@ -25,6 +27,22 @@ export const SHIFTS = [1, 2, 3];
 const MORE = "__more__";
 
 export const shiftsText = (shifts) => (shifts?.length ? shifts.join(" · ") : "—");
+
+/** How a technologist is NAMED in a list: the given name and the surname's
+ * initial — «Dilmurod R.». Only somebody tied to Verifix, whose name is known
+ * to be «Surname Name»; a typed name («Basida opa») is printed as typed. The
+ * whole name stays on the card, in the form and one hover away. */
+export const techShort = (tech, tl) => (tech?.employee_id ? givenInitial(tl(tech.name)) : tl(tech?.name || ""));
+
+/** A technologist's face — their Verifix photo where the register says there
+ * is one (`photo`), their initials on their name's hue otherwise. */
+export function TechFace({ tech, size = 28, className = "" }) {
+  const { tl } = useTranslit();
+  return (
+    <ProfileAvatar name={tl(tech.name)} colorKey={tech.name} size={size} className={className}
+      photoUrl={tech.photo ? `${API}/staff/${tech.id}/photo?size=${size > 48 ? 192 : 96}` : undefined} />
+  );
+}
 
 /** Does this cell work outside the technologist's shifts? Unknown on either
  * side (no shift named, a cell with no brigadir) is never a mismatch. */
@@ -84,7 +102,7 @@ export function TechCardModal({ tech, cellById, manager, onClose, onEdit }) {
     </div>
   );
   return (
-    <Modal onClose={onClose} title={tl(tech.name)} icon={<UserRound size={16} />}
+    <Modal onClose={onClose} title={tl(tech.name)} icon={<TechFace tech={tech} size={40} />}
       subtitle={fill(T.tcCellsN, { n: cells.length })} maxWidth="max-w-xl"
       footer={manager ? (
         <>

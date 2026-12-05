@@ -185,6 +185,26 @@ history. What the seed did and did not do:
   «Qamrov» (has / none / two or more) and «Zagruzka».
 - A phone number is stored as digits and printed by `utils/phone.js`
   (`phoneText` «+998 90 919 96 82», `phoneHref` a `tel:` link).
+- **A technologist is a FACE and a short name in every list** (the operator,
+  4 Dec, on seeing the page: «show the profile photos … and shorten their name,
+  Name + the first letter of their surname»): `TechFace` + `techShort` in
+  `techCellsParts.jsx` — both tables, the phone lists, the «Texnolog» filter
+  and the third card. «Raimov Dilmurod» reads **«Dilmurod R.»**
+  (`utils/personName.givenInitial`, after `tl()`; «Sh», «Ch», «O'», «G'» stay
+  one letter). ONLY a technologist tied to Verifix is shortened — that name is
+  known to be «Surname Name»; a typed one («Basida opa») is printed as typed.
+  The WHOLE name stays where a person is identified: the card's title, the
+  form, the cell-pick dialog, every hover, and the search (which matches the
+  whole name, so «Raimov» still finds him). The «Texnolog» column sorts by
+  what it prints.
+- **The face is the Verifix photo** — the one «Xodim kartasi» shows. The
+  register answers `photo: true` where Verifix holds one, and
+  `GET /staff/{tid}/photo` serves it to anybody who may open the page — keyed
+  by the TECHNOLOGIST, never by an employee id (the assessment's
+  `candidate_photo` rule), so the door opens nobody else's face. No photo, or
+  nobody in Verifix: initials on the name's hue (`ProfileAvatar`). The cell
+  page's tile keeps its initials, like the brigadir's beside it — that page is
+  open to every signed-in user, and a Verifix photo there was not asked for.
 
 **The cell page** (`/cells/:id`): `cell_details` answers `technologists`
 (`of_cell`), and each is a `PersonTile` beside the brigadir's and the
@@ -196,4 +216,4 @@ is on the cell page for everybody who opens the cell — the register page
 itself stays behind `technologists`.
 
 Tests: `tests/test_tech_cells.py` (the sheet whole, the seed once, both reads,
-what is refused, a plant-bound writer).
+what is refused, a plant-bound writer, a face only where Verifix holds one).

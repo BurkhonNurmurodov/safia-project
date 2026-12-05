@@ -26,6 +26,23 @@ export const surnameInitial = (name) => {
   return `${p[0]} ${p[1][0].toUpperCase()}.`;
 };
 
+// …and the third form — the GIVEN name first and whole, the surname down to
+// its initial: «Raimov Dilmurod Karim o'g'li» → «Dilmurod R.». How people at
+// the plant call each other; for a short list of colleagues where the first
+// name is what a reader looks for («Texnologlar biriktiruvi»). Applied after
+// `tl()`; only for a name KNOWN to be written surname-first (the Verifix
+// directory's form) — a typed «Basida opa» would come out «opa B.». An Uzbek
+// letter written with two signs stays one letter: «Shodiyev» → «Sh.»,
+// «O'razov» → «O'.». A single-word name is left as it is.
+const TWO_SIGN = /^(sh|ch|[og]['ʻʼ’‘`])/i;
+export const givenInitial = (name) => {
+  const p = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (p.length < 2) return p[0] || String(name ?? "");
+  const two = p[0].match(TWO_SIGN)?.[0];
+  const first = two ? two[0].toUpperCase() + two.slice(1).toLowerCase() : p[0][0].toUpperCase();
+  return `${p[1]} ${first}.`;
+};
+
 // Soft hyphens inside a VERY long word (13+ letters — longer than a name
 // column holds on a 320px phone; at least four letters kept on each side), so
 // it breaks WITH a visible hyphen instead of being cut or breaking silently,

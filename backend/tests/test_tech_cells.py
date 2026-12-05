@@ -173,6 +173,23 @@ class RegisterTest(unittest.TestCase):
         self.refused("forbidden", R.set_cell_technologists, who=READER, cid=self.cell["0811"],
                      body=R.CellTechsIn(technologist_ids=[]))
 
+    def test_a_face_only_where_verifix_holds_one(self):
+        R = self.R
+        a = self.call(R.create_technologist, body=R.TechIn(name="Raximova Xilola", employee_id="2673"))
+        b = self.call(R.create_technologist, body=R.TechIn(name="Basida opa"))
+        self.assertEqual([t["photo"] for t in self.board()[2]["technologists"]], [False, False])
+        with mock.patch.object(R, "_photo_emps", lambda _db: {"2673": {"photo": "abc"}}):
+            faces = {t["name"]: t["photo"] for t in self.board()[2]["technologists"]}
+        self.assertEqual(faces, {"Raximova Xilola": True, "Basida opa": False})
+        # The door is keyed by the technologist: it serves THEIR Verifix photo
+        # and nothing for somebody the directory does not know.
+        with mock.patch("app.routers.people.photo_response", lambda _db, eid, size: (eid, size)):
+            self.assertEqual(R.technologist_photo(tid=a["id"], size=96, db=self.db, _=ADMIN), ("2673", 96))
+            for tid in (b["id"], 999):
+                with self.assertRaises(HTTPException) as e:
+                    R.technologist_photo(tid=tid, size=96, db=self.db, _=ADMIN)
+                self.assertEqual((e.exception.status_code, e.exception.detail["code"]), (404, "no_photo"))
+
     def test_a_plant_bound_writer_keeps_the_other_plants_ties(self):
         from app.models import Manager, Cell
         self.db.add(Manager(id=2, name="Axmedova Munisa", shift=1))

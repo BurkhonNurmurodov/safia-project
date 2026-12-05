@@ -91,11 +91,42 @@ def _codes(scope: dict, ids) -> str:
     return " ".join(sorted(str(scope.get(i) or i) for i in ids))
 
 
+def _photo_emps(db: Session) -> dict:
+    """{employee id: their Verifix record} — the one place a person's photo
+    hash is kept. Read once per answer; a failure costs the faces, never the
+    register."""
+    try:
+        from app.services import verifix_org
+        org, _ = verifix_org.stored(db)
+        return (org or {}).get("emps") or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 @router.get("")
 def read_board(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
     out = tc.board(db, factory_scope.viewer_unit_ids(db, payload))
     out["manager"] = page_admin(db, payload, PAGE)
+    # `photo`: Verifix holds a photo of this technologist, so the page draws
+    # the face (`/{tid}/photo`) and never asks for one that is not there.
+    emps = _photo_emps(db)
+    for t in out["technologists"]:
+        t["photo"] = bool(t["employee_id"] and (emps.get(str(t["employee_id"])) or {}).get("photo"))
     return out
+
+
+@router.get("/{tid}/photo")
+def technologist_photo(tid: int, size: int = Query(default=96, ge=32, le=960),
+                       db: Session = Depends(get_db), _: dict = Depends(require_page(PAGE))):
+    """A technologist's face — their Verifix photo, the one «Xodim kartasi»
+    shows — for anybody who may open this page. Keyed by the TECHNOLOGIST,
+    never by an employee id: this door answers for the people on this register
+    and for nobody else, and opens nothing else of the card."""
+    t = db.query(Technologist).filter(Technologist.id == tid).first()
+    if not t or not t.employee_id:
+        _refuse(404, "no_photo")
+    from app.routers.people import photo_response
+    return photo_response(db, str(t.employee_id), size)
 
 
 @router.get("/people")

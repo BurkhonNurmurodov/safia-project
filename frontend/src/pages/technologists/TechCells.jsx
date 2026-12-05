@@ -41,7 +41,7 @@ import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { LoadFailed } from "./techShared";
 import {
-  CellTechsModal, CountBar, offShift, PhoneLink, shiftsText, TEAL, TechCardModal, TechFormModal,
+  CellTechsModal, CountBar, offShift, PhoneLink, shiftsText, TEAL, TechCardModal, TechFace, TechFormModal, techShort,
 } from "./techCellsParts";
 import { API, errorText, fill, HUE, useT, useTechRefresh } from "./techUtil";
 
@@ -207,7 +207,7 @@ export default function TechCells() {
   const loadRows = useMemo(() => {
     const top = stats.ranked[0];
     const low = stats.ranked[stats.ranked.length - 1];
-    const row = (key, text, r) => ({ key, label: fill(text, { name: tl(r.p.name) }), title: tl(r.p.name), value: r.n });
+    const row = (key, text, r) => ({ key, label: fill(text, { name: techShort(r.p, tl) }), title: tl(r.p.name), value: r.n });
     return [top && row("most", T.tcMost, top), low && low !== top && row("least", T.tcLeast, low)].filter(Boolean);
   }, [stats.ranked, tl, T]);
   const avg = stats.people
@@ -232,11 +232,12 @@ export default function TechCells() {
     for (const p of people) {
       const mine = p.cells.filter((id) => scopeIds.has(id)).map((id) => cellById.get(id));
       if (scoped && mine.length === 0) continue;
-      const shown = tl(p.name);
-      if (needle && !(fold(shown).includes(needle) || fold(p.name).includes(needle)
+      const full = tl(p.name);
+      const shown = techShort(p, tl);
+      if (needle && !(fold(full).includes(needle) || fold(p.name).includes(needle)
         || (p.phone && p.phone.includes(needle.replace(/\D/g, "") || "~"))
         || mine.some((c) => fold(c.code).includes(needle)))) continue;
-      rows.push({ p, shown, count: mine.length, other: mine.filter((c) => offShift(p, c)).length, shiftKey: p.shifts.join("") || "~" });
+      rows.push({ p, shown, full, count: mine.length, other: mine.filter((c) => offShift(p, c)).length, shiftKey: p.shifts.join("") || "~" });
     }
     const dir = sortP.dir === "asc" ? 1 : -1;
     const cmp = {
@@ -260,10 +261,11 @@ export default function TechCells() {
       if (load === "yes" && !c.in_load) continue;
       if (load === "no" && c.in_load) continue;
       const techs = c.technologists.map((id) => peopleById.get(id)).filter(Boolean);
-      const names = techs.map((p) => tl(p.name));
+      const names = techs.map((p) => techShort(p, tl));
+      const fulls = techs.map((p) => tl(p.name));
       const brigadir = c.brigadir ? tl(c.brigadir) : "";
       if (needle && !(fold(c.code).includes(needle) || fold(brigadir).includes(needle)
-        || names.some((n) => fold(n).includes(needle)))) continue;
+        || fulls.some((n) => fold(n).includes(needle)) || techs.some((p) => fold(p.name).includes(needle)))) continue;
       rows.push({ c, techs, names, brigadir, techKey: names.join(", ") });
     }
     const dir = sortC.dir === "asc" ? 1 : -1;
@@ -285,7 +287,7 @@ export default function TechCells() {
   // ── filters ────────────────────────────────────────────────────────────────
   const narrowedBy = [factory != null ? factorySection?.display : null, shift !== "" ? shiftN(shift) : null].filter(Boolean).join(" · ");
   const techOpts = useMemo(() => [{ value: "", label: T.tcAll },
-    ...people.map((p) => ({ value: p.id, label: tl(p.name) })).sort((a, b) => byText(a.label, b.label))], [people, tl, T]);
+    ...people.map((p) => ({ value: p.id, label: techShort(p, tl), title: tl(p.name) })).sort((a, b) => byText(a.label, b.label))], [people, tl, T]);
   const coverOpts = [["", T.tcAll], ["yes", T.tcCoverYes], ["no", T.tcCoverNo], ["two", T.tcCoverTwo]];
   const loadOpts = [["", T.tcAll], ["yes", T.tcLoadYes], ["no", T.tcLoadNo]];
   // An option's label, whether the list is [value, label] pairs or objects.
@@ -361,17 +363,24 @@ export default function TechCells() {
   ) : null);
   const blank = <span className="block w-8 h-8" />;
 
-  const techNames = (row) => (row.techs.length ? row.techs.map((p, i) => (
-    <span key={p.id}>
-      {i > 0 && ", "}
-      <button type="button" className="cell-link text-left" onClick={(e) => { e.stopPropagation(); setParam("t", p.id); }}>
-        {row.names[i]}
-      </button>
+  // A cell's technologists: face and short name each, on ONE line of one
+  // height whether the cell has two of them or nobody.
+  const techNames = (row) => (
+    <span className="flex items-center gap-x-3 h-6 min-w-0">
+      {row.techs.length ? row.techs.map((p, i) => (
+        <span key={p.id} className="inline-flex items-center gap-1.5 min-w-0">
+          <TechFace tech={p} size={22} />
+          <button type="button" className="cell-link text-left truncate" title={tl(p.name)}
+            onClick={(e) => { e.stopPropagation(); setParam("t", p.id); }}>
+            {row.names[i]}
+          </button>
+        </span>
+      )) : (
+        <span title={row.c.in_load ? T.tcNoTechHint : undefined}
+          style={{ color: row.c.in_load ? "var(--status-warn)" : "var(--text-3)" }}>{T.tcNoTech}</span>
+      )}
     </span>
-  )) : (
-    <span title={row.c.in_load ? T.tcNoTechHint : undefined}
-      style={{ color: row.c.in_load ? "var(--status-warn)" : "var(--text-3)" }}>{T.tcNoTech}</span>
-  ));
+  );
 
   const skeleton = (cols) => Array.from({ length: 8 }).map((_, i) => (
     <tr key={i}>{Array.from({ length: cols }).map((__, j) => (
@@ -464,15 +473,16 @@ export default function TechCells() {
               mobileMaxHeight="none"
               mobile={loading ? phoneLoading : peopleRows.length === 0 ? phoneEmpty(peopleEmpty) : (
                 <div>
-                  {peopleRows.map(({ p, shown, count: n, other }, i) => (
+                  {peopleRows.map(({ p, shown, full, count: n, other }, i) => (
                     <div key={p.id} role="button" tabIndex={0} onClick={() => setParam("t", p.id)}
                       onKeyDown={(e) => { if (e.key === "Enter") setParam("t", p.id); }}
                       className="press flex items-center gap-3 pl-4 pr-2 py-3 cursor-pointer"
                       style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
                       {/* Three lines on every row — name, shift, phone — so the
                           rows are one height whatever a person has on file. */}
+                      <TechFace tech={p} size={40} />
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium truncate">{shown}</div>
+                        <div className="text-sm font-medium truncate" title={full}>{shown}</div>
                         <div className="mt-1 text-xs truncate" style={{ color: "var(--text-3)" }}>
                           <span className="tabular-nums">{T.tcColShift}: {shiftsText(p.shifts)}</span>
                           {other > 0 && <span style={{ color: "var(--status-warn)" }}> · {T.tcColOther}: {other}</span>}
@@ -500,10 +510,13 @@ export default function TechCells() {
               </thead>
               <tbody>
                 {loading ? skeleton(manager ? 6 : 5) : peopleRows.length === 0 ? nothing(manager ? 6 : 5, peopleEmpty)
-                  : peopleRows.map(({ p, shown, count: n, other }) => (
+                  : peopleRows.map(({ p, shown, full, count: n, other }) => (
                     <tr key={p.id} className="cursor-pointer" onClick={() => setParam("t", p.id)}>
-                      <td className="px-3 py-2 max-w-[280px] truncate">
-                        <button type="button" className="font-medium text-left" title={shown}>{shown}</button>
+                      <td className="px-3 py-1.5 max-w-[280px]">
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <TechFace tech={p} size={28} />
+                          <button type="button" className="font-medium text-left truncate" title={full}>{shown}</button>
+                        </span>
                       </td>
                       <td className="px-3 py-2 tabular-nums" style={{ color: p.shifts.length ? "var(--text-1)" : "var(--text-4)" }}>{shiftsText(p.shifts)}</td>
                       <td className="px-3 py-2"><PhoneLink phone={p.phone} /></td>
@@ -566,7 +579,7 @@ export default function TechCells() {
                         style={row.brigadir ? undefined : { color: "var(--text-4)" }}>{row.brigadir || "—"}</td>
                       <td className="px-3 py-2 tabular-nums" style={row.c.shift != null ? undefined : { color: "var(--text-4)" }}>{row.c.shift ?? "—"}</td>
                       <td className="px-3 py-2"><LoadMark on={row.c.in_load} t={t} /></td>
-                      <td className="px-3 py-2 max-w-[340px] truncate" title={row.techKey || undefined}>{techNames(row)}</td>
+                      <td className="px-3 py-1.5 max-w-[340px]">{techNames(row)}</td>
                       <td className="px-3 py-2 max-w-[260px] truncate">
                         {row.techs.some((p) => p.phone)
                           ? row.techs.filter((p) => p.phone).map((p, i) => (
