@@ -56,7 +56,7 @@ DRAFT_MIN = 60           # … a request made this long before its hour is on ti
 LEAD_MIN = 0             # … and is due at the brigadirs this long before it (at the hour)
 DELIVER_MIN = 60         # a request made later gets this long to be delivered
 GRACE_MIN = 10           # slack before a request counts as made late
-TICK_MIN = 5
+TICK_MIN = 1             # every minute, so the brigadir's 10-minute reminder lands on time (2026-12-06)
 # Telegram to the addressed logistics person on a new / cancelled request —
 # OFF until an admin switches it on in «Sozlamalar» (nothing on this page
 # messages anybody before the operator says so).
@@ -2348,12 +2348,14 @@ def escalate_unconfirmed(db: Session, at: Optional[datetime] = None) -> int:
 # confirmed: REMIND_AFTER_MIN after the SPLIT (2026-11-30, the operator: «when
 # the logistics splits them send immediately, if they didn't accept it remind
 # them one more time after 30 minutes and that's enough» — it was 30 minutes
-# into the hour the containers are for, or after the split if later). Only
+# into the hour the containers are for, or after the split if later; 10
+# minutes from 2026-12-06, the operator: «send them twice between 10 minutes
+# and that's all … do not send this request them again»). Only
 # inside REMIND_WINDOW_MIN of that moment, so a clock that was down (a deploy,
 # the first run of this code) never sends a burst about hours long gone. The
 # part is claimed (`reminded_at`) and committed BEFORE the card goes out, so
 # two workers never send it twice.
-REMIND_AFTER_MIN = 30
+REMIND_AFTER_MIN = 10
 REMIND_WINDOW_MIN = 120
 
 

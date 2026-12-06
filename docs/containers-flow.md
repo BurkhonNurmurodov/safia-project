@@ -332,11 +332,16 @@ containers row from production and move it into the new button».
   (`receive_open`: a personal grant / deny on the profile, else the role's
   page access) — a card whose buttons lead to «no access» is worse than none.
 - **The reminder** (2026-11-15, the operator: «add a reminder for brigadirs who
-  don't confirm»; `remind_unconfirmed`, on the flow's 5-minute clock): ONE per
+  don't confirm»; `remind_unconfirmed`, on the flow's clock — every minute
+  since 2026-12-06, `TICK_MIN`; it was 5): ONE per
   unit of a split request while its part is unconfirmed — `REMIND_AFTER_MIN`
-  (30) after the SPLIT (`remind_at`; 2026-11-30, the operator: «remind them
-  the split and that's all» — until then it came 30 minutes into the hour the
-  containers are for, or after the split if later). The escalation to shift
+  (**10**, 2026-12-06, the operator: «send them twice between 10 minutes and
+  that's all … do not send this request them again» — the split card at 10:00,
+  the reminder at 10:10, nothing more automatic) after the SPLIT (`remind_at`;
+  2026-11-30, «remind them the split and that's all», it was 30 minutes then —
+  until then it came 30 minutes into the hour the containers are for, or after
+  the split if later). An admin's or logistics person's «Eslatish» tap is a
+  person's own act and is left as it is. The escalation to shift
   managers counts from it, as before. Only inside `REMIND_WINDOW_MIN` (120) of that
   moment, so a clock that was down never sends a burst about hours long gone.
   The part is claimed (`container_request_parts.reminded_at`) and committed
