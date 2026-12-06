@@ -91,6 +91,16 @@ export function FactoryProvider({ children }) {
       if (fallback !== null) setStored(fallback);
       return;
     }
+    if (Array.isArray(stored)) {
+      // Several plants (the Ojidaniya page's multi-pick). Drop the ones gone;
+      // one left is a plain pick, every plant (or none) is «All».
+      const kept = stored.filter((id) => live.has(id));
+      if (kept.length === stored.length && kept.length > 1 && kept.length < live.size) return;
+      if (kept.length === 1) setStored(kept[0]);
+      else if (kept.length > 1 && kept.length < live.size) setStored(kept);
+      else setStored(allTab ? ALL : fallback);
+      return;
+    }
     if (stored === ALL) {
       // The admin turned the combined tab off while it was the user's choice.
       if (!allTab) setStored(fallback === ALL ? (factories[0]?.id ?? null) : fallback);
@@ -99,21 +109,40 @@ export function FactoryProvider({ children }) {
     if (!live.has(stored)) setStored(fallback);
   }, [ready, data, factories, lockedId, allTab, stored, setStored]);
 
-  // null = «All factories» — the shape every page and query param speaks.
-  const factory = useMemo(() => {
-    if (lockedId !== null) return lockedId;
+  // The plants picked: null = «All factories», else a list of ids — one, or
+  // several where a page offers the multi-pick (Ojidaniya, 2026-12-06).
+  const factoryIds = useMemo(() => {
+    if (lockedId !== null) return [lockedId];
     if (stored === null || stored === undefined || stored === ALL) return null;
-    return stored;
+    return Array.isArray(stored) ? stored : [stored];
   }, [stored, lockedId]);
 
+  // null = «All factories» — the shape every single-plant page and query param
+  // speaks. Several plants picked on a multi-pick page read «All» on a page
+  // that can show only one plant: that is what such a page then shows.
+  const factory = factoryIds && factoryIds.length === 1 ? factoryIds[0] : null;
+
+  // A number, null («All») or a list of ids (one → that plant, none or every
+  // plant → «All»).
   const setFactory = useCallback(
-    (v) => { if (lockedId === null) setStored(v == null ? ALL : v); },
-    [lockedId, setStored]
+    (v) => {
+      if (lockedId !== null) return;
+      if (Array.isArray(v)) {
+        const ids = [...new Set(v)];
+        if (ids.length === 1) setStored(ids[0]);
+        else if (ids.length === 0 || ids.length >= factories.length) setStored(ALL);
+        else setStored(ids);
+        return;
+      }
+      setStored(v == null ? ALL : v);
+    },
+    [lockedId, setStored, factories.length]
   );
 
   const value = useMemo(() => ({
     factories,
-    factory,                       // null = all factories
+    factory,                       // null = all factories (or several picked)
+    factoryIds,                    // null = all factories, else the picked ids
     setFactory,
     locked: lockedId !== null,
     lockedId,
@@ -125,13 +154,13 @@ export function FactoryProvider({ children }) {
     enabled: factories.length > 1,
     current: factories.find((f) => f.id === factory) || null,
     reload: load,
-  }), [factories, factory, setFactory, lockedId, allTab, ready, load]);
+  }), [factories, factory, factoryIds, setFactory, lockedId, allTab, ready, load]);
 
   return <FactoryContext.Provider value={value}>{children}</FactoryContext.Provider>;
 }
 
 export const useFactory = () => useContext(FactoryContext) || {
-  factories: [], factory: null, setFactory: () => {}, locked: false,
+  factories: [], factory: null, factoryIds: null, setFactory: () => {}, locked: false,
   lockedId: null, allTab: true, ready: false, enabled: false, current: null,
   reload: () => {},
 };
@@ -144,12 +173,25 @@ export const useFactory = () => useContext(FactoryContext) || {
  * key identical to what it was before this feature, so a single-plant install
  * reuses its existing cache instead of refetching everything once.
  */
-export function useFactoryParams(params) {
-  const { factory } = useFactory();
+export function useFactoryParams(params, { multi = false } = {}) {
+  const sel = useFactoryScope(multi);
   return useMemo(
-    () => (factory == null ? params : { ...params, factory }),
-    [params, factory]
+    () => (sel == null ? params : { ...params, factory: sel }),
+    [params, sel]
   );
+}
+
+/**
+ * The plant scope a page sends: on a `multi` page the picked ids (a list, null
+ * for «All»), else the one plant (`factory`). The list is kept as ONE stable
+ * reference per pick, so it can sit in a react-query key.
+ */
+export function useFactoryScope(multi = false) {
+  const { factory, factoryIds } = useFactory();
+  const key = factoryIds ? factoryIds.join(",") : "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => factoryIds, [key]);
+  return multi ? ids : factory;
 }
 
 /**
@@ -171,15 +213,17 @@ export function useFactoryParams(params) {
  * only show an empty page — and clears such a pick on «All factories» too.
  */
 export function useFactorySupervisors(supervisors, selectedIds, onClear, idKey = "manager_id",
-                                      { loadOnly = false } = {}) {
-  const { factory } = useFactory();
+                                      { loadOnly = false, multi = false } = {}) {
+  const sel = useFactoryScope(multi);
+  const factory = sel == null ? null : sel;
 
   const scoped = useMemo(() => {
     const list = loadOnly
       ? (supervisors || []).filter((s) => s.zagruzka_on !== false)
       : (supervisors || []);
     if (factory == null) return list;
-    return list.filter((s) => s.factory_id === factory);
+    const plants = new Set(Array.isArray(factory) ? factory : [factory]);
+    return list.filter((s) => plants.has(s.factory_id));
   }, [supervisors, factory, loadOnly]);
 
   useEffect(() => {

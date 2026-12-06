@@ -6,7 +6,7 @@ import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import { SkeletonCard } from "../ui/Skeleton";
 import { useLang } from "../../context/LangContext";
-import { useFactory } from "../../context/FactoryContext";
+import { useFactoryScope } from "../../context/FactoryContext";
 import api from "../../utils/api";
 
 /**
@@ -27,7 +27,7 @@ export default function CostEntriesModal({ open, onClose, ctx, from, to, money }
   const { t } = useLang();
   const tp = (k, vars) => Object.entries(vars || {}).reduce(
     (out, [a, b]) => out.split(`{${a}}`).join(String(b)), t(k));
-  const { factory } = useFactory();
+  const factory = useFactoryScope(true);
 
   const params = ctx ? {
     manager_id: ctx.managerId, cell_id: ctx.cellId, category: ctx.category,

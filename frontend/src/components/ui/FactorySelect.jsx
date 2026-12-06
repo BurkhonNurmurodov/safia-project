@@ -1,6 +1,6 @@
 import { Factory } from "lucide-react";
 import StyledSelect from "./StyledSelect";
-import { PickFilter } from "./ColumnFilter";
+import { PickFilter, OptsFilter } from "./ColumnFilter";
 import { useLang } from "../../context/LangContext";
 import { useFactory, factoryName } from "../../context/FactoryContext";
 
@@ -17,10 +17,16 @@ import { useFactory, factoryName } from "../../context/FactoryContext";
  * and a plant picked on another page that this one does not serve reads as
  * «All» here — the pick itself stays for the pages that serve it. Read the
  * page's plant through `useFactoryIn(only)`, never `useFactory().factory`.
+ *
+ * `multi` (2026-12-06, Ojidaniya) — tick SEVERAL plants: the section is a
+ * checkbox list, nothing ticked is «All factories», and the chip names the
+ * plants picked. The pick is the shared one (`factoryIds`); a page that shows
+ * one plant reads two or more as «All». Read the page's plants through
+ * `useFactoryScope(true)` / `useFactoryParams(params, { multi: true })`.
  */
-export function useFactorySection({ only } = {}) {
+export function useFactorySection({ only, multi = false } = {}) {
   const { t, lang } = useLang();
-  const { factories, setFactory, locked, allTab, enabled } = useFactory();
+  const { factories, factoryIds, setFactory, locked, allTab, enabled } = useFactory();
   const factory = useFactoryIn(only);
   const served = only ? factories.filter((f) => only.includes(f.id)) : factories;
   if (!enabled || served.length < 2) return null;
@@ -30,6 +36,24 @@ export function useFactorySection({ only } = {}) {
     return {
       key: "factory", icon: Factory, static: true,
       label: t("factory.label"), display: current ? nameOf(current) : "—",
+    };
+  }
+  if (multi && !only) {
+    const sel = factoryIds || [];
+    const names = served.filter((f) => sel.includes(f.id)).map(nameOf);
+    return {
+      key: "factory", icon: Factory, label: t("factory.label"),
+      active: sel.length > 0,
+      display: names.join(", "),
+      onClear: () => setFactory(null),
+      render: () => (
+        <OptsFilter
+          opts={served.map((f) => f.id)}
+          sel={sel}
+          onChange={(ids) => setFactory(ids)}
+          labelOf={(id) => nameOf(served.find((f) => f.id === id) || {})}
+        />
+      ),
     };
   }
   const opts = [

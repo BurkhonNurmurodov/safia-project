@@ -14,7 +14,7 @@ import { SkeletonCard } from "../ui/Skeleton";
 import { useToast } from "../ui/Toast";
 import { FilterPanel, OptsFilter } from "../ui/ColumnFilter";
 import { useFactorySection } from "../ui/FactorySelect";
-import { useFactory, useFactoryParams } from "../../context/FactoryContext";
+import { useFactoryScope, useFactoryParams } from "../../context/FactoryContext";
 import { useLang } from "../../context/LangContext";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { useTranslit } from "../../utils/transliterate";
@@ -52,7 +52,8 @@ import OwnerChip from "./OwnerChip";
 export default function CostTab() {
   const { t } = useLang();
   const { tl } = useTranslit();
-  const { factory } = useFactory();
+  // Several plants may be ticked on this page (useFactorySection multi).
+  const factory = useFactoryScope(true);
   const { show, node: toastNode } = useToast();
   // The house i18n convention: whole sentences carrying {placeholders}, filled
   // by the caller. There is no params argument on `t`.
@@ -85,8 +86,8 @@ export default function CostTab() {
     ...(cellIds.length ? { cell_id: cellIds } : {}),
     ...(cats.length ? { cats } : {}),
   }), [dateFrom, dateTo, shift, sups, cellIds, cats]);
-  const fparams = useFactoryParams(params);
-  const factorySection = useFactorySection();
+  const fparams = useFactoryParams(params, { multi: true });
+  const factorySection = useFactorySection({ multi: true });
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["downtime-cost", fparams],

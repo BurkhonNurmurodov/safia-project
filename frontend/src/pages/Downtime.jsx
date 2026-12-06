@@ -22,7 +22,7 @@ import { usePersistentState } from "../hooks/usePersistentState";
 import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam, idsParam, shiftParam } from "../utils/scopeLinks";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactory, useFactoryParams, useFactorySupervisors } from "../context/FactoryContext";
+import { useFactoryScope, useFactoryParams, useFactorySupervisors } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import { fmtTime, fmtDuration } from "../utils/formatters";
@@ -110,7 +110,8 @@ export default function Downtime() {
   // them first.
   useUrlScope(readLinkScope);
   const { params, unit, ready, dateFrom, dateTo, setDateFrom, setDateTo, brigadirIds, setBrigadirIds, shift, setShift } = useFilters();
-  const { factory } = useFactory();
+  // The plants picked — null («All») or a list: this page ticks several.
+  const factory = useFactoryScope(true);
   const { t } = useLang();
   const { tl, lang } = useTranslit();
   const { chartTheme, gridColor, labelColor, tooltipTheme } = useChartTheme();
@@ -208,10 +209,10 @@ export default function Downtime() {
   // Every request on this page carries the active plant (see FactoryContext);
   // on «All factories» the key is absent and the calls are byte-identical to
   // what they were before factories existed.
-  const fparams = useFactoryParams(params);
+  const fparams = useFactoryParams(params, { multi: true });
   // Plant switcher as a FilterPanel section (null on single-plant installs,
   // an inert chip for locked viewers).
-  const factorySection = useFactorySection();
+  const factorySection = useFactorySection({ multi: true });
   const scopedParams = useMemo(
     () => (kpiOnly ? { ...fparams, kpi_only: 1 } : fparams),
     [fparams, kpiOnly]);
@@ -290,7 +291,7 @@ export default function Downtime() {
   // picked one isn't among them, the pick is dropped rather than left standing
   // over an empty page.
   const scopedSupervisors = useFactorySupervisors(
-    allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true });
+    allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true, multi: true });
   const supOptions = useMemo(
     () => [...scopedSupervisors]
       .sort((a, b) => tl(a.name).localeCompare(tl(b.name)))

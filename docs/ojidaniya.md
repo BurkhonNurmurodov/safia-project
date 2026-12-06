@@ -1409,3 +1409,17 @@ its own it reads `/api/downtime` for that span (same scope params). The pick is
 not kept across reloads. The first take that same morning (v4.762.0) was a
 weekday picker («Hafta boshi»); the operator asked for the date picker instead
 and it replaced it. «Oylik» and the Quality page's heatmap are unchanged.
+
+## Several plants at once (2026-12-06)
+
+The operator asked to pick more than one factory on «Ojidaniya». The page's
+«Zavod» section is now a checkbox list (`useFactorySection({ multi: true })`):
+nothing ticked is «All factories», one or more narrows every view of the page —
+«Tahlil», «Toifalar bo'yicha», «Xarajat», the unit modal, the cost entries and
+every Excel. The pick is the ONE shared plant choice (`FactoryContext`
+`factoryIds`, stored as a list); a page that shows a single plant reads two or
+more as «All», which is what it then shows. Every `/api/downtime*` endpoint
+takes `factory` as a list (`?factory=1&factory=3`; a body's `factory` is an id
+or a list — `Plants` in `routers/downtime.py`), resolved in
+`factory_scope.scoped_manager_ids` (`plant_list`), where a locked viewer's own
+plant still wins over anything asked.

@@ -205,7 +205,21 @@ def factory_manager_ids(db: Session, factory_id: Optional[int]) -> Optional[list
     return [m.id for m in db.query(Manager.id).filter(Manager.factory_id == factory_id).all()]
 
 
-def scoped_manager_ids(db: Session, payload: dict, requested: Optional[int],
+def plant_list(requested) -> Optional[list[int]]:
+    """``requested`` as a list of plant ids, None for «All factories».
+
+    A page may ask for one plant (an int) or several (a list — the Ojidaniya
+    page's multi-pick, 2026-12-06); an empty list is «All», like an absent one.
+    """
+    if requested is None:
+        return None
+    if isinstance(requested, (list, tuple, set)):
+        out = sorted({int(x) for x in requested})
+        return out or None
+    return [int(requested)]
+
+
+def scoped_manager_ids(db: Session, payload: dict, requested,
                        manager_id: Optional[Iterable[int]] = None) -> Optional[list[int]]:
     """THE entry point for endpoints that already filter by ``manager_id``.
 
@@ -215,13 +229,22 @@ def scoped_manager_ids(db: Session, payload: dict, requested: Optional[int],
     correctly yields *nothing* rather than silently showing that supervisor's
     factory-A data under a factory-B tab.
 
-    Returns None when neither filter applies, an explicit list otherwise. An
+    ``requested`` is one plant id, a list of them (several plants at once) or
+    None. Returns None when neither filter applies, an explicit list otherwise. An
     EMPTY list is a real answer meaning "no supervisor matches" — endpoints must
     not treat it as "no filter" (that is why every caller below passes the
     result through :func:`empty_scope`).
     """
     picked = list(manager_id or [])
-    fac_ids = factory_manager_ids(db, resolve_factory(db, payload, requested))
+    locked = viewer_factory_id(db, payload)
+    plants = [locked] if locked is not None else plant_list(requested)
+    if plants is None:
+        fac_ids = None
+    elif len(plants) == 1:
+        fac_ids = factory_manager_ids(db, plants[0])
+    else:
+        fac_ids = [m.id for m in db.query(Manager.id)
+                   .filter(Manager.factory_id.in_(plants)).all()]
     if fac_ids is None:
         return picked or None
     if not picked:
