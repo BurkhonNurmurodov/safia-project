@@ -12951,6 +12951,58 @@ def container_accept_step_on() -> None:
         db.close()
 
 
+# ── 6 Dec: Akbarov Tursunali's night unit starts at 20:00 (the operator: shift
+# 2 opens at 17:00, but «his job starts at 20:00 … his containers should be
+# ready at 20:00»; he finishes around 07:00). Every cell of his unit gets its
+# own clock 20:00–07:00 on «Smena vaqtlari» — «Soatlik» and the container flow
+# time his lines from 20:00 by his plan, and the split stops when the plan ends
+# (`plan_ended`), like A1283 (4 Dec). Once, under its flag; edit it later on
+# «Smena vaqtlari».
+AKBAROV_HOURS_FLAG = "oneshot:cell_hours_akbarov_20_07_dec06"
+
+
+def cell_hours_akbarov_night() -> None:
+    from app.models import Cell
+    from app.services import cell_lookup
+    from app.services.people import fold_name
+
+    title = "Smena vaqtlari · Akbarov Tursunali — 20:00 dan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=AKBAROV_HOURS_FLAG).first():
+            return
+        w = fold_name("Akbarov Tursunali").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == w
+                 or fold_name(m.name).replace("kh", "x").startswith(w + " ")]
+        cells = cell_lookup.unit_cells(db, units[0].id) if len(units) == 1 else []
+        if len(units) != 1 or not cells:
+            why = f"brigadir — {len(units)} ta mos; yacheykalar — {len(cells)}"
+            db.add(AppSetting(key=AKBAROV_HOURS_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Akbarov 20:00: nothing set — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        done = []
+        for c in db.query(Cell).filter(Cell.id.in_([c["id"] for c in cells])).all():
+            was = f"{c.shift_start or '—'}–{c.shift_end or '—'}"
+            c.shift_start, c.shift_end = "20:00", "07:00"
+            done.append(f"{c.verifix_code} · {was} → 20:00–07:00")
+        db.add(AppSetting(key=AKBAROV_HOURS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Akbarov 20:00: {done}")
+        _dm_report("ok", title, status=f"{len(done)} ta yacheyka",
+                   rows=[("🌙", "Yacheykalar", done)],
+                   notes=[("ℹ️", "Konteynerlar endi 20:00–21:00 soatidan hisoblanadi; "
+                                 "reja tugagach to'xtaydi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Akbarov 20:00 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
 # 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
 # the container flow moved from 08:00 → 08:00 to 06:00 → 06:00

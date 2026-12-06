@@ -1700,3 +1700,21 @@ cells), so «Soatlik» and the flow time the team's lines from 10:00.
   register's required other half and moves no container.
 - The clock is an ordinary «Smena vaqtlari» value from then on — change it
   there, no deploy.
+
+## A night unit on a clock of its own — Akbarov Tursunali from 20:00 (2026-12-06)
+
+The operator: shift 2 opens at 17:00, but Akbarov Tursunali's night unit
+starts at 20:00 and finishes around 07:00 — «it's not about starting and
+ending the job … his containers should be ready at 20:00 because his job
+starts at that time». Every cell of his unit got its own clock 20:00–07:00 on
+«Smena vaqtlari» (`startup.cell_hours_akbarov_night`, once, flag
+`oneshot:cell_hours_akbarov_20_07_dec06`; the admins' DM names the cells and
+their clocks before), so «Soatlik», the «Konteynerlar» board (prepared from
+18:00) and the flow time his lines from 20:00.
+
+- **Nothing else changed**, as with A1283: the unit's messages and its
+  limit's shift cut-off still follow the shift-2 default; his containers stop
+  when his plan ends (`plan_ended`). (A cut moving them with the cell clocks
+  was written and withdrawn the same turn, on the A1283 ruling.)
+- The clock is an ordinary «Smena vaqtlari» value from then on — change it
+  there, no deploy.

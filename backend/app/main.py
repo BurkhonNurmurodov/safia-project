@@ -431,6 +431,8 @@ async def lifespan(app: FastAPI):
     later(container_accept_step_on)             # 24 Nov: «Qabul qilish» open to logistics (once)
     from app.startup import container_day_opens_at_06
     later(container_day_opens_at_06)            # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
+    from app.startup import cell_hours_akbarov_night
+    later(cell_hours_akbarov_night)                   # 6 Dec: Akbarov Tursunali's unit works 20:00–07:00 (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323
