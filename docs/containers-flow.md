@@ -797,9 +797,8 @@ After a review of the app the operator answered «make it» to two points:
     nobody twice.
   - **The split and the delivery sit behind it** (`_accept_gate` in
     `assign_request` and `deliver_request`): an unaccepted request answers
-    `accept_first` to whoever the step applies to; an accepted one is its
-    acceptor's alone — a colleague gets `accepted`, an admin may still act on
-    any accepted request.
+    `accept_first` to whoever the step applies to; an accepted one was its
+    acceptor's alone until 2026-12-06 — **now the whole team's** (below).
   - **The step is the ADMINS' alone until its switch is on.**
     `accept_applies(db, is_admin)` is the one question: an admin always
     accepts first; everybody else only once `container_flow.accept_step` is on
@@ -815,6 +814,23 @@ After a review of the app the operator answered «make it» to two points:
     `oneshot:container_accept_step_on_nov24`), which reports to the admins the
     logistics people and the three message switches; an admin's later «off»
     on «Sozlamalar» sticks — the step never turns it back on.
+  - **An accepted request is the logistics TEAM's — any of them splits it**
+    (2026-12-06, the operator: «merge all accounts to one … if Nuriddin
+    accepts the request from axo, yusuf and alisher cannot [split] it … whoever
+    accepts it show it to everybody in logistics … comfortable for them to
+    split»; the team named then: Nuriddin aka, Yusuf aka, Alisher — all three
+    personal grantees, all three get the cards). Every logistics person already
+    SAW every request (2026-11-23); what changed is who may ACT: `_accept_gate`
+    lets any logistics person (`_is_logistics` — a `logistics_people` key) or an
+    admin split / deliver an accepted request, never a stranger (`not_yours`).
+    The page offers «Taqsimlash» / «Yetkazish» on a colleague's accepted
+    request too (`actable` in `FlowRequests.jsx`: `accepted_at && logi`). The
+    accept still names who took it (`accepted_by`, `AcceptMark`) and stops the
+    reminders; a second ACCEPT by a colleague is still refused `accepted` (it is
+    accepted already — there is nothing to take). Whoever SPLITS it becomes
+    its `logistics_key` / `logistics_name` (the one who carried the
+    containers), `accepted_by` keeps the acceptor. The colleagues' Telegram
+    notice now ends «Taqsimlashni istalgan logist qilishi mumkin».
   - **An edit keeps the acceptor.** `PUT /requests/{id}` sends every edited
     request to everybody; `edit_request` ignores that for an accepted one —
     it stays with whoever accepted it, they are told «o'zgartirildi» and it

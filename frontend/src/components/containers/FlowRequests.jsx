@@ -285,13 +285,17 @@ export function RequestsTab({ t, day, roles, toast, onNew, logiSide = false }) {
   const done = (msg) => { toast.success(msg); refreshFlow(qc); };
   const fail = (e) => toast.error(errText(t, e));
   // a waiting request the viewer may act on: theirs, everybody's while nobody
-  // accepted it — any, for an admin
+  // accepted it, and — since 2026-12-06 — one a COLLEAGUE accepted: logistics
+  // is one team, any of them may split what one of them accepted (the
+  // operator: «whoever accepts it show it to everybody in logistics»); any,
+  // for an admin
   const actable = (r) => r.status === "requested" && roles.logistics
-    && (roles.admin || r.logistics_key === me || (r.logistics_key === ALL_KEY && !r.accepted_at));
+    && (roles.admin || r.logistics_key === me || (r.logistics_key === ALL_KEY && !r.accepted_at)
+      || (!!r.accepted_at && logi));
   // «Qabul qilish» first (2026-11-23): where the step applies to the viewer
   // (`accept` of the answer — everybody once it is open, an admin before), an
   // unaccepted request offers «Qabul qilish» and the split comes after it. An
-  // accepted one is its acceptor's: `logistics_key` is theirs from that moment.
+  // accepted one any logistics person may split (2026-12-06).
   const acceptOn = !!q.data?.accept;
   const mayAccept = (r) => acceptOn && actable(r) && !r.accepted_at;
   const mayAssign = (r) => actable(r) && !mayAccept(r);

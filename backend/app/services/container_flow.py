@@ -497,14 +497,22 @@ def accept_applies(db: Session, is_admin: bool) -> bool:
 
 
 def _accept_gate(db: Session, r: ContainerRequest, actor_key, is_admin: bool) -> None:
-    """The step before a split or a delivery: an ACCEPTED request is its
-    acceptor's (an admin may still act on any); an unaccepted one must be
-    accepted first by whoever the step applies to."""
+    """The step before a split or a delivery: an unaccepted one must be
+    accepted first by whoever the step applies to. An ACCEPTED request is the
+    whole logistics TEAM's (2026-12-06, the operator: «whoever accepts it show
+    it to everybody in logistics … comfortable for them to split») — any
+    logistics person (or an admin) may split or deliver it, not only the one
+    who accepted it; the accept still says who took it and stops the
+    reminders. It was the acceptor's alone from 2026-11-23."""
     if r.accepted_at is not None:
-        if not is_admin and r.logistics_key != actor_key:
-            raise FlowError("accepted")         # a colleague accepted it
+        if not is_admin and r.logistics_key != actor_key and not _is_logistics(db, actor_key):
+            raise FlowError("accepted")         # not one of logistics
     elif accept_applies(db, is_admin):
         raise FlowError("accept_first")
+
+
+def _is_logistics(db: Session, key) -> bool:
+    return bool(key) and key in {p["key"] for p in logistics_people(db)}
 
 
 def accept_request(db: Session, request_id: int, actor, actor_key, is_admin: bool) -> tuple:
@@ -554,7 +562,7 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     to_all = r.logistics_key == ALL_KEY
     if not is_admin and not (actor_key == r.logistics_key or (to_all and actor_key in people)
-                             or r.accepted_at is not None):
+                             or (r.accepted_at is not None and actor_key in people)):
         raise FlowError("not_yours")
     _accept_gate(db, r, actor_key, is_admin)    # «Qabul qilish» first (2026-11-23)
     given: dict = {}
@@ -614,8 +622,9 @@ def assign_request(db: Session, request_id: int, parts: list, reason, comment, a
     r.given = lump or None
     at = now()
     r.status, r.assigned_at, r.assigned_by, r.late = "assigned", at, actor, at > r.due_at
-    if to_all:
-        # sent to everybody — it is now the request of whoever took it
+    if to_all or (r.accepted_at is not None and actor_key in people and actor_key != r.logistics_key):
+        # sent to everybody, or accepted by a colleague — it is now the
+        # request of whoever split it (`accepted_by` keeps who accepted it)
         r.logistics_key = actor_key or ALL_KEY
         r.logistics_name = people.get(actor_key) or actor
     return r
@@ -677,7 +686,7 @@ def deliver_request(db: Session, request_id: int, counts: dict, reason, comment,
     people = {p["key"]: p["name"] for p in logistics_people(db)}
     to_all = r.logistics_key == ALL_KEY
     if not is_admin and not (actor_key == r.logistics_key or (to_all and actor_key in people)
-                             or r.accepted_at is not None):
+                             or (r.accepted_at is not None and actor_key in people)):
         raise FlowError("not_yours")
     _accept_gate(db, r, actor_key, is_admin)    # «Qabul qilish» first (2026-11-23)
     c = _clean_counts(counts, SEND_KEYS)
@@ -692,7 +701,7 @@ def deliver_request(db: Session, request_id: int, counts: dict, reason, comment,
     at = now()
     r.given = c
     r.status, r.assigned_at, r.assigned_by, r.late = "assigned", at, actor, at > r.due_at
-    if to_all:
+    if to_all or (r.accepted_at is not None and actor_key in people and actor_key != r.logistics_key):
         r.logistics_key = actor_key or ALL_KEY
         r.logistics_name = people.get(actor_key) or actor
     return r
@@ -1277,7 +1286,7 @@ _TG = {
            "hint_accept": "Avval «Qabul qilish»ni bosing — birinchi qabul qilgan oladi.",
            "accept_btn": "✅ Qabul qilish",
            "accepted": "Konteyner so'rovi qabul qilindi", "acc_by": "Qabul qildi",
-           "accepted_hint": "Endi uni shu logist taqsimlaydi.",
+           "accepted_hint": "Taqsimlashni istalgan logist qilishi mumkin.",
            "acc_done": "✅ Qabul qilindi · {at}", "acc_other": "Qabul qildi: {name} · {at}",
            "acc_state": "Bu so'rov allaqachon taqsimlangan", "acc_cancelled": "Bu so'rov bekor qilingan",
            "acc_gone": "So'rov topilmadi", "acc_not_yours": "Bu so'rov sizga yuborilmagan",
@@ -1294,7 +1303,7 @@ _TG = {
                 "hint_accept": "Аввал «Қабул қилиш»ни босинг — биринчи қабул қилган олади.",
                 "accept_btn": "✅ Қабул қилиш",
                 "accepted": "Контейнер сўрови қабул қилинди", "acc_by": "Қабул қилди",
-                "accepted_hint": "Энди уни шу логист тақсимлайди.",
+                "accepted_hint": "Тақсимлашни исталган логист қилиши мумкин.",
                 "acc_done": "✅ Қабул қилинди · {at}", "acc_other": "Қабул қилди: {name} · {at}",
                 "acc_state": "Бу сўров аллақачон тақсимланган", "acc_cancelled": "Бу сўров бекор қилинган",
                 "acc_gone": "Сўров топилмади", "acc_not_yours": "Бу сўров сизга юборилмаган",
@@ -1311,7 +1320,7 @@ _TG = {
            "hint_accept": "Сначала нажмите «Принять» — заявку берёт тот, кто примет первым.",
            "accept_btn": "✅ Принять",
            "accepted": "Заявка на контейнеры принята", "acc_by": "Принял(а)",
-           "accepted_hint": "Теперь её распределяет этот логист.",
+           "accepted_hint": "Распределить её может любой логист.",
            "acc_done": "✅ Принято · {at}", "acc_other": "Принял(а): {name} · {at}",
            "acc_state": "Эта заявка уже распределена", "acc_cancelled": "Эта заявка отменена",
            "acc_gone": "Заявка не найдена", "acc_not_yours": "Эта заявка отправлена не вам",
@@ -1328,7 +1337,7 @@ _TG = {
            "hint_accept": "Press «Accept» first — whoever accepts first takes it.",
            "accept_btn": "✅ Accept",
            "accepted": "Container request accepted", "acc_by": "Accepted by",
-           "accepted_hint": "This logistics person splits it now.",
+           "accepted_hint": "Any logistics person can split it.",
            "acc_done": "✅ Accepted · {at}", "acc_other": "Accepted by {name} · {at}",
            "acc_state": "This request is already split", "acc_cancelled": "This request was cancelled",
            "acc_gone": "Request not found", "acc_not_yours": "This request was not sent to you",

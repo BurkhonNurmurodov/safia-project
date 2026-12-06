@@ -1257,19 +1257,20 @@ class FlowTest(unittest.TestCase):
         parts = {(p.manager_id, p.ctype): p.count
                  for p in self.db.query(flow.ContainerRequestPart).filter_by(request_id=r.id)}
         self.assertEqual(parts, {(1, "yellow"): 12})
-        # a request a colleague accepted is that colleague's
+        # a request a colleague accepted is the TEAM's (2026-12-06): any
+        # logistics person splits it, and it becomes the splitter's
         r2 = flow.create_request(self.db, DAY, 11, flow.ALL_KEY, {"yellow": 5}, "", "axo", "guest:1")
         self.db.commit()
         with mock.patch.object(flow, "now", return_value=self.at(9)):
             flow.accept_request(self.db, r2.id, "Second logist", yk, False)
             self.db.commit()
-            with self.assertRaises(flow.FlowError) as e:
-                flow.quick_split(self.db, r2.id, "Nuriddin aka", nk, False)
-            self.assertEqual(e.exception.code, "accepted")
+            with self.assertRaises(flow.FlowError) as e:        # never a stranger
+                flow.quick_split(self.db, r2.id, "Somebody", "guest:55", False)
+            self.assertEqual(e.exception.code, "not_yours")
             self.db.rollback()
-            r2 = flow.quick_split(self.db, r2.id, "Second logist", yk, False)
+            r2 = flow.quick_split(self.db, r2.id, "Nuriddin aka", nk, False)
         self.db.commit()
-        self.assertEqual((r2.status, r2.logistics_key), ("assigned", yk))
+        self.assertEqual((r2.status, r2.logistics_key, r2.accepted_by), ("assigned", nk, "Second logist"))
 
     def test_a_units_limit_stops_when_its_shift_ends(self):
         # 2026-12-01: what a shift-1 unit was not given by 20:00 is not split to it at 21:00
@@ -1755,17 +1756,15 @@ class FlowTest(unittest.TestCase):
         self.db.commit()
         self.db.refresh(r)
         self.assertEqual((r.status, r.accepted_at, r.logistics_key), ("assigned", None, nk))
-        # an admin's accept takes a request: a logistics person finds it accepted
+        # an admin's accept: a logistics person may still split it (2026-12-06)
         r2 = flow.create_request(self.db, DAY, 11, flow.ALL_KEY, {"yellow": 30}, "", "Dilafruz", "guest:1")
         self.db.commit()
         flow.accept_request(self.db, r2.id, "Admin", "admin:1", True)
         self.db.commit()
-        with self.assertRaises(flow.FlowError) as cm:
-            flow.assign_request(self.db, r2.id, part, None, None, "Nuriddin aka", nk, False)
-        self.assertEqual(cm.exception.code, "accepted")
-        self.db.rollback()
-        flow.assign_request(self.db, r2.id, part, None, None, "Admin", "admin:1", True)
+        flow.assign_request(self.db, r2.id, part, None, None, "Nuriddin aka", nk, False)
         self.db.commit()
+        self.db.refresh(r2)
+        self.assertEqual((r2.status, r2.logistics_key), ("assigned", nk))
         # ── open: everybody accepts first
         flow.save_settings(self.db, accept_step=True)
         self.assertTrue(flow.accept_applies(self.db, False))
@@ -1792,15 +1791,14 @@ class FlowTest(unittest.TestCase):
         row = next(q for q in flow.requests_of(self.db, DAY) if q["id"] == r3.id)
         self.assertEqual((row["accepted_by"], row["status"]), ("Second Logist", "requested"))
         self.assertTrue(row["accepted_at"])
-        # one's own again changes nothing; the colleague is refused — the accept and the split
+        # one's own again changes nothing; a colleague's second ACCEPT is
+        # refused (it is accepted already) — the split stays open to them
         self.assertFalse(flow.accept_request(self.db, r3.id, "Second Logist", yk, False)[1])   # nothing new
         self.db.commit()
-        for fn in (lambda: flow.accept_request(self.db, r3.id, "Nuriddin aka", nk, False),
-                   lambda: flow.assign_request(self.db, r3.id, part, None, None, "Nuriddin aka", nk, False)):
-            with self.assertRaises(flow.FlowError) as cm:
-                fn()
-            self.assertEqual(cm.exception.code, "accepted")
-            self.db.rollback()
+        with self.assertRaises(flow.FlowError) as cm:
+            flow.accept_request(self.db, r3.id, "Nuriddin aka", nk, False)
+        self.assertEqual(cm.exception.code, "accepted")
+        self.db.rollback()
         # AXO's edit keeps the acceptor, whatever addressee the body names
         _r, changes, old_key = flow.edit_request(self.db, r3.id, 12, flow.ALL_KEY, {"yellow": 20}, "")
         self.db.commit()
