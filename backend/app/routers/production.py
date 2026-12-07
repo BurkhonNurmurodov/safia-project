@@ -764,7 +764,7 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             # (pp_calc.TYPED_ONLY_FROM) — never the override
             "sap_plan": float(d.plan_qty or 0),
             "sap_actual": float(d.actual_qty or 0),
-            # a phase-split pair's shifted steps (pp_calc.STEP_OP_SHIFT), read
+            # a phase-split pair's early steps (pp_calc.SPLIT_WCS), read
             # by the line whose «Faza» names one of them (pp_calc.line_sap)
             "by_op": d.sap_by_op,
         }
@@ -3187,7 +3187,7 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
         if (sku, op["wc"]) in exclude:            # left with its cell
             continue
         out.append((sku, op["wc"], op["order"], op["plan"],
-                    order_deliv.get(op["order"], 0.0), op.get("op")))
+                    order_deliv.get(op["order"], 0.0), op.get("op"), op.get("split")))
     return out
 
 
@@ -3208,7 +3208,7 @@ def _moved_out_exclude(db, manager_id: int, day: date, products) -> set:
 
 
 def _set_by_op(row, agg: dict, fields) -> None:
-    """Write a phase-split pair's per-step numbers (`pp_calc.STEP_OP_SHIFT`) onto
+    """Write a phase-split pair's per-step numbers (`pp_calc.SPLIT_WCS`) onto
     its snapshot row, only the fields this write restates; a pair that is not
     split carries None."""
     by_op = agg.get("by_op")

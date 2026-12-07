@@ -1,7 +1,8 @@
-"""S00001436 passes A1231 twice (2026-12-07, the operator, Artikova Masuda's
-unit): step 0040 counts the day BEFORE its order finishes, step 0060 on the
-finish day, and each catalog line reads its own step — `pp_calc.STEP_OP_SHIFT`,
-`faza_quantities(rows, day)`, `line_sap`."""
+"""At team A1231 (2026-12-07, the operator, Artikova Masuda's unit) a product
+made in two steps counts its PF step (0040) the day BEFORE its order finishes
+and its GP step (0060) on the finish day, and each catalog line reads its own
+step — `pp_calc.SPLIT_WCS`, `ops_for_day`'s tags, `faza_quantities(rows, day)`,
+`line_sap`."""
 from __future__ import annotations
 
 import unittest
@@ -27,8 +28,8 @@ def _ops():
 
 def _fold(day):
     kept, _ = ops_for_day(_ops(), DUE, day, SKU)
-    return faza_quantities([(SKU[o["order"]], o["wc"], o["order"], o["plan"], 0.0, o["op"])
-                            for o in kept], day)
+    return faza_quantities([(SKU[o["order"]], o["wc"], o["order"], o["plan"], 0.0, o["op"],
+                             o.get("split")) for o in kept], day)
 
 
 class PhaseSplit(unittest.TestCase):
@@ -46,26 +47,51 @@ class PhaseSplit(unittest.TestCase):
     def test_each_line_reads_its_own_step(self):
         agg = _fold(D7)[("S00001436", "A1231")]
         q = {"sap_plan": agg["plan_qty"], "sap_actual": 0.0, "by_op": agg["by_op"]}
-        self.assertEqual(line_sap(q, "S00001436", "A1231", "0040")["sap_plan"], 1260)
-        self.assertEqual(line_sap(q, "S00001436", "A1231", "0060")["sap_plan"], 700)
-        self.assertEqual(line_sap(q, "S00001436", "A1231", "0040 / 0060")["sap_plan"], 700)
-        self.assertEqual(line_sap(q, "S00001436", "A1231", None)["sap_plan"], 700)
+        self.assertEqual(line_sap(q, "0040")["sap_plan"], 1260)
+        self.assertEqual(line_sap(q, "0060")["sap_plan"], 700)
+        self.assertEqual(line_sap(q, "0040 / 0060")["sap_plan"], 700)
+        self.assertEqual(line_sap(q, None)["sap_plan"], 700)
 
     def test_a_pair_stored_before_the_split_reads_as_it_did(self):
         q = {"sap_plan": 700.0, "sap_actual": 0.0, "by_op": None}
-        self.assertEqual(line_sap(q, "S00001436", "A1231", "0040")["sap_plan"], 700)
+        self.assertEqual(line_sap(q, "0040")["sap_plan"], 700)
 
     def test_a_day_before_the_split_is_untouched(self):
         d6 = date(2026, 12, 6)
         kept, _ = ops_for_day(_ops(), DUE, d6, SKU)
         self.assertEqual(kept, [])        # 850000's 0040 belongs to its finish day, 7.12
-        agg = faza_quantities([("S00001436", "A1231", "1", 700, 0.0, "0040")], d6)
+        agg = faza_quantities([("S00001436", "A1231", "1", 700, 0.0, "0040",
+                                ("0040", "0060"))], d6)
         self.assertNotIn("by_op", agg[("S00001436", "A1231")])
 
-    def test_another_product_is_not_split(self):
-        agg = faza_quantities([("S00001437", "A1231", "1", 480, 0.0, "0040"),
-                               ("S00001437", "A1231", "2", 240, 0.0, "0060")], D7)
-        self.assertEqual(agg[("S00001437", "A1231")], {"plan_qty": 720.0, "actual_qty": 0.0})
+    def test_every_two_step_product_at_a1231_splits(self):
+        sku = {"1": "F00000524", "2": "F00000524"}
+        ops = [{"order": "1", "op": "0040", "wc": "A1231", "plan": 180, "date": "2026-12-07"},
+               {"order": "2", "op": "0060", "wc": "A1231", "plan": 120, "date": "2026-12-07"}]
+        kept, _ = ops_for_day(ops, {"1": D8, "2": D7}, D7, sku)
+        agg = faza_quantities([(sku[o["order"]], o["wc"], o["order"], o["plan"], 0.0, o["op"],
+                                o.get("split")) for o in kept], D7)[("F00000524", "A1231")]
+        self.assertEqual(agg["plan_qty"], 120)
+        self.assertEqual(agg["by_op"]["0040"]["plan_qty"], 180)
+
+    def test_a_day_with_no_pf_order_reads_0_on_the_pf_line(self):
+        ops = [{"order": "850000", "op": "0040", "wc": "A1231", "plan": 700, "date": "2026-12-06"},
+               {"order": "850000", "op": "0060", "wc": "A1231", "plan": 700, "date": "2026-12-07"}]
+        kept, _ = ops_for_day(ops, {"850000": D7}, D7, SKU)
+        agg = faza_quantities([("S00001436", o["wc"], o["order"], o["plan"], 0.0, o["op"],
+                                o.get("split")) for o in kept], D7)[("S00001436", "A1231")]
+        q = {"sap_plan": agg["plan_qty"], "sap_actual": 0.0, "by_op": agg["by_op"]}
+        self.assertEqual(line_sap(q, "0040")["sap_plan"], 0)
+        self.assertEqual(line_sap(q, "0060")["sap_plan"], 700)
+
+    def test_a_one_step_product_and_another_team_keep_the_finish_day(self):
+        sku = {"1": "S00001439", "2": "S00001437", "3": "S00001437"}
+        ops = [{"order": "1", "op": "0040", "wc": "A1231", "plan": 400, "date": "2026-12-07"},
+               {"order": "2", "op": "0040", "wc": "A2731", "plan": 480, "date": "2026-12-07"},
+               {"order": "3", "op": "0060", "wc": "A2731", "plan": 480, "date": "2026-12-08"}]
+        kept, _ = ops_for_day(ops, {"1": D7, "2": D7, "3": D7}, D7, sku)
+        self.assertEqual(sorted(o["order"] for o in kept), ["1", "2", "3"])
+        self.assertFalse(any(o.get("split") for o in kept))
 
 
 if __name__ == "__main__":

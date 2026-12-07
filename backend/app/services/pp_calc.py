@@ -260,19 +260,22 @@ def sap_counts(day) -> bool:
 # the next upload; a stored day changes only when it is ingested again.
 STEP_DAY_SHIFT: dict = {("F00001225", "A2751"): -1}
 
-# The same offset for ONE OPERATION of a product at a work centre that makes
-# several of its steps (the operator, 2026-12-07, Artikova Masuda's unit): ПФ-ГП
-# Мини тарталетка S00001436 passes A1231 twice — step 0040 (П/ф) the day BEFORE
-# its order finishes, step 0060 (Г/П) on the finish day. Order 859357 (1,260,
-# 0040 dated 7.12, 0060 dated 8.12) is the 0040 line's plan on 7.12 and the 0060
-# line's on 8.12; on 7.12 the 0060 line reads the order finishing that day —
-# yesterday's 0040. A (SKU, work centre) named here is a PHASE-SPLIT pair: its
-# shifted steps never enter the pair's shared snapshot (which stays the finish-
-# day steps — what every line of the pair read before) and are kept beside it
-# per step (`pp_daily.sap_by_op`), read by the catalog line whose «Faza» names
-# that one step (`line_sap`). Counts from `STEP_OP_FROM`; a stored day changes
-# only when it is ingested again.
-STEP_OP_SHIFT: dict = {("S00001436", "A1231", "0040"): -1}
+# A work centre that makes a product in TWO STEPS over two days (the
+# operator, 2026-12-07, Artikova Masuda's A1231): «for PF today's plan and for
+# GP yesterday's PF's plan». At such a team every step of a product but its
+# LAST one (the П/ф, e.g. 0040) counts the day BEFORE its order finishes; the
+# last (the Г/П, e.g. 0060) on the finish day. ПФ-ГП Мини тарталетка S00001436:
+# order 859357 (1,260; 0040 dated 7.12, 0060 dated 8.12) is the 0040 line's plan
+# on 7.12 and the 0060 line's on 8.12; on 7.12 the 0060 line reads the order
+# finishing that day — yesterday's 0040. A product's steps at the team are
+# read off the operations in hand (`_split_steps` — the window's slices), so a
+# product the team makes in ONE step keeps the finish day. Such a (SKU, work
+# centre) is a PHASE-SPLIT pair: its early steps never enter the pair's shared
+# snapshot (which stays the last step — what every line of the pair read
+# before) and are kept beside it per step (`pp_daily.sap_by_op`), read by the
+# catalog line whose «Faza» names that one step (`line_sap`). Counts from
+# `STEP_OP_FROM`; a stored day changes only when it is ingested again.
+SPLIT_WCS: frozenset = frozenset({"A1231"})
 STEP_OP_FROM = date(2026, 12, 7)
 
 
@@ -287,42 +290,41 @@ def _key(v) -> str:
     return str(v or "").strip().upper()
 
 
-def op_shift(sku, wc, op, day=None) -> int:
-    """The day offset of one step under `STEP_OP_SHIFT` (0 = none) — `day` None
-    or on/after `STEP_OP_FROM`; earlier days never split."""
-    d = _as_day(day) if day is not None else None
-    if day is not None and (d is None or d < STEP_OP_FROM):
-        return 0
-    return STEP_OP_SHIFT.get((_key(sku), _key(wc), norm_op(op) or ""), 0)
+def splits_on(day) -> bool:
+    """Does `day` split the `SPLIT_WCS` products by step? From `STEP_OP_FROM`."""
+    d = _as_day(day)
+    return d is not None and d >= STEP_OP_FROM
 
 
-def split_pair(sku, wc, day=None) -> bool:
-    """Is this (SKU, work centre) phase-split on `day` (see `STEP_OP_SHIFT`)?"""
-    d = _as_day(day) if day is not None else None
-    if day is not None and (d is None or d < STEP_OP_FROM):
-        return False
-    return any(k[0] == _key(sku) and k[1] == _key(wc) for k in STEP_OP_SHIFT)
+def _split_steps(ops, order_sku: dict | None) -> dict:
+    """{(SKU, work centre): (step, …) sorted} for every product seen making two
+    or more steps at a `SPLIT_WCS` team among `ops`."""
+    seen: dict = {}
+    for op in ops or ():
+        wc = _key(op.get("wc"))
+        o = norm_op(op.get("op"))
+        if wc not in SPLIT_WCS or not o:
+            continue
+        sku = _key(op.get("sku") or (order_sku or {}).get(op.get("order")))
+        if sku:
+            seen.setdefault((sku, wc), set()).add(o)
+    return {k: tuple(sorted(v)) for k, v in seen.items() if len(v) >= 2}
 
 
-def step_day(due, sku, wc, op=None, day=None):
+def step_day(due, sku, wc):
     """The day one фаза step of an order due `due` counts on — THE rule."""
-    if due is None:
-        return due
-    shift = op_shift(sku, wc, op, day) if op is not None else 0
-    if not shift:
-        shift = STEP_DAY_SHIFT.get((_key(sku), _key(wc))) or 0
-    return due + timedelta(days=shift) if shift else due
+    shift = STEP_DAY_SHIFT.get((_key(sku), _key(wc)))
+    return due + timedelta(days=shift) if shift and due is not None else due
 
 
-def line_sap(q: dict, sku, wc, op) -> dict:
+def line_sap(q: dict, op) -> dict:
     """The snapshot ONE catalog line reads from its pair's `quantities` entry:
     the pair's own (`sap_plan` / `sap_actual`), except a line whose «Faza» is a
-    single SHIFTED step of a phase-split pair, which reads that step's numbers
-    (`by_op`, 0 where the day has none). A pair stored before the split (no
-    `by_op`) reads as it always did."""
+    single EARLY step of a phase-split pair (a key of `by_op`), which reads that
+    step's numbers. A pair stored before the split (no `by_op`) reads as it did."""
     by_op = q.get("by_op") if q else None
     o = norm_op(op)
-    if by_op is None or not o or not STEP_OP_SHIFT.get((_key(sku), _key(wc), o)):
+    if not by_op or not o or o not in by_op:
         return q
     v = by_op.get(o) or {}
     return {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
@@ -354,7 +356,18 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
     d = _as_day(day)
     kept: list = []
     other: dict = {}
+    steps = _split_steps(ops, order_sku) if by_due_day(d) and splits_on(d) else {}
     for op in ops or ():
+        early = False
+        if steps:
+            k = (_key(op.get("sku") or (order_sku or {}).get(op.get("order"))), _key(op.get("wc")))
+            st = steps.get(k)
+            o = norm_op(op.get("op"))
+            if st and o:
+                # tagged copies: `split` = the product's steps at the team, read
+                # by faza_quantities; the stored slice is never touched
+                early = o != st[-1]
+                op = {**op, "split": st, "early": early}
         own = _as_day(op.get("date"))
         if not by_due_day(d):
             if own == d:
@@ -363,7 +376,9 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
         due = _as_day((order_due or {}).get(op.get("order")))
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
-                           op.get("wc"), op.get("op"), d)
+                           op.get("wc"))
+            if early:
+                due = due - timedelta(days=1)
         target = due if due is not None else own
         if target == d:
             kept.append(op)
@@ -407,18 +422,22 @@ def faza_quantities(rows, day=None) -> dict:
     existing behaviour rather than silently substituting a different wrong number.
     """
     per_order: dict = {}
-    # A phase-split pair (`STEP_OP_SHIFT`, from `day` on): a SHIFTED step is
-    # its own figure, never part of the pair's — {(sku, wc): {op: {order: …}}}.
+    # A phase-split pair (`SPLIT_WCS`, from `day` on, tagged by ops_for_day):
+    # an EARLY step is its own figure, never part of the pair's — {(sku, wc): {op: {order: …}}}.
     shifted: dict = {}
     split: set = set()
     for row in rows:
         sku, wc, order, plan, deliv = row[:5]
         op = row[5] if len(row) > 5 else None
-        if day is not None and split_pair(sku, wc, day):
+        st = row[6] if len(row) > 6 else None      # the product's steps at the team
+        if st and day is not None and splits_on(day):
+            # every early step is a key, so a day with none reads 0, never the pair's
+            for s0 in st[:-1]:
+                shifted.setdefault((sku, wc), {}).setdefault(s0, {})
             split.add((sku, wc))
             o = norm_op(op)
-            if o and op_shift(sku, wc, o, day):
-                e = shifted.setdefault((sku, wc), {}).setdefault(o, {}).setdefault(
+            if o and o != st[-1]:
+                e = shifted[(sku, wc)].setdefault(o, {}).setdefault(
                     order, {"plan": 0.0, "deliv": 0.0})
                 e["plan"] += _f(plan)
                 e["deliv"] = _f(deliv)
@@ -853,7 +872,7 @@ def compute_dashboard(
     for i, p in enumerate(products, start=1):
         wc = p.get("work_center") or ""
         key = daily_key(p.get("sap_code"), p.get("name"))
-        q = line_sap(quantities.get((key, wc), {}), p.get("sap_code"), wc, p.get("op"))
+        q = line_sap(quantities.get((key, wc), {}), p.get("op"))
         # Three steps, narrowest first, and the last two are what the platform
         # already answered — so a line with no override of its own reads exactly
         # what it read before per-line quantities existed. The fallback is TOTAL:

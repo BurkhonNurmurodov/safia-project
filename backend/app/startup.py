@@ -13049,8 +13049,8 @@ def sap_qty_suvonov_on() -> None:
 
 
 def add_pp_daily_by_op() -> None:
-    """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.STEP_OP_SHIFT`): a
-    phase-split pair's shifted steps beside its snapshot. Additive, nullable —
+    """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.SPLIT_WCS`): a
+    phase-split pair's early steps beside its snapshot. Additive, nullable —
     every row reads as before. A `run` step: every PPDaily read selects it."""
     from sqlalchemy import text
     db = SessionLocal()
@@ -13064,21 +13064,23 @@ def add_pp_daily_by_op() -> None:
         db.close()
 
 
-# ── S00001436's two A1231 steps read apart (docs/production-quantities.md) ──
-# 2026-12-07, the operator: in Artikova Masuda's unit the 0040 line (П/ф Мини
-# тарталетка) reads the order whose 0040 is today (859357, 1,260), the 0060
-# line the order finishing today (yesterday's 0040). The rule is
-# `pp_calc.STEP_OP_SHIFT`; this re-joins the pair from 7 Dec once, from the
-# stored files, SAP columns only — no typed value moves.
-ARTIKOVA_SPLIT_FLAG = "oneshot:sap_phase_split_s00001436_dec07"
+# ── A1231's PF and GP steps read apart (docs/production-quantities.md) ──────
+# 2026-12-07, the operator: in Artikova Masuda's unit, at team A1231, a PF line
+# reads the order whose PF step is today (S00001436 0040: 859357, 1,260), a GP
+# line the order finishing today (yesterday's PF). First S00001436 alone
+# (v4.789.0, flag …_s00001436_dec07), the same morning every product of the
+# team (`pp_calc.SPLIT_WCS`); this re-joins every A1231 pair of the unit from
+# 7 Dec once, from the stored files, SAP columns only — no typed value moves.
+ARTIKOVA_SPLIT_FLAG = "oneshot:sap_phase_split_a1231_dec07"
 
 
 def sap_phase_split_artikova() -> None:
     from datetime import date as _date
-    from app.routers.production import _rejoin_lines
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
     from app.services.people import fold_name
 
-    title = "SAP reja fazalar bo'yicha · S00001436 · Artikova Masuda — 7 dekabrdan"
+    title = "SAP reja PF / GP bo'yicha · A1231 · Artikova Masuda — 7 dekabrdan"
     db = SessionLocal()
     try:
         if db.query(AppSetting).filter_by(key=ARTIKOVA_SPLIT_FLAG).first():
@@ -13090,21 +13092,22 @@ def sap_phase_split_artikova() -> None:
             why = f"brigadir — {len(units)} ta mos"
             db.add(AppSetting(key=ARTIKOVA_SPLIT_FLAG, value=f"refused: {why}"[:250]))
             db.commit()
-            print(f"[startup] S00001436 split: nothing done — {why}")
+            print(f"[startup] A1231 split: nothing done — {why}")
             _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
             return
         m = units[0]
-        res = _rejoin_lines(db, m.id, {("S00001436", "A1231")},
-                            since=_date(2026, 12, 7), commit=False, force=True)
+        pairs = {p for p in _sap_pairs(pp_catalog.at(db, m.id, _date(2026, 12, 7)).lines)
+                 if p[1].strip().upper() == "A1231"}
+        res = _rejoin_lines(db, m.id, pairs, since=_date(2026, 12, 7), commit=False, force=True)
         db.add(AppSetting(key=ARTIKOVA_SPLIT_FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
-        print(f"[startup] S00001436 split: {m.name} (#{m.id}) {res}")
-        _dm_report("ok", title, status=f"{res.get('days', 0)} kun",
-                   notes=[("ℹ️", "0040 qatori — bugun 0040 qilinadigan buyurtma; "
-                                 "0060 va «0040 / 0060» — bugun tugaydigan buyurtma.")])
+        print(f"[startup] A1231 split: {m.name} (#{m.id}) {len(pairs)} pairs {res}")
+        _dm_report("ok", title, status=f"{len(pairs)} SKU · {res.get('days', 0)} kun",
+                   notes=[("ℹ️", "PF qatori (masalan 0040) — bugun PF qilinadigan buyurtma; "
+                                 "GP qatori (0060) va «0040 / 0060» — bugun tugaydigan buyurtma.")])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] S00001436 split failed: {exc}")
+        print(f"[startup] A1231 split failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
