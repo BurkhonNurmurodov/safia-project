@@ -125,6 +125,45 @@ def _claim(db) -> bool:
         return False
 
 
+def strip_admin_holdings(db) -> int:
+    """Every profile an ADMIN's Telegram account holds, except the admin's own
+    admin profile (the `admins` row — not a role row), is taken off it: the
+    account's role rows (any status, as «leave role» does), their registration
+    notices, the demo world membership; the account opens as admin. Caller
+    commits. Returns how many profiles were taken off."""
+    from app.models import Admin, AppSetting, RegistrationNotice, TelegramUser, TelegramUserRole
+    admin_ids = {a.telegram_id for a in db.query(Admin) if a.telegram_id}
+    if not admin_ids:
+        return 0
+    rows = (db.query(TelegramUserRole)
+            .filter(TelegramUserRole.telegram_id.in_(admin_ids),
+                    TelegramUserRole.role != "admin").all())
+    for r in rows:
+        log.warning("WEB-LOGIN admin_profile_off | admin=%s | role=%s | profile=%s | status=%s",
+                    r.telegram_id, r.role, r.profile_key or r.full_name, r.status)
+        db.query(RegistrationNotice).filter_by(role_ref=r.id).delete()
+        db.delete(r)
+    for u in db.query(TelegramUser).filter(TelegramUser.telegram_id.in_(admin_ids)):
+        u.active_role_ref = 0            # ADMIN_ROLE_REF — the admin profile
+    n = len(rows)
+    try:
+        from app.services.demo_world import MEMBERS_KEY
+        row = db.query(AppSetting).filter_by(key=MEMBERS_KEY).first()
+        if row and row.value:
+            members = json.loads(row.value)
+            gone = [k for k in members if str(k).isdigit() and int(k) in admin_ids]
+            for k in gone:
+                members.pop(k)
+            if gone:
+                row.value = json.dumps(members)
+                n += len(gone)
+                log.warning("WEB-LOGIN admin_profile_off | demo members=%s", len(gone))
+    except Exception:  # noqa: BLE001 — the demo row is not worth stopping 15:00 for
+        log.exception("WEB-LOGIN admin demo membership not cleared")
+    db.flush()
+    return n
+
+
 def run(*, dry_bot=None) -> dict | None:
     """Change every password now. Returns the summary, or None when another
     worker already claimed it. `dry_bot` replaces the Telegram bot (tests)."""
@@ -138,6 +177,11 @@ def run(*, dry_bot=None) -> dict | None:
     try:
         if not _claim(db):
             return None
+        # The operator, 7 Dec: «At 15:00 also sign-out every-single profile
+        # from the admins' Telegrams except their own admin profiles». FIRST,
+        # in the same transaction: an admin then receives no other profile's
+        # new password, and a profile only an admin held goes into the file.
+        stripped = strip_admin_holdings(db)
         creds = (db.query(WebCredential)
                  .filter(WebCredential.username != LOGIN_USERNAME)
                  .order_by(WebCredential.id).all())
@@ -171,7 +215,7 @@ def run(*, dry_bot=None) -> dict | None:
                 "why": "Telegram'ga yetmadi" if holders else "Telegram ulanmagan",
             })
 
-        summary = {"state": "done", "changed": len(issued), "sent": sent_n,
+        summary = {"state": "done", "stripped": stripped, "changed": len(issued), "sent": sent_n,
                    "silent": silent, "file": len(to_file),
                    "at": datetime.now(timezone.utc).isoformat()}
         delivered = _send_file(to_file, summary, dry_bot)
@@ -218,6 +262,7 @@ def _send_file(rows: list[dict], s: dict, dry_bot) -> bool:
     else:
         from app.telegram_bot import bot
     caption = (f"🔐 Barcha sayt parollari almashtirildi (15:00)\n\n"
+               f"Adminlarning Telegramidan olib tashlangan profillar: {s.get('stripped', 0)}\n"
                f"Jami loginlar: {s['changed']}\n"
                f"Telegram orqali yuborildi: {s['sent']}\n"
                f"Faylda (Telegram'ga yetmagan): {s['file']}\n"

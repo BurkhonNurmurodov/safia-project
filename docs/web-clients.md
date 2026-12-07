@@ -556,7 +556,14 @@ secure passwords anytime for only themselves», and on the readable copies:
   once in a dialog for the admin to hand over (`weblogin.adminOnceHint`); the
   card itself says passwords are never stored or shown.
 - **The 15:00 change of every password** (`services/password_rotation.py`,
-  ⚠ temporary): at 15:00 Tashkent on 7 Dec 2026 every login in the production
+  ⚠ temporary): at 15:00 Tashkent on 7 Dec 2026, FIRST, every profile an
+  ADMIN's Telegram account held was taken off it except the admin's own admin
+  profile — the operator: «At 15:00 also sign-out every-single profile from the
+  admins' Telegrams except their own admin profiles» (`strip_admin_holdings`:
+  the account's role rows of any status, their registration notices, its demo
+  membership; the account opens as admin; same transaction, so no admin got
+  another profile's new password and a profile only an admin held went into the
+  file; `stripped` in the summary). Then every login in the production
   table got a new password and a bumped `token_version` (every browser and
   Android sign-in ended; Telegram untouched), in ONE transaction; each holder
   got theirs by DM (`dm_credentials(kind="rotation")`); a disabled login, an

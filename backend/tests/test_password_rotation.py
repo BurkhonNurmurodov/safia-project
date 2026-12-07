@@ -57,6 +57,15 @@ class Rotation(unittest.TestCase):
                  for p in (held, holderless, ended, disabled)}
         db.add(TelegramUserRole(telegram_id=5551, role="leader", role_id=901, status="approved",
                                 full_name="Held Leader", profile_key=f"leader:{held.id}"))
+        # An admin's account holds the held leader too, and the holderless one:
+        # both are taken off it first — no admin gets another profile's password.
+        from app.models import Admin, TelegramUser
+        db.add(Admin(telegram_id=7777))
+        db.add(TelegramUser(telegram_id=7777, full_name="An Admin", role="admin", status="approved", active_role_ref=55))
+        db.add(TelegramUserRole(telegram_id=7777, role="leader", role_id=901, status="approved",
+                                full_name="Held Leader", profile_key=f"leader:{held.id}"))
+        db.add(TelegramUserRole(telegram_id=7777, role="leader", role_id=901, status="approved",
+                                full_name="Holderless Leader", profile_key=f"leader:{holderless.id}"))
         ended.ended_on = date(2026, 11, 1)
         creds["Disabled Leader"].enabled = False
         db.commit()
@@ -70,8 +79,13 @@ class Rotation(unittest.TestCase):
             summary = pr.run(dry_bot=bot)
             self.assertIsNone(pr.run(dry_bot=bot))            # once, whoever asks again
 
-        self.assertEqual((summary["changed"], summary["sent"], summary["file"], summary["silent"]),
-                         (4, 1, 1, 2))
+        self.assertEqual((summary["stripped"], summary["changed"], summary["sent"], summary["file"],
+                          summary["silent"]), (2, 4, 1, 1, 2))
+        db = self.pg.Session()
+        self.assertEqual(db.query(TelegramUserRole).filter_by(telegram_id=7777).count(), 0)
+        self.assertEqual(db.query(TelegramUserRole).filter_by(telegram_id=5551).count(), 1)
+        self.assertEqual(db.query(TelegramUser).filter_by(telegram_id=7777).one().active_role_ref, 0)
+        db.close()
         db = self.pg.Session()
         rows = {c.username: c for c in db.query(WebCredential)}
         for u, (h, v) in before.items():
