@@ -55,14 +55,24 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
   Hisobot · Materiallar» (`education.view.materials`); a LEARNER's toggle is
   «Darslar · Materiallar» (`education.view.lessons`, see «Learners read it»
   below). The toggle is drawn once the lessons' answer has said who is
-  reading, so a manager never sees two tabs grow into four. On this view the
-  grid's search, label filter and count step aside (the table carries its
-  own), and so does «Yangi dars»: the table's «Material qo'shish» is the
-  view's one primary action.
+  reading, so a manager never sees two tabs grow into four.
+- **ONE toolbar for both tabs** (the operator, the same day: «search button &
+  label and search button & department should be one for both tabs»): the
+  page's toolbar row — search box, filter, toggle — serves whichever tab is
+  open; the materials table has no toolbar of its own. The search box is ONE
+  box with ONE text (`education_q`): it stays when the tab changes and
+  searches the open list — materials by title, file name, link
+  and note; only its placeholder says which. The filter sits in the same
+  place: «Yorliq» on the lessons (drawn once a lesson carries a label),
+  «Bo'lim» on «Materiallar» (its section from `useMaterialFilters`, kept
+  under `assessment_mat_dept`). The lessons' count steps aside on
+  «Materiallar» (the table's head counts), and the header's primary button
+  turns into «Material qo'shish» there — managers only, as «Yangi dars» is.
+  `MaterialList` is CONTROLLED: `q`, `dept`, `adding` / `onAdding` come from
+  the page.
 - **The component** is `components/education/MaterialList.jsx` (moved whole,
   `git mv`); its words stay in `pages/assessmentText.js` beside the five
-  departments a material is filed under, and its department filter keeps its
-  remembered key (`assessment_mat_dept`).
+  departments a material is filed under.
 - **The door and who holds it moved; the data did not.** The endpoints are
   `routers/education_materials.py` at `/api/education/materials` (the same
   nine: list, upload, `parts`, `complete`, `link`, edit, delete, `file`,

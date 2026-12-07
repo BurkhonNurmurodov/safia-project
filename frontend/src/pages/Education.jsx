@@ -16,7 +16,7 @@ import { useToast } from "../components/ui/Toast";
 import LessonCard from "../components/education/LessonCard";
 import LessonWizard from "../components/education/LessonWizard";
 import WatchReport from "../components/education/WatchReport";
-import MaterialList from "../components/education/MaterialList";
+import MaterialList, { useMaterialFilters, MAT_ALL, MAT_DEPT_KEY } from "../components/education/MaterialList";
 import { lessonLabels, normLabel } from "../utils/lessonLabels";
 
 // The «Yorliqsiz» choice of the label filter: lessons nobody labelled. A
@@ -48,6 +48,12 @@ export default function Education() {
   const [view, setView] = usePersistentState("education_view", "active");
   const [labelF, setLabelF] = usePersistentState("education_label", "");
   const [wizard, setWizard] = useState(null);   // null | {} | lesson
+  // «Materiallar»'s side of the shared toolbar: its department and its add
+  // dialog (the search text `q` is ONE for both tabs) — the page draws the
+  // controls, `MaterialList` reads them.
+  const [matDept, setMatDept] = usePersistentState(MAT_DEPT_KEY, MAT_ALL);
+  const [addingMat, setAddingMat] = useState(false);
+  const mat = useMaterialFilters(matDept, setMatDept);
   const [confirm, setConfirm] = useState(null); // the lesson pending archive
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -161,9 +167,9 @@ export default function Education() {
         {/* Header. The primary action is the only filled button on the page.
             On a phone the bar already says «Ta'lim» and the line under it is a
             note: a viewer who manages nothing sees no header at all there, a
-            manager keeps the button. On «Materiallar» the button steps aside —
-            that table's own «Material qo'shish» is the view's primary action. */}
-        <div className={`flex flex-wrap items-center gap-3${canManage && !isMaterials ? "" : " max-md:hidden"}`}>
+            manager keeps the button — «Yangi dars», or «Material qo'shish»
+            while «Materiallar» is open. */}
+        <div className={`flex flex-wrap items-center gap-3${canManage ? "" : " max-md:hidden"}`}>
           <div className="min-w-0 max-md:hidden">
             <h2 className="text-lg sm:text-xl font-bold leading-tight" style={{ color: "var(--text-1)" }}>
               {t("nav.education")}
@@ -172,28 +178,34 @@ export default function Education() {
               {canManage ? t("education.subtitleAdmin") : t("education.subtitle")}
             </p>
           </div>
-          {canManage && !isMaterials && (
-            <Button size="lg" className="ml-auto" onClick={() => setWizard({})}>
-              <Plus size={16} aria-hidden /> {t("education.newLesson")}
+          {canManage && (
+            <Button size="lg" className="ml-auto" onClick={() => (isMaterials ? setAddingMat(true) : setWizard({}))}>
+              <Plus size={16} aria-hidden /> {isMaterials ? mat.addLabel : t("education.newLesson")}
             </Button>
           )}
         </div>
 
-        {/* One toolbar row, 38px baseline. Search is always inline — a filter that
-            narrows what is on screen must never be behind a button. Always
-            drawn: the view toggle is everybody's since learners read
-            «Materiallar». */}
+        {/* One toolbar row, 38px baseline, SHARED by the tabs (the operator,
+            2026-12-07: «search button & label and search button & department
+            should be one for both tabs»): ONE search box — its text stays
+            when the tab changes and searches whichever list is open — and the
+            filter in the same place, «Yorliq» on the lessons, «Bo'lim» on
+            «Materiallar». Search is always
+            inline — a filter that narrows what is on screen must never be
+            behind a button. Always drawn: the view toggle is everybody's since
+            learners read «Materiallar». «Hisobot» carries its own toolbar. */}
         <div className="flex flex-wrap items-center gap-2">
-          {isGrid && (
+          {!isReport && (
             <SearchInput
               value={q}
               onChange={setQ}
-              placeholder={t("education.search")}
+              placeholder={isMaterials ? mat.placeholder : t("education.search")}
               className="min-w-[200px] max-w-sm flex-1"
               inputClassName="text-sm pl-8 pr-7 py-2"
             />
           )}
-          {isGrid && sections.length > 0 && <FilterPanel sections={sections} />}
+          {isMaterials ? <FilterPanel key="materials" sections={[mat.section]} />
+            : isGrid && sections.length > 0 && <FilterPanel key="lessons" sections={sections} />}
           {/* Drawn once the lessons' answer says who is reading — a manager
               would otherwise see the learner's two tabs grow into four. */}
           {(data || isError) && <SegmentedToggle
@@ -220,7 +232,8 @@ export default function Education() {
         {isReport ? (
           <WatchReport />
         ) : isMaterials ? (
-          <MaterialList canManage={canManage} />
+          <MaterialList canManage={canManage} q={q} dept={matDept}
+            adding={addingMat} onAdding={setAddingMat} />
         ) : isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (

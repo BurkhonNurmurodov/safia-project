@@ -6,7 +6,6 @@ import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import FormField from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
-import SearchInput from "../ui/SearchInput";
 import SegmentedToggle from "../ui/SegmentedToggle";
 import EmptyState from "../ui/EmptyState";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -14,9 +13,8 @@ import ActionMenu from "../ui/ActionMenu";
 import FileIcon, { FileTile, humanSize } from "../ui/FileIcon";
 import { UploadDropzone, FileStateList, useFileStates } from "../ui/UploadDropzone";
 import { SkeletonTable } from "../ui/Skeleton";
-import { FilterPanel, PickFilter } from "../ui/ColumnFilter";
+import { PickFilter } from "../ui/ColumnFilter";
 import { useToast } from "../ui/Toast";
-import { usePersistentState } from "../../hooks/usePersistentState";
 import { useTranslit } from "../../utils/transliterate";
 import { isWebSession, inTelegram } from "../../utils/session";
 import { saveBlob } from "../../utils/exportXlsx";
@@ -301,6 +299,35 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
   );
 }
 
+/** «Bo'lim» — every department, or all of them. */
+export const MAT_ALL = ALL;
+/** Where the department pick is remembered (the key it had on /assessment). */
+export const MAT_DEPT_KEY = "assessment_mat_dept";
+
+/**
+ * What «Materiallar» puts on the PAGE's toolbar — the one row «Ta'lim»'s tabs
+ * share (2026-12-07, the operator: «search button & label and search button &
+ * department should be one for both tabs»): the search box's words, the
+ * «Bo'lim» section of its FilterPanel and the add button's label. The page
+ * holds the search text, the department and whether «Material qo'shish» is
+ * open, and hands them back to `MaterialList`.
+ */
+export function useMaterialFilters(dept, setDept) {
+  const T = useAT();
+  return {
+    placeholder: T.matSearch,
+    addLabel: T.matAdd,
+    section: {
+      key: "dept", icon: FolderOpen, label: T.fDept, active: dept !== ALL,
+      display: dept === ALL ? T.allDepts : deptName(dept, T), onClear: () => setDept(ALL),
+      render: ({ close }) => (
+        <PickFilter value={dept} onChange={setDept} close={close}
+          opts={[{ value: ALL, label: T.allDepts }, ...DEPTS.map((d) => ({ value: d, label: deptName(d, T) }))]} />
+      ),
+    },
+  };
+}
+
 /**
  * «Materiallar» (2026-11-21, the operator: «another table in which I can
  * upload the materials for candidates to prepare») — the files a candidate
@@ -314,6 +341,10 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
  * «Material qo'shish», «Tahrirlash» and «O'chirish». Its words stay in
  * `assessmentText.js`, beside the five departments they name.
  *
+ * The search box, the «Bo'lim» filter and the add button are the PAGE's, on
+ * the toolbar row both tabs of «Ta'lim» share (`useMaterialFilters` above):
+ * `q`, `dept` and `adding` / `onAdding` arrive from there.
+ *
  * A file is opened the way every attachment on the platform is: downloaded in
  * a browser, put into the reader's own chat with the bot inside Telegram —
  * and that chat is where it is forwarded to a candidate from (no
@@ -325,16 +356,16 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
  * drive. Its title opens the address, the menu copies it, and the bot sends
  * it as a message.
  */
-export default function MaterialList({ canManage = false }) {
+export default function MaterialList({ canManage = false, q = "", dept = ALL, adding = false, onAdding }) {
   const T = useAT();
   const { tx } = useTranslit();
   const qc = useQueryClient();
   const toast = useToast();
   const web = isWebSession();
-  const [q, setQ] = useState("");
-  const [fDept, setFDept] = usePersistentState("assessment_mat_dept", ALL);
+  const fDept = dept;
+  const uploading = adding;
+  const setUploading = (v) => onAdding?.(v);
   const [sort, setSort] = useState({ k: "dept", d: "asc" });
-  const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [removeErr, setRemoveErr] = useState(null);
@@ -411,17 +442,6 @@ export default function MaterialList({ canManage = false }) {
 
   const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "size" || k === "added" ? "desc" : "asc" }));
 
-  const sections = [
-    {
-      key: "dept", icon: FolderOpen, label: T.fDept, active: fDept !== ALL,
-      display: fDept === ALL ? T.allDepts : deptName(fDept, T), onClear: () => setFDept(ALL),
-      render: ({ close }) => (
-        <PickFilter value={fDept} onChange={setFDept} close={close}
-          opts={[{ value: ALL, label: T.allDepts }, ...DEPTS.map((d) => ({ value: d, label: deptName(d, T) }))]} />
-      ),
-    },
-  ];
-
   const copyLink = async (r) => {
     if (await copyText(r.url)) toast.success(T.matLinkCopied);
     else toast.error(T.matCopyFailed);
@@ -496,13 +516,6 @@ export default function MaterialList({ canManage = false }) {
     <div className="space-y-4">
       <TableCard icon={FolderOpen} title={T.tabMaterials}
         right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: rows.length })}</span> : null}
-        toolbar={(
-          <>
-            <SearchInput value={q} onChange={setQ} placeholder={T.matSearch} className="w-full sm:w-64" />
-            <FilterPanel sections={sections} />
-            {canManage && <Button size="lg" icon={Plus} onClick={() => setUploading(true)} className="sm:ml-auto">{T.matAdd}</Button>}
-          </>
-        )}
         footer={(
           <div className="flex items-start gap-2 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
             <Info size={13} className="mt-[1px] flex-shrink-0" aria-hidden="true" />
