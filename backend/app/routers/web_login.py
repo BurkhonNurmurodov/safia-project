@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app import web_auth
 from app.config import settings
+from app.speed_limit import client_ip
 from app.routers.auth import with_boot
 from app.database import get_db
 from app.identity import photo_versions, profile_display_name, profile_holders, viewer_profile_key
@@ -40,13 +41,10 @@ def _client_ip(request: Request) -> str:
     NOT the first hop of X-Forwarded-For: nginx and Cloudflare APPEND to that
     header, so its first entry is whatever the caller typed — one request
     header and every per-IP throttle (login, forgot, impersonate) counted a new
-    address each time. Trust order, as the action register and the report door
-    use: Cloudflare's own header (the edge overwrites it), nginx's ``X-Real-IP``
-    (set from ``$remote_addr``), then the socket peer. Truncated: a header is
-    attacker-sized."""
-    h = request.headers
-    return (h.get("cf-connecting-ip") or h.get("x-real-ip")
-            or (request.client.host if request.client else "") or "").strip()[:64]
+    address each time. ``speed_limit.client_ip`` is THE rule: Cloudflare's
+    header is believed only on a connection that really came from Cloudflare,
+    else the connecting address."""
+    return client_ip(request.scope)
 
 
 # A password reset already issued this recently is still the password: «forgot»

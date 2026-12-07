@@ -10,6 +10,7 @@ from app.routers import ext_api
 
 def _req(**headers):
     return SimpleNamespace(headers=headers, client=SimpleNamespace(host="203.0.113.9"),
+                           scope={"client": ("203.0.113.9", 0)},
                            url=SimpleNamespace(path="/api/ext/v1/cells"))
 
 
@@ -26,7 +27,8 @@ class ExtApiTest(unittest.TestCase):
         from unittest import mock
         from app.services import ops_door
         ip = "198.51.100.7"
-        req = lambda key: SimpleNamespace(headers={"x-api-key": key, "cf-connecting-ip": ip}, client=None,
+        req = lambda key: SimpleNamespace(headers={"x-api-key": key}, client=None,
+                                          scope={"headers": [(b"x-real-ip", ip.encode())]},
                                           url=SimpleNamespace(path="/api/ext/v1/cells"))
         tokens_exist = SimpleNamespace(query=lambda *a: SimpleNamespace(first=lambda: 1))
         live = SimpleNamespace(owner_name="Logistika", owner_tid=1, name="logistics")
@@ -195,7 +197,7 @@ class ExtApiTest(unittest.TestCase):
 
     def test_the_door_refuses_an_endpoint_the_token_does_not_open(self):
         from unittest import mock
-        req = SimpleNamespace(headers={"x-api-key": "sfx_good"}, client=None,
+        req = SimpleNamespace(headers={"x-api-key": "sfx_good"}, client=None, scope={},
                               url=SimpleNamespace(path="/api/ext/v1/equipment"))
         live = SimpleNamespace(owner_name="3D", owner_tid=1, name="factory")
         with mock.patch.object(ext_api.api_tokens, "use", return_value=live), \

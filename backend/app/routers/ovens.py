@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import ReventOven, ReventOvenLog
 from app.permissions import require_page
+from app.speed_limit import client_ip
 from app.capabilities import require_tab
 from app.services import action_log, android_release, oven_firmware, ops_door, revent_analytics, revent_ovens
 
@@ -61,9 +62,7 @@ def _refuse(code: str, message: str, status: int, **extra) -> HTTPException:
 # ── the collector ─────────────────────────────────────────────────────────────
 
 def _ip(request: Request) -> str:
-    h = request.headers
-    return (h.get("cf-connecting-ip") or h.get("x-real-ip")
-            or (request.client.host if request.client else "") or "")[:64]
+    return client_ip(request.scope)     # THE rule (app/speed_limit.py)
 
 
 def _collector(request: Request) -> str:

@@ -76,10 +76,13 @@ re-verifies it on every request. The second is a username + password at
   browser and app session, and the door is unauthenticated with guessable
   usernames. A call inside the window changes nothing and is recorded
   (`status: cooldown`). The per-IP throttles (login, forgot, impersonate) count
-  by `cf-connecting-ip` → `x-real-ip` → the peer, like the action register —
-  not the first `X-Forwarded-For` hop, which the caller types. Known limit: the
-  origin is reachable directly, where `CF-Connecting-IP` can be typed too;
-  firewalling the origin to Cloudflare's ranges is the fix and is not in this repo.
+  by `speed_limit.client_ip`, like the action register — not the first
+  `X-Forwarded-For` hop, which the caller types. The origin is reachable
+  directly, where `CF-Connecting-IP` can be typed too, so from **2026-12-07**
+  that header is believed only on a connection that really came from
+  Cloudflare's ranges (docs/server-operations.md «The speed limit»).
+  Firewalling the origin to Cloudflare's ranges is still the real fix, and is
+  still a server step, not in the deploy.
 - **An admin browser token ends with the admin row; removing a holder ends the
   holder's tokens** (2026-11-06, the audit). `web_auth.web_session_is_live`
   also asks, for a token whose `role` is `admin`, whether an `Admin` row for its

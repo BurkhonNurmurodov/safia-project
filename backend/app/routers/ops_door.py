@@ -32,15 +32,14 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal, get_db
 from app.models import OpsAsk
 from app.services import action_log, ops_door, tg_later
+from app.speed_limit import client_ip
 
 router = APIRouter(prefix="/api/ops", tags=["ops-door"])
 log = logging.getLogger("app.ops_door")
 
 
 def _ip(request: Request) -> str:
-    h = request.headers
-    return (h.get("cf-connecting-ip") or h.get("x-real-ip")
-            or (request.client.host if request.client else "") or "")[:64]
+    return client_ip(request.scope)     # THE rule (app/speed_limit.py)
 
 
 def _refuse(code: str, message: str, status: int) -> HTTPException:

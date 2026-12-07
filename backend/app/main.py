@@ -1546,12 +1546,18 @@ from app.body_limit import JsonBodyLimitMiddleware  # noqa: E402
 app.add_middleware(JsonBodyLimitMiddleware)
 app.add_middleware(RequestTimingMiddleware)
 
-# The demo world (app/demo_mode.py, docs/demo-brigadir.md): added LAST, so it is
-# the OUTERMOST layer. In a real worker it forwards a demo request — a demo
+# The demo world (app/demo_mode.py, docs/demo-brigadir.md): the OUTERMOST layer
+# but for the speed limit below. In a real worker it forwards a demo request — a demo
 # token, or a password login naming a demo username — whole to the demo
 # world's own process; nothing else is touched.
 from app.demo_world_proc import DemoWorldMiddleware  # noqa: E402
 app.add_middleware(DemoWorldMiddleware)
+
+# The speed limit (app/speed_limit.py, 2026-12-07): added after the demo world,
+# so it is now the outermost layer — an address asking faster than a person can,
+# without a session, is answered 429 here before anything else runs.
+from app.speed_limit import SpeedLimitMiddleware  # noqa: E402
+app.add_middleware(SpeedLimitMiddleware)
 
 # Routers exposing /admin/* API routes need the initData guard applied at the
 # router level too — the global dep only covers /api/*. (These same three also

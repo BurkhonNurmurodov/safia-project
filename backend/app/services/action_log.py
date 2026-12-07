@@ -768,27 +768,14 @@ def unmatched_routes(app) -> list[str]:
 # ── the actor ─────────────────────────────────────────────────────────────────
 
 def _client_ip(headers: dict, scope) -> Optional[str]:
-    """The caller's address, from a source the caller cannot author.
-
-    NEVER the first element of ``X-Forwarded-For``. The origin nginx sets that
-    header with ``$proxy_add_x_forwarded_for``, which APPENDS the real peer to
-    whatever arrived — so element [0] is always the client's own text. Reading
-    it would mean the one field in this register meant to place a person is
-    written by that person, and an 8 KB header would land verbatim in a table
-    that is never purged and rides in every database dump.
-
-    In trust order: Cloudflare's own header (the edge overwrites it), nginx's
-    ``X-Real-IP`` (set from ``$remote_addr``, overwriting any client value),
-    then the ASGI peer — which uvicorn has already resolved for us, since the
-    unit runs ``--proxy-headers --forwarded-allow-ips=127.0.0.1``. Truncated,
-    because a header is attacker-sized and a column is not.
-    """
-    for name in (b"cf-connecting-ip", b"x-real-ip"):
-        v = headers.get(name, b"").decode("latin-1").strip()
-        if v:
-            return v[:64]
-    peer = (scope.get("client") or (None, None))[0]
-    return str(peer)[:64] if peer else None
+    """The caller's address, from a source the caller cannot author:
+    ``speed_limit.client_ip`` is THE rule (Cloudflare's header believed only on
+    a connection that really came from Cloudflare — the server is reachable
+    without it). NEVER the first element of ``X-Forwarded-For``: nginx APPENDS
+    the real peer to it, so element [0] is the client's own text, and an 8 KB
+    header would land verbatim in a table that is never purged."""
+    from app.speed_limit import client_ip
+    return client_ip(scope) or None
 
 
 def _assistant_mark(scope) -> Optional[int]:

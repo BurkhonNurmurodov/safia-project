@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     # Allows the "__dev__" auth bypass (admin login without Telegram initData).
     # Must stay off in production; set DEV_AUTH=1 in backend/.env for local dev.
     dev_auth: bool = False
+    # The speed limit (app/speed_limit.py): addresses or networks never counted
+    # or blocked, comma-separated — e.g. a known office. Blank = nobody exempt.
+    speed_limit_allow: str = ""
     # IT's read-only internal API (page /arc). ONE key, no user login, GET only.
     # Blank disables the integration — startup.ensure_internal_api_key seeds the
     # key into backend/.env on boot, so a fresh box connects itself.

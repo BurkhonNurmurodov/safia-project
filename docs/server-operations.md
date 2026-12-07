@@ -970,3 +970,104 @@ repeated on every request and every poll. Ten fixes, one deploy:
 Left on purpose: skipping settled leader-days in the auto sweep (`_settle`'s
 rules decide what may still change); a stamp table for `labor_kept` (needs
 triggers); server-side paging of /concerns (the page filters client-side).
+
+## The speed limit — an address asking faster than a person can (`app/speed_limit.py`, 2026-12-07)
+
+The operator, after the 4 Dec attack on the sign-in (ExpressVPN addresses
+pressing «Forgot password» and guessing passwords for a day): «the simple
+difference between a real user and a bot that tries everything is the speed —
+block the IPs at a certain speed».
+
+- **What is counted is requests WITHOUT a session.** A signed-in person sends a
+  token (or Telegram's signed initData) on every API call, so their requests
+  are never counted and never refused, however fast a heavy page fires them.
+  One address is often MANY people — the office and the plant each sit behind
+  one — and a limit on an address alone would one day block a whole office for
+  the speed of its busiest morning. `signed()` checks the signature only (ours,
+  or the demo world's `demo_key`): a revoked token still counts as a session
+  here, and the routes refuse it as they always did.
+- **The limits, per address** (an IPv6 one by its /64), over the last 60 s:
+  more than **120 API requests** (`/api`, `/admin` — `/admin/upload` is an SPA
+  page) without a session, or more than **600 requests of any kind** without a
+  session (pages, files, probes of paths that do not exist). Either one blocks
+  the address for **15 minutes**: its requests without a session are answered
+  **429** at once (JSON `code: too_fast` + `Retry-After` on the API, a short
+  uz / ru / en page elsewhere — never HTML on `/api`, which the app reads as the
+  host's anti-bot page), before any route, body read or database call. Its
+  SIGNED requests still pass: a blocked office is still an office.
+- **Never counted**: `/assets/` (immutable build files), `/bot/` (Telegram's
+  webhook), `/health`, and the four subtrees with a key of their own —
+  `/api/ovens/collector/`, `/api/ext/`, `/api/ops/`, `/api/android/`; this
+  machine (loopback); and `SPEED_LIMIT_ALLOW` in `backend/.env` (addresses or
+  networks, comma-separated) for a known network that must never be refused.
+- **The admins hear of every block** in Telegram (the crash reports'
+  recipients, `boot._recipients`): the address, which limit, the last path, the
+  client, when it is let in — at most **6 messages an hour**, the rest counted
+  into the next one. Every block is also a `SPEED-LIMIT block` line in app.log
+  (`grep SPEED-LIMIT backend/logs/app.log`).
+- **Kept in the worker's memory.** A deploy that swaps the worker forgets the
+  blocks; a fast bot is caught again within its first minute. Past 20,000
+  addresses at once the counts start over — that is a flood, and not this
+  layer's to stop.
+- **The outermost middleware** (added after `DemoWorldMiddleware` in
+  `main.py`), so a refused request costs nothing beyond the check.
+
+### `client_ip` is THE rule for the caller's address
+
+The origin is reachable without going through Cloudflare, and a caller who
+connects directly can write any `CF-Connecting-IP` it likes. Until this day
+five places believed that header outright (the action register, the sign-in
+throttles, the report door, the oven collector and, through it, the external
+API) — so a limiter keyed on it could be walked past by changing the header per
+request, or POINTED at somebody else's address (the office's) to block them.
+From now on `speed_limit.client_ip(scope)` is the one answer: the connecting
+address is nginx's `X-Real-IP` (its `$remote_addr`, which overwrites whatever a
+caller sends), else the socket peer; `CF-Connecting-IP` replaces it only when
+that connecting address is inside Cloudflare's published ranges
+(`CLOUDFLARE_RANGES`, https://www.cloudflare.com/ips/ — if Cloudflare ever adds
+a range, add it there, or its users read as one address: the edge). Worked out
+once per request and kept on the scope. `action_log._client_ip`,
+`web_login._client_ip`, `ops_door._ip` and `ovens._ip` call it.
+
+### What it does NOT stop — say so when asked about DDoS
+
+- **A real DDoS.** Thousands of addresses at once are stopped at Cloudflare or
+  nowhere: by the time a request reaches this code it has already cost the box
+  a connection. And the origin answers directly, which walks around Cloudflare
+  entirely — the one hole only the server can close (below).
+- **A slow, spread-out guesser.** The 4 Dec attack used 30 addresses, each a
+  few tries a minute — far under any speed a person also reaches. The sign-in's
+  own answers stand against that one: the per-account lockout (5 wrong → 15
+  min), the per-address sign-in throttle, and passwords that cannot be guessed.
+
+### Closing the origin to everything but Cloudflare (a SERVER step)
+
+nginx is installed by hand (`deploy/production.safiacorporate.uz`'s header), so
+this is done once on the box by someone with root, never by a deploy:
+
+1. `/etc/nginx/conf.d/cloudflare-only.conf` (http level):
+
+   ```nginx
+   geo $from_cloudflare {
+       default 0;
+       127.0.0.1/32 1;
+       173.245.48.0/20 1;  103.21.244.0/22 1;  103.22.200.0/22 1;  103.31.4.0/22 1;
+       141.101.64.0/18 1;  108.162.192.0/18 1; 190.93.240.0/20 1;  188.114.96.0/20 1;
+       197.234.240.0/22 1; 198.41.128.0/17 1;  162.158.0.0/15 1;   104.16.0.0/13 1;
+       104.24.0.0/14 1;    172.64.0.0/13 1;    131.0.72.0/22 1;
+       2400:cb00::/32 1; 2606:4700::/32 1; 2803:f800::/32 1; 2405:b500::/32 1;
+       2405:8100::/32 1; 2a06:98c0::/29 1; 2c0f:f248::/32 1;
+   }
+   ```
+
+2. In BOTH `server` blocks of the site (80 and 443), first line inside:
+   `if ($from_cloudflare = 0) { return 444; }` — 444 closes the connection
+   without an answer.
+3. `sudo nginx -t && sudo systemctl reload nginx`, then check from a phone that
+   the site opens, and that `curl -k https://185.74.5.198 -H 'Host:
+   production.safiacorporate.uz'` from outside gets no answer.
+
+Consequence to remember: with this in place the site works ONLY through
+Cloudflare — turning the DNS record's proxy off (grey cloud) takes it down for
+everybody until step 2 is undone. Certificate renewal is unaffected: Let's
+Encrypt reaches the challenge through Cloudflare, as it does today.
