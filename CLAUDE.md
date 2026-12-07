@@ -247,6 +247,16 @@ manual step, no SSH.
   one only once the new one is ready. No gap, no root, no second port. A
   change to `app/supervisor.py` itself is the one deploy that still restarts
   the unit.
+- **Never count, limit or block by caller ADDRESS alone.** The plant and the
+  office each reach the platform from ONE public address (the plant's ~120
+  people, the office's 12), so a per-address limit shuts a whole site out at
+  once — the office lost the app for an hour on 2026-12-07 (the operator: «We
+  can't let it happen again»). Count per session or profile, or count only
+  REFUSED attempts (the login's per-IP throttle, `web_login._refused`).
+  `tests/test_no_address_shut_out.py` fails the commit gate on a middleware that
+  counts an address and on a throttle that counts a sign-in that opens. The
+  server-level block that did it is not in this repo:
+  `deploy/OFFICE-BLOCK-IT.md` is the root handover to find and exempt it.
 - Run a deploy by hand with `bash /var/www/production/deploy/deploy.sh`, or
   force a restart with `FORCE_RESTART=1 bash …` (also available as
   "Run workflow" in the Actions tab).

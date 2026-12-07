@@ -63,12 +63,21 @@ class LoginBody(BaseModel):
     app: bool = False
 
 
+def _refused(ip: str, status: int, detail: str) -> HTTPException:
+    """A REFUSED sign-in, counted against its address — the only kind the
+    per-IP throttle counts (``web_auth.ip_throttled``). A sign-in that opens
+    never counts: the plant and the office each reach us from ONE address, so
+    counting every sign-in would shut a whole shift out of the login at its
+    busiest minute (2026-12-07)."""
+    web_auth.record_ip_attempt(ip)
+    return HTTPException(status_code=status, detail=detail)
+
+
 @router.post("/login")
 def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     ip = _client_ip(request)
     if web_auth.ip_throttled(ip):
         raise HTTPException(status_code=429, detail="too_many_attempts")
-    web_auth.record_ip_attempt(ip)
 
     username = web_auth.normalize_username(body.username)
     cred = db.query(WebCredential).filter(WebCredential.username == username).first()
@@ -76,7 +85,7 @@ def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     # An unknown username and a wrong password answer identically, so the form
     # cannot be used to find out who has an account.
     if not cred or not cred.enabled:
-        raise HTTPException(status_code=401, detail="invalid_credentials")
+        raise _refused(ip, 401, "invalid_credentials")
 
     wait = web_auth.lock_seconds_left(cred)
     if wait > 0:
@@ -84,12 +93,12 @@ def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
         # someone who has already burned five guesses on it and is locked out
         # regardless. A person who mistyped their own password deserves to be
         # told why the next four attempts will also fail.
-        raise HTTPException(status_code=423, detail=f"locked:{wait}")
+        raise _refused(ip, 423, f"locked:{wait}")
 
     if not web_auth.verify_password(body.password, cred.password_hash):
         web_auth.register_failure(db, cred)
         db.commit()
-        raise HTTPException(status_code=401, detail="invalid_credentials")
+        raise _refused(ip, 401, "invalid_credentials")
 
     identity = web_auth.session_identity(db, cred.profile_key)
     if not identity:
@@ -168,14 +177,13 @@ def web_impersonate(body: ImpersonateBody, request: Request, db: Session = Depen
     ip = _client_ip(request)
     if web_auth.ip_throttled(ip):
         raise HTTPException(status_code=429, detail="too_many_attempts")
-    web_auth.record_ip_attempt(ip)
 
     rec = web_auth.redeem_impersonation(body.code)
     if not rec:
         # Never spent, already spent, or older than a minute — one answer for
         # all three, because the caller can do nothing different about any of
         # them but press the button again.
-        raise HTTPException(status_code=400, detail="invalid_code")
+        raise _refused(ip, 400, "invalid_code")
 
     cred = db.query(WebCredential).filter(
         WebCredential.profile_key == rec["profile_key"]).first()

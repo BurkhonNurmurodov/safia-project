@@ -331,6 +331,13 @@ def clear_failures(db: Session, cred: WebCredential) -> None:
 # the authoritative lockout is the DB counter above, which survives a restart.
 # This only blunts username enumeration and spraying across many accounts, where
 # losing the counter on a deploy costs nothing.
+#
+# It counts REFUSED sign-ins only (routers/web_login._refused) — never one that
+# opens. The plant and the office each reach us from ONE address, so a counter
+# of every sign-in would shut a whole shift out of the login at its busiest
+# minute; spraying and enumeration are refusals by nature, so nothing is lost
+# (2026-12-07, after the speed limit shut the office out). «Forgot password»
+# still counts every call: it answers the same either way and sends a DM.
 _IP_WINDOW_SEC = 300
 _IP_MAX_TRIES  = 30
 _ip_hits: dict[str, list[float]] = {}

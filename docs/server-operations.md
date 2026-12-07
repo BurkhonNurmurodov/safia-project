@@ -987,6 +987,35 @@ longer adds `SpeedLimitMiddleware`; `app/speed_limit.py` stays because
 follows is the record of what it did while it was on; switching it back on is
 the operator's decision, and needs the unsigned page load answered first.
 
+**What shut the office out, and what now stands against it (v4.788.1, the same
+day).** The office (one public address, `87.192.241.88`, 12 people) got
+«Слишком много неудачных попыток входа. Повторите через 1 час.» on every device
+for about an hour, and then the block lifted by itself. The page is not in this
+repo, any branch or any library. A Mac pointed straight at the origin got it over
+a valid certificate, so something on 185.74.5.198 in front of the app served it
+(nginx, a module, a ban tool). What tripped it is NOT known. The speed limit is
+not shown to be the cause: no «🚫 Address blocked» DM reached the admins, and the
+first screens predate its 09:38 deploy. The operator: «We can't let it happen
+again». So:
+- **the login's per-IP throttle counts REFUSED sign-ins only**
+  (`web_login._refused`: an unknown or disabled login, a wrong password, a
+  locked account, a dead «view as» code). A sign-in that opens is never counted,
+  so a shift start signing in from one address is never paused. Before this,
+  every attempt counted, and the 31st sign-in in 5 minutes from the plant would
+  have been refused with «Слишком много попыток». «Forgot password» still counts
+  every call;
+- **`tests/test_no_address_shut_out.py`** fails the commit gate on a registered
+  `app.speed_limit` middleware, on refusals that no longer throttle, and (with
+  Postgres) on 60 good sign-ins from one address being throttled;
+- **the rule is in CLAUDE.md** (Deployment: never count, limit or block by
+  address alone);
+- **`deploy/OFFICE-BLOCK-IT.md`** is the root handover to find the server-level
+  ban (read-only commands first) and switch it off, or exempt the office's and
+  the plant's addresses. Until someone with root has done that, the same
+  one-hour block can come back. The repo's nginx config also restores no
+  Cloudflare visitor address (`real_ip_header`), so a ban tool reading its
+  access log would see Cloudflare's addresses.
+
 The operator, after the 4 Dec attack on the sign-in (ExpressVPN addresses
 pressing «Forgot password» and guessing passwords for a day): «the simple
 difference between a real user and a bot that tries everything is the speed —
