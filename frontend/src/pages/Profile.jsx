@@ -3,8 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Archive, ArchiveRestore, ArrowLeft, Award, Ban, BellOff, Camera, Check, Clock, Copy,
-  Eye, EyeOff, Flag, Globe, IdCard, KeyRound, Languages, Loader2,
-  LogIn, LogOut, Pencil, Plus, RotateCcw, Send, Shield, Star, Trash2,
+  Flag, Globe, IdCard, KeyRound, Languages, Loader2,
+  LogIn, LogOut, Plus, RotateCcw, Send, Shield, Star, Trash2,
   UserCog, UserRound, Users, X, ShieldQuestion, ShieldPlus,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
@@ -71,7 +71,6 @@ const TYPE_META = {
   "idle-owner":    { listKey: "idle_owners",    icon: ShieldQuestion },
 };
 const NAME_LANGS = ["uz_cyrl", "ru", "en"];
-const MIN_PW_LEN = 8;
 
 // What a profile takes with it, in the order the operator has to read it:
 // DESTROYED first (a leader's filed checklist cannot outlive the profile row),
@@ -423,100 +422,122 @@ function SaveBar({ busy, onSave }) {
   );
 }
 
-// ── password change (own view; both surfaces) ─────────────────────────────────
+// ── a new password (own view; both surfaces) ──────────────────────────────────
+//
+// From 2026-12-07 nobody TYPES a password, the person themself included (the
+// operator: «No one should be able to set custom passwords anymore. They should
+// be able to generate new secure passwords anytime for only themselves»). The
+// server makes one; a browser session sees it ONCE here (and gets it in
+// Telegram too), a Telegram session gets it from the bot.
 
-function PasswordInput({ value, onChange, ...rest }) {
+/** A password shown the one time it exists in readable form: login + password
+ *  in the mono field style, each copyable, and a sentence saying it will not
+ *  be shown again. */
+function PasswordOnce({ username, password, note }) {
+  const { t } = useLang();
+  const [copied, setCopied] = useState("");
+  async function copy(which, value) {
+    const ok = await copyText(value);
+    setCopied(ok ? which : "fail");
+  }
+  const row = (which, label, value) => (
+    <FormField label={label}>
+      <div className="flex items-stretch gap-1.5">
+        <div className="flex-1 min-w-0 flex items-center rounded-xl px-3 py-2 text-base font-mono select-all"
+             style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}>
+          <span className="truncate">{value}</span>
+        </div>
+        <Button size="sm" tint variant={copied === which ? "success" : "secondary"} className="px-2.5"
+                title={label} aria-label={`${t("weblogin.copyPassword")}: ${label}`}
+                icon={copied === which ? <Check size={13} /> : <Copy size={13} />}
+                onClick={() => copy(which, value)} />
+      </div>
+    </FormField>
+  );
   return (
-    <input
-      type="password"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-xl px-3 py-2 text-sm outline-none transition-colors focus:border-[var(--brand)]"
-      style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
-      {...rest}
-    />
+    <div className="space-y-3">
+      {username && row("login", t("weblogin.username"), username)}
+      {row("password", t("weblogin.password"), password)}
+      <p className="text-xs leading-snug font-medium" style={{ color: "var(--status-warning, #b45309)" }}>
+        {t("weblogin.onceHint")}
+      </p>
+      {note && <p className="text-xs leading-snug" style={{ color: "var(--text-3)" }}>{note}</p>}
+      {copied === "fail" && (
+        <p className="text-xs" style={{ color: "#ef4444" }}>{t("weblogin.copyFailed")}</p>
+      )}
+    </div>
   );
 }
 
-function ChangePasswordModal({ open, onClose, onChanged }) {
+function NewPasswordModal({ open, onClose, onSentTg }) {
   const { webSession, replaceWebToken } = useAuth();
   const { t } = useLang();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [repeat, setRepeat] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [result, setResult] = useState(null);   // {username, password, sent}
 
-  function reset() {
-    setCurrent(""); setNext(""); setRepeat(""); setError(""); setBusy(false);
+  function close() {
+    if (busy) return;
+    setError(""); setResult(null);
+    onClose();
   }
 
-  async function save() {
-    if (next.length < MIN_PW_LEN) { setError(t("weblogin.tooShort")); return; }
-    if (next !== repeat) { setError(t("weblogin.mismatch")); return; }
+  async function generate() {
     setBusy(true);
     setError("");
     try {
-      const r = await api.post("/api/auth/web/password", {
-        current_password: webSession ? current : undefined,
-        new_password: next,
-      });
+      const r = await api.post("/api/auth/web/password/new", {});
       if (r.data?.token) replaceWebToken(r.data.token);
-      onClose();
-      reset();
-      onChanged();
+      if (r.data?.password) {
+        setResult({ username: r.data.username, password: r.data.password, sent: r.data.sent });
+      } else {
+        // Telegram session: the bot carries it.
+        onClose();
+        onSentTg?.();
+      }
     } catch (err) {
       const detail = err?.response?.data?.detail;
       // The failure stays ON the dialog — a modal that closes and reports
       // elsewhere leaves the person unsure whether anything changed.
-      if (detail === "wrong_current_password") setError(t("weblogin.wrongCurrent"));
-      else if (detail === "login_disabled")    setError(t("profile.loginDisabled"));
-      else if (detail === "no_web_login")      setError(t("profile.noWebLogin"));
+      if (detail === "login_disabled")    setError(t("profile.loginDisabled"));
+      else if (detail === "no_web_login") setError(t("profile.noWebLogin"));
+      else if (detail === "impersonated") setError(t("weblogin.impersonatedNo"));
       else setError(t("weblogin.saveFailed"));
+    } finally {
       setBusy(false);
     }
   }
 
-  const filled = webSession ? current && next && repeat : next && repeat;
-
   return (
     <Modal
       open={open}
-      onClose={() => { if (!busy) { onClose(); reset(); } }}
-      title={t("weblogin.changeTitle")}
+      onClose={close}
+      // A shown password must not vanish under a stray backdrop tap: it is
+      // the only copy there is.
+      dismissable={!result}
+      title={t(result ? "weblogin.onceTitle" : "weblogin.newTitle")}
       icon={<KeyRound size={15} />}
       maxWidth="max-w-sm"
-      footer={
-        <>
-          <Button variant="secondary" onClick={() => { onClose(); reset(); }} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
-          <Button onClick={save} loading={busy} disabled={!filled}>
-            {t("weblogin.changeSubmit")}
-          </Button>
-        </>
-      }
-    >
-      {webSession ? (
-        <FormField label={t("weblogin.current")} required>
-          <PasswordInput value={current} onChange={(v) => { setCurrent(v); setError(""); }}
-                         autoComplete="current-password" autoFocus />
-        </FormField>
+      footer={result ? (
+        <Button onClick={close}>{t("weblogin.done")}</Button>
       ) : (
-        // Telegram session: initData is the identity proof (the same proof the
-        // password is DELIVERED against), so only the new password is asked.
-        <p className="text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
-          {t("profile.tgChangeHint")}
-        </p>
+        <>
+          <Button variant="secondary" onClick={close} disabled={busy}>{t("common.cancel")}</Button>
+          <Button onClick={generate} loading={busy}>{t("weblogin.newSubmit")}</Button>
+        </>
       )}
-      <FormField label={t("weblogin.new")} required hint={t("weblogin.changeHint")}>
-        <PasswordInput value={next} onChange={(v) => { setNext(v); setError(""); }}
-                       autoComplete="new-password" autoFocus={!webSession} />
-      </FormField>
-      <FormField label={t("weblogin.confirm")} required error={error || undefined}>
-        <PasswordInput value={repeat} onChange={(v) => { setRepeat(v); setError(""); }}
-                       autoComplete="new-password" />
-      </FormField>
+    >
+      {result ? (
+        <PasswordOnce username={result.username} password={result.password}
+                      note={result.sent ? t("weblogin.alsoSent") : undefined} />
+      ) : (
+        <div className="space-y-2">
+          <p className="text-[13px] leading-snug" style={{ color: "var(--text-2)" }}>
+            {t(webSession ? "weblogin.newBody" : "weblogin.newBodyTg")}
+          </p>
+          {error && <p className="text-xs" style={{ color: "#ef4444" }}>{error}</p>}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -641,9 +662,9 @@ function MyProfile() {
                 <span className="font-mono">{me.web.username}</span>
               </Detail>
               {/* The one thing a non-admin comes to this page to do. */}
-              <Button size="lg" icon={<Pencil size={14} />}
+              <Button size="lg" icon={<KeyRound size={14} />}
                       onClick={() => setPwOpen(true)} disabled={!me.web.enabled}>
-                {t("weblogin.changeTitle")}
+                {t("weblogin.newTitle")}
               </Button>
             </div>
             {!me.web.enabled && (
@@ -673,10 +694,10 @@ function MyProfile() {
         )}
       </Card>
 
-      <ChangePasswordModal
+      <NewPasswordModal
         open={pwOpen}
         onClose={() => setPwOpen(false)}
-        onChanged={() => toast.success(t("weblogin.changed"))}
+        onSentTg={() => toast.success(t("weblogin.sentTg"))}
       />
       {toast.node}
     </div>
@@ -1480,8 +1501,10 @@ function EditCard({ ptype, item, data, notify, onDone }) {
 // ── ADMIN: web login management (ported from WebLoginModal) ───────────────────
 
 // `resetSignal` bumps when the password changed somewhere this card cannot see
-// — the self-change modal beside it — so a revealed value is dropped instead of
-// lingering as the answer to a question that has moved on.
+// — the self-service dialog beside it. No password is ever READ here any more
+// (2026-12-07: no readable copy is kept); a create / reset whose password
+// reached nobody in Telegram shows it ONCE, in a dialog, for the admin to hand
+// over.
 function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, notify, onDone }) {
   const { t } = useLang();
   const { tl } = useTranslit();
@@ -1489,30 +1512,19 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   const web = item?.web || null;
 
   const [username, setUsername] = useState(web?.username || "");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
-  // The saved password, held ONLY while it is on screen (see reveal below).
-  const [shownPw, setShownPw] = useState("");
-  const [pwBusy, setPwBusy] = useState("");   // "" | "show" | "copy"
-  const [pwError, setPwError] = useState("");
+  // A new password nobody received in Telegram — on screen once, then gone.
+  const [once, setOnce] = useState(null);
   const [confirmOpenAs, setConfirmOpenAs] = useState(false);
   const [openAsBusy, setOpenAsBusy] = useState(false);
   const [openAsError, setOpenAsError] = useState("");
 
   useEffect(() => {
     setUsername(web?.username || "");
-    setPassword("");
     setError("");
-    setShownPw("");
-    setPwError("");
   }, [web?.username, item.profile_key, resetSignal]);
 
-  // Reading a password back is admins-only, server-side too: every other action
-  // on this card CHANGES the login, which the owner sees (a reset arrives as a
-  // DM, a disable stops their access), so those are safe to delegate through
-  // `admin.profiles.manage`. Reading one leaves nothing the owner can notice.
-  const canReveal = auth?.role === "admin";
   // Opening the app AS this person is strictly MORE than reading their
   // password — it is the sign-in the password would buy — so it is at least as
   // narrow: admins only, refused server-side too, and never on your own row,
@@ -1533,12 +1545,12 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   const createMut = useMutation({
     mutationFn: () => post("/api/profiles/admin/web-login", {
       username: username.trim() || undefined,
-      password: password.trim() || undefined,
     }),
-    // No Telegram holder: nothing was DM'd — the admin reads the password here.
+    // No Telegram holder: nothing was DM'd — the answer carries the password
+    // once, and the admin hands it over.
     onSuccess: (r) => {
       onDone(); notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.created"), "success");
-      setPassword(""); setShownPw("");
+      if (r.data?.password) setOnce({ username: r.data.username, password: r.data.password });
     },
     onError: fail,
   });
@@ -1551,11 +1563,9 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
   const resetMut = useMutation({
     mutationFn: () => post("/api/profiles/admin/web-login", {}),
     onSuccess: (r) => {
-      // The password on screen is now the OLD one — drop it rather than let it
-      // sit there looking current.
-      setShownPw("");
       setConfirmReset(false); onDone();
       notify(t(r.data?.sent ? "weblogin.sent" : "weblogin.resetDone"), "success");
+      if (r.data?.password) setOnce({ username: r.data.username, password: r.data.password });
     },
     onError: (e) => { setConfirmReset(false); fail(e); },
   });
@@ -1573,44 +1583,9 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
                toggleMut.isPending || revokeMut.isPending;
   const renamed = Boolean(web && username.trim() && username.trim() !== web.username);
 
-  /** Fetch the saved password. Deliberately re-fetched on every reveal and every
-   *  copy rather than cached in the component: a reset here, a self-change in
-   *  the modal beside it, or another admin's reset elsewhere all invalidate a
-   *  cached value silently, and a confidently-displayed password that no longer
-   *  logs in is worse than the missing one this feature exists to fix. It also
-   *  means the audit line records each time it was actually looked at. */
-  async function fetchPassword(which) {
-    setPwBusy(which);
-    setPwError("");
-    try {
-      const r = await api.post("/api/profiles/admin/web-login/reveal",
-                               { profile_key: item.profile_key });
-      const value = r.data?.password || "";
-      // The credential exists but nothing readable came back — a sealed copy
-      // written under a rotated SECRET_KEY. Say so on the field; never blank.
-      if (!value) setPwError(t("weblogin.pwUnknownHint"));
-      return value;
-    } catch (e) {
-      setPwError(failText(e));
-      return "";
-    } finally {
-      setPwBusy("");
-    }
-  }
-
-  async function toggleReveal() {
-    if (shownPw) return setShownPw("");   // hiding drops the value from the page
-    setShownPw(await fetchPassword("show"));
-  }
-
   async function copyValue(value) {
     const ok = await copyText(value);
     notify(ok ? t("admin.copied") : t("weblogin.copyFailed"), ok ? "success" : "error");
-  }
-
-  async function copyPassword() {
-    const value = shownPw || await fetchPassword("copy");
-    if (value) await copyValue(value);
   }
 
   /** Open a new tab signed in as this profile.
@@ -1687,52 +1662,13 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
           </div>
         </FormField>
 
-        {/* The password itself — admins only, masked until asked for, and
-            copyable without ever being displayed. */}
-        {web && canReveal && (
-          <FormField
-            alignTop
-            label={t("weblogin.password")}
-            hint={web.has_password ? t("weblogin.revealHint") : t("weblogin.pwUnknownHint")}
-            error={pwError || undefined}
-          >
-            <div className="flex items-stretch gap-1.5">
-              <div className="flex-1 min-w-0 flex items-center rounded-xl px-3 py-2 text-sm font-mono"
-                   style={{
-                     background: "var(--bg-inner)",
-                     border: "1px solid var(--border-md)",
-                     color: shownPw ? "var(--text-1)" : "var(--text-4)",
-                   }}>
-                <span className="truncate select-all">
-                  {shownPw || (web.has_password ? "••••••••••" : t("weblogin.pwUnknown"))}
-                </span>
-              </div>
-              <Button size="sm" tint variant="secondary" className="px-2.5"
-                      title={t(shownPw ? "weblogin.hidePassword" : "weblogin.showPassword")}
-                      aria-label={t(shownPw ? "weblogin.hidePassword" : "weblogin.showPassword")}
-                      loading={pwBusy === "show"} disabled={busy || !web.has_password}
-                      onClick={toggleReveal}
-                      icon={shownPw ? <EyeOff size={13} /> : <Eye size={13} />} />
-              <Button size="sm" tint variant="secondary" className="px-2.5"
-                      title={t("weblogin.copyPassword")} aria-label={t("weblogin.copyPassword")}
-                      loading={pwBusy === "copy"} disabled={busy || !web.has_password}
-                      onClick={copyPassword}
-                      icon={<Copy size={13} />} />
-            </div>
+        {/* No password is ever shown here: none is kept in readable form. */}
+        {web && (
+          <FormField alignTop label={t("weblogin.password")}>
+            <p className="text-xs leading-snug py-2" style={{ color: "var(--text-3)" }}>
+              {t("weblogin.notStored")}
+            </p>
           </FormField>
-        )}
-
-        {!web && (
-            <FormField alignTop label={t("weblogin.password")} hint={t("weblogin.passwordHint")}>
-              <input
-                type="text"
-                value={password}
-                onChange={(e) => { setPassword(e.target.value); setError(""); }}
-                autoComplete="off"
-                className="w-full rounded-xl px-3 py-2 text-sm font-mono outline-none transition-colors focus:border-[var(--brand)]"
-                style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-1)" }}
-              />
-            </FormField>
         )}
         </div>
 
@@ -1752,9 +1688,9 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
                 manager's OWN profile the self password change joins them. */}
             <div className="pt-4 flex flex-wrap gap-2" style={{ borderTop: "1px solid var(--border)" }}>
               {own && (
-                <Button tint variant="primary" icon={<Pencil size={13} />}
+                <Button tint variant="primary" icon={<KeyRound size={13} />}
                         disabled={busy || !web.enabled} onClick={onChangePassword}>
-                  {t("weblogin.changeTitle")}
+                  {t("weblogin.newTitle")}
                 </Button>
               )}
               {/* A disabled login is a standing decision that this profile may
@@ -1802,6 +1738,20 @@ function WebLoginCard({ item, own = false, onChangePassword, resetSignal = 0, no
         onCancel={() => { setConfirmOpenAs(false); setOpenAsError(""); }}
         onConfirm={openAsProfile}
       />
+
+      <Modal
+        open={Boolean(once)}
+        onClose={() => setOnce(null)}
+        dismissable={false}
+        title={t("weblogin.onceTitle")}
+        subtitle={tl(item.name) || undefined}
+        icon={<KeyRound size={15} />}
+        maxWidth="max-w-sm"
+        footer={<Button onClick={() => setOnce(null)}>{t("weblogin.done")}</Button>}
+      >
+        {once && <PasswordOnce username={once.username} password={once.password}
+                               note={t("weblogin.adminOnceHint")} />}
+      </Modal>
 
       <ConfirmDialog
         open={confirmReset}
@@ -2144,10 +2094,10 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
       {/* Managers hold logins too — the self password change works from the
           same page that manages everyone else's. */}
       {own && (
-        <ChangePasswordModal
+        <NewPasswordModal
           open={pwOpen}
-          onClose={() => setPwOpen(false)}
-          onChanged={() => { setPwEpoch((n) => n + 1); toast.success(t("weblogin.changed")); }}
+          onClose={() => { setPwOpen(false); setPwEpoch((n) => n + 1); }}
+          onSentTg={() => toast.success(t("weblogin.sentTg"))}
         />
       )}
 

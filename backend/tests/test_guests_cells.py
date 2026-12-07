@@ -1,6 +1,7 @@
 """The 1 Dec «Yacheykalar»-only guests (`startup.guests_cells_dec01`): made once,
 cells open and the guest role's pages denied, tied to Verifix only on a sure
 name match, every login DM'd to the operator alone — passwords that log in."""
+import re
 import sys
 import types
 import unittest
@@ -69,7 +70,12 @@ class GuestsCellsDB(unittest.TestCase):
         self.assertIn("bir nechta odam mos keldi", text)
         for g in guests:
             cred = db.query(WebCredential).filter_by(profile_key=f"guest:{g.id}").one()
-            pw = web_auth.open_password(cred.password_enc)
+            # No readable copy is kept from 2026-12-07 (web_auth.set_password):
+            # the DM is the one place the password is — and it must sign in.
+            self.assertIsNone(cred.password_enc)
+            m = re.search(rf"<code>{re.escape(cred.username)}</code>\nParol: <code>([^<]+)</code>", text)
+            self.assertIsNotNone(m)
+            pw = m.group(1)
             self.assertTrue(web_auth.verify_password(pw, cred.password_hash))
             # nobody holds the profile yet, and the login still signs in (a stand-in)
             self.assertIsNotNone(web_auth.session_identity(db, f"guest:{g.id}"))

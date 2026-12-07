@@ -905,6 +905,10 @@ try:
     exchange_approver_suvonov()
     from app.startup import cell_hours_a1283_ten
     cell_hours_a1283_ten()
+    # No readable password copies; every password changes at 15:00 on 7 Dec.
+    from app.services import password_rotation
+    password_rotation.wipe_copies()
+    password_rotation.schedule()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()

@@ -134,7 +134,7 @@ def _core(db: Session, today: date) -> World:
     db.flush()
     cred = WebCredential(profile_key=f"supervisor:{unit.id}", username=LOGIN_USERNAME,
                          token_version=web_auth.new_token_version())
-    web_auth.set_password(cred, web_auth.generate_password())
+    web_auth.set_password(cred, web_auth.generate_password(), keep_copy=True)
     db.add(cred)
 
     # The shift manager a brigadir files a concern to or moves one up to —

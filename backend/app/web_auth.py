@@ -26,6 +26,7 @@ SECRET_KEY rather than stored in the clear.
 import base64
 import hashlib
 import hmac
+import html
 import logging
 import secrets
 import time
@@ -111,7 +112,14 @@ def verify_password(raw: str, stored: str) -> bool:
         return False
 
 
-def generate_password(length: int = 10) -> str:
+# 12 characters of a 57-letter alphabet ≈ 70 bits. From 2026-12-07 every
+# password is GENERATED — nobody types one any more, the person themself
+# included (the operator, after the November–December attack on the sign-in:
+# eight self-chosen passwords were weak). Ten characters until then.
+PASSWORD_LENGTH = 12
+
+
+def generate_password(length: int = PASSWORD_LENGTH) -> str:
     return "".join(secrets.choice(_PW_ALPHABET) for _ in range(length))
 
 
@@ -202,14 +210,18 @@ def open_password(sealed: Optional[str]) -> Optional[str]:
         return None
 
 
-def set_password(cred: WebCredential, raw: str) -> None:
-    """THE one way to put a password on a credential. Both stores are written
-    here because a writer that sets only the hash leaves the admin panel showing
-    a password that no longer logs in — a stale answer being the one failure
-    mode worse than the missing one this feature exists to fix. Caller commits.
-    """
+def set_password(cred: WebCredential, raw: str, *, keep_copy: bool = False) -> None:
+    """THE one way to put a password on a credential. Caller commits.
+
+    From 2026-12-07 NO readable copy is kept: `password_enc` is cleared on
+    every write and the admin «reveal» is gone (the operator: «it was really bad
+    idea of mine»). With a sealed copy, one admin session — or the database
+    plus the server's key — read every password in plain text, and people
+    reuse passwords. A password now exists in readable form only in the one
+    DM / screen it is delivered to. `keep_copy` is the demo world's alone
+    (`demo_seed`): its invented login is read on «Demo brigadir»."""
     cred.password_hash = hash_password(raw)
-    cred.password_enc = seal_password(raw)
+    cred.password_enc = seal_password(raw) if keep_copy else None
     cred.password_set_at = _now()
 
 
@@ -702,24 +714,53 @@ def audit(action: str, actor: dict, profile: str, username: str, extra: str = ""
 
 # ── Telegram delivery ─────────────────────────────────────────────────────────
 
-_CRED_DM = {
-    "uz": ("🔐 <b>Sayt uchun login</b>\n\n"
-           "Endi dashboardni brauzerda ham ochishingiz mumkin:\n{url}\n\n"
-           "Login: <code>{username}</code>\nParol: <code>{password}</code>\n\n"
-           "Parolni «Profil» sahifasida o'zgartirishingiz mumkin."),
-    "uz_cyrl": ("🔐 <b>Сайт учун логин</b>\n\n"
-                "Энди дашбордни браузерда ҳам очишингиз мумкин:\n{url}\n\n"
-                "Логин: <code>{username}</code>\nПарол: <code>{password}</code>\n\n"
-                "Паролни «Профил» саҳифасида ўзгартиришингиз мумкин."),
-    "ru": ("🔐 <b>Вход на сайт</b>\n\n"
-           "Теперь дашборд можно открыть и в браузере:\n{url}\n\n"
-           "Логин: <code>{username}</code>\nПароль: <code>{password}</code>\n\n"
-           "Пароль можно изменить на странице «Профиль»."),
-    "en": ("🔐 <b>Website login</b>\n\n"
-           "You can now open the dashboard in a browser:\n{url}\n\n"
-           "Username: <code>{username}</code>\nPassword: <code>{password}</code>\n\n"
-           "You can change the password on the «Profile» page."),
+# The DM a password is delivered in. Three occasions, one body: a NEW login
+# (an admin made or reset it), the 7 Dec 2026 change of EVERY password
+# («rotation»), and a password the person generated for themself («self»).
+# Nobody types a password any more, so the last line says how to get another.
+_CRED_HEAD = {
+    "new": {"uz": "🔐 <b>Sayt uchun login</b>", "uz_cyrl": "🔐 <b>Сайт учун логин</b>",
+            "ru": "🔐 <b>Вход на сайт</b>", "en": "🔐 <b>Website login</b>"},
+    "rotation": {
+        "uz": ("🔐 <b>Xavfsizlik uchun barcha sayt parollari yangilandi</b>\n\n"
+               "Brauzer va ilovadagi eski kirishlar yopildi — yangi parol bilan qayta kiring."),
+        "uz_cyrl": ("🔐 <b>Хавфсизлик учун барча сайт пароллари янгиланди</b>\n\n"
+                    "Браузер ва иловадаги эски киришлар ёпилди — янги парол билан қайта киринг."),
+        "ru": ("🔐 <b>Для безопасности все пароли сайта обновлены</b>\n\n"
+               "Старые входы в браузере и приложении завершены — войдите с новым паролем."),
+        "en": ("🔐 <b>For security, every website password has been changed</b>\n\n"
+               "Old sign-ins in the browser and the app have ended — sign in with the new password."),
+    },
+    "self": {
+        "uz": ("🔐 <b>Yangi parol yaratildi</b>\n\n"
+               "Siz o'zingiz yangi parol so'radingiz. Boshqa qurilmalardagi kirishlar yopildi."),
+        "uz_cyrl": ("🔐 <b>Янги парол яратилди</b>\n\n"
+                    "Сиз ўзингиз янги парол сўрадингиз. Бошқа қурилмалардаги киришлар ёпилди."),
+        "ru": ("🔐 <b>Создан новый пароль</b>\n\n"
+               "Вы сами запросили новый пароль. Входы на других устройствах завершены."),
+        "en": ("🔐 <b>A new password was created</b>\n\n"
+               "You asked for a new password yourself. Sign-ins on other devices have ended."),
+    },
 }
+
+_CRED_BODY = {
+    "uz": ("Sayt: {url}\n\nLogin: <code>{username}</code>\nParol: <code>{password}</code>\n\n"
+           "Parolni o'zingiz yozib bo'lmaydi. Yangisi kerak bo'lsa — «Profil» sahifasida "
+           "«Yangi parol yaratish»."),
+    "uz_cyrl": ("Сайт: {url}\n\nЛогин: <code>{username}</code>\nПарол: <code>{password}</code>\n\n"
+                "Паролни ўзингиз ёзиб бўлмайди. Янгиси керак бўлса — «Профил» саҳифасида "
+                "«Янги парол яратиш»."),
+    "ru": ("Сайт: {url}\n\nЛогин: <code>{username}</code>\nПароль: <code>{password}</code>\n\n"
+           "Свой пароль задать нельзя. Нужен новый — «Профиль» → «Создать новый пароль»."),
+    "en": ("Website: {url}\n\nUsername: <code>{username}</code>\nPassword: <code>{password}</code>\n\n"
+           "Passwords can't be typed by hand. Need a new one? «Profile» → «Generate new password»."),
+}
+
+
+def _cred_text(lang: str, kind: str, **kw) -> str:
+    head = _CRED_HEAD.get(kind, _CRED_HEAD["new"])
+    lang = lang if lang in _CRED_BODY else "uz"
+    return head.get(lang, head["uz"]) + "\n\n" + _CRED_BODY[lang].format(**kw)
 
 
 def _holder_lang(db: Session, telegram_id: int) -> str:
@@ -732,7 +773,8 @@ def _holder_lang(db: Session, telegram_id: int) -> str:
     return "uz"
 
 
-def dm_credentials(db: Session, key: str, username: str, password: str) -> int:
+def dm_credentials(db: Session, key: str, username: str, password: str,
+                   kind: str = "new", bot_=None) -> int:
     """DM the login to EVERY holder of the profile — they are all that person,
     and a credential only one of them received is a credential the others will
     ask an admin for. Returns how many DMs went out; delivery failures are
@@ -741,22 +783,21 @@ def dm_credentials(db: Session, key: str, username: str, password: str) -> int:
     holders = profile_holders(db, key)
     if not holders:
         return 0
-    try:
-        from app.telegram_bot import bot
-    except Exception:
-        log.exception("web-login DM: bot unavailable")
-        return 0
+    bot = bot_
+    if bot is None:
+        try:
+            from app.telegram_bot import bot
+        except Exception:
+            log.exception("web-login DM: bot unavailable")
+            return 0
 
     url = settings.webapp_url or "https://production.safiacorporate.uz"
     sent = 0
     for telegram_id in holders:
-        template = _CRED_DM.get(_holder_lang(db, telegram_id), _CRED_DM["uz"])
+        text_ = _cred_text(_holder_lang(db, telegram_id), kind, url=html.escape(url),
+                           username=html.escape(username), password=html.escape(password))
         try:
-            bot.send_message(
-                telegram_id,
-                template.format(url=url, username=username, password=password),
-                parse_mode="HTML",
-            )
+            bot.send_message(telegram_id, text_, parse_mode="HTML")
             sent += 1
         except Exception:
             log.warning("web-login DM failed for %s", telegram_id, exc_info=True)

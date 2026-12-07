@@ -2942,14 +2942,17 @@ def admin_unassign_profile(payload: UnassignPayload, db: Session = Depends(get_d
 # with none, an admin reads it here and hands it over. No create/reset/bulk
 # response carries it back.
 #
-# Reading one is a separate, deliberate act: `/admin/web-login/reveal`, one
-# profile per call, ADMINS only, and audited. So running this tab still does not
-# hand anyone a password list; asking for a specific person's password does, and
-# leaves a line in the log saying who asked.
+# From 2026-12-07 no password is readable after it is delivered: the sealed
+# copy and `/admin/web-login/reveal` are gone, and no password is TYPED — an
+# admin's create / reset generates one like everything else. When nobody holds
+# the profile in Telegram, the create / reset answer carries the new password
+# ONCE (`password`), for the admin to hand over; it is never stored.
 
 class WebLoginPayload(BaseModel):
     profile_key: str
     username: Optional[str] = None
+    # Sent by bundles from before 2026-12-07; ignored — every password is
+    # generated (the operator: «No one should be able to set custom passwords»).
     password: Optional[str] = None
 
 
@@ -3023,10 +3026,7 @@ def admin_set_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
     if clash and (not cred or clash.id != cred.id):
         raise HTTPException(status_code=409, detail="username_taken")
 
-    password = (payload.password or "").strip() or web_auth.generate_password()
-    err = web_auth.password_error(password)
-    if err:
-        raise HTTPException(status_code=400, detail=err)
+    password = web_auth.generate_password()
 
     if cred:
         cred.username = username
@@ -3054,50 +3054,21 @@ def admin_set_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
         action=action, target_kind="weblogin", target_id=key, target_name=name,
         details=[("profile", name), ("login", username), ("sent", bool(sent))],
     )
-    return {"ok": True, "username": username, "sent": sent,
-            "web": _web_state(db, cred, key)}
+    out = {"ok": True, "username": username, "sent": sent, "web": _web_state(db, cred, key)}
+    if not sent:
+        # Nobody received it in Telegram: this answer is the only place the
+        # password exists — the admin's screen shows it once and hands it over.
+        out["password"] = password
+    return out
 
 
 @router.post("/admin/web-login/reveal")
-def admin_reveal_web_login(payload: WebLoginPayload, db: Session = Depends(get_db),
+def admin_reveal_web_login(payload: WebLoginPayload,
                            caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
-    """Read one profile's browser password back.
-
-    ADMINS ONLY — a deliberate step narrower than the rest of this tab. Everything
-    else here is grantable through ``admin.profiles.manage`` because it CHANGES a
-    credential and is therefore visible to the person it belongs to (a reset
-    arrives as a DM, a disable stops their login). Reading a password leaves no
-    trace the owner can see, so it stays with the role that already answers for
-    the whole platform rather than with a delegated one.
-
-    Deliberately one profile per call, never a column on the register: a list
-    endpoint would put every password in one response and in the browser's query
-    cache, where this feature would stop being «look up a login» and start being
-    «export the password file».
-
-    Answers 200 with ``password: null`` when the credential predates the sealed
-    copy (or SECRET_KEY was rotated) — the page then says «unknown» and offers a
-    reset, which is the honest state. It never guesses.
-    """
-    key = payload.profile_key
-    _web_guard(caller, key, db)
-    if caller.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="admin_only")
-    cred = _web_row(db, key)
-
-    password = web_auth.open_password(cred.password_enc)
-    # Audited like every other credential event — reading one is the only way to
-    # use a login without touching it, so the trail has to record it too.
-    pname = profile_display_name(db, key) or ""
-    web_auth.audit("revealed", caller, pname,
-                   cred.username, "known" if password else "unavailable")
-    # WHO asked and WHOSE login — never the password, not even partially.
-    action_log.enrich(
-        target_kind="weblogin", target_id=key, target_name=pname,
-        details=[("profile", pname), ("login", cred.username),
-                 ("status", "known" if password else "unavailable")],
-    )
-    return {"ok": True, "username": cred.username, "password": password}
+    """Gone from 2026-12-07: no readable copy of a password is kept any more
+    (`web_auth.set_password`). Answers 410 so a tab from before says the read
+    failed instead of showing a stale value; a reset is the way to a password."""
+    raise HTTPException(status_code=410, detail="reveal_removed")
 
 
 @router.post("/admin/web-login/impersonate")

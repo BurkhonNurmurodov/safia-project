@@ -1144,6 +1144,13 @@ async def lifespan(app: FastAPI):
     # Abdukarimov Sanjar's A1283 starts at 10:00 (4 Dec, once).
     from app.startup import cell_hours_a1283_ten
     later(cell_hours_a1283_ten)
+    # No readable copy of a password is kept from 2026-12-07 — clear any left
+    # (idempotent, every boot). And every password changes at 15:00 that day,
+    # once (⚠ TEMPORARY: remove with services/password_rotation.py once its
+    # flag reads «done»).
+    from app.services import password_rotation
+    later(password_rotation.wipe_copies)
+    later(password_rotation.schedule)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

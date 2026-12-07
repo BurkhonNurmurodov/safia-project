@@ -127,23 +127,10 @@ re-verifies it on every request. The second is a username + password at
   DMs every holder of the profile, and no create/reset/bulk response carries it
   back. A profile with no approved holder therefore gets no login — the admin UI
   says so rather than offering one that could not be delivered.
-- **An admin can READ an existing password back** on the profile page — the
-  «Sayt logini» card shows the login and the password, both copyable, the
-  password masked until the eye is tapped. This needs the password to be
-  recoverable, so `WebCredential` carries `password_enc` beside the hash: the
-  same secret sealed with `web_auth.seal_password` (HMAC-SHA256 encrypt-then-MAC,
-  stdlib only, key derived from `SECRET_KEY` — which lives in `backend/.env` and
-  never in the DB, so a dbdump `.sql.gz` is ciphertext). `web_auth.set_password`
-  is THE writer: it sets hash + sealed copy + `password_set_at` together, and
-  every path that changes a password (admin create/reset/bulk, self-change,
-  «forgot password») goes through it — a writer that sets only the hash makes
-  the panel show a password that no longer logs in. Rows predating the column
-  read as «unknown»; nothing is ever guessed.
-  `POST /api/profiles/admin/web-login/reveal` returns it for ONE profile, is
-  **admin-only** (narrower than the rest of the tab, which `admin.profiles.manage`
-  grantees may run — every other action changes a login and is therefore visible
-  to its owner; reading one is not), and is audited under `WEB-LOGIN revealed`.
-  Never add the password to `/admin/list` or any other bulk payload.
+- **No password can be read back — and none is typed** (2026-12-07, «Every
+  password is generated; none is readable» below). Until then an admin could
+  reveal any password from a sealed copy (`password_enc`); that copy and
+  `POST /api/profiles/admin/web-login/reveal` (now 410 `reveal_removed`) are gone.
 - Admin surface: the **Profiles tab** (`pages/admin/WebLoginModal.jsx`) — a
   «Sayt logini» column plus one row action for create / reset / rename /
   disable / sign-out-everywhere / delete, and a bulk «create for everyone
@@ -151,9 +138,10 @@ re-verifies it on every request. The second is a username + password at
   `surname.initial` (`aripova.m`), widening to `surname.firstname` then a numeric
   suffix. `_deny_admin_profile` still applies: a capability grantee may never
   mint a browser password for an ADMIN profile.
-- Self-service: Settings → «Change password» (browser sessions only), and
-  «Forgot password» on the login screen, which DMs a fresh password and always
-  answers identically so it cannot be used as a membership oracle.
+- Self-service: «Profil» → «Yangi parol yaratish» (from 2026-12-07 — it was
+  «Change password», a typed one), and «Forgot password» on the login screen,
+  which DMs a fresh password and always answers identically so it cannot be
+  used as a membership oracle.
 - Registration stays Telegram-only — it needs the bot to sign the profile claim.
   `/login` redirects to `/` outside Telegram.
 - Audit: every change greps out of `backend/logs/app.log` under `WEB-LOGIN`
@@ -536,6 +524,50 @@ changes is queued — a write made offline fails and says so.
   it always did. Avatars and photos are not cached here (Blobs).
 - Not built, by decision: queuing writes for later (dangerous on approvals and
   attendance), a Web Worker for the serialisation (CSP), caching photos.
+
+## Every password is generated; none is readable (2026-12-07)
+
+After the November–December attack on the sign-in (eight of the weakest
+passwords were ones people had chosen themselves), the operator: «Change
+everyone's password at once and send them new ones at 3pm today … No one should
+be able to set custom passwords anymore. They should be able to generate new
+secure passwords anytime for only themselves», and on the readable copies:
+«Ok, I approve. It was really bad idea of mine.»
+
+- **Every password is GENERATED** — 12 characters of `_PW_ALPHABET` (no 0/O,
+  1/l/I), ≈ 70 bits (`web_auth.PASSWORD_LENGTH`; 10 before). Nobody types one:
+  `POST /api/auth/web/password` (the typed change) answers **410
+  `custom_password_off`**, and an admin's create / reset ignores a `password`
+  in its body.
+- **«Yangi parol yaratish»** — `POST /api/auth/web/password/new`, the person's
+  OWN login, from a browser, the Android app or Telegram; nothing typed, the
+  session is the proof. Every other session ends (`token_version`); a browser
+  caller gets a fresh token and sees the password ONCE in the dialog
+  (`NewPasswordModal`, `PasswordOnce` in `pages/Profile.jsx`) and also by DM; a
+  Telegram caller gets it from the bot (and in the answer only if no DM went
+  out, so a password is never delivered nowhere). An «open as» tab is refused
+  (`impersonated`): it is not the person.
+- **No readable copy is kept.** `web_auth.set_password` clears `password_enc`
+  on every write (`keep_copy=True` is the demo world's alone, `demo_seed`), and
+  `password_rotation.wipe_copies` clears any left on every boot. A password is
+  readable only in the one DM or screen it is delivered to. An admin's create /
+  reset that reached NOBODY in Telegram returns `password` in its answer, shown
+  once in a dialog for the admin to hand over (`weblogin.adminOnceHint`); the
+  card itself says passwords are never stored or shown.
+- **The 15:00 change of every password** (`services/password_rotation.py`,
+  ⚠ temporary): at 15:00 Tashkent on 7 Dec 2026 every login in the production
+  table got a new password and a bumped `token_version` (every browser and
+  Android sign-in ended; Telegram untouched), in ONE transaction; each holder
+  got theirs by DM (`dm_credentials(kind="rotation")`); a disabled login, an
+  ended leader or an archived unit changed silently; the logins the bot reached
+  nobody for went into ONE Excel file to the operator alone
+  (`REPORT_CHAT_BURKHON`). Claimed by inserting the app setting
+  `password_rotation_2026_12_07` (one worker runs it), never started by a
+  worker booting after 18:00 that day, never in a dev checkout. Remove the
+  module and its two lifespan lines once the flag reads «done».
+- The credential DM says how to get the next password («Profil» → «Yangi parol
+  yaratish»), in three occasions: a new login, the rotation, a self-made one
+  (`_CRED_HEAD`).
 
 ## A password session holds the PROFILE's permissions only (2026-11-11)
 
