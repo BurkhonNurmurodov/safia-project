@@ -332,12 +332,47 @@ tiles) to whoever may read the machine — the browser keeps them
 - The day is the Tashkent calendar day (`equipment_clean_day.today()`), the
   one place a shift-shaped day would change it.
 
+### The camera inside the Android app (2026-12-07)
+
+The operator: «It should be possible to take pictures on app also». In the
+Safia IMS Android app a frame opened the FILE PICKER, never the camera: the
+page's `<input type=file capture="environment">` reaches the app's
+`onShowFileChooser`, whose picker (`FileHandoff.pickerIntent`,
+ACTION_GET_CONTENT) ignores `capture`. So inside the app (`inAndroidApp()`)
+a frame now opens **`CameraSheet`** (`components/ui/CameraSheet.jsx`) — a
+live camera drawn by the page itself (`getUserMedia`, which the app already
+grants this origin): one shutter, «Фото 1 / 3» in its head, each shot goes
+into the next empty frame (shrunk by `shrinkPhoto`, stamped with the phone's
+own clock in the EXIF form `parse_taken` reads) and the camera closes by
+itself after the last. Everywhere else — Telegram, a phone's browser —
+nothing changed: the frame still opens the phone's own camera input.
+
+- **The lens is ProofCamera's**: the main back lens, never the ultra-wide
+  or the fused virtual one, the lens that worked remembered — the rules
+  moved word for word into `utils/cameraLens.js` and both cameras read them
+  (one remembered lens per phone, `proof.camera.lens4.environment`).
+- **A camera that cannot open says why** (permission refused · no camera ·
+  failed — the shutter hides, «Повторить» tries again) and offers «Выбрать
+  файл», the frame's own file input: the photo then passes the same server
+  rules as before (the 12-hour old-photo check). The file is a way out of a
+  dead camera, not a second road — whether the page should take ONLY the
+  camera is still ruling 3 below.
+- The camera stops when the app goes to the background and opens again on
+  return; a camera the phone takes away mid-use (a call) is reopened twice.
+- **Telegram Desktop on a computer lists no camera at all**, so there a
+  frame can only ever open the file dialog — the page is a phone's job.
+- No app release was needed: the page draws the camera, so the deploy
+  carried it. The native picker still ignores `capture` for every other
+  upload in the app (a fix there is an app release — `docs/android.md`).
+
 ### Not built — the operator's next rulings
 
 1. **The time**: by when the photos are due, and what a late one is. Today a
    machine is «not sent» all day and nothing else happens.
 2. **Reminders**: none are sent (Telegram or otherwise).
 3. **Camera only?** — the page uses the phone's camera input; Telegram on iOS
-   still offers the gallery. The in-app camera would close that.
+   still offers the gallery. The Android app opens `CameraSheet` since
+   2026-12-07, which keeps «Выбрать файл» only for a camera that cannot open;
+   using it in Telegram too, and dropping the file, would close this.
 4. **Cost**: every working machine's sending is one AI call with three photos
    (a sent-back machine, one more each time).

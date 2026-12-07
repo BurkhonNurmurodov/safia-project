@@ -11,9 +11,11 @@ import KPICard from "../../components/ui/KPICard";
 import { Meter } from "../../components/ui/Meter";
 import Button from "../../components/ui/Button";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
+import CameraSheet from "../../components/ui/CameraSheet";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
+import { inAndroidApp } from "../../utils/session";
 import { fill } from "./ecText";
 import { StatusTag, ServerPhotos } from "./parts";
 import { STATUS, cameraClock, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
@@ -123,7 +125,7 @@ function MachineCard({ item, photos, T, onSent, toast }) {
       ) : (
         <>
           {again && check && <Verdict check={check} photos={photos} T={T} />}
-          <ShotForm item={item} photos={photos} T={T} onSent={onSent} toast={toast} />
+          <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} />
         </>
       )}
     </article>
@@ -158,13 +160,23 @@ function Verdict({ check, photos, T }) {
 // The three frames, «works / broken», and the button that always does the next
 // thing. A photo is read for its camera clock BEFORE it is shrunk (the shrink
 // drops it), then kept here until it is sent.
-function ShotForm({ item, photos, T, onSent, toast }) {
+//
+// Where the device's camera input is not honoured — the Safia IMS Android app
+// hands `capture` to the FILE picker — a frame opens the in-page camera
+// (`CameraSheet`) instead: it fills the frame tapped, then each empty one in
+// turn, and closes when none is left (2026-12-07). Everywhere else the input
+// opens the phone's own camera, as before.
+const IN_PAGE_CAMERA = inAndroidApp();
+
+function ShotForm({ item, name, photos, T, onSent, toast }) {
   const [broken, setBroken] = useState(false);
   const [note, setNote] = useState("");
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [working, setWorking] = useState(() => Array(photos).fill(false));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
+  // the frame the in-page camera is filling, or null while it is closed
+  const [camAt, setCamAt] = useState(null);
   const inputs = useRef([]);
   const live = useRef(shots);
   useEffect(() => { live.current = shots; }, [shots]);
@@ -175,7 +187,7 @@ function ShotForm({ item, photos, T, onSent, toast }) {
   const next = shots.findIndex((s) => !s);
   const left = photos - have;
 
-  const take = (i) => inputs.current[i]?.click();
+  const take = (i) => (IN_PAGE_CAMERA ? setCamAt(i) : inputs.current[i]?.click());
   const put = (i, shot) => setShots((cur) => {
     const out = [...cur];
     if (out[i]) URL.revokeObjectURL(out[i].url);
@@ -192,6 +204,23 @@ function ShotForm({ item, photos, T, onSent, toast }) {
     setWorking((w) => w.map((v, j) => (j === i ? false : v)));
     put(i, { file: ready, url: URL.createObjectURL(ready), taken });
     if (bad === i) setBad(null);
+  };
+
+  // A shot from the in-page camera: its clock is the one it was taken at.
+  const onCamShot = async (file, taken) => {
+    const i = camAt;
+    if (i == null) return;
+    const ready = await shrinkPhoto(file);
+    put(i, { file: ready, url: URL.createObjectURL(ready), taken });
+    if (bad === i) setBad(null);
+    const after = shots.findIndex((s, j) => j !== i && !s);
+    setCamAt(after >= 0 ? after : null);
+  };
+  // The camera could not open: the file picker for the same frame, from the tap.
+  const camFile = () => {
+    const i = camAt;
+    setCamAt(null);
+    if (i != null) inputs.current[i]?.click();
   };
 
   const send = async () => {
@@ -252,6 +281,11 @@ function ShotForm({ item, photos, T, onSent, toast }) {
         onClick={ready ? send : () => take(next)}>
         {ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
       </Button>
+
+      {IN_PAGE_CAMERA && (
+        <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot} onFile={camFile}
+          title={name} step={camAt != null ? fill(T.camStep, { i: camAt + 1, n: photos }) : ""} />
+      )}
     </div>
   );
 }

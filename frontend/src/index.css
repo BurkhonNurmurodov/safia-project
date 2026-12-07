@@ -446,6 +446,10 @@ body.sidebar-open { overflow: hidden; }
 @keyframes tipIn { from { opacity: 0; transform: translateY(2px); } }
 .tip { animation: tipIn .1s var(--ease-out); }
 .fade-in { animation: modalFade .2s var(--ease-out); }
+/* A camera's shutter (CameraSheet): a white wash fading as the shot is taken.
+   At rest it is invisible, so with motion off nothing shows at all. */
+@keyframes camFlash { from { opacity: .75; } to { opacity: 0; } }
+.cam-flash { opacity: 0; animation: camFlash .28s var(--ease-out); }
 
 /* A toast at the bottom edge rises into place rather than dropping onto it. */
 @keyframes toastInUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -540,7 +544,7 @@ body.sidebar-open { overflow: hidden; }
 .nav-item:active:not([aria-current="page"]) { background: var(--hover-bg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .pop, .sheet, .sheet-card, .sheet-backdrop, .tip, .fade-in, .side-in, .rise-in { animation: none !important; }
+  .pop, .sheet, .sheet-card, .sheet-backdrop, .tip, .fade-in, .side-in, .rise-in, .cam-flash { animation: none !important; }
   .seg-ind, .seg-btn { transition: none !important; }
   .btn { transition: none; }
 }
