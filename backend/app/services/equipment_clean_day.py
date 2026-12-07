@@ -114,6 +114,46 @@ def forget() -> None:
     _cache["at"] = 0.0
 
 
+def tie_people(db: Session, vids: Iterable[str]) -> list[dict]:
+    """The people «Mas'ul shaxs» names, tied to their own profiles where none
+    of a role carries their Verifix id yet (`verifix_sync.tie_named`, 2026-12-07:
+    an admin named himself and the page said «profili yo'q», so he could not
+    send). Called after every /equipment save that names somebody, and once at
+    boot for the names already there. Commits; never raises — a failure leaves
+    the machine as it stood. Returns the ties made, each with its `vid`."""
+    from app.services import action_log, verifix_sync
+    out: list[dict] = []
+    for vid in sorted({v for v in vids if v}):
+        try:
+            made = verifix_sync.tie_named(db, vid)
+            db.commit()
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            log.exception("equipment clean: tying the profiles of %s", vid)
+            continue
+        for t in made:
+            log.info("equipment clean: %s tied to Verifix %s (%s)", t["key"], vid, t["how"])
+            role, ref = parse_profile_key(t["key"])
+            action_log.record_system("org", "org.verifix_tie_named", db=db, target_kind="profile",
+                                     target_id=ref, target_name=t["name"],
+                                     details=[("role", role), ("vfx_id", vid), ("how", t["how"])])
+            out.append({**t, "vid": vid})
+    if out:
+        forget()
+    return out
+
+
+def tie_named_at_boot() -> None:
+    """Boot step (`later`): every «Mas'ul shaxs» already named, tied as a save
+    would tie it. Idempotent — a person already carried is left alone."""
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        vids = [r[0] for r in db.query(Equipment.responsible_id)
+                .filter(Equipment.responsible_id != "").distinct()]
+        if vids:
+            tie_people(db, vids)
+
+
 def own_pages(db: Session, key: Optional[str]) -> list[str]:
     """The pages a POSITION opens by being responsible for equipment — what the
     org chart adds to its access answer (`org_chart.resolve_access`)."""
