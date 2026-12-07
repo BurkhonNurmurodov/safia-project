@@ -1,5 +1,5 @@
-"""«ПЛАН/ФАКТ из SAP» (`services/sap_qty`, 2026-12-07): on a switched-on
-unit-day a SAP-coded line's ПЛАН/ФАКТ are the file's numbers and nothing typed;
+"""«ПЛАН из SAP» (`services/sap_qty`, 2026-12-07): on a switched-on unit-day a
+SAP-coded line's ПЛАН is the file's number and never typed, its ФАКТ typed;
 a code-less line stays typed; days outside the era read as before. The page
 (`compute_dashboard`) and the загрузка loop (`_line_minutes`) answer alike.
 
@@ -41,15 +41,17 @@ class Eras(unittest.TestCase):
 class SharedRow(unittest.TestCase):
     def test_sap_day_reads_snapshot_flagged(self):
         self.assertEqual(sap_qty.shared_row(_row("F1", 240, 10, po=999, ao=5), True),
-                         (240.0, 10.0, True, True))
+                         (240.0, 5.0, True, True))
+        self.assertEqual(sap_qty.shared_row(_row("F1", 240, 10, po=999), True),
+                         (240.0, 10.0, True, False))
 
     def test_codeless_line_stays_typed(self):
         key = daily_key(None, "Донат")
         self.assertEqual(sap_qty.shared_row(_row(key, 0, 0, po=30), True),
                          (30.0, 0.0, True, False))
-        self.assertTrue(sap_qty.typed_counts(True, key))
-        self.assertFalse(sap_qty.typed_counts(True, "F1"))
-        self.assertTrue(sap_qty.typed_counts(False, "F1"))
+        self.assertEqual(sap_qty.line_row(True, key, 3, 4), (3.0, 4.0))
+        self.assertEqual(sap_qty.line_row(True, "F1", 3, 4), (None, 4.0))
+        self.assertEqual(sap_qty.line_row(False, "F1", 3, None), (3.0, None))
 
     def test_other_day_unchanged(self):
         self.assertEqual(sap_qty.shared_row(_row("F1", 240, 10, po=999), False),
@@ -57,14 +59,15 @@ class SharedRow(unittest.TestCase):
 
 
 class LineMinutes(unittest.TestCase):
-    def test_sap_line_counts_past_the_typed_only_floor(self):
-        # 60 s per piece → minutes = qty. A typed per-line value is dropped by
-        # the reader (typed_counts) before the loop sees it.
+    def test_sap_plan_counts_past_the_typed_only_floor(self):
+        # 60 s per piece → minutes = qty. The per-line typed ПЛАН is dropped by
+        # the reader (line_row), the typed ФАКТ counts.
         lbk = {(WC, "F1"): [("F1#1", 60.0)]}
         shared = {(WC, "F1", D): sap_qty.shared_row(_row("F1", 240, 12, po=5), True)}
-        pm, am = line_minutes(lbk, shared, {}, 60.0, sap_off={(WC, "F1", "F1#1")})
+        per_line = {(WC, "F1", D, "F1#1"): sap_qty.line_row(True, "F1", 7, 9)}
+        pm, am = line_minutes(lbk, shared, per_line, 60.0, sap_off={(WC, "F1", "F1#1")})
         self.assertEqual(pm[(WC, D)], 240.0)
-        self.assertEqual(am[(WC, D)], 12.0)
+        self.assertEqual(am[(WC, D)], 9.0)
 
 
 def _dash(sap_qty_on):
@@ -93,10 +96,12 @@ def _dash(sap_qty_on):
 class Dashboard(unittest.TestCase):
     def test_on(self):
         rows = {r["id"]: r for r in _dash(True)["rows"]}
-        self.assertEqual((rows[1]["plan_qty"], rows[1]["actual_qty"]), (240.0, 30.0))
+        # ПЛАН = SAP reja; ФАКТ = the typed per-line 3, not SAP fakt 30
+        self.assertEqual((rows[1]["plan_qty"], rows[1]["actual_qty"]), (240.0, 3.0))
         self.assertTrue(rows[1]["sap_locked"])
         self.assertFalse(rows[1]["plan_overridden"])
-        # no SAP row → 0, still locked
+        self.assertTrue(rows[1]["actual_overridden"])
+        # no SAP row → ПЛАН 0, still locked; nothing typed → ФАКТ 0
         self.assertEqual((rows[2]["plan_qty"], rows[2]["actual_qty"]), (0.0, 0.0))
         self.assertTrue(rows[2]["sap_locked"])
         # code-less → typed, editable

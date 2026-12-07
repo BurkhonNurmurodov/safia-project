@@ -520,12 +520,9 @@ def cell_zagruzka(
     ).all():
         if wc_code(lo.work_center) not in wanted_wcs:
             continue
-        if not sap_qty.typed_counts(sap_qty.on_day(sq, mgr.id, lo.date), lo.qty_key):
-            continue
-        per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
-            (float(lo.plan_override) if lo.plan_override is not None else None),
-            (float(lo.actual_override) if lo.actual_override is not None else None),
-        )
+        per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
+            sap_qty.on_day(sq, mgr.id, lo.date), lo.qty_key,
+            lo.plan_override, lo.actual_override)
 
     # One engine run per catalog span, each handed only its own dates (a unit
     # with no dated edit in the range is one span and reads the same floats).

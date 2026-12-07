@@ -1,21 +1,23 @@
-"""«ПЛАН/ФАКТ из SAP» — a unit whose ПЛАН and ФАКТ ARE the SAP file's numbers.
+"""«ПЛАН из SAP» — a unit whose ПЛАН IS the SAP file's number; ФАКТ is typed.
 
 The operator, 2026-12-07, for Suvonov Elshod's unit: «Plan and Actual column …
 not written by hand … plans should take from SAP plan, and fact from SAP fact».
 Asked, they chose: a per-unit admin switch (on for Suvonov), counting from the
 day it is switched on (past days keep the typed numbers they were read with),
 and «in the product no sap code don't touch the plan and actual» — a code-less
-line is still typed by its brigadir.
+line is still typed by its brigadir. The same day, once it was live: «we have
+to open the actual written by hand» — ФАКТ is typed again on every line, so
+only ПЛАН is SAP's.
 
 So on a SAP day of such a unit, for every line WITH a SAP code:
-  ПЛАН = the stored snapshot `pp_daily.plan_qty`, ФАКТ = `pp_daily.actual_qty`
-  for its (SAP code, Команда) — exactly the «SAP reja» / «SAP fakt» columns —
-  and 0 where the file has no row; whatever was typed (`pp_line_daily`, the
-  group's `*_override`) is ignored, kept stored, and refused on write.
-A code-less line (`pp_calc.is_local_key`) reads its typed value as everywhere.
+  ПЛАН = the stored snapshot `pp_daily.plan_qty` for its (SAP code, Команда) —
+  exactly the «SAP reja» column — and 0 where the file has no row; a typed
+  ПЛАН (`pp_line_daily.plan_override`, the group's `plan_override`) is ignored,
+  kept stored, and refused on write. ФАКТ is typed, read as everywhere.
+A code-less line (`pp_calc.is_local_key`) reads its typed values as everywhere.
 
 THE place the rule lives: `on_day` answers «is this unit-day SAP's», and
-`shared_row` / `drop_typed` turn a unit's quantity reads into what
+`shared_row` / `line_row` turn a unit's quantity reads into what
 `pp_calc._line_minutes` already understands (a snapshot flagged «typed» counts
 on every line, past `sap_off` and `TYPED_ONLY_FROM`). Every reader that builds
 those inputs — `zagruzka_source._labor_inputs`, `/live`, `/zagruzka-cell`, the
@@ -80,7 +82,7 @@ def eras(db: Session) -> dict[int, list[tuple[date, Optional[date]]]]:
 
 
 def on_day(all_eras: dict, mid, day) -> bool:
-    """Are this unit's ПЛАН/ФАКТ SAP's on this day?"""
+    """Is this unit's ПЛАН SAP's on this day?"""
     if mid is None or day is None:
         return False
     for lo, hi in all_eras.get(int(mid), ()):
@@ -142,10 +144,13 @@ def forget_caches() -> None:
 def shared_row(d, sap: bool) -> tuple:
     """The `shared` tuple `pp_calc._line_minutes` reads for one `pp_daily` row
     (plan, actual, plan typed?, actual typed?). On a SAP unit-day a SAP-coded
-    row is the snapshot, flagged as «typed» so no gate silences it; a code-less
-    row, and every row of any other day, is read as it always was."""
+    row's ПЛАН is the snapshot, flagged as «typed» so no gate silences it, and
+    its ФАКТ is read as typed; a code-less row, and every row of any other
+    day, is read as it always was."""
     if sap and not _local(d.sap_code):
-        return (float(d.plan_qty or 0), float(d.actual_qty or 0), True, True)
+        return (float(d.plan_qty or 0),
+                float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
+                True, d.actual_override is not None)
     return (
         float((d.plan_override if d.plan_override is not None else d.plan_qty) or 0),
         float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
@@ -153,9 +158,13 @@ def shared_row(d, sap: bool) -> tuple:
     )
 
 
-def typed_counts(sap: bool, qty_key) -> bool:
-    """Does a typed per-line value (`pp_line_daily`) count for this line-day?"""
-    return not (sap and not _local(qty_key))
+def line_row(sap: bool, qty_key, plan_override, actual_override) -> tuple:
+    """The `per_line` pair (plan, actual) for one `pp_line_daily` row — None =
+    not typed. On a SAP unit-day a SAP-coded line's typed ПЛАН does not count
+    (the snapshot answers); its typed ФАКТ does."""
+    plan = None if (sap and not _local(qty_key)) else plan_override
+    return ((float(plan) if plan is not None else None),
+            (float(actual_override) if actual_override is not None else None))
 
 
 def _local(key) -> bool:

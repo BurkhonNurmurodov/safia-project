@@ -687,12 +687,9 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         PPLineDaily.date >= date_from,
         PPLineDaily.date <= date_to,
     ).all():
-        if not sap_qty.typed_counts(sap_qty.on_day(sq, lo.manager_id, lo.date), lo.qty_key):
-            continue
-        per_line[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
-            (float(lo.plan_override) if lo.plan_override is not None else None),
-            (float(lo.actual_override) if lo.actual_override is not None else None),
-        )
+        per_line[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
+            sap_qty.on_day(sq, lo.manager_id, lo.date), lo.qty_key,
+            lo.plan_override, lo.actual_override)
     return prods, shared, per_line
 
 

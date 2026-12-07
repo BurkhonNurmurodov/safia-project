@@ -2335,10 +2335,10 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     # behind a closed day rewrites a number the unit has already signed. An
     # admin re-opens the day first (`can_reopen` on the payload says who may).
     idle_lock.require_open(db, mid, day)
-    # «ПЛАН/ФАКТ из SAP» (services/sap_qty): on such a unit-day a SAP-coded
-    # line's ПЛАН/ФАКТ are the file's numbers — a typed one would be stored and
-    # read by nobody, so it is refused. A code-less line is typed as ever.
-    if (body.field in ("plan", "actual") and not is_local_key(body.sap_code)
+    # «ПЛАН из SAP» (services/sap_qty): on such a unit-day a SAP-coded line's
+    # ПЛАН is the file's number — a typed one would be stored and read by
+    # nobody, so it is refused. ФАКТ, and a code-less line, are typed as ever.
+    if (body.field == "plan" and not is_local_key(body.sap_code)
             and sap_qty.on_day(sap_qty.eras(db), mid, day)):
         raise HTTPException(status_code=409, detail="sap_qty_locked")
 

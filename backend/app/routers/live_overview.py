@@ -137,12 +137,9 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
                 updated = d.updated_at
         per_line: dict = {}
         for lo in by_line.get(uid, []):
-            if not sap_qty.typed_counts(sap_qty.on_day(sq, uid, lo.date), lo.qty_key):
-                continue
-            per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
-                (float(lo.plan_override) if lo.plan_override is not None else None),
-                (float(lo.actual_override) if lo.actual_override is not None else None),
-            )
+            per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
+                sap_qty.on_day(sq, uid, lo.date), lo.qty_key,
+                lo.plan_override, lo.actual_override)
             if lo.updated_at is not None and (updated is None or lo.updated_at > updated):
                 updated = lo.updated_at
         pm, am = line_minutes(lines_by_key, shared, per_line, _SEC_PER_MIN, sap_off)

@@ -1771,12 +1771,11 @@ export default function Production() {
   // count 0), and the «Manba» column and the per-line SAP switch, which answer
   // whether the file fills ПЛАН/ФАКТ, are not drawn: it fills them on no line.
   const typedOnly = !!data?.typed_only;
-  // «ПЛАН/ФАКТ из SAP» (services/sap_qty, 2026-12-07): on such a unit-day a
-  // SAP-coded row (`sap_locked`) IS the file's numbers — read-only, «—» where
-  // the file has no row for it. A code-less row is typed as everywhere else.
-  const shownQty = (r, field) => (r.sap_locked
-    ? ((field === "actual" ? r.sap_actual_qty : r.sap_plan_qty) == null ? null
-      : (field === "actual" ? r.actual_qty : r.plan_qty))
+  // «ПЛАН из SAP» (services/sap_qty, 2026-12-07): on such a unit-day a
+  // SAP-coded row's ПЛАН (`sap_locked`) IS the file's number — read-only, «—»
+  // where the file has no row for it. ФАКТ, and a code-less row, are typed.
+  const shownQty = (r, field) => (r.sap_locked && field === "plan"
+    ? (r.sap_plan_qty == null ? null : r.plan_qty)
     : field === "actual"
       ? (typedOnly && !r.actual_overridden ? null : r.actual_qty)
       : (typedOnly && !r.plan_overridden ? null : r.plan_qty));
@@ -3028,9 +3027,8 @@ export default function Production() {
       // group figure is not sharing one.
       case "fact":
         return (
-          <QtyCell key={key} col={key} row={i} readOnly={!dayOpen || r.sap_locked}
-            title={r.sap_locked ? t("production.qty.sapLocked")
-              : typedOnly ? (r.actual_overridden ? undefined : t("production.qty.notTyped"))
+          <QtyCell key={key} col={key} row={i} readOnly={!dayOpen}
+            title={typedOnly ? (r.actual_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.actual_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
             value={shownQty(r, "actual")} onSave={saveOverride(r, "actual")} />
@@ -3730,7 +3728,7 @@ export default function Production() {
             <div className="mt-2 grid grid-cols-3 gap-2 items-end">
               <QtyField label={F.plan} value={shownQty(r, "plan")} readOnly={!dayOpen || r.sap_locked}
                 aria={fillF(F.editQty, { what: F.plan, name: nm })} onSave={saveOverride(r, "plan")} />
-              <QtyField label={F.fact} value={shownQty(r, "actual")} readOnly={!dayOpen || r.sap_locked}
+              <QtyField label={F.fact} value={shownQty(r, "actual")} readOnly={!dayOpen}
                 aria={fillF(F.editQty, { what: F.fact, name: nm })} onSave={saveOverride(r, "actual")} />
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-xs font-medium" style={{ color: "var(--text-3)" }}>{F.vyp}</span>
