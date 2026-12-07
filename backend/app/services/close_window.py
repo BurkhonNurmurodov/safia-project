@@ -34,7 +34,8 @@ KEYS = {1: "day_close_after_shift_1", 2: "day_close_after_shift_2"}
 FALLBACK = {1: "12:00", 2: "23:00"}
 
 __all__ = ["KEYS", "FALLBACK", "defaults", "set_default", "opens_at", "lock", "refusal",
-           "AUTO_FROM", "AUTO_AT", "AUTO_AT_FRI_S2", "auto_at", "auto_due"]
+           "AUTO_FROM", "AUTO_AT", "AUTO_AT_FRI_S2", "AUTO_AT_PLANT", "plant_of",
+           "auto_at", "auto_due"]
 
 # The platform closes a day itself (the operator, 2026-11-21): shift-day D at
 # D+1, S1 10:00 and S2 19:00 (Tashkent), from the shift-day 21.11 on. ONE pair
@@ -44,6 +45,15 @@ __all__ = ["KEYS", "FALLBACK", "defaults", "set_default", "opens_at", "lock", "r
 AUTO_FROM = date(2026, 11, 21)
 AUTO_AT = {1: "10:00", 2: "19:00"}
 AUTO_AT_FRI_S2 = "21:00"
+
+# A plant whose day closes on its OWN clock (the operator, 2026-12-07): Almaty
+# works 17:00 → 02:00 and the shift belongs to the day it STARTED — its units
+# stay shift 1, whose 08:00 → 08:00 frame (`verifix_live.day_frame`) holds that
+# whole night under its start date. Its shift-day D closes at D+1 19:00, two
+# hours into the next shift (the brigadir's time to settle yesterday), every
+# day of the week — the Friday rule is shift 2's. Keyed by `factories.code`
+# (case ignored), like `leader_ai.PLANT_CLOCK`; it wins over the shift's clock.
+AUTO_AT_PLANT = {"Almaty": "19:00"}
 
 
 def _min(v: str) -> int:
@@ -119,16 +129,35 @@ def refusal(lk: dict) -> str:
     return f"Kunni soat {lk['close_from']} dan keyin yopish mumkin."
 
 
-def auto_at(shift: Optional[int], day: date) -> datetime:
-    """The moment the platform closes shift-day `day` itself: D+1 at
+def _plant_clock(plant: Optional[str]) -> Optional[str]:
+    key = str(plant or "").strip().lower()
+    return next((v for k, v in AUTO_AT_PLANT.items() if k.lower() == key), None) if key else None
+
+
+def plant_of(db: Session) -> dict[int, str]:
+    """manager id → its plant's code, for the live units of a plant that closes
+    on its own clock (`AUTO_AT_PLANT`) — one query, read once per pass."""
+    from sqlalchemy import func
+    from app.models import Factory
+    codes = [c.lower() for c in AUTO_AT_PLANT]
+    return {int(mid): code for mid, code in
+            db.query(Manager.id, Factory.code)
+            .join(Factory, Factory.id == Manager.factory_id)
+            .filter(func.lower(Factory.code).in_(codes), Manager.archived.is_(False)).all()}
+
+
+def auto_at(shift: Optional[int], day: date, plant: Optional[str] = None) -> datetime:
+    """The moment the platform closes shift-day `day` itself: D+1 at the
+    plant's own clock (`AUTO_AT_PLANT`) when its plant has one, else at
     `AUTO_AT`, or `AUTO_AT_FRI_S2` when D+1 is a Friday and the unit is S2."""
     on = day + timedelta(days=1)
     s = shift if shift in AUTO_AT else 1
-    clock = AUTO_AT_FRI_S2 if s == 2 and on.weekday() == 4 else AUTO_AT[s]
+    clock = (_plant_clock(plant)
+             or (AUTO_AT_FRI_S2 if s == 2 and on.weekday() == 4 else AUTO_AT[s]))
     h, m = clock.split(":")
     return datetime.combine(on, time(int(h), int(m)), tzinfo=TZ)
 
 
-def auto_due(shift: Optional[int], day: date, now: datetime) -> bool:
+def auto_due(shift: Optional[int], day: date, now: datetime, plant: Optional[str] = None) -> bool:
     """Has the platform's own close clock of shift-day `day` come round?"""
-    return day >= AUTO_FROM and now >= auto_at(shift, day)
+    return day >= AUTO_FROM and now >= auto_at(shift, day, plant)

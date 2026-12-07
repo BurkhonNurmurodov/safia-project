@@ -15105,6 +15105,82 @@ def reopen_s2_nov26() -> None:
         db.close()
 
 
+# ── 7 Dec: Almaty's 6 Dec day reopened until 19:00 (docs/data-fixes.md) ──
+# The operator, Monday 2026-12-07 13:30: «The Almaty plant's shift is from 5PM
+# to 2AM … the auto closure should be at 7PM next shift. Like today is 7th Dec.
+# Today on 7PM (19:00) last shift (day) should be closed.» `close_window.
+# AUTO_AT_PLANT` moves the clock; the old one (shift 1, D+1 10:00) had already
+# had its turn at 6 Dec this morning. So an Almaty unit-day of 6.12 the
+# «System» closed is reopened like «Qayta ochish» (the close and its copy go, a
+# Jurnal row, the `live_day_reopened` notice) WITHOUT its once-only
+# `auto_close` marker, so 19:00 closes it again. Documents the 10:00 close
+# settled stay as it left them. A day a person closed is left alone. Called
+# from `staff_live.auto_close_due` — the copy holding the jobs lock, so an old
+# worker on the 10:00 clock can never re-close behind it — and a no-op from
+# 19:00 on.
+ALMATY_REOPEN_DEC06_FLAG = "oneshot:reopen_almaty_dec06_until_19"
+_ALMATY_REOPEN_DAY = date(2026, 12, 6)
+_almaty_reopen_failed = False
+
+
+def reopen_almaty_dec06() -> None:
+    global _almaty_reopen_failed
+    from app.models import LiveDayClose, LiveDayNotice
+    from app.routers import staff_live
+    from app.services import action_log, close_window, live_projection
+
+    d = _ALMATY_REOPEN_DAY
+    until = close_window.auto_at(1, d, "Almaty")
+    if datetime.now(until.tzinfo) >= until:
+        return
+    title = "Almaty · 06.12 kuni 19:00 gacha ochildi"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ALMATY_REOPEN_DEC06_FLAG).first():
+            return
+        units = list(close_window.plant_of(db))
+        closes = (db.query(LiveDayClose)
+                  .filter(LiveDayClose.day == d, LiveDayClose.closed_by_name == "System",
+                          LiveDayClose.manager_id.in_(units))
+                  .order_by(LiveDayClose.manager_id).all()) if units else []
+        mids = [c.manager_id for c in closes]
+        removed = {}
+        for c in closes:
+            db.delete(c)
+            db.query(LiveDayNotice).filter_by(kind="auto_close", manager_id=c.manager_id, day=d).delete()
+            removed[c.manager_id] = live_projection.unproject(db, c.manager_id, d)
+        db.add(AppSetting(key=ALMATY_REOPEN_DEC06_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        names = {m: staff_live._unit_name(db, m) or f"#{m}" for m in mids}
+        for mid in mids:
+            action_log.record_system("attendance", "lab.live_day_reopened", db, target_kind="day",
+                                     target_id=f"{mid}:{d}", unit_id=mid, unit_name=names[mid], day=d,
+                                     details=[("date", str(d)), ("closed_by", "System"),
+                                              ("rows_removed", removed[mid])],
+                                     changes=[("status", "closed", "open")],
+                                     reason="Almaty: kun ertasi 19:00 da yopiladi (one-shot 2026-12-07)")
+            staff_live._notify(db, "live_day_reopened", {"reopener_name": "System", "date": d},
+                               units=(mid,), supervisors=(mid,), actor=0,
+                               subject=("live_day", f"{mid}:{d.isoformat()}"), ntype="warning")
+        print(f"[startup] Almaty 06.12 reopened until 19:00: {len(mids)} days (units on the plant: {len(units)})")
+        if mids:
+            _dm_report("ok", title, status=f"{len(mids)} ta kun ochildi",
+                       rows=[("🔓", "Ochilgan kunlar (bugun 19:00 da yana yopiladi)",
+                              [names[m] for m in mids])])
+        else:
+            _dm_report("ok", title, status="ochiladigan kun yo'q",
+                       notes=[("ℹ️", "06.12 ni tizim yopmagan (kimdir qo'lda yopgan, hech kim kelmagan "
+                                     "yoki hali ochiq). Yangi soat: kun ertasi 19:00.")])
+    except Exception as exc:  # noqa: BLE001 — the next minute tries again
+        db.rollback()
+        print(f"[startup] Almaty 06.12 reopen failed: {exc}")
+        if not _almaty_reopen_failed:
+            _almaty_reopen_failed = True
+            _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── 26 Nov: the Almaty plant's top-manager sees the Almaty plant only (docs/cells-and-org.md) ──
 # The operator, 2026-11-26, having created the account of the Almaty plant's
 # top-manager (Almaz Khusainov) and given it several screens: «All screens

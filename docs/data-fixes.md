@@ -1238,6 +1238,25 @@ resend the notification as brand new. also open their days until 9pm.»
   still passes and re-closes the days. A no-op from 21:00 on 27.11, flag
   `oneshot:reopen_s2_nov26_until_21`; the admins get a DM with the list.
 
+## Almaty's 6.12 day reopened until 19:00 (`startup.reopen_almaty_dec06`, 2026-12-07)
+
+The operator, Monday 2026-12-07 at 13:30, giving Almaty its own close clock
+(D+1 19:00 — docs/staff-live.md «The platform closes a day itself»): «Like
+today is 7th Dec. Today on 7PM (19:00) last shift (day) should be closed.» The
+old clock (shift 1, D+1 10:00) had already had its turn at 6.12 that morning.
+
+- **What it does, once:** an Almaty unit-day of 6.12 the «System» closed is
+  reopened like «Qayta ochish» (the close and its copy go, a Jurnal row, the
+  `live_day_reopened` notice) with its once-only `auto_close` marker DELETED,
+  so 19:00 closes it again. The admins get a DM — the days reopened, or that
+  there was none.
+- **Left alone:** a day a person closed, a day nobody came to (never closed),
+  and the documents the 10:00 close settled — approved by «System» stay
+  approved.
+- **Where it runs:** from `staff_live.auto_close_due` (the copy holding the jobs
+  lock — an old worker on the 10:00 clock could re-close behind a `later`
+  step). A no-op from 19:00 on 7.12, flag `oneshot:reopen_almaty_dec06_until_19`.
+
 ## The operator's own account loses its 12 Aug personal grants (`startup.operator_account_grants_nov30`, 2026-11-30)
 
 The operator set Islom Alixo'jayev's guest profile (guest:477) to «Uskunalar»
