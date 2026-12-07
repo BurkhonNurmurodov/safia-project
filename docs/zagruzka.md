@@ -122,6 +122,17 @@ for byte**; only where three numbers come from changes.
   its verifix labor, which do not depend on them. **That blank IS the
   warning** — the operator's decision: a unit finds out its numbers are
   missing by losing its figure.
+- **A unit with «Zagruzka hisoblanadi» OFF gets no marker at all**
+  (`managers.zagruzka_on`, 2026-12-07). `build_metrics_list` leaves such a
+  unit out, and the heatmap's marker loop used to read every unarchived unit,
+  so it found no figures for it and marked each closed day 👥 «Odam soni is
+  missing» — the Almaty unit (Karimov Islombek, №31) on 1–6 Dec, whose «Odam
+  soni» was typed every day and whose three team cells were on, while the
+  unit's own switch had stayed off since the plant was added. The loop now
+  reads the same units (`routers/heatmap.py`): an OFF unit is on no загрузка
+  table, markers included. For its figures to appear, switch the UNIT's
+  «Zagruzka hisoblanadi» on (its profile page); the cells' switch alone is not
+  enough. Test: `tests/test_heatmap_zagruzka_off.py`.
 - **`DailyMetrics.basis`** ("sheet" | "production") rides on every row so a
   reader can say WHICH half of a blank day is missing instead of guessing.
 - **Ojidaniya is weighed by the same number.** `idle_source._n_by_cell` is THE

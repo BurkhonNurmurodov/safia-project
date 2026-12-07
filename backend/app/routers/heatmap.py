@@ -105,7 +105,14 @@ def _heatmap(db: Session, date_from: date, date_to: date, shift: Optional[int], 
     # Precedence: not_closed → requests → no_headcount → no_labor.
     # Same scope as the metrics above — `scoped`, not the raw manager_id filter,
     # or a factory tab would grow pending markers for units it doesn't contain.
-    mgr_q = db.query(Manager.id, Manager.name).filter(Manager.archived.is_(False))
+    # And the same UNITS: a unit whose загрузка is switched off
+    # (`managers.zagruzka_on`) is left out of `build_metrics_list`, so it never
+    # has a cell here — read by this loop as «no headcount», it drew a row of 👥
+    # «Odam soni is missing» over days whose headcount WAS typed (the Almaty
+    # unit, 1–6 Dec 2026: «Odam soni» typed and every day closed, the unit's
+    # switch still off). Such a unit is on no загрузка table, markers included.
+    mgr_q = db.query(Manager.id, Manager.name).filter(Manager.archived.is_(False),
+                                                      Manager.zagruzka_on.is_(True))
     if shift:
         mgr_q = mgr_q.filter(Manager.shift == shift)
     if scoped is not None:
