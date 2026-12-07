@@ -274,6 +274,8 @@ async def lifespan(app: FastAPI):
     run(add_leader_ended_on)
     run(add_container_request_seen)
     run(add_container_request_accept)
+    from app.startup import add_pp_daily_by_op
+    run(add_pp_daily_by_op)                     # 7 Dec: pp_daily.sap_by_op — every PPDaily read selects it
     run(add_container_receipt_columns)
     run(add_container_send_columns)
     run(add_container_part_cells)
@@ -435,6 +437,8 @@ async def lifespan(app: FastAPI):
     later(cell_hours_akbarov_night)                   # 6 Dec: Akbarov Tursunali's unit works 20:00–07:00 (once)
     from app.startup import sap_qty_suvonov_on
     later(sap_qty_suvonov_on)                         # 7 Dec: Suvonov Elshod's Reja/Fakt read from SAP (once)
+    from app.startup import sap_phase_split_artikova
+    later(sap_phase_split_artikova)                   # 7 Dec: S00001436's 0040 / 0060 SAP reja apart, from 7 Dec (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323

@@ -13048,6 +13048,68 @@ def sap_qty_suvonov_on() -> None:
         db.close()
 
 
+def add_pp_daily_by_op() -> None:
+    """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.STEP_OP_SHIFT`): a
+    phase-split pair's shifted steps beside its snapshot. Additive, nullable —
+    every row reads as before. A `run` step: every PPDaily read selects it."""
+    from sqlalchemy import text
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE pp_daily ADD COLUMN IF NOT EXISTS sap_by_op JSONB"))
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] pp_daily.sap_by_op skipped: {exc}")
+    finally:
+        db.close()
+
+
+# ── S00001436's two A1231 steps read apart (docs/production-quantities.md) ──
+# 2026-12-07, the operator: in Artikova Masuda's unit the 0040 line (П/ф Мини
+# тарталетка) reads the order whose 0040 is today (859357, 1,260), the 0060
+# line the order finishing today (yesterday's 0040). The rule is
+# `pp_calc.STEP_OP_SHIFT`; this re-joins the pair from 7 Dec once, from the
+# stored files, SAP columns only — no typed value moves.
+ARTIKOVA_SPLIT_FLAG = "oneshot:sap_phase_split_s00001436_dec07"
+
+
+def sap_phase_split_artikova() -> None:
+    from datetime import date as _date
+    from app.routers.production import _rejoin_lines
+    from app.services.people import fold_name
+
+    title = "SAP reja fazalar bo'yicha · S00001436 · Artikova Masuda — 7 dekabrdan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_SPLIT_FLAG).first():
+            return
+        w = fold_name("Artikova Masuda")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=ARTIKOVA_SPLIT_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] S00001436 split: nothing done — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        res = _rejoin_lines(db, m.id, {("S00001436", "A1231")},
+                            since=_date(2026, 12, 7), commit=False, force=True)
+        db.add(AppSetting(key=ARTIKOVA_SPLIT_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] S00001436 split: {m.name} (#{m.id}) {res}")
+        _dm_report("ok", title, status=f"{res.get('days', 0)} kun",
+                   notes=[("ℹ️", "0040 qatori — bugun 0040 qilinadigan buyurtma; "
+                                 "0060 va «0040 / 0060» — bugun tugaydigan buyurtma.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] S00001436 split failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
 # 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
 # the container flow moved from 08:00 → 08:00 to 06:00 → 06:00

@@ -1568,6 +1568,10 @@ class PPDaily(Base):
     actual_qty      = Column(Numeric(14, 4), default=0)   # заголовок «Поставлено» (Excel «План пост», col M)
     plan_override   = Column(Numeric(14, 4), nullable=True)
     actual_override = Column(Numeric(14, 4), nullable=True)
+    # A phase-split pair's SHIFTED steps (pp_calc.STEP_OP_SHIFT, 2026-12-07):
+    # {"0040": {"plan_qty", "actual_qty"}}, never part of plan_qty/actual_qty
+    # above. None for every other pair.
+    sap_by_op       = Column(JSONB, nullable=True)
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (

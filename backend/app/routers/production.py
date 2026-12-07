@@ -764,6 +764,9 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             # (pp_calc.TYPED_ONLY_FROM) — never the override
             "sap_plan": float(d.plan_qty or 0),
             "sap_actual": float(d.actual_qty or 0),
+            # a phase-split pair's shifted steps (pp_calc.STEP_OP_SHIFT), read
+            # by the line whose «Faza» names one of them (pp_calc.line_sap)
+            "by_op": d.sap_by_op,
         }
 
     shift_min, global_pm = _constants(db)
@@ -777,6 +780,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             "sap_code": p.sap_code, "name": p.name, "work_center": p.work_center,
             "labor_time": (float(p.labor_time) if p.labor_time is not None else None),
             "sort_order": p.sort_order,
+            # its pinned «Faza» — picks a phase-split pair's step (pp_calc.line_sap)
+            "op": p.op,
             # Whether the SAP upload fills this line — resolved by the engine
             # through pp_calc.takes_sap, never here, so the page and the
             # загрузка cannot disagree about which rows the file answers for.
@@ -3182,7 +3187,7 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
         if (sku, op["wc"]) in exclude:            # left with its cell
             continue
         out.append((sku, op["wc"], op["order"], op["plan"],
-                    order_deliv.get(op["order"], 0.0)))
+                    order_deliv.get(op["order"], 0.0), op.get("op")))
     return out
 
 
@@ -3200,6 +3205,24 @@ def _moved_out_exclude(db, manager_id: int, day: date, products) -> set:
         return set()
     here = {(daily_key(p.sap_code, p.name), p.work_center or "") for p in products}
     return gone - here
+
+
+def _set_by_op(row, agg: dict, fields) -> None:
+    """Write a phase-split pair's per-step numbers (`pp_calc.STEP_OP_SHIFT`) onto
+    its snapshot row, only the fields this write restates; a pair that is not
+    split carries None."""
+    by_op = agg.get("by_op")
+    if by_op is None:
+        row.sap_by_op = None
+        return
+    old = dict(row.sap_by_op or {}) if set(fields) != {"plan_qty", "actual_qty"} else {}
+    new = {}
+    for o in set(old) | set(by_op):
+        v = dict(old.get(o) or {"plan_qty": 0.0, "actual_qty": 0.0})
+        for f in fields:
+            v[f] = float((by_op.get(o) or {}).get(f) or 0)
+        new[o] = v
+    row.sap_by_op = new
 
 
 def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
@@ -3251,7 +3274,7 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
     # a second spelling of it, and the startup migration that corrects already
     # stored days reads the same function.
     faza_agg = faza_quantities(_scoped_faza(faza_ops, order_sku, order_deliv,
-                                           products, own_wcs, catalog_skus, exclude))
+                                           products, own_wcs, catalog_skus, exclude), day)
 
     updated = 0
     if faza_agg and not pp_sap_counts(day):
@@ -3272,6 +3295,7 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
                 if k not in faza_agg:
                     r.plan_qty = 0
                     r.actual_qty = 0
+                    r.sap_by_op = None
         for (sap, wc), agg in faza_agg.items():
             row = rows.get((sap, wc))
             if row is None:
@@ -3281,6 +3305,7 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
                 rows[(sap, wc)] = row
             for f in fields:
                 setattr(row, f, agg[f])
+            _set_by_op(row, agg, fields)
             updated += 1
         if mode == "both":
             for k, r in rows.items():
@@ -3361,6 +3386,8 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
             if mode in ("actual", "both"):
                 row.actual_qty = agg["actual_qty"]
                 row.actual_override = None
+            _set_by_op(row, agg, {"plan": ("plan_qty",), "actual": ("actual_qty",),
+                                  "both": ("plan_qty", "actual_qty")}.get(mode, ()))
             updated += 1
 
         # A plan-only or actual-only upload does not replace the date, so the
@@ -3485,7 +3512,7 @@ def _load_slices(db, lo: date, hi: date) -> dict:
         faza_ups = [u for u in faza_ups if u.manager_id is None] or faza_ups
         ops[d] = [
             # stored faza row: [order, op, wc, sku, name, plan, status, date, conf]
-            {"order": str(r[0]), "wc": str(r[2] or ""), "plan": _num(r[5]),
+            {"order": str(r[0]), "op": str(r[1] or ""), "wc": str(r[2] or ""), "plan": _num(r[5]),
              "sku": (str(r[3]) if len(r) > 3 and r[3] and r[3] != "—" else None),
              "date": (r[7] if len(r) > 7 and r[7] else d)}
             for up in faza_ups for r in (up.rows or [])
@@ -3600,7 +3627,7 @@ def _backfill_manager(db, manager_id: int, since: Optional[date] = None) -> dict
 
 
 def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
-                  commit: bool = True) -> dict:
+                  commit: bool = True, force: bool = False) -> dict:
     """Fill the SAP snapshot for exactly these (SAP code, work centre) pairs on
     every stored date from `since` on, for a unit whose catalog has just gained
     or moved a line. A day before `since` read the catalog it had then
@@ -3641,7 +3668,9 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
     """
     if not pairs:
         return {"days": 0, "rows": 0, "skipped": False}
-    if manager_id in _autofill_off_ids(db):
+    # `force`: a one-shot re-stating SAP columns the uploads already reached
+    # (named per upload) — a unit off auto-fill is still filled on purpose.
+    if not force and manager_id in _autofill_off_ids(db):
         return {"days": 0, "rows": 0, "skipped": True}
     pp_catalog.lock(db, [manager_id], ns=pp_catalog.NS_QTY, shared=True)
     days = [d for (d,) in db.query(PPUpload.date).filter(
@@ -3662,7 +3691,7 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         products, own_wcs, catalog_skus = _sap_scope_of(cat)
         agg = faza_quantities(_scoped_faza(
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
-            _moved_out_exclude(db, manager_id, day, products)))
+            _moved_out_exclude(db, manager_id, day, products)), day)
         n = 0
         for (sap, wc), a in agg.items():
             if (sap, wc) not in pairs:
@@ -3676,6 +3705,7 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
                 db.add(row)
             row.plan_qty = a["plan_qty"]
             row.actual_qty = a["actual_qty"]
+            _set_by_op(row, a, ("plan_qty", "actual_qty"))
             n += 1
         if n:
             filled_days += 1
