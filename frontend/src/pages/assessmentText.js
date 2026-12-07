@@ -76,7 +76,10 @@ const uz = {
   matDeleted: "Material o'chirildi",
   matActions: "Amallar: {title}",
   matAddedBy: "Yukladi: {who}",
-  matHow: "Bu ro'yxatni faqat adminlar ko'radi. Nomzodga berish uchun materialni «Telegramga yuborish» bilan botdagi chatingizga oling va o'sha yerdan uzating.",
+  matHow: "Bu ro'yxatni «Ta'lim»ni ochadigan har kim ko'radi: materialni ochadi, yuklab oladi yoki o'ziga Telegramga yuboradi. Qo'shish, tahrirlash va o'chirish — faqat adminlar.",
+  // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
+  matHowLearner: "Nomini bosing: brauzerda fayl yuklab olinadi, Telegram ichida bot uni chatingizga yuboradi, havola yangi oynada ochiladi.",
+  matEmptyLearner: "Materiallar qo'shilganda shu yerda paydo bo'ladi.",
 
   dept: { okk: "OKK", hr: "HR", production: "Ishlab chiqarish", tb: "TB", kaizen: "Kaizen" },
   type: { theory: "Nazariy", practical: "Amaliy" },
@@ -407,7 +410,10 @@ const uz_cyrl = {
   matDeleted: "Материал ўчирилди",
   matActions: "Амаллар: {title}",
   matAddedBy: "Юклади: {who}",
-  matHow: "Бу рўйхатни фақат админлар кўради. Номзодга бериш учун материални «Telegramга юбориш» билан ботдаги чатингизга олинг ва ўша ердан узатинг.",
+  matHow: "Бу рўйхатни «Таълим»ни очадиган ҳар ким кўради: материални очади, юклаб олади ёки ўзига Telegramга юборади. Қўшиш, таҳрирлаш ва ўчириш — фақат админлар.",
+  // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
+  matHowLearner: "Номини босинг: браузерда файл юклаб олинади, Telegram ичида бот уни чатингизга юборади, ҳавола янги ойнада очилади.",
+  matEmptyLearner: "Материаллар қўшилганда шу ерда пайдо бўлади.",
 
   dept: { okk: "ОКК", hr: "HR", production: "Ишлаб чиқариш", tb: "ТБ", kaizen: "Кайдзен" },
   type: { theory: "Назарий", practical: "Амалий" },
@@ -731,7 +737,10 @@ const ru = {
   matDeleted: "Материал удалён",
   matActions: "Действия: {title}",
   matAddedBy: "Загрузил: {who}",
-  matHow: "Этот список видят только админы. Чтобы передать материал кандидату, получите его в свой чат с ботом через «Отправить в Telegram» и перешлите оттуда.",
+  matHow: "Этот список видит каждый, кто открывает «Обучение»: материал можно открыть, скачать или отправить себе в Telegram. Добавлять, изменять и удалять могут только админы.",
+  // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
+  matHowLearner: "Нажмите на название: в браузере файл скачается, внутри Telegram бот пришлёт его вам в чат, ссылка откроется в новом окне.",
+  matEmptyLearner: "Материалы появятся здесь, когда их добавят.",
 
   dept: { okk: "ОКК", hr: "HR", production: "Производство", tb: "ТБ", kaizen: "Кайдзен" },
   type: { theory: "Теория", practical: "Практика" },
@@ -1055,7 +1064,10 @@ const en = {
   matDeleted: "Material deleted",
   matActions: "Actions: {title}",
   matAddedBy: "Uploaded by: {who}",
-  matHow: "Only admins see this list. To give a material to a candidate, get it into your chat with the bot through «Send to Telegram» and forward it from there.",
+  matHow: "Everyone who opens «Education» sees this list: they can open a material, download it or send it to themselves in Telegram. Only admins add, edit and delete.",
+  // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
+  matHowLearner: "Tap a title: in a browser the file downloads, inside Telegram the bot sends it to your chat, and a link opens in a new window.",
+  matEmptyLearner: "Materials will appear here once they are added.",
 
   dept: { okk: "OKK", hr: "HR", production: "Production", tb: "TB", kaizen: "Kaizen" },
   type: { theory: "Theory", practical: "Practical" },

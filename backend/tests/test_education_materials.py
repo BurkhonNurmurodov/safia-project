@@ -9,7 +9,8 @@ file is one row; a title goes with one file only; a refused file adds nothing;
 editing never touches the file; a file over 20 MB arrives in pieces and is
 listed only once they are exactly the file; a material may be a LINK — a web
 address and nothing else — opened, sent as a message, its address editable;
-the list, the writes and the file itself are «Ta'lim»'s managers' alone.
+everybody who opens «Ta'lim» lists, opens and sends a material to
+themselves; adding, editing and deleting are its managers' alone.
 """
 import asyncio
 import io
@@ -396,22 +397,29 @@ class MaterialsTest(unittest.TestCase):
         rows = self.r.list_materials(db=self.db, payload=self.admin)["rows"]
         self.assertEqual([(m["name"], m["url"]) for m in rows], [("a.pdf", None)])
 
-    def test_everything_is_the_admins_alone(self):
-        mid = self._add(["a.pdf"])["rows"][0]["id"]
-        judge = {"sub": "5", "full_name": "Hakam"}
+    def test_learners_read_and_only_managers_write(self):
+        # 2026-12-07, the operator: «yes learners should see» — everybody who
+        # may open «Ta'lim» lists, opens and sends a material to themselves;
+        # adding, editing and deleting stay the managers'.
+        mid = self._add(["a.pdf"], title="Qo'llanma")["rows"][0]["id"]
+        learner = {"sub": "5", "full_name": "Lider"}
         with mock.patch.object(self.r, "_is_admin", return_value=False):
-            for call in (lambda: self.r.list_materials(db=self.db, payload=judge),
-                         lambda: self._add(["b.pdf"]),
+            self.assertEqual([m["title"] for m in self.r.list_materials(db=self.db, payload=learner)["rows"]],
+                             ["Qo'llanma"])
+            with mock.patch("app.routers.leader_tasks._stream_tg_file", return_value="STREAM"):
+                self.assertEqual(self.r.material_file(mid, db=self.db, payload=learner), "STREAM")
+            with mock.patch("app.telegram_bot.bot") as bot:
+                self.assertEqual(self.r.send_material(mid, db=self.db, payload=learner), {"ok": True})
+                bot.send_document.assert_called_once_with(5, "FILE-0", caption="Qo'llanma")   # into their OWN chat
+            for call in (lambda: self._add(["b.pdf"]),
                          lambda: self._piece(1, b"abcd"),
                          lambda: self._complete(4),
                          lambda: self._link(),
-                         lambda: self.r.edit_material(mid, body={"title": "x"}, db=self.db, payload=judge),
-                         lambda: self.r.delete_material(mid, db=self.db, payload=judge),
-                         lambda: self.r.material_file(mid, db=self.db, payload=judge),
-                         lambda: self.r.send_material(mid, db=self.db, payload=judge)):
+                         lambda: self.r.edit_material(mid, body={"title": "x"}, db=self.db, payload=learner),
+                         lambda: self.r.delete_material(mid, db=self.db, payload=learner)):
                 self.assertEqual(self._refused("admin_only", call).status_code, 403)
-        self.assertEqual(len(self.r.list_materials(db=self.db, payload=self.admin)["rows"]), 1)
-
+        rows = self.r.list_materials(db=self.db, payload=self.admin)["rows"]
+        self.assertEqual([(m["title"], m["department"]) for m in rows], [("Qo'llanma", rules.GENERAL)])
 
 if __name__ == "__main__":
     unittest.main()

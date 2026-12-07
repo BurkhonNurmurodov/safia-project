@@ -24,9 +24,6 @@ import { lessonLabels, normLabel } from "../utils/lessonLabels";
 // never be this value.
 const NO_LABEL = " none";
 
-// The views only a manager of the lessons opens (`can_manage`).
-const MANAGER_VIEWS = ["report", "materials"];
-
 /**
  * «Ta'lim» — the lesson grid.
  *
@@ -38,6 +35,9 @@ const MANAGER_VIEWS = ["report", "materials"];
  * The managers' views: the lessons, the archive, «Hisobot» (who watched what)
  * and «Materiallar» — the files and links people prepare from, moved here from
  * «Nomzodlarni baholash» on 2026-12-07 (`components/education/MaterialList`).
+ * A learner gets two: «Darslar» and «Materiallar», which they READ — open,
+ * download, send to themselves (the operator the same day: «yes learners
+ * should see»).
  */
 export default function Education() {
   const { t } = useLang();
@@ -58,9 +58,10 @@ export default function Education() {
   const canManage = !!data?.can_manage;
   const lessons = useMemo(() => data?.lessons || [], [data]);
   // A view a non-admin may not open cannot stand, and `usePersistentState`
-  // remembers across sessions — so a stored «report» or «materials» outliving
-  // an admin grant would leave the page on a tab whose endpoint 403s.
-  const tab = (MANAGER_VIEWS.includes(view) && !canManage) ? "active" : view;
+  // remembers across sessions — so a stored «report» (or «archived») outliving
+  // an admin grant would leave the page on a tab whose endpoint 403s, or on
+  // one the learner's toggle does not offer. «materials» is everybody's.
+  const tab = canManage ? view : (view === "materials" ? "materials" : "active");
   const isReport = tab === "report";
   const isMaterials = tab === "materials";
   // The two views that carry a table and a toolbar of their own, so the grid's
@@ -179,44 +180,47 @@ export default function Education() {
         </div>
 
         {/* One toolbar row, 38px baseline. Search is always inline — a filter that
-            narrows what is on screen must never be behind a button. */}
-        {(lessons.length > 0 || q || canManage) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {isGrid && (
-              <SearchInput
-                value={q}
-                onChange={setQ}
-                placeholder={t("education.search")}
-                className="min-w-[200px] max-w-sm flex-1"
-                inputClassName="text-sm pl-8 pr-7 py-2"
-              />
-            )}
-            {isGrid && sections.length > 0 && <FilterPanel sections={sections} />}
-            {canManage && (
-              <SegmentedToggle
-                asTabs
-                value={tab}
-                onChange={setView}
-                options={[
-                  { value: "active", label: t("education.view.active") },
-                  { value: "archived", label: t("education.view.archived") },
-                  { value: "report", label: t("education.view.report") },
-                  { value: "materials", label: t("education.view.materials") },
-                ]}
-              />
-            )}
-            {isGrid && (
-              <span className="ml-auto text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
-                {t("education.countN").replace("{n}", shown.length)}
-              </span>
-            )}
-          </div>
-        )}
+            narrows what is on screen must never be behind a button. Always
+            drawn: the view toggle is everybody's since learners read
+            «Materiallar». */}
+        <div className="flex flex-wrap items-center gap-2">
+          {isGrid && (
+            <SearchInput
+              value={q}
+              onChange={setQ}
+              placeholder={t("education.search")}
+              className="min-w-[200px] max-w-sm flex-1"
+              inputClassName="text-sm pl-8 pr-7 py-2"
+            />
+          )}
+          {isGrid && sections.length > 0 && <FilterPanel sections={sections} />}
+          {/* Drawn once the lessons' answer says who is reading — a manager
+              would otherwise see the learner's two tabs grow into four. */}
+          {(data || isError) && <SegmentedToggle
+            asTabs
+            value={tab}
+            onChange={setView}
+            options={canManage ? [
+              { value: "active", label: t("education.view.active") },
+              { value: "archived", label: t("education.view.archived") },
+              { value: "report", label: t("education.view.report") },
+              { value: "materials", label: t("education.view.materials") },
+            ] : [
+              { value: "active", label: t("education.view.lessons") },
+              { value: "materials", label: t("education.view.materials") },
+            ]}
+          />}
+          {isGrid && (
+            <span className="ml-auto text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
+              {t("education.countN").replace("{n}", shown.length)}
+            </span>
+          )}
+        </div>
 
         {isReport ? (
           <WatchReport />
         ) : isMaterials ? (
-          <MaterialList />
+          <MaterialList canManage={canManage} />
         ) : isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (

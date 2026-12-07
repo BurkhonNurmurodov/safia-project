@@ -307,10 +307,12 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
  * prepares from, one row each: the department it belongs to (or «Umumiy»),
  * its title and note, its size, who uploaded it and when. A tab of «Nomzodlarni
  * baholash» until 2026-12-07, a view of «Ta'lim» since (the operator: «The
- * materials tab … should be moved to Education») — shown to the managers of
- * its lessons only, and the server refuses anybody else
- * (`routers/education_materials.py`). Its words stay in `assessmentText.js`,
- * beside the five departments they name.
+ * materials tab … should be moved to Education»), READ by everybody who opens
+ * «Ta'lim» from the same day («yes learners should see»): a learner opens,
+ * downloads and sends a material to themselves; `canManage` (the lessons'
+ * managers — the server's own rule, `routers/education_materials.py`) adds
+ * «Material qo'shish», «Tahrirlash» and «O'chirish». Its words stay in
+ * `assessmentText.js`, beside the five departments they name.
  *
  * A file is opened the way every attachment on the platform is: downloaded in
  * a browser, put into the reader's own chat with the bot inside Telegram —
@@ -323,7 +325,7 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
  * drive. Its title opens the address, the menu copies it, and the bot sends
  * it as a message.
  */
-export default function MaterialList() {
+export default function MaterialList({ canManage = false }) {
   const T = useAT();
   const { tx } = useTranslit();
   const qc = useQueryClient();
@@ -434,8 +436,8 @@ export default function MaterialList() {
         key: "send", label: T.matSend, icon: Send, onSelect: () => openFile(r, "send"),
         disabled: r.sendable === false, title: r.sendable === false ? fill(T.matBigOpen, { mb: wholeMb }) : undefined,
       },
-      { key: "edit", label: T.edit, icon: Pencil, onSelect: () => setEditing(r) },
-      { key: "delete", tone: "danger", label: T.deleteA, icon: Trash2, onSelect: () => { setRemoveErr(null); setRemoving(r); } },
+      canManage && { key: "edit", label: T.edit, icon: Pencil, onSelect: () => setEditing(r) },
+      canManage && { key: "delete", tone: "danger", label: T.deleteA, icon: Trash2, onSelect: () => { setRemoveErr(null); setRemoving(r); } },
     ]} />
   );
 
@@ -457,9 +459,12 @@ export default function MaterialList() {
   const emptyNode = list.isError ? (
     <EmptyState tone="danger" title={T.loadFailed} message={errText(list.error, T)} showUploadLink={false}
       action={<Button variant="secondary" onClick={() => list.refetch()}>{T.retry}</Button>} />
-  ) : (list.data?.rows || []).length === 0 ? (
+  ) : (list.data?.rows || []).length === 0 ? (canManage ? (
     <EmptyState title={T.matEmpty} message={fill(T.matEmptyMsg, { mb: maxMb })} showUploadLink={false} icon={FolderOpen}
       action={<Button icon={Plus} onClick={() => setUploading(true)}>{T.matAdd}</Button>} />
+  ) : (
+    <EmptyState title={T.matEmpty} message={T.matEmptyLearner} showUploadLink={false} icon={FolderOpen} />
+  )
   ) : (
     <EmptyState title={T.noMatch} message="" showUploadLink={false} icon={FolderOpen} />
   );
@@ -495,13 +500,13 @@ export default function MaterialList() {
           <>
             <SearchInput value={q} onChange={setQ} placeholder={T.matSearch} className="w-full sm:w-64" />
             <FilterPanel sections={sections} />
-            <Button size="lg" icon={Plus} onClick={() => setUploading(true)} className="sm:ml-auto">{T.matAdd}</Button>
+            {canManage && <Button size="lg" icon={Plus} onClick={() => setUploading(true)} className="sm:ml-auto">{T.matAdd}</Button>}
           </>
         )}
         footer={(
           <div className="flex items-start gap-2 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
             <Info size={13} className="mt-[1px] flex-shrink-0" aria-hidden="true" />
-            <span>{T.matHow}</span>
+            <span>{canManage ? T.matHow : T.matHowLearner}</span>
           </div>
         )}
         mobile={mobile} fixed minWidth={640}>
@@ -547,7 +552,7 @@ export default function MaterialList() {
           ))}
         </tbody>
       </TableCard>
-      {uploading && (
+      {canManage && uploading && (
         <AddModal T={T} wholeMb={wholeMb} maxMb={maxMb} partBytes={partBytes}
           onLinked={() => { refresh(); setUploading(false); toast.success(T.matLinkAdded); }}
           startDept={fDept === ALL ? GENERAL : fDept}
@@ -558,11 +563,11 @@ export default function MaterialList() {
             else toast.error(fill(T.matUploadSome, { ok, bad }));
           }} />
       )}
-      {editing && (
+      {canManage && editing && (
         <EditModal row={editing} T={T} opening={opening} onOpen={openFile} onClose={() => setEditing(null)}
           onSaved={() => { refresh(); toast.success(T.saved); }} />
       )}
-      {removing && (
+      {canManage && removing && (
         <ConfirmDialog tone="danger" title={T.matDeleteTitle} message={fill(T.matDeleteMsg, { title: removing.title })}
           confirmLabel={T.del} cancelLabel={T.cancel} loading={remove.isPending} error={removeErr}
           onCancel={() => setRemoving(null)} onConfirm={() => { setRemoveErr(null); remove.mutate(removing); }} />

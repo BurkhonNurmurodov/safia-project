@@ -43,7 +43,7 @@ videos get SAP, IMS-related ones IMS, and so on.»
 - Every viewer is served the label (`_lesson_json` `label`), like the title;
   the «Hisobot» payload carries it per lesson too.
 
-## «Materiallar» — moved here from «Nomzodlarni baholash» (2026-12-07)
+## «Materiallar» — moved here from «Nomzodlarni baholash», read by learners (2026-12-07)
 
 The operator: «The materials tab that we have in Assessment Grading page
 should be moved to Education». The table of files and links people prepare
@@ -52,12 +52,13 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
 «Materiallar») is now a VIEW of «Ta'lim».
 
 - **Where**: the fourth segment of the managers' toggle — «Faol · Arxiv ·
-  Hisobot · Materiallar» (`education.view.materials`). Only a manager of the
-  lessons sees it (`can_manage`); a remembered «materials» outliving that
-  grant falls back to «Faol», as «Hisobot» does (`MANAGER_VIEWS` in
-  `pages/Education.jsx`). On this view the grid's search, label filter and
-  count step aside (the table carries its own), and so does «Yangi dars»:
-  the table's «Material qo'shish» is the view's one primary action.
+  Hisobot · Materiallar» (`education.view.materials`); a LEARNER's toggle is
+  «Darslar · Materiallar» (`education.view.lessons`, see «Learners read it»
+  below). The toggle is drawn once the lessons' answer has said who is
+  reading, so a manager never sees two tabs grow into four. On this view the
+  grid's search, label filter and count step aside (the table carries its
+  own), and so does «Yangi dars»: the table's «Material qo'shish» is the
+  view's one primary action.
 - **The component** is `components/education/MaterialList.jsx` (moved whole,
   `git mv`); its words stay in `pages/assessmentText.js` beside the five
   departments a material is filed under, and its department filter keeps its
@@ -65,10 +66,10 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
 - **The door and who holds it moved; the data did not.** The endpoints are
   `routers/education_materials.py` at `/api/education/materials` (the same
   nine: list, upload, `parts`, `complete`, `link`, edit, delete, `file`,
-  `send`), guarded by `require_page("education")` + `page_admin(…,
-  "education")` — so the managers of the lessons hold it and it is grantable
+  `send`), guarded by `require_page("education")`; the six WRITES add
+  `page_admin(…, "education")` — the managers of the lessons, grantable
   through «education — admin». Whoever held only «assessment — admin» no
-  longer reaches it. The rows, tables (`assessment_materials`,
+  longer adds, edits or deletes. The rows, tables (`assessment_materials`,
   `assessment_material_parts`), stored files and their rules
   (`services/assessment.py`: departments, limits, titles, links) are
   untouched — every material uploaded before is listed as it was.
@@ -84,6 +85,23 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
   `test_assessment_materials.py`).
 - «Nomzodlarni baholash» keeps three tabs (`ADMIN_TABS` in
   `pages/Assessment.jsx`): a remembered «materials» lands on the sittings.
-- **Still not built**: a view of the materials for the people who LEARN —
-  the list is the managers' alone, and a material still reaches anybody else
-  through «Telegramga yuborish» → forward, as the table's footer says.
+- **Learners read it** (the same day, the operator: «yes learners should
+  see»). Everybody who may open «Ta'lim» is served the three READS — the
+  list, the file (`GET …/{id}/file`) and «Telegramga yuborish», which puts it
+  into the reader's OWN chat with the bot and nobody else's. Adding (a file,
+  its pieces, a link), editing and deleting stay the managers' (403
+  `admin_only`). **A material has no audience of its own**, unlike a lesson
+  (a lesson is addressed to profiles — `routers/education.py`'s docstring): every
+  material is every reader's, so nothing uploaded there may be meant for
+  managers' eyes only. `MaterialList`'s `canManage` (the page's `can_manage`,
+  the server's own rule) adds «Material qo'shish», «Tahrirlash» and
+  «O'chirish»; a learner's ⋮ holds «Ochish / nusxalash» for a link,
+  «Yuklab olish» in a browser and «Telegramga yuborish». The footer says who
+  sees the list (managers: «everybody who opens «Ta'lim»», `matHow`) or how a
+  title opens (learners, `matHowLearner`); a learner's empty table says
+  materials appear once added (`matEmptyLearner`), with no button. A learner's
+  remembered view is «materials» or «Darslar» — an «archived» / «report»
+  left from an old grant lands on «Darslar». A learner's send is filed in
+  the Jurnal like a manager's (`education.material_sent`); a download, like
+  every read, is not. Pinned by
+  `test_learners_read_and_only_managers_write`.

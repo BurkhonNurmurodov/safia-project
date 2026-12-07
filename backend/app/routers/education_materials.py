@@ -9,8 +9,13 @@ table, the rows, the stored files and their rules stay what they were —
 (the five departments, the limits); only the door and who holds it moved:
 `/api/education/materials`, guarded by the «Ta'lim» page and managed by whoever
 manages its lessons (`page_admin(…, "education")`, so it is grantable through
-«education — admin»). Nobody else is served a row: no learner-facing view
-exists yet.
+«education — admin»).
+
+**Learners READ it** (2026-12-07, the operator: «yes learners should see»):
+everybody who may open «Ta'lim» is served the list, the file and «send it to
+me» — the three reads. Adding (a file, its pieces, a link), editing and
+deleting stay the managers'. A material has no audience of its own, unlike a
+lesson: every material is every reader's.
 """
 from __future__ import annotations
 
@@ -105,8 +110,8 @@ def _m_department(value) -> Optional[str]:
 
 @router.get("")
 def list_materials(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
-    """Every preparation material, newest first. «Ta'lim»'s managers only."""
-    _require_admin(db, payload)
+    """Every preparation material, newest first — to everybody who may open
+    «Ta'lim» (learners read; only managers write)."""
     rows = db.query(AssessmentMaterial).order_by(AssessmentMaterial.id.desc()).all()
     return {"rows": [_m_dict(m) for m in rows], "meta": rules.meta()}
 
@@ -321,8 +326,7 @@ def delete_material(mid: int, db: Session = Depends(get_db), payload: dict = Dep
 def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """The file itself, always as a DOWNLOAD behind `nosniff` — an uploaded
     page or SVG must never run in our own origin. One archive document, or the
-    pieces of a file too big to be one, in order."""
-    _require_admin(db, payload)
+    pieces of a file too big to be one, in order. Every reader of «Ta'lim»."""
     m = _material(db, mid)
     if m.url:
         _refuse(409, "is_link", "This material is a link — open it instead.")
@@ -343,8 +347,8 @@ def send_material(mid: int, db: Session = Depends(get_db), payload: dict = Depen
     """Put the file into the caller's own Telegram chat, under its title and
     note — a mini app's WebView has no downloads folder, and a chat is where a
     file is forwarded to a candidate from. A link material goes as a message:
-    its title, its note, the address."""
-    _require_admin(db, payload)
+    its title, its note, the address. Every reader of «Ta'lim», into their own
+    chat only — nothing here sends to anybody else."""
     m = _material(db, mid)
     if not m.file_id and not m.url:
         _refuse(409, "too_big_to_send", "The bot cannot send a file this large — download it in a browser.")
