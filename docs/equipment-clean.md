@@ -242,6 +242,25 @@ as a list that empties itself; for managers and admins, exceptions first.
   «no» on «Shaxsiy vakolatlar» is stored against it.
 - A person with no profile tied to their Verifix id cannot send. The board
   says «profili yo'q» beside them, in the table and in «Hali yubormaganlar».
+- **Naming somebody ties their own profiles (2026-12-07).** Abbos Mustafakulov,
+  an admin, named himself «Mas'ul shaxs» to try the sending and the page said
+  «profili yo'q»: being an admin hid nothing, his ADMIN profile had simply
+  never been tied to Verifix. The tie run ties a non-leader only on the full
+  name or surname + first name, and the profile read «Abbos Mustafakulov»
+  against Verifix's «MUSTAFAKULOV ABBOS VALIJONOVICH». Now every /equipment
+  save that names a person, and one boot step for the names already there
+  (`equipment_clean_day.tie_named_at_boot`, `later`, idempotent), runs
+  `verifix_sync.tie_named`: each standing profile of a role OTHER than leader
+  whose name the strict match puts on exactly that working person — full,
+  surname + first name, or the two SWAPPED (the naming is the second fact that
+  lets the swap count here and not in the tie run) — is tied, at most one per
+  role (two of one role → neither), never in a role that already carries the
+  person, never a row tied or untied by hand, an ended profile or a dismissed
+  person. The meta says `"named": true`; the «Jurnal» row is
+  `org.verifix_tie_named`. A person's uploaded photo stays (`photo_kept`);
+  otherwise the next pass gives the profile its Verifix face, as any tie does.
+  A name the match cannot settle still reads «profili yo'q» — tie it by hand on
+  «Verifix (test)» → «Bog'lanmagan».
 
 ### A sending
 

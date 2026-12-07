@@ -607,6 +607,64 @@ def tie_by_hand(db: Session, kind: str, our_id: int, vfx_id: Optional[str], *,
     return {"ok": True, "kind": kind, "id": our_id, "vfx_id": vid}
 
 
+# A register NAMING a Verifix person (2026-12-07, the equipment's «Mas'ul
+# shaxs»): every profile role but the leader's, whose ties the tie run and the
+# pass narrow by the leader's own cells.
+NAMED_ROLES = tuple(r for r in PROFILE_ROLES if r != "leader")
+NAMED_HOW = ("full", "two", "swap")
+
+
+def tie_named(db: Session, vid: Optional[str]) -> list[dict]:
+    """A Verifix person a register has just NAMED, tied to their own profiles.
+
+    An admin picked himself as a machine's «Mas'ul shaxs» and /equipment-clean
+    said «profili yo'q»: his admin profile was never tied — the tie run takes a
+    non-leader on the full name or surname + first name only, and the profile
+    read «Abbos Mustafakulov» against Verifix's «MUSTAFAKULOV ABBOS …». The
+    naming is the second fact the tie run lacks, so here the two words SWAPPED
+    count too — still the strict match, still ONE working person of that name,
+    and it must be exactly the person named.
+
+    Per ROLE (one person, one profile per role — `tie_by_hand`'s rule): a role
+    in which some profile carries the person already is left alone, and two
+    untied profiles of one role matching is a tie for neither. A row a person
+    tied or untied by hand (`verifix_ties`), an ended profile and a dismissed
+    Verifix person are never touched. Returns [{key, name, how}] of the ties
+    made. Caller commits."""
+    if not vid:
+        return []
+    org, at = verifix_org.stored(db)
+    if not org or verifix_org.guard(org):
+        return []
+    ctx = Ctx(db, org, at)
+    e = ctx.by_emp.get(vid)
+    if not e or e.get("status") != "W":
+        return []
+    today = datetime.now(TZ).date()
+    held = set(ctx.hand.get("profile") or {})
+    carried = {p.role for p in ctx.profiles if p.vfx_employee_id == vid}
+    hits: dict[str, list] = defaultdict(list)
+    for p in ctx.profiles:
+        if (p.role not in NAMED_ROLES or p.role in carried or p.vfx_employee_id
+                or p.id in held or (p.ended_on and p.ended_on <= today)):
+            continue
+        m = verifix_org.match(_name_tokens(p.name), set(), set(),
+                              ctx.working, ctx.gone, ctx.working_rows)
+        if m.get("how") in NAMED_HOW and (m.get("emp") or {}).get("id") == vid:
+            hits[p.role].append((p, m["how"]))
+    out = []
+    for role, rows in hits.items():
+        if len(rows) != 1:
+            continue
+        p, how = rows[0]
+        keep = _photo_keys(dict(p.vfx_meta or {}), org, None)
+        p.vfx_employee_id = vid
+        p.vfx_meta = {**cell_register.person_meta(e), "seen_at": _iso(at), "how": how,
+                      "named": True, **keep}
+        out.append({"key": f"{role}:{p.id}", "name": p.name, "how": how})
+    return out
+
+
 # ── the pass ──────────────────────────────────────────────────────────────────
 
 # shortcut: a fixed trickle, so the dismissals these ties lead to stay under

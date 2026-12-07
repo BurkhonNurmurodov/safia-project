@@ -910,6 +910,8 @@ try:
     password_rotation.wipe_copies()
     password_rotation.schedule()
     password_rotation.strip_admins_late()
+    from app.services import equipment_clean_day
+    equipment_clean_day.tie_named_at_boot()
     from app.services import password_notice_tg
     password_notice_tg.send_test()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.

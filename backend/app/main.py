@@ -1154,6 +1154,10 @@ async def lifespan(app: FastAPI):
     # The 15:00 rotation ran before the code that strips the admins first was
     # live — strip them once now (⚠ TEMPORARY, with the module).
     later(password_rotation.strip_admins_late)
+    # «Mas'ul shaxs» already named on /equipment, tied to the person's own
+    # profiles as a save now ties them (idempotent; docs/equipment-clean.md).
+    from app.services import equipment_clean_day
+    later(equipment_clean_day.tie_named_at_boot)
     # The same change told in Telegram, each in their own language: the test to
     # the operator once, then everyone on his press (⚠ TEMPORARY, with the module).
     from app.services import password_notice_tg

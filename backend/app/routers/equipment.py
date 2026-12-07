@@ -136,6 +136,7 @@ def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: di
     db.add(e)
     db.commit()
     db.refresh(e)
+    equipment_clean_day.tie_people(db, [e.responsible_id])   # the person named, on their profiles
     equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     action_log.record(db, category="config", action="equipment.created", actor=admin,
                       target_kind="equipment", target_id=e.id, target_name=_title(e))
@@ -158,6 +159,8 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
             setattr(e, k, v)
     db.commit()
     db.refresh(e)
+    if any(k == "responsible_id" for k, _, _ in changes):
+        equipment_clean_day.tie_people(db, [e.responsible_id])   # the person named, on their profiles
     equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     if changes:
         action_log.record(db, category="config", action="equipment.updated", actor=admin,
