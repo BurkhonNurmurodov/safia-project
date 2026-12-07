@@ -112,6 +112,21 @@ class CloseWindowTest(unittest.TestCase):
         self.assertFalse(close_window.auto_due(2, fri, at(date(2026, 11, 28), "18:59")))
         self.assertTrue(close_window.auto_due(2, fri, at(date(2026, 11, 28), "19:00")))
 
+    def test_auto_close_almaty_is_19_next_day(self):
+        # the operator, 2026-12-07: Almaty works 17:00 → 02:00, the shift is the
+        # day it started, and closes at 19:00 the next day — «today is 7th Dec,
+        # today on 19:00 the last shift should be closed»
+        sun, mon = date(2026, 12, 6), date(2026, 12, 7)
+        self.assertFalse(close_window.auto_due(1, sun, at(mon, "10:00"), "Almaty"))      # not shift 1's 10:00
+        self.assertFalse(close_window.auto_due(1, sun, at(mon, "18:59"), "Almaty"))
+        self.assertTrue(close_window.auto_due(1, sun, at(mon, "19:00"), "Almaty"))
+        self.assertEqual(close_window.auto_at(1, sun, "almaty"), at(mon, "19:00"))       # case ignored
+        self.assertEqual(close_window.auto_at(2, sun, "Almaty"), at(mon, "19:00"))       # the plant's clock wins
+        thu, fri = date(2026, 12, 3), date(2026, 12, 4)
+        self.assertEqual(close_window.auto_at(1, thu, "Almaty"), at(fri, "19:00"))       # no Friday rule
+        self.assertEqual(close_window.auto_at(1, sun, "Uchtepa"), at(mon, "10:00"))      # other plants unchanged
+        self.assertEqual(close_window.auto_at(1, sun, None), at(mon, "10:00"))
+
 
 if __name__ == "__main__":
     unittest.main()

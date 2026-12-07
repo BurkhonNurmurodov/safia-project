@@ -2468,13 +2468,16 @@ def _auto_close_one(db: Session, mid: int, d: date, name: str) -> int:
 
 def auto_close_due(db: Session, units: dict, with_cells: set) -> int:
     """The platform's own close (`close_window.auto_at`): shift-day D closes at
-    D+1 10:00 (S1) / 19:00 (S2) — 21:00 for S2 when D+1 is a Friday — for every
-    unit nobody closed by hand, from the shift-day `AUTO_FROM`. The last 3 days
-    are looked at, so a stopped job catches up; each unit-day is judged ONCE
-    (`live_day_notices` kind «auto_close»), so a day an admin reopens stays open."""
+    D+1 10:00 (S1) / 19:00 (S2) — 21:00 for S2 when D+1 is a Friday, the
+    plant's own clock where it has one (Almaty 19:00, `AUTO_AT_PLANT`) — for
+    every unit nobody closed by hand, from the shift-day `AUTO_FROM`. The last 3
+    days are looked at, so a stopped job catches up; each unit-day is judged
+    ONCE (`live_day_notices` kind «auto_close»), so a day an admin reopens stays open."""
     from app.models import LiveDayNotice
-    from app.startup import reopen_s2_nov26
+    from app.startup import reopen_almaty_dec06, reopen_s2_nov26
     reopen_s2_nov26()     # 27 Nov only, until 21:00 — in the jobs-lock holder, never an old worker
+    reopen_almaty_dec06()  # 7 Dec only, until 19:00 — the same reason
+    plants = close_window.plant_of(db)
     now = datetime.now(verifix_live.TZ)
     n = 0
     for back in (1, 2, 3):
@@ -2485,7 +2488,7 @@ def auto_close_due(db: Session, units: dict, with_cells: set) -> int:
         tried = {m for (m,) in db.query(LiveDayNotice.manager_id).filter(
             LiveDayNotice.kind == "auto_close", LiveDayNotice.day == d)}
         for mid in sorted(with_cells - done - tried):
-            if not close_window.auto_due(units[mid]["shift"], d, now):
+            if not close_window.auto_due(units[mid]["shift"], d, now, plants.get(mid)):
                 continue
             try:
                 n += _auto_close_one(db, mid, d, units[mid]["name"] or f"#{mid}")

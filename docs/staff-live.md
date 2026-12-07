@@ -682,6 +682,28 @@ one exception to «A day closes BY HAND only» above; the manual close and its
   10:00 / 19:00. That same evening the 19:00 close of 26.11 was taken back for
   S2 (`startup.reopen_s2_nov26`, docs/data-fixes.md).
 
+- **The Almaty plant closes at 19:00 the next day** (the operator, Monday
+  2026-12-07: «The Almaty plant's shift is from 5PM to 2AM. Save this. The
+  shift belongs to the day it started. For the auto closure should be at 7PM
+  next shift. Like today is 7th Dec. Today on 7PM (19:00) last shift (day)
+  should be closed»). **Almaty works 17:00 → 02:00**, filed under the date it
+  STARTED: its unit stays shift 1, whose live frame (08:00 → 08:00,
+  `verifix_live.day_frame`) holds that whole night under its start date, so
+  nothing in the day engine moved. Its shift-day D closes at **D+1 19:00**,
+  two hours into the next shift, every day of the week (the Friday 21:00 rule
+  is shift 2's) — `close_window.AUTO_AT_PLANT` `{"Almaty": "19:00"}`, keyed by
+  `factories.code` like `leader_ai.PLANT_CLOCK`, read per pass by
+  `close_window.plant_of` and winning over the shift's clock. The old 10:00
+  clock had already closed 6.12 that morning; `startup.reopen_almaty_dec06`
+  took that back (docs/data-fixes.md).
+  - **Not moved with it**: the brigadir's own close still opens at shift 1's
+    12:00 on D (`close_window.lock`); the minute job reads the night at its
+    cool pace (`COOL_S`, 10 min) after 22:00, as shift 1 has ended by its
+    frame; and the hours are NOT on «Smena vaqtlari» — a 17:00–02:00 cell clock
+    would time Almaty's containers from 17:00 while the flow's split for a
+    shift-1 brigadir stops at hour 20 (`container_flow.shift_end_hours`), so
+    setting it waits on the operator.
+
 - **One job, no new schedule.** `staff_live.auto_close_due` runs at the end of
   the minute pass (`verifix_live._pass`). It looks at the last 3 days (a stopped
   job catches up), skips units a brigadir already closed, and judges each
