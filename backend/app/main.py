@@ -1151,6 +1151,10 @@ async def lifespan(app: FastAPI):
     from app.services import password_rotation
     later(password_rotation.wipe_copies)
     later(password_rotation.schedule)
+    # The same change told in Telegram, each in their own language: the test to
+    # the operator once, then everyone on his press (⚠ TEMPORARY, with the module).
+    from app.services import password_notice_tg
+    later(password_notice_tg.send_test)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

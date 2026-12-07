@@ -566,8 +566,22 @@ secure passwords anytime for only themselves», and on the readable copies:
   backdrop / Escape — «O'qidim va tushundim» alone closes it; its own UZ · ЎЗ ·
   RU · EN switch, because it covers the sign-in screen's; copy `pwnotice.*`, in
   the past tense, every button it names drawn as the reader meets it (a site
-  control as a key, a bot button with its ✓ / ⊘). At 15:00 Tashkent on 7 Dec
-  2026, FIRST, every profile an
+  control as a key, a bot button with its ✓ / ⊘). **The same words in
+  Telegram** — the operator: «send them to everyone's telegrams in their current
+  selected language … First send me the Telegram notifications as a test. Don't
+  forget to format it before sending»: `services/password_notice_tg.py`, a boot
+  step, once (flag `password_notice_tg_2026_12_07`): the four versions
+  (`render` — Telegram HTML, a site control as «…», a bot button as «✅ …» /
+  «🚫 …») go to the operator ALONE, then one control message with the counts
+  and «Hammaga» (every approved profile's account and every admin) · «Faqat
+  sayt logini borlarga» (the holders of a login that can sign in — the 15:00
+  DMs' set) · «Bekor qilish» («pn:», his button alone); the press takes the
+  list then and sends each the version in their bot language
+  (`web_auth._holder_lang`), the control message edited with progress and the
+  result; a worker swap mid-send resumes from the cursor kept in the flag. The
+  copy is `COPY`, word for word `pwnotice.*` — `tests/test_password_notice_tg`
+  fails when they part. ⚠ Temporary, like the rotation. At 15:00 Tashkent on
+  7 Dec 2026, FIRST, every profile an
   ADMIN's Telegram account held was taken off it except the admin's own admin
   profile — the operator: «At 15:00 also sign-out every-single profile from the
   admins' Telegrams except their own admin profiles» (`strip_admin_holdings`:

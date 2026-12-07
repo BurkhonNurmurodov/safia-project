@@ -1050,6 +1050,22 @@ def _signin_guard_callback(call: types.CallbackQuery):
         logger.debug("signin-guard: could not answer the button", exc_info=True)
 
 
+@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("pn:"))
+def _password_notice_callback(call: types.CallbackQuery):
+    """The operator's send / cancel under the test of the 7 Dec password notice
+    (services/password_notice_tg — ⚠ temporary, goes with that module)."""
+    from app.services import password_notice_tg
+    try:
+        text, alert = password_notice_tg.on_callback(call.from_user.id, call.data)
+    except Exception:
+        logger.exception("password-notice button failed")
+        text, alert = "Xatolik — qayta urinib ko'ring.", True
+    try:
+        bot.answer_callback_query(call.id, text or None, show_alert=alert)
+    except Exception:
+        logger.debug("password-notice: could not answer the button", exc_info=True)
+
+
 @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("oq:"))
 def _oq_callback(call: types.CallbackQuery):
     from app.services import ops_door
