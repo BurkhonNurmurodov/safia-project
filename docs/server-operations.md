@@ -973,6 +973,20 @@ triggers); server-side paging of /concerns (the page filters client-side).
 
 ## The speed limit — an address asking faster than a person can (`app/speed_limit.py`, 2026-12-07)
 
+**REMOVED the same morning (v4.788.0) — the middleware is not registered.**
+The operator, after the workplace Wi-Fi could not open the app: «Remove the
+block». The 429s it answered were not the cause of that outage (its screens
+predate the deploy, and its block page reads differently), but the block itself
+could shut a whole plant out: a page load (`GET /`, Telegram's mini app too),
+the `/build.json` poll of every open tab, the service worker's precache and the
+static files carry NO session, so the 600-a-minute count covered every person
+behind one address, and a blocked address could not even load `index.html` —
+«a blocked office is still an office» held for API calls only. `main.py` no
+longer adds `SpeedLimitMiddleware`; `app/speed_limit.py` stays because
+`client_ip` (below) is THE caller's address and four routers read it. What
+follows is the record of what it did while it was on; switching it back on is
+the operator's decision, and needs the unsigned page load answered first.
+
 The operator, after the 4 Dec attack on the sign-in (ExpressVPN addresses
 pressing «Forgot password» and guessing passwords for a day): «the simple
 difference between a real user and a bot that tries everything is the speed —

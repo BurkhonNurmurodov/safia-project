@@ -1,5 +1,12 @@
 """Blocking an address that asks faster than a person can (2026-12-07).
 
+NOT IN FORCE: ``SpeedLimitMiddleware`` is not registered in ``main.py`` since
+the same day, on the operator's word («Remove the block») — a page load, the
+build poll and the static files carry no session, so one shared address (the
+plant, the office) could be shut out of the app for 15 minutes. What stays in
+use is ``client_ip``, THE rule for the caller's address. Registering the
+middleware again is a decision for the operator, not a fix.
+
 The operator, after the 4 Dec attack on the sign-in: «the simple difference
 between a real user and a bot that tries everything is the speed — block the
 IPs at a certain speed». Record: docs/server-operations.md «The speed limit».
