@@ -10,7 +10,7 @@ Laboratory nav group (on the launcher a page of the «HR» app from
 2026-11-20 — `docs/navigation-and-shell.md` «Ilovalar»), **ADMIN-ONLY until the operator opens it** (to the
 judges) on the org chart's «Ilovalar» / «Shaxsiy vakolatlar». `services/assessment.py` is THE rule,
 `routers/assessment.py` (`/api/assessment`) the door, `pages/Assessment.jsx`
-(the list, tickets, bank and materials tabs) and `pages/AssessmentGrade.jsx` (`/assessment/:id`, the
+(the list, tickets and bank tabs — «Materiallar» moved to «Ta'lim» on 2026-12-07) and `pages/AssessmentGrade.jsx` (`/assessment/:id`, the
 Judge Grading Dashboard) + `components/assessment/` the page, words in
 `pages/assessmentText.js` (four languages).
 
@@ -70,7 +70,13 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   number has no row. The search box finds a number or a name.
 - **«Materiallar» — the files a candidate prepares from** (2026-11-21, the
   operator: «we need another table in which I can upload the materials for
-  candidates to prepare»). A fourth tab, after «Savollar banki», ADMIN-ONLY
+  candidates to prepare»). **MOVED to «Ta'lim» on 2026-12-07** — a view of
+  `/education`, its door `/api/education/materials` and its guard the
+  Education page's managers (`docs/education.md` «Materiallar»). The record
+  below is what was built; read its `/api/assessment/materials` as
+  `/api/education/materials`, its «assessment — admin» as «education — admin»
+  and `components/assessment/MaterialList.jsx` as
+  `components/education/MaterialList.jsx`. A fourth tab, after «Savollar banki», ADMIN-ONLY
   like the bank and the tickets (`_require_admin`, so it is grantable through
   «assessment — admin»). `components/assessment/MaterialList.jsx`; table
   `assessment_materials` (`AssessmentMaterial`, made by `create_all`, no

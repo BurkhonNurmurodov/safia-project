@@ -426,13 +426,15 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/assessment/assessments/{}/redraw",     "training", "assessment.redrawn"),
     (("DELETE",), "/api/assessment/assessments/{}",            "training", "assessment.deleted"),
     (("DELETE",), "/api/assessment/samples",                   "training", "assessment.samples_deleted"),
-    # «Materiallar» — the files a candidate prepares from (2026-11-21).
-    (("POST",),   "/api/assessment/materials/{}/send",         "training", "assessment.material_sent"),
-    (("POST",),   "/api/assessment/materials/complete",        "training", "assessment.material_added"),
-    (("POST",),   "/api/assessment/materials/link",            "training", "assessment.material_added"),
-    (("POST",),   "/api/assessment/materials",                 "training", "assessment.material_added"),
-    (("PUT",),    "/api/assessment/materials/{}",              "training", "assessment.material_edited"),
-    (("DELETE",), "/api/assessment/materials/{}",              "training", "assessment.material_deleted"),
+    # «Materiallar» — the files people prepare from (2026-11-21), on «Ta'lim»
+    # from 2026-12-07 (routers/education_materials.py). The rows written
+    # before the move keep their `assessment.material_*` actions, still worded.
+    (("POST",),   "/api/education/materials/{}/send",          "training", "education.material_sent"),
+    (("POST",),   "/api/education/materials/complete",         "training", "education.material_added"),
+    (("POST",),   "/api/education/materials/link",             "training", "education.material_added"),
+    (("POST",),   "/api/education/materials",                  "training", "education.material_added"),
+    (("PUT",),    "/api/education/materials/{}",               "training", "education.material_edited"),
+    (("DELETE",), "/api/education/materials/{}",               "training", "education.material_deleted"),
     # «Xodim kartasi» (routers/people.py) — the honours register is the page's
     # one write; everything else on the card is a read.
     (("POST",),   "/api/people/{}/honours",                    "collab", "people.honour_added"),
@@ -637,9 +639,9 @@ _SKIP = (
     # «Nomzodlarni baholash»: a judge's per-tap verdict / note and feedback
     # drafts. The submitted scorecard is the recorded act.
     "/api/assessment/draft/",
-    # «Materiallar»: one PIECE of a file over 20 MB on its way in. The
-    # completed upload (`/materials/complete`) is the recorded act.
-    "/api/assessment/materials/parts",
+    # «Materiallar» («Ta'lim»): one PIECE of a file over 20 MB on its way in.
+    # The completed upload (`/materials/complete`) is the recorded act.
+    "/api/education/materials/parts",
     # «Konteyner berish»: the addressee opened a request (its «new» mark goes).
     "/api/container-flow/seen/",
     # The bell's read marks: a viewer opened their notifications or tapped

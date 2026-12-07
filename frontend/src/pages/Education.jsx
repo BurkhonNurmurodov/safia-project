@@ -16,12 +16,16 @@ import { useToast } from "../components/ui/Toast";
 import LessonCard from "../components/education/LessonCard";
 import LessonWizard from "../components/education/LessonWizard";
 import WatchReport from "../components/education/WatchReport";
+import MaterialList from "../components/education/MaterialList";
 import { lessonLabels, normLabel } from "../utils/lessonLabels";
 
 // The «Yorliqsiz» choice of the label filter: lessons nobody labelled. A
 // leading space, because a stored label is trimmed (`normLabel`) and so can
 // never be this value.
 const NO_LABEL = " none";
+
+// The views only a manager of the lessons opens (`can_manage`).
+const MANAGER_VIEWS = ["report", "materials"];
 
 /**
  * «Ta'lim» — the lesson grid.
@@ -30,6 +34,10 @@ const NO_LABEL = " none";
  * first, one tap from playing. An admin gets the same grid plus the publishing
  * controls, deliberately on the SAME surface rather than in the admin panel —
  * whoever publishes a lesson should be looking at exactly what the class sees.
+ *
+ * The managers' views: the lessons, the archive, «Hisobot» (who watched what)
+ * and «Materiallar» — the files and links people prepare from, moved here from
+ * «Nomzodlarni baholash» on 2026-12-07 (`components/education/MaterialList`).
  */
 export default function Education() {
   const { t } = useLang();
@@ -50,10 +58,14 @@ export default function Education() {
   const canManage = !!data?.can_manage;
   const lessons = useMemo(() => data?.lessons || [], [data]);
   // A view a non-admin may not open cannot stand, and `usePersistentState`
-  // remembers across sessions — so a stored «report» outliving an admin grant
-  // would leave the page on a tab whose endpoint 403s.
-  const tab = (view === "report" && !canManage) ? "active" : view;
+  // remembers across sessions — so a stored «report» or «materials» outliving
+  // an admin grant would leave the page on a tab whose endpoint 403s.
+  const tab = (MANAGER_VIEWS.includes(view) && !canManage) ? "active" : view;
   const isReport = tab === "report";
+  const isMaterials = tab === "materials";
+  // The two views that carry a table and a toolbar of their own, so the grid's
+  // search, label filter and count step aside for them.
+  const isGrid = !isReport && !isMaterials;
 
   // The lessons of the open tab, before the search and the label filter narrow
   // them. The archive view exists only for admins — a non-admin is never served
@@ -148,8 +160,9 @@ export default function Education() {
         {/* Header. The primary action is the only filled button on the page.
             On a phone the bar already says «Ta'lim» and the line under it is a
             note: a viewer who manages nothing sees no header at all there, a
-            manager keeps the button. */}
-        <div className={`flex flex-wrap items-center gap-3${canManage ? "" : " max-md:hidden"}`}>
+            manager keeps the button. On «Materiallar» the button steps aside —
+            that table's own «Material qo'shish» is the view's primary action. */}
+        <div className={`flex flex-wrap items-center gap-3${canManage && !isMaterials ? "" : " max-md:hidden"}`}>
           <div className="min-w-0 max-md:hidden">
             <h2 className="text-lg sm:text-xl font-bold leading-tight" style={{ color: "var(--text-1)" }}>
               {t("nav.education")}
@@ -158,7 +171,7 @@ export default function Education() {
               {canManage ? t("education.subtitleAdmin") : t("education.subtitle")}
             </p>
           </div>
-          {canManage && (
+          {canManage && !isMaterials && (
             <Button size="lg" className="ml-auto" onClick={() => setWizard({})}>
               <Plus size={16} aria-hidden /> {t("education.newLesson")}
             </Button>
@@ -169,7 +182,7 @@ export default function Education() {
             narrows what is on screen must never be behind a button. */}
         {(lessons.length > 0 || q || canManage) && (
           <div className="flex flex-wrap items-center gap-2">
-            {!isReport && (
+            {isGrid && (
               <SearchInput
                 value={q}
                 onChange={setQ}
@@ -178,7 +191,7 @@ export default function Education() {
                 inputClassName="text-sm pl-8 pr-7 py-2"
               />
             )}
-            {!isReport && sections.length > 0 && <FilterPanel sections={sections} />}
+            {isGrid && sections.length > 0 && <FilterPanel sections={sections} />}
             {canManage && (
               <SegmentedToggle
                 asTabs
@@ -188,10 +201,11 @@ export default function Education() {
                   { value: "active", label: t("education.view.active") },
                   { value: "archived", label: t("education.view.archived") },
                   { value: "report", label: t("education.view.report") },
+                  { value: "materials", label: t("education.view.materials") },
                 ]}
               />
             )}
-            {!isReport && (
+            {isGrid && (
               <span className="ml-auto text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
                 {t("education.countN").replace("{n}", shown.length)}
               </span>
@@ -201,6 +215,8 @@ export default function Education() {
 
         {isReport ? (
           <WatchReport />
+        ) : isMaterials ? (
+          <MaterialList />
         ) : isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
