@@ -153,7 +153,7 @@ from app.models import (
 )
 from app.permissions import require_page
 from app.routers.brigadirs import build_metrics_list
-from app.services import (cell_archive, cell_links, idle_source, pp_catalog, wc_group,
+from app.services import (cell_archive, cell_links, idle_source, pp_catalog, sap_qty, wc_group,
                           zagruzka_source)
 from app.services.factory_scope import empty_scope, scoped_manager_ids
 from app.routers.production import _constants as _pp_constants, _unit_per_head
@@ -497,6 +497,7 @@ def cell_zagruzka(
 
     # The two quantity levels, read exactly as the Positions table reads them:
     # the line's own value wins, else the group's, else the SAP snapshot.
+    sq = sap_qty.eras(db)
     shared: dict[tuple[str, str, date], tuple] = {}
     for d in db.query(PPDaily).filter(
         PPDaily.manager_id == mgr.id,
@@ -505,14 +506,12 @@ def cell_zagruzka(
     ).all():
         if wc_code(d.work_center) not in wanted_wcs:
             continue
-        shared[(d.work_center, d.sap_code, d.date)] = (
-            float((d.plan_override if d.plan_override is not None else d.plan_qty) or 0),
-            float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
-            # …and whether it was TYPED, which is what lets `line_minutes`
-            # silence the snapshot on a line the upload does not fill while
-            # leaving a person's own figure standing.
-            d.plan_override is not None, d.actual_override is not None,
-        )
+        # …and whether it was TYPED, which is what lets `line_minutes` silence
+        # the snapshot on a line the upload does not fill while leaving a
+        # person's own figure standing; a unit under «ПЛАН/ФАКТ из SAP» reads
+        # the snapshot on its SAP-coded lines (`sap_qty`).
+        shared[(d.work_center, d.sap_code, d.date)] = sap_qty.shared_row(
+            d, sap_qty.on_day(sq, mgr.id, d.date))
     per_line: dict[tuple[str, str, date, int], tuple] = {}
     for lo in db.query(PPLineDaily).filter(
         PPLineDaily.manager_id == mgr.id,
@@ -520,6 +519,8 @@ def cell_zagruzka(
         PPLineDaily.date <= date_to,
     ).all():
         if wc_code(lo.work_center) not in wanted_wcs:
+            continue
+        if not sap_qty.typed_counts(sap_qty.on_day(sq, mgr.id, lo.date), lo.qty_key):
             continue
         per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
             (float(lo.plan_override) if lo.plan_override is not None else None),

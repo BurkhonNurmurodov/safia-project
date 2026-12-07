@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.permissions import require_page
 from app.services import (cell_archive, cell_hours, idle_source, live_overview, pp_catalog,
+                          sap_qty,
                           wc_group, zagruzka_source)
 from app.services.factory_scope import (
     empty_scope, resolve_factory, scoped_manager_ids, viewer_factory_id,
@@ -105,6 +106,7 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
     for lo in lines:
         by_line[int(lo.manager_id)].append(lo)
 
+    sq = sap_qty.eras(db)
     for uid in unit_ids:
         ups = by_prod.get(uid, [])
         # The line identity is read off EVERY line of the unit, active or not —
@@ -127,16 +129,16 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
         shared: dict = {}
         updated = None
         for d in by_daily.get(uid, []):
-            shared[(d.work_center, d.sap_code, d.date)] = (
-                float((d.plan_override if d.plan_override is not None else d.plan_qty) or 0),
-                float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
-                # …and whether it was TYPED — see line_minutes' `sap_off`.
-                d.plan_override is not None, d.actual_override is not None,
-            )
+            # …and whether it was TYPED — see line_minutes' `sap_off`; a unit
+            # under «ПЛАН/ФАКТ из SAP» reads the snapshot (`sap_qty`).
+            shared[(d.work_center, d.sap_code, d.date)] = sap_qty.shared_row(
+                d, sap_qty.on_day(sq, uid, d.date))
             if d.updated_at is not None and (updated is None or d.updated_at > updated):
                 updated = d.updated_at
         per_line: dict = {}
         for lo in by_line.get(uid, []):
+            if not sap_qty.typed_counts(sap_qty.on_day(sq, uid, lo.date), lo.qty_key):
+                continue
             per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
                 (float(lo.plan_override) if lo.plan_override is not None else None),
                 (float(lo.actual_override) if lo.actual_override is not None else None),

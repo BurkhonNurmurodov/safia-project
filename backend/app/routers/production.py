@@ -64,6 +64,7 @@ from app.services import idle_lock
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
+from app.services import sap_qty
 from app.services import pp_containers
 from app.services import shift_scope
 from app.services import wc_group
@@ -820,6 +821,9 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # From `pp_calc.TYPED_ONLY_FROM` ПЛАН/ФАКТ are what a person typed; the
         # SAP snapshot rides beside them in its own columns and counts nowhere.
         typed_only=not pp_sap_counts(day),
+        # «ПЛАН/ФАКТ из SAP» (services/sap_qty, 2026-12-07): this unit-day's
+        # SAP-coded lines read the file's numbers and nothing typed.
+        sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
         # A leader's page is the unit's page cut to their work centres, but «does
         # this day have a plan, and where» is still the UNIT's question — the
         # загрузка's filter and the save door both ask the whole unit. Over the
@@ -919,6 +923,9 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # answer nothing on such a day, and says where the file's numbers went.
         "typed_only": not pp_sap_counts(day),
         "typed_only_from": TYPED_ONLY_FROM.isoformat(),
+        # The unit-day reads ПЛАН/ФАКТ from SAP on its SAP-coded lines
+        # (`sap_locked` per row); the page locks those cells.
+        "sap_qty": sap_qty.on_day(sap_qty.eras(db), manager_id, day),
     })
     # what the «Odamlar soni» tab needs to show and reset the efficiency box
     result["constants"].update({
@@ -2323,6 +2330,12 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     # behind a closed day rewrites a number the unit has already signed. An
     # admin re-opens the day first (`can_reopen` on the payload says who may).
     idle_lock.require_open(db, mid, day)
+    # «ПЛАН/ФАКТ из SAP» (services/sap_qty): on such a unit-day a SAP-coded
+    # line's ПЛАН/ФАКТ are the file's numbers — a typed one would be stored and
+    # read by nobody, so it is refused. A code-less line is typed as ever.
+    if (body.field in ("plan", "actual") and not is_local_key(body.sap_code)
+            and sap_qty.on_day(sap_qty.eras(db), mid, day)):
+        raise HTTPException(status_code=409, detail="sap_qty_locked")
 
     col = OVERRIDE_COLS[body.field]
     # «Kontiner krishka» is a line's own number and nothing else: pp_daily has
@@ -4440,12 +4453,17 @@ def admin_autofill(_: dict = Depends(_verify_upload), db: Session = Depends(get_
     upload's own target picker is built from."""
     configured = _configured_manager_ids(db)
     off = _autofill_off_ids(db)
+    sq = sap_qty.eras(db)
     mgrs = db.query(Manager).filter(
         Manager.archived.is_(False), Manager.id.in_(sorted(configured))
     ).order_by(Manager.name).all() if configured else []
     return {"managers": [
         {"manager_id": m.id, "name": m.name, "shift": m.shift,
-         "factory_id": m.factory_id, "auto_fill": m.id not in off}
+         "factory_id": m.factory_id, "auto_fill": m.id not in off,
+         # «ПЛАН/ФАКТ из SAP» (services/sap_qty) — on, and since which day
+         "sap_qty": sap_qty.is_on(sq, m.id),
+         "sap_qty_from": (sap_qty.since(sq, m.id).isoformat()
+                          if sap_qty.since(sq, m.id) else None)}
         for m in mgrs
     ]}
 
@@ -4502,6 +4520,35 @@ def admin_set_autofill(body: AutoFillBody, _: dict = Depends(_verify_admin),
         changes=[("auto_fill", not body.auto_fill, body.auto_fill)] if changed else None,
     )
     return {"status": "ok", "changed": changed, "auto_fill": body.auto_fill}
+
+
+class SapQtyBody(BaseModel):
+    manager_id: int
+    on: bool
+
+
+@router.put("/admin/production/sap-qty")
+def admin_set_sap_qty(body: SapQtyBody, _: dict = Depends(_verify_admin),
+                      db: Session = Depends(get_db)):
+    """«ПЛАН/ФАКТ из SAP» for one unit (services/sap_qty, 2026-12-07). ON: from
+    TODAY every SAP-coded line's ПЛАН/ФАКТ is the file's number and cannot be
+    typed; a code-less line stays typed. OFF: from today ПЛАН/ФАКТ are typed
+    again. Days already past keep whatever they were read with — nothing stored
+    is written or cleared either way."""
+    m = db.get(Manager, body.manager_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail=f"Manager {body.manager_id} not found")
+    changed = sap_qty.set_unit(db, m.id, body.on, cell_archive.today())
+    db.commit()
+    sq = sap_qty.eras(db)
+    action_log.enrich(
+        target_kind="sap_qty", target_id=str(m.id), target_name=m.name or str(m.id),
+        unit_id=m.id, details=[("note", "on" if body.on else "off")],
+        changes=[("sap_qty", not body.on, body.on)] if changed else None,
+    )
+    return {"status": "ok", "changed": changed, "sap_qty": sap_qty.is_on(sq, m.id),
+            "sap_qty_from": (sap_qty.since(sq, m.id).isoformat()
+                             if sap_qty.since(sq, m.id) else None)}
 
 
 @router.get("/admin/production/work-centers")

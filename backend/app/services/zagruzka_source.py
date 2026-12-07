@@ -59,7 +59,7 @@ from app.services.pp_calc import (daily_key, line_keys, line_minutes,
                                   line_minutes_by_group, takes_sap)
 from app.services.pp_calc import line_facts as pp_line_facts
 from app.services import pp_catalog
-from app.services import cell_archive, cell_links, labor_kept, wc_group
+from app.services import cell_archive, cell_links, labor_kept, sap_qty, wc_group
 
 # THE floor: from this day the загрузка's headcount and trudoyomkost come from
 # the «Zagruzka fayli» page and the «Одам сони» / «Минут» sheet tabs are not a
@@ -660,6 +660,9 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
     # as an object (identity map, state, weakrefs) was what /api/heatmap and
     # /api/summary spent their time on (2026-10-07, «Server was slow»). A Row
     # answers `d.plan_qty` … exactly as the object did.
+    # A unit-day under «ПЛАН/ФАКТ из SAP» reads the snapshot on every SAP-coded
+    # line and ignores what was typed there (`sap_qty`, 2026-12-07).
+    sq = sap_qty.eras(db)
     shared: dict[int, dict] = defaultdict(dict)
     for d in db.query(
         PPDaily.manager_id, PPDaily.work_center, PPDaily.sap_code, PPDaily.date,
@@ -669,14 +672,11 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         PPDaily.date >= date_from,
         PPDaily.date <= date_to,
     ).all():
-        shared[int(d.manager_id)][(d.work_center, d.sap_code, d.date)] = (
-            float((d.plan_override if d.plan_override is not None else d.plan_qty) or 0),
-            float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
-            # …and whether that is a person's number rather than the file's, so
-            # `line_minutes` can silence the snapshot on a line the upload does
-            # not fill without blanking what somebody typed.
-            d.plan_override is not None, d.actual_override is not None,
-        )
+        # (plan, actual, and whether each is a person's number rather than the
+        # file's, so `line_minutes` can silence the snapshot on a line the
+        # upload does not fill without blanking what somebody typed.)
+        shared[int(d.manager_id)][(d.work_center, d.sap_code, d.date)] = sap_qty.shared_row(
+            d, sap_qty.on_day(sq, d.manager_id, d.date))
     per_line: dict[int, dict] = defaultdict(dict)
     for lo in db.query(
         PPLineDaily.manager_id, PPLineDaily.work_center, PPLineDaily.qty_key,
@@ -687,6 +687,8 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         PPLineDaily.date >= date_from,
         PPLineDaily.date <= date_to,
     ).all():
+        if not sap_qty.typed_counts(sap_qty.on_day(sq, lo.manager_id, lo.date), lo.qty_key):
+            continue
         per_line[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = (
             (float(lo.plan_override) if lo.plan_override is not None else None),
             (float(lo.actual_override) if lo.actual_override is not None else None),

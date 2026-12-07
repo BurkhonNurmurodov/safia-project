@@ -391,6 +391,8 @@ try:
     container_day_opens_at_06()         # 1 Dec: the container day opens at 06:00 — 06/07 requests re-keyed (once)
     from app.startup import cell_hours_akbarov_night
     cell_hours_akbarov_night()                # 6 Dec: Akbarov Tursunali's unit works 20:00–07:00 (once)
+    from app.startup import sap_qty_suvonov_on
+    sap_qty_suvonov_on()                      # 7 Dec: Suvonov Elshod's Reja/Fakt read from SAP (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323

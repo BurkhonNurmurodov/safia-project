@@ -643,6 +643,7 @@ def compute_dashboard(
     norm_wc=None,
     typed_only: bool = False,
     planned_wcs=None,
+    sap_qty: bool = False,
 ) -> dict:
     """
     products:    [{sap_code, name, work_center, labor_time(None ok), sort_order}, ...]
@@ -673,6 +674,11 @@ def compute_dashboard(
                  snapshot, override not applied) for those two fields; without
                  them they read None. Default False: every caller computes
                  exactly what it did before.
+    sap_qty:     the unit-day is under «ПЛАН/ФАКТ из SAP» (`services/sap_qty`,
+                 2026-12-07): every line WITH a SAP code reads the snapshot
+                 (`sap_plan` / `sap_actual`, 0 where the file has no row) and
+                 nothing typed; a code-less line reads as under `typed_only`.
+                 Such a row carries `sap_locked` so the page draws it read-only.
     work_centers:[{code, shtatka, sort_order}, ...]
     wc_overrides:{code: {people, shtatka}} — per-DAY manual pins for the staffing
                  panel (pp_work_center_daily). A non-None штатка replaces W before
@@ -776,6 +782,8 @@ def compute_dashboard(
         lo = line_overrides.get((key, wc, line_key), {})
         plan_own = lo.get("plan")
         actual_own = lo.get("actual")
+        # «ПЛАН/ФАКТ из SAP»: a SAP-coded line IS the file's numbers.
+        sap_line = sap_qty and not is_local_key(key)
         # …and step 3, the SAP snapshot, answers only while the line TAKES it: a
         # row switched off auto-fill, or carrying no SAP code, is not filled by
         # the file (see takes_sap). Step 2 is untouched — the group's value is
@@ -790,6 +798,12 @@ def compute_dashboard(
                     else (_f(q.get("plan_qty")) if plan_grp else 0.0))
         actual_qty = (_f(actual_own) if actual_own is not None
                       else (_f(q.get("actual_qty")) if actual_grp else 0.0))
+        if sap_line:
+            plan_own = actual_own = None
+            plan_grp = actual_grp = False
+            sap_ok = True
+            plan_qty = _f(q.get("sap_plan"))
+            actual_qty = _f(q.get("sap_actual"))
 
         labor = p.get("labor_time")
         has_labor = labor is not None
@@ -846,8 +860,12 @@ def compute_dashboard(
             "total_labor": total_labor,
             "actual_labor": actual_labor,
             # true = a person typed this number, at either level
-            "plan_overridden": plan_own is not None or bool(q.get("plan_overridden")),
-            "actual_overridden": actual_own is not None or bool(q.get("actual_overridden")),
+            "plan_overridden": (not sap_line) and (plan_own is not None
+                                                   or bool(q.get("plan_overridden"))),
+            "actual_overridden": (not sap_line) and (actual_own is not None
+                                                     or bool(q.get("actual_overridden"))),
+            # «ПЛАН/ФАКТ из SAP» — ПЛАН/ФАКТ are the file's; no typing here.
+            "sap_locked": sap_line,
             # does the SAP upload fill this row (takes_sap), and the stored flag
             # behind it. Two questions: the first is what the cell reads, the
             # second is what the switch shows — a code-less line answers "no"

@@ -1,0 +1,163 @@
+"""«ПЛАН/ФАКТ из SAP» — a unit whose ПЛАН and ФАКТ ARE the SAP file's numbers.
+
+The operator, 2026-12-07, for Suvonov Elshod's unit: «Plan and Actual column …
+not written by hand … plans should take from SAP plan, and fact from SAP fact».
+Asked, they chose: a per-unit admin switch (on for Suvonov), counting from the
+day it is switched on (past days keep the typed numbers they were read with),
+and «in the product no sap code don't touch the plan and actual» — a code-less
+line is still typed by its brigadir.
+
+So on a SAP day of such a unit, for every line WITH a SAP code:
+  ПЛАН = the stored snapshot `pp_daily.plan_qty`, ФАКТ = `pp_daily.actual_qty`
+  for its (SAP code, Команда) — exactly the «SAP reja» / «SAP fakt» columns —
+  and 0 where the file has no row; whatever was typed (`pp_line_daily`, the
+  group's `*_override`) is ignored, kept stored, and refused on write.
+A code-less line (`pp_calc.is_local_key`) reads its typed value as everywhere.
+
+THE place the rule lives: `on_day` answers «is this unit-day SAP's», and
+`shared_row` / `drop_typed` turn a unit's quantity reads into what
+`pp_calc._line_minutes` already understands (a snapshot flagged «typed» counts
+on every line, past `sap_off` and `TYPED_ONLY_FROM`). Every reader that builds
+those inputs — `zagruzka_source._labor_inputs`, `/live`, `/zagruzka-cell`, the
+Positions table (`compute_dashboard(sap_qty=…)`) — goes through here, so the
+page and the загрузка can never answer a unit-day two ways.
+
+Stored as ERAS per unit in ONE `app_settings` row (`KEY`):
+  {"<manager id>": [["2026-12-07", null], …]}  — from, until (inclusive, null =
+  still on). Switching ON opens an era from today; OFF closes it at YESTERDAY
+  (today reads typed again). A past era is never rewritten, so turning the
+  switch off and on again moves no day already read.
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.models import AppSetting
+
+KEY = "pp_sap_qty_units"
+_MEMO = "sap_qty_eras"
+
+
+def _parse(raw: Optional[str]) -> dict[int, list[tuple[date, Optional[date]]]]:
+    out: dict[int, list[tuple[date, Optional[date]]]] = {}
+    try:
+        data = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return out
+    if not isinstance(data, dict):
+        return out
+    for k, spans in data.items():
+        try:
+            mid = int(k)
+        except (TypeError, ValueError):
+            continue
+        got = []
+        for sp in spans or ():
+            try:
+                lo = date.fromisoformat(sp[0])
+                hi = date.fromisoformat(sp[1]) if sp[1] else None
+            except (TypeError, ValueError, IndexError):
+                continue
+            if hi is None or hi >= lo:
+                got.append((lo, hi))
+        if got:
+            out[mid] = sorted(got)
+    return out
+
+
+def eras(db: Session) -> dict[int, list[tuple[date, Optional[date]]]]:
+    """{unit id: [(from, until | None), …]} — read once per session."""
+    if _MEMO in db.info:
+        return db.info[_MEMO]
+    row = db.get(AppSetting, KEY)
+    got = _parse(row.value if row else None)
+    db.info[_MEMO] = got
+    return got
+
+
+def on_day(all_eras: dict, mid, day) -> bool:
+    """Are this unit's ПЛАН/ФАКТ SAP's on this day?"""
+    if mid is None or day is None:
+        return False
+    for lo, hi in all_eras.get(int(mid), ()):
+        if lo <= day and (hi is None or day <= hi):
+            return True
+    return False
+
+
+def is_on(all_eras: dict, mid) -> bool:
+    """Is the switch on NOW (an open era)?"""
+    return any(hi is None for _lo, hi in all_eras.get(int(mid), ()))
+
+
+def since(all_eras: dict, mid) -> Optional[date]:
+    """The day the open era started, or None when the switch is off."""
+    for lo, hi in all_eras.get(int(mid), ()):
+        if hi is None:
+            return lo
+    return None
+
+
+def set_unit(db: Session, mid: int, on: bool, today: date) -> bool:
+    """Switch one unit; True when anything changed. Does not commit."""
+    cur = {m: list(v) for m, v in eras(db).items()}
+    spans = cur.get(int(mid), [])
+    if on:
+        if any(hi is None for _lo, hi in spans):
+            return False
+        spans.append((today, None))
+    else:
+        if not any(hi is None for _lo, hi in spans):
+            return False
+        until = today - timedelta(days=1)
+        spans = [(lo, hi if hi is not None else until) for lo, hi in spans]
+        spans = [(lo, hi) for lo, hi in spans if hi is None or hi >= lo]
+    if spans:
+        cur[int(mid)] = sorted(spans)
+    else:
+        cur.pop(int(mid), None)
+    value = json.dumps({str(m): [[lo.isoformat(), hi.isoformat() if hi else None]
+                                 for lo, hi in v] for m, v in sorted(cur.items())})
+    row = db.get(AppSetting, KEY)
+    if row is None:
+        db.add(AppSetting(key=KEY, value=value))
+    else:
+        row.value = value
+    db.info.pop(_MEMO, None)
+    forget_caches()
+    return True
+
+
+def forget_caches() -> None:
+    """The kept minutes are stamped by the quantity rows, not by this switch —
+    drop them so the next read sees the rule."""
+    from app.services import labor_kept
+    labor_kept.forget()
+
+
+def shared_row(d, sap: bool) -> tuple:
+    """The `shared` tuple `pp_calc._line_minutes` reads for one `pp_daily` row
+    (plan, actual, plan typed?, actual typed?). On a SAP unit-day a SAP-coded
+    row is the snapshot, flagged as «typed» so no gate silences it; a code-less
+    row, and every row of any other day, is read as it always was."""
+    if sap and not _local(d.sap_code):
+        return (float(d.plan_qty or 0), float(d.actual_qty or 0), True, True)
+    return (
+        float((d.plan_override if d.plan_override is not None else d.plan_qty) or 0),
+        float((d.actual_override if d.actual_override is not None else d.actual_qty) or 0),
+        d.plan_override is not None, d.actual_override is not None,
+    )
+
+
+def typed_counts(sap: bool, qty_key) -> bool:
+    """Does a typed per-line value (`pp_line_daily`) count for this line-day?"""
+    return not (sap and not _local(qty_key))
+
+
+def _local(key) -> bool:
+    from app.services.pp_calc import is_local_key
+    return is_local_key(key)

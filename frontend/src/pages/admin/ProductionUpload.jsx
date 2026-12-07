@@ -219,12 +219,17 @@ function WorkCenters({ managerId, managerName }) {
  * can still name a manual unit for one file. Both surfaces read this one list,
  * so what the register says and what the picker offers can never disagree.
  */
-function AutoFillRegister({ rows, isLoading, onSet, saving }) {
+function AutoFillRegister({ rows, isLoading, onSet, saving, onSapQty, sapSaving, sapError, onSapClear }) {
   const { t } = useLang();
+  const { tl } = useTranslit();
+  // «ПЛАН/ФАКТ из SAP» (services/sap_qty): the switch asks first — it locks a
+  // brigadir's ПЛАН/ФАКТ cells from today, or hands them back to typing.
+  const [ask, setAsk] = useState(null);   // {row, on}
   const on = rows.filter((r) => r.auto_fill).length;
   const allIds = rows.map((r) => r.manager_id);
 
   return (
+    <>
     <TableCard
       icon={Wand2}
       title={t("admin.prod.afTitle")}
@@ -255,16 +260,17 @@ function AutoFillRegister({ rows, isLoading, onSet, saving }) {
           <Th label={t("admin.prod.afBrigadir")} />
           <Th label={t("admin.prod.shift")} align="right" />
           <Th label={t("admin.prod.afMode")} align="right" />
+          <Th label={t("admin.prod.sqTitle")} align="right" />
         </tr>
       </thead>
       <tbody>
         {isLoading ? (
           [...Array(4)].map((_, i) => (
-            <tr key={i}><td colSpan={3} className="px-3 py-2"><SkeletonBlock className="h-6 rounded" /></td></tr>
+            <tr key={i}><td colSpan={4} className="px-3 py-2"><SkeletonBlock className="h-6 rounded" /></td></tr>
           ))
         ) : rows.length === 0 ? (
           <tr>
-            <td colSpan={3} className="px-3 py-8 text-center text-xs" style={{ color: "var(--text-3)" }}>
+            <td colSpan={4} className="px-3 py-8 text-center text-xs" style={{ color: "var(--text-3)" }}>
               {t("admin.prod.afEmpty")}
             </td>
           </tr>
@@ -291,11 +297,43 @@ function AutoFillRegister({ rows, isLoading, onSet, saving }) {
                   />
                 </div>
               </td>
+              <td className="px-3 py-2">
+                <div className="flex justify-end items-center gap-2 whitespace-nowrap">
+                  {r.sap_qty && r.sap_qty_from && (
+                    <span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
+                      {t("admin.prod.sqSince").replace("{d}", r.sap_qty_from.split("-").reverse().join("."))}
+                    </span>
+                  )}
+                  <SegmentedToggle
+                    size="sm"
+                    value={r.sap_qty ? "sap" : "typed"}
+                    onChange={(v) => setAsk({ row: r, on: v === "sap" })}
+                    ariaLabel={`${t("admin.prod.sqTitle")}: ${r.name}`}
+                    options={[
+                      { value: "typed", label: t("admin.prod.sqTyped") },
+                      { value: "sap", label: t("admin.prod.sqSap") },
+                    ]}
+                  />
+                </div>
+              </td>
             </tr>
           ))
         )}
       </tbody>
     </TableCard>
+      {ask && (
+        <ConfirmDialog
+          title={t(ask.on ? "admin.prod.sqOnTitle" : "admin.prod.sqOffTitle")}
+          message={t(ask.on ? "admin.prod.sqOnBody" : "admin.prod.sqOffBody")
+            .replace("{name}", tl(ask.row.name))}
+          confirmLabel={t(ask.on ? "admin.prod.sqOnOk" : "admin.prod.sqOffOk")}
+          loading={sapSaving}
+          error={sapError}
+          onCancel={() => { setAsk(null); onSapClear(); }}
+          onConfirm={() => onSapQty(ask.row.manager_id, ask.on, () => setAsk(null))}
+        />
+      )}
+    </>
   );
 }
 
@@ -614,6 +652,17 @@ export default function ProductionUpload() {
     onError: (e) => toast.error(e?.response?.data?.detail || t("admin.saveFailed")),
   });
 
+  const setSapQty = useMutation({
+    mutationFn: ({ id, on }) => api.put("/admin/production/sap-qty", { manager_id: id, on }),
+    onSuccess: (_r, { done }) => {
+      qc.invalidateQueries({ queryKey: ["pp-autofill"] });
+      // every open Production page re-reads its cells
+      qc.invalidateQueries({ queryKey: ["production"] });
+      toast.success(t("admin.prod.afSaved"));
+      done?.();
+    },
+  });
+
   // A hand-picked list may name a unit the register has since dropped (its
   // catalog was deleted) — such an id can only ever earn a 400, so drop it.
   const known = afRows.map((r) => r.manager_id);
@@ -880,6 +929,10 @@ export default function ProductionUpload() {
         isLoading={afLoading}
         saving={setAutoFill.isPending}
         onSet={(ids, on) => setAutoFill.mutate({ ids, on })}
+        onSapQty={(id, on, done) => setSapQty.mutate({ id, on, done })}
+        sapSaving={setSapQty.isPending}
+        sapError={setSapQty.error ? (setSapQty.error?.response?.data?.detail || t("admin.saveFailed")) : null}
+        onSapClear={() => setSapQty.reset()}
       />}
 
       <TargetsModal

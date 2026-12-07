@@ -13003,6 +13003,51 @@ def cell_hours_akbarov_night() -> None:
         db.close()
 
 
+# ── «ПЛАН/ФАКТ из SAP» for Suvonov Elshod OF (docs/production-quantities.md) ──
+# 2026-12-07, the operator: «for the Suvonov Elshod Plan and Actual column … not
+# written by hand … plans should take from SAP plan, and fact … from SAP fact»;
+# from 7 Dec, past days untouched, code-less lines still typed. The switch is
+# THE register's (`services/sap_qty`, «SAP avto-to'ldirish» → «Reja / Fakt»);
+# this only presses it once for the one unit. Writes no quantity.
+SUVONOV_SAP_QTY_FLAG = "oneshot:sap_qty_suvonov_dec07"
+
+
+def sap_qty_suvonov_on() -> None:
+    from datetime import date as _date
+    from app.services import sap_qty
+    from app.services.people import fold_name
+
+    title = "Reja/Fakt SAP'dan · Suvonov Elshod — 7 dekabrdan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_SAP_QTY_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_SAP_QTY_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Suvonov SAP qty: nothing set — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        changed = sap_qty.set_unit(db, m.id, True, _date(2026, 12, 7))
+        db.add(AppSetting(key=SUVONOV_SAP_QTY_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Suvonov SAP qty: {m.name} (#{m.id}) on from 2026-12-07, changed={changed}")
+        _dm_report("ok", title, status=m.name or str(m.id),
+                   notes=[("ℹ️", "SAP kodi bor qatorlarning Reja/Fakti — SAP reja/fakt, "
+                                 "qo'lda kiritilmaydi; SAP kodsiz qatorlar qo'lda.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov SAP qty failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
 # 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
 # the container flow moved from 08:00 → 08:00 to 06:00 → 06:00

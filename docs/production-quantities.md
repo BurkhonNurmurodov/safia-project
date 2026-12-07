@@ -1239,3 +1239,54 @@ unit's work-centre register, carried plan minutes that day, or held a typed
   not show before. `auto_check_report.panel` leaves them out, so its «was it
   on the tab» test still means «could it have been typed».
 - Test: `tests/test_cell_teams_on_page.py`.
+
+## «ПЛАН/ФАКТ из SAP» — a unit whose ПЛАН/ФАКТ ARE the SAP numbers (`sap_qty`, 2026-12-07)
+
+The operator, for Suvonov Elshod's unit: «Plan and Actual column … not written
+by hand … the plans … should take from SAP plan, and fact … from SAP fact».
+Asked, they chose: a per-unit admin switch (on for Suvonov), from the day it is
+switched on (past days keep the typed numbers they were read with), the «SAP»
+columns kept as they are, and «in the product no sap code don't touch the plan
+and actual … it should be easy to supervisors to write the plan for that
+products».
+
+- **The rule, on a switched-on unit-day.** A line WITH a SAP code: ПЛАН =
+  `pp_daily.plan_qty`, ФАКТ = `pp_daily.actual_qty` for its (SAP code,
+  Команда) — exactly the «SAP reja» / «SAP fakt» columns — and 0 (printed «—»)
+  where the file has no row; whatever was typed (`pp_line_daily`, the group's
+  `*_override`) is ignored but kept stored. The per-line «auto-fill» flag is not
+  consulted. A CODE-LESS line (`pp_calc.is_local_key`) is typed as everywhere.
+  It overrides `TYPED_ONLY_FROM` for that unit-day only.
+- **ONE place** — `services/sap_qty.py`: `on_day(eras, unit, day)` is the
+  question; `shared_row` / `typed_counts` turn a unit's quantity reads into what
+  `pp_calc._line_minutes` already understands (the snapshot flagged «typed», so
+  no gate silences it; a typed per-line value dropped). Every builder of those
+  inputs goes through it — `zagruzka_source._labor_inputs` (the загрузка, Plan
+  bajarish, «Nuqsonlar», the shift report, the container flow, KPI),
+  `/live` (`live_overview`), `/zagruzka-cell` — and the Positions table through
+  `compute_dashboard(sap_qty=…)`, which marks such a row `sap_locked`. A new
+  builder of `shared` / `per_line` must call it too, or it answers the unit-day
+  the typed way.
+- **Stored as ERAS** in ONE `app_settings` row, `pp_sap_qty_units`:
+  `{"<unit id>": [["2026-12-07", null], …]}` (from, until inclusive). ON opens an
+  era from today (Tashkent date); OFF closes it at YESTERDAY, so today reads
+  typed again. A past era is never rewritten — switching off and on again moves
+  no day already read. A switch drops `labor_kept`'s kept minutes (they are
+  stamped by the quantity rows, not by this).
+- **The switch**: «SAP avto-to'ldirish» register on `/panel/production`, column
+  «Reja / Fakt» (Qo'lda · SAP'dan, «{date} dan» beside it), asked through a
+  `ConfirmDialog`; `PUT /admin/production/sap-qty {manager_id, on}` (the tab's
+  `_verify_admin`, Jurnal `production.sap_qty_set`); `GET
+  /admin/production/autofill` carries `sap_qty` / `sap_qty_from` per unit.
+  It is independent of «auto-fill»: a unit the upload does not reach has no
+  SAP numbers, so its SAP-coded lines read 0.
+- **The page**: a `sap_locked` row's ПЛАН/ФАКТ cells are read-only (table and
+  phone card) with the tooltip `production.qty.sapLocked`; spreadsheet paste
+  skips them (a read-only `QtyCell` has no grid coordinates). The «SAP» columns
+  stay; their red gap is 0 by construction. `POST /api/production/override`
+  answers **409 `sap_qty_locked`** for ПЛАН/ФАКТ on such a line; «Kontiner
+  krishka» and «Navbat» are still typed.
+- **Known**: lines of one SKU at one Команда all read the same SAP number (the
+  фаза join's own key), so such a pair counts the file's number once per line.
+- Suvonov Elshod OF switched on from 2026-12-07 by `startup.sap_qty_suvonov_on`
+  (flag `oneshot:sap_qty_suvonov_dec07`, `later`). Tests: `tests/test_sap_qty.py`.
