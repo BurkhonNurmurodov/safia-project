@@ -558,6 +558,71 @@ class WebCredential(Base):
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class SigninDevice(Base):
+    """One device the browser sign-in has seen (2026-12-07,
+    ``services/signin_guard.py``). ``key`` is ``d:<id>`` — the random id the
+    page keeps in its own storage and sends as ``X-Device`` — or, for a caller
+    that sends none (an old tab, a script), ``n:<hash of address + browser>``.
+
+    Wrong passwords are counted HERE, per device, never per login (the
+    operator: «The device, not a single username»): ``fails`` is the run that
+    the thresholds read (an alert to every admin at 5, a block at 15), and
+    ``fails_total`` every wrong password the device ever typed. The alert sent
+    to each admin is EDITED as tries continue — ``alert_msgs`` holds where."""
+    __tablename__ = "signin_devices"
+
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    key          = Column(String, nullable=False, unique=True, index=True)
+    info         = Column(JSONB, nullable=True)      # the latest description (signin_guard.describe)
+    first_seen   = Column(DateTime(timezone=True), server_default=func.now())
+    last_seen    = Column(DateTime(timezone=True), nullable=True)
+    fails        = Column(Integer, nullable=False, default=0)
+    fails_total  = Column(Integer, nullable=False, default=0)
+    last_fail_at = Column(DateTime(timezone=True), nullable=True)
+    logins       = Column(JSONB, nullable=True)      # {typed name: wrong-password count}
+    events       = Column(JSONB, nullable=True)      # the last few things it did, newest last
+    marks        = Column(JSONB, nullable=True)      # owners' «not me» / «I did not ask», kept apart
+    blocked      = Column(Boolean, nullable=False, default=False)
+    blocked_by   = Column(String, nullable=True)     # an admin's name, or "auto"
+    blocked_at   = Column(DateTime(timezone=True), nullable=True)
+    unblocked_by = Column(String, nullable=True)
+    alert_msgs   = Column(JSONB, nullable=True)      # [[chat_id, message_id], …]
+    updated_at   = Column(DateTime(timezone=True), nullable=True)
+
+
+class SigninKnownDevice(Base):
+    """A device a profile has signed in from — a sign-in from one NOT here
+    sends the profile's holders a «new device» notice with «Not me»."""
+    __tablename__ = "signin_known_devices"
+    __table_args__ = (UniqueConstraint("profile_key", "device_key", name="uq_signin_known"),)
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    profile_key = Column(String, nullable=False, index=True)
+    device_key  = Column(String, nullable=False)
+    first_at    = Column(DateTime(timezone=True), server_default=func.now())
+    last_at     = Column(DateTime(timezone=True), nullable=True)
+
+
+class SigninRequest(Base):
+    """A question the bot asked a profile's holders about a sign-in:
+    ``kind`` «reset» — «was it you who asked for a new password?» (Yes / No,
+    15 minutes) — or «newdev» — «a new device signed in» (Not me). ``state``
+    pending → yes · no · expired (reset) or notme (newdev)."""
+    __tablename__ = "signin_requests"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    kind        = Column(String, nullable=False)
+    profile_key = Column(String, nullable=False, index=True)
+    username    = Column(String, nullable=True)
+    device_key  = Column(String, nullable=True)
+    info        = Column(JSONB, nullable=True)
+    state       = Column(String, nullable=False, default="pending")
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    decided_at  = Column(DateTime(timezone=True), nullable=True)
+    decided_by  = Column(BigInteger, nullable=True)
+    msgs        = Column(JSONB, nullable=True)       # [[chat_id, message_id], …]
+
+
 class ProfilePhoto(Base):
     """A profile's avatar, keyed by the canonical profile key like the web
     credential above — several Telegram accounts holding one profile share one

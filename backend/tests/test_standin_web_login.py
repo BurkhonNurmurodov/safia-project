@@ -160,18 +160,31 @@ class StandinLogin(unittest.TestCase):
         before = cred.password_hash
         req = Request({"type": "http", "method": "POST", "path": "/api/auth/web/forgot",
                        "headers": [], "client": ("10.9.9.9", 1)})
-        with mock.patch.object(web_auth, "dm_credentials", return_value=1):
+        from app import database
+        from app.services import signin_guard
+        bot = mock.MagicMock()
+        with mock.patch.object(web_auth, "dm_credentials", return_value=1), \
+                mock.patch.object(database, "SessionLocal", self.pg.Session), \
+                mock.patch.object(signin_guard, "_sync", True), \
+                mock.patch.object(signin_guard, "_bot_override", bot):
             web_login.web_forgot(web_login.ForgotBody(username=cred.username), req, db)
             db.refresh(cred)
             self.assertEqual(cred.password_hash, before)            # no holder: untouched
+            self.assertFalse(bot.send_message.called)
 
             db.add(TelegramUserRole(telegram_id=5552, role="leader", role_id=921, status="approved",
                                     full_name="No Telegram", profile_key=key))
-            cred.password_set_at = datetime.now(timezone.utc) - timedelta(hours=1)   # past the cooldown
             db.commit()
             web_login.web_forgot(web_login.ForgotBody(username=cred.username), req, db)
             db.refresh(cred)
-            self.assertNotEqual(cred.password_hash, before)         # a holder: reset and DM'd
+            self.assertEqual(cred.password_hash, before)            # a holder: ASKED, not reset
+            (chat, _text), kw = bot.send_message.call_args
+            self.assertEqual(chat, 5552)
+            yes = kw["reply_markup"].keyboard[0][0].callback_data
+            self.assertTrue(yes.startswith("fr:y:"))
+            signin_guard.on_callback(5552, yes)                     # «Ha» → the new password
+            db.expire_all()
+            self.assertNotEqual(db.get(type(cred), cred.id).password_hash, before)
         db.close()
 
 

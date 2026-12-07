@@ -71,11 +71,9 @@ re-verifies it on every request. The second is a username + password at
   browser users out. It now raises 503 («Session check unavailable»), logged as
   `WEB-LOGIN liveness_unreadable`: still refused, token kept. Telegram sessions
   were never affected — initData needs no DB read.
-- **«Forgot password» answers once per account per 15 minutes**
-  (`web_login.FORGOT_COOLDOWN`): every call signs the person out of every
-  browser and app session, and the door is unauthenticated with guessable
-  usernames. A call inside the window changes nothing and is recorded
-  (`status: cooldown`). The per-IP throttles (login, forgot, impersonate) count
+- **«Forgot password» ASKS the holder first** (from 2026-12-07 — before it
+  issued a new password at once, once per account per 15 minutes,
+  `FORGOT_COOLDOWN`, now gone): see «The sign-in guard» below. The per-IP throttles (login, forgot, impersonate) count
   by `speed_limit.client_ip`, like the action register — not the first
   `X-Forwarded-For` hop, which the caller types. The origin is reachable
   directly, where `CF-Connecting-IP` can be typed too, so from **2026-12-07**
@@ -121,8 +119,11 @@ re-verifies it on every request. The second is a username + password at
   token's (unit, name) themselves — never add a fourth such match.
 - Passwords are PBKDF2-HMAC-SHA256 from the stdlib (`web_auth.hash_password`) —
   deliberately no native dependency on a pipeline that deploys straight to prod.
-  5 failed attempts → 15-minute lockout, DB-backed; the per-IP throttle is
-  in-process and deliberately secondary.
+  **No login is locked any more** (2026-12-07): wrong passwords are counted per
+  DEVICE (`services/signin_guard.py`, «The sign-in guard» below) — the 5-try /
+  15-minute lockout on a login (`register_failure`, `locked_until`) only let a
+  stranger shut its owner out once every password was a generated one. The
+  per-IP throttle (refusals only) is in-process and deliberately secondary.
 - **A new password is DELIVERED only to Telegram.** `web_auth.dm_credentials()`
   DMs every holder of the profile, and no create/reset/bulk response carries it
   back. A profile with no approved holder therefore gets no login — the admin UI
@@ -140,8 +141,8 @@ re-verifies it on every request. The second is a username + password at
   mint a browser password for an ADMIN profile.
 - Self-service: «Profil» → «Yangi parol yaratish» (from 2026-12-07 — it was
   «Change password», a typed one), and «Forgot password» on the login screen,
-  which DMs a fresh password and always answers identically so it cannot be
-  used as a membership oracle.
+  which asks the holder in Telegram first and always answers identically so it
+  cannot be used as a membership oracle.
 - Registration stays Telegram-only — it needs the bot to sign the profile claim.
   `/login` redirects to `/` outside Telegram.
 - Audit: every change greps out of `backend/logs/app.log` under `WEB-LOGIN`
@@ -568,6 +569,91 @@ secure passwords anytime for only themselves», and on the readable copies:
 - The credential DM says how to get the next password («Profil» → «Yangi parol
   yaratish»), in three occasions: a new login, the rotation, a self-made one
   (`_CRED_HEAD`).
+
+## The sign-in guard: devices, alerts, «Men emas» (2026-12-07)
+
+The second half of the operator's answer to the attack (the first is the
+section above). His rulings: wrong passwords per DEVICE — «The device, not a
+single username»; at 5 every admin is alerted ONCE, «every other tries should
+be recorded and the alert message should be edited at the same time. Whenever
+the admin sees the message, it should include up-to-date information. And the
+admin should be able to block and unblock the device … with inline buttons»;
+«The device automatically gets blocked after 15 wrong guesses»; a notice for a
+NEW device only; «forgot» asks «was it you?» and a «No» changes nothing but
+alerts the admins with «everything about the requesting device as possible».
+One file: `services/signin_guard.py`; three tables: `signin_devices`,
+`signin_known_devices`, `signin_requests`.
+
+- **A device** is the random id the page keeps in `localStorage`
+  (`safia.device`) and sends as `X-Device` on every `/api/auth/` call
+  (`utils/deviceInfo.js`, `utils/api.js`) with what a page may read: time zone,
+  languages, screen and pixel ratio, platform, touch points, memory, cores, and
+  — Chrome's client hints — the Android model, the system version and the
+  browser. Key `d:<id>`. A caller sending none (a tab opened before 7 Dec, a
+  script) is `n:<sha256(address|user agent)>` — everything from one address
+  and one browser counts as ONE device, which the alert says. **An `n:` key
+  never blocks by itself** (it is alerted on, and an admin may block it, warned
+  on the alert), and any sign-in that opens from it clears its run: Chrome on
+  Android sends ONE user agent from every phone, so at the plant's one address
+  every tab opened before 7 Dec is the same key — counting it to a block would
+  be the address shut-out CLAUDE.md forbids. **No page can
+  read a MAC address**; the operator asked, and approved the list above
+  instead. The country is Cloudflare's `CF-IPCountry`, believed only on a
+  connection from Cloudflare's ranges (as `client_ip`).
+- **Wrong passwords** — a wrong password, a name that does not exist, a
+  disabled login — add to the device's run (`fails`) and its lifetime count
+  (`fails_total`), per typed name (`logins`). **At 5 (`ALERT_AT`) every admin
+  (the `admins` table) gets ONE alert** — the device line, IP and country,
+  screen / zone / languages, hardware, the id's first 8 characters, the user
+  agent, every login it tried with counts, the last 8 events, the state — with
+  ⛔ «Bloklash» (`sg:b:<id>`). **Every later try EDITS that same message in
+  every admin's chat** (`alert_msgs`, one timer per device, ~2 s, so a burst is
+  one edit). **At 15 (`BLOCK_AT`) a `d:` device is blocked by itself** until an admin
+  presses ✅ «Blokdan chiqarish» (`sg:u:<id>`), which also restarts the run; a
+  press edits every admin's copy. Only an admin may press (checked on the
+  server; any Telegram client can forge a button press). A run under 5 forgets
+  itself after a quiet day (`RUN_RESET`), and an alerted run that went quiet a
+  day starts a FRESH message (an edit days up the chat is unseen). A sign-in
+  that opens clears a run of plain typos (under 5); once alerted, the run
+  stays until an admin unblocks — an attacker signing in as themself between
+  guesses does not wipe the count, and the alert lists that sign-in.
+- **A blocked device** is refused `403 device_blocked` (`weblogin.deviceBlocked`
+  on both login forms) even with the right password — and the alert says
+  «parol TO'G'RI», the one fact that tells the admins a login is in a
+  stranger's hands. A blocked device's «forgot» asks nobody. Neither counts
+  against the address throttle: the device is already stopped.
+- **The login is never locked.** The owner signs in from their own device
+  while the attacker's is blocked.
+- **A new device**: a sign-in from a device the profile never used
+  (`signin_known_devices`) sends each holder «Hisobingizga yangi qurilmadan
+  kirildi» with the device, IP and time and 🚫 «Men emas» (`nm:<request id>`).
+  The profile's FIRST device is silent, and `GET /api/auth/web/session` (every
+  reload) registers its device silently, so a device in use before 7 Dec is
+  not news; a device that sends its id is also remembered by its address +
+  browser, so an old tab of the same browser is not news either. «Men emas»
+  (a holder only): a new password (`dm_credentials(kind="notme")`), every
+  sign-in ended (`token_version`), the device blocked («Men emas» — name), the
+  notice redrawn, and the device's alert sent to every admin (or edited) with
+  «bu kirish men emasman» at its top.
+- **«Forgot password»** (`POST /api/auth/web/forgot`) changes nothing by
+  itself: each holder gets «Parolni tiklash so'raldi» with the device, IP and
+  time and «✅ Ha, men» / «🚫 Yo'q, men emas» (`fr:y:` / `fr:n:`), live 15
+  minutes (`ASK_MINUTES`; one question per login per 15 minutes —
+  `ask_reset`). «Ha» → a new password by DM, every other sign-in ended. «Yo'q»
+  → nothing changes, and the device's alert goes to every admin with «parolni
+  tiklashni men so'ramadim» and everything the device said. Expired (or
+  pressed late) → «Muddati o'tdi», nothing changes. Every holder's copy is
+  redrawn with the outcome. No holder → nothing at all, as before. The page
+  says a confirmation was sent (`weblogin.forgotSent`).
+- **Fails open.** Every guard call catches its own failure and logs
+  `SIGNIN-GUARD … failed`; the sign-in then decides by its password alone.
+- **The action register** carries the device on every sign-in row (`device`,
+  `country`, `device_fails`); log lines `SIGNIN-GUARD alert_sent / auto_block
+  / admin_b / admin_u / notme / reset_no / reset_asked`.
+- **Limits, said to the operator**: a script that sends a NEW id on every try
+  is a new device every time (the address throttle, 30 refusals per 5 minutes,
+  is what slows that one); clearing a browser's site data makes it a new
+  device; the alerts are in Uzbek only.
 
 ## A password session holds the PROFILE's permissions only (2026-11-11)
 

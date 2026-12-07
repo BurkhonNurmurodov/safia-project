@@ -731,6 +731,26 @@ _CRED_HEAD = {
         "en": ("🔐 <b>For security, every website password has been changed</b>\n\n"
                "Old sign-ins in the browser and the app have ended — sign in with the new password."),
     },
+    "reset": {
+        "uz": ("🔐 <b>Yangi parol</b>\n\n"
+               "Parolni tiklashni tasdiqladingiz. Boshqa barcha kirishlar yopildi."),
+        "uz_cyrl": ("🔐 <b>Янги парол</b>\n\n"
+                    "Паролни тиклашни тасдиқладингиз. Бошқа барча киришлар ёпилди."),
+        "ru": ("🔐 <b>Новый пароль</b>\n\n"
+               "Вы подтвердили сброс пароля. Все остальные входы завершены."),
+        "en": ("🔐 <b>A new password</b>\n\n"
+               "You confirmed the password reset. Every other sign-in has ended."),
+    },
+    "notme": {
+        "uz": ("🔐 <b>Yangi parol — «Men emas» bosilgandan keyin</b>\n\n"
+               "Barcha brauzer va ilova kirishlari yopildi, o'sha qurilma bloklandi."),
+        "uz_cyrl": ("🔐 <b>Янги парол — «Мен эмас» босилгандан кейин</b>\n\n"
+                    "Барча браузер ва илова киришлари ёпилди, ўша қурилма блокланди."),
+        "ru": ("🔐 <b>Новый пароль — после «Это не я»</b>\n\n"
+               "Все входы в браузере и приложении завершены, то устройство заблокировано."),
+        "en": ("🔐 <b>A new password — after «Not me»</b>\n\n"
+               "Every browser and app sign-in has ended, and that device is blocked."),
+    },
     "self": {
         "uz": ("🔐 <b>Yangi parol yaratildi</b>\n\n"
                "Siz o'zingiz yangi parol so'radingiz. Boshqa qurilmalardagi kirishlar yopildi."),

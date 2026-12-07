@@ -27,7 +27,7 @@ from app.routers.auth import with_boot
 from app.database import get_db
 from app.identity import photo_versions, profile_display_name, profile_holders, viewer_profile_key
 from app.models import Admin, TelegramUser, WebCredential
-from app.services import action_log
+from app.services import action_log, signin_guard
 
 log = logging.getLogger(__name__)
 
@@ -45,12 +45,6 @@ def _client_ip(request: Request) -> str:
     header is believed only on a connection that really came from Cloudflare,
     else the connecting address."""
     return client_ip(request.scope)
-
-
-# A password reset already issued this recently is still the password: «forgot»
-# is an unauthenticated door, and every call to it signs the person out of every
-# browser and app session. One call per account per this long, whoever asks.
-FORGOT_COOLDOWN = timedelta(minutes=15)
 
 
 class LoginBody(BaseModel):
@@ -73,31 +67,53 @@ def _refused(ip: str, status: int, detail: str) -> HTTPException:
     return HTTPException(status_code=status, detail=detail)
 
 
+def _device_details(dev: dict, run: int | None = None) -> list:
+    """What the action register keeps about the device a sign-in came from."""
+    out = [("device", signin_guard.summary(dev["info"])[:120])]
+    if dev["info"].get("country"):
+        out.append(("country", dev["info"]["country"]))
+    if run:
+        out.append(("device_fails", run))
+    return out
+
+
 @router.post("/login")
 def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     ip = _client_ip(request)
     if web_auth.ip_throttled(ip):
         raise HTTPException(status_code=429, detail="too_many_attempts")
+    # The device this comes from (services/signin_guard): wrong passwords are
+    # counted on IT — never on the login, which nobody can lock any more.
+    dev = signin_guard.describe(request)
 
     username = web_auth.normalize_username(body.username)
     cred = db.query(WebCredential).filter(WebCredential.username == username).first()
 
+    if signin_guard.is_blocked(dev):
+        # Recorded and put on the admins' alert — with whether the password it
+        # typed was RIGHT, the one fact that says a login is in a stranger's
+        # hands. Not counted against the address: the device is already stopped.
+        ok = bool(cred and cred.enabled and web_auth.verify_password(body.password, cred.password_hash))
+        signin_guard.on_blocked_try(dev, username, ok)
+        log.warning("WEB-LOGIN device_blocked | login=%s | ip=%s | password_ok=%s",
+                    username, ip, int(ok))
+        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key if cred else None,
+                          details=[("username", username), ("status", "device_blocked")]
+                          + _device_details(dev))
+        raise HTTPException(status_code=403, detail="device_blocked")
+
     # An unknown username and a wrong password answer identically, so the form
     # cannot be used to find out who has an account.
     if not cred or not cred.enabled:
+        run = signin_guard.on_failure(dev, username, "unknown" if not cred else "disabled")
+        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key if cred else None,
+                          details=[("username", username)] + _device_details(dev, run))
         raise _refused(ip, 401, "invalid_credentials")
 
-    wait = web_auth.lock_seconds_left(cred)
-    if wait > 0:
-        # Naming the lockout does confirm the username exists — but only to
-        # someone who has already burned five guesses on it and is locked out
-        # regardless. A person who mistyped their own password deserves to be
-        # told why the next four attempts will also fail.
-        raise _refused(ip, 423, f"locked:{wait}")
-
     if not web_auth.verify_password(body.password, cred.password_hash):
-        web_auth.register_failure(db, cred)
-        db.commit()
+        run = signin_guard.on_failure(dev, username, "fail")
+        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
+                          details=[("login", cred.username)] + _device_details(dev, run))
         raise _refused(ip, 401, "invalid_credentials")
 
     identity = web_auth.session_identity(db, cred.profile_key)
@@ -115,9 +131,12 @@ def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
              cred.username, cred.profile_key, ip, int(app))
 
     token = web_auth.create_web_jwt(identity, cred, body.remember or app, app=app)
+    # A device this profile never signed in from → its holders hear of it, with
+    # «Men emas» (services/signin_guard).
+    signin_guard.on_success(dev, cred, identity)
     # The login NAME and the profile it belongs to — never the secret that
     # opened it, in details, changes or reason.
-    details = [("login", cred.username), ("role", identity["role"])]
+    details = [("login", cred.username), ("role", identity["role"])] + _device_details(dev)
     if app:
         details.append(("surface", "android"))
     action_log.enrich(
@@ -239,21 +258,12 @@ class ForgotBody(BaseModel):
     username: str
 
 
-def _reset_too_recent(cred: WebCredential) -> bool:
-    """True when this login's password was set less than FORGOT_COOLDOWN ago —
-    by a reset, an admin or the person themself."""
-    at = cred.password_set_at
-    if at is None:
-        return False
-    if at.tzinfo is None:
-        at = at.replace(tzinfo=timezone.utc)
-    return datetime.now(timezone.utc) - at < FORGOT_COOLDOWN
-
-
 @router.post("/forgot")
 def web_forgot(body: ForgotBody, request: Request, db: Session = Depends(get_db)):
-    """Issue a fresh password and DM it to the profile's Telegram holders —
-    only when it has some; with none the password is left as it is.
+    """ASK the profile's Telegram holders «was it you?» (2026-12-07,
+    ``signin_guard.ask_reset``): «Ha» sends the new password and ends every
+    other sign-in, «Yo'q» changes nothing and alerts every admin with what the
+    device said about itself. Nothing at all with no holder.
 
     Always answers ``{"ok": true}``. Whether the username exists, whether the
     profile still has a holder, whether the DM reached anyone — none of it is
@@ -264,47 +274,50 @@ def web_forgot(body: ForgotBody, request: Request, db: Session = Depends(get_db)
     if web_auth.ip_throttled(ip):
         raise HTTPException(status_code=429, detail="too_many_attempts")
     web_auth.record_ip_attempt(ip)
+    dev = signin_guard.describe(request)
 
     username = web_auth.normalize_username(body.username)
     cred = db.query(WebCredential).filter(WebCredential.username == username).first()
-    if cred and cred.enabled and _reset_too_recent(cred):
-        # Answered like every other case, and recorded: the person who really
-        # forgot their password was DMed the one issued a moment ago.
-        log.info("WEB-LOGIN self_reset_skipped | login=%s | profile=%s | ip=%s | reason=cooldown",
-                 cred.username, cred.profile_key, ip)
-        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
-                          details=[("login", cred.username), ("status", "cooldown")])
-    elif cred and cred.enabled and not profile_holders(db, cred.profile_key):
-        # No Telegram account to receive a new password (2026-11-28, «A login
-        # without Telegram»): resetting would hand it to nobody, and anybody who
-        # typed the name could lock the person out. The password stays; they ask
-        # an admin, who reads it on the profile page.
+    if signin_guard.is_blocked(dev):
+        # A blocked device asks nobody anything; the admins see it tried.
+        signin_guard.on_blocked_try(dev, username, False, what="forgot")
+        log.info("WEB-LOGIN self_reset_skipped | login=%s | ip=%s | reason=device_blocked",
+                 username, ip)
+        action_log.enrich(target_kind="weblogin", target_id=cred.profile_key if cred else None,
+                          details=[("username", username), ("status", "device_blocked")]
+                          + _device_details(dev))
+        return {"ok": True}
+    signin_guard.note(dev, "forgot", username)
+    # No cooldown on the password's age any more: a stranger typing a name
+    # changes nothing now — only the holder's «Ha» does — and
+    # `signin_guard.ask_reset` asks one question per login per 15 minutes.
+    if cred and cred.enabled and not profile_holders(db, cred.profile_key):
+        # No Telegram account to ask (2026-11-28, «A login without Telegram»):
+        # anybody who typed the name could otherwise lock the person out. The
+        # password stays; they ask an admin for a new one.
         log.info("WEB-LOGIN self_reset_skipped | login=%s | profile=%s | ip=%s | reason=no_holder",
                  cred.username, cred.profile_key, ip)
         action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
-                          details=[("login", cred.username), ("status", "no_holder")])
+                          details=[("login", cred.username), ("status", "no_holder")]
+                          + _device_details(dev))
     elif cred and cred.enabled:
-        password = web_auth.generate_password()
-        web_auth.set_password(cred, password)
-        # A reset must not leave old browser sessions alive — the point of
-        # resetting is usually that someone else may hold the old password.
-        cred.token_version = (cred.token_version or 1) + 1
-        web_auth.clear_failures(db, cred)
-        db.commit()
-        sent = web_auth.dm_credentials(db, cred.profile_key, cred.username, password)
-        log.info("WEB-LOGIN self_reset | login=%s | profile=%s | ip=%s | dm_sent=%s",
-                 cred.username, cred.profile_key, ip, sent)
-        if not sent:
-            log.warning("web forgot: no holder received the reset for %s", cred.username)
+        try:
+            asked = signin_guard.ask_reset(dev, cred)
+        except Exception:  # noqa: BLE001 — the caller hears «ok» whatever happens
+            log.exception("web forgot: could not ask the holders of %s", cred.username)
+            asked = "failed"
+        log.info("WEB-LOGIN self_reset_asked | login=%s | profile=%s | ip=%s | state=%s",
+                 cred.username, cred.profile_key, ip, asked)
         action_log.enrich(
             target_kind="weblogin", target_id=cred.profile_key,
-            details=[("login", cred.username), ("sent", bool(sent))],
+            details=[("login", cred.username), ("status", asked)] + _device_details(dev),
         )
     else:
         # The answer to the caller is identical either way; the register still
         # says which name was tried, because that is what an audit is for.
         action_log.enrich(target_kind="weblogin",
-                          details=[("username", username), ("status", "unknown")])
+                          details=[("username", username), ("status", "unknown")]
+                          + _device_details(dev))
     return {"ok": True}
 
 
@@ -464,7 +477,8 @@ def web_refresh(request: Request, payload: dict = Depends(_web_caller),
 
 
 @router.get("/session")
-def web_session(payload: dict = Depends(_web_caller), db: Session = Depends(get_db)):
+def web_session(request: Request, payload: dict = Depends(_web_caller),
+                db: Session = Depends(get_db)):
     """Rebuild the full auth payload for a browser that already holds a token.
 
     The reload path. It re-derives everything from the profile rather than
@@ -486,6 +500,10 @@ def web_session(payload: dict = Depends(_web_caller), db: Session = Depends(get_
     identity = web_auth.session_identity(db, cred.profile_key)
     if not identity:
         raise HTTPException(status_code=403, detail="profile_unavailable")
+    if not payload.get("imp"):
+        # A device already signed in is the profile's own, silently — so its
+        # next sign-in is not reported as a new device (services/signin_guard).
+        signin_guard.touch(signin_guard.describe(request), cred.profile_key)
 
     stale = web_auth.stale_claims(identity, payload)
     if stale:

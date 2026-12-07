@@ -57,6 +57,9 @@ export default function AddProfileModal({ open, onClose, onAdded, presetUsername
       return t("weblogin.locked").replace("{min}", mins);
     }
     if (status === 429) return t("weblogin.throttled");
+    // A device blocked after too many wrong passwords (services/signin_guard),
+    // until an admin unblocks it.
+    if (status === 403 && detail === "device_blocked") return t("weblogin.deviceBlocked");
     if (status === 403) return t("weblogin.unavailable");
     if (status === 401) return t("weblogin.invalid");
     if (!err?.response)  return t("weblogin.netError");

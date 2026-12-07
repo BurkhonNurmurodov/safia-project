@@ -1033,6 +1033,23 @@ def _opsdoor_cmd(message: types.Message):
     bot.send_message(message.chat.id, text, reply_markup=kb)
 
 
+@bot.callback_query_handler(func=lambda c: c.data and c.data.split(":", 1)[0] in ("sg", "fr", "nm"))
+def _signin_guard_callback(call: types.CallbackQuery):
+    """The browser sign-in's buttons (services/signin_guard): an admin's
+    Block / Unblock on a device alert («sg:»), a holder's «was it you?»
+    («fr:») and «Men emas» («nm:»). Each checks who pressed it."""
+    from app.services import signin_guard
+    try:
+        text, alert = signin_guard.on_callback(call.from_user.id, call.data)
+    except Exception:
+        logger.exception("signin-guard button failed")
+        text, alert = "Xatolik — qayta urinib ko'ring.", True
+    try:
+        bot.answer_callback_query(call.id, text or None, show_alert=alert)
+    except Exception:
+        logger.debug("signin-guard: could not answer the button", exc_info=True)
+
+
 @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("oq:"))
 def _oq_callback(call: types.CallbackQuery):
     from app.services import ops_door

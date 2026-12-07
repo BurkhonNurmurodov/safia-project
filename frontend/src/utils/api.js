@@ -5,6 +5,7 @@ import { noteServerHeaders } from "./compat";
 import { noteStart, noteEnd } from "./requestLog";
 import { restartKind, restartDelay, RESTART_WAIT_MS, setServerRestarting, isServerRestarting, sleep as waitMs } from "./serverRestart";
 import { isNetworkError, noteAnswer, noteNetworkFailure } from "./connectivity";
+import { deviceHeader } from "./deviceInfo";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "",
@@ -75,6 +76,11 @@ api.interceptors.request.use((config) => {
   // Ghost Mode (admin header toggle): suppress change-notifications server-side.
   // sessionStorage (not localStorage) so closing the app always clears it.
   if (sessionStorage.getItem("ghost_mode") === "1") config.headers["X-Ghost-Mode"] = "1";
+  // The device a sign-in comes from (utils/deviceInfo.js) — only on the
+  // sign-in calls, which count wrong passwords and notice new devices by it.
+  if (typeof config.url === "string" && config.url.startsWith("/api/auth/")) {
+    config.headers["X-Device"] = deviceHeader();
+  }
   // Exam mode («Imtihon», utils/examMode.js): while a leader sits the exam,
   // every sandboxed resource is rewritten onto /api/exam/sandbox/… and the
   // attempt rides as a header, so the pages read and write test rows only.
