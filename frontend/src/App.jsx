@@ -225,6 +225,7 @@ import {
 } from "lucide-react";
 import FindInPage from "./components/FindInPage";
 import OpenInAppPrompt from "./components/layout/OpenInAppPrompt";
+import PasswordNotice from "./components/layout/PasswordNotice";
 import DocumentTitle from "./components/DocumentTitle";
 import { usePageAccess } from "./hooks/usePageAccess";
 import { useCapabilities } from "./hooks/useCapabilities";
@@ -752,6 +753,10 @@ function AppWithLang() {
               that has the Android app. Above the routes, so the login screen
               offers it too. */}
           <OpenInAppPrompt />
+          {/* The 7 Dec password change, told once per device in a browser or
+              the Android app — above the routes, so the sign-in screen people
+              were sent back to shows it first. */}
+          <PasswordNotice />
           {/* «Imtihon» — the dashboard exam's client engine: the mode switch, the
               current task and the bottom strip. Above the routes because Layout
               remounts per navigation; inside the router because it watches it. */}

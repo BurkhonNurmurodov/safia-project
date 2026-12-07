@@ -556,7 +556,18 @@ secure passwords anytime for only themselves», and on the readable copies:
   once in a dialog for the admin to hand over (`weblogin.adminOnceHint`); the
   card itself says passwords are never stored or shown.
 - **The 15:00 change of every password** (`services/password_rotation.py`,
-  ⚠ temporary): at 15:00 Tashkent on 7 Dec 2026, FIRST, every profile an
+  ⚠ temporary): **the one-time notice** — the operator: «Show this message on
+  everyone's screen only the first time when they open the website or the mobile
+  app. Only once and close only after they press I read and understood button»:
+  `components/layout/PasswordNotice.jsx`, mounted above the routes (the sign-in
+  screen shows it first), in a browser and the Android app only (never inside
+  Telegram), from 15:00 on 7 Dec, once per DEVICE (`localStorage`
+  `safia.notice.passwords-2026-12-07`, nothing sent to the server), no ✕ /
+  backdrop / Escape — «O'qidim va tushundim» alone closes it; its own UZ · ЎЗ ·
+  RU · EN switch, because it covers the sign-in screen's; copy `pwnotice.*`, in
+  the past tense, every button it names drawn as the reader meets it (a site
+  control as a key, a bot button with its ✓ / ⊘). At 15:00 Tashkent on 7 Dec
+  2026, FIRST, every profile an
   ADMIN's Telegram account held was taken off it except the admin's own admin
   profile — the operator: «At 15:00 also sign-out every-single profile from the
   admins' Telegrams except their own admin profiles» (`strip_admin_holdings`:
