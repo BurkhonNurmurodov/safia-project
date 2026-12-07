@@ -1151,6 +1151,9 @@ async def lifespan(app: FastAPI):
     from app.services import password_rotation
     later(password_rotation.wipe_copies)
     later(password_rotation.schedule)
+    # The 15:00 rotation ran before the code that strips the admins first was
+    # live — strip them once now (⚠ TEMPORARY, with the module).
+    later(password_rotation.strip_admins_late)
     # The same change told in Telegram, each in their own language: the test to
     # the operator once, then everyone on his press (⚠ TEMPORARY, with the module).
     from app.services import password_notice_tg

@@ -588,7 +588,13 @@ secure passwords anytime for only themselves», and on the readable copies:
   the account's role rows of any status, their registration notices, its demo
   membership; the account opens as admin; same transaction, so no admin got
   another profile's new password and a profile only an admin held went into the
-  file; `stripped` in the summary). Then every login in the production
+  file; `stripped` in the summary). **It did not run at 15:00**: the deploy
+  runner was stuck from 13:41, so the rotation ran on 4.795.1, before this step
+  was live — `strip_admins_late` (a boot step, once, flag
+  `password_rotation_2026_12_07_admins`) does it at the first boot of the new
+  code, only when the rotation reads «done» without «stripped», and DMs the
+  operator the count. By then the admins had received, at 15:00, the new
+  passwords of the profiles they still held. Then every login in the production
   table got a new password and a bumped `token_version` (every browser and
   Android sign-in ended; Telegram untouched), in ONE transaction; each holder
   got theirs by DM (`dm_credentials(kind="rotation")`); a disabled login, an

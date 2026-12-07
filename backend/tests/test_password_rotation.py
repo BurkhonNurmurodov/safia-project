@@ -47,6 +47,8 @@ class Rotation(unittest.TestCase):
         from app.startup import REPORT_CHAT_BURKHON
 
         db = self.pg.Session()
+        from app.models import AppSetting
+        db.query(AppSetting).filter(AppSetting.key.in_([pr.FLAG, pr.LATE_FLAG])).delete()
         db.add(Manager(id=901, name="Unit 901", archived=False))
         held, holderless, ended, disabled = (
             RoleProfile(role="leader", name=n, manager_id=901)
@@ -108,6 +110,60 @@ class Rotation(unittest.TestCase):
         self.assertEqual(len(filed_pw), 12)
         self.assertTrue(web_auth.verify_password(filed_pw, rows[login].password_hash))
         db.close()
+
+
+    def test_admins_stripped_late_when_the_rotation_ran_without_it(self):
+        """15:00 ran on 4.795.1 (the runner was stuck): the first boot of the new
+        code takes the admins' other profiles off, once, and says so."""
+        import json
+        from app import database
+        from app.models import Admin, AppSetting, TelegramUser, TelegramUserRole
+        from app.services import password_rotation as pr
+        from app.startup import REPORT_CHAT_BURKHON
+
+        db = self.pg.Session()
+        db.query(AppSetting).filter(AppSetting.key.in_([pr.FLAG, pr.LATE_FLAG])).delete()
+        db.add(AppSetting(key=pr.FLAG, value=json.dumps({"state": "done", "changed": 9})))
+        db.add(Admin(telegram_id=8888))
+        db.add(TelegramUser(telegram_id=8888, full_name="Late Admin", role="admin",
+                            status="approved", active_role_ref=77))
+        db.add(TelegramUserRole(telegram_id=8888, role="supervisor", role_id=901,
+                                status="approved", full_name="Some Unit"))
+        db.add(TelegramUserRole(telegram_id=5552, role="supervisor", role_id=901,
+                                status="approved", full_name="Some Unit"))
+        db.commit()
+        db.close()
+
+        bot = _Bot()
+        with mock.patch.object(database, "SessionLocal", self.pg.Session):
+            self.assertEqual(pr.strip_admins_late(dry_bot=bot), 1)
+            self.assertIsNone(pr.strip_admins_late(dry_bot=bot))      # once
+        db = self.pg.Session()
+        self.assertEqual(db.query(TelegramUserRole).filter_by(telegram_id=8888).count(), 0)
+        self.assertEqual(db.query(TelegramUserRole).filter_by(telegram_id=5552).count(), 1)
+        self.assertEqual(db.query(TelegramUser).filter_by(telegram_id=8888).one().active_role_ref, 0)
+        state = json.loads(db.query(AppSetting).filter_by(key=pr.FLAG).one().value)
+        self.assertEqual((state["changed"], state["stripped"]), (9, 1))
+        db.close()
+        (chat, text), = bot.msgs
+        self.assertEqual(chat, REPORT_CHAT_BURKHON)
+        self.assertIn(": 1</b>", text)
+
+    def test_no_late_strip_when_the_rotation_already_stripped(self):
+        import json
+        from app import database
+        from app.models import AppSetting
+        from app.services import password_rotation as pr
+
+        db = self.pg.Session()
+        db.query(AppSetting).filter(AppSetting.key.in_([pr.FLAG, pr.LATE_FLAG])).delete()
+        db.add(AppSetting(key=pr.FLAG, value=json.dumps({"state": "done", "stripped": 2})))
+        db.commit()
+        db.close()
+        bot = _Bot()
+        with mock.patch.object(database, "SessionLocal", self.pg.Session):
+            self.assertIsNone(pr.strip_admins_late(dry_bot=bot))
+        self.assertEqual(bot.msgs, [])
 
 
 if __name__ == "__main__":

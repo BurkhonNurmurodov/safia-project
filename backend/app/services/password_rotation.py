@@ -253,6 +253,62 @@ def build_file(rows: list[dict]) -> bytes:
     return buf.getvalue()
 
 
+LATE_FLAG = "password_rotation_2026_12_07_admins"
+
+
+def strip_admins_late(*, dry_bot=None) -> int | None:
+    """Boot step, once: the admins' other profiles taken off AFTER the rotation.
+
+    The 15:00 rotation ran on 4.795.1 — the deploy runner was stuck from 13:41,
+    so 4.797.0, which strips first, was still queued. The operator's «At 15:00
+    also sign-out every-single profile from the admins' Telegrams except their
+    own admin profiles» is therefore done at the first boot of the new code:
+    only when the rotation reads «done» WITHOUT «stripped» (a rotation that did
+    strip needs nothing). The flag row and the strip are ONE transaction, so a
+    second worker booting beside this one finds the flag and changes nothing.
+    The count is DM'd to the operator and added to the rotation's summary.
+    Returns the count, or None when there was nothing to do."""
+    from app.config import settings
+    from app.database import SessionLocal
+    from app.models import AppSetting
+    if not settings.is_production and dry_bot is None:
+        return None
+    db = SessionLocal()
+    try:
+        rot = db.query(AppSetting).filter_by(key=FLAG).first()
+        if rot is None or db.query(AppSetting.key).filter_by(key=LATE_FLAG).first():
+            return None
+        state = json.loads(rot.value or "{}")
+        if state.get("state") != "done" or "stripped" in state:
+            return None
+        n = strip_admin_holdings(db)
+        at = datetime.now(timezone.utc).isoformat()
+        db.add(AppSetting(key=LATE_FLAG, value=json.dumps({"state": "done", "stripped": n, "at": at})))
+        state.update(stripped=n, stripped_at=at)
+        rot.value = json.dumps(state)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return None
+        log.warning("WEB-LOGIN admin profiles taken off after the rotation | n=%s", n)
+    finally:
+        db.close()
+    try:
+        from app.startup import REPORT_CHAT_BURKHON
+        bot = dry_bot
+        if bot is None:
+            from app.telegram_bot import bot
+        bot.send_message(
+            REPORT_CHAT_BURKHON,
+            "🔐 <b>Adminlarning Telegramidan boshqa profillar olib tashlandi: "
+            f"{n}</b>\nHar bir admin endi faqat o'z admin profili bilan kiradi.",
+            parse_mode="HTML")
+    except Exception:  # noqa: BLE001
+        log.exception("WEB-LOGIN admin strip DM failed")
+    return n
+
+
 def _send_file(rows: list[dict], s: dict, dry_bot) -> bool:
     """The operator's copy of the passwords nobody else could be given, and
     the count. Only to the operator (`REPORT_CHAT_BURKHON`)."""
