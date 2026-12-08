@@ -273,9 +273,9 @@ the same photo twice; a photo sent for this machine before (sha256, any day);
 **a photo older than 12 h** (EXIF `DateTimeOriginal` of the bytes, else the
 clock the page sent — the page shrinks to 2560 px JPEG before upload and the
 shrink drops EXIF); an unreadable or > 20 MB file. The old-photo rule is a
-deterrent, not a proof: a gallery photo with no clock passes. Only the in-app
-camera (`/proof/camera`, the leaders' checklist) would make it a proof — an
-open question for the operator.
+deterrent, not a proof. Since 2026-12-08 the page offers no file at all — every
+photo is shot in its own camera («Camera only», below), stamped with the
+phone's clock.
 
 - **Broken** is stored `broken` at once and never judged (the photos are
   evidence of the fault). It counts as done for the day; a later sending the
@@ -312,7 +312,7 @@ tiles) to whoever may read the machine — the browser keeps them
   tayyor N / M» with a meter, then «Suratga olish kerak», one card per machine:
   where it stands (INV · cell · bo'lim), «Ishlayapti / Buzilgan», three frames,
   and ONE button that always does the next thing — «Yana 3 ta rasm» opens the
-  camera (`capture="environment"`) for the next empty frame, then «Yuborish».
+  in-page camera (`CameraSheet`) for the next empty frame, then «Yuborish».
   A machine sent back shows the AI's verdict on its card. The list opens with
   the sent-back machines first and then **never reorders under a thumb**: a
   card keeps its place while the AI reads it (a compact «AI tekshirmoqda…»
@@ -344,35 +344,41 @@ live camera drawn by the page itself (`getUserMedia`, which the app already
 grants this origin): one shutter, «Фото 1 / 3» in its head, each shot goes
 into the next empty frame (shrunk by `shrinkPhoto`, stamped with the phone's
 own clock in the EXIF form `parse_taken` reads) and the camera closes by
-itself after the last. Everywhere else — Telegram, a phone's browser —
-nothing changed: the frame still opens the phone's own camera input.
+itself after the last. (Until 2026-12-08 the rest — Telegram, a browser —
+kept the phone's own camera input; see «Camera only» below.)
 
 - **The lens is ProofCamera's**: the main back lens, never the ultra-wide
   or the fused virtual one, the lens that worked remembered — the rules
   moved word for word into `utils/cameraLens.js` and both cameras read them
   (one remembered lens per phone, `proof.camera.lens4.environment`).
 - **A camera that cannot open says why** (permission refused · no camera ·
-  failed — the shutter hides, «Повторить» tries again) and offers «Выбрать
-  файл», the frame's own file input: the photo then passes the same server
-  rules as before (the 12-hour old-photo check). The file is a way out of a
-  dead camera, not a second road — whether the page should take ONLY the
-  camera is still ruling 3 below.
+  failed — the shutter hides, «Повторить» tries again). Until 2026-12-08 it
+  also offered «Выбрать файл»; that is gone with every file input (below).
 - The camera stops when the app goes to the background and opens again on
   return; a camera the phone takes away mid-use (a call) is reopened twice.
-- **Telegram Desktop on a computer lists no camera at all**, so there a
-  frame can only ever open the file dialog — the page is a phone's job.
+- **Telegram Desktop on a computer lists no camera at all** — there the page
+  says so; it is a phone's job.
 - No app release was needed: the page draws the camera, so the deploy
   carried it. The native picker still ignores `capture` for every other
   upload in the app (a fix there is an app release — `docs/android.md`).
+
+### Camera only — on every device (2026-12-08)
+
+The operator: «Currently it's only choosing image from device. It should be
+taking pictures on camera itself. Just like on the leaders monitoring.» On a
+computer and in Telegram's iOS view the frame's `<input capture>` opened the
+file chooser / the gallery. Now a frame opens `CameraSheet` EVERYWHERE —
+Telegram (the mini app grants `getUserMedia`, as the leaders' `/proof/camera`
+relies on), a browser, the Android app — and the page has NO file input: no
+«Выбрать файл», no gallery, no drop. The server's rules are unchanged (the
+12-hour check reads the shot's clock). The page's EXIF reader (`cameraClock`)
+went with the file input: a canvas shot carries no EXIF of its own.
 
 ### Not built — the operator's next rulings
 
 1. **The time**: by when the photos are due, and what a late one is. Today a
    machine is «not sent» all day and nothing else happens.
 2. **Reminders**: none are sent (Telegram or otherwise).
-3. **Camera only?** — the page uses the phone's camera input; Telegram on iOS
-   still offers the gallery. The Android app opens `CameraSheet` since
-   2026-12-07, which keeps «Выбрать файл» only for a camera that cannot open;
-   using it in Telegram too, and dropping the file, would close this.
+3. ~~Camera only?~~ — ruled 2026-12-08: yes, on every device (above).
 4. **Cost**: every working machine's sending is one AI call with three photos
    (a sent-back machine, one more each time).

@@ -15,10 +15,9 @@ import CameraSheet from "../../components/ui/CameraSheet";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
-import { inAndroidApp } from "../../utils/session";
 import { fill } from "./ecText";
 import { StatusTag, ServerPhotos } from "./parts";
-import { STATUS, cameraClock, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
+import { STATUS, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
 
 const DONE = new Set(["clean", "broken"]);
 const coll = new Intl.Collator(undefined, { numeric: true });
@@ -158,26 +157,22 @@ function Verdict({ check, photos, T }) {
 }
 
 // The three frames, «works / broken», and the button that always does the next
-// thing. A photo is read for its camera clock BEFORE it is shrunk (the shrink
-// drops it), then kept here until it is sent.
-//
-// Where the device's camera input is not honoured — the Safia IMS Android app
-// hands `capture` to the FILE picker — a frame opens the in-page camera
-// (`CameraSheet`) instead: it fills the frame tapped, then each empty one in
-// turn, and closes when none is left (2026-12-07). Everywhere else the input
-// opens the phone's own camera, as before.
-const IN_PAGE_CAMERA = inAndroidApp();
-
+// thing. A photo is TAKEN on this page, never chosen (2026-12-08, the operator:
+// «It should be taking pictures on camera itself. Just like on the leaders
+// monitoring»): a frame opens the in-page camera (`CameraSheet`) on every
+// device — Telegram, a browser, the Android app — which fills the frame
+// tapped, then each empty one in turn, and closes when none is left. There is
+// no file input and no «choose a file»: a camera that cannot open says why and
+// offers «try again», as the leaders' proof camera does. A shot is kept here,
+// shrunk, until it is sent.
 function ShotForm({ item, name, photos, T, onSent, toast }) {
   const [broken, setBroken] = useState(false);
   const [note, setNote] = useState("");
   const [shots, setShots] = useState(() => Array(photos).fill(null));
-  const [working, setWorking] = useState(() => Array(photos).fill(false));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
   // the frame the in-page camera is filling, or null while it is closed
   const [camAt, setCamAt] = useState(null);
-  const inputs = useRef([]);
   const live = useRef(shots);
   useEffect(() => { live.current = shots; }, [shots]);
   // every preview made here is let go when the card leaves
@@ -187,26 +182,14 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
   const next = shots.findIndex((s) => !s);
   const left = photos - have;
 
-  const take = (i) => (IN_PAGE_CAMERA ? setCamAt(i) : inputs.current[i]?.click());
+  const take = (i) => setCamAt(i);
   const put = (i, shot) => setShots((cur) => {
     const out = [...cur];
     if (out[i]) URL.revokeObjectURL(out[i].url);
     out[i] = shot;
     return out;
   });
-  const onPick = async (i, e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setWorking((w) => w.map((v, j) => (j === i ? true : v)));
-    const taken = await cameraClock(file);
-    const ready = await shrinkPhoto(file);
-    setWorking((w) => w.map((v, j) => (j === i ? false : v)));
-    put(i, { file: ready, url: URL.createObjectURL(ready), taken });
-    if (bad === i) setBad(null);
-  };
-
-  // A shot from the in-page camera: its clock is the one it was taken at.
+  // A shot from the camera: its clock is the one it was taken at.
   const onCamShot = async (file, taken) => {
     const i = camAt;
     if (i == null) return;
@@ -216,13 +199,6 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
     const after = shots.findIndex((s, j) => j !== i && !s);
     setCamAt(after >= 0 ? after : null);
   };
-  // The camera could not open: the file picker for the same frame, from the tap.
-  const camFile = () => {
-    const i = camAt;
-    setCamAt(null);
-    if (i != null) inputs.current[i]?.click();
-  };
-
   const send = async () => {
     setBusy(true);
     const fd = new FormData();
@@ -262,9 +238,8 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
 
       <div className="grid grid-cols-3 gap-2">
         {shots.map((s, i) => (
-          <Frame key={i} i={i} shot={s} busy={working[i]} bad={bad === i} T={T}
-            onTake={() => take(i)} onRemove={() => put(i, null)}
-            inputRef={(el) => { inputs.current[i] = el; }} onPick={(e) => onPick(i, e)} />
+          <Frame key={i} i={i} shot={s} bad={bad === i} T={T}
+            onTake={() => take(i)} onRemove={() => put(i, null)} />
         ))}
       </div>
 
@@ -275,27 +250,23 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
           style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" }} />
       )}
 
-      <Button size="lg" className="w-full" loading={busy} disabled={busy || working.some(Boolean)}
+      <Button size="lg" className="w-full" loading={busy} disabled={busy}
         variant={ready ? "primary" : "secondary"}
         icon={ready ? Send : Camera}
         onClick={ready ? send : () => take(next)}>
         {ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
       </Button>
 
-      {IN_PAGE_CAMERA && (
-        <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot} onFile={camFile}
-          title={name} step={camAt != null ? fill(T.camStep, { i: camAt + 1, n: photos }) : ""} />
-      )}
+      <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot}
+        title={name} step={camAt != null ? fill(T.camStep, { i: camAt + 1, n: photos }) : ""} />
     </div>
   );
 }
 
-function Frame({ i, shot, busy, bad, T, onTake, onRemove, inputRef, onPick }) {
+function Frame({ i, shot, bad, T, onTake, onRemove }) {
   const label = fill(T.photoN, { i: i + 1 });
   return (
     <div className="relative aspect-square">
-      <input ref={inputRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1}
-        aria-hidden onChange={onPick} />
       <button type="button" onClick={onTake} aria-label={fill(T.addPhoto, { i: i + 1 })}
         className="absolute inset-0 rounded-xl overflow-hidden grid place-items-center transition-colors"
         style={shot
@@ -303,8 +274,6 @@ function Frame({ i, shot, busy, bad, T, onTake, onRemove, inputRef, onPick }) {
           : { border: `1.5px dashed ${bad ? "var(--status-bad)" : "var(--text-4)"}`, background: "var(--bg-inner)" }}>
         {shot ? (
           <img src={shot.url} alt={label} className="w-full h-full object-cover" />
-        ) : busy ? (
-          <Loader2 size={20} className="animate-spin" style={{ color: "var(--text-3)" }} aria-hidden />
         ) : (
           <span className="flex flex-col items-center gap-1" style={{ color: bad ? "var(--status-bad)" : "var(--text-3)" }}>
             <Camera size={20} aria-hidden />

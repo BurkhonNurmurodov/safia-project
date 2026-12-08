@@ -62,49 +62,6 @@ export function useWhere() {
 }
 
 // ── a photo leaving the phone ────────────────────────────────────────────────
-// The camera's own clock, read off a JPEG before the shrink drops it (EXIF
-// DateTimeOriginal, else DateTime) — «YYYY:MM:DD HH:MM:SS», or "".
-export async function cameraClock(file) {
-  try {
-    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
-    if (v.getUint16(0) !== 0xffd8) return "";
-    let off = 2;
-    while (off + 10 < v.byteLength) {
-      const marker = v.getUint16(off);
-      if ((marker & 0xff00) !== 0xff00) return "";
-      if (marker === 0xffe1 && v.getUint32(off + 4) === 0x45786966) return tiffClock(v, off + 10);
-      off += 2 + v.getUint16(off + 2);
-    }
-  } catch { /* a photo that does not say is not refused for it */ }
-  return "";
-}
-
-function tiffClock(v, t) {
-  const le = v.getUint16(t) === 0x4949;
-  const u16 = (o) => v.getUint16(t + o, le);
-  const u32 = (o) => v.getUint32(t + o, le);
-  const ifd = (o) => {
-    const out = {};
-    for (let i = 0, n = u16(o); i < n; i += 1) out[u16(o + 2 + i * 12)] = o + 2 + i * 12;
-    return out;
-  };
-  const text = (e) => {
-    const count = Math.min(u32(e + 4), 20);
-    const at = count > 4 ? u32(e + 8) : e + 8;
-    let s = "";
-    for (let i = 0; i < count; i += 1) {
-      const c = v.getUint8(t + at + i);
-      if (!c) break;
-      s += String.fromCharCode(c);
-    }
-    return s;
-  };
-  const top = ifd(u32(4));
-  const exif = top[0x8769] != null ? ifd(u32(top[0x8769] + 8)) : {};
-  const e = exif[0x9003] ?? top[0x0132];
-  return e != null ? text(e) : "";
-}
-
 // Scaled to the archive's own ceiling (Telegram keeps 2560 px) and as JPEG —
 // a phone's 4000 px photo is 4–8 MB, three of them a long wait on the floor.
 const MAX_EDGE = 2560;

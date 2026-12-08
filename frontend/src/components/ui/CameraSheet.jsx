@@ -14,7 +14,8 @@ import {
  * «Uskunalar tozaligi»): a full-screen live view and a shutter, for where the
  * device's own camera input is not honoured — the Safia IMS Android app hands
  * `<input type=file capture>` to the system FILE picker, so a person there
- * could only pick a file, never take a picture. (The leaders' checklist proofs
+ * could only pick a file, never take a picture. Since 2026-12-08 that page opens
+ * it on EVERY device and has no file input at all. (The leaders' checklist proofs
  * keep their own page, `pages/ProofCamera.jsx`; both choose the lens by
  * `utils/cameraLens.js`.)
  *
