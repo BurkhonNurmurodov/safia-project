@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
   Trophy, Gauge, Zap, ClipboardCheck, Lightbulb, ShieldCheck, UserCheck,
   ListOrdered, TrendingUp, ArrowUp, ArrowDown, Minus, Info, ChevronDown,
   Download, Layers, CircleCheck, TriangleAlert, CalendarX2, Target,
-  MessageSquareWarning, Loader2, Hourglass, ListChecks, SearchCheck, FlaskConical,
+  MessageSquareWarning, Loader2, Hourglass, ListChecks, SearchCheck, FlaskConical, SlidersHorizontal,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th, SectionHead } from "../components/ui/DataTable";
@@ -32,6 +32,8 @@ import {
   lastFinishedDay, inScope, rosterIn, boardScores, buildCutLeaders, buildCutUnits,
   buildStartLeaders, poolRows, poolRoster,
 } from "../utils/leaderBoard";
+import { MAX_SCORE, rate, toneOf, isLower, fmtNum, bandLines } from "../utils/brigadirScore";
+import BoardRuleModal from "../components/leaderboard/BoardRuleModal";
 
 /* ══════════════════════════════════════════════════════════════════════
  * Leaderboard — brigadir ranking across the platform's statistics.
@@ -58,38 +60,36 @@ import {
  * «Lider nazorati» is the /leaders brigadir ranking's «Reyting», scored HERE
  * from the checklist pool with the very functions that board uses
  * (utils/leaderBoard.js). Kaizen is not measured yet: its column says so and
- * its weight is shared out over the ones that are (the operator, same day).
+ * it has no part in the total.
+ *
+ * SCORED OUT OF 5 from 2026-12-08 (the operator: «I should be able to give
+ * point out of 5 for each one of the metrics like it is in KPI»): every
+ * figure becomes a score 1–5 by its statistic's bands, a score counts by the
+ * statistic's weight, and the total is out of 5 — «Liderlar KPI»'s model. The
+ * rule is the server's and the page's admins edit it here (`GET` / `PUT
+ * /api/leaderboard/rule`, services/brigadir_rule.py, BoardRuleModal);
+ * utils/brigadirScore.js is the one place a figure becomes a score.
  * ════════════════════════════════════════════════════════════════════ */
 
 /* ── categories (the ranked statistics) ──────────────────────────────── */
-/* Each live weight is the statistic's SHARE of the score; with IDLE_W they
- * add up to 1. Plan fulfilment took 22% when it joined (2026-10-23) and the
- * four before it kept their proportions (35 · 18 · 18 · 29 → 28 · 14 · 14 ·
- * 22); quality control took 14% the same day — the weight the other closure
- * rate beside it carries — and the five before it kept theirs again (× 0.86),
- * giving 24 · 19 · 12 · 12 · 14 · 19. Ojidaniya took 10% on 2026-11-29 (× 0.9),
- * and Tasker, KRU and the technical audit 10% each on 2026-12-03 (the
- * operator: «All three scored»), every share before them × 0.7 — so the six
- * are × 0.63 (`PRE`) and Ojidaniya 7%. Kaizen's own weight is set aside until
- * it is measured. NONE of the numbers is the operator's ruling: they are a
- * starting point, one line each to change. `tiny` = the podium's short label;
- * `tail` = a column drawn after Ojidaniya's, `podium: false` = not on the
- * player cards (their grid holds six). */
-const PRE = 0.9 * 0.7;
+/* What a statistic WEIGHS and what earns each score is the rule's (see the
+ * head of this file) — nothing of it is written here. `tiny` = the podium's
+ * short label; `tail` = a column drawn after Ojidaniya's, `podium: false` =
+ * not on the player cards (their grid holds six); `live: false` = not
+ * measured yet (Kaizen — a column that says so, and no part in the total). */
 const CATS = [
-  { key: "eff",    icon: Zap,                  weight: 0.24 * PRE, tiny: true },
-  { key: "plan",   icon: Target,               weight: 0.19 * PRE, tiny: true },
-  { key: "naz",    icon: ClipboardCheck,       weight: 0.12 * PRE },
-  { key: "kai",    icon: Lightbulb,            weight: 0.15, live: false },
-  { key: "xav",    icon: ShieldCheck,          weight: 0.12 * PRE },
-  { key: "qual",   icon: MessageSquareWarning, weight: 0.14 * PRE },
-  { key: "kir",    icon: UserCheck,            weight: 0.19 * PRE },
-  { key: "tasker", icon: ListChecks,           weight: 0.10, tail: true, podium: false },
-  { key: "kru",    icon: SearchCheck,          weight: 0.10, tail: true, podium: false },
-  { key: "tech",   icon: FlaskConical,         weight: 0.10, tail: true, podium: false },
+  { key: "eff",    icon: Zap,                  tiny: true },
+  { key: "plan",   icon: Target,               tiny: true },
+  { key: "naz",    icon: ClipboardCheck },
+  { key: "kai",    icon: Lightbulb,            live: false },
+  { key: "xav",    icon: ShieldCheck },
+  { key: "qual",   icon: MessageSquareWarning },
+  { key: "kir",    icon: UserCheck },
+  { key: "tasker", icon: ListChecks,           tail: true, podium: false },
+  { key: "kru",    icon: SearchCheck,          tail: true, podium: false },
+  { key: "tech",   icon: FlaskConical,         tail: true, podium: false },
 ];
 const LIVE = CATS.filter((c) => c.live !== false);
-const LIVE_W = LIVE.reduce((a, c) => a + c.weight, 0);
 /* The columns before Ojidaniya's and after it, and the player cards' grid. */
 const HEAD = CATS.filter((c) => !c.tail);
 const TAIL = CATS.filter((c) => c.tail);
@@ -99,27 +99,17 @@ const PODIUM = LIVE.filter((c) => c.podium !== false);
 const COUNTED = new Set(TAIL.map((c) => c.key));
 
 /* «Ojidaniya» (2026-11-29, the operator: «add ojidaniya as a stat with
- * column … just for me, then for others who can see this page»): ONE column
- * and a share of the score, and the breakdown radar's eighth spoke (as its score)
- * — on no podium or strengths chip. Drawn for
- * every viewer of the page (`showIdle`) — the admins' preview first, opened to
- * all the same day («Open it now»). The figure is minutes of waiting per
- * person a day (services/brigadir_board.idle), LOWER is better, and it is
- * scored `100 − 4 × minutes` (0 min = 100, 5 min = 80, 25+ min = 0): the plain
- * `100 − minutes` was tried on the week of 23 Nov and moved nobody, since the
- * real figures run 0–13 minutes. It takes 10% and the others keep their
- * proportions (× 0.9); 7% from 2026-12-03, when Tasker, KRU and the technical
- * audit joined (× 0.7). Not the operator's ruling on the weight or the rule. */
-const IDLE_W = 0.07;
-/* A category's share of the score as it is — the ones not measured yet
- * shared out, and Ojidaniya's share left to it when it is drawn. */
-const shareOf = (c, withIdle = true) => (c.live === false ? 0 : c.weight / (LIVE_W + (withIdle ? IDLE_W : 0)));
-const idleScore = (m) => (m == null ? null : clamp(100 - 4 * m, 0, 100));
-/* The breakdown radar draws «Ojidaniya» too, as its SCORE (2026-11-29, «add
- * ojidaniya in the graph too») — an eighth spoke after the seven of CATS.
- * The strengths / weak-zones chips beside it stay on CATS. */
+ * column»): a column, a part of the total and a spoke of the breakdown radar
+ * — on no podium or strengths chip (the operator's «only one column»). The
+ * figure is minutes of waiting per person a day (services/brigadir_board.idle),
+ * LOWER is better; from 2026-12-08 its bands are minutes («≤ 1 → 5» …) like
+ * every other statistic's are percents — the former `100 − 4 × minutes` is
+ * gone. */
 const IDLE_AXIS = { key: "idle", icon: Hourglass };
+/* Every column of the register and every spoke of the radar, in order; and
+ * the ones that are scored (all but the unmeasured). */
 const RADAR_AXES = [...HEAD, IDLE_AXIS, ...TAIL];
+const SCORED = RADAR_AXES.filter((c) => c.live !== false);
 const fmtMin = (m) => (m == null ? "—" : m.toFixed(1).replace(".", ","));
 
 /* Category identity hues — one per statistic in the shared generic-first
@@ -146,18 +136,6 @@ const MEDAL = {
 
 const GRAINS = ["week", "month", "year"];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-/* The 0–100 score: the live figures weighed, a figure the period has none of
- * left out and its weight shared over the rest. A figure counts at most 100 —
- * efficiency above 100% (output beyond 90% of the clocked minutes) is printed
- * as it is and enters the score as 100. Null when no figure exists at all. */
-function composite(s, withIdle) {
-  let num = 0, den = 0;
-  LIVE.forEach((c) => { const v = s[c.key]; if (v != null) { num += Math.min(v, 100) * c.weight; den += c.weight; } });
-  const iv = withIdle ? idleScore(s.idle) : null;
-  if (iv != null) { num += iv * IDLE_W; den += IDLE_W; }
-  return den ? num / den : null;
-}
 
 /* ── periods ─────────────────────────────────────────────────────────── */
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -222,14 +200,17 @@ function checklistByPeriod(pay) {
   });
 }
 
-/* The whole board out of one payload: every unit's figures per period,
- * the composite per period, and the places — dense 1..n among the units that
- * HAVE a score in that period (a unit with nothing in the picked period is
- * not on the board; in an older one it is simply absent from that week). */
-function buildBoard(pay, withIdle) {
+/* The whole board out of one payload and the rule: every unit's figures per
+ * period, their scores and the total out of 5 per period (`rate`), and the
+ * places — 1..n among the units that HAVE a total in that period (a unit with
+ * nothing in the picked period is not on the board; in an older one it is
+ * simply absent from that week). Equal totals are ordered by `rate`'s tie —
+ * a place is never shared here: the podium and the rank chart each need one
+ * brigadir per place. */
+function buildBoard(pay, R) {
   const P = pay?.periods || [];
   const L = P.length - 1;
-  if (L < 0) return { sups: [], byRank: [], periods: P, missing: 0 };
+  if (L < 0 || !R) return { sups: [], byRank: [], periods: R ? P : [], missing: 0 };
   const naz = checklistByPeriod(pay);
   const all = (pay.units || []).map((u) => {
     const f = pay.figures?.[String(u.id)] || {};
@@ -246,12 +227,16 @@ function buildBoard(pay, withIdle) {
       kru: P.map((_, i) => f.kru?.v?.[i] ?? null),
       tech: P.map((_, i) => f.tech?.v?.[i] ?? null),
     };
-    const at = (i) => ({ ...Object.fromEntries(CATS.map((c) => [c.key, series[c.key][i]])), idle: series.idle[i] });
-    const hist = P.map((_, i) => composite(at(i), withIdle));
+    const at = (i) => Object.fromEntries(RADAR_AXES.map((c) => [c.key, series[c.key][i]]));
+    const rated = P.map((_, i) => rate(R, at(i)));
+    const hist = rated.map((r) => r.total);
     return {
       id: u.id, name: u.name, shift: u.shift, factory: u.factory,
       profileKey: u.profile_key, photoVer: u.photo_ver,
-      s: at(L), comp: hist[L], hist, sparks: series,
+      // The picked period: the figures, their scores (and the period
+      // before's, for the radar's «±N»), the weight the total was shared over.
+      s: at(L), sc: rated[L].scores, scPrev: L > 0 ? rated[L - 1].scores : null, den: rated[L].den,
+      comp: hist[L], hist, ties: rated.map((r) => r.tie), sparks: series,
       xav: f.xav ? { n: f.xav.n?.[L] ?? 0, done: f.xav.done?.[L] ?? 0, up: f.xav.up?.[L] ?? 0 } : null,
       // «0% of one» and «0% of forty» are different facts — the cell's title
       // says which, since the row itself stays one line high.
@@ -264,7 +249,7 @@ function buildBoard(pay, withIdle) {
   const rankHist = new Map(all.map((s) => [s.id, P.map(() => null)]));
   P.forEach((_, i) => {
     all.filter((s) => s.hist[i] != null)
-      .sort((a, b) => b.hist[i] - a.hist[i] || a.name.localeCompare(b.name))
+      .sort((a, b) => b.hist[i] - a.hist[i] || b.ties[i] - a.ties[i] || a.name.localeCompare(b.name))
       .forEach((s, pos) => { rankHist.get(s.id)[i] = pos + 1; });
   });
   const sups = all.filter((s) => s.comp != null).map((s) => {
@@ -283,23 +268,32 @@ function buildBoard(pay, withIdle) {
 /* ────────────────────────── helpers ─────────────────────────────────── */
 const fmt = (v) => (v == null ? "—" : String(Math.round(v)));
 const fmt1 = (v) => (v == null ? "—" : v.toFixed(1).replace(".", ","));
+/* A total out of 5, as it is printed everywhere: two decimals. */
+const fmt2 = (v) => (v == null ? "—" : v.toFixed(2).replace(".", ","));
+/* A statistic's own figure in words — «106%», «2,3 daq». */
+const figText = (key, v, t) => (v == null ? "—" : key === "idle" ? `${fmtMin(v)} ${t("leaderboard.minUnit")}` : `${fmt(v)}%`);
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
-function bandOf(v) { return v == null ? "none" : v >= 80 ? "ok" : v >= 65 ? "warn" : "bad"; }
+/* The band of a score or a total out of 5 (utils/brigadirScore.js `toneOf`). */
+const bandOf = toneOf;
 function bandFill(st, v) { const b = bandOf(v); return b === "ok" ? st.ok : b === "warn" ? st.warn : b === "bad" ? st.bad : st.none; }
 function bandInk(st, v) { const b = bandOf(v); return b === "ok" ? st.okInk : b === "warn" ? st.warnInk : b === "bad" ? st.badInk : st.none; }
-/* The counts behind a closure rate, for the cell's hover: «0% of one» and
- * «0% of forty» are different facts, and the row itself stays one line high
- * (the platform's table rule), so this is where the denominator can be said.
- * Both closure rates carry them; every other category has none and gets the
- * category's own name, as before. */
+/* A cell's hover: the figure and the score it earned («Samaradorlik: 106% →
+ * 5 / 5»), then the counts behind it — «0% of one» and «0% of forty» are
+ * different facts, and the row itself stays one line high (the platform's
+ * table rule), so this is where the denominator can be said: a closure rate's
+ * done / all, Tasker's days and the audits' count, Ojidaniya's closed days. */
 function cellTip(s, key, t) {
-  const c = s[key];
-  const name = t(`leaderboard.cat.${key}`);
+  const sc = s.sc[key];
+  if (key === "idle") {
+    return t("leaderboard.idleTip").replace("{min}", fmtMin(s.s.idle)).replace("{score}", `${sc} / ${MAX_SCORE}`).replace("{days}", s.days.idle);
+  }
+  const head = `${t(`leaderboard.cat.${key}`)}: ${figText(key, s.s[key], t)} → ${sc} / ${MAX_SCORE}`;
   if (COUNTED.has(key)) {
     const n = s.counts?.[key];
-    return n ? `${name}: ${t(`leaderboard.tip.${key}`).replace("{n}", n)}` : name;
+    return n ? `${head} · ${t(`leaderboard.tip.${key}`).replace("{n}", n)}` : head;
   }
-  return c && c.n ? `${name}: ${c.done} / ${c.n}` : name;
+  const c = s[key];
+  return c && c.n ? `${head} · ${c.done} / ${c.n}` : head;
 }
 
 /* Sign-aware delta ink: up is good here (a score, a place gained). */
@@ -313,14 +307,15 @@ function Avatar({ sup, size, style }) {
   return <ProfileAvatar name={sup.name} colorKey={sup.name} profileKey={sup.profileKey} photoVer={sup.photoVer} size={size} style={style} />;
 }
 
-/* The dashed micro-gauge under a number — six segments lit by the value's
- * own band, so a cell reads at a glance without parsing the digits. */
-function Meter({ pct, color, align = "left" }) {
-  const on = pct == null ? 0 : clamp(Math.round((pct / 100) * 6), 0, 6);
+/* The dashed micro-gauge under a score — a segment per point of the scale,
+ * lit up to the score in its own band, so a cell reads at a glance without
+ * parsing the digits («Liderlar KPI»'s score pips). */
+function Meter({ score, color, align = "left" }) {
+  const on = score == null ? 0 : clamp(Math.round(score), 0, MAX_SCORE);
   return (
     <span className={`flex gap-[2px] mt-1 ${align === "right" ? "justify-end" : ""}`} aria-hidden="true">
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <span key={i} style={{ width: 5, height: 2.5, borderRadius: 1, background: i < on ? color : "var(--border-md)" }} />
+      {Array.from({ length: MAX_SCORE }, (_, i) => (
+        <span key={i} style={{ width: 6, height: 2.5, borderRadius: 1, background: i < on ? color : "var(--border-md)" }} />
       ))}
     </span>
   );
@@ -379,7 +374,11 @@ const SPARK_W = 84, SPARK_H = 24;
 function Spark({ vals: raw, tone }) {
   const vals = (raw || []).filter((v) => v != null);
   if (vals.length < 2) return null;
-  const lo = Math.min(...vals) - 3, hi = Math.max(...vals) + 3;
+  // Totals out of 5 move by hundredths: the frame is the line's own span plus
+  // a margin, never a fixed number of points.
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  const margin = Math.max(0.15, (mx - mn) * 0.2);
+  const lo = mn - margin, hi = mx + margin;
   const pt = (v, i) => [3 + (i / (vals.length - 1)) * (SPARK_W - 6), SPARK_H - 3 - ((v - lo) / (hi - lo || 1)) * (SPARK_H - 6)];
   const p = vals.map(pt), r = (n) => Math.round(n * 10) / 10;
   let d = `M${r(p[0][0])},${r(p[0][1])}`;
@@ -401,7 +400,7 @@ const sparkTone = (st, raw) => {
   const vals = (raw || []).filter((v) => v != null);
   if (vals.length < 2) return st.none;
   const d = vals[vals.length - 1] - vals[0];
-  return deltaFill(st, Math.abs(d) < 0.5 ? 0 : d);
+  return deltaFill(st, Math.abs(d) < 0.02 ? 0 : d);
 };
 
 /* Floating hover tip for the SVG chart — the one surface here that Apex does
@@ -431,7 +430,8 @@ function FloatTip({ tip }) {
  * photo medallion under a top spotlight — the big rank number over a dark
  * score flag on the left, the engraved cup top-right, and a frosted-glass
  * foot (progressive backdrop blur) the render's legs melt into, carrying the
- * name band and the measured statistics (the grid is one column per LIVE
+ * name band and the measured statistics' SCORES out of 5, the total out of 5
+ * on the flag (the grid is one column per LIVE
  * statistic — six since quality control joined — so a statistic not measured
  * yet, Kaizen, is left off it; each column shrinks as one joins, and a label
  * too long for its column is cut with the full name on hover). Ojidaniya,
@@ -519,7 +519,7 @@ function PlayerCard({ s, place, selected, onSelect, catMeta, st, t, nm }) {
       <span className="absolute flex flex-col items-start" style={{ top: first ? 8 : 6, left: first ? 14 : 10, lineHeight: 1 }}>
         <b className="tabular-nums" style={{ fontSize: first ? 44 : 33, fontWeight: 900, letterSpacing: "-0.04em", textShadow: `0 1px 0 ${hexA(p.edge, 0.65)}` }}>{s.rank}</b>
         <span className="tabular-nums" style={{ marginTop: 5, marginLeft: 3, padding: first ? "3px 9px" : "2px 7px", fontSize: first ? 15 : 12.5, fontWeight: 900, color: p.hi, background: hexA(p.ink, 0.88), transform: "skewX(-10deg)", borderRadius: 3, boxShadow: `0 4px 14px -6px ${hexA(p.deep, 0.8)}` }}>
-          <span style={{ display: "inline-block", transform: "skewX(10deg)" }}>{fmt(s.comp)}</span>
+          <span style={{ display: "inline-block", transform: "skewX(10deg)" }}>{fmt2(s.comp)}</span>
         </span>
         <span className="flex items-center gap-1" style={{ marginTop: 5, marginLeft: 3 }}>
           <i className="rounded-full" style={{ width: 6, height: 6, background: bandFill(st, s.comp) }} />
@@ -546,7 +546,7 @@ function PlayerCard({ s, place, selected, onSelect, catMeta, st, t, nm }) {
         </span>
         {s.scoreDelta != null && (
           <span className="inline-flex items-center gap-0.5 rounded-full tabular-nums" style={{ fontSize: 10, fontWeight: 800, padding: "1.5px 7px", background: hexA("#FFFFFF", 0.78), border: `1px solid ${hexA(p.ink, 0.1)}`, boxShadow: `0 2px 6px -3px ${hexA(p.deep, 0.6)}`, color: up ? "#15803D" : "#B91C1C" }}>
-            {up ? <ArrowUp size={9} /> : <ArrowDown size={9} />}{fmt1(Math.abs(s.scoreDelta))}
+            {up ? <ArrowUp size={9} /> : <ArrowDown size={9} />}{fmt2(Math.abs(s.scoreDelta))}
           </span>
         )}
       </span>
@@ -561,8 +561,8 @@ function PlayerCard({ s, place, selected, onSelect, catMeta, st, t, nm }) {
         <span className="block" style={{ height: 1, background: `linear-gradient(90deg, transparent, ${hexA(p.hi, 0.6)}, transparent)` }} />
         <span className="grid" style={{ gridTemplateColumns: `repeat(${PODIUM.length}, minmax(0, 1fr))`, paddingTop: 6 }}>
           {PODIUM.map((c, i) => (
-            <span key={c.key} title={`${catMeta[c.key].name}: ${c.live === false ? t("leaderboard.notYet") : s.s[c.key] == null ? t("leaderboard.noData") : `${fmt(s.s[c.key])}%`}`} className="flex flex-col items-center" style={{ borderLeft: i ? "1px solid rgba(255,255,255,0.2)" : undefined, opacity: c.live === false ? 0.55 : 1 }}>
-              <b className="tabular-nums" style={{ fontSize: first ? 15 : 12.5, fontWeight: 900, lineHeight: 1 }}>{fmt(s.s[c.key])}</b>
+            <span key={c.key} title={`${catMeta[c.key].name}: ${c.live === false ? t("leaderboard.notYet") : s.sc[c.key] == null ? t("leaderboard.noData") : `${figText(c.key, s.s[c.key], t)} → ${s.sc[c.key]} / ${MAX_SCORE}`}`} className="flex flex-col items-center" style={{ borderLeft: i ? "1px solid rgba(255,255,255,0.2)" : undefined, opacity: c.live === false ? 0.55 : 1 }}>
+              <b className="tabular-nums" style={{ fontSize: first ? 15 : 12.5, fontWeight: 900, lineHeight: 1 }}>{s.sc[c.key] ?? "—"}</b>
               <span className="truncate max-w-full" style={{ fontSize: first ? 9 : 8.5, fontWeight: 800, letterSpacing: "0.02em", textTransform: "uppercase", opacity: 0.88, marginTop: 3 }}>{catMeta[c.key].tiny}</span>
             </span>
           ))}
@@ -618,9 +618,12 @@ function Podium({ byRank, selectedId, onSelect, catMeta, st, t, nm }) {
  * The statistics against the TEAM, drawn as a spider chart: the
  * brigadir's own shape in brand gold (gold means the selected brigadir on
  * this page, and an opened row is always the selected one), the team average
- * as a dashed outline under it, every vertex dot in its value's traffic-light
- * band and every vertex NAMED with its value and its change since the first
- * week — plus the two strongest and two weakest named outright. */
+ * as a dashed outline under it, every vertex dot in its score's traffic-light
+ * band and every vertex NAMED with its score out of 5, the figure that earned
+ * it and the score's change since the period before — plus the two strongest
+ * and two weakest named outright, and the total worked out statistic by
+ * statistic (score × weight), as «Liderlar KPI» opens a cell. A spoke runs
+ * 0 → 5: one ring per point. */
 
 /* Radar geometry. The radius is SOLVED from the measured width and the
  * measured labels, never fixed: one opened row is ~450px of a desktop table
@@ -641,6 +644,8 @@ const TIP_W = 220, TIP_GAP = 14;
 
 const px1 = (v) => Math.round(v * 10) / 10;
 const fmtDelta = (d) => (d == null ? "" : `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d))}`);
+/* A score (or the team's average of one) as a share of its spoke. */
+const spoke = (v) => clamp((v / MAX_SCORE) * 100, 0, 100);
 
 /* Label widths decide the radius, so they are MEASURED in the page's own font
  * rather than guessed from a character count — the short names run from six
@@ -730,7 +735,7 @@ function radarLayout(width, blocks) {
 function radarShape(L, vals) {
   const n = vals.length, idx = [];
   vals.forEach((v, i) => { if (v != null) idx.push(i); });
-  const p = (i) => L.at(i, clamp(vals[i], 0, 100)).map(px1).join(",");
+  const p = (i) => L.at(i, spoke(vals[i])).map(px1).join(",");
   const area = idx.length >= 3 ? `M${idx.map(p).join("L")}Z` : "";
   let edges = "", skips = "";
   if (idx.length >= 2 && idx.length < n) {
@@ -767,22 +772,28 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
   const shapeRef = useRef(null), tipRef = useRef(null), tapRef = useRef(null);
   const setBox = useCallback((el) => { boxRef.current = el; measureRef(el); }, [measureRef]);
   const n = RADAR_AXES.length;
+  const narrow = width > 0 && width < 480;
 
   const rows = useMemo(() => RADAR_AXES.map((c) => {
-    // The change is against the period before — the one MoveChip and the
-    // KPI strip compare with. «Ojidaniya» is minutes: its spoke reads the score.
-    const sc = c.key === "idle" ? idleScore : (x) => x;
-    const v = sc(s.s[c.key]), arr = s.sparks[c.key];
-    const prev = arr && arr.length > 1 ? sc(arr[arr.length - 2]) : null;
-    return { key: c.key, meta: catMeta[c.key], v, avg: teamAvg[c.key], d: v != null && prev != null ? v - prev : null };
-  }), [s, catMeta, teamAvg]);
+    // A spoke reads the SCORE; the figure that earned it rides beside it. The
+    // change is the score's, against the period before — the one MoveChip and
+    // the KPI strip compare with.
+    // On a phone the label is the score and its change alone: eleven labels
+    // around a 360px web have no room for a third number, and the figure is
+    // one tap away (the readout) and listed right under the chart. Ojidaniya's
+    // label is its score alone at every width — its minutes are the readout's.
+    const v = s.sc[c.key] ?? null, prev = s.scPrev?.[c.key] ?? null;
+    const figAll = v == null ? "" : figText(c.key, s.s[c.key], t);
+    return { key: c.key, meta: catMeta[c.key], v, figAll, fig: narrow || c.key === "idle" ? "" : figAll, avg: teamAvg[c.key], d: v != null && prev != null ? v - prev : null };
+  }), [s, catMeta, teamAvg, t, narrow]);
 
   const L = useMemo(() => {
     if (!width) return null;
     const { icon, iconGap, nameFs, valueFs, deltaFs } = RADAR;
     return radarLayout(width, rows.map((row) => {
       const nameW = icon + iconGap + textWidth(row.meta.short, nameFs, 500);
-      const valueW = (row.v == null ? textWidth(t(row.meta.live === false ? "leaderboard.notYet" : "leaderboard.noData"), nameFs, 500) : textWidth(`${fmt(row.v)}%`, valueFs, 700))
+      const valueW = (row.v == null ? textWidth(t(row.meta.live === false ? "leaderboard.notYet" : "leaderboard.noData"), nameFs, 500)
+        : textWidth(String(row.v), valueFs, 700) + (row.fig ? 4 + textWidth(row.fig, deltaFs, 500) : 0))
         + (row.d == null ? 0 : 4 + textWidth(fmtDelta(row.d), deltaFs, 600));
       return { nameW: nameW * 1.05, w: Math.ceil(Math.max(nameW, valueW) * 1.05) + 2 };
     }));
@@ -817,7 +828,7 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
     else { left = ax.ux < -0.2 ? lb.l - TIP_GAP - TIP_W : lb.r + TIP_GAP; top = ax.place === "above" ? lb.t : lb.b - h; }
     if (left >= lo && left <= hi) top = clamp(top, 0, Math.max(0, chartH - h));
     else {
-      const vy = L.at(active, clamp(rows[active].v ?? rows[active].avg ?? 100, 0, 100))[1] * k;
+      const vy = L.at(active, spoke(rows[active].v ?? rows[active].avg ?? MAX_SCORE))[1] * k;
       left = clamp((width - TIP_W) / 2, lo, Math.max(lo, hi));
       top = vy > chartH / 2 ? 0 : Math.max(0, chartH - h);
     }
@@ -855,7 +866,7 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
   const team = radarShape(L, rows.map((row) => row.avg));
   const noDataOf = (row) => t(row.meta.live === false ? "leaderboard.notYet" : "leaderboard.noData");
   const summary = `${nm(s.name)} — ` + rows.map((row) =>
-    `${row.meta.name}: ${row.v == null ? noDataOf(row) : `${fmt(row.v)}%`} (${t("leaderboard.teamAvg")}: ${row.avg == null ? "—" : `${fmt(row.avg)}%`})`).join("; ");
+    `${row.meta.name}: ${row.v == null ? noDataOf(row) : `${row.v} / ${MAX_SCORE}, ${row.figAll}`} (${t("leaderboard.teamAvg")}: ${fmt1(row.avg)})`).join("; ");
 
   const cur = active != null ? rows[active] : null;
   const CurIcon = cur?.meta.icon;
@@ -877,7 +888,7 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
             const i = axisAt(e);
             setActive((c) => (c === i ? null : i));
           }}>
-          {/* the web: a ring every 20 points, one spoke per statistic */}
+          {/* the web: a ring per point of the scale, one spoke per statistic */}
           {RADAR.rings.map((pct) => (
             <path key={pct} d={`M${RADAR_AXES.map((_, i) => L.at(i, pct).map(px1).join(",")).join("L")}Z`} fill="none" stroke="var(--border-md)" strokeWidth="1" />
           ))}
@@ -895,14 +906,14 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
             {mine.skips && <path d={mine.skips} fill="none" stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="1 4" strokeLinecap="round" />}
             {rows.map((row, i) => {
               if (row.v == null) return null;
-              const [x, y] = L.at(i, clamp(row.v, 0, 100));
+              const [x, y] = L.at(i, spoke(row.v));
               return <circle key={row.key} cx={px1(x)} cy={px1(y)} r={active === i ? 6 : 4.5} fill={bandFill(st, row.v)} stroke="var(--bg-inner)" strokeWidth="2" />;
             })}
           </g>
 
           {/* where the team sits on the axis being read */}
           {cur && cur.avg != null && (() => {
-            const [x, y] = L.at(active, clamp(cur.avg, 0, 100));
+            const [x, y] = L.at(active, spoke(cur.avg));
             return <circle cx={px1(x)} cy={px1(y)} r="3.5" fill="var(--bg-inner)" stroke="var(--text-2)" strokeWidth="1.5" />;
           })()}
 
@@ -918,7 +929,10 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
                 <text x={px1(valueX)} y={px1(ax.top + RADAR.valueBase)} textAnchor={ax.align} style={{ fontVariantNumeric: "tabular-nums" }}>
                   {row.v == null
                     ? <tspan fontSize={RADAR.nameFs} fontWeight="500" fill={st.none}>{noDataOf(row)}</tspan>
-                    : <tspan fontSize={RADAR.valueFs} fontWeight="700" fill={bandInk(st, row.v)}>{fmt(row.v)}%</tspan>}
+                    : <>
+                      <tspan fontSize={RADAR.valueFs} fontWeight="700" fill={bandInk(st, row.v)}>{row.v}</tspan>
+                      {row.fig && <tspan dx="4" fontSize={RADAR.deltaFs} fontWeight="500" fill="var(--text-3)">{row.fig}</tspan>}
+                    </>}
                   {row.d != null && <tspan dx="4" fontSize={RADAR.deltaFs} fontWeight="600" fill={deltaInk(st, row.d)}>{fmtDelta(row.d)}</tspan>}
                 </text>
               </g>
@@ -936,10 +950,10 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
           </div>
           <div className="grid items-center gap-x-2 gap-y-1 mt-1.5 text-[11px] leading-tight" style={{ gridTemplateColumns: "16px auto minmax(0,1fr)" }}>
             <LineKey tone="var(--brand)" />
-            <b className="tabular-nums text-right" style={{ color: bandInk(st, cur.v) }}>{cur.v == null ? "" : `${fmt(cur.v)}%`}</b>
-            <span style={{ color: "var(--text-3)" }}>{shortPerson(nm(s.name))}{cur.v == null && <span style={{ color: st.none }}> · {noDataOf(cur)}</span>}</span>
+            <b className="tabular-nums text-right" style={{ color: bandInk(st, cur.v) }}>{cur.v == null ? "" : cur.v}</b>
+            <span style={{ color: "var(--text-3)" }}>{shortPerson(nm(s.name))}{cur.v == null ? <span style={{ color: st.none }}> · {noDataOf(cur)}</span> : ` · ${cur.figAll}`}</span>
             <LineKey tone="var(--text-3)" dashed />
-            <b className="tabular-nums text-right" style={{ color: "var(--text-1)" }}>{cur.avg == null ? "—" : `${fmt(cur.avg)}%`}</b>
+            <b className="tabular-nums text-right" style={{ color: "var(--text-1)" }}>{fmt1(cur.avg)}</b>
             <span style={{ color: "var(--text-3)" }}>{t("leaderboard.teamAvg")}</span>
             {cur.d != null && <>
               <span className="flex justify-center" style={{ color: deltaInk(st, cur.d) }}>{cur.d > 0 ? <ArrowUp size={11} /> : cur.d < 0 ? <ArrowDown size={11} /> : <Minus size={11} />}</span>
@@ -953,18 +967,61 @@ function RadarChart({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
   );
 }
 
-function BreakdownBody({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
-  const have = LIVE.filter((c) => s.s[c.key] != null);
-  const sorted = [...have].sort((a, b) => s.s[b.key] - s.s[a.key]);
-  const strong = sorted.slice(0, 2), weak = sorted.slice(Math.max(2, sorted.length - 2)).reverse();
+/* «Ballar hisobi» — the total worked out: each scored statistic's figure, its
+ * score, the share of the total it carried and the points that gave. A
+ * statistic with no figure in the period reads «—» and carries nothing: its
+ * weight was shared over the rest, so a share here is weight ÷ the weight the
+ * period HAD (`s.den`), and the points add up to the total. */
+function PointsList({ s, rule, catMeta, st, t }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{t("leaderboard.pointsCalc")}</span>
+      <ul className="flex flex-col text-[11.5px] tabular-nums">
+        {SCORED.map((c) => {
+          const sc = s.sc[c.key], w = Number(rule.rule[c.key]?.weight) || 0;
+          const share = sc == null || !s.den ? null : w / s.den;
+          return (
+            <li key={c.key} className="grid items-baseline gap-x-2 py-[3px]" style={{ gridTemplateColumns: "minmax(0,1fr) auto 62px 34px", borderTop: "1px solid var(--border)" }}>
+              <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: "var(--text-2)" }}>
+                <span className="rounded-full flex-shrink-0" style={{ width: 6, height: 6, background: catMeta[c.key].hue }} />
+                <span className="truncate" title={catMeta[c.key].name}>{catMeta[c.key].short}</span>
+              </span>
+              <span style={{ color: "var(--text-3)" }}>{sc == null ? "" : figText(c.key, s.s[c.key], t)}</span>
+              <span className="text-right whitespace-nowrap" style={{ color: "var(--text-3)" }}>
+                {sc == null ? "—" : <><b style={{ color: bandInk(st, sc) }}>{sc}</b> × {fmtNum(Math.round(share * 1000) / 10)}%</>}
+              </span>
+              <b className="text-right" style={{ color: sc == null ? "var(--text-4)" : "var(--text-1)" }}>{sc == null ? "—" : fmt2(sc * share)}</b>
+            </li>
+          );
+        })}
+        <li className="grid items-baseline gap-x-2 pt-1.5" style={{ gridTemplateColumns: "minmax(0,1fr) auto", borderTop: "1px solid var(--border-md)" }}>
+          <span className="font-semibold" style={{ color: "var(--text-1)" }}>{t("leaderboard.total")}</span>
+          <span><b style={{ fontSize: 13, color: bandInk(st, s.comp) }}>{fmt2(s.comp)}</b><span style={{ color: "var(--text-4)" }}> / {MAX_SCORE}</span></span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function BreakdownBody({ s, rule, catMeta, teamAvg, st, t, nm, vsLabel }) {
+  // Strongest and weakest by SCORE; equal scores by the figure behind them.
+  // A strength is a score in the
+  // green band (4 · 5), a growth zone one below it — a brigadir with 5 on
+  // everything has no growth zone, and one with nothing above 3 no strength;
+  // either heading is then left out. Each chip wears its own score's tone.
+  // Ojidaniya is on no chip — the operator's «only one column» (2026-11-30).
+  const have = LIVE.filter((c) => s.sc[c.key] != null);
+  const sorted = [...have].sort((a, b) => s.sc[b.key] - s.sc[a.key] || s.s[b.key] - s.s[a.key]);
+  const strong = sorted.filter((c) => s.sc[c.key] >= 4).slice(0, 2);
+  const weak = sorted.filter((c) => s.sc[c.key] < 4).slice(-2).reverse();
   const chip = (c, good) => (
-    <span key={c.key} className="inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2.5 py-1 tabular-nums"
-      style={{ color: good ? st.okInk : st.badInk, background: hexA(good ? st.ok : st.bad, 0.12) }}>
-      {good ? <ArrowUp size={10} /> : <ArrowDown size={10} />}{catMeta[c.key].short} · {fmt(s.s[c.key])}%
+    <span key={c.key} title={figText(c.key, s.s[c.key], t)} className="inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2.5 py-1 tabular-nums"
+      style={{ color: bandInk(st, s.sc[c.key]), background: hexA(bandFill(st, s.sc[c.key]), 0.12) }}>
+      {good ? <ArrowUp size={10} /> : <ArrowDown size={10} />}{catMeta[c.key].short} · {s.sc[c.key]}/{MAX_SCORE}
     </span>
   );
   return (
-    <div data-breakdown className="grid gap-4 lg:grid-cols-[minmax(0,520px)_236px] lg:justify-center lg:items-center lg:gap-x-12">
+    <div data-breakdown className="grid gap-4 lg:grid-cols-[minmax(0,520px)_292px] lg:justify-center lg:items-center lg:gap-x-10">
       <div className="flex flex-col gap-2 min-w-0">
         <RadarChart s={s} catMeta={catMeta} teamAvg={teamAvg} st={st} t={t} nm={nm} vsLabel={vsLabel} />
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px]" style={{ color: "var(--text-3)" }}>
@@ -973,32 +1030,42 @@ function BreakdownBody({ s, catMeta, teamAvg, st, t, nm, vsLabel }) {
           <span style={{ color: "var(--text-4)" }}>{t("leaderboard.radarLegend")}</span>
         </div>
       </div>
-      <div className="flex flex-col gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{t("leaderboard.strengths")}</span>
-        <span className="flex flex-wrap gap-1.5">{strong.map((c) => chip(c, true))}</span>
+      <div className="flex flex-col gap-2 min-w-0">
+        {strong.length > 0 && <>
+          <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{t("leaderboard.strengths")}</span>
+          <span className="flex flex-wrap gap-1.5">{strong.map((c) => chip(c, true))}</span>
+        </>}
         {weak.length > 0 && <>
           <span className="text-[10px] font-bold uppercase tracking-wider mt-1" style={{ color: "var(--text-3)" }}>{t("leaderboard.growthZones")}</span>
           <span className="flex flex-wrap gap-1.5">{weak.map((c) => chip(c, false))}</span>
         </>}
+        <div className={strong.length || weak.length ? "mt-2" : ""}><PointsList s={s} rule={rule} catMeta={catMeta} st={st} t={t} /></div>
       </div>
     </div>
   );
 }
 
 /* ═══════════════════════ register rows ═══════════════════════════════ */
-function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, showIdle }) {
+function TableRow({ s, rule, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, vw }) {
   const onKey = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } };
+  // A statistic's cell: the score out of 5 in its band, the figure that earned
+  // it small beside it — one line — and the score again as lit segments.
+  // Ojidaniya's minutes stay in the hover (the operator, 2026-11-30: «i dont
+  // need minutes here i neeed stats»): its cell is the score alone.
   const catCell = (c) => {
-    const v = s.s[c.key];
+    const sc = s.sc[c.key];
     return (
       <td key={c.key} className="px-3 py-2 text-right hidden md:table-cell"
-        title={v == null ? undefined : cellTip(s, c.key, t)}
+        title={sc == null ? undefined : cellTip(s, c.key, t)}
         style={sortKey === c.key ? { background: "var(--bg-inner)" } : undefined}>
-        {v == null
+        {sc == null
           ? <span className="font-semibold" style={{ color: st.none, opacity: c.live === false ? 0.6 : 1 }} title={t(c.live === false ? "leaderboard.notYet" : "leaderboard.noData")}>—</span>
           : <>
-            <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, v) }}>{fmt(v)}%</span>
-            <Meter pct={v} color={bandFill(st, v)} align="right" />
+            <span className="inline-flex items-baseline justify-end gap-1.5 whitespace-nowrap">
+              {c.key !== "idle" && <span className="tabular-nums text-[11px]" style={{ color: "var(--text-3)" }}>{figText(c.key, s.s[c.key], t)}</span>}
+              <b className="tabular-nums text-[14px] leading-none" style={{ color: bandInk(st, sc) }}>{sc}</b>
+            </span>
+            <Meter score={sc} color={bandFill(st, sc)} align="right" />
           </>}
       </td>
     );
@@ -1026,30 +1093,14 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
         </td>
         <td className="px-3 py-2" style={sortKey === "overall" ? { background: "var(--bg-inner)" } : undefined}>
           <span className="flex items-baseline gap-1">
-            <b className="tabular-nums" style={{ fontSize: 15, fontWeight: 800, color: bandInk(st, s.comp) }}>{fmt1(s.comp)}</b>
-            <span className="tabular-nums text-[11px]" style={{ color: "var(--text-4)" }}>/100</span>
+            <b className="tabular-nums" style={{ fontSize: 15, fontWeight: 800, color: bandInk(st, s.comp) }}>{fmt2(s.comp)}</b>
+            <span className="tabular-nums text-[11px]" style={{ color: "var(--text-4)" }}>/{MAX_SCORE}</span>
           </span>
           <span className="block overflow-hidden rounded-full mt-1.5" style={{ height: 4, width: 96, background: "var(--border-md)" }}>
-            <i className="block h-full rounded-full" style={{ width: `${clamp(s.comp, 0, 100)}%`, background: bandFill(st, s.comp) }} />
+            <i className="block h-full rounded-full" style={{ width: `${spoke(s.comp)}%`, background: bandFill(st, s.comp) }} />
           </span>
         </td>
-        {HEAD.map(catCell)}
-        {showIdle && (() => {
-          const m = s.s.idle, sc = idleScore(m);
-          return (
-            <td className="px-3 py-2 text-right hidden md:table-cell"
-              title={m == null ? t("leaderboard.noData") : t("leaderboard.idleTip").replace("{min}", fmtMin(m)).replace("{score}", fmt(sc)).replace("{days}", s.days.idle)}
-              style={sortKey === "idle" ? { background: "var(--bg-inner)" } : undefined}>
-              {m == null
-                ? <span className="font-semibold" style={{ color: st.none }}>—</span>
-                : <>
-                  <span className="tabular-nums font-bold text-[13px]" style={{ color: bandInk(st, sc) }}>{fmt(sc)}%</span>
-                  <Meter pct={sc} color={bandFill(st, sc)} align="right" />
-                </>}
-            </td>
-          );
-        })()}
-        {TAIL.map(catCell)}
+        {RADAR_AXES.map(catCell)}
         <td className="px-3 py-2 hidden lg:table-cell">
           <span className="flex justify-center"><Spark vals={s.hist} tone={sparkTone(st, s.hist)} /></span>
         </td>
@@ -1059,8 +1110,13 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
       </tr>
       {isExp && (
         <tr>
-          <td colSpan={5 + CATS.length + (showIdle ? 1 : 0)} className="px-4 py-3" style={{ background: "var(--bg-inner)" }}>
-            <BreakdownBody s={s} catMeta={catMeta} teamAvg={teamAvg} st={st} t={t} nm={nm} vsLabel={vsLabel} />
+          {/* The table is wider than a laptop shows; the panel stays in the
+              part on screen (`vw` = the scroller's visible width) instead of
+              being centred in columns nobody sees. */}
+          <td colSpan={5 + RADAR_AXES.length} className="p-0" style={{ background: "var(--bg-inner)" }}>
+            <div className="sticky left-0 px-4 py-3" style={vw ? { width: vw } : undefined}>
+              <BreakdownBody s={s} rule={rule} catMeta={catMeta} teamAvg={teamAvg} st={st} t={t} nm={nm} vsLabel={vsLabel} />
+            </div>
           </td>
         </tr>
       )}
@@ -1071,7 +1127,7 @@ function TableRow({ s, isSel, isExp, onClick, sortKey, catMeta, teamAvg, st, med
 /* Phone: the same row as a stacked card — place, who, the overall score — and
  * the breakdown opens INSIDE the card, so the statistics the narrow
  * table has no room for are one tap away from the name. */
-function MobileRow({ s, isSel, isExp, onClick, catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel }) {
+function MobileRow({ s, rule, isSel, isExp, onClick, catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel }) {
   return (
     <div style={{ borderTop: "1px solid var(--border)", background: isSel ? "var(--brand-bg)" : undefined }}>
       <button type="button" onClick={onClick} aria-expanded={isExp} className="w-full text-left flex items-center gap-2.5 px-3 py-2.5">
@@ -1084,14 +1140,14 @@ function MobileRow({ s, isSel, isExp, onClick, catMeta, teamAvg, st, medal, t, n
           </span>
         </span>
         <span className="text-right flex-shrink-0">
-          <b className="block tabular-nums leading-none" style={{ fontSize: 16, color: bandInk(st, s.comp) }}>{fmt1(s.comp)}</b>
-          <span className="text-[10px]" style={{ color: "var(--text-4)" }}>/100</span>
+          <b className="block tabular-nums leading-none" style={{ fontSize: 16, color: bandInk(st, s.comp) }}>{fmt2(s.comp)}</b>
+          <span className="text-[10px]" style={{ color: "var(--text-4)" }}>/{MAX_SCORE}</span>
         </span>
         <ChevronDown size={15} className="flex-shrink-0" style={{ color: "var(--text-4)", transform: isExp ? "rotate(180deg)" : "none", transition: "transform 0.15s" }} />
       </button>
       {isExp && (
         <div className="px-3 py-3" style={{ background: "var(--bg-inner)" }}>
-          <BreakdownBody s={s} catMeta={catMeta} teamAvg={teamAvg} st={st} t={t} nm={nm} vsLabel={vsLabel} />
+          <BreakdownBody s={s} rule={rule} catMeta={catMeta} teamAvg={teamAvg} st={st} t={t} nm={nm} vsLabel={vsLabel} />
         </div>
       )}
     </div>
@@ -1187,7 +1243,7 @@ function BumpChart({ sups, labels, tips, selectedId, onSelect, onTip, nm, medal,
     setHover((h) => (h && h.id === s.id && h.col === col ? h : { id: s.id, col }));
     onTip(e, nm(s.name), <>
       <span className="block">{tips[col]}</span>
-      <span className="block"><b style={{ color: "var(--text-1)" }}>{t("leaderboard.rank")}: {s.rankHist[col]}</b> · {fmt1(s.hist[col])} /100</span>
+      <span className="block"><b style={{ color: "var(--text-1)" }}>{t("leaderboard.rank")}: {s.rankHist[col]}</b> · {fmt2(s.hist[col])} / {MAX_SCORE}</span>
     </>);
   };
   const leave = () => { setHover(null); onTip(null); };
@@ -1329,20 +1385,32 @@ export default function Leaderboard() {
   const hues = CAT_HUES[theme] || CAT_HUES.dark;
   const medal = MEDAL[theme] || MEDAL.dark;
   const toast = useToast();
+  const qc = useQueryClient();
   const nm = (s) => tl(s);
-  // «Ojidaniya» — every viewer of the page since 2026-11-29 (the operator:
-  // «Open it now»); it was the admins' preview the same day.
-  const showIdle = true;
 
   const catMeta = useMemo(() => Object.fromEntries(CATS.map((c) => [c.key, {
     hue: hues[c.key], name: t(`leaderboard.cat.${c.key}`), short: t(`leaderboard.cat.${c.key}Short`),
     // The podium's stat grid is tight — ~7 capitals a column at six of them.
     tiny: t(`leaderboard.cat.${c.key}${c.tiny ? "Tiny" : "Short"}`),
-    icon: c.icon, weight: c.weight, live: c.live !== false,
+    icon: c.icon, live: c.live !== false,
   }]).concat([["idle", {
     hue: hues.idle, name: t("leaderboard.cat.idle"), short: t("leaderboard.cat.idle"), tiny: t("leaderboard.cat.idle"),
-    icon: IDLE_AXIS.icon, weight: IDLE_W, live: true,
+    icon: IDLE_AXIS.icon, live: true,
   }]])), [hues, t]);
+
+  // The scoring rule — every statistic's weight and bands (the server's; the
+  // page's admins edit it in BoardRuleModal). The board cannot be scored
+  // without it, so the page waits for both answers.
+  const ruleQ = useQuery({
+    queryKey: ["leaderboard-rule"],
+    queryFn: () => api.get("/api/leaderboard/rule").then((r) => r.data),
+    staleTime: 5 * 60_000,
+  });
+  const rule = ruleQ.data;
+  const [ruleOpen, setRuleOpen] = useState(false);
+  // The register's own scroller: its visible width is where an opened row's
+  // panel is pinned (the table scrolls sideways on a laptop).
+  const [tableScrollRef, tableVw] = useElementWidth("client");
 
   // The period: one week, month or year (the operator's call — never a
   // date-to-date range). The anchor is any day of it; the server snaps it.
@@ -1386,7 +1454,7 @@ export default function Leaderboard() {
         && (shiftF == null || u.shift === shiftF)),
     };
   }, [query.data, factory, shiftF]);
-  const board = useMemo(() => buildBoard(pay, showIdle), [pay, showIdle]);
+  const board = useMemo(() => buildBoard(pay, rule), [pay, rule]);
   const L = board.periods.length - 1;
   const cur = board.periods[L];
   // What is ON SCREEN, which for a moment is not what was picked: while the
@@ -1411,7 +1479,7 @@ export default function Leaderboard() {
   const [search, setSearch] = usePersistentState("leaderboard_search", "");
   const [tip, setTip] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const sortKey = sortRaw === "overall" || LIVE.some((c) => c.key === sortRaw) || (showIdle && sortRaw === "idle") ? sortRaw : "overall";
+  const sortKey = sortRaw === "overall" || SCORED.some((c) => c.key === sortRaw) ? sortRaw : "overall";
 
   // Selection survives filtering: if the selected brigadir left the pool,
   // spotlight the current leader instead (the chart always needs a selection).
@@ -1429,9 +1497,9 @@ export default function Leaderboard() {
 
   const vsLabel = t(`leaderboard.vsPrev.${shownGrain}`);
 
-  // Team reference points — every number on the page is read against these.
+  // Team reference points — the team's average SCORE on every statistic.
   const teamAvg = useMemo(() => Object.fromEntries(RADAR_AXES.map((c) => {
-    const vals = sups.map((s) => (c.key === "idle" ? idleScore(s.s.idle) : s.s[c.key])).filter((v) => v != null);
+    const vals = sups.map((s) => s.sc[c.key]).filter((v) => v != null);
     return [c.key, vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null];
   })), [sups]);
 
@@ -1445,8 +1513,8 @@ export default function Leaderboard() {
     const dAvg = both.length
       ? both.reduce((a, s) => a + s.comp, 0) / both.length - both.reduce((a, s) => a + s.hist[L - 1], 0) / both.length
       : null;
-    const green = sups.filter((s) => s.comp >= 80).length;
-    const red = sups.filter((s) => s.comp < 65).length;
+    const green = sups.filter((s) => bandOf(s.comp) === "ok").length;
+    const red = sups.filter((s) => bandOf(s.comp) === "bad").length;
     const best = sups.filter((s) => s.prevRank != null)
       .map((s) => ({ s, mv: s.prevRank - s.rank })).sort((a, b) => b.mv - a.mv)[0];
     return { n, avg, dAvg, green, red, climber: best && best.mv > 0 ? best : null };
@@ -1454,14 +1522,16 @@ export default function Leaderboard() {
 
   const rows = useMemo(() => {
     let r = [...sups];
+    // A statistic: its score, highest first, none last; equal scores by the
+    // figure behind them (fewer minutes first for Ojidaniya), then the place.
+    const better = isLower(rule, sortKey) ? -1 : 1;
     r.sort(sortKey === "overall" ? (a, b) => a.rank - b.rank
-      // Ojidaniya: its score, highest first (= fewest minutes), none last.
-      : sortKey === "idle" ? (a, b) => (idleScore(b.s.idle) ?? -1) - (idleScore(a.s.idle) ?? -1) || a.rank - b.rank
-      : (a, b) => (b.s[sortKey] ?? -1) - (a.s[sortKey] ?? -1) || a.rank - b.rank);
+      : (a, b) => (b.sc[sortKey] ?? -1) - (a.sc[sortKey] ?? -1)
+        || ((b.s[sortKey] ?? 0) - (a.s[sortKey] ?? 0)) * better || a.rank - b.rank);
     const q = search.trim().toLowerCase();
     if (q) r = r.filter((s) => `${s.name} ${tl(s.name)} ${s.sub || ""}`.toLowerCase().includes(q));
     return r;
-  }, [sups, sortKey, search, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sups, sortKey, search, lang, rule]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const factorySection = useFactorySection();
   const shiftSection = {
@@ -1479,40 +1549,55 @@ export default function Leaderboard() {
   const showShift = shiftF == null;
   const sortOptions = [["overall", t("leaderboard.overallShort")], ...LIVE.map((c) => [c.key, catMeta[c.key].short])];
   const muted = { color: "var(--text-4)" };
-  const dAvgIcon = kpi && kpi.dAvg != null && (kpi.dAvg > 0.05 ? <ArrowUp size={11} /> : kpi.dAvg < -0.05 ? <ArrowDown size={11} /> : <Minus size={11} />);
+  const dAvgIcon = kpi && kpi.dAvg != null && (kpi.dAvg > 0.005 ? <ArrowUp size={11} /> : kpi.dAvg < -0.005 ? <ArrowDown size={11} /> : <Minus size={11} />);
   const chartLabels = board.periods.map((p) => periodLabel(p, shownGrain, t, true));
   const chartTips = board.periods.map((p) => periodLabel(p, shownGrain, t));
   const prevAnchor = cur ? isoAdd(cur.from, -1) : null;
 
-  // A statistic's line in «how the score is made»: its share and its source.
-  const methodItem = (c) => (
-    <li key={c.key} className="flex items-start gap-2">
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
-        style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", opacity: c.live === false ? 0.6 : 1 }}>
-        <span className="rounded-full" style={{ width: 8, height: 8, background: catMeta[c.key].hue }} />
-        {catMeta[c.key].short} <b>{c.live === false ? "—" : `${Math.round(shareOf(c, showIdle) * 100)}%`}</b>
-      </span>
-      <span className="pt-0.5">{t(`leaderboard.src.${c.key}`)}</span>
-    </li>
-  );
+  // A statistic's line in «how the score is made»: its weight, its source,
+  // and its scale — what earns each score — drawn from the rule in force.
+  const unitOf = (key) => (isLower(rule, key) ? ` ${t("leaderboard.minUnit")}` : "%");
+  const weightOf = (key) => rule?.rule?.[key]?.weight;
+  const methodItem = (c) => {
+    const live = c.live !== false;
+    return (
+      <li key={c.key} className="flex items-start gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
+          style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", opacity: live ? 1 : 0.6 }}>
+          <span className="rounded-full" style={{ width: 8, height: 8, background: catMeta[c.key].hue }} />
+          {catMeta[c.key].short} <b>{live ? `${fmtNum(weightOf(c.key))}%` : "—"}</b>
+        </span>
+        <span className="pt-0.5 min-w-0">
+          {t(`leaderboard.src.${c.key}`)}
+          {live && rule && (
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
+              {bandLines(rule, c.key, unitOf(c.key)).map(([label, score]) => (
+                <span key={score} className="whitespace-nowrap">{label} → <b style={{ color: bandInk(st, score) }}>{score}</b></span>
+              ))}
+            </span>
+          )}
+        </span>
+      </li>
+    );
+  };
 
   // A statistic's column head — sortable once it is measured.
   const catTh = (c) => {
     const live = c.live !== false;
     return (
       <Th key={c.key} {...(live ? { k: c.key, sort: { key: sortKey, dir: "desc" }, onSort: setSortKey } : {})} align="right" cls="hidden md:table-cell w-[112px]"
-        hint={live ? catMeta[c.key].name : `${catMeta[c.key].name} — ${t("leaderboard.notYet")}`}
+        hint={c.key === "idle" ? t("leaderboard.idleHint") : live ? catMeta[c.key].name : `${catMeta[c.key].name} — ${t("leaderboard.notYet")}`}
         label={<span className="inline-flex items-center gap-1.5" style={live ? undefined : { opacity: 0.6 }}><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: catMeta[c.key].hue }} />{catMeta[c.key].short}</span>} />
     );
   };
 
   const rowProps = (s) => ({
-    s, isSel: s.id === effSelectedId, isExp: s.id === expandedId, onClick: () => selectSup(s.id, true),
-    catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, showIdle,
+    s, rule, isSel: s.id === effSelectedId, isExp: s.id === expandedId, onClick: () => selectSup(s.id, true),
+    catMeta, teamAvg, st, medal, t, nm, showShift, vsLabel, vw: tableVw,
   });
 
   async function onExport() {
-    if (!cur || !byRank.length) return;
+    if (!cur || !byRank.length || !rule) return;
     setExporting(true);
     try {
       const how = await exportXlsx("/api/leaderboard/export.xlsx", {
@@ -1523,10 +1608,17 @@ export default function Leaderboard() {
           scope: scopeText,
           filename: `brigadirlar-reytingi-${cur.from}`,
           caption: `📊 ${t("leaderboard.subtitle")} — ${periodLabel(cur, shownGrain, t)}`,
-          columns: LIVE.map((c) => ({ key: c.key, label: catMeta[c.key].name })),
-          weights: [...LIVE.map((c) => `${catMeta[c.key].short} ${Math.round(shareOf(c, showIdle) * 100)}%`),
-            ...(showIdle ? [`${t("leaderboard.cat.idle")} ${Math.round(IDLE_W * 100)}%`] : [])].join(" · "),
+          // The board as drawn: the scores out of 5, the figures behind
+          // them on a sheet of their own, and the rule they were given by.
+          scale: MAX_SCORE,
+          columns: SCORED.map((c) => ({ key: c.key, label: catMeta[c.key].name, ...(isLower(rule, c.key) ? { unit: "min" } : {}) })),
+          weights: SCORED.map((c) => `${catMeta[c.key].short} ${fmtNum(weightOf(c.key))}%`).join(" · "),
+          rule_head: [t("leaderboard.rule.metric"), t("leaderboard.rule.weight"),
+            ...bandLines(rule, SCORED[0].key).map(([, score]) => t("leaderboard.rule.scoreN").replace("{n}", score))],
+          rule_rows: SCORED.map((c) => [catMeta[c.key].name, `${fmtNum(weightOf(c.key))}%`,
+            ...bandLines(rule, c.key, unitOf(c.key)).map(([label]) => label)]),
           labels: {
+            figSheet: t("leaderboard.xl.figures"), ruleSheet: t("leaderboard.xl.rule"),
             sheet: t("leaderboard.overallShort"), place: t("leaderboard.rank"), brigadir: t("leaderboard.brigadir"),
             shift: t("filter.shift"), factory: t("leaderboard.plant"), score: t("leaderboard.score"),
             periodLabel: t("leaderboard.periodLabel"), scopeLabel: t("leaderboard.scopeLabel"),
@@ -1535,8 +1627,9 @@ export default function Leaderboard() {
           },
           rows: byRank.map((s) => ({
             place: s.rank, name: tl(s.name), shift: s.shift, factory: s.factory ? tx(factoryName(s.factory, lang)) : null,
-            score: Math.round(s.comp * 10) / 10,
-            values: Object.fromEntries(LIVE.map((c) => [c.key, s.s[c.key]])),
+            score: s.comp,
+            scores: Object.fromEntries(SCORED.map((c) => [c.key, s.sc[c.key] ?? null])),
+            values: Object.fromEntries(SCORED.map((c) => [c.key, s.s[c.key] ?? null])),
           })),
         },
       });
@@ -1548,8 +1641,8 @@ export default function Leaderboard() {
     }
   }
 
-  const loading = query.isLoading;
-  const failed = query.isError && !query.data;
+  const loading = query.isLoading || ruleQ.isLoading;
+  const failed = (query.isError && !query.data) || (ruleQ.isError && !rule);
 
   return (
     <Layout title={t("leaderboard.subtitle")}>
@@ -1561,7 +1654,14 @@ export default function Leaderboard() {
           <SegmentedToggle value={grain} onChange={setGrain} ariaLabel={t("leaderboard.periodLabel")}
             options={GRAINS.map((g) => [g, t(`leaderboard.period.${g}`)])} />
           {/* the export: beside the grain on a phone, at the row's end above */}
-          <div className="flex items-center ml-auto sm:order-last">
+          <div className="flex items-center gap-2 ml-auto sm:order-last">
+            {/* the scoring rule — the page's admins only (the server's answer) */}
+            {rule?.can_edit && (
+              <Button size="lg" variant="secondary" icon={<SlidersHorizontal size={14} />}
+                onClick={() => setRuleOpen(true)} aria-label={t("leaderboard.rule.button")}>
+                <span className="max-sm:hidden">{t("leaderboard.rule.button")}</span>
+              </Button>
+            )}
             <Button size="lg" variant="secondary" icon={<Download size={14} />} loading={exporting}
               disabled={!byRank.length || loading || pending} onClick={onExport} aria-label={t("leaderboard.export")}>
               <span className="max-sm:hidden">{t("leaderboard.export")}</span>
@@ -1599,7 +1699,7 @@ export default function Leaderboard() {
           <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
             <EmptyState tone="danger" icon={TriangleAlert} showUploadLink={false} title={t("leaderboard.loadError")}
               message={t("leaderboard.loadErrorBody")} height="h-56"
-              action={<Button variant="secondary" onClick={() => query.refetch()}>{t("common.retry")}</Button>} />
+              action={<Button variant="secondary" onClick={() => { query.refetch(); ruleQ.refetch(); }}>{t("common.retry")}</Button>} />
           </div>
         ) : !sups.length ? (
           <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
@@ -1617,11 +1717,11 @@ export default function Leaderboard() {
           {kpi && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <KPICard label={t("leaderboard.teamAvg")} icon={Gauge} color={bandInk(st, kpi.avg)}
-                value={<>{fmt1(kpi.avg)}<span className="text-sm font-normal" style={muted}> /100</span></>}
+                value={<>{fmt2(kpi.avg)}<span className="text-sm font-normal" style={muted}> /{MAX_SCORE}</span></>}
                 sub={<span className="inline-flex items-center gap-1 flex-wrap">
                   <span>{kpi.n} {t("leaderboard.brigadirsUnit")}{kpi.dAvg != null && " ·"}</span>
                   {kpi.dAvg != null && <>
-                    <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums" style={{ color: deltaInk(st, Math.abs(kpi.dAvg) < 0.05 ? 0 : kpi.dAvg) }}>{dAvgIcon}{fmt1(Math.abs(kpi.dAvg))}</span>
+                    <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums" style={{ color: deltaInk(st, Math.abs(kpi.dAvg) < 0.005 ? 0 : kpi.dAvg) }}>{dAvgIcon}{fmt2(Math.abs(kpi.dAvg))}</span>
                     <span>{vsLabel}</span>
                   </>}
                 </span>} />
@@ -1647,7 +1747,7 @@ export default function Leaderboard() {
               <SearchInput value={search} onChange={setSearch} placeholder={t("leaderboard.searchPlaceholder")} className="w-full sm:w-56" />
               <SegmentedToggle value={sortKey} onChange={setSortKey} options={sortOptions} className="sm:ml-auto" ariaLabel={t("leaderboard.score")} />
             </>}
-            maxHeight="none"
+            maxHeight="none" scrollRef={tableScrollRef}
             mobile={rows.length
               ? <div>{rows.map((s) => <MobileRow key={s.id} {...rowProps(s)} />)}</div>
               : <div className="px-3 py-8 text-center text-xs" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>{t("common.noMatch")}</div>}
@@ -1657,13 +1757,7 @@ export default function Leaderboard() {
                 <Th label={t("leaderboard.rank")} cls="w-[84px]" />
                 <Th label={t("leaderboard.brigadir")} />
                 <Th label={t("leaderboard.score")} k="overall" sort={{ key: sortKey, dir: "desc" }} onSort={setSortKey} cls="w-[136px]" />
-                {HEAD.map(catTh)}
-                {showIdle && (
-                  <Th k="idle" sort={{ key: sortKey, dir: "desc" }} onSort={setSortKey} align="right" cls="hidden md:table-cell w-[112px]"
-                    hint={t("leaderboard.idleHint")}
-                    label={<span className="inline-flex items-center gap-1.5"><span className="inline-block rounded-full" style={{ width: 7, height: 7, background: hues.idle }} />{t("leaderboard.cat.idle")}</span>} />
-                )}
-                {TAIL.map(catTh)}
+                {RADAR_AXES.map(catTh)}
                 <Th label={t("leaderboard.trend")} align="center" cls="hidden lg:table-cell w-[116px]" hint={t(`leaderboard.trendHint.${shownGrain}`)} />
                 <Th label="" cls="w-8" />
               </tr>
@@ -1671,7 +1765,7 @@ export default function Leaderboard() {
             <tbody>
               {rows.length
                 ? rows.map((s) => <TableRow key={s.id} {...rowProps(s)} sortKey={sortKey} />)
-                : <tr><td colSpan={5 + CATS.length + (showIdle ? 1 : 0)} className="px-3 py-8 text-center" style={{ color: "var(--text-3)" }}>{t("common.noMatch")}</td></tr>}
+                : <tr><td colSpan={5 + RADAR_AXES.length} className="px-3 py-8 text-center" style={{ color: "var(--text-3)" }}>{t("common.noMatch")}</td></tr>}
             </tbody>
           </TableCard>
 
@@ -1703,18 +1797,7 @@ export default function Leaderboard() {
           <div className="px-4 pb-4 text-[13px] max-w-[760px] flex flex-col gap-2" style={{ color: "var(--text-2)" }}>
             <p>{t("leaderboard.methodBody")}</p>
             <ul className="flex flex-col gap-1.5">
-              {HEAD.map(methodItem)}
-              {showIdle && (
-                <li className="flex items-start gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 flex-shrink-0 tabular-nums"
-                    style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
-                    <span className="rounded-full" style={{ width: 8, height: 8, background: hues.idle }} />
-                    {t("leaderboard.cat.idle")} <b>{Math.round(IDLE_W * 100)}%</b>
-                  </span>
-                  <span className="pt-0.5">{t("leaderboard.src.idle")}</span>
-                </li>
-              )}
-              {TAIL.map(methodItem)}
+              {RADAR_AXES.map(methodItem)}
             </ul>
             <div className="flex flex-wrap gap-2 mt-1">
               {[["ok", "bandGood"], ["warn", "bandMid"], ["bad", "bandBad"]].map(([b, key]) => (
@@ -1727,6 +1810,17 @@ export default function Leaderboard() {
         </details>
       </div>
 
+      {ruleOpen && rule && (
+        <BoardRuleModal data={rule} t={t} onClose={() => setRuleOpen(false)}
+          metrics={SCORED.map((c) => ({ key: c.key, name: catMeta[c.key].name, hue: catMeta[c.key].hue, lower: isLower(rule, c.key) }))}
+          onSaved={(next) => {
+            // Scored here, in the browser: the new rule re-scores every period
+            // on screen at once — no board is asked for again.
+            qc.setQueryData(["leaderboard-rule"], next);
+            setRuleOpen(false);
+            toast.success(t("leaderboard.rule.saved"));
+          }} />
+      )}
       <FloatTip tip={tip} />
       {toast.node}
     </Layout>

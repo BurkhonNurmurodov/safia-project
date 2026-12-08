@@ -226,6 +226,7 @@ ADMIN_PAGES = (
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
     "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak",
+    "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
 )
 
 

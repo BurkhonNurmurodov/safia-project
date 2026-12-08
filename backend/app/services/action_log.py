@@ -491,6 +491,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # format the path names (pdf | docx | xlsx).
     (("POST",),   "/api/reports/export.{}",                    "sync_export", "export.reports"),
     (("POST",),   "/api/leaderboard/export.xlsx",              "sync_export", "export.leaderboard"),
+    (("PUT",),    "/api/leaderboard/rule",                     "config", "config.brigadir_rule_saved"),
     (("POST",),   "/api/ontime/read",                          "sync_export", "sync.ontime_read"),
     (("POST",),   "/api/brak/read",                            "sync_export", "sync.brak_read"),
     (("POST",),   "/api/brak/export.xlsx",                     "sync_export", "export.brak"),

@@ -1487,7 +1487,9 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   - **Kaizen** is not measured (Notion names Notion people, not profiles): the
     column and the radar spoke say «hali hisoblanmaydi» (the podium leaves it
     off), and its weight is set aside until it is measured.
-- **The weights** (`CATS` in Leaderboard.jsx, the live ones adding up to 1):
+- **The weights** — *as they stood until 2026-12-08; they are the stored
+  rule's now, see «Brigadirlar reytingi» scored out of 5 below* (`CATS` in
+  Leaderboard.jsx, the live ones adding up to 1):
   Samaradorlik 24 · Plan bajarish 19 · Lider nazorati 12 · Xavotirlar 12 ·
   Sifat nazorati 14 · Davomat 19. Each joiner took a share and the ones before
   it kept their proportions: Plan 22% on 2026-10-23 (they were 35 · 18 · 18 ·
@@ -1496,7 +1498,8 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   ruling** — a starting point, one line each to change; asked about the
   weight, they expressed no preference. Consequence to know: every brigadir's
   Overall score and place moved on the day Sifat joined.
-- **The score**: Σ min(figure, 100) × weight over the figures the period HAS,
+- **The score** — *until 2026-12-08; out of 5 since, see the section below*:
+  Σ min(figure, 100) × weight over the figures the period HAS,
   ÷ their weights — a figure with no data drops out (the page's stated rule).
   Ranked: non-archived units with `zagruzka_on`, in the viewer's scope (plant
   lock, `useFactorySection`, shift), that have any figure in the period;
@@ -1595,7 +1598,8 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
     board never uses (`z_roster` / `z_came` / `z_on_leave`) and the by-title
     count that enumerates the units — unmeasured.
 - The Excel is the board as drawn (the browser sends its rows;
-  `build_workbook` lays them out, the page's 80 / 65 bands as cell tints),
+  `build_workbook` lays them out, the page's 80 / 65 bands as cell tints —
+  three sheets and the 5-point tones since 2026-12-08, see below),
   logged as `export.leaderboard`.
 - The podium shows the brigadir's profile photo as a medallion sized off the
   card's measured width, below the rank column (the mock's cut-out renders
@@ -1691,3 +1695,90 @@ date-to-date»). Page key `leaderboard`, still admin-only by default.
   departments have no Tasker cell, or whose cells nobody audited, reads «—»
   and the score is shared over the rest. `leaderboard.src.qual` was missing
   in every language (the methodology printed the key) — added the same day.
+
+## «Brigadirlar reytingi» scored out of 5 — bands and weights the page's admins edit (`brigadir_rule`, 2026-12-08)
+
+The operator, on a screenshot of the board (every statistic a percent, the
+total out of 100): «I should be able to give point out of 5 for each one of
+the metrics like it is in KPI». Asked which of three readings — typed scores,
+a 5-point display of the same percents, or the «Liderlar KPI» model — they
+picked the model: **each figure becomes a score 1–5 by bands they edit, each
+statistic has a weight they set, the total is out of 5**. They were told
+beforehand that bands make brigadirs tie, most sitting between 90 and 100 %.
+
+- **The rule** is ONE stored setting, `brigadir_board_rule`
+  (`services/brigadir_rule.py` — `DEFAULT_RULE`, `clean` validates it WHOLE,
+  `save` stores the whole validated rule, so a later change of a default never
+  moves a rule somebody saved; a malformed stored value is never in force):
+  per scored statistic (`KEYS`: eff · plan · naz · xav · qual · kir · idle ·
+  tasker · kru · tech — Kaizen is not measured and has no weight) a `weight`
+  in percent, the ten adding up to 100, and four `edges` for the scores
+  5 · 4 · 3 · 2; a figure that reaches none scores 1.
+- **A percent earns a score strictly ABOVE its edge** (HR's own concerns
+  scale on «Liderlar KPI»: > 95 → 5), judged on the WHOLE percent the page
+  prints (`Math.round`), the platform's rule for every graded figure.
+  **Ojidaniya is minutes, fewer is better: AT OR BELOW its edge**, at the one
+  decimal printed (`LOWER`). Its former `100 − 4 × minutes` is gone.
+- **The defaults are NOT the operator's ruling** — where their editing
+  starts: every percent on HR's scale (> 95 / > 90 / > 80 / > 70, else 1),
+  Ojidaniya ≤ 1 / ≤ 2.5 / ≤ 5 / ≤ 7.5 min (that scale read through the old
+  `100 − 4 × min`, the first edge rounded to a whole minute), and the weights
+  exactly the shares the page carried in code until this day (15.12 · 11.97 ·
+  7.56 · 7.56 · 8.82 · 11.97, Ojidaniya 7, the three audits 10 each).
+- **The total** = Σ score × weight over the statistics the period HAS, ÷
+  their weights — a figure with no data still drops out and its weight is
+  shared — rounded to the two decimals it is printed with («3,75 / 5»).
+  **Equal totals are ordered by the weighted mean of their percents** (each
+  counted to at most 100; minutes stay out), then the name: a place is never
+  shared here, the podium and the rank chart each need one brigadir per place.
+  The methodology text says so.
+- **Scored in the BROWSER**, like «Lider nazorati» always was:
+  `utils/brigadirScore.js` is THE place a figure becomes a score (`scoreOf`,
+  `rate` → scores · total · tie, `toneOf`, `bandLines`). The rule travels
+  apart from the board — `GET /api/leaderboard/rule` (every reader of the
+  page; `rule` · `default` · `keys` · `scores` · `worst` · `lower` · `custom` ·
+  `can_edit`) — so **the kept board answer and its `FORMAT` (3) did not
+  change, and a saved rule re-scores EVERY period at once, past ones too**:
+  nothing about a score is stored.
+- **Who edits it**: `PUT /api/leaderboard/rule` (`{rule}` or `{reset: true}`)
+  behind `require_page_admin("leaderboard")` — admins and whoever holds the
+  new grantable `page.admin.leaderboard` («leaderboard» joined `ADMIN_PAGES`).
+  A bad rule is a 400 `{code: "bad_rule", message}` naming the part; a save is
+  logged as `config.brigadir_rule_saved` with each changed statistic before →
+  after. The page's «Ball qoidasi» button (toolbar, only where `can_edit`)
+  opens `components/leaderboard/BoardRuleModal.jsx`: a row per statistic —
+  weight, four edges with their sign («>» or «≤») inside the field — the
+  server's checks said beside the field, the sum of the weights and the first
+  problem on a line pinned to the dialog's bottom edge, «Standart qoida»
+  refilling the draft with the defaults (stored only on «Saqlash»).
+- **The page**: a register cell is the figure small and the score bold over
+  five lit segments (Ojidaniya its score ALONE — its minutes stay in the hover,
+  the operator's «i dont need minutes here»); the total «4,41 /5»; tones are
+  «Liderlar KPI»'s — 4 and above green, 3 to 4 amber, below 3 red (tiles
+  «Yashil zona» / «Diqqat zonasi» count those); the podium cards, the sort,
+  the radar (a spoke is the score out of 5, the team's average score dashed,
+  the label score · figure · change of the score — on a phone score and
+  change only) all read the score. The opened row gained **«Ballar hisobi»**:
+  per statistic the figure, `score × its share of the weights in play`, the
+  points, and the total — and it is pinned to the part of the table on screen
+  (`TableCard` `scrollRef`), where it used to be centred in columns a laptop
+  does not show. Strengths are scores of 4–5, growth zones scores below 4,
+  each chip in its score's tone; a brigadir with neither has no such heading
+  (Ojidaniya is on no chip, as before). The methodology list prints every
+  statistic's weight and band line.
+- **The Excel** (`build_workbook`): with `scale` in the request, three sheets
+  — the scores (total `0.00`), the figures (percents, minutes to one decimal,
+  each tinted by its score's tone) and the rule as the page worded it;
+  **without `scale` — a tab opened before the deploy — the old single 0–100
+  sheet**, which is what makes this a MINOR.
+- **Consequence to know: every brigadir's score and place changed with the
+  deploy**, in every period, and will again on every save of the rule. With
+  the default bands many brigadirs tie on the total and are then told apart
+  by their percents. The sum of the printed points can differ from the
+  printed total by a hundredth (each is rounded on its own).
+- Not done, not asked: a history of rules (a past period is always scored by
+  the rule in force now), per-plant or per-shift rules, a weight for Kaizen.
+  Known and left: the opened row's radar labels crowd each other on a 390px
+  phone when a flank label is long («ma'lumot yo'q») — so they did before.
+- Tests: `tests/test_brigadir_rule.py` (the rule's validation; the workbook
+  out of 5 and the old 0–100 one).

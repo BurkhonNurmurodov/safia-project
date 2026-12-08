@@ -25,11 +25,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import identity
+from app.capabilities import page_admin, require_page_admin
 from app.database import get_db
 from app.permissions import require_page
 from app.routers.brigadirs import build_metrics_list
 from app.services import (
-    action_log, brigadir_board as bb, gc_pause, kept_store, quality_attribution, tasker_results, tech_audit,
+    action_log, brigadir_board as bb, brigadir_rule, gc_pause, kept_store, quality_attribution, tasker_results,
+    tech_audit,
 )
 from app.services.factory_scope import empty_scope, scoped_manager_ids
 from app.services.kept_answer import KeptAnswers
@@ -409,6 +411,52 @@ def register_jobs() -> None:
         log.exception("leaderboard: could not register the jobs")
 
 
+# ── the scoring rule ─────────────────────────────────────────────────────────
+# Each statistic's weight and the bands that turn its figure into a score out
+# of 5 (services/brigadir_rule.py). It is NOT part of the kept board: the
+# figures are scored in the browser, so a saved rule re-scores every period at
+# once and no stored board has to be rebuilt.
+class RuleIn(BaseModel):
+    rule: Optional[dict[str, Any]] = None   # {statistic: {weight, edges}} — every statistic or a part
+    reset: bool = False                     # back to the defaults
+
+
+def _rule_payload(db: Session, payload: dict) -> dict:
+    out = brigadir_rule.payload(db)
+    out["can_edit"] = page_admin(db, payload, PAGE)
+    return out
+
+
+@router.get("/rule")
+def get_rule(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """The rule in force, the defaults, and whether this viewer may change it."""
+    return _rule_payload(db, payload)
+
+
+@router.put("/rule")
+def put_rule(body: RuleIn, db: Session = Depends(get_db),
+             admin: dict = Depends(require_page_admin(PAGE))):
+    """Store the rule (validated whole) or, with `reset`, go back to the
+    defaults. The page's admins only — `page.admin.leaderboard`."""
+    if not body.reset and not body.rule:
+        raise HTTPException(status_code=400, detail={"code": "bad_rule", "message": "no rule sent"})
+    before = brigadir_rule.rule(db)
+    try:
+        after = brigadir_rule.save(db, None if body.reset else body.rule)
+        db.commit()
+    except brigadir_rule.BadRule as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail={"code": "bad_rule", "message": str(exc)})
+    changed = [k for k in brigadir_rule.KEYS if before[k] != after[k]]
+    who = (admin.get("full_name") or admin.get("sub") or "admin")[:120]
+    action_log.enrich(target_kind="setting", target_id=brigadir_rule.RULE_KEY, target_name="brigadir_board_rule",
+                      details=[("by", who), ("reset", "yes" if body.reset else "no"),
+                               ("changed", ", ".join(changed) or "—")]
+                      + [(k, f"{before[k]['weight']}% {before[k]['edges']} → {after[k]['weight']}% {after[k]['edges']}")
+                         for k in changed])
+    return _rule_payload(db, admin)
+
+
 # ── Excel ───────────────────────────────────────────────────────────────────
 class ExportRow(BaseModel):
     place: Optional[int] = None
@@ -418,6 +466,7 @@ class ExportRow(BaseModel):
     factory: Optional[str] = None
     score: Optional[float] = None
     values: dict[str, Optional[float]] = {}
+    scores: dict[str, Optional[int]] = {}  # a statistic's score out of `scale` (bundles from 2026-12-08)
 
 
 class ExportIn(BaseModel):
@@ -426,38 +475,52 @@ class ExportIn(BaseModel):
     scope: str = ""
     filename: Optional[str] = None
     caption: Optional[str] = None
-    columns: list[dict[str, Any]] = []     # [{key, label}] in screen order
+    columns: list[dict[str, Any]] = []     # [{key, label, unit?}] in screen order; unit "min" = minutes
     labels: dict[str, str] = {}            # place, brigadir, shift, factory, score, move, generated, weights
     weights: str = ""
     rows: list[ExportRow] = []
+    # The board scored out of 5 (2026-12-08): `scale` = 5, each row carries
+    # `scores`, and the rule rides as the page words it. A tab from before
+    # sends none of it and gets the 0–100 file it always did.
+    scale: Optional[int] = None
+    rule_head: list[str] = []
+    rule_rows: list[list[str]] = []
 
 
 def _band(v: Optional[float]) -> Optional[str]:
-    """The page's own band rule (80 / 65) — the colours the board paints."""
+    """The 0–100 board's band rule (80 / 65) — a tab from before 2026-12-08."""
     from app.services.quality_export import AMBER, GREEN, RED
     if v is None:
         return None
     return GREEN if v >= 80 else AMBER if v >= 65 else RED
 
 
-def build_workbook(body: ExportIn) -> BytesIO:
-    from openpyxl import Workbook
+def _tone5(v: Optional[float]) -> Optional[str]:
+    """The page's tone for a score or a total out of 5 — 4 and above green,
+    3 to 4 amber, below 3 red (`toneOf`, utils/brigadirScore.js)."""
+    from app.services.quality_export import AMBER, GREEN, RED
+    if v is None:
+        return None
+    return GREEN if v >= 4 else AMBER if v >= 3 else RED
+
+
+def _board_sheet(wb, body: ExportIn, name: str, cols: list[dict], total, cell) -> None:
+    """One sheet of the board: place · brigadir · shift · plant · the total,
+    then a column per statistic. `total(row)` and `cell(row, col)` each answer
+    (value, number format, tone)."""
     from openpyxl.styles import Alignment, Font
     from app.services.quality_export import (
         BOX, FONT, INK, INK_SOFT, LEFT, TINT, _banner, _block, _fill, _head_row, _meta_strip, _sheet,
     )
 
     lb = body.labels
-    cols = [c for c in body.columns if c.get("key")]
     head = [lb.get("place", "O'rin"), lb.get("brigadir", "Brigadir"), lb.get("shift", "Smena"),
             lb.get("factory", "Zavod"), lb.get("score", "Umumiy ball")] + [c.get("label") or c["key"] for c in cols]
     n = len(head)
     widths = {2: 8, 3: 30, 4: 8, 5: 14, 6: 12}
     for i in range(len(cols)):
         widths[7 + i] = 13
-    wb = Workbook()
-    wb.remove(wb.active)
-    ws = _sheet(wb, lb.get("sheet", "Reyting"), widths, landscape=True)
+    ws = _sheet(wb, name, widths, landscape=True)
     row = _banner(ws, 1, 2, 1 + n, body.title, body.period)
     meta = [{"label": lb.get("periodLabel", "Davr"), "value": body.period},
             {"label": lb.get("scopeLabel", "Doira"), "value": body.scope or "—"},
@@ -468,24 +531,24 @@ def build_workbook(body: ExportIn) -> BytesIO:
     _head_row(ws, row, 2, head)
     ws.freeze_panes = ws.cell(row + 1, 4)
     row += 1
+    centre = Alignment(horizontal="center", vertical="center")
     for r in body.rows:
         ws.row_dimensions[row].height = 18
+        tv, tfmt, ttone = total(r)
         cells = [r.place, r.name, f"S{r.shift}" if r.shift else "—", r.factory or "—",
-                 round(r.score, 1) if r.score is not None else "—"]
+                 tv if tv is not None else "—"]
         for i, v in enumerate(cells):
             c = 2 + i
             _block(ws, row, c, row, c, v, border=BOX,
                    font=Font(name=FONT, size=10, bold=i in (0, 4), color=INK),
-                   align=LEFT if i == 1 else Alignment(horizontal="center", vertical="center"),
-                   fmt="0.0" if i == 4 and isinstance(v, float) else None,
-                   fill=_fill(TINT[_band(r.score)]) if i == 4 and _band(r.score) else None)
+                   align=LEFT if i == 1 else centre,
+                   fmt=tfmt if i == 4 and isinstance(v, float) else None,
+                   fill=_fill(TINT[ttone]) if i == 4 and ttone else None)
         for j, col in enumerate(cols):
-            v = r.values.get(col["key"])
-            tone = _band(min(v, 100) if v is not None else None)
+            v, fmt, tone = cell(r, col)
             _block(ws, row, 7 + j, row, 7 + j, v if v is not None else "—", border=BOX,
                    font=Font(name=FONT, size=10, color=INK if v is not None else INK_SOFT),
-                   align=Alignment(horizontal="center", vertical="center"),
-                   fmt='0"%"' if v is not None else None,
+                   align=centre, fmt=fmt if v is not None else None,
                    fill=_fill(TINT[tone]) if tone else None)
         row += 1
     if cols and lb.get("note"):
@@ -493,6 +556,65 @@ def build_workbook(body: ExportIn) -> BytesIO:
                font=Font(name=FONT, size=9, color=INK_SOFT),
                align=Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1))
         ws.row_dimensions[row + 1].height = 30
+
+
+def _rule_sheet(wb, body: ExportIn, name: str) -> None:
+    """The rule the scores were given by — a row per statistic: its weight,
+    then what earns 5, 4, 3, 2 and 1 — in the page's own words."""
+    from openpyxl.styles import Alignment, Font
+    from app.services.quality_export import BOX, FONT, INK, LEFT, _banner, _block, _head_row, _sheet
+
+    n = max(len(body.rule_head), 2)
+    widths = {2: 26}
+    for i in range(1, n):
+        widths[2 + i] = 15
+    ws = _sheet(wb, name, widths, landscape=True)
+    row = _banner(ws, 1, 2, 1 + n, body.title, name)
+    _head_row(ws, row, 2, [str(h) for h in body.rule_head] + [""] * (n - len(body.rule_head)))
+    row += 1
+    centre = Alignment(horizontal="center", vertical="center")
+    for line in body.rule_rows:
+        ws.row_dimensions[row].height = 18
+        for i in range(n):
+            _block(ws, row, 2 + i, row, 2 + i, str(line[i]) if i < len(line) else "", border=BOX,
+                   font=Font(name=FONT, size=10, bold=i == 0, color=INK), align=LEFT if i == 0 else centre)
+        row += 1
+
+
+def build_workbook(body: ExportIn) -> BytesIO:
+    from openpyxl import Workbook
+
+    lb = body.labels
+    cols = [c for c in body.columns if c.get("key")]
+    wb = Workbook()
+    wb.remove(wb.active)
+    if body.scale:
+        # The board as drawn: the scores, then the figures they were given
+        # for (a figure wears its score's tone), then the rule.
+        def total(r):
+            return (round(r.score, 2) if r.score is not None else None), "0.00", _tone5(r.score)
+
+        def score(r, col):
+            v = r.scores.get(col["key"])
+            return v, "0", _tone5(v)
+
+        def figure(r, col):
+            v = r.values.get(col["key"])
+            return v, ("0.0" if col.get("unit") == "min" else '0"%"'), _tone5(r.scores.get(col["key"]))
+
+        _board_sheet(wb, body, lb.get("sheet", "Reyting"), cols, total, score)
+        _board_sheet(wb, body, lb.get("figSheet", "Ko'rsatkichlar"), cols, total, figure)
+        if body.rule_head and body.rule_rows:
+            _rule_sheet(wb, body, lb.get("ruleSheet", "Qoida"))
+    else:
+        def total(r):
+            return (round(r.score, 1) if r.score is not None else None), "0.0", _band(r.score)
+
+        def figure(r, col):
+            v = r.values.get(col["key"])
+            return v, '0"%"', _band(min(v, 100) if v is not None else None)
+
+        _board_sheet(wb, body, lb.get("sheet", "Reyting"), cols, total, figure)
     bio = BytesIO()
     wb.save(bio)
     bio.seek(0)
@@ -509,7 +631,8 @@ def export_xlsx(
     (every figure came from `GET /api/leaderboard`; «Lider nazorati» and the
     composite are scored there), the server lays them out. A browser
     downloads it; inside Telegram it lands in the caller's chat."""
-    if len(body.rows) > 400 or len(body.columns) > 12:
+    if (len(body.rows) > 400 or len(body.columns) > 12 or len(body.rule_rows) > 24
+            or len(body.rule_head) > 12 or any(len(r) > 12 for r in body.rule_rows)):
         raise HTTPException(status_code=400, detail="too many rows")
     fname = (body.filename or "brigadirlar-reytingi").strip() or "brigadirlar-reytingi"
     if not fname.endswith(".xlsx"):
