@@ -3857,12 +3857,30 @@ def backfill_concern_owner() -> None:
     roles the creator plausibly acted in ON THIS concern: the concern's own
     leader first, then the unit's approved supervisor, then a shift-manager
     role row, then an admin profile. Unresolvable rows stay NULL and keep
-    rendering their typed owner text (without a position). Idempotent."""
+    rendering their typed owner text (without a position). Idempotent.
+
+    A WORKER's filing (`worker_name IS NOT NULL`, /cell-concerns) is never
+    given an owner profile: its Owner is the worker, read from
+    `concern_owner`. Its `created_by` is the leader's account because the
+    shop-floor PC stands open on the leader's session, so until 2026-12-08
+    rule 1 below took every such row for the leader's own and the Owner
+    column printed «<leader> · Leader» over what a worker wrote — re-stamped
+    on every boot. Those rows are given back first (the operator: «Owner
+    should show who wrote»); nothing else ever writes an owner onto one."""
     db = SessionLocal()
     try:
+        given_back = db.execute(text(
+            "UPDATE leader_concerns SET owner_role = NULL, owner_profile_id = NULL "
+            "WHERE worker_name IS NOT NULL "
+            "AND (owner_role IS NOT NULL OR owner_profile_id IS NOT NULL)"
+        )).rowcount
+        db.commit()
+        if given_back:
+            print(f"[startup] {given_back} worker concern(s) given back their worker as owner")
         rows = (
             db.query(LeaderConcern)
             .filter(LeaderConcern.owner_role.is_(None),
+                    LeaderConcern.worker_name.is_(None),
                     LeaderConcern.created_by.isnot(None))
             .all()
         )
