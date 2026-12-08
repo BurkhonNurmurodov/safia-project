@@ -13,7 +13,7 @@ import { useTranslit } from "../../utils/transliterate";
 import { nameCase } from "../../utils/personName";
 import api from "../../utils/api";
 import {
-  useAT, fill, fmtDate, errText, workPlace, DEPT_ICON, TYPE_ICON, BLOCK_OF, BLOCK_ORDER,
+  useAT, useQTr, fill, fmtDate, errText, workPlace, DEPT_ICON, TYPE_ICON, BLOCK_OF, BLOCK_ORDER,
   DeptChip, TypeChip, CandidateAvatar,
 } from "./assessmentUtil";
 import { StatusChip } from "./AssessmentList";
@@ -183,6 +183,7 @@ export default function TicketList() {
  *  screen the candidate can see, and the answers are the panel's alone. */
 export function TicketModal({ id, onClose }) {
   const T = useAT();
+  const qtr = useQTr();
   const { tl } = useTranslit();
   const nav = useNavigate();
   const [answers, setAnswers] = useState("hide");
@@ -241,7 +242,7 @@ export function TicketModal({ id, onClose }) {
                         <DeptChip dept={it.department} T={T} /><TypeChip type={it.qtype} T={T} />
                       </div>
                       {/* Authored prose, often Russian: printed as written, never through tx. */}
-                      <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{it.text}</p>
+                      <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{qtr(it.text, it.text_tr)}</p>
                       {answers === "show" && (
                         <div className="mt-2 rounded-lg px-3 py-2"
                           style={{ background: "var(--bg-card)", borderLeft: `3px solid ${it.answer ? "var(--brand)" : "var(--border)"}` }}>
@@ -249,7 +250,7 @@ export function TicketModal({ id, onClose }) {
                             <BookCheck size={13} aria-hidden="true" />{T.answer}
                           </div>
                           {it.answer
-                            ? <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{it.answer}</p>
+                            ? <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{qtr(it.answer, it.answer_tr)}</p>
                             : <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.noAnswer}</p>}
                         </div>
                       )}

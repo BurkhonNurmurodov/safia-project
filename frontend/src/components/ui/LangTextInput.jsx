@@ -37,6 +37,11 @@ import { useLang } from "../../context/LangContext";
  *                  selectable, read-only on a recessed fill) — the cell form's
  *                  Russian name, which the Verifix live sync keeps. Say WHY in
  *                  the surrounding FormField's `hint`.
+ *   rows         – a number makes the field MULTI-LINE: a textarea of that
+ *                  many rows (resizable, 16px below sm so a phone never zooms)
+ *                  for prose kept in four languages — a bank question and its
+ *                  expected answer («Nomzodlarni baholash», 2026-12-08).
+ *   maxLength    – passed to the input / textarea.
  *   className    – extra wrapper classes (spacing only)
  */
 
@@ -64,6 +69,8 @@ export default function LangTextInput({
   hint = true,
   readOnlyLangs = [],
   autoFocus = false,
+  rows = 0,
+  maxLength,
   className = "",
 }) {
   const { t } = useLang();
@@ -94,20 +101,25 @@ export default function LangTextInput({
           title: LANG_TITLE[l] || l,
         }))}
       />
-      <div className="mt-2 flex items-center gap-1.5">
-        <input
-          type="text"
-          value={current}
-          onChange={(e) => { if (!locked) onChange?.(active, e.target.value); }}
-          readOnly={locked}
-          aria-readonly={locked || undefined}
-          placeholder={shownPlaceholder}
-          className={inputCls + " flex-1 min-w-0"}
-          style={locked
-            ? { ...inputStyle, background: "var(--bg-inner)", color: "var(--text-2)", cursor: "default" }
-            : inputStyle}
-          autoFocus={autoFocus && !locked}
-        />
+      <div className={`mt-2 flex gap-1.5 ${rows ? "items-start" : "items-center"}`}>
+        {(() => {
+          const shared = {
+            value: current,
+            onChange: (e) => { if (!locked) onChange?.(active, e.target.value); },
+            readOnly: locked,
+            "aria-readonly": locked || undefined,
+            placeholder: shownPlaceholder,
+            maxLength,
+            style: locked
+              ? { ...inputStyle, background: "var(--bg-inner)", color: "var(--text-2)", cursor: "default" }
+              : inputStyle,
+            autoFocus: autoFocus && !locked,
+          };
+          return rows
+            ? <textarea {...shared} rows={rows}
+                className={inputCls.replace("text-xs", "text-base sm:text-sm leading-relaxed") + " flex-1 min-w-0 resize-y"} />
+            : <input type="text" {...shared} className={inputCls + " flex-1 min-w-0"} />;
+        })()}
         {typeof action === "function" ? action(active) : action}
       </div>
       {hint && showFallback && !current && (

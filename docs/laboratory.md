@@ -346,7 +346,47 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
 - **Questions, answers, notes and feedback are printed AS WRITTEN** — never
   through `tx`: they are authored prose, often Russian, and `tx` turns Cyrillic
   into Latin letters for an Uzbek reader («S priznakami kakix…»). Names still
-  go through `tl`.
+  go through `tl`. (A question's own TRANSLATION, below, is not `tx` — it is
+  a text somebody wrote for that language.)
+- **A question and its expected answer may carry TRANSLATIONS** (2026-12-08,
+  the operator: «Kaizen and Production questions are only in uzbek language,
+  translate them into other 3 languages»): `text_tr` / `answer_tr` (JSONB,
+  {uz | uz_cyrl | ru | en: text}, on `assessment_questions` AND
+  `assessment_items` — `startup.add_assessment_translation_columns`, run
+  phase, both entrypoints). **`text` / `answer` stay the ORIGINAL as written**,
+  in whatever language it was written (the bank holds Latin Uzbek, Cyrillic
+  Uzbek and Russian side by side), and the original's own language is simply
+  not in the map; **a reader reads `tr[their language]`, else the original**
+  (`useQTr` in `assessmentUtil.jsx` — the bank's table, phone card and
+  «Savol» view, the grading page, «Biletlar», the results). The draw COPIES
+  the translations onto the sitting with the text. The bank's form edits them
+  under the question and under the answer — one `LangTextInput` each, `rows`
+  (multi-line), an empty tab previewing the original, which is what its reader
+  gets; a multi-line add takes none (400 `tr_one`, like `answer_one`). An edit
+  WITHOUT `text_tr` / `answer_tr` leaves them alone (a tab from before sends
+  neither); with them they are replaced whole, each language a Jurnal change
+  of its own (`text_tr.ru`…). Search finds a question by its original and by
+  every translation. Editing the original does NOT clear its translations —
+  the form's hint asks the editor to check them.
+- **The Kaizen and Production questions were translated once** (2026-12-08):
+  the 64 ACTIVE ones, read from production that day through the report door
+  (Burkhon allowed it) — Kaizen 16 theory + 10 cases, Production 8 theory + 30
+  practical; most are Latin Uzbek, the SAP ones Cyrillic Uzbek, so each got
+  the other three of uz · uz_cyrl · ru · en, its answer too where it has one.
+  The 19 ARCHIVED ones (fragments of a multi-line add) were left. Written by
+  the assistant against one glossary (yacheyka → ячейка / cell, brigadir →
+  бригадир / supervisor, xavotir → обеспокоенность / concern, trudoyomkost →
+  трудоёмкость / trudoyomkost, perenaladka → переналадка / changeover …).
+  TEMPORARY `startup.seed_assessment_translations` (`later`, both entrypoints,
+  after the seeds above; flag `assessment_tr_kaizen_production_2026_12_08_v1`
+  in the same transaction) over
+  `services/assessment_tr_kaizen_production_dec08.py`, keyed by question id
+  AND a fingerprint of the text the translation was made from: a question
+  edited since is LEFT untranslated (the translation would describe another
+  text), never overwritten where it already has translations; a sitting's
+  copy gets them only where it IS that text. Jurnal
+  `assessment.questions_translated`. Delete the module, the function and both
+  calls once the flag reads «done».
 - **The TB bank was seeded once** from the operator's document «Вопросы по
   пищевой безопасности для аттестации производственного персонала» — 20
   theory questions with their model answers, verbatim — by TEMPORARY

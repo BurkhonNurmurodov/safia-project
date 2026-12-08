@@ -10631,6 +10631,22 @@ def add_assessment_answer_columns() -> None:
     _ensure_columns(_ASSESSMENT_ANSWER_DDL, "assessment_*.answer + candidates.employee_id")
 
 
+_ASSESSMENT_TRANSLATION_DDL = (
+    ("assessment_questions", (("text_tr", "JSONB"), ("answer_tr", "JSONB")), None),
+    ("assessment_items", (("text_tr", "JSONB"), ("answer_tr", "JSONB")), None),
+)
+
+
+def add_assessment_translation_columns() -> None:
+    """2026-12-08: a bank question and its expected answer may carry their
+    TRANSLATIONS into the other UI languages (`text_tr` / `answer_tr`,
+    {uz | uz_cyrl | ru | en: text}; NULL = none), copied onto a sitting at the
+    draw like the text. `text` / `answer` stay the original as written. Pure
+    DDL, idempotent, no flag; through `_ensure_columns` and FATAL on failure —
+    every read of the bank and of a sitting selects these columns."""
+    _ensure_columns(_ASSESSMENT_TRANSLATION_DDL, "assessment_*.text_tr / answer_tr")
+
+
 _ASSESSMENT_MATERIAL_LINK_DDL = (
     ("assessment_materials", (("url", "TEXT"),), None),
 )
@@ -10909,6 +10925,69 @@ def seed_production_sap_questions() -> None:
                              target_kind="assessment_question",
                              details=[("archived", len(samples)),
                                       (seed.DEPARTMENT, len(samples))])
+
+
+def seed_assessment_translations() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-08), `services/assessment_tr_kaizen_production_dec08.py`:
+    the Kaizen and Production questions of the «Nomzodlarni baholash» bank —
+    written in Uzbek only — get their translations into the other three UI
+    languages (the operator: «translate them into other 3 languages»). Keyed
+    by question id AND a fingerprint of the text the translation was made
+    from: a question edited since, or not there, is left as it is (its
+    translation would no longer be its own); an answer likewise. A sitting
+    already drawn gets the same translations where its copy IS that text
+    (`assessment_items`, by `question_id`), so a judge reading in Russian
+    grades in Russian. Existing translations are never overwritten. The rows
+    and the flag ride ONE transaction. Delete this function, the module and
+    both calls once the flag reads «done»."""
+    import hashlib
+    from app.models import AppSetting, AssessmentItem, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_tr_kaizen_production_dec08 as tr
+    fp = lambda t: hashlib.sha256((t or "").encode("utf-8")).hexdigest()[:16]
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == tr.FLAG).first():
+            return
+        qs = {q.id: q for q in db.query(AssessmentQuestion).filter(
+            AssessmentQuestion.id.in_(list(tr.TRANSLATIONS))).all()}
+        texts = answers = items = 0
+        stale = []
+        for qid, (text_fp, text_tr, answer_fp, answer_tr) in tr.TRANSLATIONS.items():
+            q = qs.get(qid)
+            if q is None or fp(q.text) != text_fp:
+                stale.append(qid)
+                continue
+            if not q.text_tr:
+                q.text_tr = dict(text_tr)
+                texts += 1
+            if answer_tr and q.answer and fp(q.answer) == answer_fp and not q.answer_tr:
+                q.answer_tr = dict(answer_tr)
+                answers += 1
+            for it in db.query(AssessmentItem).filter(AssessmentItem.question_id == qid).all():
+                touched = False
+                if it.text == q.text and not it.text_tr:
+                    it.text_tr = dict(q.text_tr or {}) or None
+                    touched = True
+                if q.answer_tr and it.answer == q.answer and not it.answer_tr:
+                    it.answer_tr = dict(q.answer_tr)
+                    touched = True
+                items += touched
+        db.add(AppSetting(key=tr.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] assessment translations skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] assessment bank translated: {texts} questions, {answers} answers, "
+          f"{items} drawn copies; {len(stale)} changed since (left as they are): {stale}")
+    action_log.record_system("training", "assessment.questions_translated",
+                             target_kind="assessment_question",
+                             details=[("questions", texts), ("answers", answers),
+                                      ("drawn_copies", items), ("skipped_changed", len(stale)),
+                                      ("languages", ", ".join(tr.LANGS))])
 
 
 def seed_hr_contact() -> None:

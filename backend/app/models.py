@@ -5985,6 +5985,11 @@ class AssessmentQuestion(Base):
     # The model answer the judges grade against (optional; never shown to a
     # candidate — no candidate-facing view exists).
     answer      = Column(Text, nullable=True)
+    # The question and its answer in the OTHER UI languages (2026-12-08):
+    # {uz | uz_cyrl | ru | en: text}. `text` / `answer` stay the original as
+    # written; a reader whose language has no entry reads the original.
+    text_tr     = Column(JSONB, nullable=True)
+    answer_tr   = Column(JSONB, nullable=True)
     archived_at = Column(DateTime(timezone=True), nullable=True)   # NULL = in the draw
     archived_by = Column(String, nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
@@ -6029,6 +6034,8 @@ class AssessmentItem(Base):
     qtype         = Column(String(16), nullable=False)
     text          = Column(Text, nullable=False)
     answer        = Column(Text, nullable=True)     # the expected answer, copied at the draw too
+    text_tr       = Column(JSONB, nullable=True)    # the translations, copied at the draw too
+    answer_tr     = Column(JSONB, nullable=True)
 
 
 class JudgeEvaluation(Base):

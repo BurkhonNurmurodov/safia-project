@@ -7,7 +7,7 @@ import { hasOpenDialog } from "../ui/dialogLayers";
 import useIsMobile from "../../hooks/useIsMobile";
 import api from "../../utils/api";
 import {
-  useAT, fill, errText, TypeChip, VERDICT, DEPT_ICON, fmtDateTime,
+  useAT, useQTr, fill, errText, TypeChip, VERDICT, DEPT_ICON, fmtDateTime,
 } from "./assessmentUtil";
 
 const NOTE_DEBOUNCE = 900;
@@ -66,6 +66,7 @@ function VerdictButton({ kind, chosen, onClick, disabled, label, hint }) {
  */
 export default function ScoreCard({ aid, data, onChanged, onSubmitted, toast }) {
   const T = useAT();
+  const qtr = useQTr();
   const phone = useIsMobile();
   const mine = data.mine;
   const items = useMemo(() => data.items.filter((it) => it.department === mine.department),
@@ -334,7 +335,7 @@ export default function ScoreCard({ aid, data, onChanged, onSubmitted, toast }) 
                   {isOpen ? (
                     <TypeChip type={it.qtype} T={T} />
                   ) : (
-                    <span className="min-w-0 flex-1 truncate text-sm" style={{ color: v ? "var(--text-2)" : "var(--text-1)" }}>{it.text}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm" style={{ color: v ? "var(--text-2)" : "var(--text-1)" }}>{qtr(it.text, it.text_tr)}</span>
                   )}
                   <span className="ml-auto flex-shrink-0 inline-flex items-center gap-2 text-xs">
                     {st === "saving" && <Loader2 size={14} className="animate-spin" style={{ color: "var(--text-3)" }} aria-label={T.saving} />}
@@ -354,7 +355,7 @@ export default function ScoreCard({ aid, data, onChanged, onSubmitted, toast }) 
                 {/* Read-only: the whole question and its note, nothing to press. */}
                 {readOnly && (
                   <div className="px-4 pb-4 -mt-1 space-y-2">
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{it.text}</p>
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{qtr(it.text, it.text_tr)}</p>
                     {note && (
                       <p className="text-[13px] leading-relaxed whitespace-pre-wrap break-words rounded-xl px-3 py-2" style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>{note}</p>
                     )}
@@ -366,7 +367,7 @@ export default function ScoreCard({ aid, data, onChanged, onSubmitted, toast }) 
                     <div className="aq-fold-inner">
                       <div className="px-4 pb-4 space-y-3 max-w-[780px]">
                         <p className="text-[17px] leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>
-                          {it.text}
+                          {qtr(it.text, it.text_tr)}
                         </p>
                         {it.answer && (
                           <div>
@@ -379,7 +380,7 @@ export default function ScoreCard({ aid, data, onChanged, onSubmitted, toast }) 
                             {ans && (
                               <div className="mt-1 rounded-xl px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words aq-reveal"
                                 style={{ background: "var(--bg-inner)", borderLeft: "3px solid var(--brand)", color: "var(--text-2)" }}>
-                                {it.answer}
+                                {qtr(it.answer, it.answer_tr)}
                               </div>
                             )}
                           </div>

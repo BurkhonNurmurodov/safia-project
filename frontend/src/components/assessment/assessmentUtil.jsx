@@ -1,7 +1,7 @@
 // «Nomzodlarni baholash» — the page's shared vocabulary: its words, the one
 // look of a department / type chip, the verdict colours, and the one way a
 // refusal from the server is put into words.
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { BadgeCheck, Users, Factory, HardHat, Sparkles, BookOpen, Wrench, Ticket } from "lucide-react";
 import { useLang } from "../../context/LangContext";
 import { TXT, fill } from "../../pages/assessmentText";
@@ -12,6 +12,15 @@ export { fill };
 export function useAT() {
   const { lang } = useLang();
   return useMemo(() => TXT[lang] || TXT.uz, [lang]);
+}
+
+/** A question's text — or its expected answer — in the reader's language
+ *  (2026-12-08): its translation for that language when the bank holds one
+ *  (`text_tr` / `answer_tr`), else the original as written. Never through
+ *  `tx`: a question is authored prose, printed as written. */
+export function useQTr() {
+  const { lang } = useLang();
+  return useCallback((text, tr) => (tr && tr[lang]) || text || "", [lang]);
 }
 
 // A department and a question type are CATEGORIES, not statuses: an icon and a

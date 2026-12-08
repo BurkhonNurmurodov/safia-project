@@ -58,6 +58,26 @@ MAX_ANSWER = 4000      # its expected answer
 MAX_NOTE = 2000        # a judge's note on one answer
 MAX_FEEDBACK = 8000    # a judge's overall feedback
 
+# A question and its expected answer may carry TRANSLATIONS (2026-12-08):
+# {lang: text} for the UI's four languages. The stored `text` / `answer` is the
+# original as written; a reader whose language has no entry reads the original.
+LANGS = ("uz", "uz_cyrl", "ru", "en")
+
+
+def clean_tr(value, limit: int) -> Optional[dict]:
+    """A translations map as the bank keeps it: the four UI languages only,
+    each trimmed and cut to `limit`, blanks dropped; nothing left → None."""
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for lang in LANGS:
+        t = value.get(lang)
+        if isinstance(t, str):
+            t = t.replace("\r\n", "\n").strip()[:limit]
+            if t:
+                out[lang] = t
+    return out or None
+
 # «Materiallar» — the files a candidate prepares from (2026-11-21). A material
 # belongs to one department or to none («Umumiy», stored NULL, sent "general").
 GENERAL = "general"
@@ -310,6 +330,7 @@ def results(items: list[dict], evaluations: list[dict]) -> dict:
         rows.append({
             "item_id": it["id"], "position": it["position"], "department": it["department"],
             "qtype": it["qtype"], "text": it["text"], "answer": it.get("answer"),
+            "text_tr": it.get("text_tr"), "answer_tr": it.get("answer_tr"),
             "verdict": verdict, "note": note, "submitted": e is not None,
             "judge_name": e.get("judge_name") if e else None,
             # the older shape (a verdict / note per judging department), kept

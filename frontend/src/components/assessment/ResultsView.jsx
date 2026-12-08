@@ -3,7 +3,7 @@ import { Lock, Inbox, Check, X, ListChecks, Quote } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import EmptyState from "../ui/EmptyState";
 import { useTranslit } from "../../utils/transliterate";
-import { useAT, fill, pct0, DeptChip, TypeChip, VERDICT, DEPT_ICON, fmtDateTime } from "./assessmentUtil";
+import { useAT, useQTr, fill, pct0, DeptChip, TypeChip, VERDICT, DEPT_ICON, fmtDateTime } from "./assessmentUtil";
 
 function Mark({ v }) {
   if (v === "pass") return <Check size={15} strokeWidth={3} style={{ color: VERDICT.pass.ink }} aria-label="pass" />;
@@ -55,9 +55,10 @@ function ShareRow({ label, s }) {
  *  and every question as a square in the verdict colour (dashed until that
  *  judge submits). Nothing is computed: it is the rows, drawn small. */
 function DeptColumn({ seat, judge, rows, T, tl }) {
+  const qtr = useQTr();
   const Icon = DEPT_ICON[seat.department];
   const mine = rows.filter((r) => r.department === seat.department).sort((a, b) => a.position - b.position);
-  const label = (r) => `${r.position}. ${r.text} — ${r.submitted ? (r.verdict === "pass" ? T.pass : r.verdict === "fail" ? T.fail : "—") : T.notSubmitted}`;
+  const label = (r) => `${r.position}. ${qtr(r.text, r.text_tr)} — ${r.submitted ? (r.verdict === "pass" ? T.pass : r.verdict === "fail" ? T.fail : "—") : T.notSubmitted}`;
   return (
     <div className="min-w-0 rounded-xl p-3" style={{ background: "var(--bg-inner)", opacity: judge ? 1 : 0.75 }}
       title={judge ? `${tl(judge.judge_name || "")} · ${fmtDateTime(judge.submitted_at)}` : undefined}>
@@ -92,6 +93,7 @@ function DeptColumn({ seat, judge, rows, T, tl }) {
 
 export default function ResultsView({ data }) {
   const T = useAT();
+  const qtr = useQTr();
   const { tl } = useTranslit();
 
   if (data.results_hidden) {
@@ -168,7 +170,7 @@ export default function ResultsView({ data }) {
                   <X size={11} strokeWidth={3} aria-hidden="true" />{r.position}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm leading-relaxed break-words" style={{ color: "var(--text-1)" }}>{r.text}</p>
+                  <p className="text-sm leading-relaxed break-words" style={{ color: "var(--text-1)" }}>{qtr(r.text, r.text_tr)}</p>
                   {r.note && (
                     <p className="mt-1 text-[13px] leading-relaxed break-words" style={{ color: "var(--text-2)" }}>
                       <span style={{ color: "var(--text-3)" }}>{tl(r.judge_name || "")}: </span>{r.note}
@@ -214,7 +216,7 @@ export default function ResultsView({ data }) {
               <li key={r.item_id} className="px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
                 <div className="flex items-start gap-2">
                   <span className="text-xs font-bold tabular-nums w-5 shrink-0" style={{ color: "var(--text-3)" }}>{r.position}</span>
-                  <p className="text-sm flex-1 min-w-0 break-words" style={{ color: "var(--text-1)" }}>{r.text}</p>
+                  <p className="text-sm flex-1 min-w-0 break-words" style={{ color: "var(--text-1)" }}>{qtr(r.text, r.text_tr)}</p>
                   <span className="shrink-0">{verdictCell(r)}</span>
                 </div>
                 <div className="mt-1.5 ml-7 flex flex-wrap items-center gap-1.5">
@@ -243,7 +245,7 @@ export default function ResultsView({ data }) {
           {res.rows.map((r) => (
             <tr key={r.item_id}>
               <td className="px-2 py-2 text-center tabular-nums" style={{ color: "var(--text-3)" }}>{r.position}</td>
-              <td className="px-3 py-2 truncate" title={r.text}>{r.text}</td>
+              <td className="px-3 py-2 truncate" title={qtr(r.text, r.text_tr)}>{qtr(r.text, r.text_tr)}</td>
               <td className="px-3 py-2"><DeptChip dept={r.department} T={T} /></td>
               <td className="px-3 py-2"><TypeChip type={r.qtype} T={T} /></td>
               <td className="px-3 py-2 text-center"><span className="inline-flex justify-center">{verdictCell(r)}</span></td>

@@ -118,7 +118,8 @@ def _items(db: Session, aid: int) -> list[AssessmentItem]:
 
 def _item_dict(it: AssessmentItem) -> dict:
     return {"id": it.id, "position": it.position, "department": it.department,
-            "qtype": it.qtype, "text": it.text, "answer": it.answer}
+            "qtype": it.qtype, "text": it.text, "answer": it.answer,
+            "text_tr": it.text_tr, "answer_tr": it.answer_tr}
 
 
 def _grades_of(db: Session, eval_ids: list[int]) -> dict[int, dict[int, dict]]:
@@ -144,7 +145,7 @@ def _own_ids(item_dept: dict[int, str], department: str) -> set:
 def _active_pool(db: Session) -> list[dict]:
     rows = db.query(AssessmentQuestion).filter(AssessmentQuestion.archived_at.is_(None)).all()
     return [{"id": q.id, "department": q.department, "qtype": q.qtype, "text": q.text,
-             "answer": q.answer} for q in rows]
+             "answer": q.answer, "text_tr": q.text_tr, "answer_tr": q.answer_tr} for q in rows]
 
 
 def _seen_by(db: Session, candidate_id: int, but: Optional[int] = None) -> set[int]:
@@ -166,7 +167,8 @@ def _draw_into(db: Session, a: Assessment) -> int:
     for i, q in enumerate(picked, start=1):
         db.add(AssessmentItem(assessment_id=a.id, position=i, question_id=q["id"],
                               department=q["department"], qtype=q["qtype"], text=q["text"],
-                              answer=q.get("answer")))
+                              answer=q.get("answer"), text_tr=q.get("text_tr"),
+                              answer_tr=q.get("answer_tr")))
     # The set is a numbered ticket («Bilet №N»), a new one at every draw —
     # taken only once the draw has succeeded, so a short bank burns no number.
     a.ticket_no = db.execute(text(f"SELECT nextval('{rules.TICKET_SEQ}')")).scalar()
@@ -199,7 +201,8 @@ def get_meta(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
 
 def _q_dict(q: AssessmentQuestion, used: dict[int, int]) -> dict:
     return {"id": q.id, "department": q.department, "qtype": q.qtype, "text": q.text,
-            "answer": q.answer, "archived_at": _iso(q.archived_at), "archived_by": q.archived_by,
+            "answer": q.answer, "text_tr": q.text_tr, "answer_tr": q.answer_tr,
+            "archived_at": _iso(q.archived_at), "archived_by": q.archived_by,
             "created_at": _iso(q.created_at), "created_by": q.created_by,
             "updated_at": _iso(q.updated_at), "updated_by": q.updated_by,
             "used": used.get(q.id, 0), "sample": q.created_by == rules.SAMPLE_SOURCE}
@@ -243,6 +246,10 @@ def add_questions(body: dict = Body(...), db: Session = Depends(get_db), payload
     answer = _clean(body.get("answer"), rules.MAX_ANSWER) or None
     if answer and len(lines) > 1:
         _refuse(400, "answer_one", "An expected answer goes with one question at a time.")
+    text_tr = rules.clean_tr(body.get("text_tr"), rules.MAX_TEXT)
+    answer_tr = rules.clean_tr(body.get("answer_tr"), rules.MAX_ANSWER)
+    if (text_tr or answer_tr) and len(lines) > 1:
+        _refuse(400, "tr_one", "Translations go with one question at a time.")
     have = {_fold(q.text) for q in db.query(AssessmentQuestion).filter(
         AssessmentQuestion.department == dept, AssessmentQuestion.archived_at.is_(None)).all()}
     added, skipped = 0, 0
@@ -253,7 +260,7 @@ def add_questions(body: dict = Body(...), db: Session = Depends(get_db), payload
             continue
         have.add(k)
         db.add(AssessmentQuestion(department=dept, qtype=qtype, text=ln, answer=answer,
-                                  created_by=_who(payload)))
+                                  text_tr=text_tr, answer_tr=answer_tr, created_by=_who(payload)))
         added += 1
     db.commit()
     action_log.enrich(target_kind="assessment_question",
@@ -272,9 +279,17 @@ def edit_question(qid: int, body: dict = Body(...), db: Session = Depends(get_db
     if not text:
         _refuse(400, "text_required", "The question cannot be empty.")
     answer = (_clean(body["answer"], rules.MAX_ANSWER) or None) if "answer" in body else q.answer
+    # Translations: a request WITHOUT the key leaves them alone (a tab from
+    # before them sends none), with it they are replaced whole.
+    text_tr = rules.clean_tr(body["text_tr"], rules.MAX_TEXT) if "text_tr" in body else q.text_tr
+    answer_tr = rules.clean_tr(body["answer_tr"], rules.MAX_ANSWER) if "answer_tr" in body else q.answer_tr
     changes = [(f, o, n) for f, o, n in (("department", q.department, dept), ("type", q.qtype, qtype),
                                          ("text", q.text, text), ("answer", q.answer, answer)) if o != n]
+    changes += [(f"{f}.{lang}", (o or {}).get(lang), (n or {}).get(lang))
+                for f, o, n in (("text_tr", q.text_tr, text_tr), ("answer_tr", q.answer_tr, answer_tr))
+                for lang in rules.LANGS if (o or {}).get(lang) != (n or {}).get(lang)]
     q.department, q.qtype, q.text, q.answer = dept, qtype, text, answer
+    q.text_tr, q.answer_tr = text_tr, answer_tr
     if changes:
         q.updated_at, q.updated_by = _now(), _who(payload)
     db.commit()

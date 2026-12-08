@@ -8,6 +8,7 @@ import FormField from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
 import SearchInput from "../ui/SearchInput";
 import SegmentedToggle from "../ui/SegmentedToggle";
+import LangTextInput from "../ui/LangTextInput";
 import EmptyState from "../ui/EmptyState";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import { SkeletonTable } from "../ui/Skeleton";
@@ -16,7 +17,7 @@ import { useToast } from "../ui/Toast";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
-import { useAT, fill, errText, DeptChip, TypeChip, DEPT_ICON, TYPE_ICON, fmtDate, VERDICT } from "./assessmentUtil";
+import { useAT, useQTr, fill, errText, DeptChip, TypeChip, DEPT_ICON, TYPE_ICON, fmtDate, VERDICT } from "./assessmentUtil";
 
 const DEPTS = ["kaizen", "production", "tb", "hr", "okk"];
 const TYPES = ["theory", "practical"];
@@ -67,23 +68,28 @@ function QuestionModal({ initial, onClose, onSaved, T }) {
   const [qtype, setQtype] = useState(initial?.qtype || "theory");
   const [text, setText] = useState(initial?.text || "");
   const [answer, setAnswer] = useState(initial?.answer || "");
+  // The question and its answer in the other UI languages — {lang: text}.
+  const [textTr, setTextTr] = useState(() => ({ ...(initial?.text_tr || {}) }));
+  const [answerTr, setAnswerTr] = useState(() => ({ ...(initial?.answer_tr || {}) }));
   const [err, setErr] = useState(null);
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean).length;
   // An expected answer belongs to ONE question: with several lines it could
   // belong to none of them in particular, and the server refuses it.
   const answerOff = !editing && lines > 1;
+  // …and so do its translations.
+  const trs = answerOff ? {} : { text_tr: textTr, answer_tr: answerTr };
 
   const save = useMutation({
     mutationFn: () => editing
-      ? api.put(`/api/assessment/questions/${initial.id}`, { department: dept, qtype, text, answer }).then((r) => r.data)
-      : api.post("/api/assessment/questions", { department: dept, qtype, text, answer: answerOff ? "" : answer }).then((r) => r.data),
+      ? api.put(`/api/assessment/questions/${initial.id}`, { department: dept, qtype, text, answer, ...trs }).then((r) => r.data)
+      : api.post("/api/assessment/questions", { department: dept, qtype, text, answer: answerOff ? "" : answer, ...trs }).then((r) => r.data),
     onSuccess: (d) => { onSaved(d, editing); onClose(); },
     onError: (e) => setErr(e),
   });
 
   return (
     <Modal open onClose={onClose} title={editing ? T.editTitle : T.addTitle}
-      icon={editing ? <Pencil size={18} /> : <Plus size={18} />} maxWidth="max-w-xl"
+      icon={editing ? <Pencil size={18} /> : <Plus size={18} />} maxWidth="max-w-2xl"
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
@@ -120,6 +126,23 @@ function QuestionModal({ initial, onClose, onSaved, T }) {
           className="w-full rounded-xl px-3 py-2 text-base sm:text-sm outline-none resize-y disabled:opacity-50"
           style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" }} />
       </FormField>
+      {/* The translations: one field per text, a tab per language. An empty
+          tab previews what its reader gets — the original as written. Off for
+          a multi-line add, like the answer: it would belong to no line. */}
+      <FormField label={T.qTr} hint={answerOff ? T.trMany : T.trHint}>
+        <fieldset disabled={answerOff} className={`min-w-0 ${answerOff ? "opacity-50" : ""}`}>
+          <LangTextInput value={answerOff ? {} : textTr} rows={4} maxLength={2000} hint={false}
+            onChange={(l, v) => setTextTr((m) => ({ ...m, [l]: v }))}
+            placeholderFn={() => (answerOff ? "" : text)} />
+        </fieldset>
+      </FormField>
+      <FormField label={T.answerTr}>
+        <fieldset disabled={answerOff} className={`min-w-0 ${answerOff ? "opacity-50" : ""}`}>
+          <LangTextInput value={answerOff ? {} : answerTr} rows={3} maxLength={4000} hint={false}
+            onChange={(l, v) => setAnswerTr((m) => ({ ...m, [l]: v }))}
+            placeholderFn={() => (answerOff ? "" : answer)} placeholder={T.answerPh} />
+        </fieldset>
+      </FormField>
       {err && <div role="alert" className="text-xs" style={{ color: "var(--status-bad)" }}>{errText(err, T)}</div>}
     </Modal>
   );
@@ -129,6 +152,7 @@ function QuestionModal({ initial, onClose, onSaved, T }) {
  *  to editing it. The table cuts a question to one line, and an answer has no
  *  room there at all, so this is where both are read. */
 function QuestionView({ q, onClose, onEdit, T }) {
+  const qtr = useQTr();
   return (
     <Modal open onClose={onClose} title={T.viewTitle} maxWidth="max-w-2xl"
       subtitle={`${T.dept[q.department] || q.department} · ${T.type[q.qtype] || q.qtype}`}
@@ -143,13 +167,13 @@ function QuestionView({ q, onClose, onEdit, T }) {
         <DeptChip dept={q.department} T={T} /><TypeChip type={q.qtype} T={T} />
         {q.archived_at && <span className="text-[11px]" style={{ color: "var(--text-3)" }}>{T.archivedChip}</span>}
       </div>
-      <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{q.text}</p>
+      <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-1)" }}>{qtr(q.text, q.text_tr)}</p>
       <div className="rounded-xl px-3 py-2.5" style={{ background: "var(--bg-inner)", borderLeft: `3px solid ${q.answer ? "var(--brand)" : "var(--border)"}` }}>
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide mb-1" style={{ color: "var(--text-3)" }}>
           <BookCheck size={13} aria-hidden="true" />{T.answer}
         </div>
         {q.answer
-          ? <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{q.answer}</p>
+          ? <p className="text-sm leading-relaxed whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{qtr(q.answer, q.answer_tr)}</p>
           : <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.noAnswer}</p>}
       </div>
     </Modal>
@@ -218,6 +242,7 @@ function SampleBar({ count, T, onRemoved, toast }) {
 export default function QuestionBank() {
   const T = useAT();
   const { tx } = useTranslit();
+  const qtr = useQTr();
   const qc = useQueryClient();
   const toast = useToast();
   const [q, setQ] = useState("");
@@ -249,15 +274,16 @@ export default function QuestionBank() {
       (fDept === ALL || r.department === fDept)
       && (fType === ALL || r.qtype === fType)
       && (fState === ALL || (fState === "active" ? !r.archived_at : !!r.archived_at))
-      && (!needle || `${r.text} ${tx(r.text)}`.toLowerCase().includes(needle)));
+      // a question is found by its original and by every translation of it
+      && (!needle || [r.text, tx(r.text), ...Object.values(r.text_tr || {})].join(" ").toLowerCase().includes(needle)));
     const key = (r) => sort.k === "dept" ? `${DEPTS.indexOf(r.department)}-${TYPES.indexOf(r.qtype)}-${String(1e9 - r.id).padStart(10, "0")}`
       : sort.k === "type" ? `${TYPES.indexOf(r.qtype)}-${DEPTS.indexOf(r.department)}`
       : sort.k === "used" ? r.used
-      : sort.k === "text" ? r.text.toLowerCase()
+      : sort.k === "text" ? qtr(r.text, r.text_tr).toLowerCase()
       : r.created_at || "";
     const dir = sort.d === "asc" ? 1 : -1;
     return f.map((r) => [key(r), r]).sort((a, b) => (a[0] > b[0] ? dir : a[0] < b[0] ? -dir : 0)).map((x) => x[1]);
-  }, [bank.data, q, fDept, fType, fState, sort, tx]);
+  }, [bank.data, q, fDept, fType, fState, sort, tx, qtr]);
 
   const sampleCount = (bank.data?.rows || []).filter((r) => r.sample).length;
 
@@ -340,7 +366,7 @@ export default function QuestionBank() {
             {r.used > 0 && <span className="text-[11px]" style={{ color: "var(--text-3)" }}>{fill(T.usedTip, { n: r.used })}</span>}
             {r.answer && <span className="text-[11px]" style={{ color: "var(--text-3)" }}>{T.hasAnswer}</span>}
           </div>
-          <p className="mt-1.5 text-sm whitespace-pre-wrap" style={{ color: "var(--text-1)" }}>{r.text}</p>
+          <p className="mt-1.5 text-sm whitespace-pre-wrap" style={{ color: "var(--text-1)" }}>{qtr(r.text, r.text_tr)}</p>
           <div className="mt-2">{actions(r, true)}</div>
         </li>
       ))}
@@ -397,7 +423,7 @@ export default function QuestionBank() {
               <td className="px-3 py-2 truncate">
                 {r.sample && <span className="mr-2"><SampleChip T={T} /></span>}
                 {r.archived_at && <span className="mr-2 text-[11px]" style={{ color: "var(--text-3)" }}>{T.archivedChip}</span>}
-                {r.text}
+                {qtr(r.text, r.text_tr)}
               </td>
               <td className="px-2 py-1.5 text-center">
                 {r.answer ? (

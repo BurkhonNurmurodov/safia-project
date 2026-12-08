@@ -192,6 +192,8 @@ async def lifespan(app: FastAPI):
         archive_sample_questions,
         seed_tb_safety_questions,
         seed_production_sap_questions,
+        add_assessment_translation_columns,
+        seed_assessment_translations,
         add_pp_product_containers,
         add_forecast_answer_columns,
         add_assistant_run_lease,
@@ -621,6 +623,12 @@ async def lifespan(app: FastAPI):
     # startup.seed_production_sap_questions and
     # services/assessment_seed_production_nov17.py once its flag reads «done».
     later(seed_production_sap_questions)
+    run(add_assessment_translation_columns)   # a question's text in the other UI languages
+    # ⚠ TEMPORARY one-shot (2026-12-08): the Kaizen and Production questions
+    # translated into the other three languages. AFTER the seeds above. Remove
+    # with startup.seed_assessment_translations and
+    # services/assessment_tr_kaizen_production_dec08.py once its flag reads «done».
+    later(seed_assessment_translations)
     run(add_pp_product_containers)
     run(add_forecast_answer_columns)
     run(add_assistant_run_lease)

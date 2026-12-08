@@ -166,6 +166,8 @@ try:
         archive_sample_questions,
         seed_tb_safety_questions,
         seed_production_sap_questions,
+        add_assessment_translation_columns,
+        seed_assessment_translations,
         add_pp_product_containers,
         add_forecast_answer_columns,
         add_assistant_run_lease,
@@ -565,6 +567,8 @@ try:
     archive_sample_questions()
     seed_tb_safety_questions()
     seed_production_sap_questions()
+    add_assessment_translation_columns()
+    seed_assessment_translations()
     add_pp_product_containers()
     add_forecast_answer_columns()
     add_assistant_run_lease()
