@@ -13197,6 +13197,70 @@ def sap_qty_suvonov_off() -> None:
         db.close()
 
 
+
+# 9 Dec — the operator uploaded the 9th's SAP files and asked «mirror sap
+# plans for plans»: Suvonov Elshod's ПЛАН on the 9th reads the «SAP reja»
+# column (the switch on for that ONE day, era [9 Dec, 9 Dec]) — coded lines
+# untypeable that day, code-less lines and ФАКТ still typed; typed again
+# from the 10th. Nothing had been typed for the 9th, so nothing is hidden.
+SUVONOV_SAP_DEC09_FLAG = "oneshot:sap_qty_suvonov_dec09_only"
+
+
+def sap_qty_suvonov_dec09() -> None:
+    from datetime import date as _date, timedelta
+    from app.services import action_log, sap_qty
+    from app.services.people import fold_name
+
+    title = "Reja = SAP reja · Suvonov Elshod — faqat 9 dekabr"
+    day = _date(2026, 12, 9)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_SAP_DEC09_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_SAP_DEC09_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        if sap_qty.on_day(sap_qty.eras(db), m.id, day):
+            db.add(AppSetting(key=SUVONOV_SAP_DEC09_FLAG, value="already on"))
+            db.commit()
+            _dm_report("ok", title, status=m.name,
+                       notes=[("ℹ️", "9.12 uchun kalit allaqachon yoqiq — hech narsa o'zgarmadi.")])
+            return
+        sap_qty.set_unit(db, m.id, True, day)
+        sap_qty.set_unit(db, m.id, False, day + timedelta(days=1))
+        db.flush()
+        all_eras = sap_qty.eras(db)
+        ok = (sap_qty.on_day(all_eras, m.id, day)
+              and not sap_qty.on_day(all_eras, m.id, day + timedelta(days=1))
+              and not sap_qty.is_on(all_eras, m.id))
+        if not ok:
+            raise RuntimeError(f"eras not as meant: {all_eras.get(m.id)}")
+        action_log.record_system(
+            "shopfloor", "production.sap_qty_set", target_kind="sap_qty",
+            target_id=str(m.id), target_name=m.name or str(m.id), unit_id=m.id,
+            details=[("note", "on 2026-12-09 only")], changes=[("sap_qty", False, True)],
+            reason="Suvonov: 09.12 Reja SAP rejadan (one-shot 2026-12-09)")
+        db.add(AppSetting(key=SUVONOV_SAP_DEC09_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Suvonov SAP qty: {m.name} (#{m.id}) on for 2026-12-09 only")
+        _dm_report("ok", title, status=m.name or str(m.id),
+                   notes=[("ℹ️", "9.12 da SAP kodli pozitsiyalarning Rejasi «SAP reja»dan o'qiladi; "
+                                 "kodsiz pozitsiyalar va Fakt qo'lda. 10.12 dan Reja yana qo'lda.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov SAP qty 9 Dec failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # 8 Dec — Suvonov Elshod's teams count each SAP step on its OWN date
 # (`pp_calc.OWN_DATE_WCS`, the operator: «put plan where actually it should
 # be, if it's 8 then 8th plan»). The 8th was stored by the finish-day rule

@@ -1311,3 +1311,9 @@ while it was locked was refused, and every typed value stayed stored.)
   8 Dec: his era is 7 Dec alone (the 7th keeps the SAP ПЛАН it was read with),
   and from the 8th his ПЛАН and ФАКТ are typed like any unit's. No unit is on
   the switch now; it stays on the register for the next one.
+- **…and on again for 9 Dec ALONE** — the operator, having uploaded the 9th's
+  files: «mirror sap plans for plans». `startup.sap_qty_suvonov_dec09` (flag
+  `oneshot:sap_qty_suvonov_dec09_only`, `later`) switches him on as from the
+  9th and off as from the 10th, era [9 Dec, 9 Dec]: the 9th's coded ПЛАН is
+  the «SAP reja» column, typed again from the 10th. Nothing had been typed for
+  the 9th (checked on production first), so nothing was hidden.

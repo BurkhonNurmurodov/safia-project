@@ -459,6 +459,8 @@ try:
     task4_ghost_cards_dec08()                 # 8 Dec: task 4 points given back for cards a department lacks (once)
     from app.startup import sap_qty_suvonov_off
     sap_qty_suvonov_off()                     # 8 Dec: Suvonov's ПЛАН typed by hand again (once)
+    from app.startup import sap_qty_suvonov_dec09
+    sap_qty_suvonov_dec09()                   # 9 Dec: Suvonov's ПЛАН = SAP reja on the 9th only (once)
     from app.startup import sap_own_date_suvonov
     sap_own_date_suvonov()                    # 8 Dec: Suvonov's SAP reja by each step's own date (once)
     from app.startup import sap_start_day_suvonov
