@@ -94,36 +94,41 @@ class PhaseSplit(unittest.TestCase):
         self.assertFalse(any(o.get("split") for o in kept))
 
 
-class A2731BaseDayBefore(unittest.TestCase):
-    """2026-12-08: A2731 bakes step 0020 the day before the order finishes
-    (`pp_calc.WC_STEP_SHIFT`) — S00001437's 480 finishing 8.12 is 7.12's plan."""
-    D9 = date(2026, 12, 9)
+class A2731OwnDate(unittest.TestCase):
+    """2026-12-08: a step at A2731 counts on its own SAP date
+    (`pp_calc.STEP_DATE_WCS`) — F00002080's stored steps of that day."""
+    D6, D9 = date(2026, 12, 6), date(2026, 12, 9)
+    SKU = {"1858244": "F00002080", "1859393": "F00002080", "1860347": "F00002080",
+           "1855784": "F00002080"}
+    DUE = {"1858244": D8, "1859393": D8, "1860347": date(2026, 12, 9),
+           "1855784": date(2026, 12, 5)}
 
     def _ops(self):
-        return [{"order": "1", "op": "0020", "wc": "A2731", "plan": 480, "date": "2026-12-07"},
-                {"order": "2", "op": "0020", "wc": "A2731", "plan": 240, "date": "2026-12-08"}]
+        return [
+            {"order": "1858244", "op": "0020", "wc": "A2731", "plan": 22500, "date": "2026-12-06"},
+            {"order": "1859393", "op": "0020", "wc": "A2731", "plan": 27000, "date": "2026-12-07"},
+            {"order": "1860347", "op": "0020", "wc": "A2731", "plan": 16200, "date": "2026-12-08"},
+            {"order": "1855784", "op": "0010", "wc": "A2731", "plan": 0, "date": "2026-12-04"},
+            {"order": "1859393", "op": "0040", "wc": "A1232", "plan": 1080, "date": "2026-12-08"},
+        ]
 
-    def test_the_order_finishing_today_is_not_todays(self):
-        sku = {"1": "S00001437", "2": "S00001437"}
-        kept, other = ops_for_day(self._ops(), {"1": D8, "2": self.D9}, D8, sku)
-        self.assertEqual([o["order"] for o in kept], ["2"])
-        self.assertEqual([o["order"] for o in other[D7]], ["1"])
+    def test_only_the_base_baked_today(self):
+        kept, other = ops_for_day(self._ops(), self.DUE, D8, self.SKU)
+        a2731 = [o for o in kept if o["wc"] == "A2731"]
+        self.assertEqual([o["order"] for o in a2731], ["1860347"])
+        agg = faza_quantities([(self.SKU[o["order"]], o["wc"], o["order"], o["plan"], 0.0,
+                                o["op"], o.get("split")) for o in kept], D8)
+        self.assertEqual(agg[("F00002080", "A2731")]["plan_qty"], 16200)   # not 49,500
+        self.assertEqual(agg[("F00002080", "A1232")]["plan_qty"], 1080)    # finish day, unchanged
+        self.assertEqual([o["order"] for o in other[self.D6]], ["1858244"])
 
-    def test_no_order_finishing_tomorrow_means_no_plan_today(self):
-        sku = {"1": "S00001437"}
-        kept, _ = ops_for_day(self._ops()[:1], {"1": D8}, D8, sku)
+    def test_no_base_baked_today_means_no_plan(self):
+        kept, _ = ops_for_day(self._ops()[:2], self.DUE, D8, self.SKU)
         self.assertEqual(kept, [])
 
-    def test_a_product_with_another_step_there_keeps_the_finish_day(self):
-        sku = {"1": "F1", "3": "F1"}
-        ops = [self._ops()[0],
-               {"order": "3", "op": "0030", "wc": "A2731", "plan": 480, "date": "2026-12-08"}]
-        kept, _ = ops_for_day(ops, {"1": D8, "3": D8}, D8, sku)
-        self.assertEqual(sorted(o["order"] for o in kept), ["1", "3"])
-
-    def test_before_the_rule_nothing_moves(self):
-        kept, _ = ops_for_day(self._ops()[:1], {"1": D7}, D7, {"1": "S00001437"})
-        self.assertEqual([o["order"] for o in kept], ["1"])
+    def test_before_the_rule_the_finish_day_answers(self):
+        kept, _ = ops_for_day(self._ops()[3:4], self.DUE, date(2026, 12, 5), self.SKU)
+        self.assertEqual([o["order"] for o in kept], ["1855784"])
 
 
 if __name__ == "__main__":

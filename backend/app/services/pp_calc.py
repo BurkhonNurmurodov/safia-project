@@ -346,17 +346,25 @@ def _split_steps(ops, order_sku: dict | None) -> dict:
     return {k: v for k, v in _steps_at(ops, order_sku, SPLIT_WCS).items() if len(v) >= 2}
 
 
-# A team whose ONE step of every product is made a fixed number of days before
-# the order finishes (the operator, 2026-12-08): A2731 («приготов. пф мел.изд.
-# корж») bakes the base, step 0020, the day BEFORE — order 859357 (S00001436)
-# had 0020 at A2731 on 7.12 and finished on 8.12, and on 8.12 the S00001437
-# 0020 line read 480 (the order finishing 8.12, baked on 7.12) while «there is
-# no plan for today» (its supervisor). Keyed (work centre, step). Applied only
-# where the product makes nothing else at that team (its steps seen there are
-# that one step) — shifting one of two steps would put two orders into one
-# figure. Counts from `WC_STEP_FROM`; a stored day changes when ingested again.
-WC_STEP_SHIFT: dict = {("A2731", "0020"): -1}
-WC_STEP_FROM = date(2026, 12, 8)
+# Teams whose every step counts on the date SAP gives THAT step (col H), not on
+# its order's finish day (the operator, 2026-12-08): A2731 («приготов. пф
+# мел.изд. корж») bakes the base, step 0020, ahead of the finish — one day, or
+# two: F00002080 Муравейник on 8.12 read 49,500 = orders 1858244 (22,500, 0020
+# on 6.12) + 1859393 (27,000, 0020 on 7.12), both finishing 8.12, while the
+# base baked on 8.12 is 1860347's 16,200 (finishing 9.12) — «take plan only for
+# today». S00001437's 0020 line read 480 the same way while its supervisor said
+# «there is no plan for today». (A fixed «one day before» rule, v4.803.0, was
+# replaced the same day: it missed the two-day gap, and skipped a product with
+# a second step there — F00002080's 0010 «Тесто пишириш», qty 0.) Counts from
+# `STEP_DATE_FROM`; a stored day changes when ingested again.
+STEP_DATE_WCS: frozenset = frozenset({"A2731"})
+STEP_DATE_FROM = date(2026, 12, 8)
+
+
+def step_date(day, wc) -> bool:
+    """Does a step at `wc` count on its own SAP date on `day`? THE test."""
+    d = _as_day(day)
+    return d is not None and d >= STEP_DATE_FROM and _key(wc) in STEP_DATE_WCS
 
 
 def step_day(due, sku, wc):
@@ -406,8 +414,6 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
     kept: list = []
     other: dict = {}
     steps = _split_steps(ops, order_sku) if by_due_day(d) and splits_on(d) else {}
-    wc_steps = (_steps_at(ops, order_sku, {w for w, _o in WC_STEP_SHIFT})
-                if by_due_day(d) and d >= WC_STEP_FROM else {})
     # `OWN_DATE_WCS`: each order's start day — its earliest step date in hand
     # (`starts` = earlier start days the caller knows from ops it is not
     # handing in — the upload's later-dated steps read beside the whole file)
@@ -440,17 +446,13 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         if own_date(d, op.get("wc")):
             due = None          # its order's start day answers (`OWN_DATE_WCS`)
             own = started.get(op.get("order"), own)
+        elif step_date(d, op.get("wc")):
+            due = None          # the step's own date answers (`STEP_DATE_WCS`)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))
             if early:
                 due = due - timedelta(days=1)
-            elif wc_steps:
-                wc, o = _key(op.get("wc")), norm_op(op.get("op"))
-                shift = WC_STEP_SHIFT.get((wc, o or ""))
-                sku = _key(op.get("sku") or (order_sku or {}).get(op.get("order")))
-                if shift and wc_steps.get((sku, wc)) == (o,):
-                    due = due + timedelta(days=shift)
         target = due if due is not None else own
         if target == d:
             kept.append(op)

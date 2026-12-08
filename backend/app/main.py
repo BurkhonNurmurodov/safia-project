@@ -442,7 +442,7 @@ async def lifespan(app: FastAPI):
     from app.startup import sap_phase_split_artikova
     later(sap_phase_split_artikova)
     from app.startup import a2731_base_day_before
-    later(a2731_base_day_before)                      # 8 Dec: A2731's 0020 counts the day before the finish (once)                   # 7 Dec: A1231's PF / GP SAP reja apart, from 7 Dec (once)
+    later(a2731_base_day_before)                      # 8 Dec: A2731's steps on their own SAP date (once)                   # 7 Dec: A1231's PF / GP SAP reja apart, from 7 Dec (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323

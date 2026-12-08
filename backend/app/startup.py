@@ -13293,14 +13293,16 @@ def sap_phase_split_artikova() -> None:
         db.close()
 
 
-# ── A2731 bakes step 0020 the day before (docs/production-quantities.md) ────
+# ── A2731's steps count on their own SAP date (docs/production-quantities.md)
 # 2026-12-08, the operator: S00001437's 0020 line at A2731 read 480 while its
-# supervisor said «there is no plan for today» — the order finishing 8.12,
-# baked on 7.12. The rule is `pp_calc.WC_STEP_SHIFT`; this re-joins 8 Dec on
-# once from the stored files for every unit the uploads already reached there
-# (a pp_daily row at A2731 on 8.12) — SAP columns, and ПЛАН/ФАКТ only where a
-# unit reads them from SAP (`sap_qty`).
-A2731_SHIFT_FLAG = "oneshot:a2731_0020_day_before_dec08"
+# supervisor said «there is no plan for today», and F00002080 Муравейник read
+# 49,500 (two orders finishing 8.12) where the base baked on 8.12 is 16,200 —
+# «take plan only for today». The rule is `pp_calc.STEP_DATE_WCS` (it replaced
+# the same morning's «one day before» rule, whose run carried the flag
+# …_0020_day_before_dec08); this re-joins 8 Dec on once from the stored files
+# for every unit the uploads already reached there (a pp_daily row at A2731 on
+# 8.12) — SAP columns, and ПЛАН/ФАКТ only where a unit reads them from SAP.
+A2731_SHIFT_FLAG = "oneshot:a2731_own_date_dec08"
 
 
 def a2731_base_day_before() -> None:
@@ -13309,7 +13311,7 @@ def a2731_base_day_before() -> None:
     from app.routers.production import _rejoin_lines, _sap_pairs
     from app.services import pp_catalog
 
-    title = "SAP reja · A2731 0020 — buyurtma tugashidan bir kun oldin, 8 dekabrdan"
+    title = "SAP reja · A2731 — har bosqich SAP'dagi o'z sanasida, 8 dekabrdan"
     day = _date(2026, 12, 8)
     db = SessionLocal()
     try:
@@ -13339,13 +13341,13 @@ def a2731_base_day_before() -> None:
             done.append((mid, len(pairs), res.get("days", 0)))
         db.add(AppSetting(key=A2731_SHIFT_FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
-        print(f"[startup] A2731 0020 shift: {done}")
+        print(f"[startup] A2731 own date: {done}")
         _dm_report("ok", title, status=f"{len(mids)} brigadir",
-                   notes=[("ℹ️", "A2731 0020 qatori — ertaga tugaydigan buyurtma; "
-                                 "bugun tugaydigan buyurtma kechagi rejada.")])
+                   notes=[("ℹ️", "A2731 qatorlari — faqat bugun sanasi bilan "
+                                 "qilinadigan bosqich (masalan 0020 korj).")])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] A2731 0020 shift failed: {exc}")
+        print(f"[startup] A2731 own date failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
