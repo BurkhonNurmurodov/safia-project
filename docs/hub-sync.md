@@ -190,3 +190,7 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
 - **Not built, on purpose** (no buttons for them): restoring a task the Hub
   deleted (needs the Hub's `/files/{id}/copy`), and AUTHORING the HACCP fields
   and the reviewers' HACCP decisions — a HACCP task shows them read-only.
+- **A HACCP protocol may be CLOSED here** (the operator, 2026-12-08, contract v5
+  «either app may close it»): its status moves like any task's — done, revision,
+  rejected included — even before every reviewer has decided; the Hub closes
+  it too. Only the fields and the reviewers' decisions stay read-only.

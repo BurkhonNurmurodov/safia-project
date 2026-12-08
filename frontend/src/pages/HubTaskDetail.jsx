@@ -31,7 +31,7 @@ import { HubTaskForm, PriorityText, StatusChip, SyncChip } from "./hubTasksShare
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
 const DECIDED = ["done", "revision", "rejected"];
 // A HACCP protocol is decided by its reviewers in the Hub — not authored here yet.
-const moveTo = (task) => STATUSES.filter((s) => s !== task.status && !(task.kind === "haccp" && DECIDED.includes(s)));
+const moveTo = (task) => STATUSES.filter((s) => s !== task.status);   // contract v5: either app sets any status, a HACCP close included
 // What the contract lets travel — the server checks the bytes again.
 const ACCEPT = {
   "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/webp": [".webp"],
