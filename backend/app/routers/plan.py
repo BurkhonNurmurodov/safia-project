@@ -8,7 +8,7 @@ from app.models import Manager
 from app.permissions import require_page
 from app.routers.brigadirs import build_metrics_list
 from app.services import plan_fulfillment, pp_catalog
-from app.services.factory_scope import scoped_manager_ids
+from app.services.factory_scope import plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api", tags=["plan"])
 
@@ -19,7 +19,7 @@ def get_plan_analysis(
     date_to: Optional[date] = Query(default=None),
     # Which plant. Omitted = «All factories»; a locked viewer is pinned to
     # their own whatever this says (services/factory_scope.py).
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
     leader_id: List[int] = Query(default=[]),

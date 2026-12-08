@@ -28,7 +28,7 @@ import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { localISO, ALL_TIME_FROM } from "../components/ui/DateRangePicker";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactory } from "../context/FactoryContext";
+import { useFactory, inFactory } from "../context/FactoryContext";
 import { useTranslit } from "../utils/transliterate";
 import Modal from "../components/ui/Modal";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
@@ -187,7 +187,7 @@ export default function CellConcerns() {
     const unit = new Map(managers.map((m) => [m.manager_id, m]));
     return cells.filter((c) => {
       const u = unit.get(c.manager_id);
-      return (factory == null || u?.factory_id === factory) && (!shiftF || u?.shift === shiftF);
+      return inFactory(factory, u?.factory_id) && (!shiftF || u?.shift === shiftF);
     });
   }, [cells, chain, managers, factory, shiftF]);
   const supOpts = useMemo(() => {

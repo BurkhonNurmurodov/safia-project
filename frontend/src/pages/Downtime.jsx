@@ -111,7 +111,7 @@ export default function Downtime() {
   useUrlScope(readLinkScope);
   const { params, unit, ready, dateFrom, dateTo, setDateFrom, setDateTo, brigadirIds, setBrigadirIds, shift, setShift } = useFilters();
   // The plants picked — null («All») or a list: this page ticks several.
-  const factory = useFactoryScope(true);
+  const factory = useFactoryScope();
   const { t } = useLang();
   const { tl, lang } = useTranslit();
   const { chartTheme, gridColor, labelColor, tooltipTheme } = useChartTheme();
@@ -209,10 +209,10 @@ export default function Downtime() {
   // Every request on this page carries the active plant (see FactoryContext);
   // on «All factories» the key is absent and the calls are byte-identical to
   // what they were before factories existed.
-  const fparams = useFactoryParams(params, { multi: true });
+  const fparams = useFactoryParams(params);
   // Plant switcher as a FilterPanel section (null on single-plant installs,
   // an inert chip for locked viewers).
-  const factorySection = useFactorySection({ multi: true });
+  const factorySection = useFactorySection();
   const scopedParams = useMemo(
     () => (kpiOnly ? { ...fparams, kpi_only: 1 } : fparams),
     [fparams, kpiOnly]);
@@ -291,7 +291,7 @@ export default function Downtime() {
   // picked one isn't among them, the pick is dropped rather than left standing
   // over an empty page.
   const scopedSupervisors = useFactorySupervisors(
-    allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true, multi: true });
+    allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true });
   const supOptions = useMemo(
     () => [...scopedSupervisors]
       .sort((a, b) => tl(a.name).localeCompare(tl(b.name)))

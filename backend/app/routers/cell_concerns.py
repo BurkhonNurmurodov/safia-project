@@ -71,7 +71,7 @@ from app.identity import viewer_leader_profile_id
 from app.models import Cell, ConcernEscalation, LeaderConcern, Manager, RoleProfile
 from app.permissions import require_page
 from app.services import action_log, cell_archive, concern_workers
-from app.services.factory_scope import factory_manager_ids, resolve_factory
+from app.services.factory_scope import factory_manager_ids, plants_query, resolve_factory
 from app.routers.concerns import (
     CATEGORIES, _cell_leader_recipient, _cell_leaders, _cell_manager_id,
     _comment_counts, _due, _no, _notify_recipients, _owner_names, _scope_query,
@@ -371,7 +371,7 @@ def list_cell_concerns(
     cell: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     manager_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
@@ -479,7 +479,7 @@ def cell_concern_stats(
     cell: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     manager_id: Optional[int] = Query(None),
     q: Optional[str] = Query(None),

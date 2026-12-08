@@ -51,7 +51,7 @@ from app.models import Cell, CellOjidaniyaInterval, IdleCategorySolution, Manage
 from app.capabilities import page_admin
 from app.permissions import _oauth2, require_page
 from app.services import action_log, idle_intervals, idle_scope
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api/idle-solutions", tags=["idle-solutions"])
 
@@ -517,7 +517,7 @@ def analysis(
     date_from: Optional[date] = Query(default=None),
     date_to: Optional[date] = Query(default=None),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(_reader),
@@ -647,7 +647,7 @@ def stops(
     date_from: Optional[date] = Query(default=None),
     date_to: Optional[date] = Query(default=None),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(_reader),
@@ -835,7 +835,7 @@ def analytics(
     date_from: Optional[date] = Query(default=None),
     date_to: Optional[date] = Query(default=None),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(_reader),

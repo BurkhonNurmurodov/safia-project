@@ -43,7 +43,7 @@ import { useUrlScope } from "../hooks/useUrlScope";
 import { useOpenParam } from "../hooks/useOpenParam";
 import { dayParam, idsParam, listParam, shiftParam } from "../utils/scopeLinks";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactory } from "../context/FactoryContext";
+import { useFactory, inFactory } from "../context/FactoryContext";
 import { padChartFrom } from "../utils/chartRange";
 import { bucketTrend, bucketTick, bucketTitle } from "../utils/trendBuckets";
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_ICON } from "../utils/concernCategories";
@@ -888,7 +888,7 @@ export default function Concerns() {
     const picked = new Set(asList(fSups));
     for (const m of allManagers) {
       if (!picked.has(String(m.manager_id)) || seen.has(m.manager_id) || !m.name) continue;
-      if (factory != null && m.factory_id !== factory) continue;
+      if (!inFactory(factory, m.factory_id)) continue;
       if (shiftF && m.shift !== shiftF) continue;
       seen.set(m.manager_id, m.name);
     }

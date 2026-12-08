@@ -44,7 +44,7 @@ from app.services import (
     idle_source, kept_store, leaders_kpi, ojidaniya_cost, plan_fulfillment, quality_attribution,
     reports, tasker_results, tech_audit, turnover, wage_rate,
 )
-from app.services.factory_scope import empty_scope, resolve_factory, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, PlantsField, resolve_factory, scoped_manager_ids
 from app.services import verifix_month_kinds, verifix_scope
 from app.services.gc_pause import paused as gc_paused
 from app.services.kept_answer import KeptAnswers
@@ -770,7 +770,7 @@ def _part_build(payload: dict, mo: dict, factory, shift, mids: list[int]):
 @router.get("")
 def get_report(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
@@ -786,7 +786,7 @@ def get_report(
 @router.get("/checklist")
 def get_checklist(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
@@ -1014,7 +1014,7 @@ def register_jobs() -> None:
 
 class ExportIn(BaseModel):
     month: str = ""
-    factory: Optional[int] = None
+    factory: PlantsField = None
     shift: Optional[int] = None
     managers: list[int] = []
     fmt: str = "pdf"

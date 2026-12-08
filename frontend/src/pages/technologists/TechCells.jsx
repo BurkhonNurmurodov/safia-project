@@ -36,7 +36,7 @@ import { FigureList, Meter } from "../../components/ui/Meter";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { useLang } from "../../context/LangContext";
-import { factoryName, useFactory } from "../../context/FactoryContext";
+import { factoryName, useFactory, inFactory } from "../../context/FactoryContext";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { LoadFailed } from "./techShared";
@@ -113,7 +113,7 @@ export default function TechCells() {
   const shiftN = (n) => fill(T.tcShiftN, { n });
 
   // plant → shift → brigadir: each level's list is built under the ones above.
-  const underPlant = useMemo(() => (factory == null ? cells : cells.filter((c) => c.factory_id === factory)), [cells, factory]);
+  const underPlant = useMemo(() => (factory == null ? cells : cells.filter((c) => inFactory(factory, c.factory_id))), [cells, factory]);
   const shiftOpts = useMemo(() => [...new Set(underPlant.map((c) => c.shift).filter((n) => n != null))].sort(), [underPlant]);
   // A pick the level above no longer offers reads as «all» — the control never
   // names a value the page cannot show.
@@ -180,7 +180,7 @@ export default function TechCells() {
       }
       return by;
     };
-    if (factory == null) {
+    if (factory == null || Array.isArray(factory)) {
       const by = split((c) => c.factory_id);
       if (by.size > 1) {
         return [...factories.filter((f) => by.has(f.id)).map((f) => ({ ...by.get(f.id), label: factoryName(f, lang) || f.code })),

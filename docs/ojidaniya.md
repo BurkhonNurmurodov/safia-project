@@ -1423,3 +1423,13 @@ takes `factory` as a list (`?factory=1&factory=3`; a body's `factory` is an id
 or a list — `Plants` in `routers/downtime.py`), resolved in
 `factory_scope.scoped_manager_ids` (`plant_list`), where a locked viewer's own
 plant still wins over anything asked.
+
+**Every page, 2026-12-09.** The operator asked for the same pick «across all
+IMS platforms». The «Zavod» section is a checkbox list on every plant-aware
+page (`useFactorySection()` — the `multi` option is gone, it is the only
+form), and `useFactory().factory` is null · one id · an array of ids. Every
+plant-aware endpoint reads `?factory=` through `factory_scope.plants_query`
+(a body: `PlantsField`) — None · an int · a sorted tuple, so single-plant
+paths, payloads and cache keys are unchanged — and every comparison of a
+row's plant is `in_plant` (server) / `inFactory` (browser). Template record:
+the «Factory (plant) switcher» row of CLAUDE.md.

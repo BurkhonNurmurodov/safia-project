@@ -79,7 +79,7 @@ from app.routers.concerns import _no
 from app.services import factory_scope
 from app.services import action_log
 from app.services.turnover import cell_map as dated_cells, owned
-from app.services.factory_scope import scoped_manager_ids, viewer_factory_id
+from app.services.factory_scope import plants_query, scoped_manager_ids, viewer_factory_id
 
 router = APIRouter(prefix="/api/worker-concerns", tags=["worker-concerns"])
 
@@ -397,7 +397,7 @@ def _apply_scope_and_filters(
 def _filter_params(
     date_from: Optional[date_cls] = Query(None),
     date_to: Optional[date_cls] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     manager_id: list[int] = Query(default=[]),
     leader_id: list[int] = Query(default=[]),
     cell: list[str] = Query(default=[]),

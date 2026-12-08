@@ -13,7 +13,7 @@ from app.database import get_db
 from app.permissions import require_page
 from app.models import Attendance, HeadcountData, HrDocument, LiveDocument, Manager
 from app.services.day_state import confirmed_pairs, names_not_in, pairs_in
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.services.live_day import LIVE_FROM
 from app.services.exchange_rewind import original_rows
 from app.services.name_map import sheet_alias_map
@@ -239,7 +239,7 @@ def get_headcount(
     manager_id: List[int] = Query(default=[]),
     # Which plant. Omitted / null = «All factories»; supervisors and leaders are
     # pinned to their own by the server (services/factory_scope).
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("workers")),
 ):
@@ -695,7 +695,7 @@ def get_role_trend(
     date_to: date = Query(default=None),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("workers")),
 ):
@@ -827,7 +827,7 @@ def get_requests_analysis(
     date_to: date = Query(default=None),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("workers")),
 ):
@@ -996,7 +996,7 @@ def get_verifix_kinds(
     date_to: date = Query(default=None),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("workers")),
 ):
@@ -1067,7 +1067,7 @@ def get_verifix_kinds(
 def get_demographics(
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     scope: str = Query(default="all"),
     db: Session = Depends(get_db),
     # «Tarkib»'s own page (2026-11-19): admins by default, grantable — the

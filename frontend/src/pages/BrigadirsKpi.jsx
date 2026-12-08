@@ -20,7 +20,7 @@ import { useToast } from "../components/ui/Toast";
 import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
 import { SkeletonBlock, SkeletonTable } from "../components/ui/Skeleton";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactoryParams } from "../context/FactoryContext";
+import { useFactoryParams, inFactory } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import { usePersistentState } from "../hooks/usePersistentState";
@@ -101,7 +101,7 @@ export default function BrigadirsKpi() {
 
   // A brigadir pick the narrowed list no longer offers is dropped.
   const brigOpts = useMemo(() => (data?.options?.brigadirs || [])
-    .filter((b) => (shift == null || b.shift === shift) && (params.factory == null || b.factory_id === params.factory)),
+    .filter((b) => (shift == null || b.shift === shift) && inFactory(params.factory, b.factory_id)),
   [data, shift, params.factory]);
   useEffect(() => {
     if (!data?.options || !brig?.length) return;

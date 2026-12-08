@@ -431,10 +431,11 @@ export default function Defects() {
 // drawn only when it offers more than one answer.
 function PhonePickers({ T, t, lang, fac, cells, cellId, cellName, skus, skuId, skuOf, onCell, onSku }) {
   const big = "px-3 py-2.5 text-base";
-  const plants = fac && fac.enabled && !fac.locked && fac.factories.length > 1 ? [
-    ...(fac.allTab ? [{ value: "__all__", label: t("factory.all") }] : []),
-    ...fac.factories.map((f) => ({ value: f.id, label: factoryName(f, lang) || f.code })),
-  ] : null;
+  const plants = fac && fac.enabled && !fac.locked && fac.factories.length > 1
+    ? fac.factories.map((f) => ({ value: f.id, label: factoryName(f, lang) || f.code }))
+    : null;
+  // Several plants may be picked (every page, 2026-12-09): none = «All».
+  const picked = fac?.factory == null ? [] : Array.isArray(fac.factory) ? fac.factory : [fac.factory];
   const showCell = cells.length > 1;
   const showSku = skus.length > 1;
   if (!plants && !showCell && !showSku) return null;
@@ -442,8 +443,8 @@ function PhonePickers({ T, t, lang, fac, cells, cellId, cellName, skus, skuId, s
     <div className="space-y-2">
       {plants && (
         <FormField label={t("factory.label")}>
-          <StyledSelect value={fac.factory ?? "__all__"} options={plants} triggerClassName={big} ariaLabel={t("factory.label")}
-            onChange={(v) => fac.setFactory(v === "__all__" ? null : v)} />
+          <StyledSelect multiple value={picked} options={plants} triggerClassName={big} ariaLabel={t("factory.label")}
+            allLabel={t("factory.all")} onChange={(v) => fac.setFactory(v)} />
         </FormField>
       )}
       {(showCell || showSku) && (

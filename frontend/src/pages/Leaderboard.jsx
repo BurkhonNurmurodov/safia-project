@@ -20,7 +20,7 @@ import ProfileAvatar from "../components/ui/ProfileAvatar";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactory, factoryName } from "../context/FactoryContext";
+import { useFactory, factoryName, inFactory } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import { usePersistentState } from "../hooks/usePersistentState";
@@ -1451,7 +1451,7 @@ export default function Leaderboard() {
     if (!d || (factory == null && shiftF == null)) return d;
     return {
       ...d,
-      units: (d.units || []).filter((u) => (factory == null || u.factory_id === factory)
+      units: (d.units || []).filter((u) => inFactory(factory, u.factory_id)
         && (shiftF == null || u.shift === shiftF)),
     };
   }, [query.data, factory, shiftF]);
@@ -1544,7 +1544,9 @@ export default function Leaderboard() {
       <SegmentedToggle fill value={shiftF} onChange={setShiftF} options={[[null, t("filter.all")], [1, "S1"], [2, "S2"]]} />
     ),
   };
-  const plantName = factory != null ? tx(factoryName(factories.find((f) => f.id === factory), lang)) : t("leaderboard.allPlants");
+  const plantName = factory != null
+    ? factories.filter((f) => inFactory(factory, f.id)).map((f) => tx(factoryName(f, lang))).join(", ")
+    : t("leaderboard.allPlants");
   const scopeText = `${plantName} · ${shiftF ? `${t("filter.shift")} ${shiftF}` : t("leaderboard.allShifts")}`;
 
   const showShift = shiftF == null;

@@ -25,6 +25,7 @@ from app.permissions import require_page
 from app.capabilities import require_page_admin
 from app.services import action_log, category_compliance as cc, category_hr, leaders_kpi, turnover
 from app.upload_guard import validate_spreadsheet
+from app.services.factory_scope import plants_query
 
 router = APIRouter(prefix="/api/category-compliance", tags=["category-compliance"])
 
@@ -62,7 +63,7 @@ def _who(payload: dict) -> str:
 @router.get("")
 def month(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),

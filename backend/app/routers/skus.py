@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.permissions import require_page
 from app.services import skus
-from app.services.factory_scope import scoped_manager_ids
+from app.services.factory_scope import plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api/skus", tags=["skus"])
 
@@ -19,7 +19,7 @@ def _units(db, payload, factory):
 
 
 @router.get("")
-def list_skus(factory: Optional[int] = Query(default=None), db: Session = Depends(get_db),
+def list_skus(factory=Depends(plants_query), db: Session = Depends(get_db),
               payload: dict = Depends(require_page("skus"))):
     """Every SKU of the plant as its places (cell · unit), plus the cells, units
     and owners they name — the page narrows by shift / brigadir itself."""

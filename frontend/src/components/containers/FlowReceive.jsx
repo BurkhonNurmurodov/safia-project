@@ -6,6 +6,7 @@
 // shift- and top-managers watching (`container-watch`) see every unit, no button.
 // docs/containers-flow.md.
 import { useEffect, useState } from "react";
+import { inFactory } from "../../context/FactoryContext";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock, PackageCheck, PackagePlus, PencilLine } from "lucide-react";
 import Button from "../ui/Button";
@@ -48,7 +49,7 @@ export default function FlowReceive({ t, day, toast, isAdmin, openId = null, onO
     ...LIVE_LIST,
   });
   // the page's plant narrows the rows here (the server tags each with its plant)
-  const inPlant = (r) => factory == null || r.factory_id === factory;
+  const inPlant = (r) => inFactory(factory, r.factory_id);
   const exAll = useExtras(day, extra.read);
   const ex = exAll.data ? { ...exAll, data: { ...exAll.data, extras: (exAll.data.extras ?? []).filter(inPlant) } } : exAll;
   const [asking, setAsking] = useState(false);

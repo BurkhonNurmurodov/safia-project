@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import Manager
 from app.permissions import require_page
 from app.services import pp_catalog, sku_history
-from app.services.factory_scope import scoped_manager_ids
+from app.services.factory_scope import plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api", tags=["sku-history"])
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api", tags=["sku-history"])
 def get_sku_history(
     date_from: Optional[date] = Query(default=None),
     date_to: Optional[date] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),

@@ -27,7 +27,7 @@ export default function CostEntriesModal({ open, onClose, ctx, from, to, money }
   const { t } = useLang();
   const tp = (k, vars) => Object.entries(vars || {}).reduce(
     (out, [a, b]) => out.split(`{${a}}`).join(String(b)), t(k));
-  const factory = useFactoryScope(true);
+  const factory = useFactoryScope();
 
   const params = ctx ? {
     manager_id: ctx.managerId, cell_id: ctx.cellId, category: ctx.category,

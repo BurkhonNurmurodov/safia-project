@@ -34,7 +34,7 @@ from app.models import Cell, DefectCount, DefectName, DefectRow, Manager, RolePr
 from app.permissions import require_page
 from app.services import action_log, cell_archive, cell_hours, cell_links, defects, kelish, live_overview
 from app.services import factory_scope, idle_lock
-from app.services.factory_scope import empty_scope, resolve_factory, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, resolve_factory, scoped_manager_ids
 
 router = APIRouter(prefix="/api/defects", tags=["defects"])
 
@@ -134,7 +134,7 @@ def _open_days(db: Session, c, days) -> dict:
 # ── reading ──────────────────────────────────────────────────────────────────
 
 @router.get("/cells")
-def list_cells(factory: Optional[int] = None, db: Session = Depends(get_db),
+def list_cells(factory=Depends(plants_query), db: Session = Depends(get_db),
                payload: dict = Depends(require_page(PAGE))):
     """Every cell the caller may open — the page's cell filter."""
     ctx = _viewer(db, payload)
@@ -268,7 +268,7 @@ def get_month(cell: int, sku: str, month: Optional[str] = None,
 
 @router.get("/overview")
 def get_overview(date_from: Optional[str] = None, date_to: Optional[str] = None,
-                 factory: Optional[int] = None, shift: Optional[int] = None,
+                 factory=Depends(plants_query), shift: Optional[int] = None,
                  unit: list[int] = Query(default=[]), cell: list[int] = Query(default=[]),
                  defect: list[int] = Query(default=[]),
                  db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):

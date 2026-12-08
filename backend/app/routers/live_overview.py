@@ -48,6 +48,7 @@ from app.services.factory_scope import (
 from app.services.idle_source import _counted_hc
 from app.services.pp_calc import (daily_key, line_keys, line_minutes,
                                   line_minutes_by_group, takes_sap)
+from app.services.factory_scope import plants_query
 
 router = APIRouter(prefix="/api/live-overview", tags=["live-overview"])
 
@@ -164,7 +165,7 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
 @router.get("")
 def get_live_overview(
     shift: Optional[int] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     date_str: Optional[str] = Query(None, alias="date"),
     payload: dict = Depends(require_page(PAGE)),
     db: Session = Depends(get_db),

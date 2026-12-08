@@ -10,7 +10,7 @@ from app.models import Manager, Attendance, DayApproval, EditRequest
 from app.permissions import require_page
 from app.routers.brigadirs import aggregate_units, build_metrics_list
 from app.services import action_log
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.services.grid_export import build_grid_workbook, validate as validate_grid
 from app.services.kept_answer import KeptAnswers
 from app.xlsx_delivery import deliver_xlsx
@@ -45,7 +45,7 @@ def get_heatmap(
     include_pending: bool = Query(default=False),
     # Which plant. Omitted / null = «All factories»; supervisors and leaders are
     # pinned to their own by the server (services/factory_scope).
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     # units=1 (/zagruzka): also return the per-unit rows /api/brigadirs serves,
     # built from THESE metrics — the page read them from a second request that
     # ran the whole загрузка again for the same period.

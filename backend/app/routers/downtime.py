@@ -16,12 +16,8 @@ from app.permissions import require_page
 from app.models import (Cell, CellOjidaniyaInterval, DowntimeData, Factory, Manager,
                         RoleProfile)
 from app.services.day_state import confirmed_pairs
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, PlantsField, scoped_manager_ids
 
-# The plant(s) the Ojidaniya page asks for: one id, several (`?factory=1&factory=3`,
-# a JSON list in a body) or none = «All factories». Resolved in
-# `factory_scope.scoped_manager_ids`, where a locked viewer's own plant still wins.
-Plants = Union[int, List[int], None]
 from app.services import (action_log, deck_narrative, idle_intervals, idle_scope,
                           idle_source, ojidaniya_bubbles, ojidaniya_cost, ojidaniya_deck,
                           ojidaniya_matrix, report_week, wage_rate,
@@ -51,7 +47,7 @@ def get_downtime(
     # Which plant. Omitted / null = «All factories». Ojidaniya rows key off the
     # supervisor NAME, so the factory narrows the manager set first and the
     # alias map then resolves only those names (services/factory_scope).
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     # avg=1: also carry the per-cell average («Toifalar bo'yicha» tab). See
     # `_downtime`. Additive and off by default, so every existing caller gets
     # a byte-identical payload.
@@ -86,7 +82,7 @@ def get_downtime_bubbles(
     date_to: date = Query(default=None),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     # The page's own narrowings, mirrored — which half is on screen, whether
     # the загрузка-only set is in force, the doughnut's category picks.
     stopped: bool = Query(default=True),
@@ -135,7 +131,7 @@ _MATRIX_MAX_DAYS = 62
 
 def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
               shift: Optional[int], manager_id: List[int], kpi_only: bool,
-              factory: Plants, with_avg: bool = False) -> dict:
+              factory: object, with_avg: bool = False) -> dict:
     """The page's own numbers — ONE computation, read by the endpoint above and
     by the workbook export at the bottom of this file, so the file can never
     state a figure the screen it was pressed on does not.
@@ -369,7 +365,7 @@ def get_downtime_matrix(
     # Which half of the report — «тўхтаганда» (default) or «тўхтамаганда».
     # The matrix mirrors the page: a narrowing the bars applied applies here.
     stopped: bool = Query(default=True),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     cats: List[str] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("downtime", "daily")),
@@ -408,7 +404,7 @@ def get_downtime_seasonality(
     # Same meaning as on /downtime: drop the Ojidaniya-only categories so the
     # grid shows only the waiting that the загрузка KPIs count.
     kpi_only: bool = Query(default=False),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     cats: List[str] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("downtime", "daily")),
@@ -551,7 +547,7 @@ def get_downtime_cell_detail(
     stopped: bool = Query(default=True),
     kpi_only: bool = Query(default=False),
     cats: List[str] = Query(default=[]),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("downtime", "daily")),
 ):
@@ -789,7 +785,7 @@ class CellDetailExportBody(BaseModel):
     stopped: bool = True
     kpi_only: bool = False
     cats: List[str] = []
-    factory: Plants = None
+    factory: PlantsField = None
     labels: dict[str, str] = {}
     caption: Optional[str] = None
 
@@ -925,7 +921,7 @@ class OjidaniyaExportBody(BaseModel):
     date_to: str
     shift: Optional[int] = None
     manager_id: List[int] = []
-    factory: Plants = None
+    factory: PlantsField = None
     stopped: bool = True
     kpi_only: bool = True
     cats: List[str] = []
@@ -1253,7 +1249,7 @@ class MatrixExportBody(BaseModel):
     date_to: str
     shift: Optional[int] = None
     manager_id: List[int] = []
-    factory: Plants = None
+    factory: PlantsField = None
     stopped: bool = True
     kpi_only: bool = True
     names: dict[str, str] = {}          # manager_id → display name (viewer's alphabet)
@@ -1468,7 +1464,7 @@ def _require_cost_viewer(db: Session, payload: dict) -> None:
         raise HTTPException(status_code=403, detail="cost_forbidden")
 
 
-def _cost_scope(db: Session, payload: dict, factory: Plants,
+def _cost_scope(db: Session, payload: dict, factory: object,
                 shift: Optional[int], manager_id: List[int]) -> list[int]:
     """The unit ids this viewer may price, after the plant lock and their own
     supervisor filter. An EMPTY list is a real answer — «no unit matches» — and
@@ -1499,7 +1495,7 @@ def _cost_window(date_from: Optional[date], date_to: Optional[date]) -> tuple:
 
 def _pre_floor_rows(db: Session, payload: dict, date_from: date, date_to: date,
                     shift: Optional[int], manager_id: List[int],
-                    factory: Plants) -> Optional[list[dict]]:
+                    factory: object) -> Optional[list[dict]]:
     """`_downtime`'s own rows for the part of the period BEFORE
     `zagruzka_source.ZAGRUZKA_FROM`, or None when the period starts at/after it.
 
@@ -1529,7 +1525,7 @@ def get_downtime_cost(
     manager_id: List[int] = Query(default=[]),
     cell_id: List[int] = Query(default=[]),
     cats: List[str] = Query(default=[]),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("downtime", "daily")),
 ):
@@ -1588,7 +1584,7 @@ def get_downtime_cost_entries(
     category: Optional[str] = Query(default=None),
     date_from: date = Query(...),
     date_to: date = Query(...),
-    factory: List[int] = Query(default=[]),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("downtime", "daily")),
 ):
@@ -1685,7 +1681,7 @@ class CostExportBody(BaseModel):
     manager_id: List[int] = []
     cell_id: List[int] = []
     cats: List[str] = []
-    factory: Plants = None
+    factory: PlantsField = None
     title: Optional[str] = None
     subtitle: Optional[str] = None
     scope: List[dict] = []

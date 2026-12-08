@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.permissions import require_page
 from app.services import foreign_objects, leaders_kpi, turnover
+from app.services.factory_scope import plants_query
 
 router = APIRouter(prefix="/api/foreign-objects", tags=["foreign-objects"])
 
@@ -55,7 +56,7 @@ def _scope(factory: Optional[int], shift: Optional[int], managers: Optional[str]
 @router.get("")
 def month(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),

@@ -10,7 +10,7 @@ from app.models import Manager, Attendance, ProductionData, HeadcountData, Downt
 from app.services.day_state import confirmed_pairs
 from app.services.kpi_calculator import compute_metrics
 from app.services import factory_scope
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.services import idle_source, zagruzka_source
 from app.services.name_map import sheet_alias_map
 from app.services.sheets_reader import OJIDANIYA_ONLY_CATS
@@ -281,7 +281,7 @@ def list_brigadirs(
     manager_id: List[int] = Query(default=[]),
     # Which plant. Omitted / null = «All factories». A supervisor or leader is
     # pinned to their own regardless of what they send (factory_scope).
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("overview", "zagruzka", "leaderboard", "shift-daily")),
 ):
@@ -424,7 +424,7 @@ def get_summary(
     date_to: date = Query(default=None),
     shift: Optional[int] = Query(default=None),
     manager_id: List[int] = Query(default=[]),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("overview")),
 ):

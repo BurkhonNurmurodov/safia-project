@@ -34,7 +34,7 @@ import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam } from "../utils/scopeLinks";
 import useUndoStack, { useUndoHotkeys } from "../hooks/useUndoStack";
 import { useLang } from "../context/LangContext";
-import { useFactory } from "../context/FactoryContext";
+import { useFactory, inFactory } from "../context/FactoryContext";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import { useTranslit } from "../utils/transliterate";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
@@ -1633,7 +1633,7 @@ export default function Production() {
   // silently drop every unit whose factory_id nobody has filled in — with no
   // control on screen to widen back out.
   const byFactory = useMemo(
-    () => (!factoryOn || factory == null ? managers : managers.filter((m) => m.factory_id === factory)),
+    () => (!factoryOn || factory == null ? managers : managers.filter((m) => inFactory(factory, m.factory_id))),
     [managers, factory, factoryOn],
   );
   // Two shifts, always — `Manager.shift` is the one shift dimension on the

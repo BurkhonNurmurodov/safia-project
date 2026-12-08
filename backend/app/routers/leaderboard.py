@@ -33,7 +33,7 @@ from app.services import (
     action_log, brigadir_board as bb, brigadir_rule, gc_pause, kept_store, quality_attribution, tasker_results,
     tech_audit,
 )
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.services.kept_answer import KeptAnswers
 from app.services.ojidaniya_matrix import TZ, today_local
 from app.xlsx_delivery import deliver_xlsx
@@ -225,7 +225,7 @@ def _build(db: Session, grain: str, anchor: date, today: date) -> dict:
 def get_leaderboard(
     grain: str = Query(default="week"),
     anchor: Optional[date] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(default=None),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page(PAGE)),

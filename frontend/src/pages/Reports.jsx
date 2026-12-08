@@ -15,7 +15,7 @@ import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilt
 import { SkeletonBlock, SkeletonTable } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactoryParams } from "../context/FactoryContext";
+import { useFactoryParams, inFactory } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import ReportSection from "../components/reports/ReportSection";
 import { useRowOrder, ordered } from "../components/reports/useRowOrder";
@@ -138,7 +138,7 @@ export default function Reports() {
 
   const brigOpts = useMemo(() => (data?.options?.brigadirs || [])
     .filter((b) => (shift == null || b.shift === shift)
-      && (params.factory == null || b.factory_id === params.factory)),
+      && inFactory(params.factory, b.factory_id)),
   [data, shift, params.factory]);
   const brigName = (id) =>
     tl((data?.options?.brigadirs || []).find((b) => b.id === id)?.name || `#${id}`);

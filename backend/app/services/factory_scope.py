@@ -24,7 +24,10 @@ The "no narrowing" answer is ``None`` — the same convention
 other filters allow". ``None`` is what the «All factories» tab sends, and it is
 also what a caller with no factory constraint gets when they ask for nothing.
 """
-from typing import Iterable, Optional
+from typing import Annotated, Iterable, List, Optional, Union
+
+from fastapi import Query
+from pydantic import AfterValidator
 
 from sqlalchemy.orm import Session
 
@@ -134,17 +137,18 @@ def viewer_factory_id(db: Session, payload: dict) -> Optional[int]:
     return mgr.factory_id if mgr else None
 
 
-def resolve_factory(db: Session, payload: dict, requested: Optional[int]) -> Optional[int]:
+def resolve_factory(db: Session, payload: dict, requested):
     """The factory this request will actually be answered for.
 
     A locked caller's own factory always wins over whatever ``requested`` says —
     including over «All factories» — so a supervisor cannot widen their view by
-    dropping the parameter or typing another id.
+    dropping the parameter or typing another id. Otherwise ``requested`` in
+    its canonical form (None · one id · a tuple of ids — :func:`norm_plants`).
     """
     locked = viewer_factory_id(db, payload)
     if locked is not None:
         return locked
-    return requested
+    return norm_plants(requested)
 
 
 def plant_bound(db: Session, payload: dict) -> bool:
@@ -193,30 +197,66 @@ def cut_to_plant(db: Session, payload: dict, ids: Optional[Iterable[int]]) -> li
     return out or [NO_UNIT]
 
 
-def factory_manager_ids(db: Session, factory_id: Optional[int]) -> Optional[list[int]]:
-    """Manager ids belonging to a factory; None when nothing should be narrowed.
+def factory_manager_ids(db: Session, factory_id) -> Optional[list[int]]:
+    """Manager ids belonging to a factory — or to SEVERAL (a list / tuple of
+    ids); None when nothing should be narrowed.
 
     Archived units are included on purpose: they are excluded (or not) by each
     endpoint's own rules, and silently dropping them here would make a factory's
     history shrink the moment a unit is archived.
     """
-    if factory_id is None:
+    plants = plant_list(factory_id)
+    if plants is None:
         return None
-    return [m.id for m in db.query(Manager.id).filter(Manager.factory_id == factory_id).all()]
+    col = Manager.factory_id
+    cond = col == plants[0] if len(plants) == 1 else col.in_(plants)
+    return [m.id for m in db.query(Manager.id).filter(cond).all()]
 
+
+# ── Several plants at once (2026-12-06 Ojidaniya, 2026-12-09 every page) ──
+# A page may ask for one plant or several: `?factory=1&factory=3`, a body's
+# `factory` an id or a list. Every endpoint reads it through `plants_query`
+# (a query) or `PlantsField` (a body), which hand on the CANONICAL form:
+#   None          «All factories» (nothing asked, or an empty list)
+#   int           one plant — exactly what a single pick always was
+#   tuple[int]    two or more plants, sorted (hashable: a cache key holds it)
+# so single-plant code paths, payloads and cache keys are unchanged, and
+# only the places that COMPARE a plant ask `in_plant`.
 
 def plant_list(requested) -> Optional[list[int]]:
-    """``requested`` as a list of plant ids, None for «All factories».
-
-    A page may ask for one plant (an int) or several (a list — the Ojidaniya
-    page's multi-pick, 2026-12-06); an empty list is «All», like an absent one.
-    """
+    """``requested`` (an id, a list / tuple of ids, or None) as a sorted list of
+    plant ids, None for «All factories» — an empty list is «All» too."""
     if requested is None:
         return None
     if isinstance(requested, (list, tuple, set)):
         out = sorted({int(x) for x in requested})
         return out or None
     return [int(requested)]
+
+
+def norm_plants(requested):
+    """The canonical plant value: None · one int · a sorted tuple (≥ 2)."""
+    plants = plant_list(requested)
+    if plants is None:
+        return None
+    return plants[0] if len(plants) == 1 else tuple(plants)
+
+
+def in_plant(factory_id, plants) -> bool:
+    """Does a row of plant ``factory_id`` fall inside ``plants`` (any form)?
+    True for «All» (None)."""
+    lst = plant_list(plants)
+    return lst is None or factory_id in lst
+
+
+def plants_query(factory: List[int] = Query(default=[])):
+    """THE query reader of `?factory=` — one id, several, or none — as the
+    canonical value. Use as ``factory = Depends(plants_query)``."""
+    return norm_plants(factory)
+
+
+# A body model's `factory`: an id, a list of ids or null, canonicalised.
+PlantsField = Annotated[Union[int, List[int], None], AfterValidator(norm_plants)]
 
 
 def scoped_manager_ids(db: Session, payload: dict, requested,
@@ -229,22 +269,14 @@ def scoped_manager_ids(db: Session, payload: dict, requested,
     correctly yields *nothing* rather than silently showing that supervisor's
     factory-A data under a factory-B tab.
 
-    ``requested`` is one plant id, a list of them (several plants at once) or
-    None. Returns None when neither filter applies, an explicit list otherwise. An
+    ``requested`` is one plant id, several (a list / tuple) or None. Returns
+    None when neither filter applies, an explicit list otherwise. An
     EMPTY list is a real answer meaning "no supervisor matches" — endpoints must
     not treat it as "no filter" (that is why every caller below passes the
     result through :func:`empty_scope`).
     """
     picked = list(manager_id or [])
-    locked = viewer_factory_id(db, payload)
-    plants = [locked] if locked is not None else plant_list(requested)
-    if plants is None:
-        fac_ids = None
-    elif len(plants) == 1:
-        fac_ids = factory_manager_ids(db, plants[0])
-    else:
-        fac_ids = [m.id for m in db.query(Manager.id)
-                   .filter(Manager.factory_id.in_(plants)).all()]
+    fac_ids = factory_manager_ids(db, resolve_factory(db, payload, requested))
     if fac_ids is None:
         return picked or None
     if not picked:

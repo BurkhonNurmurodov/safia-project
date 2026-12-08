@@ -45,7 +45,7 @@ from app.models import Cell, Manager, RoleProfile
 from app.permissions import require_page
 from app.services import action_log, cell_archive, cell_hours, kelish, live_overview
 from app.services import factory_scope
-from app.services.factory_scope import empty_scope, resolve_factory, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, resolve_factory, scoped_manager_ids
 
 router = APIRouter(prefix="/api/kelish", tags=["kelish"])
 
@@ -175,7 +175,7 @@ def _lists(db: Session, x: dict, events: list) -> tuple[list, list]:
 @router.get("/cells")
 def list_cells(
     day: Optional[str] = Query(None, alias="date"),
-    factory: Optional[int] = None,
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page(PAGE)),
 ):

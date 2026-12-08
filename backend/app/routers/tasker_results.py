@@ -21,7 +21,7 @@ from app.identity import viewer_leader_profile_ids
 from app.models import Cell
 from app.permissions import require_page
 from app.services import tasker, tasker_results
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.services.leader_shift import shift_on, unit_shift
 from app.services.verifix import TZ
 
@@ -72,7 +72,7 @@ def _scope(db: Session, payload: dict, factory: Optional[int]) -> tuple[list[dic
 
 
 @router.get("/departments")
-def list_departments(factory: Optional[int] = None, db: Session = Depends(get_db),
+def list_departments(factory=Depends(plants_query), db: Session = Depends(get_db),
                      payload: dict = Depends(require_page(PAGE))):
     """The page's filters: every department in the viewer's reach, its cells
     with their brigadir and shift."""
@@ -81,7 +81,7 @@ def list_departments(factory: Optional[int] = None, db: Session = Depends(get_db
 
 @router.get("/month")
 def get_month(branch: str, month: Optional[str] = None, shift: Optional[int] = None,
-              factory: Optional[int] = None, db: Session = Depends(get_db),
+              factory=Depends(plants_query), db: Session = Depends(get_db),
               payload: dict = Depends(require_page(PAGE))):
     """The department's day scores over the month (default: this one) — `shift`
     1 or 2 reads that shift's КРУ cards, none reads both — and KRU's own

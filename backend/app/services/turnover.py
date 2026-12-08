@@ -79,6 +79,7 @@ from app.models import (
 )
 from app.database import lock_held
 from app.services import verifix
+from app.services.factory_scope import in_plant
 
 START_MONTH = date(2026, 10, 1)
 PAST_FROM = date(2025, 1, 1)      # the earliest month an admin may compute by hand
@@ -785,7 +786,7 @@ def auto_close(db: Session, at: Optional[datetime] = None) -> list[str]:
 # ── the figures ───────────────────────────────────────────────────────────────
 
 def _scope_ok(cell: dict, scope: dict) -> bool:
-    if scope.get("factory") is not None and cell.get("factory_id") != scope["factory"]:
+    if not in_plant(cell.get("factory_id"), scope.get("factory")):
         return False
     if scope.get("shift") is not None and cell.get("shift") != scope["shift"]:
         return False

@@ -44,6 +44,7 @@ from app.services import action_log, category_compliance as cc, category_hr, kpi
 from app.services.kept_answer import KeptAnswers
 from app.services.leaders_kpi_export import build_leaders_kpi_workbook
 from app.xlsx_delivery import deliver_file
+from app.services.factory_scope import plants_query, PlantsField
 
 router = APIRouter(prefix="/api/leaders-kpi", tags=["leaders-kpi"])
 
@@ -159,7 +160,7 @@ def _not_own(view: dict) -> None:
 @router.get("")
 def month(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
@@ -245,7 +246,7 @@ def recalc_auto(body: RecalcIn, db: Session = Depends(get_db), payload: dict = D
 
 class ExportIn(BaseModel):
     month: str
-    factory: Optional[int] = None
+    factory: PlantsField = None
     shift: Optional[int] = None
     managers: list[int] = []
     lang: str = "uz"

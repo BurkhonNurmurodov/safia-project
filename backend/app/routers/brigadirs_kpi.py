@@ -26,7 +26,7 @@ from app.permissions import require_page
 from app.services import factory_scope
 from app.services import action_log, brigadirs_kpi, turnover, verifix_org
 from app.capabilities import page_scope_is_all
-from app.services.factory_scope import resolve_factory, scoped_manager_ids
+from app.services.factory_scope import plants_query, PlantsField, resolve_factory, scoped_manager_ids
 from app.services.kept_answer import KeptAnswers
 from app.xlsx_delivery import deliver_file
 
@@ -102,7 +102,7 @@ def _key(db: Session, m, scope: dict, lock) -> tuple:
 @router.get("")
 def month(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),
@@ -118,7 +118,7 @@ def month(
 
 class ExportIn(BaseModel):
     month: str
-    factory: Optional[int] = None
+    factory: PlantsField = None
     shift: Optional[int] = None
     managers: list[int] = []
     title: str = ""

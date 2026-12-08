@@ -8,6 +8,7 @@
 // STATE is only a day before then, when a broken machine was not judged; now a
 // broken one is judged like any other and wears a wrench beside its state.
 import { useMemo, useState } from "react";
+import { inFactory } from "../../context/FactoryContext";
 import { useNavigate } from "react-router-dom";
 import { CircleDot, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
@@ -57,7 +58,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   // every plant's list (the brigadir filter's «no cell» isolates it), so a
   // machine somebody answers for never drops out of sight behind a plant pick.
   const inPlant = useMemo(
-    () => board.items.filter((i) => factory == null || i.factory == null || i.factory === factory),
+    () => board.items.filter((i) => i.factory == null || inFactory(factory, i.factory)),
     [board.items, factory],
   );
   const unitOpts = useMemo(() => {

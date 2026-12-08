@@ -8,7 +8,7 @@ import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import { cellName } from "../../utils/cellName";
-import { useFactory } from "../../context/FactoryContext";
+import { useFactory, inFactory } from "../../context/FactoryContext";
 import { useFactorySection } from "../../components/ui/FactorySelect";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { useCapabilities } from "../../hooks/useCapabilities";
@@ -318,7 +318,7 @@ export default function ShiftTimes() {
   // a brigadir's tick, clearing it brings the tick back, and nothing the admin
   // chose is silently thrown away.
   const mgrOpts = useMemo(() => supervisors.filter((s) => {
-    if (factory != null && s.factory_id !== factory) return false;
+    if (!inFactory(factory, s.factory_id)) return false;
     if (fShift && Number(s.shift) !== fShift) return false;
     return true;
   }), [supervisors, factory, fShift]);
@@ -450,7 +450,7 @@ export default function ShiftTimes() {
     const pickL = new Set(leadSel);
     const pickS = new Set(srcSel);
     const out = cells.filter((c) => {
-      if (factory != null && c.factory_id !== factory) return false;
+      if (!inFactory(factory, c.factory_id)) return false;
       if (fShift && Number(c.shift) !== fShift) return false;
       if (pickM.size && !pickM.has(c.manager_id)) return false;
       if (pickL.size && !pickL.has(c.leader_id)) return false;

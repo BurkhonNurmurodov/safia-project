@@ -52,6 +52,7 @@ from app.capabilities import page_admin, require_page_admin
 from app.permissions import _oauth2, require_page
 from app.services import action_log, container_flow as flow
 from app.xlsx_delivery import deliver_xlsx
+from app.services.factory_scope import plants_query, PlantsField
 
 router = APIRouter(prefix="/api/container-flow", tags=["container-flow"])
 
@@ -219,7 +220,7 @@ def _span(d_from: date, d_to: date) -> None:
 
 @router.get("/report")
 def get_report(date_from: date = Query(...), date_to: date = Query(...),
-               factory: Optional[int] = Query(None),
+               factory=Depends(plants_query),
                db: Session = Depends(get_db), payload: dict = Depends(ANY)):
     _span(date_from, date_to)
     return {"requests": flow.requests_report(db, date_from, date_to, _plant_units(db, payload, factory)),
@@ -228,7 +229,7 @@ def get_report(date_from: date = Query(...), date_to: date = Query(...),
 
 @router.get("/analytics")
 def get_analytics(date_from: date = Query(...), date_to: date = Query(...),
-                  factory: Optional[int] = Query(None),
+                  factory=Depends(plants_query),
                   db: Session = Depends(get_db), payload: dict = Depends(ANY)):
     """«Tahlil»: the period's requests per day, hour, container type and
     brigadir — what the charts draw. `factory` narrows the brigadir side."""
@@ -275,7 +276,7 @@ class ReportXlsxBody(BaseModel):
     # the page's own headers and container names, in the reader's language
     headers: Dict[str, str] = Field(default_factory=dict)
     types: Dict[str, str] = Field(default_factory=dict)
-    factory: Optional[int] = None       # the page's plant (2026-11-23)
+    factory: PlantsField = None       # the page's plant (2026-11-23)
 
 
 @router.post("/report.xlsx")

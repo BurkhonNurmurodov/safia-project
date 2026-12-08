@@ -92,7 +92,7 @@ export function FactoryProvider({ children }) {
       return;
     }
     if (Array.isArray(stored)) {
-      // Several plants (the Ojidaniya page's multi-pick). Drop the ones gone;
+      // Several plants (the multi-pick). Drop the ones gone;
       // one left is a plain pick, every plant (or none) is «All».
       const kept = stored.filter((id) => live.has(id));
       if (kept.length === stored.length && kept.length > 1 && kept.length < live.size) return;
@@ -109,18 +109,23 @@ export function FactoryProvider({ children }) {
     if (!live.has(stored)) setStored(fallback);
   }, [ready, data, factories, lockedId, allTab, stored, setStored]);
 
-  // The plants picked: null = «All factories», else a list of ids — one, or
-  // several where a page offers the multi-pick (Ojidaniya, 2026-12-06).
+  // The plants picked: null = «All factories», else a list of ids — one or
+  // several (the multi-pick: Ojidaniya 2026-12-06, every page 2026-12-09).
   const factoryIds = useMemo(() => {
     if (lockedId !== null) return [lockedId];
     if (stored === null || stored === undefined || stored === ALL) return null;
     return Array.isArray(stored) ? stored : [stored];
   }, [stored, lockedId]);
 
-  // null = «All factories» — the shape every single-plant page and query param
-  // speaks. Several plants picked on a multi-pick page read «All» on a page
-  // that can show only one plant: that is what such a page then shows.
-  const factory = factoryIds && factoryIds.length === 1 ? factoryIds[0] : null;
+  // What every page sends as `?factory=` and compares rows with: null = «All
+  // factories», a NUMBER for one plant (exactly what it always was), an ARRAY
+  // of ids for several (`?factory=1&factory=3` — the server reads both). A
+  // page compares a row's plant with `inFactory(factory, row.factory_id)`,
+  // never `===`, since the value may be a list. The array is the stored one,
+  // so it is one stable reference per pick and can sit in a react-query key.
+  const factory = !factoryIds ? null
+    : factoryIds.length === 1 ? factoryIds[0]
+    : (Array.isArray(stored) && lockedId === null ? stored : factoryIds);
 
   // A number, null («All») or a list of ids (one → that plant, none or every
   // plant → «All»).
@@ -173,8 +178,8 @@ export const useFactory = () => useContext(FactoryContext) || {
  * key identical to what it was before this feature, so a single-plant install
  * reuses its existing cache instead of refetching everything once.
  */
-export function useFactoryParams(params, { multi = false } = {}) {
-  const sel = useFactoryScope(multi);
+export function useFactoryParams(params) {
+  const sel = useFactory().factory;
   return useMemo(
     () => (sel == null ? params : { ...params, factory: sel }),
     [params, sel]
@@ -182,16 +187,17 @@ export function useFactoryParams(params, { multi = false } = {}) {
 }
 
 /**
- * The plant scope a page sends: on a `multi` page the picked ids (a list, null
- * for «All»), else the one plant (`factory`). The list is kept as ONE stable
- * reference per pick, so it can sit in a react-query key.
+ * Does a row of plant `id` fall inside the pick `factory` (null = «All», a
+ * number, or an array of ids)? THE comparison — never `factory_id === factory`.
  */
-export function useFactoryScope(multi = false) {
-  const { factory, factoryIds } = useFactory();
-  const key = factoryIds ? factoryIds.join(",") : "";
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ids = useMemo(() => factoryIds, [key]);
-  return multi ? ids : factory;
+export function inFactory(factory, id) {
+  if (factory == null) return true;
+  return Array.isArray(factory) ? factory.includes(id) : factory === id;
+}
+
+/** The page's plant pick — `useFactory().factory`; kept for its callers. */
+export function useFactoryScope() {
+  return useFactory().factory;
 }
 
 /**
@@ -213,17 +219,15 @@ export function useFactoryScope(multi = false) {
  * only show an empty page — and clears such a pick on «All factories» too.
  */
 export function useFactorySupervisors(supervisors, selectedIds, onClear, idKey = "manager_id",
-                                      { loadOnly = false, multi = false } = {}) {
-  const sel = useFactoryScope(multi);
-  const factory = sel == null ? null : sel;
+                                      { loadOnly = false } = {}) {
+  const { factory } = useFactory();
 
   const scoped = useMemo(() => {
     const list = loadOnly
       ? (supervisors || []).filter((s) => s.zagruzka_on !== false)
       : (supervisors || []);
     if (factory == null) return list;
-    const plants = new Set(Array.isArray(factory) ? factory : [factory]);
-    return list.filter((s) => plants.has(s.factory_id));
+    return list.filter((s) => inFactory(factory, s.factory_id));
   }, [supervisors, factory, loadOnly]);
 
   useEffect(() => {

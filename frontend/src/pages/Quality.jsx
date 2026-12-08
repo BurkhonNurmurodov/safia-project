@@ -30,7 +30,7 @@ import { useCapabilities } from "../hooks/useCapabilities";
 import { useTranslit } from "../utils/transliterate";
 import { useChartTheme } from "../hooks/useChartTheme";
 import { useFactorySection } from "../components/ui/FactorySelect";
-import { useFactory, factoryName } from "../context/FactoryContext";
+import { useFactory, factoryName, inFactory } from "../context/FactoryContext";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
 import { exportXlsx } from "../utils/exportXlsx";
 import { cellLabel } from "../utils/cellName";
@@ -562,7 +562,7 @@ export default function Quality() {
   // silently discarded, and never added to a plant they may not belong to.
   const allRows = data?.rows || [];
   const rows = useMemo(
-    () => (factory == null ? allRows : allRows.filter((r) => r.fi === factory)),
+    () => (factory == null ? allRows : allRows.filter((r) => inFactory(factory, r.fi))),
     [allRows, factory]
   );
   // id → cell name-set for every fault code that resolved to a known cell.
@@ -944,7 +944,7 @@ export default function Quality() {
     const out = {};
     for (const c of Object.values(cellMap)) {
       if (!c?.leader) continue;
-      if (factory != null && c.fi !== factory) continue;
+      if (!inFactory(factory, c.fi)) continue;
       if (shiftSel.length && !shiftSel.includes(String(c.sh || ""))) continue;
       if (brigSel.length && !brigSel.includes(c.sup)) continue;
       if (leadSel.length && !leadSel.includes(c.leader)) continue;
@@ -1187,7 +1187,7 @@ export default function Quality() {
     // that; dropping the pick instead would widen the page to every brigadir.
     if (brigPick && !c[brigPick] && Object.values(cellMap).some((cell) =>
       cell?.sup === brigPick
-      && (factory == null || cell.fi === factory)
+      && inFactory(factory, cell.fi)
       && (shiftTab === "all" || String(cell.sh ?? "") === shiftTab))) {
       out.push(brigPick);
     }
@@ -1211,7 +1211,7 @@ export default function Quality() {
     if (brigPick) {
       for (const c of Object.values(cellMap)) {
         if (!c?.leader || c.sup !== brigPick) continue;
-        if (factory != null && c.fi !== factory) continue;
+        if (!inFactory(factory, c.fi)) continue;
         if (shiftTab !== "all" && String(c.sh ?? "") !== shiftTab) continue;
         inScope.add(c.leader);
       }
@@ -1241,7 +1241,7 @@ export default function Quality() {
     if (brigPick || leadPick) {
       for (const c of Object.values(cellMap)) {
         if (!c?.id) continue;
-        if (factory != null && c.fi !== factory) continue;
+        if (!inFactory(factory, c.fi)) continue;
         if (shiftTab !== "all" && String(c.sh ?? "") !== shiftTab) continue;
         if (brigPick && c.sup !== brigPick) continue;
         if (leadPick && c.leader !== leadPick) continue;
@@ -1665,6 +1665,7 @@ export default function Quality() {
         ? [{ label: t("factory.label"),
              value: currentFactory
                ? (factoryName(currentFactory, lang) || currentFactory.code)
+               : factory != null ? (factorySection?.display || t("factory.all"))
                : t("factory.all") }]
         : []),
       { label: T.xView, value: lockOwn ? tl(myName) : isProd ? T.vSup : T.vOverall },

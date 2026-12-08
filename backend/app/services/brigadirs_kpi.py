@@ -60,6 +60,7 @@ from app.services import foreign_objects, quality_attribution, shift_report, tur
 from app.services.name_map import register_brigadir
 from app.services.turnover import (PAST_FROM, last_day, local, month_start, next_month, now_aware,
                                    round1, ym)
+from app.services.factory_scope import in_plant
 
 KPI_KEYS = ("turnover", "okk", "mentoring", "kru")
 LIVE = ("turnover", "okk")
@@ -386,7 +387,7 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
                 return False
             if bkey not in plant_of:
                 plant_of[bkey] = vfx.plant_of(bkey[2:])
-            return scope.get("factory") is None or plant_of[bkey] == scope["factory"]
+            return in_plant(plant_of[bkey], scope.get("factory"))
         uid = int(bkey[2:])
         u = unit_by_id.get(uid)
         if u is None:

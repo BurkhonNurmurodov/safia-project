@@ -66,6 +66,7 @@ from app.routers import brigadir_tasks as _bt
 from app.routers import shift_manager_tasks as _smt
 # The appeal chat's composer body: multipart with files, JSON without.
 from app.routers.leaders import appeal_body
+from app.services.factory_scope import plants_query
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -498,7 +499,7 @@ def board(
 def day_tasks(
     day: Optional[date] = Query(default=None, alias="date"),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     # The pages «Smena kunligi» is read through — the «Smena hisoboti» board's
     # own guard, since this block sits above it.
@@ -568,7 +569,7 @@ def day_tasks(
     def _unit_in(m) -> bool:
         if m is None or m.archived:
             return False
-        if plant is not None and m.factory_id != plant:
+        if not factory_scope.in_plant(m.factory_id, plant):
             return False
         return shift not in (1, 2) or m.shift == shift
 

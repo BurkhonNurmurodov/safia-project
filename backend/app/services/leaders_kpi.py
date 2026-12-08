@@ -72,6 +72,7 @@ from app.services import category_compliance as cc, foreign_objects, tech_audit,
 from app.services.turnover import (
     PAST_FROM, cell_map, last_day, local, month_start, now_aware, options, ranked, ym,
 )
+from app.services.factory_scope import in_plant
 
 MAX_POINTS = 5.0
 
@@ -172,7 +173,7 @@ def default_month(now: Optional[datetime] = None) -> date:
 
 
 def _scope_ok(cell: dict, scope: dict) -> bool:
-    if scope.get("factory") is not None and cell.get("factory_id") != scope["factory"]:
+    if not in_plant(cell.get("factory_id"), scope.get("factory")):
         return False
     if scope.get("shift") is not None and cell.get("shift") != scope["shift"]:
         return False
@@ -525,7 +526,7 @@ def visible_keys(db: Session, payload: dict, m: date) -> Optional[set]:
         return None
     cmap = cell_map(db, last_day(m))
     if view["kind"] == "all":
-        return {k for k, c in cmap.items() if c.get("factory_id") == view["factory"]}
+        return {k for k, c in cmap.items() if in_plant(c.get("factory_id"), view["factory"])}
     if view["kind"] == "unit":
         return {k for k, c in cmap.items() if c.get("manager_id") == view["unit"]}
     from app.identity import viewer_leader_profile_ids

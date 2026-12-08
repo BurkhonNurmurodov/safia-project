@@ -1,6 +1,7 @@
+import { useMemo } from "react";
 import { Factory } from "lucide-react";
 import StyledSelect from "./StyledSelect";
-import { PickFilter, OptsFilter } from "./ColumnFilter";
+import { OptsFilter } from "./ColumnFilter";
 import { useLang } from "../../context/LangContext";
 import { useFactory, factoryName } from "../../context/FactoryContext";
 
@@ -18,19 +19,20 @@ import { useFactory, factoryName } from "../../context/FactoryContext";
  * «All» here — the pick itself stays for the pages that serve it. Read the
  * page's plant through `useFactoryIn(only)`, never `useFactory().factory`.
  *
- * `multi` (2026-12-06, Ojidaniya) — tick SEVERAL plants: the section is a
- * checkbox list, nothing ticked is «All factories», and the chip names the
- * plants picked. The pick is the shared one (`factoryIds`); a page that shows
- * one plant reads two or more as «All». Read the page's plants through
- * `useFactoryScope(true)` / `useFactoryParams(params, { multi: true })`.
+ * SEVERAL plants (Ojidaniya 2026-12-06, every page 2026-12-09): the section is
+ * a checkbox list, nothing ticked is «All factories», and the chip names the
+ * plants picked. The pick is the shared one; `useFactory().factory` is then a
+ * number (one plant) or an array of ids (several), which `useFactoryParams`
+ * sends as `?factory=1&factory=3` — compare a row's plant with `inFactory`.
  */
-export function useFactorySection({ only, multi = false } = {}) {
+export function useFactorySection({ only } = {}) {
   const { t, lang } = useLang();
-  const { factories, factoryIds, setFactory, locked, allTab, enabled } = useFactory();
+  const { factories, setFactory, locked, enabled } = useFactory();
   const factory = useFactoryIn(only);
   const served = only ? factories.filter((f) => only.includes(f.id)) : factories;
   if (!enabled || served.length < 2) return null;
-  const current = served.find((f) => f.id === factory) || null;
+  const sel = factory == null ? [] : Array.isArray(factory) ? factory : [factory];
+  const current = sel.length === 1 ? served.find((f) => f.id === sel[0]) || null : null;
   const nameOf = (f) => factoryName(f, lang) || f.code;
   if (locked) {
     return {
@@ -38,39 +40,18 @@ export function useFactorySection({ only, multi = false } = {}) {
       label: t("factory.label"), display: current ? nameOf(current) : "—",
     };
   }
-  if (multi && !only) {
-    const sel = factoryIds || [];
-    const names = served.filter((f) => sel.includes(f.id)).map(nameOf);
-    return {
-      key: "factory", icon: Factory, label: t("factory.label"),
-      active: sel.length > 0,
-      display: names.join(", "),
-      onClear: () => setFactory(null),
-      render: () => (
-        <OptsFilter
-          opts={served.map((f) => f.id)}
-          sel={sel}
-          onChange={(ids) => setFactory(ids)}
-          labelOf={(id) => nameOf(served.find((f) => f.id === id) || {})}
-        />
-      ),
-    };
-  }
-  const opts = [
-    ...(allTab ? [{ value: "__all__", label: t("factory.all"), title: t("factory.all") }] : []),
-    ...served.map((f) => ({ value: f.id, label: nameOf(f) })),
-  ];
+  const names = served.filter((f) => sel.includes(f.id)).map(nameOf);
   return {
     key: "factory", icon: Factory, label: t("factory.label"),
-    active: factory != null,
-    display: current ? nameOf(current) : "",
-    onClear: allTab ? () => setFactory(null) : undefined,
-    render: ({ close } = {}) => (
-      <PickFilter
-        opts={opts}
-        value={factory == null ? "__all__" : factory}
-        onChange={(v) => setFactory(v === "__all__" ? null : v)}
-        close={close}
+    active: sel.length > 0,
+    display: names.join(", "),
+    onClear: () => setFactory(null),
+    render: () => (
+      <OptsFilter
+        opts={served.map((f) => f.id)}
+        sel={sel}
+        onChange={(ids) => setFactory(ids)}
+        labelOf={(id) => nameOf(served.find((f) => f.id === id) || {})}
       />
     ),
   };
@@ -83,9 +64,16 @@ export function useFactorySection({ only, multi = false } = {}) {
  */
 export function useFactoryIn(only) {
   const { factories, factory, enabled } = useFactory();
-  if (!only || factory == null) return factory;
-  if (!enabled || factories.filter((f) => only.includes(f.id)).length < 2) return null;
-  return only.includes(factory) ? factory : null;
+  const served = !only || !enabled ? 0 : factories.filter((f) => only.includes(f.id)).length;
+  const onlyKey = only ? only.join(",") : "";
+  // One stable value per pick — it sits in react-query keys.
+  return useMemo(() => {
+    if (!only || factory == null) return factory;
+    if (served < 2) return null;
+    if (!Array.isArray(factory)) return only.includes(factory) ? factory : null;
+    const kept = factory.filter((id) => only.includes(id));
+    return kept.length === 0 ? null : kept.length === 1 ? kept[0] : kept;
+  }, [factory, served, onlyKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

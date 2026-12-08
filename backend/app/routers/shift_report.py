@@ -41,7 +41,7 @@ from app.services import (cell_hours, leader_register, live_overview, live_staff
                           quality_attribution, quality_baseline, shared_build,
                           shift_report,
                           verifix_live, zagruzka_source)
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api/shift-report", tags=["shift-report"])
 log = logging.getLogger(__name__)
@@ -144,7 +144,7 @@ def _key(units: list, note, month: str, now, windows, picked=None) -> tuple:
 @router.get("")
 def get_shift_report(
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     day: Optional[date] = Query(default=None, alias="date"),
     db: Session = Depends(get_db),
@@ -419,7 +419,7 @@ def get_start_load(
     date_from: date = Query(...),
     date_to: date = Query(...),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("overview", "shift-daily")),
@@ -484,7 +484,7 @@ def get_start_load(
 def get_containers(
     day: date = Query(...),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("overview", "shift-daily", "containers")),
@@ -556,7 +556,7 @@ HOURLY_ROLES = ("admin", "shift-manager")
 def get_containers_hourly(
     day: date = Query(...),
     shift: Optional[int] = Query(default=None),
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     manager_id: List[int] = Query(default=[]),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page("overview", "shift-daily", "containers")),

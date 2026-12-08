@@ -62,6 +62,7 @@ from app.models import AppSetting
 from app.services.turnover import (
     PAST_FROM, cell_map, code_key, last_day, local, next_month, now_aware, options, owned, ranked, unit_code, ym,
 )
+from app.services.factory_scope import in_plant
 
 AUDIT_TYPE = "Технический аудит"
 TABLE = "public.audit"
@@ -322,7 +323,7 @@ def unit_ratings(db: Session, d_from: date, d_to: date) -> tuple[dict[int, list[
 # ── the month ─────────────────────────────────────────────────────────────────
 
 def _in_scope(cell: dict, scope: dict) -> bool:
-    if scope.get("factory") is not None and cell.get("factory_id") != scope["factory"]:
+    if not in_plant(cell.get("factory_id"), scope.get("factory")):
         return False
     if scope.get("shift") is not None and cell.get("shift") != scope["shift"]:
         return False

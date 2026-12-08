@@ -74,6 +74,7 @@ from app.models import AppSetting, CategoryEvent, CategoryRead, TurnoverPerson
 from app.services import category_hr
 from app.services import turnover as tv
 from app.services import verifix
+from app.services.factory_scope import in_plant
 
 LINKS_FROM = date(2026, 10, 12)   # the dated cell links begin here (cell_links)
 RULE_KEY = "category_rule"
@@ -568,7 +569,7 @@ def standing(p: dict, evs: list[tuple], d: date, today: date) -> dict:
 
 
 def _in_scope(cell: dict, scope: dict) -> bool:
-    if scope.get("factory") is not None and cell.get("factory_id") != scope["factory"]:
+    if not in_plant(cell.get("factory_id"), scope.get("factory")):
         return False
     if scope.get("shift") is not None and cell.get("shift") != scope["shift"]:
         return False

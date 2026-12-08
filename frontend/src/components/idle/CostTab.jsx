@@ -53,7 +53,7 @@ export default function CostTab() {
   const { t } = useLang();
   const { tl } = useTranslit();
   // Several plants may be ticked on this page (useFactorySection multi).
-  const factory = useFactoryScope(true);
+  const factory = useFactoryScope();
   const { show, node: toastNode } = useToast();
   // The house i18n convention: whole sentences carrying {placeholders}, filled
   // by the caller. There is no params argument on `t`.
@@ -86,8 +86,8 @@ export default function CostTab() {
     ...(cellIds.length ? { cell_id: cellIds } : {}),
     ...(cats.length ? { cats } : {}),
   }), [dateFrom, dateTo, shift, sups, cellIds, cats]);
-  const fparams = useFactoryParams(params, { multi: true });
-  const factorySection = useFactorySection({ multi: true });
+  const fparams = useFactoryParams(params);
+  const factorySection = useFactorySection();
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["downtime-cost", fparams],

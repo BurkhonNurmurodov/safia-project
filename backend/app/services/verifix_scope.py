@@ -41,6 +41,7 @@ from typing import Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.services import category_compliance, cell_links, turnover, verifix_org
+from app.services import factory_scope
 
 KEYS = ("cells", "shiftManagers", "brigadirs", "leaders")
 
@@ -103,7 +104,7 @@ def counts(db: Session, months: list[dict], today: date, unit_ids: Iterable[int]
             return True
         if div_id not in plant_memo:
             plant_memo[div_id] = verifix_org.plant_of(divs, div_id, plants)
-        return plant_memo[div_id] == factory
+        return factory_scope.in_plant(plant_memo[div_id], factory)
 
     role_memo: dict = {}
 

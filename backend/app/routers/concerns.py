@@ -74,7 +74,7 @@ from app.services import (action_log, cell_archive, concerns_deck, concerns_narr
                           shift_scope)
 from app.services.concerns_export import build_concerns_workbook
 from app.services import factory_scope
-from app.services.factory_scope import factory_manager_ids, resolve_factory
+from app.services.factory_scope import factory_manager_ids, plants_query, resolve_factory
 from app.services.ojidaniya_matrix import TZ as PLANT_TZ, today_local
 from app.translit import transliterate, transliterate_text
 from app.xlsx_delivery import PPTX_MIME, deliver_file, deliver_xlsx
@@ -923,7 +923,7 @@ def list_concerns(
     # Which plant. Omitted / null = «All factories». A concern belongs to the
     # factory of the UNIT it was logged against (brigadir_manager_id) — not of
     # whoever currently holds it, which changes with every escalation step.
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     # The page's period start (2026-11-16). Only rows that can be in a period
     # starting then are sent: filed on or after it, or reached their holder on
     # or after it (the page's `inPeriod`, whose upper bound it applies itself —

@@ -24,6 +24,7 @@ from app.database import get_db
 from app.permissions import require_page
 from app.capabilities import require_page_admin
 from app.services import action_log, kept_answer, leaders_kpi, turnover
+from app.services.factory_scope import plants_query
 
 router = APIRouter(prefix="/api/turnover", tags=["turnover"])
 
@@ -61,7 +62,7 @@ def _who(payload: dict) -> str:
 @router.get("")
 def month(
     month: Optional[str] = Query(None),
-    factory: Optional[int] = Query(None),
+    factory=Depends(plants_query),
     shift: Optional[int] = Query(None),
     managers: Optional[str] = Query(None),
     db: Session = Depends(get_db),

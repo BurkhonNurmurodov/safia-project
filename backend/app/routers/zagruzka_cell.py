@@ -155,7 +155,7 @@ from app.permissions import require_page
 from app.routers.brigadirs import build_metrics_list
 from app.services import (cell_archive, cell_links, idle_source, pp_catalog, sap_qty, wc_group,
                           zagruzka_source)
-from app.services.factory_scope import empty_scope, scoped_manager_ids
+from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 from app.routers.production import _constants as _pp_constants, _unit_per_head
 from app.services import idle_intervals
 from app.services.kpi_calculator import compute_metrics, is_direct_role
@@ -253,7 +253,7 @@ def cell_zagruzka(
     manager_id: Optional[int] = Query(default=None),
     # Which plant. Omitted / null = «All factories»; supervisors and leaders are
     # pinned to their own by the server (services/factory_scope).
-    factory: Optional[int] = Query(default=None),
+    factory=Depends(plants_query),
     db: Session = Depends(get_db),
     payload: dict = Depends(require_page(PAGE)),
 ):
