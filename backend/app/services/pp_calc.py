@@ -288,12 +288,19 @@ STEP_OP_FROM = date(2026, 12, 7)
 # `step_day`, read in `ops_for_day`; a stored day changes only when it is
 # ingested again. The teams are Suvonov's alone (no other unit's catalog
 # names them, checked 2026-12-08).
+# …and the same morning, A1431 still read 864: both orders' LAST step (0140)
+# is dated 8.12 there, 1858862's being the end of yesterday's order (already
+# delivered). The operator: «it should be 432». So at these teams a step counts
+# on the day its ORDER STARTED — the earliest «Дата» among that order's steps
+# in hand (the window's slices, any team) — and its own date only when nothing
+# earlier is in hand. 1858862 started 7.12, so every step of it is the 7th's;
+# 1860816 started 8.12 — A1431, A1435, A1436 each read 432 on the 8th.
 OWN_DATE_WCS: frozenset = frozenset({"A1431", "A1432", "A1433", "A1434", "A1435", "A1436"})
 OWN_DATE_FROM = date(2026, 12, 8)
 
 
 def own_date(day, wc) -> bool:
-    """Does a step at `wc` count on its own date on `day`? THE test."""
+    """Does a step at `wc` count on its order's start date on `day`? THE test."""
     d = _as_day(day)
     return d is not None and d >= OWN_DATE_FROM and _key(wc) in OWN_DATE_WCS
 
@@ -368,7 +375,8 @@ def line_sap(q: dict, op) -> dict:
     return {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
 
 
-def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tuple[list, dict]:
+def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
+                starts: dict | None = None) -> tuple[list, dict]:
     """(the фаза operations this day OWNS, {other day: [ops]}) — THE day filter.
 
     `ops` are the raw operation dicts (`order`, `wc`, `plan`, `date`), handed in
@@ -397,6 +405,16 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
     steps = _split_steps(ops, order_sku) if by_due_day(d) and splits_on(d) else {}
     wc_steps = (_steps_at(ops, order_sku, {w for w, _o in WC_STEP_SHIFT})
                 if by_due_day(d) and d >= WC_STEP_FROM else {})
+    # `OWN_DATE_WCS`: each order's start day — its earliest step date in hand
+    # (`starts` = earlier start days the caller knows from ops it is not
+    # handing in — the upload's later-dated steps read beside the whole file)
+    started: dict = dict(starts or {})
+    if by_due_day(d) and d is not None and d >= OWN_DATE_FROM:
+        for op in ops or ():
+            od = _as_day(op.get("date"))
+            k = op.get("order")
+            if od is not None and (k not in started or od < started[k]):
+                started[k] = od
     for op in ops or ():
         early = False
         if steps:
@@ -415,7 +433,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
             continue
         due = _as_day((order_due or {}).get(op.get("order")))
         if own_date(d, op.get("wc")):
-            due = None          # its own date answers (`OWN_DATE_WCS`)
+            due = None          # its order's start day answers (`OWN_DATE_WCS`)
+            own = started.get(op.get("order"), own)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))
