@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Copy, PlugZap, CheckCircle2, AlertTriangle, Loader2, KeyRound } from "lucide-react";
+import { ArrowLeftRight, Copy, PlugZap, CheckCircle2, AlertTriangle, Loader2, KeyRound, RefreshCw } from "lucide-react";
 import api from "../../utils/api";
 import { copyText } from "../../utils/copyText";
 import { useLeaveGuard } from "../../hooks/useLeaveGuard";
@@ -48,6 +48,8 @@ export default function HubSettings() {
   const { data, isLoading } = useQuery({
     queryKey: QK,
     queryFn: () => api.get("/api/admin/hub").then((r) => r.data),
+    // While a pull runs, its report is read every few seconds.
+    refetchInterval: (q) => (q.state.data?.pull_running ? 3000 : false),
   });
 
   // The fields show what is stored until edited (null = untouched).
@@ -79,6 +81,11 @@ export default function HubSettings() {
     onSuccess: (res) => qc.setQueryData(QK, (old) => (old ? { ...old, last_test: res } : old)),
     onError: (e) => toast(err(e), "error"),
   });
+  const pull = useMutation({
+    mutationFn: () => api.post("/api/admin/hub/pull").then((r) => r.data),
+    onSuccess: stored,
+    onError: (e) => toast(err(e), "error"),
+  });
   const copy = async (v) => {
     const ok = await copyText(v);
     toast(ok ? T.copied : T.copyFailed, ok ? "success" : "error");
@@ -97,6 +104,8 @@ export default function HubSettings() {
   const shown = data.last_test;
   const ok = shown?.ok;
   const tone = ok ? "#22c55e" : "#ef4444";
+  const lp = data.last_pull;
+  const running = data.pull_running || pull.isPending;
 
   return (
     <div className="space-y-4">
@@ -184,6 +193,50 @@ export default function HubSettings() {
               </div>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* ── the nightly pull: the Hub's tasks read, our copy repaired ───── */}
+      <div className="rounded-2xl overflow-hidden" style={card}>
+        <SectionHead icon={RefreshCw} title={T.pullTitle}
+          subtitle={fill(T.pullSub, { held: data.tasks?.held ?? 0 })}
+          right={(
+            <Button size="md" variant="secondary" loading={running} disabled={dirty || running}
+              onClick={() => pull.mutate()}>
+              {T.pullRun}
+            </Button>
+          )} />
+        <div className="px-4 py-3">
+          {running ? (
+            <span className="flex items-center gap-2 text-xs" style={{ color: "var(--text-3)" }}>
+              <Loader2 size={14} className="animate-spin" /> {T.pullRunning}
+            </span>
+          ) : !lp ? (
+            <span className="text-xs" style={{ color: "var(--text-3)" }}>{T.pullNever}</span>
+          ) : (() => {
+            const pt = lp.ok ? "#22c55e" : "#ef4444";
+            const read = lp.code === "ok";
+            return (
+              <div className="rounded-xl px-3 py-2.5 text-sm flex items-start gap-2"
+                style={{ background: `${pt}14`, border: `1px solid ${pt}55`, color: "var(--text-1)" }}>
+                {lp.ok ? <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" style={{ color: pt }} />
+                  : <AlertTriangle size={16} className="mt-0.5 flex-shrink-0" style={{ color: pt }} />}
+                <div className="min-w-0">
+                  <div>{read ? fill(T.pullDone, lp) : (T.r[lp.code] || T.r.status)}</div>
+                  {lp.error_count > 0 && <div>{fill(T.pullErrors, { n: lp.error_count })}</div>}
+                  {(lp.errors || []).slice(0, 5).map((e, i) => (
+                    <div key={i} className="text-xs break-words" style={{ color: "var(--text-3)" }}>
+                      {[e.hub, e.message].filter(Boolean).join(" · ")}
+                    </div>
+                  ))}
+                  <div className="text-xs mt-0.5 break-words" style={{ color: "var(--text-3)" }}>
+                    {fill(T.lastRun, { at: fmtAt(lp.at), by: lp.by === "auto" ? T.auto : (lp.by || "—"), s: Math.max(1, Math.round((lp.ms || 0) / 1000)) })}
+                    {lp.message ? ` · ${lp.message}` : ""}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

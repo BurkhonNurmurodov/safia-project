@@ -7059,3 +7059,98 @@ class TechnologistCell(Base):
                              nullable=False, index=True)
     cell_id = Column(Integer, ForeignKey("cells.id", ondelete="CASCADE"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+# ── The Hub task sync (docs/hub-sync.md; contract docs/plan-hub-sync-contract.md) ──
+# A task is kept in the contract's own shape: `fields` holds every field by its
+# contract key ("title", "owner", "haccp.round", …) exactly as received, and
+# `fat` is its fieldUpdatedAt — the wire strings, sent back unchanged so the
+# nightly comparison never finds a difference that is only formatting.
+
+class HubTask(Base):
+    __tablename__ = "hub_tasks"
+
+    id = Column(Integer, primary_key=True)             # ids.partner = str(id)
+    hub_id = Column(String(100), nullable=True, unique=True)
+    number = Column(String(100), nullable=True)
+    kind = Column(String(8), nullable=False, default="task", server_default="task")
+    origin = Column(String(8), nullable=False)         # the app it was created in
+    created_wire = Column(String(40), nullable=False)  # createdAt as received
+    fields = Column(JSONB, nullable=False)
+    fat = Column(JSONB, nullable=False)
+    # "hub" = deleted in the Hub: archived here and no longer synced (a 410).
+    deleted_in = Column(String(8), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    # The Hub answered 410 to one of our events: shown as deleted there, never
+    # archived for it (only task.deleted or the nightly pull archive).
+    hub_refused_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class HubComment(Base):
+    """Add-only, merged by its UUID."""
+    __tablename__ = "hub_comments"
+
+    id = Column(String(36), primary_key=True)
+    task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    author = Column(JSONB, nullable=False)             # {"name": …}
+    text = Column(Text, nullable=False)
+    at = Column(String(40), nullable=False)
+
+
+class HubFile(Base):
+    """A file's details (FileMeta) — the bytes live in the Hub. A removed file
+    keeps its row (`removed_at`), so it is listed in removedFileIds and never
+    added back."""
+    __tablename__ = "hub_files"
+
+    id = Column(String(36), primary_key=True)
+    task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    meta = Column(JSONB, nullable=False)
+    removed_at = Column(DateTime(timezone=True), nullable=True)
+    local_path = Column(String(300), nullable=True)    # the IMS's own copy, when kept
+
+
+class HubDecision(Base):
+    """A HACCP reviewer's decision — add-only, merged by its UUID."""
+    __tablename__ = "hub_decisions"
+
+    id = Column(String(36), primary_key=True)
+    task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    data = Column(JSONB, nullable=False)               # {id, by, action, note, at, round}
+
+
+class HubHistory(Base):
+    """Every change applied to a task, with the app it came from."""
+    __tablename__ = "hub_history"
+
+    id = Column(Integer, primary_key=True)
+    task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_id = Column(String(36), nullable=True)
+    type = Column(String(40), nullable=False)
+    origin = Column(String(8), nullable=False)         # hub | partner | pull
+    actor = Column(JSONB, nullable=True)
+    at = Column(String(40), nullable=True)
+    data = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class HubMarker(Base):
+    """A task deleted in the IMS — erased here, its IDs kept for good."""
+    __tablename__ = "hub_markers"
+
+    id = Column(Integer, primary_key=True)
+    partner_id = Column(String(100), nullable=False, index=True)
+    hub_id = Column(String(100), nullable=True, index=True)
+    deleted_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class HubSeenEvent(Base):
+    """An eventId already applied — a repeat is answered as a duplicate (≥ 30 days)."""
+    __tablename__ = "hub_seen_events"
+
+    event_id = Column(String(36), primary_key=True)
+    local_id = Column(String(100), nullable=False)
+    seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+

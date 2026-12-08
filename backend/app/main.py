@@ -831,6 +831,10 @@ async def lifespan(app: FastAPI):
     # catch up after boot (mirrored in passenger_wsgi.py).
     from app.services.brak_sync import register_jobs as register_brak_jobs
     run(register_brak_jobs)
+    # The Hub task sync: our nightly pull of the Hub's tasks at 03:00
+    # (mirrored in passenger_wsgi.py).
+    from app.services.hub_engine import register_jobs as register_hub_jobs
+    run(register_hub_jobs)
     # «Hisobotlar» Personnel → Verifix time kinds: read the current month every
     # three hours (the month before until the 7th), catch up after boot
     # (mirrored in passenger_wsgi.py).

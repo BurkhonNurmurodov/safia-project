@@ -6,18 +6,20 @@
 - ``/api/admin/hub`` — the «Hub» card: the keys, the Hub's address, the test.
   An admin or the tab's grant (``admin.tab.hub``).
 """
+import json
 import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.capabilities import require_tab
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.routers.verifix import _who
-from app.services import action_log, hub_sync
+from app.services import action_log, hub_engine, hub_sync
 
 log = logging.getLogger(__name__)
 
@@ -42,23 +44,66 @@ def _refused(request: Request, db: Session) -> Optional[JSONResponse]:
     return None
 
 
+MAX_BODY = 1024 * 1024          # the contract's request limit
+
+
+def _key_refused(request: Request) -> Optional[JSONResponse]:
+    with SessionLocal() as db:
+        return _refused(request, db)
+
+
 @ext.post("/events")
-def receive_event(request: Request, db: Session = Depends(get_db)):
-    # The body is not read: until the sync engine exists nothing is saved, and
-    # a 200 would say it was. A 5xx makes the Hub retry on its schedule.
-    return _refused(request, db) or _error(
-        503, "not_ready", "The IMS side of the sync is being built. Retry later.")
+async def receive_event(request: Request):
+    # async only to read the body with a cap; every DB step runs in the pool.
+    refused = await run_in_threadpool(_key_refused, request)
+    if refused is not None:
+        return refused
+    try:
+        if int(request.headers.get("content-length") or 0) > MAX_BODY:
+            return _error(413, "too_large", "The event is over 1 MB.")
+    except ValueError:
+        return _error(400, "invalid_event", "A bad Content-Length.")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_BODY:
+            return _error(413, "too_large", "The event is over 1 MB.")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return _error(400, "invalid_event", "The body is not UTF-8 JSON.")
+    try:
+        status, out = await run_in_threadpool(hub_engine.receive, body)
+    except Exception:                                     # noqa: BLE001
+        log.exception("[HUB] event not saved")
+        return _error(500, "internal", "The IMS could not save the event. Retry later.")
+    if status != 200:
+        log.info("[HUB] event %s answered %s %s", (body or {}).get("eventId") if isinstance(body, dict) else None,
+                 status, out["error"]["code"])
+    return JSONResponse(out, status_code=status)
 
 
 @ext.get("/tasks")
-def list_tasks(request: Request, db: Session = Depends(get_db)):
-    # No Hub task is held yet, and no deletion marker exists.
-    return _refused(request, db) or {"tasks": [], "nextCursor": None}
+def list_tasks(request: Request, cursor: Optional[str] = None, limit: int = hub_engine.PAGE,
+               db: Session = Depends(get_db)):
+    refused = _refused(request, db)
+    if refused is not None:
+        return refused
+    try:
+        return hub_engine.list_page(db, cursor, limit)
+    except ValueError:
+        return _error(400, "invalid_cursor", "Pass back the nextCursor you were given.")
 
 
 @ext.get("/tasks/{task_id}")
-def get_task(task_id: str, request: Request, db: Session = Depends(get_db)):
-    return _refused(request, db) or _error(404, "task_unknown", "The IMS does not have this task.")
+def get_task(task_id: str, request: Request, side: str = "partner", db: Session = Depends(get_db)):
+    refused = _refused(request, db)
+    if refused is not None:
+        return refused
+    if side not in ("hub", "partner"):
+        return _error(400, "invalid_side", "side is hub or partner.")
+    status, out = hub_engine.get_one(db, task_id, side)
+    return out if status == 200 else JSONResponse(out, status_code=status)
 
 
 @ext.get("/directory")
@@ -71,9 +116,14 @@ def get_directory(request: Request, db: Session = Depends(get_db)):
 router = APIRouter(prefix="/api/admin/hub", tags=["hub-sync"])
 
 
+def _config(db: Session) -> dict:
+    return {**hub_sync.config(db), "last_pull": hub_engine.last_pull(db),
+            "pull_running": hub_engine.pull_running(), "tasks": hub_engine.counts(db)}
+
+
 @router.get("")
 def get_hub(db: Session = Depends(get_db), _: dict = Depends(require_tab("hub"))):
-    return hub_sync.config(db)
+    return _config(db)
 
 
 class HubIn(BaseModel):
@@ -103,7 +153,7 @@ def save_hub(body: HubIn, db: Session = Depends(get_db), admin: dict = Depends(r
     action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
                       details=details, changes=changes)
     log.info("hub: %s saved the connection (%s)", _who(admin), ", ".join(sorted(changed)) or "no change")
-    return hub_sync.config(db)
+    return _config(db)
 
 
 class KeyIn(BaseModel):
@@ -120,9 +170,18 @@ def rotate_key(body: KeyIn, db: Session = Depends(get_db), admin: dict = Depends
     action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
                       details=[("key_a", body.action)])
     log.info("hub: %s rotated key A (%s)", _who(admin), body.action)
-    return hub_sync.config(db)
+    return _config(db)
 
 
 @router.post("/test")
 def test_hub(db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
     return hub_sync.run_test(db, _who(admin))
+
+
+@router.post("/pull")
+def run_pull(db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
+    """The nightly pull, now — on a thread; the card polls GET for its report."""
+    started = hub_engine.pull_later(_who(admin))
+    action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
+                      details=[("pull", "started" if started else "running")])
+    return {**_config(db), "pull_running": True}

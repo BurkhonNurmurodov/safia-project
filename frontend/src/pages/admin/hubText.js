@@ -25,6 +25,10 @@ const uz = {
   testTitle: "Ulanish testi", test: "Tekshirish",
   testing: "Hubga murojaat qilinmoqda…", saveFirst: "Avval saqlang", never: "Hali tekshirilmagan",
   lastRun: "{at} · {by} · {s} s",
+  pullTitle: "Kechki tekshiruv", pullSub: "Har kecha 03:00 · IMSda {held} ta Hub vazifasi",
+  pullRun: "Hozir tekshirish", pullRunning: "Hubning vazifalari o'qilmoqda…", pullNever: "Hali o'tkazilmagan",
+  pullDone: "{checked} ta vazifa ko'rildi · yangi {created} · tuzatildi {repaired} · arxivlandi {archived}",
+  pullErrors: "{n} ta vazifani o'qib bo'lmadi", auto: "avtomatik",
   r: {
     ok: "Ulandi — Hub {people} kishi va {departments} bo'limni qaytardi",
     no_base: "Hub manzili kiritilmagan",
@@ -38,6 +42,7 @@ const uz = {
     shape: "Hub javobi shartnomaga mos emas",
     network: "Hubga ulanib bo'lmadi",
     timeout: "Hub o'z vaqtida javob bermadi",
+    crash: "Tekshiruv xato bilan to'xtadi",
   },
 };
 
@@ -60,6 +65,10 @@ const uz_cyrl = {
   testTitle: "Уланиш тести", test: "Текшириш",
   testing: "Hubга мурожаат қилинмоқда…", saveFirst: "Аввал сақланг", never: "Ҳали текширилмаган",
   lastRun: "{at} · {by} · {s} с",
+  pullTitle: "Кечки текширув", pullSub: "Ҳар кеча 03:00 · IMSда {held} та Hub вазифаси",
+  pullRun: "Ҳозир текшириш", pullRunning: "Hubнинг вазифалари ўқилмоқда…", pullNever: "Ҳали ўтказилмаган",
+  pullDone: "{checked} та вазифа кўрилди · янги {created} · тузатилди {repaired} · архивланди {archived}",
+  pullErrors: "{n} та вазифани ўқиб бўлмади", auto: "автоматик",
   r: {
     ok: "Уланди — Hub {people} киши ва {departments} бўлимни қайтарди",
     no_base: "Hub манзили киритилмаган",
@@ -73,6 +82,7 @@ const uz_cyrl = {
     shape: "Hub жавоби шартномага мос эмас",
     network: "Hubга уланиб бўлмади",
     timeout: "Hub ўз вақтида жавоб бермади",
+    crash: "Текширув хато билан тўхтади",
   },
 };
 
@@ -95,6 +105,10 @@ const ru = {
   testTitle: "Проверка связи", test: "Проверить",
   testing: "Обращаемся к Hub…", saveFirst: "Сначала сохраните", never: "Ещё не проверялось",
   lastRun: "{at} · {by} · {s} с",
+  pullTitle: "Ночная сверка", pullSub: "Каждую ночь в 03:00 · в IMS задач Hub: {held}",
+  pullRun: "Сверить сейчас", pullRunning: "Читаем задачи Hub…", pullNever: "Ещё не проводилась",
+  pullDone: "Проверено задач: {checked} · новых {created} · исправлено {repaired} · в архив {archived}",
+  pullErrors: "Не удалось прочитать задач: {n}", auto: "автоматически",
   r: {
     ok: "Связь есть — Hub вернул {people} чел. и {departments} отд.",
     no_base: "Адрес Hub не указан",
@@ -108,6 +122,7 @@ const ru = {
     shape: "Ответ Hub не соответствует договору",
     network: "Не удалось связаться с Hub",
     timeout: "Hub не ответил вовремя",
+    crash: "Сверка остановилась с ошибкой",
   },
 };
 
@@ -130,6 +145,10 @@ const en = {
   testTitle: "Connection test", test: "Test",
   testing: "Calling the Hub…", saveFirst: "Save first", never: "Not tested yet",
   lastRun: "{at} · {by} · {s} s",
+  pullTitle: "Nightly check", pullSub: "Every night at 03:00 · {held} Hub tasks in the IMS",
+  pullRun: "Check now", pullRunning: "Reading the Hub's tasks…", pullNever: "Not run yet",
+  pullDone: "{checked} tasks checked · {created} new · {repaired} repaired · {archived} archived",
+  pullErrors: "{n} tasks could not be read", auto: "automatic",
   r: {
     ok: "Connected — the Hub returned {people} people and {departments} departments",
     no_base: "The Hub's address is not set",
@@ -143,6 +162,7 @@ const en = {
     shape: "The Hub's answer does not match the contract",
     network: "Could not reach the Hub",
     timeout: "The Hub did not answer in time",
+    crash: "The check stopped with an error",
   },
 };
 

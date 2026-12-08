@@ -67,21 +67,74 @@ its «Partner app».
     are not listed. **`match_key` (exact, case and repeated spaces ignored) is
     the ONE fold** an incoming name will be matched with — change the list and
     the matching together.
-  - `GET /tasks` — `{"tasks": [], "nextCursor": null}`: true while the IMS
-    holds no Hub task and no deletion marker.
-  - `GET /tasks/{id}` — `404 task_unknown`.
-  - `POST /events` — **`503 not_ready`, body unread**, until the sync engine
-    exists: a `200` would claim a change was saved, and a `400` / `404` /
-    `410` would each make the Hub act (fail the event, resend the task, stop
-    syncing it). A 5xx makes it retry on its schedule (72 hours).
+  - `GET /tasks`, `GET /tasks/{id}`, `POST /events` — **real since phase 2**
+    (below); until then `[]`, `404` and `503 not_ready`.
 - **The card «Hub»** (`/panel/hub`, `pages/admin/HubSettings.jsx`, words in
   `hubText.js`): «Bizning tomon» — our address (this origin +
   `OUR_PATH`) and key A with copy buttons, the rotation, the Hub's last call;
   «Hub tomoni» — its address and key B; «Ulanish testi». An admin or the
   tab's grant (`admin.tab.hub`, in `capabilities.ADMIN_TABS`).
 
-**Next phases** (each its own change): the sync engine — the tables (tasks,
-comments, file details, HACCP decisions, deletion markers, seen `eventId`s,
-the outbox), `POST /events` applying every rule of the contract, the sender
-with its retries and per-task order, the nightly pull at 03:00 and the
-admin's retry button; then the admin-only tasks page.
+## The Hub task sync — phase 2, receiving (2026-12-08)
+
+**What the Hub sends is SAVED and answered by the contract** — the receiving
+half of the sync engine. The sending half (the outbox sender) comes with the
+admin-only tasks page: until a person can change a task here, the IMS has
+nothing of its own to send; its outbox table comes with it.
+
+- **The tables** (`models.py`, created by `create_all`): `hub_tasks` (one row
+  per task; our id `str(id)` is the contract's `ids.partner`, `hub_id` the
+  Hub's), `hub_comments`, `hub_files` (FileMeta only — the bytes are the
+  Hub's; a removed file keeps its row with `removed_at`, so it is never added
+  back), `hub_decisions` (HACCP), `hub_history` (every applied change with its
+  origin: `hub` or `pull`), `hub_markers` (tasks deleted HERE — none yet),
+  `hub_seen_events` (each `eventId`, ≥ 30 days). Every id (comment, file,
+  decision, `eventId`) is kept AS RECEIVED — checked to be a UUID, never
+  re-spelt, because both sides match ids by their spelling.
+- **A task is kept in the contract's own form**: `fields` = every field by its
+  `fieldUpdatedAt` key (`haccp.result` dotted, plus `decision`, `haccp.round`,
+  `recurrenceOf`), `fat` = its `fieldUpdatedAt` — the WIRE strings as received,
+  compared as datetimes, sent back unchanged. `haccp` goes OUT nested; IN, a
+  nested `haccp: {…}` and dotted keys both read (the contract shows nested in
+  the Task object and dotted keys in `changes` — not yet confirmed which the
+  Hub sends).
+- **`services/hub_rules.py` is THE rule book, with no database**
+  (`tests/test_hub_rules.py`): field checks, «latest change wins» per key
+  (later wins, an EQUAL time goes to the Hub's value — we are the Partner),
+  the decision carried by `done` / `revision` / `rejected` and cleared on
+  leaving `done` / `rejected`, the «Результат: …» comment (id = `eventId`)
+  and a HACCP decision added even when their status loses, `haccp.round` only
+  grows, comments / files / decisions merged by UUID, `merge_full` for a whole
+  task (strict for `task.created`, skip-and-report for the pull).
+- **`services/hub_engine.py` saves**: `receive` — the envelope and data
+  checked first (`400 invalid_event`), then the `eventId` (a repeat is
+  `200 duplicate:true` with its `localId`, a `task.deleted` retry included),
+  the task found by our id, else the Hub's, ROW-LOCKED, `410 task_deleted`
+  when deleted here (a marker) or in the Hub, `404 task_unknown` otherwise
+  (a `task.created` makes it), applied, history + seen row, ONE commit, then
+  `200`. A parallel save of the same event or task → one retry. `task.deleted`
+  archives (`deleted_in = "hub"`, `archived`) and every later event is `410`.
+  Nothing it applies enters the outbox (no echo).
+- **The door** (`routers/hub_sync.py`): `POST /events` is `async` ONLY to read
+  the body under the 1 MB cap (`413 too_large`); the key check and the save
+  run in the thread pool. Bad JSON → `400`; an unexpected failure → `500` in
+  the contract's shape (the Hub retries). `GET /tasks` pages tasks by id, then
+  markers (a Hub-deleted task is listed `{ids, deleted:true, deletedAt}`), an
+  opaque cursor; `GET /tasks/{id}?side=` the full task.
+- **Our nightly pull** (`hub_engine.pull`, 03:00 Tashkent, `register_jobs`,
+  mirrored in `passenger_wsgi.py`; «Hozir tekshirish» on the card,
+  `POST /api/admin/hub/pull`, on a thread): pages the Hub's `GET /tasks` with
+  key B (≤ 10 requests a second), and by the contract's table archives what the
+  Hub deleted, creates what it lacks (the FIRST run is the initial load) and
+  re-reads a task only when its summary differs — fetched with no DB
+  connection held. A listing failure, `401`, `429`, a timeout stop the run; a
+  task that fails alone is counted and named. The report is kept
+  (`hub_last_pull`) for the card; admins hear ONCE per failure streak and on
+  every run that created, repaired or archived something. `eventId`s older
+  than 31 days are pruned there.
+
+**Next** (one change, with the page): the tasks page (admin-only, granted by
+admins), the local changes writing the outbox in their own transaction, the
+sender (per-task order, the retry ladder to 72 h, `404` → resend the task,
+`410`, failures with the admin's retry button), our uploads to the Hub's
+`POST /files`, and opening a file through a short link.

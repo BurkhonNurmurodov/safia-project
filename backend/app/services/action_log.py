@@ -607,6 +607,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/admin/hub",                            "config", "config.hub_saved"),
     (("POST",),   "/api/admin/hub/key",                        "config", "config.hub_key_rotated"),
     (("POST",),   "/api/admin/hub/test",                       "config", "config.hub_tested"),
+    (("POST",),   "/api/admin/hub/pull",                       "config", "config.hub_pulled"),
 
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),
