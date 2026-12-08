@@ -26,7 +26,8 @@ class MergeSliceRows(unittest.TestCase):
             _op("1854450", "0100", "A1461", 1320, "2026-12-03"),
         ], known, SKU)
         self.assertEqual(added, 1)
-        self.assertEqual(rows[0], stored[0])           # the stored step is kept as it was
+        self.assertEqual(rows[0][:9], stored[0])       # the stored step is kept as it was
+        self.assertEqual(rows[0][9:], [""])            # padded to «Ед.» (no unit known)
         self.assertEqual(rows[1][:4], ["1854450", "0100", "A1461", "F00001225"])
         self.assertIn(("1854450", "0100"), known)
 

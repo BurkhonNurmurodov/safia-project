@@ -69,7 +69,8 @@ from app.services import pp_containers
 from app.services import shift_scope
 from app.services import wc_group
 from app.services import zagruzka_source
-from app.services.pp_parser import read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS
+from app.services.pp_parser import (read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS,
+                                   GRAM_TO_KG, gram_to_kg)
 from app.services.pp_calc import OWN_DATE_WCS
 from app.services.pp_calc import (compute_dashboard, daily_key, is_local_key, line_numbers,
                                    line_keys, line_ident, group_sizes, faza_quantities, takes_sap,
@@ -3428,9 +3429,12 @@ _SLICE_FWD = 7
 
 def _faza_row(op: dict, order_sku: dict) -> list:
     """A parsed фаза operation as the row a stored slice keeps:
-    [order, op, wc, sku, name, plan, status, date, conf]."""
+    [order, op, wc, sku, name, plan, status, date, conf, unit] — `unit` is the
+    one plan and conf are in (`pp_parser.GRAM_TO_KG` for a step SAP counts in
+    grams; a slice stored before 2026-12-08 has no unit)."""
     return [op["order"], op["op"], op["wc"], order_sku.get(op["order"]) or "—",
-            op["name"], op["plan"], op["status"], op["date"], op["conf"]]
+            op["name"], op["plan"], op["status"], op["date"], op["conf"],
+            op.get("unit") or ""]
 
 
 def _stored_op_keys(db, day: date) -> set:
@@ -3453,7 +3457,10 @@ def merge_slice_rows(stored_rows, ops, known: set, order_sku: dict):
     stored anywhere in the window — updated in place. A step already stored is
     never added again (a slice counted twice counts its plan twice) and never
     rewritten (what an earlier file said about it stays)."""
-    rows = list(stored_rows or [])
+    # A slice stored before the «Ед.» column is padded to it (blank = no
+    # unit known), so the rows it gains line up under the same header.
+    rows = [list(r) + [""] * (len(FAZA_COLUMNS) - len(r)) if len(r) < len(FAZA_COLUMNS)
+            else r for r in (stored_rows or [])]
     added = 0
     for op in ops:
         key = (str(op["order"]), str(op["op"]))
@@ -3486,6 +3493,7 @@ def _merge_earlier_slices(db, day: date, earlier: dict, order_sku: dict, filenam
         elif added:
             glob.rows = rows
             glob.row_count = len(rows)
+            glob.columns = FAZA_COLUMNS
 
 
 def _load_slices(db, lo: date, hi: date) -> dict:
@@ -3504,6 +3512,20 @@ def _load_slices(db, lo: date, hi: date) -> dict:
     for up in ups:
         by_date.setdefault(up.date, []).append(up)
 
+    # Grams read as kilograms (`pp_parser.GRAM_TO_KG`, 2026-12-08). A row
+    # stored with no unit is a raw SAP figure; if a newer row of the same
+    # (SKU, work centre, step) in the window was read from grams, so was it.
+    grams = {(str(r[3]), str(r[2] or ""), str(r[1] or ""))
+             for up in ups if up.file_type == "faza" for r in (up.rows or [])
+             if len(r) > 9 and r[9] == GRAM_TO_KG}
+
+    def _plan(r) -> float:
+        p = _num(r[5])
+        if grams and not (len(r) > 9 and r[9]) and \
+                (str(r[3]), str(r[2] or ""), str(r[1] or "")) in grams:
+            return gram_to_kg(p)
+        return p
+
     ops: dict = {}
     orders: dict = {}
     for d, ups_d in by_date.items():
@@ -3512,8 +3534,8 @@ def _load_slices(db, lo: date, hi: date) -> dict:
         faza_ups = [u for u in ups_d if u.file_type == "faza"]
         faza_ups = [u for u in faza_ups if u.manager_id is None] or faza_ups
         ops[d] = [
-            # stored faza row: [order, op, wc, sku, name, plan, status, date, conf]
-            {"order": str(r[0]), "op": str(r[1] or ""), "wc": str(r[2] or ""), "plan": _num(r[5]),
+            # stored faza row: [order, op, wc, sku, name, plan, status, date, conf, unit]
+            {"order": str(r[0]), "op": str(r[1] or ""), "wc": str(r[2] or ""), "plan": _plan(r),
              "sku": (str(r[3]) if len(r) > 3 and r[3] and r[3] != "—" else None),
              "date": (r[7] if len(r) > 7 and r[7] else d)}
             for up in faza_ups for r in (up.rows or [])

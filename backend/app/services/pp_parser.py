@@ -39,6 +39,26 @@ from app.services.latin_code import latin_code
 # started 29.08, due 30.08). Exactly ONE date may be read here — a row kept on both
 # days is counted in FULL twice, in the loaded minutes as well as the quantity.
 FZ_ORDER, FZ_OP, FZ_WC, FZ_NAME, FZ_PLAN, FZ_STATUS, FZ_DATE, FZ_CONF = 1, 2, 3, 4, 5, 7, 8, 10
+# Col F «ЕдиницИзмеренОперац» — the unit col E and col J are counted in.
+FZ_UNIT = 6
+
+# GRAMS ARE READ AS KILOGRAMS (2026-12-08, the operator: «whenever I upload the
+# file, always convert it in the kilograms»). SAP counts some steps in grams —
+# 132 of the 8.12 file's steps, e.g. A2731's base for Муравейник F00002080,
+# order 1860347: 16 200 «Г» beside a catalog line counted in kg (ПЛАН 19), so
+# «SAP reja» read 16 200 (+16 181). A step in grams has its quantity (col E)
+# and its confirmed output (col J) divided by 1000 HERE, at the read, so every
+# figure downstream is kg; the stored row's «Ед.» says `GRAM_TO_KG`. A slice
+# stored before this has no unit: `production._load_slices` converts its rows
+# whose (SKU, work centre, step) a newer slice marks as grams. «Поставлено»
+# (the заголовок) is in the ORDER's unit and is not touched.
+GRAM_UNITS = frozenset({"г", "гр", "g", "gr"})
+GRAM_TO_KG = "КГ ← Г"
+
+
+def gram_to_kg(v) -> float:
+    """A quantity in grams, in kilograms (float noise rounded off)."""
+    return round(float(v or 0) / 1000.0, 6)
 # заголовок (order headers)
 ZG_ORDER, ZG_SKU, ZG_PLANT, ZG_ORDQTY, ZG_DELIV, ZG_CONF, ZG_DATE, ZG_NAME, ZG_STATUS = 1, 2, 4, 5, 6, 7, 11, 12, 13
 # ZG_DATE is the order's FINISH day, «БазисСрокКонца». Until 2026-11-28 it was
@@ -63,7 +83,7 @@ _ZG_DUE_HEADS = ("конц",)
 OP_DAY_SKUS = frozenset({"F00000548"})
 
 # render-ready headers for the view switcher (faza shows the resolved SKU)
-FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв."]
+FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв.", "Ед."]
 ZAGA_COLUMNS = ["Заказ", "SKU", "Завод", "Кол-во заказа", "Поставлено", "Подтв.", "Дата", "Наименование", "Статус"]
 
 _SAP_RE = re.compile(r"^[A-Za-z]\d{5,}$")    # material / SKU: F00002310, S00000101
@@ -184,15 +204,20 @@ def _extract_faza(ws, target_date: date | None, own_wcs: set[str]) -> dict:
             continue
         if own_wcs and wc not in own_wcs:
             continue
+        plan, conf = _num(_get(row, FZ_PLAN)), _num(_get(row, FZ_CONF))
+        unit = _str(_get(row, FZ_UNIT))
+        if unit.lower().rstrip(".") in GRAM_UNITS:      # grams → kg (GRAM_TO_KG)
+            plan, conf, unit = gram_to_kg(plan), gram_to_kg(conf), GRAM_TO_KG
         raw.append({
             "order": order,
             "op": _str(_get(row, FZ_OP)),
             "wc": wc,
             "name": _str(_get(row, FZ_NAME)),
-            "plan": _num(_get(row, FZ_PLAN)),
+            "plan": plan,
             "status": _str(_get(row, FZ_STATUS)),
             "date": d.isoformat() if d else "",
-            "conf": _num(_get(row, FZ_CONF)),
+            "conf": conf,
+            "unit": unit,
         })
     return {"raw": raw, "dates": sorted(dates), "seen": seen}
 
