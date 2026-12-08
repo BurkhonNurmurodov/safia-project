@@ -278,6 +278,25 @@ STEP_DAY_SHIFT: dict = {("F00001225", "A2751"): -1}
 SPLIT_WCS: frozenset = frozenset({"A1231"})
 STEP_OP_FROM = date(2026, 12, 7)
 
+# Teams whose every фаза step counts on the date SAP gives THAT step (its own
+# «Дата»), not on its order's finish day — the operator, 2026-12-08, Suvonov
+# Elshod's unit: «put plan where actually it should be, if it's 8 then 8th
+# plan». F00001139 on 8.12: order 1858862 (432) did its A1435/A1436 steps on
+# 7.12 and only its last step (0140, A1431) on 8.12, order 1860816 (432) every
+# step on 8.12 — read by the finish day, A1435 and A1436 showed 864 for the
+# 8th; by the step's own date they read 432 and A1431 864. ONE rule beside
+# `step_day`, read in `ops_for_day`; a stored day changes only when it is
+# ingested again. The teams are Suvonov's alone (no other unit's catalog
+# names them, checked 2026-12-08).
+OWN_DATE_WCS: frozenset = frozenset({"A1431", "A1432", "A1433", "A1434", "A1435", "A1436"})
+OWN_DATE_FROM = date(2026, 12, 8)
+
+
+def own_date(day, wc) -> bool:
+    """Does a step at `wc` count on its own date on `day`? THE test."""
+    d = _as_day(day)
+    return d is not None and d >= OWN_DATE_FROM and _key(wc) in OWN_DATE_WCS
+
 
 def norm_op(op) -> str | None:
     """A ONE-step «Опер.» code in its file spelling («40» → «0040»), or None for a
@@ -395,6 +414,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
                 kept.append(op)
             continue
         due = _as_day((order_due or {}).get(op.get("order")))
+        if own_date(d, op.get("wc")):
+            due = None          # its own date answers (`OWN_DATE_WCS`)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))

@@ -13100,6 +13100,91 @@ def sap_qty_suvonov_off() -> None:
         db.close()
 
 
+# 8 Dec — Suvonov Elshod's teams count each SAP step on its OWN date
+# (`pp_calc.OWN_DATE_WCS`, the operator: «put plan where actually it should
+# be, if it's 8 then 8th plan»). The 8th was stored by the finish-day rule
+# (F00001139 read 864 at A1435/A1436, 432 really worked there), so its «SAP
+# reja» / «SAP fakt» at those teams are re-read once from the stored file:
+# a pair with steps dated the 8th takes their numbers, a pair with none reads
+# 0. SAP snapshot only — no typed ПЛАН/ФАКТ is read, written or cleared.
+SUVONOV_OWN_DATE_FLAG = "oneshot:sap_own_date_suvonov_dec08"
+
+
+def sap_own_date_suvonov() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import (_moved_out_exclude, _sap_scope_of,
+                                         _scoped_faza, _stored_slices)
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+    import json
+    from app.services.pp_calc import OWN_DATE_WCS, faza_quantities
+
+    day = _date(2026, 12, 8)
+    title = "SAP reja o'z sanasida · Suvonov Elshod — 8 dekabr"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_OWN_DATE_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_OWN_DATE_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Suvonov own-date: nothing done — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+        faza_ops, order_sku, order_deliv = _stored_slices(db, day)
+        products, own_wcs, catalog_skus = _sap_scope_of(pp_catalog.at(db, m.id, day))
+        agg = faza_quantities(_scoped_faza(
+            faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
+            _moved_out_exclude(db, m.id, day, products)), day)
+        agg = {k: v for k, v in agg.items() if (k[1] or "").strip().upper() in OWN_DATE_WCS}
+        rows = {(r.sap_code, r.work_center): r for r in db.query(PPDaily).filter(
+            PPDaily.manager_id == m.id, PPDaily.date == day)
+            if (r.work_center or "").strip().upper() in OWN_DATE_WCS}
+        changed = []
+        for k in set(rows) | set(agg):
+            a = agg.get(k) or {"plan_qty": 0.0, "actual_qty": 0.0}
+            row = rows.get(k)
+            if row is None:
+                row = PPDaily(manager_id=m.id, date=day, sap_code=k[0], work_center=k[1],
+                              plan_qty=0, actual_qty=0)
+                db.add(row)
+            old = (float(row.plan_qty or 0), float(row.actual_qty or 0))
+            new = (float(a["plan_qty"]), float(a["actual_qty"]))
+            if old != new:
+                changed.append((k, old, new))
+            row.plan_qty, row.actual_qty = new
+        db.flush()
+        if changed:
+            action_log.record_system(
+                "shopfloor", "production.override_set", target_kind="override",
+                target_id=f"{m.id}:{day}", target_name=m.name, unit_id=m.id, day=day,
+                details=[("date", str(day)), ("sap_pairs", len(changed))],
+                reason="Suvonov: SAP reja har bosqich o'z sanasida (one-shot 2026-12-08)")
+        db.add(AppSetting(key=SUVONOV_OWN_DATE_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(),
+             "changed": [[k[0], k[1], o[0], o[1], n[0], n[1]] for k, o, n in sorted(changed)]})))
+        db.commit()
+        print(f"[startup] Suvonov own-date 8 Dec: {len(changed)} pairs changed")
+        _dm_report("ok", title, status=f"{len(changed)} ta SAP pozitsiya o'zgardi",
+                   rows=[("🔁", f"{k[0]} · {k[1]}", [f"{o[0]:g} → {n[0]:g}"])
+                         for k, o, n in sorted(changed) if o[0] != n[0]][:25],
+                   notes=[("ℹ️", "Faqat «SAP reja / SAP fakt» ustunlari; qo'lda yozilgan "
+                                 "Reja va Fakt tegilmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov own-date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 def add_pp_daily_by_op() -> None:
     """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.SPLIT_WCS`): a
     phase-split pair's early steps beside its snapshot. Additive, nullable —
