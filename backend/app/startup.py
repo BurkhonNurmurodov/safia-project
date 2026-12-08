@@ -14414,6 +14414,92 @@ def shift1_copy_dec04() -> None:
                      date(2026, 12, 4), date(2026, 12, 5))
 
 
+# 8 Dec, 08:20: «can you make plans for 07.12.2026 getting from 08.12.2026 only
+# For Suvonov Elshod», asked which way: 7 Dec → 8 Dec. His unit reads ПЛАН from
+# SAP since 7 Dec (`services/sap_qty`), so a typed ПЛАН on a SAP-coded line is
+# ignored there — only his CODE-LESS lines (`pp_calc.is_local_key`) are copied.
+# The standing rule holds: a code-less ПЛАН already typed for the 8th leaves
+# the unit untouched; «Navbat» comes along where the 8th has none; no people.
+SUVONOV_COPY_FLAG = "oneshot:suvonov_plan_dec07_to_dec08"
+
+
+def suvonov_plan_dec07_to_dec08() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.models import PPLineDaily
+    from app.services import action_log, pp_catalog
+    from app.services.day_state import day_state
+    from app.services.people import fold_name
+    from app.services.pp_calc import is_local_key
+
+    src, dst = date(2026, 12, 7), date(2026, 12, 8)
+    title = "Suvonov Elshod · reja 07.12 → 08.12 (SAP kodisiz qatorlar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": PLAN_CARRY_LOCK})
+        if db.query(AppSetting).filter_by(key=SUVONOV_COPY_FLAG).first():
+            db.rollback()
+            return
+        today = datetime.now(ZoneInfo("Asia/Tashkent")).date()
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False))
+                 if (lambda ts: any(t.startswith(("suvonov", "suvanov")) for t in ts)
+                     and any(t.startswith(("elshod", "elshad")) for t in ts))(fold_name(m.name).split())]
+        rows = []
+        if today > dst:
+            rows.append(("⏭", "O'tkazib yuborildi", f"bugun {today:%d.%m}, 08.12 o'tib ketgan"))
+        elif not units:
+            rows.append(("🔎", "Bo'linma topilmadi", "Suvonov Elshod"))
+        for m in (units if today <= dst else []):
+            pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+            if day_state(db, m.id, dst)[0] != "open":
+                rows.append(("🔒", m.name, "08.12 yopilgan — tegilmadi"))
+                continue
+            have = {(r.qty_key, r.work_center, r.line_key): r for r in db.query(PPLineDaily).filter(
+                PPLineDaily.manager_id == m.id, PPLineDaily.date == dst)}
+            if any(is_local_key(k[0]) and r.plan_override and r.plan_override > 0
+                   for k, r in have.items()):
+                rows.append(("✋", m.name, "08.12 da SAP kodisiz qatorlarga reja yozilgan — tegilmadi"))
+                continue
+            n = 0
+            for s_ in db.query(PPLineDaily).filter(PPLineDaily.manager_id == m.id,
+                                                   PPLineDaily.date == src,
+                                                   PPLineDaily.plan_override > 0):
+                if not is_local_key(s_.qty_key):
+                    continue
+                row = have.get((s_.qty_key, s_.work_center, s_.line_key))
+                if row is None:
+                    db.add(PPLineDaily(manager_id=m.id, date=dst, qty_key=s_.qty_key,
+                                       work_center=s_.work_center, line_key=s_.line_key,
+                                       plan_override=s_.plan_override, priority=s_.priority))
+                else:
+                    row.plan_override = s_.plan_override
+                    if row.priority is None:
+                        row.priority = s_.priority
+                n += 1
+            db.flush()
+            rows.append(("✅", m.name, f"{n} ta SAP kodisiz pozitsiya ko'chirildi" if n
+                         else "07.12 da SAP kodisiz qatorlarda reja yo'q — hech narsa ko'chirilmadi"))
+            if n:
+                action_log.record_system(
+                    "shopfloor", "production.override_set", target_kind="override",
+                    target_id=f"{m.id}:{dst}", target_name=m.name, unit_id=m.id, day=dst,
+                    details=[("date", str(dst)), ("from", str(src)), ("lines", n)],
+                    reason="Suvonov: 07.12 rejasi (SAP kodisiz) 08.12 ga ko'chirildi (one-shot 2026-12-08)")
+            print(f"[startup] suvonov plan 7→8 Dec: unit {m.id} {m.name} → {n} lines")
+        db.add(AppSetting(key=SUVONOV_COPY_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, rows=rows,
+                   notes=[("ℹ️", "SAP kodli qatorlar rejasi SAP faylidan o'qiladi (ПЛАН из SAP) — "
+                                "ularga tegilmadi. Odam soni ko'chirilmadi.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] suvonov plan 7→8 Dec failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
 # from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
 # for their units: a 27 Nov row the copy's own transaction stamped (its
