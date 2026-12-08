@@ -115,15 +115,26 @@ export default function TaskerResults() {
   const month = monthPick || thisMonth;
 
   // ── the cascade: plant (server) → shift → brigadir → department ──────────
+  // A filter with nothing else to choose is written down, never offered
+  // (2026-12-08): one shift, one brigadir, one department — and a leader's or
+  // a brigadir's own brigadir (`own`, the cells the server cut them to).
   const cells = useMemo(() => all.flatMap((d) => d.cells), [all]);
   const shifts = useMemo(() => [...new Set(cells.map((c) => c.shift))].sort(), [cells]);
   const shift = shifts.includes(shiftPick) ? shiftPick : null;
+  const fixedBrig = useMemo(() => {
+    const units = (pick) => [...new Map(cells.filter((c) => c.unit_id && pick(c)).map((c) => [c.unit_id, c.unit || `#${c.unit_id}`])).values()];
+    const mine = units((c) => c.own);
+    const every = units(() => true);
+    if (mine.length) return mine.map(tl).join(", ");
+    return every.length <= 1 ? (every.map(tl)[0] || "") : null;
+  }, [cells, tl]);
   const brigOpts = useMemo(() => {
     const seen = new Map();
     cells.forEach((c) => { if (c.unit_id && (shift == null || c.shift === shift)) seen.set(c.unit_id, c.unit || `#${c.unit_id}`); });
     return [...seen].map(([id, name]) => ({ id, name: tl(name) })).sort((a, b) => a.name.localeCompare(b.name));
   }, [cells, shift, tl]);
-  const brig = useMemo(() => (Array.isArray(brigPick) ? brigPick : []).filter((id) => brigOpts.some((b) => b.id === id)), [brigPick, brigOpts]);
+  const brig = useMemo(() => (fixedBrig != null || !Array.isArray(brigPick) ? [] : brigPick)
+    .filter((id) => brigOpts.some((b) => b.id === id)), [fixedBrig, brigPick, brigOpts]);
   const depts = useMemo(() => all
     .map((d) => ({ ...d, scoped: d.cells.filter((c) => (shift == null || c.shift === shift) && (!brig.length || brig.includes(c.unit_id))) }))
     .filter((d) => d.scoped.length)
@@ -150,7 +161,9 @@ export default function TaskerResults() {
   const narrowed = (x, n) => (x ? fill(T.narrowedBy, { x, n }) : null);
   const sections = [];
   if (factorySection) sections.push(factorySection);
-  if (shifts.length > 1) {
+  if (shifts.length === 1) {
+    sections.push({ key: "shift", icon: Layers, label: T.fShift, static: true, display: fill(T.shiftN, { n: shifts[0] }) });
+  } else if (shifts.length > 1) {
     sections.push({
       key: "shift", icon: Layers, label: T.fShift, active: shift != null,
       display: shift ? fill(T.shiftN, { n: shift }) : "", onClear: () => setShift(null),
@@ -161,7 +174,9 @@ export default function TaskerResults() {
       ),
     });
   }
-  sections.push({
+  if (fixedBrig != null) {
+    if (fixedBrig) sections.push({ key: "brig", icon: UserCog, label: T.fBrig, static: true, display: fixedBrig });
+  } else sections.push({
     key: "brig", icon: UserCog, label: T.fBrig, active: brig.length > 0,
     display: brigName, onClear: () => setBrig([]),
     render: () => (
@@ -169,7 +184,9 @@ export default function TaskerResults() {
         note={narrowed(shift && fill(T.shiftN, { n: shift }), brigOpts.length)} />
     ),
   });
-  sections.push({
+  if (all.length === 1) {
+    sections.push({ key: "dept", icon: Building2, label: T.fDept, static: true, display: tx(all[0].name) });
+  } else sections.push({
     key: "dept", icon: Building2, label: T.fDept, pinned: true,
     active: dept != null, display: dept ? tx(dept.name) : "",
     render: ({ close } = {}) => (

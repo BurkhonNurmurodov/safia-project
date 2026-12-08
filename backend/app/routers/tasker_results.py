@@ -64,8 +64,9 @@ def _scope(db: Session, payload: dict, factory: Optional[int]) -> tuple[list[dic
         if not any(c["id"] in own for c in d["cells"]):
             continue
         # The department as its brigadirs see it on the viewer's shift — every
-        # cell of it, so KRU's audits count the same for all of them.
-        cells = [{**c, "shift": own.get(c["id"], c["shift"])} for c in d["cells"]]
+        # cell of it, so KRU's audits count the same for all of them; `own`
+        # marks the viewer's, whose brigadir the page names instead of a picker.
+        cells = [{**c, "shift": own.get(c["id"], c["shift"]), "own": c["id"] in own} for c in d["cells"]]
         out.append({**d, "cells": [c for c in cells if c["shift"] in shifts]})
     return out, True
 

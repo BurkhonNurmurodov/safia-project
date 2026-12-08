@@ -304,6 +304,14 @@ viewer may see.
   one they work today (`leader_shift.shift_on` — task 4's reading). Managers and
   admins are not cut. `tasker-results` is in `SCOPED_PAGES`, so a personal grant
   at «own» keeps the cut and at «all» lifts it.
+- **A filter with nothing else to choose is written down, not offered**
+  (2026-12-08, the operator: «If someone can't choose anything else, just don't
+  show a selector. Just write down which ones are selected»): one shift, one
+  brigadir and one department in the viewer's reach each become an inert
+  `static` chip, and a leader's or brigadir's brigadir is always one — named
+  from the cells `/departments` marks `own` (theirs). A view with every filter
+  fixed has no «Filtrlar» trigger and no ✕; below md static chips are not drawn
+  (the panel's rule) — the card names the department and shift.
 
 - **`services/tasker_results.py` + `routers/tasker_results.py`**:
   `GET /api/tasker-results/departments` (the stored map's departments with each
