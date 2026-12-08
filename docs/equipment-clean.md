@@ -357,7 +357,10 @@ kept the phone's own camera input; see «Camera only» below.)
 - The camera stops when the app goes to the background and opens again on
   return; a camera the phone takes away mid-use (a call) is reopened twice.
 - **Telegram Desktop on a computer lists no camera at all** — there the page
-  says so; it is a phone's job.
+  says so; it is a phone's job. Since 2026-12-08 that message names no file
+  («no camera — open this page on your phone and take the photo there»,
+  `ui.camera.noneTake`): a sheet with no `onFile` never tells anyone to pick
+  one (the operator: «No uploading. Just taking»).
 - No app release was needed: the page draws the camera, so the deploy
   carried it. The native picker still ignores `capture` for every other
   upload in the app (a fix there is an app release — `docs/android.md`).

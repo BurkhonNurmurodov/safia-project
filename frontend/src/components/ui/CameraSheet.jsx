@@ -278,7 +278,8 @@ export default function CameraSheet({ open, onClose, onShot, onFile, title, step
                 style={{ background: "rgba(239,68,68,0.18)", color: "#fca5a5" }}>
                 <CameraOff size={26} aria-hidden />
               </span>
-              <p className="text-sm leading-relaxed">{t(`ui.camera.${state}`)}</p>
+              {/* with no file to fall back on, «no camera» never tells them to pick one */}
+              <p className="text-sm leading-relaxed">{t(state === "none" && !onFile ? "ui.camera.noneTake" : `ui.camera.${state}`)}</p>
               <div className="flex flex-col gap-2 w-full">
                 {state !== "none" && (
                   <Button size="lg" className="w-full" onClick={() => { reopensRef.current = 0; start(); }}>
