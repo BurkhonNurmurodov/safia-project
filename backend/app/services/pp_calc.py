@@ -296,19 +296,38 @@ def splits_on(day) -> bool:
     return d is not None and d >= STEP_OP_FROM
 
 
-def _split_steps(ops, order_sku: dict | None) -> dict:
-    """{(SKU, work centre): (step, …) sorted} for every product seen making two
-    or more steps at a `SPLIT_WCS` team among `ops`."""
+def _steps_at(ops, order_sku: dict | None, wcs) -> dict:
+    """{(SKU, work centre): (step, …) sorted} — every product's steps seen at
+    the `wcs` teams among `ops`."""
     seen: dict = {}
     for op in ops or ():
         wc = _key(op.get("wc"))
         o = norm_op(op.get("op"))
-        if wc not in SPLIT_WCS or not o:
+        if wc not in wcs or not o:
             continue
         sku = _key(op.get("sku") or (order_sku or {}).get(op.get("order")))
         if sku:
             seen.setdefault((sku, wc), set()).add(o)
-    return {k: tuple(sorted(v)) for k, v in seen.items() if len(v) >= 2}
+    return {k: tuple(sorted(v)) for k, v in seen.items()}
+
+
+def _split_steps(ops, order_sku: dict | None) -> dict:
+    """{(SKU, work centre): (step, …) sorted} for every product seen making two
+    or more steps at a `SPLIT_WCS` team among `ops`."""
+    return {k: v for k, v in _steps_at(ops, order_sku, SPLIT_WCS).items() if len(v) >= 2}
+
+
+# A team whose ONE step of every product is made a fixed number of days before
+# the order finishes (the operator, 2026-12-08): A2731 («приготов. пф мел.изд.
+# корж») bakes the base, step 0020, the day BEFORE — order 859357 (S00001436)
+# had 0020 at A2731 on 7.12 and finished on 8.12, and on 8.12 the S00001437
+# 0020 line read 480 (the order finishing 8.12, baked on 7.12) while «there is
+# no plan for today» (its supervisor). Keyed (work centre, step). Applied only
+# where the product makes nothing else at that team (its steps seen there are
+# that one step) — shifting one of two steps would put two orders into one
+# figure. Counts from `WC_STEP_FROM`; a stored day changes when ingested again.
+WC_STEP_SHIFT: dict = {("A2731", "0020"): -1}
+WC_STEP_FROM = date(2026, 12, 8)
 
 
 def step_day(due, sku, wc):
@@ -357,6 +376,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
     kept: list = []
     other: dict = {}
     steps = _split_steps(ops, order_sku) if by_due_day(d) and splits_on(d) else {}
+    wc_steps = (_steps_at(ops, order_sku, {w for w, _o in WC_STEP_SHIFT})
+                if by_due_day(d) and d >= WC_STEP_FROM else {})
     for op in ops or ():
         early = False
         if steps:
@@ -379,6 +400,12 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None) -> tup
                            op.get("wc"))
             if early:
                 due = due - timedelta(days=1)
+            elif wc_steps:
+                wc, o = _key(op.get("wc")), norm_op(op.get("op"))
+                shift = WC_STEP_SHIFT.get((wc, o or ""))
+                sku = _key(op.get("sku") or (order_sku or {}).get(op.get("order")))
+                if shift and wc_steps.get((sku, wc)) == (o,):
+                    due = due + timedelta(days=shift)
         target = due if due is not None else own
         if target == d:
             kept.append(op)

@@ -13165,6 +13165,64 @@ def sap_phase_split_artikova() -> None:
         db.close()
 
 
+# ── A2731 bakes step 0020 the day before (docs/production-quantities.md) ────
+# 2026-12-08, the operator: S00001437's 0020 line at A2731 read 480 while its
+# supervisor said «there is no plan for today» — the order finishing 8.12,
+# baked on 7.12. The rule is `pp_calc.WC_STEP_SHIFT`; this re-joins 8 Dec on
+# once from the stored files for every unit the uploads already reached there
+# (a pp_daily row at A2731 on 8.12) — SAP columns, and ПЛАН/ФАКТ only where a
+# unit reads them from SAP (`sap_qty`).
+A2731_SHIFT_FLAG = "oneshot:a2731_0020_day_before_dec08"
+
+
+def a2731_base_day_before() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · A2731 0020 — buyurtma tugashidan bir kun oldin, 8 dekabrdan"
+    day = _date(2026, 12, 8)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A2731_SHIFT_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date == day, PPDaily.work_center == "A2731").distinct().all()})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[1].strip().upper() == "A2731"}
+            # restated like an upload: a pair the re-join no longer finds reads
+            # nothing — its snapshot zeroed, the row dropped if nobody typed on it
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.work_center == "A2731").all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
+                        and r.plan_override is None and r.actual_override is None):
+                    db.delete(r)
+            done.append((mid, len(pairs), res.get("days", 0)))
+        db.add(AppSetting(key=A2731_SHIFT_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A2731 0020 shift: {done}")
+        _dm_report("ok", title, status=f"{len(mids)} brigadir",
+                   notes=[("ℹ️", "A2731 0020 qatori — ertaga tugaydigan buyurtma; "
+                                 "bugun tugaydigan buyurtma kechagi rejada.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A2731 0020 shift failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── the container day opens at 06:00 (docs/containers-flow.md) ──────────────
 # 2026-12-01, the operator: «show 6 am and 7 am too for today» — the day of
 # the container flow moved from 08:00 → 08:00 to 06:00 → 06:00

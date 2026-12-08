@@ -396,7 +396,9 @@ try:
     from app.startup import sap_qty_suvonov_on
     sap_qty_suvonov_on()                      # 7 Dec: Suvonov Elshod's Reja/Fakt read from SAP (once)
     from app.startup import sap_phase_split_artikova
-    sap_phase_split_artikova()                # 7 Dec: A1231's PF / GP SAP reja apart (once)
+    sap_phase_split_artikova()
+    from app.startup import a2731_base_day_before
+    a2731_base_day_before()                   # 8 Dec: A2731's 0020 counts the day before the finish (once)                # 7 Dec: A1231's PF / GP SAP reja apart (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323
