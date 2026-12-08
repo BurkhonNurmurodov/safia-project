@@ -137,8 +137,8 @@ export const DEFAULT_PAGE_ACCESS = {
   // Admin-only until the operator opens it: its rows name the people a defect is put on.
   brak: [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
-  // Admin-only until the operator opens it (2026-12-02).
-  "tasker-results": [],
+  // Every production role from 2026-12-08, each on their own scope.
+  "tasker-results": ["top-manager", "shift-manager", "supervisor", "leader"],
   // «Texnologlar» — the cold rooms' temperature journal (2026-12-04).
   // Admin-only until the operator opens it.
   technologists: [],

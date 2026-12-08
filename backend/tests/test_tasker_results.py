@@ -84,3 +84,43 @@ class KruScoresTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ViewerCutTest(unittest.TestCase):
+    """A brigadir or a leader reads only the departments their cells stand in,
+    on their own shift — whatever `shift` the request names (2026-12-08)."""
+    DEPTS = [
+        {"id": "A", "name": "A", "cells": [{"id": 11, "shift": 1}, {"id": 12, "shift": 2}, {"id": 13, "shift": 1}]},
+        {"id": "B", "name": "B", "cells": [{"id": 21, "shift": 1}]},
+    ]
+
+    def _run(self, own, fn):
+        from unittest import mock
+        from app.routers import tasker_results as r
+        with mock.patch.object(r, "scoped_manager_ids", return_value=None), \
+             mock.patch.object(r.tasker_results, "departments", return_value=self.DEPTS), \
+             mock.patch.object(r, "_own", return_value=own), \
+             mock.patch.object(r.tasker_results, "month", side_effect=lambda db, b, f, shifts, cells: shifts):
+            return fn(r)
+
+    def test_brigadir_sees_own_departments_on_own_shift(self):
+        depts, locked = self._run({11: 1}, lambda r: r._scope(None, {}, None))
+        self.assertTrue(locked)
+        self.assertEqual([(d["id"], [c["id"] for c in d["cells"]]) for d in depts], [("A", [11, 13])])
+
+    def test_moved_leader_reads_the_shift_they_work(self):
+        depts, _ = self._run({12: 1}, lambda r: r._scope(None, {}, None))
+        self.assertEqual([c["id"] for c in depts[0]["cells"]], [11, 12, 13])
+
+    def test_month_forces_own_shift_and_refuses_other_departments(self):
+        from fastapi import HTTPException
+        got = lambda shift: self._run({11: 1}, lambda r: r.get_month("A", "2026-12-01", shift, None, None, {}))
+        self.assertEqual(got(None), {1})
+        self.assertEqual(got(2), {1})
+        with self.assertRaises(HTTPException):
+            self._run({11: 1}, lambda r: r.get_month("B", "2026-12-01", None, None, None, {}))
+
+    def test_managers_are_not_cut(self):
+        depts, locked = self._run(None, lambda r: r._scope(None, {}, None))
+        self.assertFalse(locked)
+        self.assertEqual(len(depts), 2)

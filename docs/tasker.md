@@ -288,8 +288,22 @@ The operator, 2026-12-02 (`/ui-ux-designer`): a page in the Leaders app showing
 ONE Tasker department's score day by day over a month, filtered by plant,
 shift, brigadirs (several) and department (one at a time), this month by default and any
 earlier month on the «‹ month ›» stepper; a line through the day dots and one
-line at the month's average. Page key `tasker-results`, **admin-only until the
-operator opens it on the Access tab**; reach = the plant the viewer may see.
+line at the month's average. Page key `tasker-results`; reach = the plant the
+viewer may see.
+
+- **Open to every production role from 2026-12-08, each on their own scope**
+  (the operator: «Leaders only their department and shift. Supervisors only
+  their departments and their shift. Shift, top managers everyone»):
+  `startup.tasker_results_open` put top-manager · shift-manager · supervisor ·
+  leader in the stored access matrix once (flag
+  `oneshot:tasker_results_open_dec8`). The cut is `routers/tasker_results._own`:
+  a brigadir reads the departments their unit's cells stand in, a leader those
+  of the cells they run (`cells.leader_id`), each department with EVERY cell of
+  it on the viewer's shift (so KRU counts the same for everyone in it) and
+  `/month` forced to that shift whatever `shift` says; a leader's shift is the
+  one they work today (`leader_shift.shift_on` — task 4's reading). Managers and
+  admins are not cut. `tasker-results` is in `SCOPED_PAGES`, so a personal grant
+  at «own» keeps the cut and at «all» lifts it.
 
 - **`services/tasker_results.py` + `routers/tasker_results.py`**:
   `GET /api/tasker-results/departments` (the stored map's departments with each

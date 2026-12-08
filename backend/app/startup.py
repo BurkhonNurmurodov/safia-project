@@ -15975,6 +15975,42 @@ def leaders_kpi_open() -> None:
         db.close()
 
 
+# ── 8 Dec: «Tasker natijalari» opened to every production role ─────────────
+# The operator, 2026-12-08: «Open this page for everyone on their scope.
+# Leaders only their department and shift. Supervisors only their departments
+# and their shift. Shift, top managers everyone.» The cut is the router's
+# (`routers/tasker_results._own`); this puts the four roles in the STORED
+# access matrix, as `leaders_kpi_open` did. Once, under a flag.
+TASKER_RESULTS_OPEN_FLAG = "oneshot:tasker_results_open_dec8"
+
+
+def tasker_results_open() -> None:
+    from app.permissions import get_page_access, set_page_access
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=TASKER_RESULTS_OPEN_FLAG).first():
+            return
+        matrix = get_page_access(db)
+        roles = list(matrix.get("tasker-results", []))
+        added = [r for r in LEADERS_KPI_OPEN_ROLES if r not in roles]
+        matrix["tasker-results"] = roles + added
+        db.add(AppSetting(key=TASKER_RESULTS_OPEN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        set_page_access(db, matrix)          # commits the flag with the matrix
+        print(f"[startup] tasker-results opened: + {added or 'nothing (already open)'}")
+        from app.telegram_bot import _ROLE_LABELS
+        _dm_report("ok", "«Tasker natijalari» hamma uchun ochildi",
+                   status="Liderlar — o'z bo'limi va smenasi, brigadirlar — o'z bo'limlari va smenasi, menejerlar — hammasi",
+                   rows=[("➕", "Qo'shildi", [_ROLE_LABELS["uz"].get(r, r) for r in added]
+                                              or "allaqachon ochiq edi")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] tasker-results open failed: {exc}")
+        _dm_report("fail", "«Tasker natijalari» ochilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── A technologist's guest profile for «Jarimalar» (the operator, 2026-11-30) ─
 # «Make a guest profile for XASANOV ABBOSBEK ORIF O'G'LI and set the
 # permissions only for Tech Audits». A guest opens nothing by its role; the one

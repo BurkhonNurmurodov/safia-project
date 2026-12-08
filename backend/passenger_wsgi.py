@@ -350,6 +350,8 @@ try:
     containers_tv_managers()
     from app.startup import leaders_kpi_open
     leaders_kpi_open()
+    from app.startup import tasker_results_open
+    tasker_results_open()
     from app.startup import guest_xasanov_tech_audit
     guest_xasanov_tech_audit()
     from app.startup import guest_erkinov_cells

@@ -237,7 +237,7 @@ ADMIN_PAGES = (
 # matrix reads only their own unit, and a grant is what widens that to the
 # whole register — "own" would only restate a supervisor's role default and
 # would narrow nothing for any other role.
-SCOPED_PAGES = ("staff", "daily", "production", "concerns", "leaders-kpi", "brigadirs-kpi", "tasks", "leaders", "quality", "setup", "idle-cell")
+SCOPED_PAGES = ("staff", "daily", "production", "concerns", "leaders-kpi", "brigadirs-kpi", "tasks", "leaders", "quality", "setup", "idle-cell", "tasker-results")
 
 # key   → the capability id, also the i18n key suffix (caps.<key>.label/.hint)
 # group → UI grouping on the Permissions tab

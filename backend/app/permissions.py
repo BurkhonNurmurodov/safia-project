@@ -209,8 +209,9 @@ DEFAULT_PAGE_ACCESS = {
     "brak": [],
     # «Tasker natijalari» (/tasker-results, routers/tasker_results.py,
     # 2026-12-02) — a Tasker department's КРУ score day by day over a month.
-    # ADMIN-ONLY until the operator opens it on the Access tab.
-    "tasker-results": [],
+    # Open to every production role from 2026-12-08 (`startup.tasker_results_open`):
+    # leaders and brigadirs read their own departments on their own shift.
+    "tasker-results": ["top-manager", "shift-manager", "supervisor", "leader"],
     # «Texnologlar» (/technologists/*, routers/technologists.py, 2026-12-04) —
     # the cold rooms' temperature journal (the ДКК «Журнал температур»).
     # ADMIN-ONLY until the operator opens it (the operator: «visible only to

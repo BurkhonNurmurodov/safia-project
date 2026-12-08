@@ -404,6 +404,8 @@ async def lifespan(app: FastAPI):
     later(containers_tv_managers)
     from app.startup import leaders_kpi_open
     later(leaders_kpi_open)
+    from app.startup import tasker_results_open
+    later(tasker_results_open)            # 8 Dec: «Tasker natijalari» to every production role
     from app.startup import guest_xasanov_tech_audit
     later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
     from app.startup import guest_erkinov_cells
