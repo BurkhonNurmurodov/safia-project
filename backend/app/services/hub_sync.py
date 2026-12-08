@@ -335,3 +335,60 @@ def run_test(db: Session, by: str) -> dict:
     _put(db, K_LAST_TEST, json.dumps(res))
     db.commit()
     return res
+
+
+# ── what the tasks page reads from the Hub ────────────────────────────────────
+
+DIR_TTL_S = 600                          # the Hub's directory, kept 10 minutes
+DIR_RETRY_S = 60                         # a failed read is tried again after a minute
+_dir_cache: dict[str, Any] = {"at": -1e9, "data": None, "ok": False}
+
+
+def _hub_get(db: Session, path: str, timeout: float = 10.0) -> Optional[Any]:
+    """GET one of the Hub's endpoints with key B: its JSON on a 200, else None."""
+    try:
+        base = norm_base(_get(db, K_BASE))
+    except ValueError:
+        base = None
+    _, key = _open(db, K_KEY_OUT)
+    if not base or not key:
+        return None
+    try:
+        r = httpx.get(f"{base}{path}", headers={"Authorization": f"Bearer {key}"},
+                      timeout=timeout, follow_redirects=False)
+        return r.json() if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def hub_directory(db: Session) -> dict:
+    """The Hub's people and departments for the tasks page's pickers — the
+    names a task sends must be spelled as the Hub spells them. The last good
+    read is kept; `ok` False says it could not be refreshed."""
+    now = time.monotonic()
+    wait = DIR_TTL_S if _dir_cache["ok"] else DIR_RETRY_S
+    if now - _dir_cache["at"] < wait and _dir_cache["data"] is not None:
+        return {**_dir_cache["data"], "ok": _dir_cache["ok"]}
+    body = _hub_get(db, "/directory")
+    _dir_cache["at"] = now
+    if isinstance(body, dict):
+        people = [{"name": p["name"].strip(), "department": str(p.get("department") or "")[:300],
+                   "title": str(p.get("title") or "")[:300]}
+                  for p in body.get("people") or [] if isinstance(p, dict)
+                  and isinstance(p.get("name"), str) and p["name"].strip()]
+        deps = [{"name": d["name"].strip()} for d in body.get("departments") or []
+                if isinstance(d, dict) and isinstance(d.get("name"), str) and d["name"].strip()]
+        _dir_cache.update(data={"people": people, "departments": deps}, ok=True)
+    else:
+        _dir_cache["ok"] = False
+        if _dir_cache["data"] is None:
+            _dir_cache["data"] = {"people": [], "departments": []}
+    return {**_dir_cache["data"], "ok": _dir_cache["ok"]}
+
+
+def file_link(db: Session, file_id: str) -> Optional[str]:
+    """A link to one of the Hub's files that opens without a key for 15 minutes."""
+    from urllib.parse import quote
+    body = _hub_get(db, f"/files/{quote(file_id, safe='')}/link")
+    url = body.get("url") if isinstance(body, dict) else None
+    return url if isinstance(url, str) and url.startswith("https://") else None

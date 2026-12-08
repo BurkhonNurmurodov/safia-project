@@ -1810,6 +1810,8 @@ app.include_router(tasker.router)
 from app.routers import hub_sync as hub_sync_router  # noqa: E402
 app.include_router(hub_sync_router.ext)
 app.include_router(hub_sync_router.router)
+from app.routers import hub_tasks as hub_tasks_router  # noqa: E402
+app.include_router(hub_tasks_router.router)
 # «Demo brigadir» — the demo world's card (docs/demo-brigadir.md).
 from app.routers import demo_world as demo_world_router  # noqa: E402
 app.include_router(demo_world_router.router)

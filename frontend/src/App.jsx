@@ -124,6 +124,8 @@ const Equipment = lazyWithReload(() => import("./pages/Equipment"));
 const EquipmentClean = lazyWithReload(() => import("./pages/EquipmentClean"));
 const Defects = lazyWithReload(() => import("./pages/Defects"));
 const Brak = lazyWithReload(() => import("./pages/Brak"));
+const HubTasks = lazyWithReload(() => import("./pages/HubTasks"));
+const HubTaskDetail = lazyWithReload(() => import("./pages/HubTaskDetail"));
 const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
 // «Texnologlar» — the cold rooms' temperature journal, seven screens (2026-12-04).
 const TechEntry = lazyWithReload(() => import("./pages/technologists/TechEntry"));
@@ -166,7 +168,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -814,6 +816,8 @@ function AppWithLang() {
             <Route path="/equipment-clean" element={<AuthGate><RequirePage page="equipment-clean"><EquipmentClean /></RequirePage></AuthGate>} />
             <Route path="/defects" element={<AuthGate><RequirePage page="defects"><Defects /></RequirePage></AuthGate>} />
             <Route path="/brak" element={<AuthGate><RequirePage page="brak"><Brak /></RequirePage></AuthGate>} />
+            <Route path="/hub-tasks" element={<AuthGate><RequirePage page="hub-tasks"><HubTasks /></RequirePage></AuthGate>} />
+            <Route path="/hub-tasks/:id" element={<AuthGate><RequirePage page="hub-tasks"><HubTaskDetail /></RequirePage></AuthGate>} />
             <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />
             <Route path="/technologists" element={<AuthGate><RequirePage page="technologists"><TechEntry /></RequirePage></AuthGate>} />
             <Route path="/technologists/journal" element={<AuthGate><RequirePage page="technologists"><TechJournal /></RequirePage></AuthGate>} />

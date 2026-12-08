@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -119,6 +119,9 @@ export const ALL_LINKS = [
   // its analysis and its register (pages/Brak.jsx, routers/brak.py). Page key
   // `brak`: admin-only until the operator opens it.
   { to: "/brak", page: "brak", key: "nav.brak", icon: ReceiptText, group: "quality" },
+  // «Hub vazifalari» — the tasks synced with the food-safety Hub (pages/HubTasks.jsx,
+  // routers/hub_tasks.py, docs/hub-sync.md). Admin-only; admins grant it.
+  { to: "/hub-tasks", page: "hub-tasks", key: "nav.hubTasks", icon: ShieldCheck, group: "quality" },
   // ARC service-ticket register — synced from the ARC API, admin-only by default.
   { to: "/arc", page: "arc", key: "nav.arc", icon: Repair, group: "quality", app: "arc" },
   // THE task board — both tiers (smena menejeri → brigadir, brigadir → lider)

@@ -41,7 +41,7 @@ TOGGLEABLE_ROLES = ["top-manager", "shift-manager", "supervisor", "leader", "gue
 
 # The pages an admin can control. Order matters: it drives the "first accessible
 # page" fallback on the frontend.
-PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "defects", "brak", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
+PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "defects", "brak", "hub-tasks", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
 
 # Default access — mirrors the original hardcoded frontend guards.
 # "leaderboard" defaults to no toggleable roles, i.e. admin-only.
@@ -207,6 +207,10 @@ DEFAULT_PAGE_ACCESS = {
     # put on, so it is admin-only until the operator opens it on the Access
     # tab; `page.admin.brak` may start a read of the sheet.
     "brak": [],
+    # «Hub vazifalari» (/hub-tasks, routers/hub_tasks.py, 2026-12-08) — the
+    # tasks synced with the food-safety Hub. Admin-only: admins grant it
+    # (the operator); `page.admin.hub-tasks` deletes tasks and removes files.
+    "hub-tasks": [],
     # «Tasker natijalari» (/tasker-results, routers/tasker_results.py,
     # 2026-12-02) — a Tasker department's КРУ score day by day over a month.
     # Open to every production role from 2026-12-08 (`startup.tasker_results_open`):

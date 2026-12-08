@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Copy, PlugZap, CheckCircle2, AlertTriangle, Loader2, KeyRound, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Copy, PlugZap, CheckCircle2, AlertTriangle, Loader2, KeyRound, RefreshCw, Send } from "lucide-react";
 import api from "../../utils/api";
 import { copyText } from "../../utils/copyText";
 import { useLeaveGuard } from "../../hooks/useLeaveGuard";
@@ -48,8 +48,8 @@ export default function HubSettings() {
   const { data, isLoading } = useQuery({
     queryKey: QK,
     queryFn: () => api.get("/api/admin/hub").then((r) => r.data),
-    // While a pull runs, its report is read every few seconds.
-    refetchInterval: (q) => (q.state.data?.pull_running ? 3000 : false),
+    // While a pull runs, its report is read every few seconds; while changes wait to be sent, now and then.
+    refetchInterval: (q) => (q.state.data?.pull_running ? 3000 : q.state.data?.outbox?.pending ? 15000 : false),
   });
 
   // The fields show what is stored until edited (null = untouched).
@@ -84,6 +84,11 @@ export default function HubSettings() {
   const pull = useMutation({
     mutationFn: () => api.post("/api/admin/hub/pull").then((r) => r.data),
     onSuccess: stored,
+    onError: (e) => toast(err(e), "error"),
+  });
+  const retry = useMutation({
+    mutationFn: (id) => api.post(`/api/admin/hub/outbox/${id}/retry`).then((r) => r.data),
+    onSuccess: (res) => { stored(res); toast(T.outResent, "success"); },
     onError: (e) => toast(err(e), "error"),
   });
   const copy = async (v) => {
@@ -239,6 +244,56 @@ export default function HubSettings() {
           })()}
         </div>
       </div>
+
+      {/* ── the sender: our changes on their way to the Hub ─────────────── */}
+      {data.outbox && (() => {
+        const ob = data.outbox;
+        return (
+          <div className="rounded-2xl overflow-hidden" style={card}>
+            <SectionHead icon={Send} title={T.outTitle} subtitle={T.outSub} />
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums" style={{ color: "var(--text-2)" }}>
+                <span>{fill(T.outPending, { n: ob.pending })}</span>
+                <span style={ob.failed_count ? { color: "#ef4444" } : undefined}>{fill(T.outFailed, { n: ob.failed_count })}</span>
+                <span>{fill(T.outSent, { n: ob.sent })}</span>
+              </div>
+              <div className="text-xs" style={{ color: "var(--text-3)" }}>
+                {ob.last_ok ? fill(T.outLastOk, { at: fmtAt(ob.last_ok) }) : T.outNeverOk}
+                {ob.oldest_pending ? ` · ${fill(T.outOldest, { at: fmtAt(ob.oldest_pending) })}` : ""}
+              </div>
+              {ob.unauthorized && (
+                <div className="rounded-xl px-3 py-2 text-sm flex items-start gap-2"
+                  style={{ background: "#ef444414", border: "1px solid #ef444455", color: "var(--text-1)" }}>
+                  <AlertTriangle size={16} className="mt-0.5 flex-shrink-0" style={{ color: "#ef4444" }} />
+                  {T.outUnauthorized}
+                </div>
+              )}
+              {ob.failed.length ? (
+                <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
+                  {ob.failed.map((f) => (
+                    <li key={f.id} className="flex items-center gap-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm truncate" style={{ color: "var(--text-1)" }}>
+                          {f.task_id ? `${f.number || f.task_id} · ${f.title || ""}` : T.outGone}
+                        </div>
+                        <div className="text-xs truncate" style={{ color: "var(--text-3)" }} title={f.error || ""}>
+                          {[f.what, f.status, f.error, fmtAt(f.at)].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                      <Button size="md" variant="secondary" loading={retry.isPending && retry.variables === f.id}
+                        disabled={retry.isPending} onClick={() => retry.mutate(f.id)}>
+                        {T.outRetry}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="text-xs" style={{ color: "var(--text-3)" }}>{T.outNone}</div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <ConfirmDialog open={confirming} title={T.promoteTitle} message={T.promoteMsg} confirmLabel={T.promote}
         loading={rotate.isPending} error={rotate.isError ? err(rotate.error) : null} onCancel={() => setConfirming(false)} onConfirm={() => rotate.mutate("promote")} />

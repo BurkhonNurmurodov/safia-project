@@ -608,6 +608,15 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/admin/hub/key",                        "config", "config.hub_key_rotated"),
     (("POST",),   "/api/admin/hub/test",                       "config", "config.hub_tested"),
     (("POST",),   "/api/admin/hub/pull",                       "config", "config.hub_pulled"),
+    (("POST",),   "/api/admin/hub/outbox/{}/retry",            "config", "config.hub_resent"),
+    (("POST",),   "/api/hub-tasks/{}/files/{}/remove",         "collab", "hub_task.file_removed"),
+    (("POST",),   "/api/hub-tasks/{}/files",                   "collab", "hub_task.file_added"),
+    (("POST",),   "/api/hub-tasks/{}/status",                  "collab", "hub_task.status_changed"),
+    (("POST",),   "/api/hub-tasks/{}/comments",                "collab", "hub_task.commented"),
+    (("POST",),   "/api/hub-tasks/{}/archive",                 "collab", "hub_task.archived"),
+    (("POST",),   "/api/hub-tasks/{}/delete",                  "collab", "hub_task.deleted"),
+    (("PATCH",),  "/api/hub-tasks/{}",                         "collab", "hub_task.updated"),
+    (("POST",),   "/api/hub-tasks",                            "collab", "hub_task.created"),
 
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),

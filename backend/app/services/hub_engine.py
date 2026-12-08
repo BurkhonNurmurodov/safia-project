@@ -213,6 +213,12 @@ def _history(t: str, data: dict) -> dict:
 
 # ── what the Hub reads from us ────────────────────────────────────────────────
 
+def author_out(a) -> dict:
+    """A comment's author as the contract carries it — `{name}` only; the
+    IMS keeps its writer's profile key beside it (`key`) for `is_own`."""
+    return {"name": (a or {}).get("name") or "—"}
+
+
 def _later(*times) -> str | None:
     best = None
     for raw in times:
@@ -228,7 +234,7 @@ def _by_at(items: list[dict]) -> list[dict]:
 
 def full_task(db: Session, row: HubTask) -> dict:
     f = rules.with_defaults(row.fields, row.kind)
-    comments = _by_at([{"id": c.id, "author": c.author, "text": c.text, "at": c.at}
+    comments = _by_at([{"id": c.id, "author": author_out(c.author), "text": c.text, "at": c.at}
                        for c in db.query(HubComment).filter(HubComment.task_id == row.id)])
     files = _by_at([x.meta for x in db.query(HubFile).filter(HubFile.task_id == row.id,
                                                              HubFile.removed_at.is_(None))])
@@ -562,6 +568,11 @@ def _alert(rep: dict) -> None:
                 f"({rep['checked']} ta ko'rildi; yangi {rep['created']}, tuzatildi {rep['repaired']}).")
     else:
         text = f"⚠️ <b>Hub</b>: kechki tekshiruv to'xtadi — <code>{rep.get('code')}</code>."
+    tell_admins(text)
+
+
+def tell_admins(text: str) -> None:
+    """The support chat, or every admin, with a button onto the «Hub» card."""
     try:
         from telebot import types
 
@@ -595,13 +606,20 @@ def _scheduled() -> None:
 
 
 def register_jobs() -> None:
-    """03:00 Tashkent, every night (the Hub pulls at 02:00). Mirrored in passenger_wsgi.py."""
+    """The pull at 03:00 Tashkent (the Hub pulls at 02:00) and the outbox every
+    30 s. Mirrored in passenger_wsgi.py."""
     try:
         from apscheduler.triggers.cron import CronTrigger
 
         from app.scheduler import SCHEDULER_TZ, get_scheduler
+        from apscheduler.triggers.interval import IntervalTrigger
+
+        from app.services import hub_sender
         get_scheduler().add_job(_scheduled, trigger=CronTrigger(hour=3, minute=0, timezone=SCHEDULER_TZ),
                                 id="hub-pull", replace_existing=True)
-        log.info("hub: nightly pull registered (03:00)")
+        # The outbox: what is due goes every 30 s (a local change also wakes it at once).
+        get_scheduler().add_job(hub_sender._scheduled, trigger=IntervalTrigger(seconds=30),
+                                id="hub-send", replace_existing=True, max_instances=1, coalesce=True)
+        log.info("hub: nightly pull (03:00) and the sender (every 30 s) registered")
     except Exception:                                     # noqa: BLE001
         log.exception("hub: could not register the nightly pull")

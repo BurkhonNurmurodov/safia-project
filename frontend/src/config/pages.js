@@ -87,6 +87,7 @@ export const PAGES = [
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
   { key: "defects", route: "/defects", labelKey: "nav.defects" },
   { key: "brak", route: "/brak", labelKey: "nav.brak" },
+  { key: "hub-tasks", route: "/hub-tasks", labelKey: "nav.hubTasks" },
   { key: "tasker-results", route: "/tasker-results", labelKey: "nav.taskerResults" },
   { key: "technologists", route: "/technologists", labelKey: "apps.technologists" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
@@ -136,6 +137,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Brak hisoboti» — the quality department's defect sheet (2026-12-04).
   // Admin-only until the operator opens it: its rows name the people a defect is put on.
   brak: [],
+  // «Hub vazifalari» — the tasks synced with the food-safety Hub (2026-12-08,
+  // docs/hub-sync.md). Admin-only: admins grant it to others.
+  "hub-tasks": [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Every production role from 2026-12-08, each on their own scope.
   "tasker-results": ["top-manager", "shift-manager", "supervisor", "leader"],

@@ -133,8 +133,60 @@ nothing of its own to send; its outbox table comes with it.
   every run that created, repaired or archived something. `eventId`s older
   than 31 days are pruned there.
 
-**Next** (one change, with the page): the tasks page (admin-only, granted by
-admins), the local changes writing the outbox in their own transaction, the
-sender (per-task order, the retry ladder to 72 h, `404` → resend the task,
-`410`, failures with the admin's retry button), our uploads to the Hub's
-`POST /files`, and opening a file through a short link.
+## The Hub task sync — phase 3, the tasks page and SENDING (2026-12-08)
+
+The operator's «Yes, build it» (after «Build the admin-only tasks page with the
+sender next?»). Contract v5, «Delivery», «Failed events», «Files».
+
+- **«Hub vazifalari» `/hub-tasks`** (page key `hub-tasks`, group «quality»,
+  ADMIN-ONLY — `permissions.PAGE_KEYS` + the matrix entry `[]`,
+  `capabilities.ADMIN_PAGES`; admins grant it): the list (Faol / Arxiv,
+  status and «Qayerda yaratilgan» filters, search, the sync chip per task) and
+  `/hub-tasks/:id` — the fields, «Holatni o'zgartirish» (a move to
+  done / revision / rejected carries a decision with the note; a move to
+  review carries «Natija», sent as the «Результат:» comment), archive, files
+  (upload with a stage; open), the discussion (`CommentsThread`, a «Результат:»
+  comment is kind `result`) and the history. Whoever opens the page creates,
+  edits, moves statuses, comments, uploads and archives; **deleting a task and
+  removing a file are `page.admin.hub-tasks`'s** (the contract: only an
+  administrator removes a file). Pages: `pages/HubTasks.jsx`,
+  `pages/HubTaskDetail.jsx`, `pages/hubTasksShared.jsx` (the chips and the ONE
+  task form), `pages/hubTasksText.js`; API `routers/hub_tasks.py`.
+- **People are picked from the Hub's own `/directory`**
+  (`hub_sync.hub_directory`, kept 10 minutes, the last good copy kept when the
+  Hub fails) and stored in the HUB's spelling — that is how the Hub matches a
+  name. A name the list lacks can be typed.
+- **Local changes** (`services/hub_local.py`): each one is applied by the SAME
+  rule book as a received event (`hub_rules.apply_event`), stamped
+  `max(now, latest held + 1 ms)` so it beats what it changes, and writes its
+  history row AND its outbox row (`hub_outbox`) in the change's own
+  transaction — a change is never saved without its message. A new task is
+  `IMS-<id>`, kind `task`; the event author is the viewer's name + role title
+  (`actor`); a comment's author key is kept for «is mine» and never sent.
+- **The sender** (`services/hub_sender.py`, a 30-second job + a kick after
+  every change): per task the OLDEST pending message goes first and nothing
+  after it moves until it lands (a failed `task.created` blocks its task).
+  `200` with the contract's body = delivered (the Hub's id learned from it);
+  a contract `400`/`413` = failed at once; `404 task_unknown` = the task is
+  resent (`task.created` with the comments and our files) and the waiting
+  message retried; `410 task_deleted` = the task's pending messages dropped and
+  the task marked «Hubda o'chirilgan» (no more sends); `401` = retried and ONE
+  alert per streak; `429` honours `Retry-After`; anything else (a timeout, an
+  HTML 404 while the Hub's door is not up) is retried 30 s → 1 → 2 → 5 → 15 →
+  30 min → hourly, and FAILS after 72 h. A failure alerts the admins and waits
+  on the «Hub» card's **«Qayta yuborish»** (`POST
+  /api/admin/hub/outbox/{id}/retry`), which shows what is queued, failed and
+  sent and the last success.
+- **Files**: an upload is checked by its BYTES (png, jpeg, webp, pdf, mp4,
+  docx, xlsx, utf-8 txt; ≤ 20 MB), kept in `backend/data/hub/<uuid>` (our
+  copy), and sent to the Hub's `POST /files` as multipart; the file joins the
+  task only on the Hub's `200` (until then it is listed «Hubga yuborilmoqda»).
+  Opening a file serves our copy when we hold one, else asks the Hub for a
+  15-minute link (`hub_sync.file_link`); **key B and the Hub's permanent file
+  address never reach the browser**.
+- **Deleting** a task sends `task.deleted` (the Hub archives it), drops its
+  unsent uploads, erases our copies and the task, and leaves a marker so a
+  late event is `410`.
+- **Not built, on purpose** (no buttons for them): restoring a task the Hub
+  deleted (needs the Hub's `/files/{id}/copy`), and AUTHORING the HACCP fields
+  and the reviewers' HACCP decisions — a HACCP task shows them read-only.

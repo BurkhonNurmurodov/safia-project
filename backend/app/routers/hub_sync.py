@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.capabilities import require_tab
 from app.database import SessionLocal, get_db
 from app.routers.verifix import _who
-from app.services import action_log, hub_engine, hub_sync
+from app.services import action_log, hub_engine, hub_sender, hub_sync
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +118,8 @@ router = APIRouter(prefix="/api/admin/hub", tags=["hub-sync"])
 
 def _config(db: Session) -> dict:
     return {**hub_sync.config(db), "last_pull": hub_engine.last_pull(db),
-            "pull_running": hub_engine.pull_running(), "tasks": hub_engine.counts(db)}
+            "pull_running": hub_engine.pull_running(), "tasks": hub_engine.counts(db),
+            "outbox": hub_sender.status(db)}
 
 
 @router.get("")
@@ -185,3 +186,16 @@ def run_pull(db: Session = Depends(get_db), admin: dict = Depends(require_tab("h
     action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
                       details=[("pull", "started" if started else "running")])
     return {**_config(db), "pull_running": True}
+
+
+@router.post("/outbox/{item_id}/retry")
+def retry_item(item_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
+    """The administrator's retry button on a failed change (contract, «Failed events»)."""
+    if not hub_sender.retry(db, item_id):
+        raise HTTPException(status_code=404, detail="not_failed")
+    db.commit()
+    hub_sender.kick()
+    action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
+                      details=[("outbox", str(item_id))])
+    log.info("hub: %s resent outbox item %s", _who(admin), item_id)
+    return _config(db)

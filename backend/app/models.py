@@ -7154,3 +7154,28 @@ class HubSeenEvent(Base):
     local_id = Column(String(100), nullable=False)
     seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 
+
+
+class HubOutbox(Base):
+    """An IMS change waiting for the Hub's 200 (contract, «Delivery»), written
+    in the change's own transaction. `kind` "event" is a POST /events body
+    (its `task` ids filled at send time); "upload" a POST /files of the bytes at
+    `file_path` (`event` = {"meta"}). A task's items go one at a time, oldest
+    first (`hub_sender`). `partner_id` / `hub_id` outlive a task deleted here."""
+    __tablename__ = "hub_outbox"
+
+    id = Column(Integer, primary_key=True)
+    task_id = Column(Integer, nullable=False, index=True)    # no FK: a deleted task's events still go
+    partner_id = Column(String(100), nullable=False)
+    hub_id = Column(String(100), nullable=True)
+    kind = Column(String(10), nullable=False, default="event", server_default="event")
+    event = Column(JSONB, nullable=False)
+    file_path = Column(String(300), nullable=True)
+    # pending → sent | failed (an admin may retry) | dropped (a 410, a cancelled upload)
+    state = Column(String(10), nullable=False, default="pending", server_default="pending", index=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    next_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_status = Column(Integer, nullable=True)
+    last_error = Column(String(300), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
