@@ -298,6 +298,9 @@ async def lifespan(app: FastAPI):
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)
+    # equipment_checks.round_no is on the ORM model too (2026-12-08, three rounds a day).
+    from app.startup import add_equipment_check_round_column
+    run(add_equipment_check_round_column)
     from app.startup import add_api_token_scope_columns
     run(add_api_token_scope_columns)
     from app.startup import add_api_access_endpoints

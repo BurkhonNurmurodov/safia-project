@@ -20,6 +20,25 @@ export function StatusTag({ status, T, compact = false }) {
   );
 }
 
+// A machine's rounds of the day as dots, in order (2026-12-08: three a day) —
+// each filled with its round's answer colour, a hollow grey ring while the
+// round is not sent. A day before the rounds has one dot.
+export function RoundDots({ rounds, T, size = 9 }) {
+  if (!rounds?.length) return null;
+  const label = rounds.map((s, i) => fill(T.roundTip, { i: i + 1, s: T.status[s] || s })).join(" · ");
+  return (
+    <span className="inline-flex items-center gap-1 flex-shrink-0" role="img" aria-label={label} title={label}>
+      {rounds.map((s, i) => {
+        const c = (STATUS[s] || STATUS.todo).fill;
+        return (
+          <span key={i} className="rounded-full flex-shrink-0"
+            style={{ width: size, height: size, background: s === "todo" ? "transparent" : c, border: `1.5px solid ${c}` }} />
+        );
+      })}
+    </span>
+  );
+}
+
 // ── photos from the server ───────────────────────────────────────────────────
 const photoUrl = (id) => `/api/equipment-clean/photo/${id}`;
 const blob = (id, thumb) => api.get(photoUrl(id), {

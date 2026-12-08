@@ -13804,6 +13804,23 @@ def add_equipment_responsible_column() -> None:
         db.close()
 
 
+def add_equipment_check_round_column() -> None:
+    """2026-12-08: ``equipment_checks.round_no`` — which of the day's three
+    rounds a sending of «Uskunalar tozaligi» answers (docs/equipment-clean.md
+    «Three rounds a day»). Every row before is round 1, the day's only round
+    then. Pure DDL, idempotent; the DB default covers an old worker inserting
+    without it."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE equipment_checks ADD COLUMN IF NOT EXISTS round_no INTEGER NOT NULL DEFAULT 1"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] equipment_checks round column migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_cell_kpi_column() -> None:
     """2026-11-16: ``cells.kpi`` — «KPI hisoblanadi». TRUE for every existing
     cell; HR's list is switched off once by `kpi_off_cells_nov16`. Pure DDL,

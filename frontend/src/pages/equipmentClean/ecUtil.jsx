@@ -19,7 +19,8 @@ export const STATUS = {
   clean:   { fill: "#22c55e", ink: "var(--status-ok)",   Icon: CircleCheck },
 };
 // The board's reading order — what needs a person first; the server sorts the
-// list the same way (`equipment_clean_day._ORDER`).
+// list the same way (`equipment_clean_day._ORDER`). «broken» is a state of the
+// days before 2026-12-08 only (a broken machine is judged since).
 export const ORDER = ["dirty", "unclear", "todo", "pending", "broken", "clean"];
 
 const TZ_TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent" });

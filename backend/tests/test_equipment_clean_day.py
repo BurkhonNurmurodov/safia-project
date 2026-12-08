@@ -162,8 +162,15 @@ class Day(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.refused("sent_before", self.e1, [_jpeg((128, 128, 128)), b, c]).slot, 1)
         again = self.send(self.e1, [_jpeg((90, 30, 30)), _jpeg((30, 90, 30)), _jpeg((30, 30, 90))])
+        self.assertEqual(again.round_no, 1)                   # a dirty round is sent again
         again.status = "clean"
         self.db.commit()
+        # three rounds a day, in order: a clean round opens the next
+        for r, tone in ((2, 40), (3, 70)):
+            nxt = self.send(self.e1, [_jpeg((tone, 200, 10)), _jpeg((200, tone, 10)), _jpeg((10, tone, 200))])
+            self.assertEqual(nxt.round_no, r)
+            nxt.status = "clean"
+            self.db.commit()
         self.refused("done", self.e1, [_jpeg((160, 80, 80)), _jpeg((80, 160, 80)), _jpeg((80, 80, 160))])
 
     def _process(self, check_id, verdict=None, error=None, available=True):
@@ -220,15 +227,46 @@ class Day(unittest.TestCase):
         self._process(check.id, self._verdict("clean"))
         self.assertEqual(self.db.get(EquipmentCheck, check.id).status, "clean")
 
-    def test_a_broken_machine_is_not_judged(self):
+    def test_a_broken_machine_is_judged_too(self):
         from app.models import EquipmentCheck, EquipmentCheckPhoto
         check = self.send(self.e1, [_jpeg((250, 250, 0)), _jpeg((0, 250, 250)), _jpeg((250, 0, 250))],
                           broken=True, note="  motor   ishlamayapti ")
-        self.assertEqual((check.status, check.note), ("broken", "motor ishlamayapti"))
-        judge = self._process(check.id)
-        judge.assert_not_called()
-        self.assertEqual(self.db.get(EquipmentCheck, check.id).status, "broken")
+        self.assertEqual((check.status, check.note, check.broken), ("pending", "motor ishlamayapti", True))
+        judge = self._process(check.id, self._verdict("dirty"))
+        judge.assert_called_once()
+        c = self.db.get(EquipmentCheck, check.id)
+        self.assertEqual((c.status, c.broken, c.note), ("dirty", True, "motor ishlamayapti"))
         self.assertFalse(any(p.data for p in self.db.query(EquipmentCheckPhoto).filter_by(check_id=check.id)))
+        item = self.ecd.day_payload(self.db, self.leader, self.lead_key, None)["mine"]["items"][0]
+        self.assertEqual((item["status"], item["round"], item["check"]["broken"]), ("dirty", 1, True))
+
+    def test_the_rounds_of_a_day(self):
+        from app.models import EquipmentCheck
+        ecd = self.ecd
+        day = ecd.today()
+        out = ecd.day_payload(self.db, self.leader, self.lead_key, None)
+        self.assertEqual(out["rounds"], 3)
+        item = out["mine"]["items"][0]
+        self.assertEqual((item["status"], item["round"], item["rounds"]), ("todo", 1, ["todo"] * 3))
+        self.db.add_all([EquipmentCheck(equipment_id=self.e1.id, day=day, round_no=1, status="dirty"),
+                         EquipmentCheck(equipment_id=self.e1.id, day=day, round_no=1, status="clean"),
+                         EquipmentCheck(equipment_id=self.e1.id, day=day, round_no=2, status="pending")])
+        self.db.commit()
+        item = ecd.day_payload(self.db, self.leader, self.lead_key, None)["mine"]["items"][0]
+        self.assertEqual((item["status"], item["round"], item["rounds"], item["check"]["sent"]),
+                         ("pending", 2, ["clean", "pending", "todo"], 3))
+        self.db.add_all([EquipmentCheck(equipment_id=self.e1.id, day=day, round_no=2, status="clean"),
+                         EquipmentCheck(equipment_id=self.e1.id, day=day, round_no=3, status="clean")])
+        self.db.query(EquipmentCheck).filter_by(status="pending").update({"status": "dirty"})
+        self.db.commit()
+        item = ecd.day_payload(self.db, self.leader, self.lead_key, None)["mine"]["items"][0]
+        self.assertEqual((item["status"], item["round"], item["rounds"]), ("clean", None, ["clean"] * 3))
+        # a day before the rounds had one: its broken sending (not judged then) ended it
+        before = ecd.ROUNDS_FROM - timedelta(days=1)
+        self.db.add(EquipmentCheck(equipment_id=self.e1.id, day=before, status="broken", broken=True))
+        self.db.commit()
+        old = ecd.item_payload(self.db, self.e1, before)
+        self.assertEqual((old["status"], old["round"], old["rounds"]), ("broken", None, ["broken"]))
 
     def test_a_reader_out_of_reach_is_refused(self):
         self.assertTrue(self.ecd.may_read_item(self.db, self.leader, self.lead_key, self.e1))

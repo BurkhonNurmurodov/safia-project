@@ -6676,16 +6676,20 @@ class EquipmentCheck(Base):
     """One SENDING of an item's daily photos — «Uskunalar tozaligi»
     (/equipment-clean, services/equipment_clean_day.py, docs/equipment-clean.md).
     Who sent it for which day, whether they said the machine is broken, and what
-    the AI made of the photos. An item sent again the same day (after «iflos» or
-    «noaniq») is a NEW row: the latest is the day's answer, the earlier ones its
-    history. `status`: pending (the AI has not answered) · clean · dirty ·
-    unclear · broken (no AI — the machine is out of order)."""
+    the AI made of the photos. From 2026-12-08 a machine is photographed in
+    THREE rounds a day (`round_no` 1 · 2 · 3, `equipment_clean_day.ROUNDS`); a
+    round sent again (after «iflos» or «noaniq») is a NEW row of the same round:
+    a round's latest row is its answer, the earlier ones its history. `status`:
+    pending (the AI has not answered) · clean · dirty · unclear — a machine
+    reported broken (`broken`) is judged like a working one since 2026-12-08;
+    `broken` as a STATUS is only on rows sent before, when it was not judged."""
     __tablename__ = "equipment_checks"
     __table_args__ = (Index("ix_equipment_checks_day_item", "day", "equipment_id"),)
 
     id = Column(Integer, primary_key=True)
     equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
     day = Column(Date, nullable=False)
+    round_no = Column(Integer, nullable=False, default=1, server_default="1")  # the day's round, 1…ROUNDS
     broken = Column(Boolean, nullable=False, default=False)
     note = Column(Text, nullable=True)                 # what is broken, in the sender's words
     status = Column(String(12), nullable=False, default="pending")

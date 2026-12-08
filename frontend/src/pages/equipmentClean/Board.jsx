@@ -1,11 +1,15 @@
 // «Uskunalar tozaligi» — the managers' day: exceptions first. The card on top
 // says how many machines are clean and shows the rest of the day split by
 // state; a tap on a state filters the list to it. Beside it, who has not sent
-// yet. The list itself comes dirty → unclear → not sent → checking → broken →
-// clean (the server's order), so what needs a person is always on top.
+// yet. The list itself comes dirty → unclear → not sent → checking → clean
+// (the server's order), so what needs a person is always on top. A machine is
+// owed three rounds a day (2026-12-08): its state is the round owed now — «not
+// sent» while round 2 waits — and its dots show every round. «Buzilgan» as a
+// STATE is only a day before then, when a broken machine was not judged; now a
+// broken one is judged like any other and wears a wrench beside its state.
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleDot, ShieldCheck, UserRound, UserX } from "lucide-react";
+import { CircleDot, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { SplitBar, SplitLegend, FigureList } from "../../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
@@ -24,7 +28,7 @@ import { useTranslit } from "../../utils/transliterate";
 import { latinFold } from "../../utils/latinCode";
 import useIsMobile from "../../hooks/useIsMobile";
 import { fill } from "./ecText";
-import { StatusTag } from "./parts";
+import { RoundDots, StatusTag } from "./parts";
 import { ORDER, STATUS, hhmm, useWhere } from "./ecUtil";
 
 const NONE = "none";
@@ -33,7 +37,7 @@ const unitOf = (i) => (i.unit == null ? NONE : String(i.unit));
 // The bar reads like a progress bar: clean grows from the left.
 const BAR = [...ORDER].reverse();
 
-export default function Board({ board, today, photos, onDay, T, onOpen, lead }) {
+export default function Board({ board, today, photos, rounds, onDay, T, onOpen, lead }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const navigate = useNavigate();
@@ -114,6 +118,8 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
   // A state the scope does not hold is not named — unless it is the pick in
   // force, which must stay where it can be taken back.
   const legend = parts.filter((p) => p.value > 0 || p.key === status);
+  // «broken» is a state of the days before 2026-12-08 only: offered where it is
+  const picks = ORDER.filter((s) => s !== "broken" || count.broken > 0 || status === "broken");
 
   const sections = [
     ...(factorySection ? [factorySection] : []),
@@ -142,7 +148,7 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
       onClear: () => setStatus(null),
       render: ({ close } = {}) => (
         <PickFilter close={close} value={status ?? ""} onChange={(v) => setStatus(v || null)}
-          opts={[{ value: "", label: t("filter.all") }, ...ORDER.map((s) => ({ value: s, label: `${T.status[s]} · ${count[s] || 0}` }))]} />
+          opts={[{ value: "", label: t("filter.all") }, ...picks.map((s) => ({ value: s, label: `${T.status[s]} · ${count[s] || 0}` }))]} />
       ),
     },
   ];
@@ -159,7 +165,7 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
         <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <EmptyState icon={UserX} height="h-72" showUploadLink={false}
             title={T.emptyTitle}
-            message={canRegister ? fill(T.emptyMsg, { n: photos }) : T.emptyAsk}
+            message={canRegister ? fill(T.emptyMsg, { n: photos, r: rounds }) : T.emptyAsk}
             action={canRegister && <Button variant="primary" onClick={() => navigate("/equipment")}>{T.emptyAction}</Button>} />
         </div>
       </div>
@@ -182,6 +188,17 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
       </span>
     );
   };
+  // the state, and a wrench when the last sending said the machine is broken
+  const stateCell = (i) => (
+    <span className="inline-flex items-center gap-1.5 min-w-0">
+      <StatusTag status={i.status} T={T} compact />
+      {i.check?.broken && (
+        <span className="flex-shrink-0 inline-flex" role="img" aria-label={T.brokenMark} title={T.brokenMark}>
+          <Wrench size={13} style={{ color: "var(--status-over)" }} aria-hidden />
+        </span>
+      )}
+    </span>
+  );
   const sentAt = (i) => (i.check ? (
     <span className="tabular-nums" title={i.check.sent > 1 ? fill(T.timesN, { n: i.check.sent }) : undefined}>
       {hhmm(i.check.at)}
@@ -216,7 +233,10 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
           className="text-left rounded-2xl p-4 min-w-0" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <div className="flex items-start justify-between gap-3">
             <div className="text-[15px] font-medium leading-snug min-w-0" style={{ color: "var(--text-1)" }}>{tx(i.name)}</div>
-            <span className="flex-shrink-0 mt-0.5"><StatusTag status={i.status} T={T} compact /></span>
+            <span className="flex-shrink-0 mt-0.5 flex items-center gap-2">
+              {stateCell(i)}
+              {i.rounds?.length > 1 && <RoundDots rounds={i.rounds} T={T} />}
+            </span>
           </div>
           <div className="mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>{where(i, { link: false })}</div>
           <div className="mt-3 flex items-center justify-between gap-3 text-[13px]" style={{ color: "var(--text-1)" }}>
@@ -265,7 +285,7 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
         </KPICard>
       </div>
 
-      <TableCard fixed minWidth={880} mobileUntil="md" mobile={mobile} mobileCards
+      <TableCard fixed minWidth={940} mobileUntil="md" mobile={mobile} mobileCards
         title={T.machines} right={<span className="tabular-nums">{rows.length === n ? n : `${rows.length} / ${n}`}</span>}
         toolbar={
           <SearchInput value={search} onChange={setSearch} placeholder={T.search}
@@ -274,19 +294,20 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
         footer={!phone && notice}>
         <thead>
           <tr>
-            <Th label={T.col.status} cls="w-[14%]" />
-            <Th label={T.col.name} cls="w-[32%]" />
-            <Th label={T.col.inv} cls="w-[11%]" />
-            <Th label={T.col.cell} cls="w-[10%]" />
-            <Th label={T.col.person} cls="w-[23%]" />
-            <Th label={T.col.at} align="right" cls="w-[10%]" />
+            <Th label={T.col.status} cls="w-[15%]" />
+            <Th label={T.col.name} cls="w-[27%]" />
+            <Th label={T.col.inv} cls="w-[10%]" />
+            <Th label={T.col.cell} cls="w-[9%]" />
+            <Th label={T.col.rounds} cls="w-[9%]" />
+            <Th label={T.col.person} cls="w-[21%]" />
+            <Th label={T.col.at} align="right" cls="w-[9%]" />
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <EmptyRow colSpan={6}>{emptyText}</EmptyRow>}
+          {rows.length === 0 && <EmptyRow colSpan={7}>{emptyText}</EmptyRow>}
           {pageRows.map((i) => (
             <tr key={i.id} className="cursor-pointer" onClick={() => onOpen(i)}>
-              <td className="px-3 py-2"><StatusTag status={i.status} T={T} compact /></td>
+              <td className="px-3 py-2">{stateCell(i)}</td>
               <td className="px-3 py-2">
                 <button type="button" title={tx(i.name)} onClick={(e) => { e.stopPropagation(); onOpen(i); }}
                   className="block w-full truncate text-left text-[13px] font-medium" style={{ color: "var(--text-1)" }}>
@@ -299,6 +320,7 @@ export default function Board({ board, today, photos, onDay, T, onOpen, lead }) 
                   ? i.cells.map((c, k) => <span key={c.code}>{k > 0 && ", "}<CellLink id={c.id}>{c.code}</CellLink></span>)
                   : <span style={{ color: "var(--text-4)" }}>—</span>}
               </td>
+              <td className="px-3 py-2"><RoundDots rounds={i.rounds} T={T} /></td>
               <td className="px-3 py-2 text-[13px]">{personCell(i)}</td>
               <td className="px-3 py-2 text-right text-[12px]" style={{ color: "var(--text-2)" }}>{sentAt(i)}</td>
             </tr>

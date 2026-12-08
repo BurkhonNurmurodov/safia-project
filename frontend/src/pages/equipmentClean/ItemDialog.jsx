@@ -1,5 +1,6 @@
 // «Uskunalar tozaligi» — one machine on one day: every sending of it, newest
-// first, each with its photos and what the AI said about them.
+// first, each with its photos and what the AI said about them — under its
+// round's heading on a day of rounds (2026-12-08).
 import { useQuery } from "@tanstack/react-query";
 import { Wrench } from "lucide-react";
 import Modal from "../../components/ui/Modal";
@@ -24,6 +25,7 @@ export default function ItemDialog({ item, day, T, onClose }) {
   const shown = data || item;
   const history = data?.history || [];
   const person = shown.person ? tl(shown.person.name) : "";
+  const multi = (shown.rounds?.length || 1) > 1;
 
   return (
     <Modal open onClose={onClose} title={tx(shown.name)} maxWidth="max-w-xl"
@@ -44,16 +46,21 @@ export default function ItemDialog({ item, day, T, onClose }) {
       {data && history.length === 0 && (
         <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.noSend}</div>
       )}
-      {history.map((c, i) => (
-        <div key={c.id}>
-          {i === 1 && (
-            <div className="pt-2 pb-3 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>
-              {T.earlier}
-            </div>
-          )}
-          <Sending check={c} T={T} />
-        </div>
-      ))}
+      {history.map((c, i) => {
+        // a round's heading over its first (newest) sending; one round: «earlier» over the rest
+        const head = multi ? i === 0 || history[i - 1].round !== c.round : i === 1;
+        return (
+          <div key={c.id}>
+            {head && (
+              <div className={`${i ? "pt-2" : ""} pb-3 text-[11px] font-semibold uppercase tracking-wider`}
+                style={{ color: "var(--text-3)", borderTop: i ? "1px solid var(--border)" : undefined }}>
+                {multi ? fill(T.roundN, { i: c.round }) : T.earlier}
+              </div>
+            )}
+            <Sending check={c} T={T} />
+          </div>
+        );
+      })}
     </Modal>
   );
 }
@@ -71,10 +78,10 @@ function Sending({ check, T }) {
         </span>
       </div>
       {check.photos?.length > 0 && <ServerPhotos ids={check.photos} T={T} />}
-      {check.broken && check.note && (
+      {check.broken && (
         <p className="flex items-start gap-2 text-[13px]" style={{ color: "var(--text-1)" }}>
           <Wrench size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--status-over)" }} aria-hidden />
-          <span>{tx(check.note)}</span>
+          <span>{check.note ? tx(check.note) : T.brokenMark}</span>
         </p>
       )}
       {failed && <p className="text-[13px]" style={{ color: "var(--status-warn)" }}>{T.aiFailed}</p>}

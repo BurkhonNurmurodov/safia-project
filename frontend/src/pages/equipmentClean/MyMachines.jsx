@@ -1,10 +1,13 @@
 // «Uskunalar tozaligi» — the responsible person's day: their machines as a
 // list that empties itself. A machine still owing photos is a card with three
 // frames and ONE button that always does the next thing («2 more photos» opens
-// the camera, then «Send»); a machine the AI found clean (or one reported
-// broken) leaves the list for «Tayyor» below. It opens with the machines the
-// AI sent back on top; after that it never reorders under a thumb — a card
-// keeps its place while the AI reads it, and only a finished machine leaves.
+// the camera, then «Send»). A machine is photographed in three ROUNDS a day
+// (2026-12-08), in order: a round the AI finds clean opens the next on the same
+// card — «Raund 2 / 3» and a dot per round say where it stands — and a machine
+// whose every round is clean leaves the list for «Tayyor» below. Broken or
+// not, every sending is read by the AI. It opens with the machines the AI sent
+// back on top; after that it never reorders under a thumb — a card keeps its
+// place while the AI reads it, and only a finished machine leaves.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ChevronRight, Loader2, Send, X } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
@@ -16,10 +19,11 @@ import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { fill } from "./ecText";
-import { StatusTag, ServerPhotos } from "./parts";
+import { RoundDots, StatusTag, ServerPhotos } from "./parts";
 import { STATUS, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
 
-const DONE = new Set(["clean", "broken"]);
+// every round of the day answered — nothing more is asked of the machine
+const isDone = (i) => i.round == null;
 const coll = new Intl.Collator(undefined, { numeric: true });
 // the opening order: sent back first, then not sent, then being read
 const RANK = { dirty: 0, unclear: 0, todo: 1, pending: 2 };
@@ -30,8 +34,8 @@ const firstOrder = (list, tx) => [...list]
 export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
   const { tx } = useTranslit();
   const items = mine.items;
-  const done = items.filter((i) => DONE.has(i.status));
-  const openNow = useMemo(() => items.filter((i) => !DONE.has(i.status)), [items]);
+  const done = items.filter(isDone);
+  const openNow = useMemo(() => items.filter((i) => !isDone(i)), [items]);
   // The order is fixed the first time a machine is seen on this page: a new
   // answer of the day keeps every card where it was and adds a newcomer last.
   const [seq, setSeq] = useState(() => ({ items, ids: firstOrder(openNow, tx) }));
@@ -45,7 +49,12 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
   const open = ids.map((id) => byId.get(id)).filter(Boolean);
   const n = items.length;
   const all = done.length === n;
-  const pct = n ? Math.round((done.length * 100) / n) : 0;
+  // the meter counts ROUNDS — a machine two rounds in is not where it started
+  const perDay = items[0]?.rounds?.length || 1;
+  const total = items.reduce((a, i) => a + (i.rounds?.length || 1), 0);
+  const roundsDone = items.reduce((a, i) => a + (i.rounds || []).filter((s) => s === "clean" || s === "broken").length, 0);
+  const pct = total ? Math.round((roundsDone * 100) / total) : 0;
+  const roundsLine = fill(T.roundsDone, { d: roundsDone, n: total });
 
   return (
     <div className="space-y-5">
@@ -55,9 +64,9 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
         unit={fill(T.kOf, { n })}
         size="lg"
         valueColor={all ? "var(--status-ok)" : "var(--text-1)"}
-        sub={all ? T.allDone : fill(T.perMachine, { n: photos })}
+        sub={all ? T.allDone : roundsDone ? roundsLine : fill(T.perDay, { r: perDay, n: photos })}
       >
-        <Meter value={pct} color={STATUS.clean.fill} height={8} label={`${done.length} ${fill(T.kOf, { n })}`} />
+        <Meter value={pct} color={STATUS.clean.fill} height={8} label={roundsLine} />
       </KPICard>
 
       {open.length > 0 && (
@@ -110,7 +119,15 @@ function MachineCard({ item, photos, T, onSent, toast }) {
   return (
     <article id={`ec-m-${item.id}`} className="rounded-2xl p-4 min-w-0 scroll-mt-4"
       style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }} aria-label={tx(item.name)}>
-      <h3 className="text-[15px] font-semibold leading-snug" style={{ color: "var(--text-1)" }}>{tx(item.name)}</h3>
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="text-[15px] font-semibold leading-snug min-w-0" style={{ color: "var(--text-1)" }}>{tx(item.name)}</h3>
+        {item.rounds?.length > 1 && (
+          <span className="flex-shrink-0 flex items-center gap-2 pt-1 text-xs font-medium tabular-nums whitespace-nowrap" style={{ color: "var(--text-2)" }}>
+            {fill(T.roundOf, { i: item.round, n: item.rounds.length })}
+            <RoundDots rounds={item.rounds} T={T} />
+          </span>
+        )}
+      </div>
       <div className="mt-0.5 text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>{where(item)}</div>
 
       {pending && check ? (
@@ -210,7 +227,7 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
     if (broken && note.trim()) fd.append("note", note.trim());
     try {
       const { data } = await api.post(`/api/equipment-clean/${item.id}/send`, fd);
-      toast(broken ? T.sentBroken : T.sent, "success");
+      toast(T.sent, "success");
       onSent(data);
     } catch (err) {
       const raw = err?.response?.data?.detail_raw;

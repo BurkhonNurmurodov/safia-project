@@ -1,5 +1,6 @@
 // «Uskunalar tozaligi» (/equipment-clean, page key `equipment-clean`) — every
-// machine's three photos a day and the AI's word on them (backend
+// machine photographed three times a day, three photos a round (2026-12-08),
+// and the AI's word on each round (backend
 // services/equipment_clean_day.py, docs/equipment-clean.md «The daily page»).
 //
 // Insight: the responsible person must finish today's photos of each machine
@@ -23,14 +24,15 @@ import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useTranslit } from "../utils/transliterate";
 import useIsMobile from "../hooks/useIsMobile";
-import { useEcT } from "./equipmentClean/ecText";
+import { fill, useEcT } from "./equipmentClean/ecText";
 import MyMachines from "./equipmentClean/MyMachines";
 import Board from "./equipmentClean/Board";
 import ItemDialog from "./equipmentClean/ItemDialog";
 
 const KEY = "equipment-clean";
 const anyPending = (d) => !!d && [d.mine?.items, d.board?.items].some((l) => l?.some((i) => i.status === "pending"));
-const owes = (d) => !!d?.mine?.items.some((i) => i.status !== "clean" && i.status !== "broken");
+// a machine with a round still owed today (`round` is null once every one is answered)
+const owes = (d) => !!d?.mine?.items.some((i) => i.round != null);
 
 export default function EquipmentClean() {
   const T = useEcT();
@@ -67,21 +69,24 @@ export default function EquipmentClean() {
 
   // The AI's answer on one of the viewer's own machines is said where they are
   // — they have moved on to the next machine by then. Sent back, it persists
-  // and leads to the card; clean, it goes by itself.
+  // and leads to the card; clean, it goes by itself. Read off the SENDING, not
+  // the machine: a clean round leaves the machine «not sent» for the next one.
   const seen = useRef(null);
   const { show } = toast;
   useEffect(() => {
     const items = data?.mine?.items;
     if (!items) return;
     const was = seen.current;
-    seen.current = new Map(items.map((i) => [i.id, i.status]));
+    seen.current = new Map(items.map((i) => [i.id, i.check ? `${i.check.id}:${i.check.status}` : ""]));
     if (!was) return;
     for (const i of items) {
-      if (was.get(i.id) !== "pending" || i.status === "pending") continue;
-      const msg = `${tx(i.name)} — ${T.status[i.status] || i.status}`;
-      if (i.status === "clean") show(msg, "success");
+      const c = i.check;
+      if (!c || c.status === "pending" || was.get(i.id) !== `${c.id}:pending`) continue;
+      const round = (i.rounds?.length || 1) > 1 ? ` · ${fill(T.roundN, { i: c.round })}` : "";
+      const msg = `${tx(i.name)}${round} — ${T.status[c.status] || c.status}`;
+      if (c.status === "clean") show(msg, "success");
       else {
-        show(msg, i.status === "dirty" ? "error" : "warning", undefined, {
+        show(msg, c.status === "dirty" ? "error" : "warning", undefined, {
           action: { label: T.see, onClick: () => document.getElementById(`ec-m-${i.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }) },
         });
       }
@@ -125,7 +130,7 @@ export default function EquipmentClean() {
     );
   } else if (hasBoard) {
     body = (
-      <Board board={data.board} today={data.today} photos={data.photos} T={T} lead={lead}
+      <Board board={data.board} today={data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
         onDay={(d) => setDay(d >= data.today ? null : d)}
         onOpen={(item) => setOpened({ item, day: data.board.day })} />
     );

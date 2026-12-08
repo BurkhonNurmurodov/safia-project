@@ -3,8 +3,8 @@ each day, and the AI's word on whether it is clean (docs/equipment-clean.md,
 «The daily page», 2026-12-05).
 
 Concept: the responsible person's day is a list that empties itself — three
-photos per machine, one tap to send, the answer on the card; the managers'
-day opens on the machines that are NOT fine yet.
+rounds of three photos per machine, one tap to send each, the answer on the
+card; the managers' day opens on the machines that are NOT fine yet.
 
 - **Who is responsible** is the register's «Mas'ul shaxs» (`equipment.
   responsible_id`, a Verifix employee id picked on /equipment). The person's
@@ -13,11 +13,19 @@ day opens on the machines that are NOT fine yet.
   or an admin sets by hand). Every profile so tied opens the page
   (`capabilities.capability_pages` asks :func:`responsible_keys`); a person with
   no tied profile shows on the board as such and cannot send.
-- **A sending is exactly :data:`PHOTOS` photos** with «works» or «broken». A
-  working machine's photos go to the AI judge (`equipment_clean.judge`) on a
-  worker thread; a broken one's are kept and not judged. «iflos» / «noaniq»
-  can be sent again the same day — a new `equipment_checks` row; the latest is
-  the day's answer.
+- **A machine is photographed :data:`ROUNDS` times a day** (2026-12-08, the
+  operator: «3 times a day, each time 3 photos. Total 9 in a day»), the rounds
+  in order: a round is done once the AI finds it clean, and the next one opens
+  then. The rounds' hours are the operator's to set later («We'll assign the
+  times later») — :func:`round_state` is the one place a round opens; until
+  then nothing but the round before holds it shut. A day before
+  :data:`ROUNDS_FROM` had ONE round, and is read so.
+- **A sending is exactly :data:`PHOTOS` photos** with «works» or «broken», and
+  EVERY sending goes to the AI judge (`equipment_clean.judge`) on a worker
+  thread — a machine reported broken too (2026-12-08, the operator: «Even if
+  the machine is broken the AI should check for cleanness»); «broken» and its
+  note are kept beside the verdict. «iflos» / «noaniq» is sent again — a new
+  `equipment_checks` row of the same round; a round's latest row is its answer.
 - **The day is Tashkent's calendar day** for now; the time rules (a deadline,
   reminders) are the operator's to set later — :func:`today` is the one place
   the day is decided.
@@ -48,11 +56,13 @@ log = logging.getLogger(__name__)
 TZ = ZoneInfo("Asia/Tashkent")
 PAGE = "equipment-clean"
 PHOTOS = 3                                  # exactly this many photos per sending
+ROUNDS = 3                                  # sendings a machine owes a day, in order
+ROUNDS_FROM = date(2026, 12, 8)             # the first day of three rounds; one before
 MAX_BYTES = 20 * 1024 * 1024                # one photo, as sent
 OLD_AFTER = timedelta(hours=12)             # a camera clock further behind = an old photo
-STATUSES = ("pending", "clean", "dirty", "unclear", "broken")
-DONE = ("clean", "broken")                  # nothing more is asked of the item today
-AGAIN = ("dirty", "unclear")                # cleaned / re-shot, it is sent again
+STATUSES = ("pending", "clean", "dirty", "unclear", "broken")  # broken: rows before 2026-12-08 only
+ROUND_DONE = ("clean", "broken")            # nothing more is asked of the round
+AGAIN = ("dirty", "unclear")                # cleaned / re-shot, the round is sent again
 NOTE_MAX = 300
 MAX_TRIES = 6                               # AI failures before the sending reads «noaniq»
 LEASE = timedelta(minutes=5)                # a worker's hold on one sending
@@ -63,6 +73,25 @@ THUMB_SIDE = 360                            # a list tile, when it is cut here
 def today() -> date:
     """THE day the page asks about — Tashkent's calendar day (see the module)."""
     return datetime.now(TZ).date()
+
+
+def rounds_on(day: date) -> int:
+    """How many rounds `day` asks of a machine (see the module)."""
+    return ROUNDS if day >= ROUNDS_FROM else 1
+
+
+def round_state(checks: list[EquipmentCheck], n: int) -> tuple[list[str], Optional[int]]:
+    """A machine's rounds on one day from its sendings that day (oldest first):
+    each round's answer — its latest sending's status, «todo» while it has none
+    — and the round owed now: the first not done, None once all `n` are. THE
+    place a round opens; the rounds' hours, when the operator sets them, go
+    here."""
+    last: dict[int, EquipmentCheck] = {}
+    for c in checks:
+        last[c.round_no or 1] = c
+    states = [last[r].status if r in last else "todo" for r in range(1, n + 1)]
+    now = next((r for r, st in enumerate(states, start=1) if st not in ROUND_DONE), None)
+    return states, now
 
 
 def title(e: Equipment) -> str:
@@ -204,7 +233,8 @@ def reach_units(db: Session, payload: dict) -> Optional[set[int]]:
 def _check_wire(c: EquipmentCheck, photo_ids: list[int], sent: int) -> dict:
     v = c.verdict or {}
     return {
-        "id": c.id, "status": c.status, "broken": bool(c.broken), "note": c.note or "",
+        "id": c.id, "round": c.round_no or 1, "status": c.status,
+        "broken": bool(c.broken), "note": c.note or "",
         "at": c.created_at.isoformat() if c.created_at else None,
         "judged_at": c.judged_at.isoformat() if c.judged_at else None,
         "by": c.author_name or "", "by_key": c.author_key,
@@ -226,33 +256,34 @@ def _photo_ids(db: Session, check_ids: list[int]) -> dict[int, list[int]]:
     return out
 
 
-def _latest(db: Session, day: date, ids: list[int]) -> tuple[dict[int, EquipmentCheck], dict[int, int]]:
-    """{item: its latest sending that day}, {item: how many sendings that day}."""
-    latest: dict[int, EquipmentCheck] = {}
-    count: dict[int, int] = {}
+def _day_checks(db: Session, day: date, ids: list[int]) -> dict[int, list[EquipmentCheck]]:
+    """{item: its sendings that day, oldest first}."""
+    out: dict[int, list[EquipmentCheck]] = {}
     if not ids:
-        return latest, count
+        return out
     for c in (db.query(EquipmentCheck)
               .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id.in_(ids))
               .order_by(EquipmentCheck.equipment_id, EquipmentCheck.id)):
-        latest[c.equipment_id] = c
-        count[c.equipment_id] = count.get(c.equipment_id, 0) + 1
-    return latest, count
+        out.setdefault(c.equipment_id, []).append(c)
+    return out
 
 
 def _items(db: Session, rows: list[Equipment], day: date) -> list[dict]:
     by_code = equipment_cells.cells(db)
     factory_of = dict(db.query(Manager.id, Manager.factory_id).all())
     people = profiles_by_vid(db, [e.responsible_id for e in rows])
-    latest, count = _latest(db, day, [e.id for e in rows])
-    photos = _photo_ids(db, [c.id for c in latest.values()])
+    sent = _day_checks(db, day, [e.id for e in rows])
+    photos = _photo_ids(db, [cs[-1].id for cs in sent.values()])
+    n = rounds_on(day)
     out = []
     for e in rows:
         link = equipment_cells.live(e.cell_code, by_code)
         first = by_code.get(link["cells"][0]["code"].upper()) if link["cells"] else None
         unit = first.get("unit") if first else None
         profs = people.get(e.responsible_id, []) if e.responsible_id else []
-        c = latest.get(e.id)
+        cs = sent.get(e.id, [])
+        c = cs[-1] if cs else None
+        states, now = round_state(cs, n)
         out.append({
             "id": e.id, "name": title(e), "inv": e.inv_code or "", "serial": e.serial or "",
             "cells": link["cells"], "bolims": link["cell_bolims"],
@@ -261,8 +292,10 @@ def _items(db: Session, rows: list[Equipment], day: date) -> list[dict]:
             "factory": factory_of.get(unit) if unit else None,
             "person": {"vid": e.responsible_id, "name": e.responsible or "",
                        "keys": [p["key"] for p in profs]} if e.responsible_id else None,
-            "status": c.status if c else "todo",
-            "check": _check_wire(c, photos.get(c.id, []), count.get(e.id, 0)) if c else None,
+            # the day's state: the round owed now, or the last round's answer
+            "status": states[now - 1] if now else states[-1],
+            "round": now, "rounds": states,
+            "check": _check_wire(c, photos.get(c.id, []), len(cs)) if c else None,
         })
     return out
 
@@ -278,13 +311,14 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
     now_day = today()
     board_ok = sees_board(db, payload)
     vid = profile_vid(db, viewer_key)
-    out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "mine": None, "board": None}
+    out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "rounds": rounds_on(now_day),
+                 "mine": None, "board": None}
     if vid:
         rows = (db.query(Equipment).filter(Equipment.responsible_id == vid)
                 .order_by(Equipment.id).all())
         if rows:
             items = _items(db, rows, now_day)
-            items.sort(key=lambda i: (i["status"] in DONE, i["status"] == "pending", i["name"].lower()))
+            items.sort(key=lambda i: (i["round"] is None, i["status"] == "pending", i["name"].lower()))
             out["mine"] = {"day": now_day.isoformat(), "items": items}
     if board_ok:
         d = min(day or now_day, now_day)
@@ -380,12 +414,13 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
     if not e.responsible_id or profile_vid(db, viewer_key) != e.responsible_id:
         raise Refused("not_yours", status=403)
     day = today()
-    last = (db.query(EquipmentCheck)
+    sent = (db.query(EquipmentCheck)
             .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id == e.id)
-            .order_by(EquipmentCheck.id.desc()).first())
-    if last is not None and last.status == "pending":
+            .order_by(EquipmentCheck.id).all())
+    if sent and sent[-1].status == "pending":
         raise Refused("pending", status=409)
-    if last is not None and last.status == "clean":
+    _, now = round_state(sent, rounds_on(day))
+    if now is None:
         raise Refused("done", status=409)
     if len(files) != PHOTOS:
         raise Refused("photos")
@@ -415,9 +450,9 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
         except ValueError:
             raise Refused("invalid_image", i)
         shots.append((data, shas[i], when))
-    c = EquipmentCheck(equipment_id=e.id, day=day, broken=bool(broken),
+    c = EquipmentCheck(equipment_id=e.id, day=day, round_no=now, broken=bool(broken),
                        note=(" ".join((note or "").split())[:NOTE_MAX] or None) if broken else None,
-                       status="broken" if broken else "pending",
+                       status="pending",   # broken or not, the AI reads it (2026-12-08)
                        author_key=viewer_key, author_name=(viewer_name or "")[:200])
     db.add(c)
     db.flush()
@@ -495,6 +530,7 @@ def process(check_id: int) -> None:
             if c is None or e is None:
                 return
             name, inv, day, who = title(e), e.inv_code or "", c.day, c.author_name or ""
+            tag = f"{c.round_no or 1}-raund" + (" · buzilgan" if c.broken else "")
             held = [(p.id, p.data) for p in (db.query(EquipmentCheckPhoto).filter_by(check_id=check_id)
                                             .order_by(EquipmentCheckPhoto.slot))
                     if p.data and not p.file_id]
@@ -502,7 +538,7 @@ def process(check_id: int) -> None:
 
             for n, (pid, data) in enumerate(held, start=1):
                 caption = " · ".join(x for x in ("Uskuna tozaligi", inv, name, day.strftime("%d.%m.%Y"),
-                                                 who, f"{n}/{len(held)}") if x)
+                                                 tag, who, f"{n}/{len(held)}") if x)
                 relayed = _relay(data, caption)
                 if relayed:
                     p = db.get(EquipmentCheckPhoto, pid)

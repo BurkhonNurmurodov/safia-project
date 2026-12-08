@@ -198,8 +198,9 @@ on the table under it).
 - Keep the model's answer or the whole verdict, not just pass/fail: the
   verdict is re-derivable under a changed rule, and the findings are what a
   person disputes.
-- «Broken» skips the judge altogether — a broken machine's photo is evidence
-  of the fault, not of cleaning.
+- ~~«Broken» skips the judge altogether — a broken machine's photo is evidence
+  of the fault, not of cleaning.~~ Overruled 2026-12-08: a broken machine is
+  judged like a working one («Three rounds a day», below).
 - `dirty` → clean and photograph again; `unclear` → take another photo; show
   the reader the reason in their language (`reasons[lang]`).
 - A stored clean photo of each item (or each KIND of item) is the natural
@@ -277,12 +278,14 @@ deterrent, not a proof. Since 2026-12-08 the page offers no file at all — ever
 photo is shot in its own camera («Camera only», below), stamped with the
 phone's clock.
 
-- **Broken** is stored `broken` at once and never judged (the photos are
-  evidence of the fault). It counts as done for the day; a later sending the
-  same day is allowed (it was repaired and cleaned).
+- **Broken** is kept on the sending (`broken` + the note) and, since
+  2026-12-08, the photos are judged all the same. Before that day a broken
+  sending was stored with the STATE `broken`, never judged, and ended the day —
+  those rows are read so still.
 - **Dirty / unclear** puts the machine back on the person's list with the AI's
   reason in their language, its findings and the photos it judged; they clean
-  and send three NEW photos. **Clean** ends the machine's day.
+  and send three NEW photos for the same round. **Clean** ends the round
+  (`done` = every round of the day is clean — «Three rounds a day», below).
 
 ### The worker
 
@@ -292,10 +295,11 @@ and `passenger_wsgi.py`), leased by `claimed_at` so two never read one sending:
 
 1. each photo still held in the database is relayed to the archive channel
    (`leader_tasks.channel_chat_id`, caption «Uskuna tozaligi · INV · name ·
-   date · who · n/3»); its `file_id` / thumb `file_id` are kept and the bytes
+   date · 2-raund[ · buzilgan] · who · n/3»); its `file_id` / thumb `file_id` are kept and the bytes
    dropped once the sending stops waiting. No channel or Telegram down → the
    bytes stay and the sweep tries again;
-2. a working machine's photos go to `equipment_clean.judge(...)`; the verdict
+2. every sending's photos — a broken machine's too, since 2026-12-08 — go to
+   `equipment_clean.judge(...)`; the verdict
    is stored whole (`verdict` JSONB). `GeminiQuotaError` → `error` «quota: …»,
    not counted; any other failure counts (`tries`), and the sixth makes the
    sending `unclear` with the flag `ai_failed` («the AI could not check it —
@@ -377,11 +381,51 @@ relies on), a browser, the Android app — and the page has NO file input: no
 12-hour check reads the shot's clock). The page's EXIF reader (`cameraClock`)
 went with the file input: a canvas shot carries no EXIF of its own.
 
+### Three rounds a day — and a broken machine is judged too (2026-12-08)
+
+The operator: «Even if the machine is broken the AI should check for
+cleanness. And also the responsible people should send 3 times a day, each
+time 3 photos. Total 9 in a day. We'll assign the times later. The time
+windows for each round.»
+
+- **Rounds** — `equipment_clean_day.ROUNDS` = 3 from `ROUNDS_FROM` =
+  2026-12-08 (a day before it had ONE round and reads so: `rounds_on(day)`).
+  A sending carries its round (`equipment_checks.round_no`, additive, every
+  older row 1 — `startup.add_equipment_check_round_column`, in both
+  entrypoints). The rounds go IN ORDER: a round is done once the AI finds it
+  clean (`ROUND_DONE`; the old `broken` state counts too), and only then does
+  the next one open; a dirty / unclear round is sent again as itself.
+  `round_state(checks, n)` is THE place a round opens — each round's answer
+  (its latest sending's status, «todo» while none) and the round owed now
+  (None once all are clean). **The rounds' hours are not set yet** («We'll
+  assign the times later»): nothing but the round before holds a round shut,
+  so all three can be sent back to back today. The windows, when the operator
+  names them, go into `round_state`.
+- **A machine's state on a day** is the round owed now (`todo` while round 2
+  waits after a clean round 1, `pending`, `dirty`, `unclear`), `clean` only
+  once every round is; each item carries `round` (owed now, or None) and
+  `rounds` (each round's answer) beside its latest sending (`check.round`).
+  `send` refuses `done` once every round is clean.
+- **Broken is judged**: `send` stores every sending `pending` — the wrench and
+  its note stay on the sending, the cleanliness verdict is the AI's. A board
+  row whose last sending said broken wears a wrench beside its state; the
+  status filter offers «Buzilgan» only where a day before 2026-12-08 holds one.
+- **The page**: a card says «Raund 2 / 3» with a dot per round (`RoundDots` in
+  `parts.jsx` — each the round's answer colour, a hollow ring while not sent)
+  and keeps its place through the rounds; a machine leaves for «Tayyor» once
+  all three are clean. «Bugun tayyor» counts the machines done, its meter the
+  ROUNDS done («5 / 12 raund bajarildi»). The AI's toast is read off the
+  sending, not the machine (a clean round leaves the machine «not sent» for
+  the next) and names the round. The board has a «Raundlar» column (the dots);
+  the dialog groups the sendings under each round's heading.
+
 ### Not built — the operator's next rulings
 
-1. **The time**: by when the photos are due, and what a late one is. Today a
-   machine is «not sent» all day and nothing else happens.
+1. **The time**: each round's time window («We'll assign the times later»), by
+   when the photos are due, and what a late one is. Today a machine is «not
+   sent» all day and nothing else happens.
 2. **Reminders**: none are sent (Telegram or otherwise).
 3. ~~Camera only?~~ — ruled 2026-12-08: yes, on every device (above).
-4. **Cost**: every working machine's sending is one AI call with three photos
-   (a sent-back machine, one more each time).
+4. **Cost**: every sending is one AI call with three photos — three a machine
+   a day from 2026-12-08, broken ones included (a sent-back round, one more
+   each time).
