@@ -43,7 +43,7 @@ The page's design is up to you. The API terms below define only what data travel
 
 1. The IMS team reviewed the first draft on Dec 8, 2026 and sent 18 suggestions and 5 questions.
 2. This version answers all of them. See Changes after the IMS review.
-3. The IMS team confirms version 4, or comments on anything that remains open.
+3. The IMS team confirmed version 4 on Dec 8, 2026, and started building its side.
 4. Together we agree the schedule. Both teams then build and test, following the Before go-live checklist at the end of this document.
 
 ## Changes after the IMS review
@@ -134,7 +134,7 @@ Rules both apps follow:
 
 ## Endpoints each app implements
 
-Both apps expose the first four endpoints below under their own base URL. The four file endpoints exist only in the Hub, because the Hub stores all files. The Hub's base URL is `https://<hub host>/hub/api/partner-sync/v1`. IMS chooses its own base URL and sends it to the Hub team.
+Both apps expose the first four endpoints below under their own base URL. The four file endpoints exist only in the Hub, because the Hub stores all files. The Hub's base URL is `https://safiya-directors-hub.safiadkk06.chatgpt.site/hub/api/partner-sync/v1`. IMS chooses its own base URL and sends it to the Hub team.
 
 | Method | Path | Where | Purpose | Success response |
 | --- | --- | --- | --- | --- |
@@ -302,7 +302,7 @@ A deadline extension request is internal to each app. Only the approved new dead
 - `stage`: `before` (photo before the fix), `after` (photo after the fix) or `document`.
 - `size`: at most 20 MB (20,971,520 bytes). A larger file gets `413`.
 - `mimeType`: one of `image/png`, `image/jpeg`, `image/webp`, `application/pdf`, `text/plain`, `video/mp4`, DOCX (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`) or XLSX (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`).
-- `url`: the file's permanent address in the Hub, `https://<hub host>/hub/api/partner-sync/v1/files/{id}`. The Hub sets it. Opening it requires the key, like every other call.
+- `url`: the file's permanent address in the Hub, `https://safiya-directors-hub.safiadkk06.chatgpt.site/hub/api/partner-sync/v1/files/{id}`. The Hub sets it. Opening it requires the key, like every other call.
 
 **A file uploaded in the Hub.** The Hub sends `file.added` with the full FileMeta, including `url`. IMS saves the metadata and answers `200`. It does not download the file.
 
@@ -413,7 +413,7 @@ A receiver answers within 10 seconds. The exceptions are `POST /files` and `POST
 ## Before go-live
 
 - [ ] IMS sends its base URL.
-- [ ] The Hub team sends its host name.
+- [x] The Hub team sends its host name: safiya-directors-hub.safiadkk06.chatgpt.site.
 - [ ] Both teams exchange keys A and B through a secure channel.
 - [ ] Both apps offer `GET /directory`, and each sends names in the other's spelling.
 - [ ] Both apps sync their server clocks with NTP.

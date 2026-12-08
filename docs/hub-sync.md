@@ -4,7 +4,9 @@ Safia's «Пищевая безопасность и Халяль» Hub (the Qua
 food-safety and Halal workspace, built by @Камрон's team) and the IMS are to
 hold the SAME tasks: either app creates, edits, closes, archives or deletes
 one and the other follows. The two teams agreed the contract on 2026-12-08 —
-version 4, kept word for word in `docs/plan-hub-sync-contract.md`. The IMS is
+version 4; version 5 (the same day) only names the Hub's host,
+`safiya-directors-hub.safiadkk06.chatgpt.site`. Kept word for word in
+`docs/plan-hub-sync-contract.md`. The IMS is
 its «Partner app».
 
 **The operator's rulings, which every later phase keeps:**
