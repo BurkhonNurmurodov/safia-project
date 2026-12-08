@@ -637,6 +637,39 @@ same day». This reverses the 2026-09-04 typing ruling.
 - The exam sandbox has the twin door (`/api/exam-sandbox/cell-concerns/workers`
   over `sb.WORKERS`).
 
+## A worker's concern is OWNED by the worker (2026-12-08)
+
+The operator, 2026-12-08, over a /concerns screenshot where every row of
+Akramova Munisa's cells read «A. Munisa · Leader»: «Owner should show who
+wrote — if a worker writes, the Owner column should show the worker's name
+instead of the leader's».
+
+- **It was the design all along and a boot step undid it.** A /cell-concerns
+  filing stores the worker in `worker_name` / `concern_owner` and NO owner
+  profile (`owner_role` / `owner_profile_id` NULL), so `_serialize` prints the
+  worker without a role line. But its `created_by` is the LEADER's account (the
+  shop-floor PC stands open on the leader's session), and
+  `startup.backfill_concern_owner` — the legacy owner backfill, `later()` on
+  every boot — took any NULL-owner row whose `created_by` claims the concern's
+  own leader as «the leader wrote it» and stamped `("leader", <leader>)`. Every
+  worker filing turned into the leader's on the next deploy.
+- **The backfill now skips worker filings and gives stamped ones back first**:
+  `UPDATE … SET owner_role = NULL, owner_profile_id = NULL WHERE worker_name IS
+  NOT NULL` at its top, on every boot (idempotent; nothing else ever writes an
+  owner onto a worker row). `tests/test_worker_concern_owner.py` pins it.
+- **Nothing else moves.** A leader's rights on such a row come from
+  `leader_profile_id` (`_is_owner` for the leader role), the «Xavotirlar»
+  auto-check (#8) and its timing read worker filings by `worker_name` +
+  cell, and the KPI's «Ishchi havotirlari» by `worker_name` — none read the
+  owner pair. Notices are unchanged too: the cell's leader is in every
+  concern's `_interested` list, so dropping them as «creator» on «taken into
+  work» removes nobody. What changes is the Owner column, its filter and
+  search, and the «created» line of the history.
+- **A concern typed on /concerns («Add concern») is still the logged-in
+  profile's** — that door never asks who is writing, so a worker typing there
+  on the leader's login is recorded as the leader. Workers file on
+  «Yacheyka havotirlari».
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — /cell-concerns, /concerns and /tasks on a phone, and **a leader deletes no concern at all** (`concerns.may_delete`, every width). md+ is unchanged.

@@ -3857,12 +3857,30 @@ def backfill_concern_owner() -> None:
     roles the creator plausibly acted in ON THIS concern: the concern's own
     leader first, then the unit's approved supervisor, then a shift-manager
     role row, then an admin profile. Unresolvable rows stay NULL and keep
-    rendering their typed owner text (without a position). Idempotent."""
+    rendering their typed owner text (without a position). Idempotent.
+
+    A WORKER's filing (`worker_name IS NOT NULL`, /cell-concerns) is never
+    given an owner profile: its Owner is the worker, read from
+    `concern_owner`. Its `created_by` is the leader's account because the
+    shop-floor PC stands open on the leader's session, so until 2026-12-08
+    rule 1 below took every such row for the leader's own and the Owner
+    column printed «<leader> · Leader» over what a worker wrote — re-stamped
+    on every boot. Those rows are given back first (the operator: «Owner
+    should show who wrote»); nothing else ever writes an owner onto one."""
     db = SessionLocal()
     try:
+        given_back = db.execute(text(
+            "UPDATE leader_concerns SET owner_role = NULL, owner_profile_id = NULL "
+            "WHERE worker_name IS NOT NULL "
+            "AND (owner_role IS NOT NULL OR owner_profile_id IS NOT NULL)"
+        )).rowcount
+        db.commit()
+        if given_back:
+            print(f"[startup] {given_back} worker concern(s) given back their worker as owner")
         rows = (
             db.query(LeaderConcern)
             .filter(LeaderConcern.owner_role.is_(None),
+                    LeaderConcern.worker_name.is_(None),
                     LeaderConcern.created_by.isnot(None))
             .all()
         )
@@ -13048,6 +13066,158 @@ def sap_qty_suvonov_on() -> None:
         db.close()
 
 
+# 8 Dec, the operator, after ФАКТ was opened again (v4.800.0): «make for him
+# write the plan written» — Suvonov Elshod's ПЛАН is typed by hand again too.
+# Presses the switch OFF once (`sap_qty.set_unit`), as from 8 Dec: the era
+# closes at 7 Dec, so the 7th keeps the SAP ПЛАН it was read with and from the
+# 8th every line is typed, like any unit. Writes no quantity — the «SAP reja»
+# column (the 8th's stand-in included) stays a column beside the typed ПЛАН.
+SUVONOV_SAP_QTY_OFF_FLAG = "oneshot:sap_qty_suvonov_off_dec08"
+
+
+def sap_qty_suvonov_off() -> None:
+    from datetime import date as _date
+    from app.services import action_log, sap_qty
+    from app.services.people import fold_name
+
+    title = "Reja yana qo'lda · Suvonov Elshod — 8 dekabrdan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_SAP_QTY_OFF_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_SAP_QTY_OFF_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Suvonov SAP qty off: nothing changed — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        changed = sap_qty.set_unit(db, m.id, False, _date(2026, 12, 8))
+        if changed:
+            action_log.record_system(
+                "shopfloor", "production.sap_qty_set", target_kind="sap_qty",
+                target_id=str(m.id), target_name=m.name or str(m.id), unit_id=m.id,
+                details=[("note", "off")], changes=[("sap_qty", True, False)],
+                reason="Suvonov: Reja yana qo'lda, 08.12 dan (one-shot 2026-12-08)")
+        db.add(AppSetting(key=SUVONOV_SAP_QTY_OFF_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Suvonov SAP qty: {m.name} (#{m.id}) off from 2026-12-08, changed={changed}")
+        _dm_report("ok", title, status=m.name or str(m.id),
+                   notes=[("ℹ️", "8.12 dan Reja va Fakt qo'lda kiritiladi; 7.12 SAP rejasi bilan qoldi. "
+                                 "«SAP reja» ustuni joyida.")
+                          if changed else ("ℹ️", "Kalit allaqachon o'chiq edi — hech narsa o'zgarmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov SAP qty off failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
+# 8 Dec — Suvonov Elshod's teams count each SAP step on its OWN date
+# (`pp_calc.OWN_DATE_WCS`, the operator: «put plan where actually it should
+# be, if it's 8 then 8th plan»). The 8th was stored by the finish-day rule
+# (F00001139 read 864 at A1435/A1436, 432 really worked there), so its «SAP
+# reja» / «SAP fakt» at those teams are re-read once from the stored file:
+# a pair with steps dated the 8th takes their numbers, a pair with none reads
+# 0. SAP snapshot only — no typed ПЛАН/ФАКТ is read, written or cleared.
+SUVONOV_OWN_DATE_FLAG = "oneshot:sap_own_date_suvonov_dec08"
+
+
+def sap_own_date_suvonov() -> None:
+    _sap_own_date_reread(SUVONOV_OWN_DATE_FLAG)
+
+
+# …and the same morning, by the order's START day (A1431 still read 864: both
+# orders' last step is dated the 8th, 1858862's ending yesterday's order — the
+# operator: «it should be 432»). The 8th re-read once more by the new rule.
+SUVONOV_START_DAY_FLAG = "oneshot:sap_start_day_suvonov_dec08"
+
+
+def sap_start_day_suvonov() -> None:
+    _sap_own_date_reread(SUVONOV_START_DAY_FLAG)
+
+
+def _sap_own_date_reread(flag: str) -> None:
+    SUVONOV_OWN_DATE_FLAG = flag
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import (_moved_out_exclude, _sap_scope_of,
+                                         _scoped_faza, _stored_slices)
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+    import json
+    from app.services.pp_calc import OWN_DATE_WCS, faza_quantities
+
+    day = _date(2026, 12, 8)
+    title = "SAP reja o'z sanasida · Suvonov Elshod — 8 dekabr"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_OWN_DATE_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_OWN_DATE_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Suvonov own-date: nothing done — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+        faza_ops, order_sku, order_deliv = _stored_slices(db, day)
+        products, own_wcs, catalog_skus = _sap_scope_of(pp_catalog.at(db, m.id, day))
+        agg = faza_quantities(_scoped_faza(
+            faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
+            _moved_out_exclude(db, m.id, day, products)), day)
+        agg = {k: v for k, v in agg.items() if (k[1] or "").strip().upper() in OWN_DATE_WCS}
+        rows = {(r.sap_code, r.work_center): r for r in db.query(PPDaily).filter(
+            PPDaily.manager_id == m.id, PPDaily.date == day)
+            if (r.work_center or "").strip().upper() in OWN_DATE_WCS}
+        changed = []
+        for k in set(rows) | set(agg):
+            a = agg.get(k) or {"plan_qty": 0.0, "actual_qty": 0.0}
+            row = rows.get(k)
+            if row is None:
+                row = PPDaily(manager_id=m.id, date=day, sap_code=k[0], work_center=k[1],
+                              plan_qty=0, actual_qty=0)
+                db.add(row)
+            old = (float(row.plan_qty or 0), float(row.actual_qty or 0))
+            new = (float(a["plan_qty"]), float(a["actual_qty"]))
+            if old != new:
+                changed.append((k, old, new))
+            row.plan_qty, row.actual_qty = new
+        db.flush()
+        if changed:
+            action_log.record_system(
+                "shopfloor", "production.override_set", target_kind="override",
+                target_id=f"{m.id}:{day}", target_name=m.name, unit_id=m.id, day=day,
+                details=[("date", str(day)), ("sap_pairs", len(changed))],
+                reason="Suvonov: SAP reja har bosqich o'z sanasida (one-shot 2026-12-08)")
+        db.add(AppSetting(key=SUVONOV_OWN_DATE_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(),
+             "changed": [[k[0], k[1], o[0], o[1], n[0], n[1]] for k, o, n in sorted(changed)]})))
+        db.commit()
+        print(f"[startup] Suvonov own-date 8 Dec: {len(changed)} pairs changed")
+        _dm_report("ok", title, status=f"{len(changed)} ta SAP pozitsiya o'zgardi",
+                   rows=[("🔁", f"{k[0]} · {k[1]}", [f"{o[0]:g} → {n[0]:g}"])
+                         for k, o, n in sorted(changed) if o[0] != n[0]][:25],
+                   notes=[("ℹ️", "Faqat «SAP reja / SAP fakt» ustunlari; qo'lda yozilgan "
+                                 "Reja va Fakt tegilmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov own-date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 def add_pp_daily_by_op() -> None:
     """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.SPLIT_WCS`): a
     phase-split pair's early steps beside its snapshot. Additive, nullable —
@@ -13108,6 +13278,64 @@ def sap_phase_split_artikova() -> None:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] A1231 split failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
+# ── A2731 bakes step 0020 the day before (docs/production-quantities.md) ────
+# 2026-12-08, the operator: S00001437's 0020 line at A2731 read 480 while its
+# supervisor said «there is no plan for today» — the order finishing 8.12,
+# baked on 7.12. The rule is `pp_calc.WC_STEP_SHIFT`; this re-joins 8 Dec on
+# once from the stored files for every unit the uploads already reached there
+# (a pp_daily row at A2731 on 8.12) — SAP columns, and ПЛАН/ФАКТ only where a
+# unit reads them from SAP (`sap_qty`).
+A2731_SHIFT_FLAG = "oneshot:a2731_0020_day_before_dec08"
+
+
+def a2731_base_day_before() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · A2731 0020 — buyurtma tugashidan bir kun oldin, 8 dekabrdan"
+    day = _date(2026, 12, 8)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A2731_SHIFT_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date == day, PPDaily.work_center == "A2731").distinct().all()})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[1].strip().upper() == "A2731"}
+            # restated like an upload: a pair the re-join no longer finds reads
+            # nothing — its snapshot zeroed, the row dropped if nobody typed on it
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.work_center == "A2731").all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
+                        and r.plan_override is None and r.actual_override is None):
+                    db.delete(r)
+            done.append((mid, len(pairs), res.get("days", 0)))
+        db.add(AppSetting(key=A2731_SHIFT_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A2731 0020 shift: {done}")
+        _dm_report("ok", title, status=f"{len(mids)} brigadir",
+                   notes=[("ℹ️", "A2731 0020 qatori — ertaga tugaydigan buyurtma; "
+                                 "bugun tugaydigan buyurtma kechagi rejada.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A2731 0020 shift failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
@@ -14412,6 +14640,181 @@ PEOPLE_COPY_DEC04_FLAG = "oneshot:people_copy_dec04_to_dec05_shift1"
 def shift1_copy_dec04() -> None:
     _shift1_copy_day(PLAN_COPY_DEC04_FLAG, PEOPLE_COPY_DEC04_FLAG,
                      date(2026, 12, 4), date(2026, 12, 5))
+
+
+# 8 Dec, 08:20: «can you make plans for 07.12.2026 getting from 08.12.2026 only
+# For Suvonov Elshod», asked which way: 7 Dec → 8 Dec. His unit reads ПЛАН from
+# SAP since 7 Dec (`services/sap_qty`), so a typed ПЛАН on a SAP-coded line is
+# ignored there — only his CODE-LESS lines (`pp_calc.is_local_key`) are copied.
+# The standing rule holds: a code-less ПЛАН already typed for the 8th leaves
+# the unit untouched; «Navbat» comes along where the 8th has none; no people.
+SUVONOV_COPY_FLAG = "oneshot:suvonov_plan_dec07_to_dec08"
+
+
+def suvonov_plan_dec07_to_dec08() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.models import PPLineDaily
+    from app.services import action_log, pp_catalog
+    from app.services.day_state import day_state
+    from app.services.people import fold_name
+    from app.services.pp_calc import is_local_key
+
+    src, dst = date(2026, 12, 7), date(2026, 12, 8)
+    title = "Suvonov Elshod · reja 07.12 → 08.12 (SAP kodisiz qatorlar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": PLAN_CARRY_LOCK})
+        if db.query(AppSetting).filter_by(key=SUVONOV_COPY_FLAG).first():
+            db.rollback()
+            return
+        today = datetime.now(ZoneInfo("Asia/Tashkent")).date()
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False))
+                 if (lambda ts: any(t.startswith(("suvonov", "suvanov")) for t in ts)
+                     and any(t.startswith(("elshod", "elshad")) for t in ts))(fold_name(m.name).split())]
+        rows = []
+        if today > dst:
+            rows.append(("⏭", "O'tkazib yuborildi", f"bugun {today:%d.%m}, 08.12 o'tib ketgan"))
+        elif not units:
+            rows.append(("🔎", "Bo'linma topilmadi", "Suvonov Elshod"))
+        for m in (units if today <= dst else []):
+            pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+            if day_state(db, m.id, dst)[0] != "open":
+                rows.append(("🔒", m.name, "08.12 yopilgan — tegilmadi"))
+                continue
+            have = {(r.qty_key, r.work_center, r.line_key): r for r in db.query(PPLineDaily).filter(
+                PPLineDaily.manager_id == m.id, PPLineDaily.date == dst)}
+            if any(is_local_key(k[0]) and r.plan_override and r.plan_override > 0
+                   for k, r in have.items()):
+                rows.append(("✋", m.name, "08.12 da SAP kodisiz qatorlarga reja yozilgan — tegilmadi"))
+                continue
+            n = 0
+            for s_ in db.query(PPLineDaily).filter(PPLineDaily.manager_id == m.id,
+                                                   PPLineDaily.date == src,
+                                                   PPLineDaily.plan_override > 0):
+                if not is_local_key(s_.qty_key):
+                    continue
+                row = have.get((s_.qty_key, s_.work_center, s_.line_key))
+                if row is None:
+                    db.add(PPLineDaily(manager_id=m.id, date=dst, qty_key=s_.qty_key,
+                                       work_center=s_.work_center, line_key=s_.line_key,
+                                       plan_override=s_.plan_override, priority=s_.priority))
+                else:
+                    row.plan_override = s_.plan_override
+                    if row.priority is None:
+                        row.priority = s_.priority
+                n += 1
+            db.flush()
+            rows.append(("✅", m.name, f"{n} ta SAP kodisiz pozitsiya ko'chirildi" if n
+                         else "07.12 da SAP kodisiz qatorlarda reja yo'q — hech narsa ko'chirilmadi"))
+            if n:
+                action_log.record_system(
+                    "shopfloor", "production.override_set", target_kind="override",
+                    target_id=f"{m.id}:{dst}", target_name=m.name, unit_id=m.id, day=dst,
+                    details=[("date", str(dst)), ("from", str(src)), ("lines", n)],
+                    reason="Suvonov: 07.12 rejasi (SAP kodisiz) 08.12 ga ko'chirildi (one-shot 2026-12-08)")
+            print(f"[startup] suvonov plan 7→8 Dec: unit {m.id} {m.name} → {n} lines")
+        db.add(AppSetting(key=SUVONOV_COPY_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, rows=rows,
+                   notes=[("ℹ️", "SAP kodli qatorlar rejasi SAP faylidan o'qiladi (ПЛАН из SAP) — "
+                                "ularga tegilmadi. Odam soni ko'chirilmadi.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] suvonov plan 7→8 Dec failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
+# 8 Dec, 08:30 — the code-less copy above found nothing, and the 8th showed no
+# plan at all: his unit reads ПЛАН from SAP and no file for the 8th had come.
+# Offered «use 07.12's SAP plan until the file comes» or «wait», the operator:
+# «Use 07.12 SAP plan». So the 7th's SAP snapshot ПЛАН (`pp_daily.plan_qty`, the
+# «SAP reja» column) is written onto the 8th for HIS unit only, as a stand-in:
+# only when the 8th holds no SAP plan yet (a file that came first wins), ПЛАН
+# only (ФАКТ is typed on his unit, `actual_qty` stays 0), typed overrides never
+# touched. A «both» upload for the 8th restates the day and replaces it; a
+# plan-only upload overwrites the pairs it carries. The pairs written are kept
+# in the flag's value, so the stand-in can be taken back exactly.
+SUVONOV_SAP_FLAG = "oneshot:suvonov_sap_plan_dec07_to_dec08"
+
+
+def suvonov_sap_plan_dec07_to_dec08() -> None:
+    import json
+    from zoneinfo import ZoneInfo
+
+    from app.models import PPDaily
+    from app.services import action_log, pp_catalog
+    from app.services.day_state import day_state
+    from app.services.people import fold_name
+
+    src, dst = date(2026, 12, 7), date(2026, 12, 8)
+    title = "Suvonov Elshod · 07.12 SAP rejasi 08.12 ga (vaqtincha)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": PLAN_CARRY_LOCK})
+        if db.query(AppSetting).filter_by(key=SUVONOV_SAP_FLAG).first():
+            db.rollback()
+            return
+        today = datetime.now(ZoneInfo("Asia/Tashkent")).date()
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False))
+                 if (lambda ts: any(t.startswith(("suvonov", "suvanov")) for t in ts)
+                     and any(t.startswith(("elshod", "elshad")) for t in ts))(fold_name(m.name).split())]
+        rows, written = [], {}
+        if today > dst:
+            rows.append(("⏭", "O'tkazib yuborildi", f"bugun {today:%d.%m}, 08.12 o'tib ketgan"))
+        elif not units:
+            rows.append(("🔎", "Bo'linma topilmadi", "Suvonov Elshod"))
+        for m in (units if today <= dst else []):
+            pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+            if day_state(db, m.id, dst)[0] != "open":
+                rows.append(("🔒", m.name, "08.12 yopilgan — tegilmadi"))
+                continue
+            dst_rows = {(r.sap_code, r.work_center): r for r in db.query(PPDaily).filter(
+                PPDaily.manager_id == m.id, PPDaily.date == dst)}
+            if any((r.plan_qty or 0) > 0 for r in dst_rows.values()):
+                rows.append(("✋", m.name, "08.12 SAP rejasi allaqachon bor — tegilmadi"))
+                continue
+            done, total = [], 0.0
+            for s_ in db.query(PPDaily).filter(PPDaily.manager_id == m.id, PPDaily.date == src,
+                                               PPDaily.plan_qty > 0):
+                row = dst_rows.get((s_.sap_code, s_.work_center))
+                if row is None:
+                    row = PPDaily(manager_id=m.id, date=dst, sap_code=s_.sap_code,
+                                  work_center=s_.work_center, plan_qty=0, actual_qty=0)
+                    db.add(row)
+                    dst_rows[(s_.sap_code, s_.work_center)] = row
+                row.plan_qty = s_.plan_qty
+                done.append([s_.sap_code, s_.work_center, float(s_.plan_qty)])
+                total += float(s_.plan_qty)
+            db.flush()
+            if done:
+                written[str(m.id)] = done
+                rows.append(("✅", m.name, f"{len(done)} ta SAP pozitsiya, jami reja "
+                             + f"{total:,.0f}".replace(",", " ")))
+                action_log.record_system(
+                    "shopfloor", "production.override_set", target_kind="override",
+                    target_id=f"{m.id}:{dst}", target_name=m.name, unit_id=m.id, day=dst,
+                    details=[("date", str(dst)), ("from", str(src)), ("sap_pairs", len(done))],
+                    reason="Suvonov: 07.12 SAP rejasi 08.12 ga vaqtincha yozildi (one-shot 2026-12-08)")
+            else:
+                rows.append(("➖", m.name, "07.12 da SAP rejasi yo'q — hech narsa yozilmadi"))
+            print(f"[startup] suvonov SAP plan 7→8 Dec: unit {m.id} {m.name} → {len(done)} pairs, {total}")
+        db.add(AppSetting(key=SUVONOV_SAP_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "written": written})))
+        db.commit()
+        _dm_report("ok", title, rows=rows,
+                   notes=[("ℹ️", "Bu vaqtinchalik: 08.12 SAP fayli yuklanganda uning raqamlari "
+                                "o'rniga yoziladi. Fakt qo'lda yoziladi, tegilmadi.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] suvonov SAP plan 7→8 Dec failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
 
 
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni

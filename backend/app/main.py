@@ -438,7 +438,9 @@ async def lifespan(app: FastAPI):
     from app.startup import sap_qty_suvonov_on
     later(sap_qty_suvonov_on)                         # 7 Dec: Suvonov Elshod's Reja/Fakt read from SAP (once)
     from app.startup import sap_phase_split_artikova
-    later(sap_phase_split_artikova)                   # 7 Dec: A1231's PF / GP SAP reja apart, from 7 Dec (once)
+    later(sap_phase_split_artikova)
+    from app.startup import a2731_base_day_before
+    later(a2731_base_day_before)                      # 8 Dec: A2731's 0020 counts the day before the finish (once)                   # 7 Dec: A1231's PF / GP SAP reja apart, from 7 Dec (once)
     from app.startup import tasker_cells_seed
     later(tasker_cells_seed)                    # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323
@@ -485,6 +487,16 @@ async def lifespan(app: FastAPI):
     later(shift1_copy_dec03)                    # 3 Dec: the first shift's ПЛАН, then «Odam soni», onto 4 Dec (once)
     from app.startup import shift1_copy_dec04
     later(shift1_copy_dec04)                    # 5 Dec: the first shift's 4 Dec ПЛАН, then «Odam soni», onto 5 Dec (once)
+    from app.startup import suvonov_plan_dec07_to_dec08
+    later(suvonov_plan_dec07_to_dec08)          # 8 Dec: Suvonov's code-less 7 Dec ПЛАН onto 8 Dec (once)
+    from app.startup import suvonov_sap_plan_dec07_to_dec08
+    later(suvonov_sap_plan_dec07_to_dec08)      # 8 Dec: and his 7 Dec SAP ПЛАН onto 8 Dec until the file comes (once)
+    from app.startup import sap_qty_suvonov_off
+    later(sap_qty_suvonov_off)                  # 8 Dec: Suvonov's ПЛАН typed by hand again, from 8 Dec (once)
+    from app.startup import sap_own_date_suvonov
+    later(sap_own_date_suvonov)                 # 8 Dec: Suvonov's SAP reja re-read by each step's own date (once)
+    from app.startup import sap_start_day_suvonov
+    later(sap_start_day_suvonov)                # 8 Dec: …and by each order's start day (once)
     from app.startup import own_day_refill_nov27_28
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
     from app.services import zaga_k_nov27_28

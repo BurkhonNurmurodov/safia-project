@@ -3912,9 +3912,17 @@ def upload_phase(
         # already holds that step.
         if faza_later:
             known = _stored_op_keys(db, day)
+            # an order's start day over the whole file (`pp_calc.OWN_DATE_WCS`)
+            starts: dict = {}
+            for op in list(faza_ops) + [o for v in faza_earlier.values() for o in v]:
+                od = _as_iso_day(op.get("date"))
+                k = op.get("order")
+                if od is not None and (k not in starts or od < starts[k]):
+                    starts[k] = od
             extra, _later = ops_for_day(
                 [op for op in faza_later
-                 if (str(op["order"]), str(op["op"])) not in known], order_due, day, order_sku)
+                 if (str(op["order"]), str(op["op"])) not in known], order_due, day, order_sku,
+                starts)
             faza_own = list(faza_own) + extra
     taken_in = max(0, len(faza_own) - len(_kept_here))
     # A target whose catalog that day holds no line is handed nothing

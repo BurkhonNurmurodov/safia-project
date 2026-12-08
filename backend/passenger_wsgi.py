@@ -396,7 +396,9 @@ try:
     from app.startup import sap_qty_suvonov_on
     sap_qty_suvonov_on()                      # 7 Dec: Suvonov Elshod's Reja/Fakt read from SAP (once)
     from app.startup import sap_phase_split_artikova
-    sap_phase_split_artikova()                # 7 Dec: A1231's PF / GP SAP reja apart (once)
+    sap_phase_split_artikova()
+    from app.startup import a2731_base_day_before
+    a2731_base_day_before()                   # 8 Dec: A2731's 0020 counts the day before the finish (once)                # 7 Dec: A1231's PF / GP SAP reja apart (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323
@@ -443,6 +445,16 @@ try:
     shift1_copy_dec03()
     from app.startup import shift1_copy_dec04
     shift1_copy_dec04()
+    from app.startup import suvonov_plan_dec07_to_dec08
+    suvonov_plan_dec07_to_dec08()
+    from app.startup import suvonov_sap_plan_dec07_to_dec08
+    suvonov_sap_plan_dec07_to_dec08()
+    from app.startup import sap_qty_suvonov_off
+    sap_qty_suvonov_off()                     # 8 Dec: Suvonov's ПЛАН typed by hand again (once)
+    from app.startup import sap_own_date_suvonov
+    sap_own_date_suvonov()                    # 8 Dec: Suvonov's SAP reja by each step's own date (once)
+    from app.startup import sap_start_day_suvonov
+    sap_start_day_suvonov()                   # 8 Dec: …and by each order's start day (once)
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

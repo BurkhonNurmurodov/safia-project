@@ -1173,6 +1173,25 @@ the people with them skipped — so a further day is one three-line one-shot.
 `oneshot:people_copy_dec04_to_dec05_shift1`, 2026-12-05 00:37 — run just
 after midnight, so the 5th is already «today»), the same words and rule.
 
+**Suvonov Elshod alone, 7 Dec → 8 Dec** (`startup.suvonov_plan_dec07_to_dec08`,
+flag `oneshot:suvonov_plan_dec07_to_dec08`, 2026-12-08 08:20). The operator
+wrote «for 07.12 getting from 08.12»; asked, they chose 7 → 8. His unit reads
+ПЛАН from SAP since 7 Dec («ПЛАН из SAP», `services/sap_qty`), so a typed ПЛАН
+on a SAP-coded line would be ignored — ONLY his code-less lines
+(`pp_calc.is_local_key`) are copied, with «Navbat» where the 8th has none; a
+code-less ПЛАН already typed for the 8th leaves the unit untouched; no people.
+
+It copied nothing — he had no code-less ПЛАН on the 7th — and the 8th showed no
+plan at all, because no SAP file for the 8th had come. Offered «use 07.12's SAP
+plan until the file comes» or «wait», the operator: «Use 07.12 SAP plan» →
+`startup.suvonov_sap_plan_dec07_to_dec08` (flag
+`oneshot:suvonov_sap_plan_dec07_to_dec08`): the 7th's SAP snapshot ПЛАН
+(`pp_daily.plan_qty`) written onto the 8th for his unit only, as a STAND-IN —
+only when the 8th held no SAP plan yet, ПЛАН only (`actual_qty` 0, ФАКТ is typed
+there), no typed value touched. A «both» upload for the 8th restates the day
+and replaces it; a plan-only one overwrites the pairs it carries. The pairs
+written are in the flag's value (`written`), for an exact take-back.
+
 ## The one draft left on a closed day, rejected by its closer (`startup.reject_drafts_on_closed_days`, 2026-11-26)
 
 v4.671.0 made a day's close reject that unit-day's drafts (docs/staff-live.md
