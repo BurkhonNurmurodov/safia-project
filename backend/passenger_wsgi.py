@@ -445,6 +445,8 @@ try:
     shift1_copy_dec04()
     from app.startup import suvonov_plan_dec07_to_dec08
     suvonov_plan_dec07_to_dec08()
+    from app.startup import suvonov_sap_plan_dec07_to_dec08
+    suvonov_sap_plan_dec07_to_dec08()
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28
