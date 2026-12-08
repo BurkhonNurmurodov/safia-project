@@ -1295,3 +1295,9 @@ while it was locked was refused, and every typed value stayed stored.)
   фаза join's own key), so such a pair counts the file's number once per line.
 - Suvonov Elshod OF switched on from 2026-12-07 by `startup.sap_qty_suvonov_on`
   (flag `oneshot:sap_qty_suvonov_dec07`, `later`). Tests: `tests/test_sap_qty.py`.
+- **…and switched OFF from 2026-12-08** — the operator: «make for him write the
+  plan written». `startup.sap_qty_suvonov_off` (flag
+  `oneshot:sap_qty_suvonov_off_dec08`, `later`) presses the switch off as from
+  8 Dec: his era is 7 Dec alone (the 7th keeps the SAP ПЛАН it was read with),
+  and from the 8th his ПЛАН and ФАКТ are typed like any unit's. No unit is on
+  the switch now; it stays on the register for the next one.

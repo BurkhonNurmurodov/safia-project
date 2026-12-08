@@ -447,6 +447,8 @@ try:
     suvonov_plan_dec07_to_dec08()
     from app.startup import suvonov_sap_plan_dec07_to_dec08
     suvonov_sap_plan_dec07_to_dec08()
+    from app.startup import sap_qty_suvonov_off
+    sap_qty_suvonov_off()                     # 8 Dec: Suvonov's ПЛАН typed by hand again (once)
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

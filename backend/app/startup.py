@@ -13048,6 +13048,58 @@ def sap_qty_suvonov_on() -> None:
         db.close()
 
 
+# 8 Dec, the operator, after ФАКТ was opened again (v4.800.0): «make for him
+# write the plan written» — Suvonov Elshod's ПЛАН is typed by hand again too.
+# Presses the switch OFF once (`sap_qty.set_unit`), as from 8 Dec: the era
+# closes at 7 Dec, so the 7th keeps the SAP ПЛАН it was read with and from the
+# 8th every line is typed, like any unit. Writes no quantity — the «SAP reja»
+# column (the 8th's stand-in included) stays a column beside the typed ПЛАН.
+SUVONOV_SAP_QTY_OFF_FLAG = "oneshot:sap_qty_suvonov_off_dec08"
+
+
+def sap_qty_suvonov_off() -> None:
+    from datetime import date as _date
+    from app.services import action_log, sap_qty
+    from app.services.people import fold_name
+
+    title = "Reja yana qo'lda · Suvonov Elshod — 8 dekabrdan"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SUVONOV_SAP_QTY_OFF_FLAG).first():
+            return
+        w = fold_name("Suvonov Elshod")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=SUVONOV_SAP_QTY_OFF_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Suvonov SAP qty off: nothing changed — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        changed = sap_qty.set_unit(db, m.id, False, _date(2026, 12, 8))
+        if changed:
+            action_log.record_system(
+                "shopfloor", "production.sap_qty_set", target_kind="sap_qty",
+                target_id=str(m.id), target_name=m.name or str(m.id), unit_id=m.id,
+                details=[("note", "off")], changes=[("sap_qty", True, False)],
+                reason="Suvonov: Reja yana qo'lda, 08.12 dan (one-shot 2026-12-08)")
+        db.add(AppSetting(key=SUVONOV_SAP_QTY_OFF_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Suvonov SAP qty: {m.name} (#{m.id}) off from 2026-12-08, changed={changed}")
+        _dm_report("ok", title, status=m.name or str(m.id),
+                   notes=[("ℹ️", "8.12 dan Reja va Fakt qo'lda kiritiladi; 7.12 SAP rejasi bilan qoldi. "
+                                 "«SAP reja» ustuni joyida.")
+                          if changed else ("ℹ️", "Kalit allaqachon o'chiq edi — hech narsa o'zgarmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Suvonov SAP qty off failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 def add_pp_daily_by_op() -> None:
     """`pp_daily.sap_by_op` (2026-12-07, `pp_calc.SPLIT_WCS`): a
     phase-split pair's early steps beside its snapshot. Additive, nullable —
