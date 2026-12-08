@@ -25,6 +25,7 @@ export const ADMIN_PAGES = {
   lostworkers:   lazyWithReload(() => import("./LostWorkers")),
   verifixsync:   lazyWithReload(() => import("./VerifixPage")),
   tasker:        lazyWithReload(() => import("./TaskerSettings")),
+  hub:           lazyWithReload(() => import("./HubSettings")),
   sdpanel:       lazyWithReload(() => import("./SdPanelSettings")),
   demo:          lazyWithReload(() => import("./DemoWorld")),
   aikeys:        lazyWithReload(() => import("./AiKeys")),

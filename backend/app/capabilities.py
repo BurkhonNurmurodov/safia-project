@@ -213,7 +213,7 @@ def page_admin_cap(page: str) -> str:
 # In ADMIN_NAV order.
 ADMIN_TABS = (
     "attendance", "production", "broadcast", "orgchart", "permissions",
-    "idleowners", "verifixsync", "data", "aikeys", "tasker", "sdpanel",
+    "idleowners", "verifixsync", "data", "aikeys", "tasker", "hub", "sdpanel",
     "trello", "notiontracker", "ovens", "logs", "lostworkers", "translations",
     "demo", "dbdump",
 )

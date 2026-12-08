@@ -603,6 +603,10 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/admin/ai/features/{}",                 "config", "config.ai_feature_set"),
     (("PUT",),    "/api/admin/verifix",                        "config", "config.verifix_saved"),
     (("PUT",),    "/api/admin/tasker/cells",                   "config", "config.tasker_cells_set"),
+    # The «Hub» card (routers/hub_sync.py): key B's LENGTH reaches the row, never the key.
+    (("PUT",),    "/api/admin/hub",                            "config", "config.hub_saved"),
+    (("POST",),   "/api/admin/hub/key",                        "config", "config.hub_key_rotated"),
+    (("POST",),   "/api/admin/hub/test",                       "config", "config.hub_tested"),
 
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),
@@ -661,6 +665,8 @@ _SKIP = (
     "/api/ops/",
     # «Pechlar»: the oven collector's readings, one post a minute — telemetry.
     "/api/ovens/collector/",
+    # The Hub's calls to the task sync (routers/hub_sync.py) — machine to machine.
+    "/api/ext/hub-sync/",
     # «AI kalitlari» → «Uskuna tozaligi — sinov»: a photo judged by hand.
     # Nothing is stored and nothing changes; the call is counted in `ai_usage`.
     "/api/admin/ai/equipment/try",

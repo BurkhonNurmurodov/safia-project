@@ -4,7 +4,7 @@
 // page map); the sidebar, the header search, the launcher tile and the browser
 // tab title all derive from this list. Never keep a second copy.
 import {
-  BellRing, Building2, CalendarDays, CircleSlash, Clapperboard, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, Factory, Fingerprint, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
+  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, Clapperboard, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, Factory, Fingerprint, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
 } from "lucide-react";
 
 // The admin app's home; /panel/<id> is a page. The old single page,
@@ -121,6 +121,10 @@ export const ADMIN_NAV = [
   // connection test (docs/tasker.md). No capKey — the token reads every
   // factory department's inspections (grantable: `admin.tab.tasker`).
   { id: "tasker",       group: "adm-links",   Icon: ScanSearch,     labelKey: "admin.tabTasker",       descKey: "admin.desc.tasker" },
+  // The Hub task sync (docs/hub-sync.md): key A we issue, key B and the
+  // Hub's address it issued, a connection test. No capKey — the keys open the
+  // sync both ways (grantable: `admin.tab.hub`).
+  { id: "hub",          group: "adm-links",   Icon: ArrowLeftRight, labelKey: "admin.tabHub",          descKey: "admin.desc.hub" },
   // panel.safiabakery.uz's «Минусы» (technical audit) read with a stored
   // login — the report has no API (docs/tasker.md). No capKey: the login is a
   // person's panel account (grantable: `admin.tab.sdpanel`).
