@@ -1782,3 +1782,26 @@ beforehand that bands make brigadirs tie, most sitting between 90 and 100 %.
   phone when a flank label is long («ma'lumot yo'q») — so they did before.
 - Tests: `tests/test_brigadir_rule.py` (the rule's validation; the workbook
   out of 5 and the old 0–100 one).
+
+## «Brigadirlar reytingi» — the register is ordered by a DROPDOWN of its metrics (2026-12-08)
+
+The operator, on a screenshot of the «Umumiy reyting» table's toolbar — a
+`SegmentedToggle` of ten options (Overall · Efficiency · Plan · … · Tech
+audit) that no longer fitted its row and scrolled: «not switchable but
+dropdown should be metrics in this table».
+
+- The toggle is a **`StyledSelect`** now, at the toolbar's right behind the
+  caption «Saralash» (`leaderboard.sortBy`); on a phone it takes the row under
+  the search. `SegmentedToggle` stays the template for every toggle — this is
+  the operator's ruling for THIS control, whose option set grew past what a
+  track can show at once.
+- Its options are «Umumiy» and **every scored column in the table's own
+  order** (`SCORED`), each behind its column's colour dot and under its FULL
+  name. Ojidaniya is among them — the toggle was built from `LIVE` and never
+  offered it, though its column head always sorted.
+- Nothing else moved: a pick orders the register by that metric's score (then
+  its figure, then the place) and tints its column, a column head still sorts
+  by a press, and the pick is the same stored `sortKey`.
+- Known and left: a phone row prints the overall score only, so a phone list
+  ordered by a metric shows the order without the figure it is ordered by —
+  as it did under the toggle.

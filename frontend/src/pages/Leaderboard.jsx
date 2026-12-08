@@ -11,6 +11,7 @@ import TableCard, { Th, SectionHead } from "../components/ui/DataTable";
 import KPICard from "../components/ui/KPICard";
 import SearchInput from "../components/ui/SearchInput";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
+import StyledSelect from "../components/ui/StyledSelect";
 import DayStepper from "../components/ui/DayStepper";
 import { FilterPanel } from "../components/ui/ColumnFilter";
 import Button from "../components/ui/Button";
@@ -1547,7 +1548,22 @@ export default function Leaderboard() {
   const scopeText = `${plantName} · ${shiftF ? `${t("filter.shift")} ${shiftF}` : t("leaderboard.allShifts")}`;
 
   const showShift = shiftF == null;
-  const sortOptions = [["overall", t("leaderboard.overallShort")], ...LIVE.map((c) => [c.key, catMeta[c.key].short])];
+  // What the register is ordered by — a DROPDOWN of the table's own metrics
+  // (the operator, 2026-12-08: «not switchable but dropdown should be metrics
+  // in this table»; it was a ten-segment toggle that scrolled). «Overall»
+  // first, then every scored column in the table's order, Ojidaniya included.
+  const sortDot = (hue) => (
+    <span className="rounded-full flex-shrink-0" style={hue
+      ? { width: 8, height: 8, background: hue }
+      : { width: 8, height: 8, border: "1.5px solid var(--text-3)" }} />
+  );
+  const sortOption = (value, name, hue) => ({
+    value, title: name,
+    label: <span className="flex items-center gap-2 min-w-0">{sortDot(hue)}<span className="truncate">{name}</span></span>,
+  });
+  const sortOptions = [sortOption("overall", t("leaderboard.overallShort")),
+    ...SCORED.map((c) => sortOption(c.key, catMeta[c.key].name, catMeta[c.key].hue))];
+  const sortName = sortKey === "overall" ? t("leaderboard.overallShort") : catMeta[sortKey].name;
   const muted = { color: "var(--text-4)" };
   const dAvgIcon = kpi && kpi.dAvg != null && (kpi.dAvg > 0.005 ? <ArrowUp size={11} /> : kpi.dAvg < -0.005 ? <ArrowDown size={11} /> : <Minus size={11} />);
   const chartLabels = board.periods.map((p) => periodLabel(p, shownGrain, t, true));
@@ -1745,7 +1761,12 @@ export default function Leaderboard() {
             right={<span className="text-xs tabular-nums" style={muted}>{rows.length} {t("leaderboard.brigadirsUnit")}</span>}
             toolbar={<>
               <SearchInput value={search} onChange={setSearch} placeholder={t("leaderboard.searchPlaceholder")} className="w-full sm:w-56" />
-              <SegmentedToggle value={sortKey} onChange={setSortKey} options={sortOptions} className="sm:ml-auto" ariaLabel={t("leaderboard.score")} />
+              <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+                <span aria-hidden="true" className="text-xs flex-shrink-0" style={{ color: "var(--text-3)" }}>{t("leaderboard.sortBy")}</span>
+                <StyledSelect value={sortKey} onChange={setSortKey} options={sortOptions}
+                  className="flex-1 min-w-0 sm:flex-none sm:w-56" triggerClassName="px-3 py-2 text-sm min-h-[38px]"
+                  ariaLabel={`${t("leaderboard.sortBy")}: ${sortName}`} />
+              </div>
             </>}
             maxHeight="none" scrollRef={tableScrollRef}
             mobile={rows.length
