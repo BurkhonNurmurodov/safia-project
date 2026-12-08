@@ -13142,6 +13142,16 @@ def sap_start_day_suvonov() -> None:
     _sap_own_date_reread(SUVONOV_START_DAY_FLAG)
 
 
+# …the order's start read at HIS teams only: Торт Барби F00001909 (order
+# 1860797, its 0020 at A2682 on 7.12) fell to 0 on the 8th — «it should be
+# 162». The 8th re-read once more.
+SUVONOV_START_HERE_FLAG = "oneshot:sap_start_here_suvonov_dec08"
+
+
+def sap_start_here_suvonov() -> None:
+    _sap_own_date_reread(SUVONOV_START_HERE_FLAG)
+
+
 def _sap_own_date_reread(flag: str) -> None:
     SUVONOV_OWN_DATE_FLAG = flag
     from datetime import date as _date

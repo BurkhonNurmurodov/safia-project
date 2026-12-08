@@ -39,6 +39,15 @@ def _plan(day):
 
 
 class OwnDate(unittest.TestCase):
+    def test_another_units_first_step_does_not_move_the_order(self):
+        # Торт Барби 1860797: 0020 at A2682 on 7.12, Suvonov's steps on 8.12
+        ops = [{"order": "1860797", "op": "0020", "wc": "A2682", "plan": 162.0, "date": "2026-12-07"},
+               {"order": "1860797", "op": "0080", "wc": "A1436", "plan": 162.0, "date": "2026-12-08"},
+               {"order": "1860797", "op": "0120", "wc": "A1431", "plan": 162.0, "date": "2026-12-08"}]
+        kept, _ = ops_for_day(ops, {"1860797": D8}, D8, {"1860797": "F00001909"})
+        # A2682 is not his: it keeps the finish day (8.12) like before
+        self.assertEqual(sorted(o["wc"] for o in kept), ["A1431", "A1436", "A2682"])
+
     def test_8_dec(self):
         p = _plan(D8)
         self.assertEqual(p["A1435"], 432.0)

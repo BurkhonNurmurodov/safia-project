@@ -291,9 +291,12 @@ STEP_OP_FROM = date(2026, 12, 7)
 # …and the same morning, A1431 still read 864: both orders' LAST step (0140)
 # is dated 8.12 there, 1858862's being the end of yesterday's order (already
 # delivered). The operator: «it should be 432». So at these teams a step counts
-# on the day its ORDER STARTED — the earliest «Дата» among that order's steps
-# in hand (the window's slices, any team) — and its own date only when nothing
-# earlier is in hand. 1858862 started 7.12, so every step of it is the 7th's;
+# on the day its ORDER STARTED HERE — the earliest «Дата» among that order's
+# steps at THESE teams in hand (the window's slices) — and its own date only
+# when nothing earlier is in hand. Only these teams: a step another unit makes
+# first does not move the order (Торт Барби F00001909, order 1860797: 0020 at
+# A2682 on 7.12, every step at Suvonov's teams on 8.12 — 162 on the 8th; read
+# over every team it fell to 0, «it should be 162»). 1858862 started 7.12, so every step of it is the 7th's;
 # 1860816 started 8.12 — A1431, A1435, A1436 each read 432 on the 8th.
 OWN_DATE_WCS: frozenset = frozenset({"A1431", "A1432", "A1433", "A1434", "A1435", "A1436"})
 OWN_DATE_FROM = date(2026, 12, 8)
@@ -411,6 +414,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
     started: dict = dict(starts or {})
     if by_due_day(d) and d is not None and d >= OWN_DATE_FROM:
         for op in ops or ():
+            if _key(op.get("wc")) not in OWN_DATE_WCS:
+                continue
             od = _as_day(op.get("date"))
             k = op.get("order")
             if od is not None and (k not in started or od < started[k]):

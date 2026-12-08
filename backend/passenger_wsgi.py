@@ -455,6 +455,8 @@ try:
     sap_own_date_suvonov()                    # 8 Dec: Suvonov's SAP reja by each step's own date (once)
     from app.startup import sap_start_day_suvonov
     sap_start_day_suvonov()                   # 8 Dec: …and by each order's start day (once)
+    from app.startup import sap_start_here_suvonov
+    sap_start_here_suvonov()                  # 8 Dec: …the start read at his teams only (once)
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

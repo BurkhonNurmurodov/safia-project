@@ -70,6 +70,7 @@ from app.services import shift_scope
 from app.services import wc_group
 from app.services import zagruzka_source
 from app.services.pp_parser import read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS
+from app.services.pp_calc import OWN_DATE_WCS
 from app.services.pp_calc import (compute_dashboard, daily_key, is_local_key, line_numbers,
                                    line_keys, line_ident, group_sizes, faza_quantities, takes_sap,
                                    ops_for_day, by_due_day, TYPED_ONLY_FROM,
@@ -3915,6 +3916,8 @@ def upload_phase(
             # an order's start day over the whole file (`pp_calc.OWN_DATE_WCS`)
             starts: dict = {}
             for op in list(faza_ops) + [o for v in faza_earlier.values() for o in v]:
+                if str(op.get("wc") or "").strip().upper() not in OWN_DATE_WCS:
+                    continue
                 od = _as_iso_day(op.get("date"))
                 k = op.get("order")
                 if od is not None and (k not in starts or od < starts[k]):
