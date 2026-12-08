@@ -140,12 +140,55 @@ class TaskerTest(unittest.TestCase):
         done = (tasker.kru_done(day, "b", 2, range(12, 24))
                 | tasker.kru_done(nxt, "b", 2, range(0, 12)))
         self.assertEqual(done, {(1, "Сырье"), (3, "Мойка")})
-        self.assertEqual(tasker.kru_sections(day + nxt, "b", 2), ["Сырье", "Мойка"])
-        self.assertEqual(tasker.kru_missing(done, ["Сырье", "Мойка"]),
-                         ["1. Мойка", "2. Сырье", "2. Мойка", "3. Сырье"])
-        self.assertEqual(len(tasker.kru_missing(set(), tasker.kru_sections([], "b", 2))), 12)
+        req = tasker.kru_required(day + nxt, [], "b", 2)
+        self.assertEqual(req, [(1, "Сырье"), (3, "Сырье"), (3, "Мойка")])
+        self.assertEqual(tasker.kru_missing(done, req), ["3. Сырье"])
+        self.assertEqual(len(tasker.kru_missing(set(), tasker.kru_required([], [], "b", 2))), 12)
         self.assertTrue(tasker.any_kru(day, 2))
         self.assertFalse(tasker.any_kru(day, 1))
+
+    def test_task4_owes_only_the_cards_it_has(self):
+        """2026-12-08: the rule demanded rounds 1–3 × every section, and three
+        departments were failed every day for cards Tasker does not have."""
+        def br(*names, shift=2):
+            t = f"КРУ чек лист ({shift}-смена)"
+            return [{"branch_id": "b", "checklists": [
+                {"type_name": t, "checklist_name": n, "total_revisions": 1,
+                 "daily": [{"day": "d", "value": "100.0"}]} for n in names]}]
+        sec = ("Сырье (Бозорлик)", "Цехни текшируви", "Логистика", "Мойка")
+        rnd = lambda r, t, skip=(): [f"{r}.{i + 2} {s} {t}" for i, s in enumerate(sec) if s not in skip]  # noqa: E731
+
+        # «Хлеб отдель А2761», night: round 3 has no Мойка — 11 cards, all done.
+        night = rnd(1, "18:30 - 19:30") + rnd(2, "21:30 - 22:30") + rnd(3, "00:30 - 01:30", ("Мойка",))
+        req = tasker.kru_required(br(*night), [], "b", 2)
+        self.assertEqual(len(req), 11)
+        self.assertNotIn((3, "Мойка"), req)
+        self.assertEqual(tasker.kru_missing(tasker.kru_done(br(*night), "b", 2), req), [])
+
+        # «Цех Фасовка 2.21», day: rounds 2 and 3 numbered, the third
+        # unnumbered at 16:30 — round 1 is never owed.
+        fas = rnd(2, "11:30 - 12:30") + rnd(3, "14:30 - 15:30") + [f"{s} 16:30 - 17:30" for s in sec]
+        req = tasker.kru_required(br(*fas, shift=1), [], "b", 1)
+        self.assertEqual({r for r, _ in req}, {2, 3})
+        self.assertEqual(len(req), 8)
+
+        # A card the department HAS stays owed while it is skipped: recorded
+        # 45 days ago, its section inspected this month.
+        req = tasker.kru_required(br(*rnd(2, "21:30 - 22:30")), br(*rnd(1, "18:30 - 19:30")), "b", 2)
+        self.assertIn((1, "Сырье"), req)
+        self.assertEqual(tasker.kru_missing(tasker.kru_done(br(*rnd(2, "21:30 - 22:30")), "b", 2), req),
+                         ["1. Сырье", "1. Цехни текшируви", "1. Логистика", "1. Мойка"])
+
+        # …but not a card whose section nobody has inspected for 30 days
+        # («Нарезка Бисквит отдел»: one «1.2 Сырье» in October, never since).
+        req = tasker.kru_required(br(*rnd(2, "11:30 - 12:30", ("Сырье (Бозорлик)",)), shift=1),
+                                  br("1.2 Сырье (Бозорлик) 09:30 - 10:30", shift=1), "b", 1)
+        self.assertNotIn((1, "Сырье"), req)
+        self.assertEqual(len(req), 3)
+
+        # Nothing recorded this month = all twelve (the operator's ruling).
+        self.assertEqual(len(tasker.kru_required([], br(*night), "b", 2)), 12)
+        self.assertEqual(len(tasker.kru_required(br(*night, shift=1), [], "b", 2)), 12)
 
 
 if __name__ == "__main__":

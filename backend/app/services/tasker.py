@@ -491,16 +491,35 @@ def kru_done(branches: list[dict], branch_id: str, shift: int,
     return out
 
 
-def kru_sections(history: list[dict], branch_id: str, shift: int) -> list[str]:
-    """The sections a department-shift HAS: those seen on its numbered cards
-    over the history read. None seen (a new department) = all four."""
-    seen = {sec for _, sec in kru_done(history, branch_id, shift)}
-    return [label for _, label in SECTIONS if label in seen] or [label for _, label in SECTIONS]
+def kru_required(recent: list[dict], older: list[dict], branch_id: str,
+                 shift: int) -> list[tuple[int, str]]:
+    """The numbered cards a department-shift OWES: each (round, section) card
+    Tasker has recorded over the 90 days read (`recent` = the last 30, `older`
+    = the 60 before), in a section inspected over the last 30. Nothing
+    recorded in the last 30 days (a new department, one with no КРУ card) =
+    all twelve, as the operator ruled.
+
+    A department owes the cards it HAS, never rounds × sections (2026-12-08):
+    «Хлеб отдель А2761»'s night has no «3.6 Мойка», «Цех Фасовка 2.21»
+    numbers only rounds 2 and 3 (its third round is unnumbered, at 16:30) and
+    «Кекс отдел А2751»'s night has only round 2 — each was failed every day
+    for cards that do not exist."""
+    # shortcut: Tasker's API lists only cards that were inspected, so a card
+    # never recorded in 90 days is not owed, and a retired card stays owed for
+    # up to 90 days while its section is inspected; upgrade when Tasker sends
+    # each department's card list.
+    seen = kru_done(recent, branch_id, shift)
+    if not seen:
+        return [(r, label) for r in (1, 2, 3) for _, label in SECTIONS]
+    secs = {sec for _, sec in seen}
+    have = seen | kru_done(older, branch_id, shift)
+    return [(r, label) for r in (1, 2, 3) for _, label in SECTIONS
+            if label in secs and (r, label) in have]
 
 
-def kru_missing(done: set[tuple[int, str]], sections: list[str]) -> list[str]:
-    """Rounds 1–3 × the department's sections, minus what was inspected."""
-    return [f"{r}. {sec}" for r in (1, 2, 3) for sec in sections if (r, sec) not in done]
+def kru_missing(done: set[tuple[int, str]], required: list[tuple[int, str]]) -> list[str]:
+    """The cards owed (`kru_required`) minus what was inspected, «1. Сырье»."""
+    return [f"{r}. {sec}" for r, sec in required if (r, sec) not in done]
 
 
 def any_kru(branches: list[dict], shift: int) -> bool:

@@ -130,9 +130,11 @@ Diyorbek 04:00); the task screen shows the same hour (`check_hour`). On a
 scratch night the other four checks wrote identical ledger rows with and
 without this. The leader's
 cells name their departments (the stored map); for the leader's shift every
-card of rounds 1–3 in the sections the department HAS (seen on its numbered
-cards over the 30 days before — `tasker.kru_sections`; none seen = all four)
-needs **at least ONE inspection** — none fails, two are fine (the operator: «I
+card the department HAS — a (round, section) card Tasker recorded over the 90
+days before, in a section inspected over the 30 days before
+(`tasker.kru_required`, from 8 Dec — «Cards a department does not have» below;
+nothing in 30 days = all twelve; until 8 Dec it was rounds 1–3 × every section
+seen, `kru_sections`) — needs **at least ONE inspection** — none fails, two are fine (the operator: «I
 don't know if it is even possible to upload more than 1»), the score is never
 judged, one department passing is enough. A night is its day's cards starting
 12:00–23:59 plus the next day's starting 00:00–11:59: Tasker dates an
@@ -220,6 +222,62 @@ never judged. The API answers none of that. To be asked of Tasker:
 Without (1)–(3) the only way to automate task 4 is an operator ruling that
 changes its question to the department's score — and every leader of a
 department would then share one verdict.
+
+## Cards a department does not have (`tasker.kru_required`, 2026-12-08)
+
+The operator, 8 Dec, on Xolmirzayev Xondamir's 6 and 7 Dec (task 4 failed
+«kru_missing» while «Tasker natijalari» showed Хлеб отдель А2761's night at
+100 %): «Check if task 4 is being checked correctly». It was not. The rule
+owed **rounds 1–3 × every section the department was seen in**, and some
+departments do not HAVE every card: А2761's night has no 3.6 Мойка, Цех
+Фасовка 2.21's day has no numbered round 1 (its third round is an unnumbered
+16:30 card, done daily), Кекс отдел А2751's night has round 2 only. Those
+leaders failed every day for a card nobody could inspect.
+
+**The rule now owes a card the department has** (`kru_required(recent, older,
+branch, shift)`): a (round, section) card Tasker recorded for that shift over
+the 90 days before the day, in a section inspected over the last 30.
+Nothing in the last 30 days = all twelve owed, as before (the operator's
+ruling: a department with no КРУ card is judged like any other). A card
+skipped for a month but recorded in the 60 days before stays owed. Re-judged on
+production's stored ledger, 3–7 Dec: **16 fails become passes, nothing becomes
+stricter.** The shortcut's limit (in the code): Tasker's API lists only cards
+that were INSPECTED, so a card the department has but never inspected in 90
+days is not owed, and the other way round a card the department dropped (or
+one inspected once by mistake) stays owed for up to 90 days while its section
+is inspected — when Tasker sends each department's card list, owe that list
+instead.
+
+**What the screens hid.** The verdict's own lines never showed which cards
+were missing: `leader_auto.results_for` passes on only `_RESULT_KEYS`, and
+`kru` was not among them, so «Natijalar» printed nothing; and the codes
+`kru_missing` / `no_department` had no words — on the four frontend autoWhy
+maps (`Leaders.jsx`, `DayReportView.jsx`, `VerdictBlock.jsx`, `translations.js`),
+the bot's `_AUTO_WHY` and the objections report's `CODE_TEXT` — so the floor
+read «Tizim soat 08:00 da tekshirdi — kru_missing». Both fixed.
+
+**So it cannot happen again** — three tests in the commit gate:
+`tests/test_tasker.py` `test_task4_owes_only_the_cards_it_has` (the three
+departments above, a skipped card still owed, nothing seen = twelve);
+`tests/test_auto_reason_words.py` — every code a `leader_auto` verdict can
+carry has its words in `_WHY`, the bot (4 languages), the objections report,
+each frontend autoWhy map (4 languages) and the translations, and every fact
+`autoResult.js` prints is in `_RESULT_KEYS`; `tests/test_task4_ghost_giveback.py`
+(Postgres) — the give-back below.
+
+**The points given back** (`startup.task4_ghost_cards_dec08`, flag
+`oneshot:task4_ghost_cards_dec08`, the operator's pick «A + B», 11 of the 16
+leader-days): Tursunboyev · Цех Фасовка 2.21 · 3–7 Dec; Abdusamatov · Кекс
+отдел А2751 · 4, 6, 7 Dec; Xolmirzayev · Хлеб отдель А2761 · 5–7 Dec. Each
+failed «kru_missing» ledger row of those leader-days (every cell of the day) is
+granted through the admin overlay (`leader_auto._grant`, «Tizim · 4-vazifa
+qoidasi tuzatildi (08.12)»); a day a person already ruled on, or with an open
+objection, is left alone. Jurnal `checklist.auto_points_restored`, one admin
+DM. No corrected report or DM to the leaders. **Left as judged** — the other
+five the new rule also passes, which the operator did not pick (the proof the
+card does not exist there was not as clear): Karimjonova 3–4 Dec, Normanov 3 Dec,
+Sarimsoqova and Tapilova 3 Dec. Departments with no КРУ card at all (8624,
+8225, Пончик, Слойка, Келес, Сдоба before 5 Dec) still fail, per the ruling.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 

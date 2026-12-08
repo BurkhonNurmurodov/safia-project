@@ -14925,6 +14925,87 @@ def suvonov_sap_plan_dec07_to_dec08() -> None:
         db.close()
 
 
+# 8 Dec — task 4 (Tasker КРУ, `tasker_kru`) failed leaders for cards their
+# department does not HAVE: the rule asked rounds 1–3 × every section, but
+# «Хлеб отдель А2761»'s night has no «3.6 Мойка», «Цех Фасовка 2.21» numbers
+# only rounds 2 and 3 (its third round is unnumbered, at 16:30) and «Кекс
+# отдел А2751»'s night has only round 2 — Tasker's records since 1 Sep
+# (docs/tasker.md «Cards a department does not have»). The rule is fixed in
+# `tasker.kru_required`; these are the days it cost, as the operator chose
+# («A + B»): each given back through the ordinary admin overlay
+# (`leader_auto._grant` — done, reversible on the day report), on every cell
+# checklist of the leader-day. A day a person has ruled on, or with an open
+# objection, is left to them. Once.
+T4_GHOST_FLAG = "oneshot:task4_ghost_cards_dec08"
+T4_GHOST_ENTRIES = (150163, 154712, 160984, 165691, 172213,   # Tursunboyev · Цех Фасовка 2.21 · 3–7 Dec
+                    160204, 167923, 174511,                   # Abdusamatov · Кекс отдел А2751 · 4, 6, 7 Dec
+                    164933, 167944, 174530)                   # Xolmirzayev · Хлеб отдель А2761 · 5–7 Dec
+
+
+def task4_ghost_cards_dec08() -> None:
+    import json
+
+    from app.models import LeaderAiDispute, LeaderAutoCheck, LeaderTaskDay, LeaderTaskEntry
+    from app.services import action_log, leader_ai, leader_auto, leader_dispute
+
+    title = "4-vazifa (Tasker KRU): bo'limda yo'q kartochkalar uchun olingan ballar qaytarildi"
+    by = "Tizim · 4-vazifa qoidasi tuzatildi (08.12)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": T4_GHOST_FLAG})
+        if db.query(AppSetting).filter_by(key=T4_GHOST_FLAG).first():
+            db.rollback()
+            return
+        keys = {(s.leader_id, s.date, s.task_id) for s in db.query(LeaderAutoCheck).filter(
+            LeaderAutoCheck.entry_id.in_(T4_GHOST_ENTRIES), LeaderAutoCheck.check == "tasker_kru")}
+        rows, granted = [], []
+        for leader_id, day_s, tid in sorted(keys, key=lambda k: (k[1], k[0])):
+            prof = db.query(RoleProfile).filter_by(id=leader_id).first()
+            name = getattr(prof, "name", None) or f"#{leader_id}"
+            for row in db.query(LeaderAutoCheck).filter_by(
+                    leader_id=leader_id, date=day_s, task_id=tid, check="tasker_kru"):
+                if row.outcome != "failed" or row.code != "kru_missing" or not row.entry_id:
+                    rows.append(("➖", name, f"{day_s}: {row.outcome} / {row.code} — tegilmadi"))
+                    continue
+                entry = db.query(LeaderTaskEntry).filter_by(id=row.entry_id).first()
+                day = db.query(LeaderTaskDay).filter_by(id=entry.day_id).first() if entry else None
+                if day is None:
+                    rows.append(("🔎", name, f"{day_s}: chek-list topilmadi"))
+                    continue
+                if db.query(LeaderAiDispute.id).filter(
+                        LeaderAiDispute.ref == leader_ai.bot_ref(entry.id),
+                        LeaderAiDispute.task_id == tid,
+                        LeaderAiDispute.status.in_(leader_dispute.OPEN_STATES)).first():
+                    rows.append(("✋", name, f"{day_s}: e'tiroz ko'rilmoqda — unga qoldirildi"))
+                    continue
+                uid = leader_auto._grant(db, day, tid, prof, by)
+                if uid is None:
+                    rows.append(("✋", name, f"{day_s}: bahoni odam qo'ygan — tegilmadi"))
+                    continue
+                granted.append([uid, tid, day_s, name])
+                rows.append(("✅", name, f"{day_s}: ball qaytarildi"))
+        db.add(AppSetting(key=T4_GHOST_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "granted": granted}, ensure_ascii=False)))
+        db.commit()
+        action_log.record_system(
+            "leader_review", "checklist.auto_points_restored",
+            target_kind="task", target_id=f"batch:{len(granted)}",
+            details=[("task", "#4 Tasker KRU"), ("count", len(granted)),
+                     ("left", (len(rows) - len(granted)) or None)],
+            reason="4-vazifa: bo'limda yo'q Tasker kartochkalari uchun olingan ballar (one-shot 2026-12-08)")
+        print(f"[startup] task 4 ghost cards: {len(granted)} granted, {len(rows) - len(granted)} left")
+        _dm_report("ok", title, rows=rows or [("➖", "Hech narsa", "ro'yxatdagi kunlar topilmadi")],
+                   notes=[("ℹ️", "Qoida tuzatildi: bo'lim endi faqat Tasker'da BOR kartochkalar uchun "
+                                "javob beradi. Ball oddiy admin «Bajarildi» bahosi bilan qaytarildi — "
+                                "kunning hisobotida bekor qilsa bo'ladi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] task 4 ghost cards failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
 # from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
 # for their units: a 27 Nov row the copy's own transaction stamped (its

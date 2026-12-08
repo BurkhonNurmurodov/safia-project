@@ -754,9 +754,10 @@ def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
     2026-12-02; docs/tasker.md «Phase 2»).
 
     The leader's cells name their Tasker departments (the stored map,
-    `tasker_cells`). For the leader's shift, every card of rounds 1–3 in the
-    sections the department has (seen on its cards over the last 30 days) —
-    Холодильник and Инвентарь excepted — must carry at least ONE inspection;
+    `tasker_cells`). For the leader's shift, every numbered card of rounds 1–3
+    the department HAS (`tasker.kru_required` — recorded over the last 90
+    days, its section over the last 30) — Холодильник and Инвентарь
+    excepted — must carry at least ONE inspection;
     none is the fail, two are fine, the score is never judged. One department
     passing is enough (ONE CELL IS ENOUGH). A night is its day's evening
     rounds and the next day's 00:30 round. A day with no КРУ card of the shift
@@ -779,10 +780,12 @@ def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
     if not any(tasker.any_kru(b, shift) for b, _ in parts):
         raise tasker.TaskerError("empty", f"no КРУ card of shift {shift} in Tasker")
     hist = tasker.cached_daily(db, d - timedelta(days=30), d - timedelta(days=1), 6 * 3600)
+    older = (tasker.cached_daily(db, d - timedelta(days=60), d - timedelta(days=31), 6 * 3600)
+             + tasker.cached_daily(db, d - timedelta(days=90), d - timedelta(days=61), 6 * 3600))
     ok = False
     for bid, name in sorted(depts.items(), key=lambda kv: kv[1]):
         done = set().union(*(tasker.kru_done(b, bid, shift, h) for b, h in parts))
-        missing = tasker.kru_missing(done, tasker.kru_sections(hist, bid, shift))
+        missing = tasker.kru_missing(done, tasker.kru_required(hist, older, bid, shift))
         facts["kru"].append({"department": name, "missing": missing, "done": len(done)})
         ok = ok or not missing
     return Verdict(PASSED if ok else FAILED, "ok" if ok else "kru_missing", facts)
@@ -1981,11 +1984,13 @@ def measured(db: Session, leader_id: int, date: str, task_id: int,
 # What a reader is shown beside an automatic verdict's reason: the numbers the
 # check was TAKEN ON, read off the ledger row and never re-measured — a figure
 # recomputed now would pass work typed after the hour. Named keys only, so a
-# diagnostic the ledger grows later does not ride every register row.
+# diagnostic the ledger grows later does not ride every register row. Every key
+# `utils/autoResult.js` prints must be here (#4's `kru` was not until 2026-12-08:
+# its verdict showed a bare «kru_missing» — `tests/test_auto_reason_words.py`).
 _RESULT_KEYS = ("lines", "with_plan", "cells", "untyped", "filled", "target",
                 "pct", "by_cell", "best", "best_pct", "found", "from", "to",
                 "checked_at", "late_by_min", "days", "lists", "no_plan", "empty",
-                "checked", "granted")
+                "checked", "granted", "kru", "cells_unmapped")
 
 
 def results_for(db: Session, entry_ids) -> dict[int, dict]:

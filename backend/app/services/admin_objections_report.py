@@ -189,6 +189,8 @@ CODE_TEXT = {
     "not_checked": "the check could not run — a platform fault",
     "no_data": "the check could not read its data",
     "not_filled": "not every worker on «Ish grafigi» was marked",
+    "kru_missing": "a KRU card the department has was not inspected in Tasker",
+    "no_department": "the leader's cell is not linked to a Tasker department",
 }
 
 

@@ -1429,3 +1429,14 @@ the three Шу эклеры) — takes **A**, the letter of her cell 7313
 the same frozen-first writer). Unlettered, their minutes had been split evenly
 over 7313 and 7315, so on 3 Dec «A2733 · A» read 43 % and «A2733 · B» 118 %;
 each team now counts only its own lines (≈ 86 % / 84 % on that day's plan).
+
+## Task 4 points given back for cards a department does not have (`startup.task4_ghost_cards_dec08`, 2026-12-08)
+
+11 leader-days failed «kru_missing» for a Tasker КРУ card their department
+does not have — Tursunboyev (Цех Фасовка 2.21, 3–7 Dec), Abdusamatov (Кекс
+отдел А2751, 4, 6, 7 Dec), Xolmirzayev (Хлеб отдель А2761, 5–7 Dec) — granted
+through the admin overlay, a day a person ruled on or under an open objection
+left alone. Once (`oneshot:task4_ghost_cards_dec08`, whose value lists what was
+granted); Jurnal `checklist.auto_points_restored`; one admin DM, none to the
+leaders. The rule change and the five days left as judged:
+`docs/tasker.md`, «Cards a department does not have».
