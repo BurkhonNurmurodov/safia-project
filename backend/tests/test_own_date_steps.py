@@ -1,5 +1,6 @@
 """`pp_calc.OWN_DATE_WCS` (2026-12-08, Suvonov Elshod's teams): a step there
-counts on its own «Дата», not on its order's finish day. F00001139 on 8.12:
+counts on the day its ORDER STARTED (its earliest step date in hand), not on
+its order's finish day. F00001139 on 8.12:
 order 1858862 did its A1435/A1436 steps on 7.12 and its last (A1431) on 8.12;
 order 1860816 every step on 8.12. Both finish on 8.12.
 
@@ -42,8 +43,16 @@ class OwnDate(unittest.TestCase):
         p = _plan(D8)
         self.assertEqual(p["A1435"], 432.0)
         self.assertEqual(p["A1436"], 432.0)
-        self.assertEqual(p["A1431"], 864.0)
+        self.assertEqual(p["A1431"], 432.0)     # 1858862 started 7.12
         self.assertEqual(p["A1421"], 864.0)     # not an own-date team
+
+    def test_later_step_reads_the_start_day_given(self):
+        # the upload hands only the later-dated steps, with the file's starts
+        later = [_op("1860816", "0140", "A1431", date(2026, 12, 9))]
+        kept, _ = ops_for_day(later, DUE, D8, SKU, {"1860816": D8})
+        self.assertEqual(len(kept), 1)
+        kept, other = ops_for_day(later, DUE, D8, SKU)
+        self.assertEqual(kept, [])
 
     def test_7_dec_before_the_rule(self):
         # 7.12 is before OWN_DATE_FROM: nothing is due that day → nothing kept

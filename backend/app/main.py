@@ -495,6 +495,8 @@ async def lifespan(app: FastAPI):
     later(sap_qty_suvonov_off)                  # 8 Dec: Suvonov's ПЛАН typed by hand again, from 8 Dec (once)
     from app.startup import sap_own_date_suvonov
     later(sap_own_date_suvonov)                 # 8 Dec: Suvonov's SAP reja re-read by each step's own date (once)
+    from app.startup import sap_start_day_suvonov
+    later(sap_start_day_suvonov)                # 8 Dec: …and by each order's start day (once)
     from app.startup import own_day_refill_nov27_28
     later(own_day_refill_nov27_28)              # 28 Nov: 27–28.11 SAP re-stated by the file's own day (once)
     from app.services import zaga_k_nov27_28

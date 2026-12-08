@@ -13111,6 +13111,21 @@ SUVONOV_OWN_DATE_FLAG = "oneshot:sap_own_date_suvonov_dec08"
 
 
 def sap_own_date_suvonov() -> None:
+    _sap_own_date_reread(SUVONOV_OWN_DATE_FLAG)
+
+
+# …and the same morning, by the order's START day (A1431 still read 864: both
+# orders' last step is dated the 8th, 1858862's ending yesterday's order — the
+# operator: «it should be 432»). The 8th re-read once more by the new rule.
+SUVONOV_START_DAY_FLAG = "oneshot:sap_start_day_suvonov_dec08"
+
+
+def sap_start_day_suvonov() -> None:
+    _sap_own_date_reread(SUVONOV_START_DAY_FLAG)
+
+
+def _sap_own_date_reread(flag: str) -> None:
+    SUVONOV_OWN_DATE_FLAG = flag
     from datetime import date as _date
     from app.models import PPDaily
     from app.routers.production import (_moved_out_exclude, _sap_scope_of,
