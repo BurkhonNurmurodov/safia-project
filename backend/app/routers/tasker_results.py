@@ -39,6 +39,8 @@ def _own(db: Session, payload: dict) -> Optional[dict[int, int]]:
         return None
     if role == "supervisor":
         unit = payload.get("role_id")
+        if unit is None:
+            return {}                       # no unit: nothing, never the unit-less cells
         sh = unit_shift(db, unit)
         return {c.id: sh for c in db.query(Cell.id).filter(Cell.manager_id == unit)}
     today = datetime.now(TZ).date().isoformat()
