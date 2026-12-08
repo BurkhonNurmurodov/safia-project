@@ -145,6 +145,13 @@ export const taskerResultsLink = ({ month, shift, units }) =>
 export const defectsLink = ({ from, to, shift, units }) =>
   `/defects${query({ tab: "analytics", from: isoDay(from), to: isoDay(to), shift, brig: units })}`;
 
+// «Brak hisoboti» «Tahlil» over a span, on the cells the figure was narrowed
+// to (Verifix codes; none = the whole sheet) — «Hisobotlar»' cost of defects
+// (2026-12-08). The page keeps its period and filters as state, so it reads
+// these once and drops them from the address bar.
+export const brakLink = ({ from, to, cells }) =>
+  `/brak${query({ from: isoDay(from), to: isoDay(to), cell: cells })}`;
+
 // /leaders «Monitoring» over a span, on the shift and ONE brigadir — the
 // register's name for the unit (its filter is single-pick) — «Hisobotlar»'
 // «Lider hisobotlari» (2026-12-03).

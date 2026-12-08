@@ -122,3 +122,9 @@ off to the register filtered to its rows.
   figures, the sheet reader on a fake worksheet, a whole read on SQLite),
   `test_brak_api.py` (the endpoints as the page calls them).
 - Nothing here writes to the sheet, and the page has no edit.
+- **«Hisobotlar» reads the headline** (2026-12-08, `docs/reports-and-ontime.md`
+  «the cost of defects»): `brak.totals` is the page's `_span` over `_daily`
+  with no filter but the period, narrowed for a narrowed report to the cells of
+  its units (`brak.cells_of`). The report's link opens the page with `from` ·
+  `to` · `cell` (`brakLink`), read once on «Tahlil» and dropped from the
+  address bar.

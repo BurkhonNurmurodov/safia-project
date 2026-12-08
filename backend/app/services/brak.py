@@ -8,6 +8,8 @@ quality department's sheet (`services/brak_sync.py`). Two readers:
               days, the cells and products, and brigadir × cause;
 - `records` — the register itself, paged, searched and sorted on the server
               (it is tens of thousands of rows).
+- `totals`  — a period's headline alone, for «Hisobotlar»' cost of defects
+              (the same sums `build` states, narrowable to units' cells).
 
 ONE rule runs through both: **money is the sheet's «Реальная стоимость», and a
 record the sheet has not priced counts as a record and as no money** — its
@@ -24,11 +26,11 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Iterable, Optional
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import BrakRecord as R
-from app.models import Cell
+from app.models import Cell, Manager
 from app.services import brak_parse as bp
 
 MAX_DAYS = 1100             # three years — «Barcha vaqt» over the whole sheet
@@ -127,14 +129,15 @@ _cost = func.coalesce(func.sum(R.cost), 0.0)
 _count = func.count(R.id)
 
 
-def _daily(db: Session, f: Filters, lo: date, hi: date) -> dict[date, tuple]:
-    """Per day: (cost, records, unusual cost, unusual records, unpriced records)."""
+def _daily(db: Session, f: Filters, lo: date, hi: date, extra: Iterable = ()) -> dict[date, tuple]:
+    """Per day: (cost, records, unusual cost, unusual records, unpriced records).
+    `extra` — conditions beyond the page's filters (`totals`' cells)."""
     rows = db.query(
         R.day, _cost, _count,
         func.coalesce(func.sum(case((R.unusual.is_(True), R.cost), else_=0.0)), 0.0),
         func.coalesce(func.sum(case((R.unusual.is_(True), 1), else_=0)), 0),
         func.coalesce(func.sum(case((R.cost.is_(None), 1), else_=0)), 0),
-    ).filter(R.day >= lo, R.day <= hi, *_conds(f)).group_by(R.day).all()
+    ).filter(R.day >= lo, R.day <= hi, *_conds(f), *extra).group_by(R.day).all()
     return {r[0]: (float(r[1] or 0), int(r[2]), float(r[3] or 0), int(r[4] or 0), int(r[5] or 0)) for r in rows}
 
 
@@ -144,6 +147,39 @@ def _span(days: dict[date, tuple], lo: date, hi: date) -> dict:
         if lo <= d <= hi:
             cost += v[0]; n += v[1]; ucost += v[2]; un += v[3]; unp += v[4]
     return {"cost": cost, "count": n, "unusual_cost": ucost, "unusual_count": un, "unpriced": unp}
+
+
+def cells_of(units: Optional[Iterable[int]], shift: Optional[int]):
+    """The Verifix codes of the cells of `units` (their unit TODAY,
+    `cells.manager_id` — «Hisobotlar»' brak %'s own reading), of the units on
+    `shift` when one is given — as a SELECT, so a plant's hundred-odd codes are
+    never a literal list in a query. None when neither narrows: every record."""
+    if units is None and shift is None:
+        return None
+    sel = select(Cell.verifix_code).where(Cell.verifix_code.isnot(None), Cell.manager_id.isnot(None))
+    if units is not None:
+        sel = sel.where(Cell.manager_id.in_(sorted(set(units))))
+    if shift is not None:
+        sel = sel.join(Manager, Manager.id == Cell.manager_id).where(Manager.shift == shift)
+    return sel
+
+
+def totals(db: Session, d0: date, d1: date, units: Optional[Iterable[int]] = None,
+           shift: Optional[int] = None) -> Optional[dict]:
+    """A period's headline as `build` states it — `_span` over `_daily`, the
+    page's own sums: cost, records, the unusual quantities' cost and count, the
+    records not priced. «Hisobotlar»' cost of defects (2026-12-08) reads it.
+
+    Narrowed by `units` / `shift` to the records filed on those units' cells
+    (`cells_of`); neither = EVERY record, the cell-less ones (retail,
+    logistics) included — the page's total with nothing but the period picked.
+    None when the copy holds no record at all (the sheet never read) — «no
+    answer», never a 0."""
+    if db.query(R.id).limit(1).first() is None:
+        return None
+    sel = cells_of(units, shift)
+    extra = () if sel is None else (R.cell_code.in_(sel),)
+    return _span(_daily(db, Filters(), d0, d1, extra), d0, d1)
 
 
 def _grouped(db: Session, col, f: Filters, d0: date, d1: date, limit: Optional[int] = None) -> list[tuple]:

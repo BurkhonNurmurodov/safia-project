@@ -24,12 +24,12 @@ import { canAccessPage } from "../../config/pages";
 import {
   planLink, zagruzkaLink, attendanceLink, downtimeLink, qualityLink,
   concernsSpanLink, leadersKpiLink, ontimeLink, arcLink, taskerResultsLink,
-  defectsLink, leadersMonitorLink,
+  defectsLink, leadersMonitorLink, brakLink,
 } from "../../utils/scopeLinks";
 
 // `page` — the access key the viewer must hold («tab:<id>» = an admin tab);
 // `label` — the page's own name, as the menu spells it; `to(scope)` — the URL.
-// `scope`: { from, to, ym, shift, units, unitNames, arcUnits }.
+// `scope`: { from, to, ym, shift, units, unitNames, arcUnits, brakCells }.
 const PLAN = { page: "plan", label: "nav.planFulfillment", to: planLink };
 const ZAGRUZKA = { page: "zagruzka", label: "nav.zagruzka", to: zagruzkaLink };
 const ATTENDANCE = { page: "workers", label: "nav.workers", to: attendanceLink };
@@ -60,6 +60,14 @@ const TECH_AUDIT = {
 const DEFECTS = {
   page: "defects", label: "nav.defects",
   to: (s) => defectsLink({ from: s.from, to: s.to, shift: s.shift, units: s.units }),
+};
+// The cost of defects — «Brak hisoboti», whose headline it is, on the month
+// and the cells the server narrowed the count to (`scope.brak_cells`; none
+// while the report reads the whole sheet). The sheet knows no unit or shift,
+// only the cell a record was filed on.
+const BRAK = {
+  page: "brak", label: "nav.brak",
+  to: (s) => brakLink({ from: s.from, to: s.to, cells: s.brakCells }),
 };
 // The leaders' Monitoring success — /leaders «Monitoring», on the month, the
 // shift and, for one brigadir picked, that brigadir (`leaderSup`).
@@ -162,6 +170,9 @@ const TARGETS = {
   "audit.kru": TASKER,
   "audit.tech": TECH_AUDIT,
   "defects.brak": DEFECTS,
+  "defects.brakCost": BRAK,
+  "defects.brakUnusual": BRAK,
+  "defects.brakUnpriced": BRAK,
   "checklist.avg": LEADERS_MONITOR,
 
   "summary.vfxCells": CELLS,
@@ -181,9 +192,10 @@ export const targetOf = (row, secKey) =>
  * the link's «opens on …» hint, which names the month unless `timeless`.
  *
  * `scope` is the report's own narrowing: `{ shift, units, unitNames }`, plus
- * `arcUnits` — the units the server narrowed the ARC count to.
+ * `arcUnits` — the units the server narrowed the ARC count to; `brakCells`
+ * the cells it narrowed the cost of defects to.
  */
-export function useFigureLinks({ shift, units, unitNames, arcUnits, leaderSup }) {
+export function useFigureLinks({ shift, units, unitNames, arcUnits, brakCells, leaderSup }) {
   const { auth } = useAuth();
   const { t } = useLang();
   const { access } = usePageAccess();
@@ -199,10 +211,10 @@ export function useFigureLinks({ shift, units, unitNames, arcUnits, leaderSup })
       if (!target || !month || !may(target.page)) return null;
       return {
         to: target.to({ from: month.from, to: month.to, ym: month.ym, shift, units, unitNames, arcUnits,
-          leaderSup }),
+          brakCells, leaderSup }),
         page: t(target.label),
         timeless: !!target.timeless,
       };
     };
-  }, [role, access, capPages, deniedPages, capTabs, shift, units, unitNames, arcUnits, leaderSup, t]);
+  }, [role, access, capPages, deniedPages, capTabs, shift, units, unitNames, arcUnits, brakCells, leaderSup, t]);
 }

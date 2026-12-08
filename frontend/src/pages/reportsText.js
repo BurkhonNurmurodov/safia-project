@@ -75,6 +75,10 @@ const uz = {
     "audit.kru": "KRU",
     "audit.tech": "Texnik audit",
     "defects.brak": "Brak %",
+    // «Brak hisoboti»' headline and the two facts it states beside it (2026-12-08).
+    "defects.brakCost": "Brak qiymati",
+    "defects.brakUnusual": "Odatdan tashqari miqdorlar qiymati",
+    "defects.brakUnpriced": "Narxlanmagan brak yozuvlari",
     "checklist.avg": "Lider hisobotlari",
     planMin: "Ishlab chiqarish plani",
     actualMin: "Trudoyomkost (fakt)",
@@ -238,6 +242,10 @@ const uz_cyrl = {
     "audit.kru": "КРУ",
     "audit.tech": "Техник аудит",
     "defects.brak": "Брак %",
+    // «Brak hisoboti»' headline and the two facts it states beside it (2026-12-08).
+    "defects.brakCost": "Брак қиймати",
+    "defects.brakUnusual": "Одатдан ташқари миқдорлар қиймати",
+    "defects.brakUnpriced": "Нархланмаган брак ёзувлари",
     "checklist.avg": "Лидер ҳисоботлари",
     loadStart: "Смена боши загрузка", loadEnd: "Смена охири загрузка",
     planMin: "Ишлаб чиқариш плани", actualMin: "Трудоёмкост (факт)", shortMin: "Етишмаган",
@@ -344,6 +352,10 @@ const ru = {
     "audit.kru": "КРУ",
     "audit.tech": "Технический аудит",
     "defects.brak": "Брак %",
+    // «Brak hisoboti»' headline and the two facts it states beside it (2026-12-08).
+    "defects.brakCost": "Стоимость брака",
+    "defects.brakUnusual": "Стоимость необычных количеств",
+    "defects.brakUnpriced": "Неоценённые записи брака",
     "checklist.avg": "Отчёты лидеров",
     loadStart: "Загрузка на начало смены", loadEnd: "Загрузка на конец смены",
     planMin: "План производства", actualMin: "Трудоёмкость (факт)", shortMin: "Недовыполнено",
@@ -449,6 +461,10 @@ const en = {
     "audit.kru": "KRU",
     "audit.tech": "Technical audit",
     "defects.brak": "Defect %",
+    // «Brak hisoboti»' headline and the two facts it states beside it (2026-12-08).
+    "defects.brakCost": "Cost of defects",
+    "defects.brakUnusual": "Cost of unusual quantities",
+    "defects.brakUnpriced": "Unpriced defect records",
     "checklist.avg": "Leaders' reports",
     loadStart: "Load at shift start", loadEnd: "Load at shift end",
     planMin: "Production plan", actualMin: "Trudoyomkost (actual)", shortMin: "Shortfall",

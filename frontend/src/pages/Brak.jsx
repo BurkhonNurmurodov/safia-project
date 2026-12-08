@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
   Compass, UserRound, Boxes, Tag, Gavel, Wallet, Scale, CircleDollarSign, Package,
@@ -22,6 +22,8 @@ import {
   COL_KEYS, COL_BY_KEY, DEFAULT_HIDDEN, COL_PREF_KEY, EXPORT_LABEL,
 } from "../components/brak/brakUtil";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useUrlScope } from "../hooks/useUrlScope";
+import { dayParam } from "../utils/scopeLinks";
 import { useTranslit } from "../utils/transliterate";
 import { cellLabel } from "../utils/cellName";
 import { exportXlsx } from "../utils/exportXlsx";
@@ -33,6 +35,17 @@ const NO_LIST = [];
 const NO_SCOPE = { direction: NO_LIST, brigadir: NO_LIST, cell: NO_LIST, category: NO_LIST, decision: NO_LIST, paid: NO_LIST };
 const NO_DRILL = { unusual: false, unpriced: false, product: null };
 const NEWEST_FIRST = { key: "day", dir: "desc" };
+
+// A link may name the period and the cells (`brakLink` — «Hisobotlar»' cost of
+// defects, 2026-12-08): `from` + `to` (both, in order) and `cell` (Verifix
+// codes, comma-separated; none = the whole sheet). Read once.
+function linkScope(search) {
+  const q = new URLSearchParams(search || "");
+  const from = dayParam(q, "from"), to = dayParam(q, "to");
+  if (!from || !to || from > to) return null;
+  const cells = (q.get("cell") || "").split(",").map((c) => c.trim()).filter(Boolean);
+  return { from, to, cells };
+}
 
 // «Brak hisoboti» (/brak) — the quality department's defect sheet («Отчет по
 // браку»: one row per written-off product, filed through a Telegram form) as a
@@ -58,10 +71,15 @@ export default function Brak() {
   const navigate = useNavigate();
   const { auth } = useAuth();
   const { capTabs } = useCapabilities();
+  const location = useLocation();
 
+  // A linked figure opens on «Tahlil», over its month and its cells; the link
+  // leaves the address bar once read (`useUrlScope`, above every saved state).
+  const [linked] = useState(() => linkScope(location.search));
+  useUrlScope(() => (linked ? { brak_view: "an" } : null));
   const [view, setViewRaw] = usePersistentState("brak_view", "an");
-  const [range, setRange] = useState(null);
-  const [f, setF] = useState(NO_SCOPE);
+  const [range, setRange] = useState(() => (linked ? { from: linked.from, to: linked.to } : null));
+  const [f, setF] = useState(() => (linked?.cells.length ? { ...NO_SCOPE, cell: linked.cells } : NO_SCOPE));
   const [drill, setDrill] = useState(NO_DRILL);
   const [sort, setSort] = useState(NEWEST_FIRST);
   const [q, setQ] = useState("");

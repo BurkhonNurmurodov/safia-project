@@ -572,6 +572,55 @@ of "Lider's Reports"». Two rows, the last of Key figures after «Texnik audit»
 - Tests: `tests/test_reports_brak_checklist.py` (the fold, the reserved row,
   `_delta`'s precision).
 
+## «Hisobotlar» — the cost of defects (2026-12-08)
+
+The operator, on the Executive summary: «we need to able to see cost of defects
+figure». One row, `defects.brakCost` — uz «Brak qiymati», uz-Cyrl «Брак
+қиймати», ru «Стоимость брака», en «Cost of defects» (the «Brak hisoboti»
+page's own tile, `kCost`) — in the Executive summary right after «Kutish
+xarajati» (the cost of waiting), and in Key figures at the same place with two
+rows under it: «Odatdan tashqari miqdorlar qiymati» (`defects.brakUnusual`)
+and «Narxlanmagan brak yozuvlari» (`defects.brakUnpriced`).
+
+- **It is «Brak hisoboti»' headline** (`docs/brak.md`): the sheet's «Реальная
+  стоимость» summed over the records FILED in the month — `brak.totals`, the
+  page's own `_span` over `_daily`, read by `routers/reports
+  ._brak_cost_by_month`. Money in so'm, printed in millions (MUZS) like the
+  cost of waiting.
+- **The two rows under it in Key figures are the two facts that page states
+  beside every total** (docs/brak.md's rules, my reading of them for a report):
+  the money of the unusual quantities (100× the product's usual and more —
+  COUNTED in the cost, never corrected; in October 2026 such rows carried 70 %
+  of the month) and the records the sheet has not priced yet (counted, no
+  money — the price column lags the form by weeks, so a recent month reads
+  low). The Executive summary carries the cost alone.
+- **Scope — `_arc_by_month`'s rule.** The whole-plant report reads the WHOLE
+  sheet: every direction, cell-less records (retail, logistics) included — the
+  number /brak shows with only the month picked. A narrowed report (the plant,
+  the viewer's lock, the brigadir pick — `scoped` — and the shift) reads the
+  records filed on those units' cells (`brak.cells_of`: `cells.manager_id`,
+  the cell's unit TODAY, brak %'s reading; a SELECT, never a literal list).
+  Whether the whole-plant figure should be Производство only was NOT ruled —
+  asked in the same turn; the sheet's other directions are in it until then.
+- **Totals**: their change is withheld while the month runs (`CUMULATIVE`).
+  **No colour** on the change: a fall is as often prices not in yet, or a
+  typo's correction, as fewer defects (`reportsUtil.js`, beside
+  `LOWER_IS_BETTER`). «—», never 0, when the copy holds no record (the sheet
+  never read); a month with nothing filed in scope is a real 0. A fault costs
+  these rows, never the report.
+- **Opens `/brak` «Tahlil»** on the column's month (`brakLink`; `BRAK` in
+  `figureLinks.js`), with `cell` = the Verifix codes the count was narrowed to
+  (`scope.brak_cells` from `_brak_cells`; none while the report reads the
+  whole sheet) — the sheet knows no unit or shift. The page reads `from` · `to`
+  · `cell` once (`linkScope` in `pages/Brak.jsx`), opens on «Tahlil» and drops
+  them from the address bar (`useUrlScope`). The figure is shown to every
+  reader of the report (an aggregate, no name in it); the link only to those
+  who may open /brak (admin-only until opened).
+- A month's part gained `brak_cost`, so `FORMAT` is 7; `timings` names the
+  read `brak_cost`.
+- Tests: `tests/test_reports_brak_cost.py` (the fold, the scope on SQLite,
+  `totals` = the page's total with only the month picked).
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we
@@ -599,7 +648,8 @@ LINK to that page — in every table, not only Key figures.
   `/quality` «Sochsiz»; concerns → `/concerns`; on-time → `/ontime`; ARC
   requests → `/arc`; the leaders' average KPI → `/leaders-kpi` (the board);
   Tasker and KRU averages → `/tasker-results`; the technical audit average →
-  `/leaders-kpi` «Audit»; brak % → `/defects` «Tahlil»; «Lider hisobotlari» →
+  `/leaders-kpi` «Audit»; brak % → `/defects` «Tahlil»; the cost of defects and its two rows → `/brak`
+  «Tahlil» (2026-12-08); «Lider hisobotlari» →
   `/leaders` «Monitoring»; «Faol
   yacheykalar» → `/cells`; shift managers · brigadirs · leaders →
   `/panel/orgchart` (the last four are registers with no period, opened as

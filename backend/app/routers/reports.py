@@ -444,6 +444,56 @@ class _Clock:
                           sorted(self.parts.items(), key=lambda kv: -kv[1])}}
 
 
+def _brak_cost_by_month(db: Session, months: list[dict], scoped: Optional[list[int]],
+                        shift: Optional[int]) -> dict:
+    """Per month: what its defects cost (the operator, 2026-12-08: «we need to
+    able to see cost of defects figure») — «Brak hisoboti»' own headline, the
+    sheet's «Реальная стоимость» summed over the records FILED in the month
+    (`brak.totals`, the page's `_span` over `_daily`), with the two facts that
+    page states beside every total: the money of the unusual quantities (100×
+    the product's usual and more — counted, never corrected) and how many
+    records the sheet has not priced yet (counted as records, no money).
+
+    The `_arc_by_month` rule: the whole-plant report reads the WHOLE sheet —
+    every direction, cell-less records (retail, logistics) included, the
+    number /brak shows with only the month picked; a narrowed one (`scoped`:
+    the plant, the viewer's lock, the brigadir pick; `shift`) reads the
+    records filed on those units' cells, as brak % reads them.
+
+    {ym: {"cost", "unusual", "unpriced"}}, None where the copy holds no
+    record (the sheet never read) — «—», never 0. A fault costs these
+    figures, never the report."""
+    from app.services import brak
+
+    out: dict = {}
+    for m in months:
+        try:
+            with db.begin_nested():
+                t = brak.totals(db, m["from"], m["to"], scoped, shift)
+            out[m["ym"]] = None if t is None else {
+                "cost": t["cost"], "unusual": t["unusual_cost"], "unpriced": t["unpriced"]}
+        except Exception:                       # noqa: BLE001 — «—», never a failed report
+            log.exception("reports: the cost of defects for %s failed", m["ym"])
+            out[m["ym"]] = None
+    return out
+
+
+def _brak_cells(db: Session, scoped: Optional[list[int]], shift: Optional[int]) -> Optional[list[str]]:
+    """The Verifix codes `_brak_cost_by_month` narrows to, for the link to
+    /brak — None while it reads the whole sheet. A fault leaves the link
+    un-narrowed, never the report failing."""
+    from app.services import brak
+    sel = brak.cells_of(scoped, shift)
+    if sel is None:
+        return None
+    try:
+        with db.begin_nested():
+            return sorted({c for (c,) in db.execute(sel).all() if c})
+    except Exception:                           # noqa: BLE001
+        log.exception("reports: the cells of the cost of defects failed")
+        return None
+
+
 def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list[int]) -> dict:
     """Every figure of ONE month of the report, within one scope — the inputs
     `services/reports.compose` folds, each keyed by that month alone (a
@@ -494,6 +544,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     kpi_avg: dict = {}
     audits: dict = {}
     brak: dict = {}
+    brak_cost: dict = {}
     # None = not this viewer's section (`_sees_cost`), and `services/reports`
     # then leaves «Xarajat» out of the payload; {} per month = theirs, empty.
     cost: Optional[dict] = {m0["ym"]: {} for m0 in months} if _sees_cost(db, payload) else None
@@ -563,6 +614,9 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         # Brak % — «Nuqsonlar» «Tahlil»'s headline, in the same scope.
         with clock("defects"):
             brak = _brak_by_month(db, months, scoped, shift)
+        # The cost of defects — «Brak hisoboti»' headline (`_brak_cost_by_month`).
+        with clock("brak_cost"):
+            brak_cost = _brak_cost_by_month(db, months, scoped, shift)
 
     # Verifix's own count of cells, shift-managers, brigadirs and leaders
     # (`services/verifix_scope.py`): the cells — and the brigadirs over them,
@@ -587,7 +641,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         "ym": mo["ym"], "built_at": built_at, "timings": timings,
         "plan": plan_tot, "eff": eff, "sload": sload, "att": att, "vkinds": vkinds,
         "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "audits": audits, "brak": brak,
-        "turnover": turn, "idle": idle,
+        "brak_cost": brak_cost, "turnover": turn, "idle": idle,
         "idle_share": idle_pct,
         "cost": cost, "qual": qual, "qual_n": qual_n, "xav": xav, "vfx_scope": vfx_scope,
     }
@@ -597,7 +651,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 # per MONTH ({ym: …}) — how two months built apart become one input.
 _BY_UNIT = ("eff", "sload", "att", "xav", "qual", "qual_n")
 _BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "audits", "brak",
-             "turnover", "vfx_scope")
+             "brak_cost", "turnover", "vfx_scope")
 
 
 def _merge(parts: list[dict]) -> dict:
@@ -663,7 +717,8 @@ def _merge(parts: list[dict]) -> dict:
 # 5 (2026-12-03): a part carries `audits` — the Tasker, KRU and technical
 # audit averages.
 # 6 (2026-12-03): a part carries `brak`, the month's brak %.
-FORMAT = 6
+# 7 (2026-12-08): a part carries `brak_cost` — the month's cost of defects.
+FORMAT = 7
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,
@@ -812,6 +867,11 @@ def _report(db: Session, payload: dict, m: date, factory, shift, mids: list[int]
     # month for them too. Cut per VIEWER after the parts, which are shared by
     # everyone in the scope.
     kpi_from = None if page_admin(db, payload, "leaders-kpi") else turnover.ym(leaders_kpi.VIEW_FROM)
+    # The cells the cost of defects was narrowed to (`_brak_cost_by_month`):
+    # None while the report reads the whole sheet. The page's link to /brak
+    # names them, so the page counts the records the figure counted — the
+    # sheet knows no unit, only the cell a record was filed on.
+    brak_cells = _brak_cells(db, scoped, shift)
 
     def composed() -> dict:
         merged = _merge(parts)
@@ -825,7 +885,8 @@ def _report(db: Session, payload: dict, m: date, factory, shift, mids: list[int]
             **merged,
             "scope": {"factory": factory, "shift": shift, "managers": mids,
                       "units": len(units),
-                      "arc_managers": None if scoped is None else sorted(scoped)},
+                      "arc_managers": None if scoped is None else sorted(scoped),
+                      "brak_cells": brak_cells},
         })
 
     try:

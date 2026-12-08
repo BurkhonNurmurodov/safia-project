@@ -95,6 +95,10 @@ const LOWER_IS_BETTER = new Set([
   "idle.idleMin", "idle.idlePct", "idle.idlePerDay", "cost.costSum",
   "production.shortMin", "personnel.turnRate", "quality.complaints",
   "defects.brak",
+  // NOT the cost of defects (`defects.brakCost`): the sheet prices its rows
+  // weeks after they are filed and a lost decimal comma can carry most of a
+  // month's money (docs/brak.md), so a fall is as often prices not in yet as
+  // fewer defects — its change is a fact, not a verdict.
 ]);
 const HIGHER_IS_BETTER = new Set([
   "production.fulfil", "production.eff", "personnel.attRate",
@@ -172,6 +176,7 @@ const UOM_BY_KEY = {
   actionable: "count", resolved: "count", openLeft: "count", filed: "count",
   counted: "count", uplifted: "count", units: "count", cells: "count",
   avgTotal: "score",
+  brakCost: "money", brakUnusual: "money", brakUnpriced: "count",
 };
 const UOM_BY_FMT = { pct: "pct", pct2: "pct", min: "min", money: "money", int: "count" };
 

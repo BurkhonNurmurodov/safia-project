@@ -51,7 +51,12 @@ section:
   ._audits_by_month`. Key figures only.
 * **Nuqsonlar** — brak %: «Nuqsonlar» «Tahlil»'s headline, Σ brak ÷ Σ ФАКТ
   over the line-days with a typed ФАКТ (`defects.overview`,
-  `routers/reports._brak_by_month`). Key figures only.
+  `routers/reports._brak_by_month`). Key figures only. And the cost of
+  defects: «Brak hisoboti»' headline, the sheet's «Реальная стоимость» of the
+  records filed in the month (`brak.totals`, `routers/reports
+  ._brak_cost_by_month`), in the summary and Key figures — Key figures with
+  the two facts that page states beside every total: the money of the unusual
+  quantities and the records not priced yet.
 * **Lider hisobotlari** — the leaders' Monitoring «O'rtacha muvaffaqiyat»
   (the mean Reyting of every leader, every day counting). Scored in the
   BROWSER by `utils/leaderBoard.js` — the board's one rule — from the checklist
@@ -127,6 +132,9 @@ CUMULATIVE = {
     "cost.costSum", "quality.complaints", "quality.actionable", "quality.resolved",
     "concerns.filed", "concerns.counted", "concerns.resolved",
     "arc.filed",
+    # The cost of defects, its unusual quantities' share and the records not
+    # priced — sums over the records filed so far.
+    "defects.brakCost", "defects.brakUnusual", "defects.brakUnpriced",
 }
 
 # What a management report of this shape usually also carries and this platform
@@ -475,10 +483,27 @@ def _defects(inp: dict, n: int) -> list[dict]:
     """Brak % (the operator, 2026-12-03) — «Nuqsonlar» «Tahlil»'s headline,
     two decimals as that page prints it (`routers/reports._brak_by_month`). A
     rate, so its change is never withheld while the month runs; lifted into
-    Key figures, never a section of its own."""
+    Key figures, never a section of its own.
+
+    The cost of defects (2026-12-08) — «Brak hisoboti»' headline, in so'm
+    (printed in millions, as the cost of waiting), with the two facts that page
+    states beside every total (`routers/reports._brak_cost_by_month`): the
+    money of the unusual quantities (counted in the cost, never corrected) and
+    the records the sheet has not priced yet (in the count, not the money — the
+    sheet's price column lags the form by weeks). Totals: their change is
+    withheld while the month runs (`CUMULATIVE`)."""
     b = inp.get("brak") or {}
+    c = inp.get("brak_cost") or {}
+    yms = inp["yms"]
+
+    def cost(field: str) -> list:
+        return [_r((c.get(y) or {}).get(field)) for y in yms]
+
     return [periods_block("total", [
-        prow("brak", "pct2", [b.get(y) for y in inp["yms"]], bold=True),
+        prow("brak", "pct2", [b.get(y) for y in yms], bold=True),
+        prow("brakCost", "money", cost("cost"), bold=True),
+        prow("brakUnusual", "money", cost("unusual")),
+        prow("brakUnpriced", "int", cost("unpriced")),
     ])]
 
 
@@ -536,6 +561,11 @@ def _figures(inp: dict, n: int, built: dict) -> list[dict]:
         ("idle", "total", "idlePct"),
         ("idle", "total", "idlePerDay"),
         ("cost", "total", "costSum"),
+        # The cost of defects beside the cost of waiting, with what «Brak
+        # hisoboti» states beside its total (2026-12-08).
+        ("defects", "total", "brakCost"),
+        ("defects", "total", "brakUnusual"),
+        ("defects", "total", "brakUnpriced"),
         ("quality", "total", "complaints"),
         ("quality", "total", "closure"),
         ("concerns", "total", "closure"),
@@ -578,6 +608,9 @@ def _summary(inp: dict, n: int, built: dict) -> list[dict]:
                                 ("idle", "total", "idleMin"),
                                 ("idle", "total", "idlePct"),
                                 ("cost", "total", "costSum"),
+                                # What the month's defects cost — «Brak
+                                # hisoboti»' headline (the operator, 2026-12-08).
+                                ("defects", "total", "brakCost"),
                                 # How many complaints came in — the count, not
                                 # the share resolved (the operator, 2026-11-02).
                                 ("quality", "total", "complaints"),
@@ -612,7 +645,7 @@ def compose(inp: dict) -> dict:
     `inp` carries, all already scoped and already period-bucketed by the
     router: `months` (the `months_for` list), `unit_ids`, `plan`, `eff`, `att`,
     `turnover`, `idle`, `idle_share`, `cost`, `qual`, `xav`, `arc`, `kpi`, `audits`,
-    `brak`, `scope`. `idle` arrives through the viewer's category lock and
+    `brak`, `brak_cost`, `scope`. `idle` arrives through the viewer's category lock and
     `cost` is None for a viewer the «Xarajat» section is not for — both the
     router's decisions; nothing here knows a role.
     """

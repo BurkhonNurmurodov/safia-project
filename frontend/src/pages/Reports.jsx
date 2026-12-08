@@ -152,7 +152,8 @@ export default function Reports() {
   // for the unit (`labels` of the checklist pool): named only for one pick.
   const leaderSup = brig.length === 1 ? clQ.data?.labels?.[String(brig[0])] : undefined;
   const figureLink = useFigureLinks({
-    shift, units: brig, unitNames: brigRaw, arcUnits: data?.scope?.arc_managers, leaderSup,
+    shift, units: brig, unitNames: brigRaw, arcUnits: data?.scope?.arc_managers,
+    brakCells: data?.scope?.brak_cells, leaderSup,
   });
 
   const shifts = data?.options?.shifts?.length ? data.options.shifts : [1, 2];
