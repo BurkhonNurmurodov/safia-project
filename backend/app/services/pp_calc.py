@@ -319,6 +319,21 @@ def _key(v) -> str:
     return str(v or "").strip().upper()
 
 
+# A product with ONE step at a `SPLIT_WCS` team counts it on its own SAP date
+# (2026-12-09, the operator — «for PF today's plan»). Тарт Ореховый F00002564
+# makes only its PF, 0040 «Оформление», at A1231 (its GP at A1464 / A1462), so
+# the split above never saw it and the line read the order finishing that day:
+# 9.12 read 30 (order 1860349, 0040 on 8.12) where the PF made on 9.12 is
+# order 1861553's 10 (finishing 10.12). From `LONE_STEP_FROM`.
+LONE_STEP_FROM = date(2026, 12, 9)
+
+
+def lone_own_date(day, wc) -> bool:
+    """Does a product's ONLY step at `wc` count on its own SAP date on `day`?"""
+    d = _as_day(day)
+    return d is not None and d >= LONE_STEP_FROM and _key(wc) in SPLIT_WCS
+
+
 def splits_on(day) -> bool:
     """Does `day` split the `SPLIT_WCS` products by step? From `STEP_OP_FROM`."""
     d = _as_day(day)
@@ -476,6 +491,7 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
                 started[k] = od
     for op in ops or ():
         early = False
+        st = None
         if steps:
             k = (_key(op.get("sku") or (order_sku or {}).get(op.get("order"))), _key(op.get("wc")))
             st = steps.get(k)
@@ -497,6 +513,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         elif step_date(d, op.get("wc"),
                        op.get("sku") or (order_sku or {}).get(op.get("order"))):
             due = None          # the step's own date answers (`STEP_DATE_WCS`)
+        elif not st and lone_own_date(d, op.get("wc")):
+            due = None          # a product's only step at A1231 (`LONE_STEP_FROM`)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))

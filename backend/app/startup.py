@@ -13497,6 +13497,64 @@ def a2731_base_day_before() -> None:
 
 
 
+
+# ── A product's ONLY step at A1231 on its own SAP date (2026-12-09) ─────────
+# `pp_calc.LONE_STEP_FROM`: Тарт Ореховый F00002564's PF 0040 at A1231 read
+# 30 (order 1860349, its 0040 on 8.12) on 9.12, where the PF made that day is
+# order 1861553's 10. 9.12 on is restated once at A1231 for every unit whose
+# catalog has a line there — as `s182_a2751_own_date`: the snapshot zeroed,
+# re-joined from the stored files, a row left empty and untyped dropped.
+A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09"
+
+
+def a1231_lone_own_date() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · A1231 — yagona bosqich (PF) SAP'dagi o'z sanasida, 9 dekabrdan"
+    day = _date(2026, 12, 9)
+    wc = "A1231"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A1231_LONE_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date == day).distinct().all() if m is not None})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[1].strip().upper() == wc}
+            if not pairs:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.work_center == wc).all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
+                        and r.plan_override is None and r.actual_override is None):
+                    db.delete(r)
+            done.append((mid, len(pairs), res.get("days", 0)))
+        db.add(AppSetting(key=A1231_LONE_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A1231 lone step own date: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   notes=[("ℹ️", "A1231'da bitta bosqichi bor mahsulot (masalan F00002564 "
+                                 "0040) — bugun SAP'da sanalangan buyurtma.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A1231 lone step own date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
 # ── S00000182's filling at A2751 on its own SAP date (2026-12-09) ───────────
 # `pp_calc.STEP_DATE_PAIRS`: ПФ Чизкейк Экзотик's 0020 at A2751 counts on the
 # date SAP gives it, so order 1861228's 240 (0020 on 9.12, finishing 10.12)

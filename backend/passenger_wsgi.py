@@ -409,6 +409,8 @@ try:
     a2731_base_day_before()                   # 8 Dec: A2731's steps on their own SAP date (once)                # 7 Dec: A1231's PF / GP SAP reja apart (once)
     from app.startup import s182_a2751_own_date
     s182_a2751_own_date()                     # 9 Dec: S00000182's 0020 at A2751 on its own SAP date (once)
+    from app.startup import a1231_lone_own_date
+    a1231_lone_own_date()                     # 9 Dec: a product's only step at A1231 on its own SAP date (once)
     from app.startup import tasker_cells_seed
     tasker_cells_seed()                 # 27 Nov: each Tasker department's cells stored (once)
     from app.startup import tasker_cells_add_4323
