@@ -3190,8 +3190,11 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
             continue
         if (sku, op["wc"]) in exclude:            # left with its cell
             continue
+        # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
+        # handed no step (`pp_calc.LONE_STEP_FROM`)
         out.append((sku, op["wc"], op["order"], op["plan"],
-                    order_deliv.get(op["order"], 0.0), op.get("op"), op.get("split")))
+                    order_deliv.get(op["order"], 0.0),
+                    None if op.get("pair") else op.get("op"), op.get("split")))
     return out
 
 

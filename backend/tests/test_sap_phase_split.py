@@ -186,11 +186,12 @@ class S182OwnDate(unittest.TestCase):
 
 
 class A1231LoneStep(unittest.TestCase):
-    """2026-12-09: a product's ONLY step at A1231 counts on its own SAP date
-    (`pp_calc.LONE_STEP_FROM`) — F00002564 Тарт Ореховый, 0040 at A1231."""
+    """2026-12-09: a product's ONLY step at A1231 splits (`pp_calc.LONE_STEP_FROM`)
+    — F00002564 Тарт Ореховый, 0040 at A1231, lines 0040 and 0060 «GP»: the 0040
+    line reads the PF made today, every other line the order finishing today."""
     D9 = date(2026, 12, 9)
-    SKU = {"1860349": "F00002564", "1861553": "F00002564"}
-    DUE = {"1860349": D9, "1861553": date(2026, 12, 10)}
+    SKU = {"1860349": "F00002564", "1861553": "F00002564", "1855786": "F00002564"}
+    DUE = {"1860349": D9, "1861553": date(2026, 12, 10), "1855786": date(2026, 12, 5)}
 
     def _ops(self):
         return [
@@ -198,24 +199,35 @@ class A1231LoneStep(unittest.TestCase):
             {"order": "1860349", "op": "0060", "wc": "A1464", "plan": 360, "date": "2026-12-09"},
             {"order": "1861553", "op": "0040", "wc": "A1231", "plan": 10, "date": "2026-12-09"},
             {"order": "1861553", "op": "0060", "wc": "A1464", "plan": 120, "date": "2026-12-10"},
+            # a step SAP plans 0 of is no step — it makes no PF / GP pair
+            {"order": "1855786", "op": "0030", "wc": "A1231", "plan": 0.0, "date": "2026-12-04"},
         ]
 
-    def test_today_reads_the_pf_made_today(self):
-        kept, _ = ops_for_day(self._ops(), self.DUE, self.D9, self.SKU)
-        self.assertEqual(sorted((o["order"], o["wc"], o["plan"]) for o in kept),
-                         [("1860349", "A1464", 360), ("1861553", "A1231", 10)])
+    def _fold(self, day):
+        kept, _ = ops_for_day(self._ops(), self.DUE, day, self.SKU)
+        return faza_quantities([(self.SKU[o["order"]], o["wc"], o["order"], o["plan"], 0.0,
+                                 None if o.get("pair") else o["op"], o.get("split"))
+                                for o in kept], day)
 
-    def test_a_zero_step_beside_it_makes_no_pair(self):
-        ops = self._ops() + [{"order": "1855786", "op": "0030", "wc": "A1231", "plan": 0.0,
-                              "date": "2026-12-04"}]
-        sku = {**self.SKU, "1855786": "F00002564"}
-        kept, _ = ops_for_day(ops, {**self.DUE, "1855786": date(2026, 12, 5)}, self.D9, sku)
-        self.assertEqual([o["plan"] for o in kept if o["wc"] == "A1231"], [10])
+    def test_the_0040_line_reads_today_and_the_0060_line_yesterdays_0040(self):
+        q = self._fold(self.D9)[("F00002564", "A1231")]
+        q = {"sap_plan": q["plan_qty"], "sap_actual": 0.0, "by_op": q["by_op"]}
+        self.assertEqual(line_sap(q, "0040")["sap_plan"], 10)
+        self.assertEqual(line_sap(q, "0060")["sap_plan"], 30)
+        self.assertEqual(line_sap(q, None)["sap_plan"], 30)
+
+    def test_todays_pf_is_tomorrows_gp(self):
+        q = self._fold(date(2026, 12, 10))[("F00002564", "A1231")]
+        q = {"sap_plan": q["plan_qty"], "sap_actual": 0.0, "by_op": q["by_op"]}
+        self.assertEqual(line_sap(q, "0060")["sap_plan"], 10)
+        self.assertEqual(line_sap(q, "0040")["sap_plan"], 0)      # no PF dated 10.12 here
+
+    def test_other_teams_steps_are_untouched(self):
+        self.assertEqual(self._fold(self.D9)[("F00002564", "A1464")]["plan_qty"], 360)
 
     def test_the_day_before_reads_as_it_did(self):
         kept, _ = ops_for_day(self._ops(), self.DUE, D8, self.SKU)
         self.assertEqual(kept, [])        # 1860349's 0040 belongs to its finish day, 9.12
-
 
 if __name__ == "__main__":
     unittest.main()

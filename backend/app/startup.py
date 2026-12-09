@@ -13506,7 +13506,9 @@ def a2731_base_day_before() -> None:
 # re-joined from the stored files, a row left empty and untyped dropped.
 # (Run again as `…_dec09b` the same day, once a zero-quantity step stopped
 # counting as a step — `pp_calc._steps_at`; the first run left F00002564 at 30.)
-A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09b"
+# (And as `…_dec09c` once the lone step split like a pair: the 0040 line the
+# PF made that day, the 0060 «GP» line the order finishing that day.)
+A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09c"
 
 
 def a1231_lone_own_date() -> None:

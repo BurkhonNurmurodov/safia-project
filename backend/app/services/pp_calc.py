@@ -319,19 +319,16 @@ def _key(v) -> str:
     return str(v or "").strip().upper()
 
 
-# A product with ONE step at a `SPLIT_WCS` team counts it on its own SAP date
-# (2026-12-09, the operator — «for PF today's plan»). Тарт Ореховый F00002564
-# makes only its PF, 0040 «Оформление», at A1231 (its GP at A1464 / A1462), so
-# the split above never saw it and the line read the order finishing that day:
-# 9.12 read 30 (order 1860349, 0040 on 8.12) where the PF made on 9.12 is
-# order 1861553's 10 (finishing 10.12). From `LONE_STEP_FROM`.
+# A product with ONE step at a `SPLIT_WCS` team splits too (2026-12-09, the
+# operator — «for PF today's plan», «for 0060 … yesterday's 0040's plan»).
+# Тарт Ореховый F00002564 makes only its PF, 0040 «Оформление», at A1231 (its
+# GP at A1464 / A1462) and carries two lines there, 0040 and 0060 «GP», so the
+# split above never saw it and both read the order finishing that day. Now the
+# lone step is read TWICE: on its own SAP date as that step's own figure
+# (`by_op`, the line pinned to it — 9.12: order 1861553's 10, finishing 10.12),
+# and on its order's finish day as the pair's figure (every other line — 9.12:
+# order 1860349's 30, its 0040 on 8.12). From `LONE_STEP_FROM`.
 LONE_STEP_FROM = date(2026, 12, 9)
-
-
-def lone_own_date(day, wc) -> bool:
-    """Does a product's ONLY step at `wc` count on its own SAP date on `day`?"""
-    d = _as_day(day)
-    return d is not None and d >= LONE_STEP_FROM and _key(wc) in SPLIT_WCS
 
 
 def splits_on(day) -> bool:
@@ -481,6 +478,9 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
     kept: list = []
     other: dict = {}
     steps = _split_steps(ops, order_sku) if by_due_day(d) and splits_on(d) else {}
+    # a product's ONLY step at a `SPLIT_WCS` team (`LONE_STEP_FROM`)
+    lone = ({k: v for k, v in _steps_at(ops, order_sku, SPLIT_WCS).items() if len(v) == 1}
+            if by_due_day(d) and d is not None and d >= LONE_STEP_FROM else {})
     # `OWN_DATE_WCS`: each order's start day — its earliest step date in hand
     # (`starts` = earlier start days the caller knows from ops it is not
     # handing in — the upload's later-dated steps read beside the whole file)
@@ -510,6 +510,24 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
             if own == d:
                 kept.append(op)
             continue
+        if lone and not st:
+            k = (_key(op.get("sku") or (order_sku or {}).get(op.get("order"))), _key(op.get("wc")))
+            o = norm_op(op.get("op"))
+            if o and lone.get(k) == (o,):
+                # read twice — `split` (o, "") makes `o` the early step:
+                # its own date as the step's own figure, and the finish day as
+                # the pair's (`pair`: `faza_quantities` is handed no op for it)
+                due = _as_day((order_due or {}).get(op.get("order")))
+                if due is not None:
+                    due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
+                                   op.get("wc"))
+                for t, cp in ((own, {**op, "split": (o, ""), "early": True}),
+                              (due, {**op, "split": (o, ""), "pair": True})):
+                    if t == d:
+                        kept.append(cp)
+                    elif t is not None:
+                        other.setdefault(t, []).append(cp)
+                continue
         due = _as_day((order_due or {}).get(op.get("order")))
         if own_date(d, op.get("wc")):
             due = None          # its order's start day answers (`OWN_DATE_WCS`)
@@ -517,8 +535,6 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         elif step_date(d, op.get("wc"),
                        op.get("sku") or (order_sku or {}).get(op.get("order"))):
             due = None          # the step's own date answers (`STEP_DATE_WCS`)
-        elif not st and lone_own_date(d, op.get("wc")):
-            due = None          # a product's only step at A1231 (`LONE_STEP_FROM`)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))
