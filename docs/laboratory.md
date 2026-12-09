@@ -430,6 +430,25 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   саволлар (docx)», Jurnal `assessment.questions_imported`. With these TB has
   its 3, so a sitting can be opened again. Delete the module, the function and
   both calls once the flag reads «done».
+- **On 2026-12-09 the TB bank was REPLACED** (the operator: «Shu man tashlagan
+  docxdagi TB savollarini qo'yib ber, hozirgilarini olib tashla», the document
+  «Меҳнат мухофазаси, техник хавфсизлик, ёнғин хавфсизлик ва СанПиН бўйича
+  тест саволлари», Шамсиев Э.Д.). «Olib tashla» is read as ARCHIVE — the bank
+  has no delete: every TB question in the draw (the 20 of 2026-11-17 and any
+  added by hand since) is archived, kept and restorable one by one, and
+  sittings keep their copies. Then the document's 30 multiple-choice questions
+  join TB, all THEORY, in the HR / Kaizen form: the а) б) с) options are part
+  of the question, the expected answer is «Тўғри жавоб: X) …» — the keyed
+  option as the question prints it (all 30 keys checked against their options
+  by script). Text word for word, the document's spelling kept («Нача хил»,
+  «6 боқич», «20 дақиқа»). TEMPORARY `startup.replace_tb_questions` (`later`,
+  both entrypoints, after `seed_assessment_translations`, so after the
+  2026-11-17 seed on a fresh database; flag `assessment_tb_replaced_2026_12_09_v1`
+  in the same transaction as the archive and the rows) over
+  `services/assessment_seed_tb_dec09.py`, `created_by` «Import: ММ, ТХ, ЁХ ва
+  СанПиН тест саволлари (docx)», Jurnal `assessment.questions_archived` +
+  `assessment.questions_imported`. No translations (asked for none). Delete
+  the module, the function and both calls once the flag reads «done».
 - **The same day Production got its first real questions** (the operator sent
   an SAP file, sheet «Саволлар ва жавоблар»): 10 questions WITH expected
   answers — the transactions C203 (five questions: what it is for, how to open

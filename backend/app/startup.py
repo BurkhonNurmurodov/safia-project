@@ -10927,6 +10927,76 @@ def seed_production_sap_questions() -> None:
                                       (seed.DEPARTMENT, len(samples))])
 
 
+def replace_tb_questions() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-09), `services/assessment_seed_tb_dec09.py`:
+    the TB bank is REPLACED — every TB question still in the draw is ARCHIVED
+    (kept, restorable one by one from the bank), then the operator's document
+    «Меҳнат мухофазаси, техник хавфсизлик, ёнғин хавфсизлик ва СанПиН бўйича
+    тест саволлари» — 30 multiple-choice THEORY questions with their answer
+    keys — joins it. A question of that document TB already holds in the draw
+    (folded text) stays in it, its answer filled in if it has none. Sittings
+    already drawn keep their own copies. Runs after `seed_tb_safety_questions`
+    (so on a fresh database the 2026-11-17 questions are archived too). The
+    archive, the rows and the flag ride ONE transaction. Delete this function,
+    the module and both calls once the flag reads «done»."""
+    import re as _re
+    from datetime import datetime, timezone
+    from app.models import AppSetting, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_seed_tb_dec09 as seed
+    fold = lambda t: _re.sub(r"\s+", " ", (t or "").strip().lower())
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == seed.FLAG).first():
+            return
+        now = datetime.now(timezone.utc)
+        new = {fold(t) for t, _ in seed.QUESTIONS}
+        live = (db.query(AssessmentQuestion)
+                .filter(AssessmentQuestion.department == seed.DEPARTMENT,
+                        AssessmentQuestion.archived_at.is_(None)).all())
+        have, archived = {}, 0
+        for q in live:
+            if fold(q.text) in new:
+                have[fold(q.text)] = q
+                continue
+            q.archived_at, q.archived_by = now, seed.ARCHIVED_BY
+            archived += 1
+        added = answered = skipped = 0
+        for text_, answer in seed.QUESTIONS:
+            q = have.get(fold(text_))
+            if q is not None:
+                if not (q.answer or "").strip():
+                    q.answer = answer
+                    answered += 1
+                else:
+                    skipped += 1
+                continue
+            row = AssessmentQuestion(department=seed.DEPARTMENT, qtype=seed.QTYPE,
+                                     text=text_, answer=answer, created_by=seed.SOURCE)
+            db.add(row)
+            have[fold(text_)] = row
+            added += 1
+        db.add(AppSetting(key=seed.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] TB questions replacement skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] assessment bank: TB {archived} archived; {added} added, "
+          f"{answered} answers filled, {skipped} already there")
+    action_log.record_system("training", "assessment.questions_archived",
+                             target_kind="assessment_question",
+                             details=[("department", seed.DEPARTMENT), ("archived", archived),
+                                      ("reason", seed.ARCHIVED_BY)])
+    action_log.record_system("training", "assessment.questions_imported",
+                             target_kind="assessment_question",
+                             details=[("department", seed.DEPARTMENT), ("added", added),
+                                      ("answered", answered), ("skipped", skipped),
+                                      ("source", seed.SOURCE)])
+
+
 def seed_assessment_translations() -> None:
     """⚠ TEMPORARY one-shot (2026-12-08), `services/assessment_tr_kaizen_production_dec08.py`:
     the Kaizen and Production questions of the «Nomzodlarni baholash» bank —
