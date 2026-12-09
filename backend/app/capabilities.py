@@ -166,6 +166,22 @@ CAP_CONTAINER_COLS    = "production.containers"
 # is read, never edited; the catalog import and work centres stay
 # ``admin.tab.production``'s.
 CAP_PROD_UPLOAD       = "production.sap.upload"
+# «SAP fayllari — <plant> · <shift>» (the operator, 2026-12-09: people are
+# assigned to a plant's 1st or 2nd shift's фаза/заголовок). One key per
+# plant × shift; each opens the admin «Ishlab chiqarish» page with EVERYTHING
+# on it — the upload, the register's switches, «ПЛАН из SAP», the catalog
+# import and the штатка — cut to the brigadirs of that plant and shift
+# (`routers/production._sap_reach`). The file stays ONE plant-wide export.
+# shortcut: plants are listed by id here, so a new plant needs one entry.
+SAP_SLOTS = ((1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2))
+
+
+def sap_slot_cap(factory_id: int, shift: int) -> str:
+    """``production.sap.<plant>.<shift>`` — the SAP page for one plant × shift."""
+    return f"production.sap.{factory_id}.{shift}"
+
+
+SAP_SLOT_CAPS = tuple(sap_slot_cap(f, s) for f, s in SAP_SLOTS)
 # «Jarimalar» on «Auditlar» (the operator, 2026-11-30): give a cell a fine off
 # its month of the technical audit, and change one's own fines through the 2nd
 # of the next month. Whoever holds it WITHOUT ``page.admin.audits`` is a
@@ -318,6 +334,12 @@ CAPABILITIES = [
     # doors in routers/production.py (the upload and the register's READ).
     {"key": CAP_PROD_UPLOAD,       "group": "production", "pages": [],
      "tab": "production", "scoped": False, "page": None},
+] + [
+    # `sap_slot` [plant, shift] names the row on the Permissions tab
+    # (utils/capLabel.js) — no caps.* strings per plant.
+    {"key": sap_slot_cap(f, s), "group": "production", "pages": [],
+     "tab": "production", "scoped": False, "page": None, "sap_slot": [f, s]}
+    for f, s in SAP_SLOTS
 ] + [
     # Generated, in PAGE_KEYS order — the same order the nav and the "first
     # accessible page" fallback use, so the Permissions tab reads like the menu.

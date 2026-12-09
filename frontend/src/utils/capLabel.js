@@ -6,6 +6,8 @@
 //   page.view.<page>   → the page's nav label
 //   admin.tab.<id>     → the admin page's label (hint: its ADMIN_NAV description)
 //   page.admin.<page>  → «<page> — admin»
+//   production.sap.<plant>.<shift> → «SAP fayllari — <plant> · <shift>-smena»
+//     (the plant's name in the reader's language, kept by FactoryProvider)
 import { PAGES } from "../config/pages";
 import { ADMIN_NAV } from "../config/adminNav";
 
@@ -16,7 +18,17 @@ const TAB = Object.fromEntries(ADMIN_NAV.map((n) => [n.id, n]));
 
 export const pageLabelKey = (page) => PAGE_LABEL[page] ?? `nav.${page}`;
 
+const SAP_SLOT = /^production\.sap\.(\d+)\.(\d+)$/;
+let plantNames = {};
+// FactoryProvider hands over {id: name} whenever the plants or the language change.
+export const rememberPlants = (byId) => { plantNames = byId; };
+export const plantLabel = (id) => plantNames[id] || `#${id}`;
+
 export function capName(t, key) {
+  const slot = SAP_SLOT.exec(key);
+  if (slot) {
+    return t("caps.sapSlot.label").replace("{plant}", plantLabel(slot[1])).replace("{shift}", slot[2]);
+  }
   if (key.startsWith("page.view.")) return t(pageLabelKey(key.slice(10)));
   if (key.startsWith("admin.tab.")) {
     const n = TAB[key.slice(10)];
@@ -29,6 +41,7 @@ export function capName(t, key) {
 }
 
 export function capHint(t, key) {
+  if (SAP_SLOT.test(key)) return t("caps.sapSlot.hint");
   if (key.startsWith("admin.tab.")) {
     const n = TAB[key.slice(10)];
     return n?.descKey ? t(n.descKey) : "";

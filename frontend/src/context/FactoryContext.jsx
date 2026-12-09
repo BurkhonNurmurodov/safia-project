@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import api from "../utils/api";
 import { useAuth } from "./AuthContext";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useLang } from "./LangContext";
+import { rememberPlants } from "../utils/capLabel";
 
 /**
  * The factory (plant) context — WHICH plant the six factory-aware pages are
@@ -68,6 +70,12 @@ export function FactoryProvider({ children }) {
   }, [auth?.status, load]);
 
   const factories = useMemo(() => data?.factories || [], [data]);
+  const { lang } = useLang() || {};
+  // Plant names for labels printed outside a component's own context (the
+  // per-plant SAP grants on the Permissions tab — utils/capLabel.js). Kept
+  // during render so a language switch never paints the old name first.
+  useMemo(() => rememberPlants(Object.fromEntries(
+    factories.map((f) => [f.id, factoryName(f, lang)]))), [factories, lang]);
   const lockedId = data?.locked_factory_id ?? null;
   const allTab = !!data?.all_tab;
 

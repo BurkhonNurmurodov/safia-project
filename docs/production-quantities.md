@@ -549,6 +549,46 @@ destination; an upload may still name its own targets for one file.
   the catalog import and the work centres stay the whole tab's. Ticked on
   «Shaxsiy vakolatlar», group «production».
 
+- **«SAP fayllari — <plant> · <shift>» (`production.sap.<f>.<s>`, 2026-12-09)** —
+  the operator: people are assigned to a plant's 1st or 2nd shift's
+  фаза/заголовок. One key per plant × shift (`capabilities.SAP_SLOTS` — plants
+  listed by id, a new plant is one entry), group «production», each opening
+  the admin «Ishlab chiqarish» page with EVERYTHING on it cut to that shift's
+  brigadirs: the upload, the register's «Avto / Qo'lda» and «ПЛАН из SAP»,
+  the catalog import and the штатка. Labelled on the Permissions tab by
+  `utils/capLabel.js` from the plant's name (FactoryProvider hands the names
+  over, `rememberPlants`).
+  - **The file stays ONE plant-wide export** (asked and answered: every shift
+    uploads the same export). A shift's upload still rewrites the date's
+    global `pp_uploads` slice that every shift's later re-join reads — the
+    newest export wins, as before. Only the INGEST is cut.
+  - **`_sap_reach` is THE answer** (`routers/production.py`): None = every
+    unit (an admin, a holder of `admin.tab.production`, and — for the upload
+    and the register's read alone — the older upload-only
+    `production.sap.upload`, which keeps meaning «upload, every plant and
+    shift»); else the (factory_id, shift) pairs held. A unit with no plant or
+    no shift sits in no pair: only a whole-tab holder reaches it.
+    `_check_reach` is the 403 on every door that names a unit — a named upload
+    target, autofill PUT, sap-qty, work-centres GET/PUT, catalog import.
+  - **An upload naming nobody fills the auto-fill set cut to the reach AND to
+    the shifts the page ticked** (`slots` form field, «f:s»; `_auto_targets`).
+    A tab from before sends no `slots` and gets the whole reach. Targets are
+    resolved BEFORE the file is read.
+  - **`pp_upload_runs`** — one row per (upload, plant × shift it filled):
+    mode, file kinds, brigadirs, rows, who, when. `GET
+    /admin/production/runs?date=` serves the day's, cut to the reach; each
+    shift's card shows «Reja» done by a run in mode plan/both, «Fakt» by
+    actual/both.
+  - **The page (rebuilt 2026-12-09)**: a «‹ day ›» stepper (any date); one
+    card per plant × shift (its fixed hue — `slotHue`, never a traffic light
+    or gold), ПЛАН and ФАКТ each «in at HH:MM by X» or «not uploaded», the
+    brigadirs' auto / manual split; with several, the cards are TICKED to say
+    which shifts the file fills. Then the drop zone with the mode, the file
+    type and «N brigadir» (the per-file picker). Then «Brigadirlar» grouped by
+    shift, the two switches per row and ⋮ → «Katalog importi» / «Shtatka va
+    quvvat» (both dialogs now); «Yangi brigadir katalogi» in the footer for a
+    unit in reach with no catalog yet (`others` on the register's read).
+
 ### …and which of its ROWS (`pp_products.auto_fill`)
 
 From **2026-09-09** the same question is asked one level down: a single catalog

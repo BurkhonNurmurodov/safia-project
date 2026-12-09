@@ -488,7 +488,7 @@ class World(unittest.TestCase):
                 mock.patch.object(prod, "read_workbook_slices", return_value=slices):
             out = prod.upload_phase(files=[f], manager_id=None, manager_ids=list(targets),
                                     date=day.isoformat(), mode="both", file_type=None,
-                                    _={}, db=self.db)
+                                    payload={"role": "admin"}, db=self.db)
         self.settle()
         return out
 
@@ -504,7 +504,7 @@ class World(unittest.TestCase):
         f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="abc.xlsx")
         with self.clock(at), mock.patch.object(prod, "validate_spreadsheet"), \
                 mock.patch.object(prod, "parse_catalog_workbook", return_value=parsed):
-            out = prod.import_catalog(file=f, manager_id=unit, sheet_name=None, _={}, db=self.db)
+            out = prod.import_catalog(file=f, manager_id=unit, sheet_name=None, payload={"role": "admin"}, db=self.db)
         self.settle()
         return out
 

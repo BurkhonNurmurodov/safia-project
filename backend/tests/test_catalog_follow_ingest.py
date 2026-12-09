@@ -204,7 +204,7 @@ class SapGuard(_PG):
                 mock.patch.object(prod, "read_workbook_slices", return_value=_slices(D)):
             return prod.upload_phase(files=[f], manager_id=None, manager_ids=targets,
                                      date=D.isoformat(), mode="both", file_type=None,
-                                     _={}, db=self.db)
+                                     payload={"role": "admin"}, db=self.db)
 
     def _gap_upload(self, targets):
         """D's file carries O1's step dated the day BEFORE (O1 still due D)."""
@@ -215,7 +215,7 @@ class SapGuard(_PG):
                 mock.patch.object(prod, "read_workbook_slices", return_value=sl):
             return prod.upload_phase(files=[f], manager_id=None, manager_ids=targets,
                                      date=D.isoformat(), mode="both", file_type=None,
-                                     _={}, db=self.db)
+                                     payload={"role": "admin"}, db=self.db)
 
     def _faza_orders(self, day):
         from app.models import PPUpload
@@ -278,7 +278,7 @@ class SapGuard(_PG):
         with mock.patch.object(prod, "validate_spreadsheet"), \
                 mock.patch.object(prod, "read_workbook_slices", return_value=sl):
             prod.upload_phase(files=[f], manager_id=None, manager_ids=[45],
-                              date=D.isoformat(), mode="both", file_type=None, _={}, db=self.db)
+                              date=D.isoformat(), mode="both", file_type=None, payload={"role": "admin"}, db=self.db)
         self.db.expire_all()
         self.assertEqual(self._faza_orders(D + timedelta(days=1)), None)
         self.assertEqual(self._daily(45, D), [("F001", C, 100.0, 90.0)])
@@ -373,7 +373,7 @@ class SapGuard(_PG):
                 mock.patch.object(prod, "read_workbook_slices", return_value=_slices(D)):
             f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="sap.xlsx")
             prod.upload_phase(files=[f], manager_id=None, manager_ids=[self.X], date=D.isoformat(),
-                              mode="both", file_type=None, _={}, db=self.db)
+                              mode="both", file_type=None, payload={"role": "admin"}, db=self.db)
         db = self.db
         db.query(PPDaily).delete()
         db.commit()
@@ -400,7 +400,7 @@ class SapGuard(_PG):
                 mock.patch.object(prod, "read_workbook_slices", return_value=_slices(D)):
             f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="sap.xlsx")
             prod.upload_phase(files=[f], manager_id=None, manager_ids=[Y], date=D.isoformat(),
-                              mode="both", file_type=None, _={}, db=self.db)
+                              mode="both", file_type=None, payload={"role": "admin"}, db=self.db)
         self.db.query(PPDaily).delete()
         self.db.commit()
         follow = self._other()
@@ -447,7 +447,7 @@ class SapGuard(_PG):
                 out["res"] = prod.upload_phase(
                     files=[SimpleNamespace(file=io.BytesIO(b"PK"), filename="sap.xlsx")],
                     manager_id=None, manager_ids=[X], date=D.isoformat(), mode="both",
-                    file_type=None, _={}, db=s)
+                    file_type=None, payload={"role": "admin"}, db=s)
             except Exception as e:  # noqa: BLE001
                 out["err"] = repr(e)
             finally:
@@ -522,7 +522,7 @@ class AbcImport(_PG):
         f = SimpleNamespace(file=io.BytesIO(b"PK"), filename="abc.xlsx")
         with mock.patch.object(prod, "validate_spreadsheet"), \
                 mock.patch.object(prod, "parse_catalog_workbook", return_value=parsed):
-            out = prod.import_catalog(file=f, manager_id=mid, sheet_name=None, _={}, db=self.db)
+            out = prod.import_catalog(file=f, manager_id=mid, sheet_name=None, payload={"role": "admin"}, db=self.db)
         self.db.expire_all()
         return out
 
@@ -694,7 +694,7 @@ class AbcImport(_PG):
                         mock.patch.object(prod, "parse_catalog_workbook", return_value=parsed):
                     out["res"] = prod.import_catalog(
                         file=SimpleNamespace(file=io.BytesIO(b"PK"), filename="abc.xlsx"),
-                        manager_id=X, sheet_name=None, _={}, db=s)
+                        manager_id=X, sheet_name=None, payload={"role": "admin"}, db=s)
             except Exception as e:  # noqa: BLE001
                 out["err"] = repr(e)
             finally:
@@ -903,7 +903,7 @@ class WriterRace(_PG):
         from app.models import PPWorkCenter
         self._fixture()
         call = lambda s: prod.admin_update_work_center(self.w.id, prod.WorkCenterBody(shtatka=9),
-                                                       _={}, db=s)
+                                                       payload={"role": "admin"}, db=s)
         self.assertEqual(self._race(call, [self.w]), self.MOVED)
         self.assertEqual(self._row(PPWorkCenter, self.w.id).shtatka, 4)
         s = self._other()
@@ -934,7 +934,7 @@ class WriterRace(_PG):
         self.assertEqual(prod.admin_archive_catalog(prod.CatalogArchiveBody(
             ids=[self.q.id], archived=True), payload={}, db=self.db)["changed"], 1)
         self.assertTrue(prod.admin_update_work_center(
-            self.w.id, prod.WorkCenterBody(shtatka=6), _={}, db=self.db)["ok"])
+            self.w.id, prod.WorkCenterBody(shtatka=6), payload={"role": "admin"}, db=self.db)["ok"])
         self.assertTrue(prod.admin_delete_catalog(self.q.id, _={}, db=self.db)["ok"])
         self.db.expire_all()
         self.assertEqual(float(self._row(PPProduct, self.p.id).labor_time), 25.0)

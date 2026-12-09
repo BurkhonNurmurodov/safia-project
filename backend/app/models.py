@@ -1752,6 +1752,26 @@ class PPUpload(Base):
     )
 
 
+class PPUploadRun(Base):
+    """One SAP upload as one plant × shift received it (2026-12-09) — what the
+    admin «Ishlab chiqarish» page shows each shift for a day: whether its ПЛАН
+    and ФАКТ went in, when and by whom. One row per (upload, plant × shift it
+    filled); the stored file itself stays the plant-wide `pp_uploads` slice."""
+    __tablename__ = "pp_upload_runs"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    date       = Column(Date, nullable=False, index=True)
+    factory_id = Column(Integer, nullable=True)
+    shift      = Column(Integer, nullable=True)
+    mode       = Column(String, nullable=False)              # plan | actual | both
+    kinds      = Column(String, nullable=False)              # faza | zaga | faza+zaga
+    brigadirs  = Column(Integer, nullable=False, default=0)
+    rows       = Column(Integer, nullable=False, default=0)
+    by_key     = Column(String, nullable=True)               # the uploader's profile key
+    by_name    = Column(String, nullable=True)               # their name at the time
+    at         = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class PPManagerSetting(Base):
     """Per-brigadir production-planning switches. Today exactly one:
 

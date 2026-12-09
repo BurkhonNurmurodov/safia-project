@@ -48,12 +48,13 @@ from app.database import get_db
 from app.models import (
     Attendance, AttendanceBatch, AttendanceBatchCell, AttendanceBatchRow, AttendanceUploadFile,
     Manager, AppSetting, Cell, ProductionData, PPProduct, PPWorkCenter, PPWorkCenterDaily,
-    PPDaily, PPLineDaily, PPDaySetting, PPReconciliation, PPUpload, PPManagerSetting, ForecastCallNotice,
+    PPDaily, PPLineDaily, PPDaySetting, PPReconciliation, PPUpload, PPUploadRun, PPManagerSetting, ForecastCallNotice,
     TelegramUser, TelegramUserRole, RoleProfile,
 )
-from app.capabilities import (CAP_CATALOG_SAP, CAP_CONTAINER_COLS, CAP_PROD_UPLOAD, has_cap, page_admin, page_admin_cap, page_scope_is_all,
-                              require_cap, require_page_admin, require_tab, tab_cap)
-from app.identity import viewer_leader_profile_id
+from app.capabilities import (CAP_CATALOG_SAP, CAP_CONTAINER_COLS, CAP_PROD_UPLOAD, SAP_SLOTS, SAP_SLOT_CAPS,
+                              caller_caps, has_cap, page_admin, page_admin_cap, page_scope_is_all,
+                              require_cap, require_page_admin, require_tab, sap_slot_cap, tab_cap)
+from app.identity import profile_display_name, viewer_leader_profile_id, viewer_profile_key
 from app.permissions import require_page
 from app.upload_guard import validate_spreadsheet
 from app.services import action_log
@@ -164,10 +165,74 @@ def _wc_style(code: str) -> tuple:
 # The admin panel's «production» tab (upload, catalog import, autofill, work
 # centres) — an admin or a holder of `admin.tab.production`.
 _verify_admin = require_tab("production")
-# The upload card alone: the file upload and the auto-fill register it reads
-# (CLAUDE.md «Who a SAP upload fills»). Every other /admin/production/* door
-# stays the whole tab's.
-_verify_upload = require_cap(tab_cap("production"), CAP_PROD_UPLOAD)
+# The admin «Ishlab chiqarish» page's own doors — the upload, the register,
+# «ПЛАН из SAP», the work centres and the catalog import: the whole tab, the
+# upload-only `production.sap.upload`, or a plant × shift grant
+# `production.sap.<f>.<s>`. WHICH units each may touch is `_sap_reach`'s.
+_verify_sap = require_cap(tab_cap("production"), CAP_PROD_UPLOAD, *SAP_SLOT_CAPS)
+
+
+def _sap_reach(db: Session, payload: dict, settings: bool = False) -> Optional[set]:
+    """THE plant × shift reach on the SAP page (2026-12-09). ``None`` = every
+    unit: an admin or a holder of the whole tab — and, for the upload and the
+    register's read alone (``settings`` False), the older upload-only
+    `production.sap.upload` (2026-11-30). Else the (factory_id, shift) pairs
+    the caller's `production.sap.<f>.<s>` grants name. A unit with no plant or
+    no shift sits in no pair, so only a whole-tab holder reaches it."""
+    held = caller_caps(db, payload)
+    if tab_cap("production") in held or (not settings and CAP_PROD_UPLOAD in held):
+        return None
+    return {(f, sh) for f, sh in SAP_SLOTS if sap_slot_cap(f, sh) in held}
+
+
+def _slot_of(db: Session, ids) -> dict:
+    """{manager_id: (factory_id, shift)} for these units."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    return {m: (f, sh) for m, f, sh in db.query(
+        Manager.id, Manager.factory_id, Manager.shift).filter(Manager.id.in_(ids)).all()}
+
+
+def _check_reach(db: Session, payload: dict, ids, settings: bool = True) -> None:
+    """403 when any of these units sits outside the caller's plant × shift."""
+    reach = _sap_reach(db, payload, settings)
+    if reach is None:
+        return
+    slots = _slot_of(db, ids)
+    out = [m for m in ids if slots.get(m) not in reach]
+    if out:
+        raise HTTPException(status_code=403, detail="Bu brigadir sizning zavod va smenangizga kirmaydi")
+
+
+def _auto_targets(db: Session, payload: dict, slots) -> tuple[list, Optional[set]]:
+    """(targets, the pairs they were cut to) of an upload that names nobody:
+    the auto-fill set, cut to the caller's plant × shift and to the pairs the
+    upload was pointed at (`slots`) — a shift's upload never re-ingests another
+    shift's units. A tab opened before 2026-12-09 sends no `slots`: the whole
+    reach, as it always meant."""
+    reach = _sap_reach(db, payload)
+    picked = _parse_slots(slots)
+    limit = reach if picked is None else (picked if reach is None else picked & reach)
+    auto = _autofill_manager_ids(db)
+    if limit is not None:
+        slot = _slot_of(db, auto)
+        auto = {m for m in auto if slot.get(m) in limit}
+    return sorted(auto), limit
+
+
+def _parse_slots(raw) -> Optional[set]:
+    """The plant × shift pairs an upload was pointed at («f:s», blank = none)."""
+    if not raw or not isinstance(raw, (list, tuple)):   # a direct call passes Form(None)
+        return None
+    out = set()
+    for v in raw:
+        f, _, sh = str(v).partition(":")
+        try:
+            out.add((int(f) if f else None, int(sh) if sh else None))
+        except ValueError:
+            continue
+    return out
 # The catalog / staffing writes the /production page itself calls: the tab's
 # holder, or a holder of the page's admin powers (`page.admin.production`).
 _catalog_admin = require_cap(tab_cap("production"), page_admin_cap("production"))
@@ -3763,13 +3828,61 @@ def upload_phase(
     date: str = Form(...),
     mode: str = Form("both"),           # 'plan' | 'actual' | 'both'
     file_type: Optional[str] = Form(None),  # 'faza' | 'zaga' | None (auto-detect)
-    _: dict = Depends(_verify_upload),
+    slots: Optional[list[str]] = Form(None),  # «f:s» plant × shift pairs to fill; None → every one in reach
+    payload: dict = Depends(_verify_sap),
     db: Session = Depends(get_db),
 ):
     if mode not in ("plan", "actual", "both"):
         raise HTTPException(status_code=400, detail="mode must be plan|actual|both")
     force_type = file_type if file_type in ("faza", "zaga") else None
     day = _parse_date(date)
+
+    # Target: whoever this upload names, else the standing auto-fill set. An
+    # explicit list is the per-upload override — it reaches a switched-off unit
+    # too, which is the deliberate way to fill a manual one from a file.
+    # Resolved BEFORE the file is read: a refusal costs no parse and stores
+    # nothing.
+    named = [manager_id] if manager_id is not None else list(manager_ids or [])
+    if named:
+        targets = sorted({int(m) for m in named})
+        known = {m for (m,) in db.query(Manager.id).filter(Manager.id.in_(targets)).all()}
+        missing = [m for m in targets if m not in known]
+        if missing:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Manager {', '.join(str(m) for m in missing)} not found")
+        # A name outside the caller's plant × shift is refused, never dropped.
+        _check_reach(db, payload, targets, settings=False)
+        # A unit with neither catalog nor work centers has no scope to filter by.
+        # `_scoped_faza` hands it nothing now (it was the whole plant file), but
+        # a file sent to such a unit is still a mistake to name, loudly.
+        configured = _configured_manager_ids(db)
+        unconfigured = [m for m in targets if m not in configured]
+        if unconfigured:
+            names = {m.id: m.name for m in db.query(Manager).filter(
+                Manager.id.in_(unconfigured)).all()}
+            raise HTTPException(
+                status_code=400,
+                detail="Нет каталога у бригадира: "
+                       + ", ".join(names.get(m, str(m)) for m in unconfigured)
+                       + ". Сначала импортируйте каталог.",
+            )
+    else:
+        targets, limit = _auto_targets(db, payload, slots)
+        if not targets and limit is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="В выбранной смене нет бригадиров на автозаполнении — "
+                       "выберите, кому загрузить этот файл.")
+        if not targets:
+            configured = _configured_manager_ids(db)
+            raise HTTPException(
+                status_code=400,
+                detail=("Автозаполнение выключено у всех бригадиров — выберите, "
+                        "кому загрузить этот файл.")
+                if configured else
+                "Нет настроенных бригадиров — сначала импортируйте каталог хотя бы одному.",
+            )
 
     # The SAP фаза/заголовок export is ONE plant-wide file, so parse it once
     # (unfiltered — empty scope sets skip the per-brigadir filter) into global
@@ -3877,44 +3990,6 @@ def upload_phase(
     if zaga_present:
         _upsert_upload(db, None, day, "zaga", zaga_cols, zaga_rows_all, zaga_file)
 
-    # Target: whoever this upload names, else the standing auto-fill set. An
-    # explicit list is the per-upload override — it reaches a switched-off unit
-    # too, which is the deliberate way to fill a manual one from a file.
-    named = [manager_id] if manager_id is not None else list(manager_ids or [])
-    if named:
-        targets = sorted({int(m) for m in named})
-        known = {m for (m,) in db.query(Manager.id).filter(Manager.id.in_(targets)).all()}
-        missing = [m for m in targets if m not in known]
-        if missing:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Manager {', '.join(str(m) for m in missing)} not found")
-        # A unit with neither catalog nor work centers has no scope to filter by.
-        # `_scoped_faza` hands it nothing now (it was the whole plant file), but
-        # a file sent to such a unit is still a mistake to name, loudly.
-        configured = _configured_manager_ids(db)
-        unconfigured = [m for m in targets if m not in configured]
-        if unconfigured:
-            names = {m.id: m.name for m in db.query(Manager).filter(
-                Manager.id.in_(unconfigured)).all()}
-            raise HTTPException(
-                status_code=400,
-                detail="Нет каталога у бригадира: "
-                       + ", ".join(names.get(m, str(m)) for m in unconfigured)
-                       + ". Сначала импортируйте каталог.",
-            )
-    else:
-        targets = sorted(_autofill_manager_ids(db))
-        if not targets:
-            configured = _configured_manager_ids(db)
-            raise HTTPException(
-                status_code=400,
-                detail=("Автозаполнение выключено у всех бригадиров — выберите, "
-                        "кому загрузить этот файл.")
-                if configured else
-                "Нет настроенных бригадиров — сначала импортируйте каталог хотя бы одному.",
-            )
-
     # Ingest the day's OWN operations, read back out of the stored slices rather
     # than out of the file just parsed — from `pp_calc.DUE_DAY_FROM` a position
     # belongs to the day its order is due, and its фаза row is filed under the
@@ -3971,6 +4046,17 @@ def upload_phase(
             db, mid, day, mode, faza_ops=faza_own, order_sku=order_sku,
             order_deliv=order_deliv)
     total_rows = sum(written.values())
+    # One run per plant × shift this upload filled — what each shift's card on
+    # the page reads for the day (`GET /admin/production/runs`).
+    kinds = "+".join(k for k, on in (("faza", faza_present), ("zaga", zaga_present)) if on)
+    by_key = viewer_profile_key(db, payload) if payload.get("sub") else None
+    by_slot: dict = {}
+    for m, sl in _slot_of(db, targets).items():
+        by_slot.setdefault(sl, []).append(m)
+    for (f, sh), ms in by_slot.items():
+        db.add(PPUploadRun(date=day, factory_id=f, shift=sh, mode=mode, kinds=kinds,
+                           brigadirs=len(ms), rows=sum(written.get(m, 0) for m in ms),
+                           by_key=by_key, by_name=payload.get("full_name")))
     db.commit()
     action_log.enrich(
         target_kind="batch", target_id=f"pp:{day}",
@@ -4304,7 +4390,7 @@ def import_catalog(
     file: UploadFile = File(...),
     manager_id: int = Form(...),
     sheet_name: Optional[str] = Form(None),
-    _: dict = Depends(_verify_admin),
+    payload: dict = Depends(_verify_sap),
     db: Session = Depends(get_db),
 ):
     """Replace a brigadir's catalog from an uploaded 'Sheet1 …' sheet: products
@@ -4317,6 +4403,7 @@ def import_catalog(
     on the backfilled dates — other brigadirs are untouched. A unit with SAP
     auto-fill switched off is NOT backfilled (`backfill_skipped`): the catalog is
     replaced, its numbers stay whatever was entered by hand."""
+    _check_reach(db, payload, [manager_id])
     if not db.query(Manager).filter(Manager.id == manager_id).first():
         raise HTTPException(status_code=404, detail=f"Manager {manager_id} not found")
     content = file.file.read()
@@ -4511,23 +4598,65 @@ def import_catalog(
     }
 
 
+# ── a day's uploads, per plant × shift ────────────────────────────────────────
+
+@router.get("/admin/production/runs")
+def admin_runs(date: str = Query(...), payload: dict = Depends(_verify_sap),
+               db: Session = Depends(get_db)):
+    """Every SAP upload a day received, per plant × shift it filled, newest
+    first, cut to the caller's reach — each shift's card on the page reads
+    whether its ПЛАН and ФАКТ went in, when and by whom."""
+    day = _parse_date(date)
+    reach = _sap_reach(db, payload)
+    rows = db.query(PPUploadRun).filter(PPUploadRun.date == day).order_by(PPUploadRun.at.desc()).all()
+    names: dict = {}
+    out = []
+    for r in rows:
+        if reach is not None and (r.factory_id, r.shift) not in reach:
+            continue
+        if r.by_key and r.by_key not in names:
+            names[r.by_key] = profile_display_name(db, r.by_key)
+        out.append({"factory_id": r.factory_id, "shift": r.shift, "mode": r.mode,
+                    "kinds": r.kinds, "brigadirs": r.brigadirs, "rows": r.rows,
+                    "by": names.get(r.by_key) or r.by_name,
+                    "at": r.at.isoformat() if r.at else None})
+    return {"runs": out}
+
+
 # ── SAP auto-fill register ────────────────────────────────────────────────────
 
 @router.get("/admin/production/autofill")
-def admin_autofill(_: dict = Depends(_verify_upload), db: Session = Depends(get_db)):
+def admin_autofill(payload: dict = Depends(_verify_sap), db: Session = Depends(get_db)):
     """Every CONFIGURED brigadir with the flag deciding whether an unattended SAP
     upload reaches them. Only configured units are listed, because only they are
     safe to write (see _autofill_manager_ids) — so this is also the list the
-    upload's own target picker is built from."""
+    upload's own target picker is built from.
+
+    Cut to the caller's plant × shift (`_sap_reach`). ``slots`` are the pairs
+    the page shows a card for (a plant × shift grant's own, even with no unit
+    yet; every pair a listed unit sits in for a whole-tab holder), ``edit`` per
+    row whether its switches are the caller's, and ``others`` the units in
+    reach with no catalog yet — a first catalog is how one joins the register."""
+    reach = _sap_reach(db, payload)
+    edit = _sap_reach(db, payload, settings=True)
     configured = _configured_manager_ids(db)
     off = _autofill_off_ids(db)
     sq = sap_qty.eras(db)
-    mgrs = db.query(Manager).filter(
+    mgrs = [m for m in db.query(Manager).filter(
         Manager.archived.is_(False), Manager.id.in_(sorted(configured))
-    ).order_by(Manager.name).all() if configured else []
-    return {"managers": [
+    ).order_by(Manager.name).all() if reach is None or (m.factory_id, m.shift) in reach] \
+        if configured else []
+    slots = sorted({(m.factory_id, m.shift) for m in mgrs} if reach is None else reach,
+                   key=lambda p: (p[0] is None, p[0] or 0, p[1] is None, p[1] or 0))
+    others = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
+              if m.id not in configured and (edit is None or (m.factory_id, m.shift) in edit)]
+    return {"slots": [{"factory_id": f, "shift": sh} for f, sh in slots],
+            "others": [{"manager_id": m.id, "name": m.name, "shift": m.shift,
+                        "factory_id": m.factory_id} for m in others],
+            "managers": [
         {"manager_id": m.id, "name": m.name, "shift": m.shift,
          "factory_id": m.factory_id, "auto_fill": m.id not in off,
+         "edit": edit is None or (m.factory_id, m.shift) in edit,
          # «ПЛАН/ФАКТ из SAP» (services/sap_qty) — on, and since which day
          "sap_qty": sap_qty.is_on(sq, m.id),
          "sap_qty_from": (sap_qty.since(sq, m.id).isoformat()
@@ -4542,7 +4671,7 @@ class AutoFillBody(BaseModel):
 
 
 @router.put("/admin/production/autofill")
-def admin_set_autofill(body: AutoFillBody, _: dict = Depends(_verify_admin),
+def admin_set_autofill(body: AutoFillBody, payload: dict = Depends(_verify_sap),
                        db: Session = Depends(get_db)):
     """Switch the standing flag for one or several brigadirs. ONE endpoint for
     both, so a bulk press and a row toggle can never write the row two ways —
@@ -4555,6 +4684,7 @@ def admin_set_autofill(body: AutoFillBody, _: dict = Depends(_verify_admin),
     ids = sorted({int(m) for m in body.manager_ids})
     if not ids:
         raise HTTPException(status_code=400, detail="manager_ids is required")
+    _check_reach(db, payload, ids)
     mgrs = {m.id: m for m in db.query(Manager).filter(Manager.id.in_(ids)).all()}
     missing = [m for m in ids if m not in mgrs]
     if missing:
@@ -4596,13 +4726,14 @@ class SapQtyBody(BaseModel):
 
 
 @router.put("/admin/production/sap-qty")
-def admin_set_sap_qty(body: SapQtyBody, _: dict = Depends(_verify_admin),
+def admin_set_sap_qty(body: SapQtyBody, payload: dict = Depends(_verify_sap),
                       db: Session = Depends(get_db)):
     """«ПЛАН/ФАКТ из SAP» for one unit (services/sap_qty, 2026-12-07). ON: from
     TODAY every SAP-coded line's ПЛАН/ФАКТ is the file's number and cannot be
     typed; a code-less line stays typed. OFF: from today ПЛАН/ФАКТ are typed
     again. Days already past keep whatever they were read with — nothing stored
     is written or cleared either way."""
+    _check_reach(db, payload, [body.manager_id])
     m = db.get(Manager, body.manager_id)
     if m is None:
         raise HTTPException(status_code=404, detail=f"Manager {body.manager_id} not found")
@@ -4620,8 +4751,9 @@ def admin_set_sap_qty(body: SapQtyBody, _: dict = Depends(_verify_admin),
 
 
 @router.get("/admin/production/work-centers")
-def admin_work_centers(manager_id: int = Query(...), _: dict = Depends(_verify_admin),
+def admin_work_centers(manager_id: int = Query(...), payload: dict = Depends(_verify_sap),
                        db: Session = Depends(get_db)):
+    _check_reach(db, payload, [manager_id])
     wcs = db.query(PPWorkCenter).filter(PPWorkCenter.manager_id == manager_id).order_by(
         PPWorkCenter.sort_order, PPWorkCenter.id).all()
     # Resolve each work-center code against the cells registry (code → sap_code)
@@ -4643,10 +4775,11 @@ class WorkCenterBody(BaseModel):
 
 @router.put("/admin/production/work-centers/{wc_id}")
 def admin_update_work_center(wc_id: int, body: WorkCenterBody,
-                             _: dict = Depends(_verify_admin), db: Session = Depends(get_db)):
+                             payload: dict = Depends(_verify_sap), db: Session = Depends(get_db)):
     w = db.query(PPWorkCenter).filter(PPWorkCenter.id == wc_id).first()
     if not w:
         raise HTTPException(status_code=404, detail="work center not found")
+    _check_reach(db, payload, [w.manager_id])
     # A work-centre row goes with its code when a cell's move empties the code
     # here (services/catalog_follow) — read it again under the unit's catalog
     # lock (`_hold_catalog_rows`), a 409 if it moved or went.
