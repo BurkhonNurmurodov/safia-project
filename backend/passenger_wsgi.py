@@ -370,6 +370,8 @@ try:
     equipment_on_review_key()
     from app.startup import safety_guide_link
     safety_guide_link()
+    from app.startup import cell_guide_link
+    cell_guide_link()
     from app.startup import container_receive_brigadirs
     container_receive_brigadirs()
     from app.startup import container_flow_managers_alerts_on

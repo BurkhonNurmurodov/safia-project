@@ -16754,44 +16754,57 @@ def equipment_on_review_key() -> None:
 SAFETY_GUIDE_FLAG = "oneshot:safety_guide_link_dec09"
 SAFETY_GUIDE_TITLE = "mehnat muhofazasi va texnik xavfsizlik"
 SAFETY_GUIDE_PATH = "/education/guide/mehnat-muhofazasi"
+CELL_GUIDE_FLAG = "oneshot:cell_guide_link_dec09"
+CELL_GUIDE_TITLES = ("yacheykani tashkil qilish bo'yicha o'quv qo'llanma",
+                     "yacheyka tashkil qilish bo'yicha o'quv qo'llanma")
+CELL_GUIDE_PATH = "/education/guide/yacheyka-tashkil-qilish"
+
+# Every apostrophe an Uzbek title is typed with — ʻ ʼ ‘ ’ ` ´ — read as one.
+_APOSTROPHES = str.maketrans({c: "'" for c in "\u02bb\u02bc\u2018\u2019`\u00b4"})
 
 
-def safety_guide_link() -> None:
-    """Point the «Materiallar» link «Mehnat muhofazasi va texnik xavfsizlik» at
-    the guide the app now draws itself (2026-12-09, the operator: «… bosilganda
-    shu sahifa sifatida ishlasin»): `SAFETY_GUIDE_PATH` on the platform's own
-    address, which `MaterialList` opens inside the app (`utils/openLink.appPath`)
-    and the bot still sends as a link. Matched by title — case and spaces
-    folded — among LINK materials only; the address it had is named in the
-    report, so «Tahrirlash» can put it back. Once (`SAFETY_GUIDE_FLAG`)."""
+def _fold_title(text: str | None) -> str:
+    """A material's title as the guide one-shots compare it: case, spaces and
+    the apostrophe's spelling folded."""
+    return " ".join((text or "").translate(_APOSTROPHES).split()).lower()
+
+
+def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
+                             name: str, who: str) -> None:
+    """Point the «Materiallar» LINK material(s) titled one of `titles` (folded
+    — `_fold_title`) at the in-app guide `path` on the platform's own address,
+    which `MaterialList` opens inside the app (`utils/openLink.appPath`) and the
+    bot still sends as a link. The address it had is named in the admins'
+    report, so «Tahrirlash» can put it back; none matched → the report says so
+    and changes nothing. Once (`flag`)."""
     from urllib.parse import urlsplit
     from app.models import AssessmentMaterial
 
-    title = "«Materiallar» · «Mehnat muhofazasi va texnik xavfsizlik» → IMS ichidagi qo'llanma"
-    url = settings.webapp_url.rstrip("/") + SAFETY_GUIDE_PATH
+    title = f"«Materiallar» · «{name}» → IMS ichidagi qo'llanma"
+    url = settings.webapp_url.rstrip("/") + path
     host = (urlsplit(url).hostname or "").lower()
     db = SessionLocal()
     try:
-        if db.query(AppSetting).filter_by(key=SAFETY_GUIDE_FLAG).first():
+        if db.query(AppSetting).filter_by(key=flag).first():
             return
         rows = [m for m in db.query(AssessmentMaterial)
                 .filter(AssessmentMaterial.url.isnot(None)).all()
-                if " ".join((m.title or "").split()).lower() == SAFETY_GUIDE_TITLE]
+                if _fold_title(m.title) in titles]
         was = [f"#{m.id}: {m.url}" for m in rows if m.url != url]
         now = datetime.now(timezone.utc)
         for m in rows:
             if m.url != url:
                 m.url, m.name = url, host[4:] if host.startswith("www.") else host
-                m.updated_at, m.updated_by = now, "startup · safety_guide_link"
-        db.add(AppSetting(key=SAFETY_GUIDE_FLAG, value=f"{len(was)} of {len(rows)} · {now.isoformat()}"))
+                m.updated_at, m.updated_by = now, f"startup · {who}"
+        db.add(AppSetting(key=flag, value=f"{len(was)} of {len(rows)} · {now.isoformat()}"))
         db.commit()
-        print(f"[startup] safety guide link: {len(was)} of {len(rows)} material(s) → {url}")
+        print(f"[startup] {who}: {len(was)} of {len(rows)} material(s) → {url}")
         if rows:
             _dm_report("ok", title,
                        status=f"{len(was)} ta havola yangilandi" if was else "Havola allaqachon shu manzilda edi",
                        rows=[("🔗", "Yangi manzil", url), ("↩️", "Avvalgi manzil", was)],
-                       notes=[("ℹ️", "Endi material bosilganda qo'llanma IMS ichida ochiladi: 4 til va "
-                                     "yorug'/qorong'i rejim IMS bilan bir xil.")],
+                       notes=[("ℹ️", "Endi material bosilganda qo'llanma IMS ichida, to'liq ekranda "
+                                     "ochiladi: 4 til va yorug'/qorong'i rejim IMS bilan bir xil.")],
                        open=("Ta'lim", "/education"))
         else:
             _dm_report("warn", title,
@@ -16802,7 +16815,21 @@ def safety_guide_link() -> None:
                        open=("Ta'lim", "/education"))
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] safety guide link failed: {exc}")
+        print(f"[startup] {who} failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+def safety_guide_link() -> None:
+    """«Mehnat muhofazasi va texnik xavfsizlik» → its in-app guide (2026-12-09,
+    the operator: «… bosilganda shu sahifa sifatida ishlasin»)."""
+    _point_material_at_guide(SAFETY_GUIDE_FLAG, (SAFETY_GUIDE_TITLE,), SAFETY_GUIDE_PATH,
+                             "Mehnat muhofazasi va texnik xavfsizlik", "safety_guide_link")
+
+
+def cell_guide_link() -> None:
+    """«Yacheykani Tashkil Qilish Bo'yicha O'quv Qo'llanma» → its in-app guide
+    (2026-12-09, the operator: «buni ham qilib ber … bosilganda»)."""
+    _point_material_at_guide(CELL_GUIDE_FLAG, CELL_GUIDE_TITLES, CELL_GUIDE_PATH,
+                             "Yacheykani tashkil qilish bo'yicha o'quv qo'llanma", "cell_guide_link")

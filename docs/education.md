@@ -179,6 +179,33 @@ handbook INSIDE the app, in the IMS's language and theme.
   and spaces folded) at `webapp_url` + `/education/guide/mehnat-muhofazasi`,
   and DMs the admins the address it had (none matched → it says so, and
   «Tahrirlash» sets it by hand).
+- **The second guide — «Yacheyka tashkil qilish bo'yicha o'quv qo'llanma»**
+  (`yacheyka-tashkil-qilish`, the same day; the operator, sending its zip:
+  «buni ham qilib ber "Yacheykani Tashkil Qilish Bo'yicha O'quv Qo'llanma"
+  bosilganda»). The project leaders' lean-cell handbook in four stages, with
+  live calculators (takt, time study, efficiency, yamazumi), tabs, a
+  checklist and an algorithm whose cards link to blocks of the page (`#p1`…:
+  scrolled in the frame, the card marked). Same wiring as the first —
+  full screen, ← / Escape / Telegram's Back, the IMS's language and theme,
+  the Miro board handed to the IMS. Its light theme adds three tokens the
+  first did not need, each EQUAL to the design's own colour in the dark
+  theme, so the dark page is the zip's to the pixel: `--onL` (navy ink on the
+  light-pink paper — the A3 sheets, the team board, labels on the drawings'
+  stations; it was written `var(--bg)`), `--pinkT` (light pink used as WORDS
+  on the dark ground → deep pink `#9C1450`), `--pinkS` (light pink used as
+  SHAPES and LINES on a card → mid pink `#E48AAE`). Status green / red /
+  amber are deepened in light (`#0F6B41` / `#B5102D` / `#A35F00`) and the
+  drawings' near-black aisle, the operators and the trolley take lighter
+  slates. Checked with a contrast pass over every text node in light mode:
+  what stays under 4.5:1 is the design's own in both themes (the watermark
+  numbers, the kanban column names at 4.46).
+- **The material one-shots** share `startup._point_material_at_guide(flag,
+  titles, path, …)`: LINK materials whose title, folded by `_fold_title`
+  (case, spaces and every apostrophe spelling — ʻ ʼ ‘ ’ ` ´ → '), is one of
+  `titles`. The second is `startup.cell_guide_link` (`CELL_GUIDE_FLAG`,
+  titles «yacheykani / yacheyka tashkil qilish bo'yicha o'quv qo'llanma»).
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
-  pictures and an `index.js` like the first), a row in `GUIDES`, and a link
-  material pointing at `/education/guide/<slug>`.
+  pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
+  a row in `GUIDES`, and a link material pointing at
+  `/education/guide/<slug>` (by hand, or a `_point_material_at_guide`
+  one-shot).

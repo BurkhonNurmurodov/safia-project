@@ -14,6 +14,15 @@ export const GUIDES = {
     },
     load: () => import("./mehnat-muhofazasi/index.js"),
   },
+  "yacheyka-tashkil-qilish": {
+    title: {
+      uz: "Yacheyka tashkil qilish bo'yicha o'quv qo'llanma",
+      uz_cyrl: "Ячейка ташкил қилиш бўйича ўқув қўлланма",
+      ru: "Учебное пособие по организации ячейки",
+      en: "Production cell set-up guide",
+    },
+    load: () => import("./yacheyka-tashkil-qilish/index.js"),
+  },
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;
