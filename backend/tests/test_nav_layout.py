@@ -1,7 +1,7 @@
 """The launcher's stored layout keeps its SHAPE (services/nav_layout.py)."""
 import unittest
 
-from app.services.nav_layout import LayoutError, clean, counts
+from app.services.nav_layout import LayoutError, clean, counts, move_screen
 
 
 def app(ident, pages=(), tabs=(), **extra):
@@ -69,3 +69,20 @@ class Clean(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoveScreen(unittest.TestCase):
+    def test_a_screen_moves_out_of_a_tab_into_an_app(self):
+        got = clean({"apps": [
+            app("prod", ["/zagruzka"]),
+            app("admin", [], [{"id": "adm-daily", "pages": ["/panel/attendance", "/panel/production"]}]),
+        ], "loose": []})
+        moved = move_screen(got, "/panel/production", "prod")
+        self.assertEqual(moved["apps"][0]["pages"], ["/zagruzka", "/panel/production"])
+        self.assertEqual(moved["apps"][1]["tabs"][0]["pages"], ["/panel/attendance"])
+        self.assertEqual(clean(moved), moved)
+        self.assertEqual(got["apps"][0]["pages"], ["/zagruzka"])      # the original untouched
+
+    def test_no_such_app_moves_nothing(self):
+        got = clean({"apps": [app("admin", ["/panel/production"])], "loose": []})
+        self.assertIsNone(move_screen(got, "/panel/production", "prod"))

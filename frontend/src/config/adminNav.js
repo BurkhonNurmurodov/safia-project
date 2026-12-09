@@ -4,7 +4,7 @@
 // page map); the sidebar, the header search, the launcher tile and the browser
 // tab title all derive from this list. Never keep a second copy.
 import {
-  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, Clapperboard, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, Factory, Fingerprint, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
+  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, Clapperboard, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
 } from "lucide-react";
 
 // The admin app's home; /panel/<id> is a page. The old single page,
@@ -52,7 +52,10 @@ export const RETIRED_ADMIN = {
 export const ADMIN_NAV = [
   // Daily — what an admin opens every day, in the order the day runs.
   { id: "attendance",   group: "adm-daily",   Icon: ClipboardCheck, labelKey: "admin.tabAttendance",   descKey: "admin.desc.attendance" },
-  { id: "production",   group: "adm-daily",   Icon: Factory,        labelKey: "admin.tabProduction",   descKey: "admin.desc.production" },
+  // «SAP fayllari» sits in the Production app by default (2026-12-09, the
+  // operator: «Move this page to the production app») — `app` names it; its
+  // address, access and grants stay the admin app's.
+  { id: "production",   group: "adm-daily",   Icon: FileUp,         labelKey: "admin.tabProduction",   descKey: "admin.desc.production", app: "prod" },
   { id: "broadcast",    group: "adm-daily",   Icon: Megaphone,      labelKey: "admin.tabBroadcast",    descKey: "admin.desc.broadcast" },
 
   // People & access — who is on the platform and what each may open.

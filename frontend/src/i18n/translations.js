@@ -6235,7 +6235,7 @@ const t = {
     "rte.emojiIdPlaceholder": "custom_emoji_id (raqamlar)",
     "rte.emojiLabelPlaceholder": "Nomi (ixtiyoriy)",
     "rte.emojiSave":         "Saqlash",
-    "admin.tabProduction":   "Ishlab chiqarish",
+    "admin.tabProduction":   "SAP fayllari",
 
     // ── Profiles tab ─────────────────────────────────────────────────────────
     "admin.profiles.title":          "Profillar",
@@ -16162,7 +16162,7 @@ const t = {
     "rte.emojiIdPlaceholder": "custom_emoji_id (рақамлар)",
     "rte.emojiLabelPlaceholder": "Номи (ихтиёрий)",
     "rte.emojiSave":         "Сақлаш",
-    "admin.tabProduction":   "Ишлаб чиқариш",
+    "admin.tabProduction":   "SAP файллари",
 
     // ── Profiles tab ─────────────────────────────────────────────────────────
     "admin.profiles.title":          "Профиллар",
@@ -20193,7 +20193,7 @@ const t = {
     "caps.production.catalog.sap.label": "Файл загрузки — Сап коды",
     "caps.production.sap.upload.label": "Загрузка SAP файлов",
     "caps.production.sap.upload.hint": "На админ-странице «Производство» только загружает SAP файлы (фаза + заголовок) — по реестру «SAP автозаполнение» или выбранным для этого файла бригадирам. Изменение реестра, импорт каталога и штатка остаются за админом",
-    "caps.sapSlot.label": "SAP файлы — {plant} · {shift}-я смена",
+    "caps.sapSlot.label": "Файлы SAP — {plant} · {shift}-я смена",
     "caps.sapSlot.hint": "Админ-страница «Производство» для бригадиров этого завода и смены: загрузка SAP файлов (фаза + заголовок), автозаполнение и «ПЛАН из SAP», импорт каталога и штатка",
     "caps.audits.fines.label": "Аудиты — Штрафы",
     "caps.audits.fines.hint": "Снимает штраф (в процентах) со среднего ячейки за месяц по техническому аудиту, с причиной; меняет свой штраф до 2-го числа следующего месяца. Без прав админа видит только технический аудит",
@@ -26089,7 +26089,7 @@ const t = {
     "rte.emojiIdPlaceholder": "custom_emoji_id (цифры)",
     "rte.emojiLabelPlaceholder": "Название (необязательно)",
     "rte.emojiSave":         "Сохранить",
-    "admin.tabProduction":   "Производство",
+    "admin.tabProduction":   "Файлы SAP",
 
     // ── Profiles tab ─────────────────────────────────────────────────────────
     "admin.profiles.title":          "Профили",
@@ -36016,7 +36016,7 @@ const t = {
     "rte.emojiIdPlaceholder": "custom_emoji_id (numbers)",
     "rte.emojiLabelPlaceholder": "Label (optional)",
     "rte.emojiSave":         "Save",
-    "admin.tabProduction":   "Production",
+    "admin.tabProduction":   "SAP files",
 
     // ── Profiles tab ─────────────────────────────────────────────────────────
     "admin.profiles.title":          "Profiles",

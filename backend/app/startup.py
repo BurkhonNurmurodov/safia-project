@@ -16949,3 +16949,40 @@ def kaizen_guide_link() -> None:
     name another, so two or more are left for an admin to pick."""
     _point_material_at_guide(KAIZEN_GUIDE_FLAG, KAIZEN_GUIDE_TITLES, KAIZEN_GUIDE_PATH,
                              "O'quv qo'llanma · Kundalik kaizen", "kaizen_guide_link", at_most=1)
+
+
+# ── 9 Dec: «SAP fayllari» into the Production app (docs/navigation-and-shell.md) ──
+SAP_PAGE_TO_PROD_FLAG = "oneshot:sap_page_to_production_app_dec09"
+
+
+def sap_page_to_production_app() -> None:
+    """The operator (2026-12-09): «Move this page to the production app».
+    The code's default seats `/panel/production` there; a layout saved on the
+    org chart names every screen's place, so it is moved there too — last
+    among the Production app's own screens. Nothing else in the layout moves,
+    and access is untouched."""
+    from app.services import nav_layout
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SAP_PAGE_TO_PROD_FLAG).first():
+            return
+        db.add(AppSetting(key=SAP_PAGE_TO_PROD_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        stored = nav_layout.get(db)
+        moved = nav_layout.move_screen(stored, "/panel/production", "prod") if stored else None
+        if moved is not None:
+            nav_layout.save(db, moved)       # commits the flag with the layout
+        else:
+            db.commit()
+        what = ("saqlangan tuzilmada ko'chirildi" if moved is not None
+                else "saqlangan tuzilma yo'q — kod joylashuvi kuchda" if stored is None
+                else "saqlangan tuzilmada «Ishlab chiqarish» ilovasi yo'q — ko'chirilmadi")
+        print(f"[startup] SAP page → production app: {what}")
+        _dm_report("ok" if stored is None or moved is not None else "warn",
+                   "«SAP fayllari» «Ishlab chiqarish» ilovasida", status=what)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] SAP page → production app failed: {exc}")
+        _dm_report("fail", "«SAP fayllari» «Ishlab chiqarish» ilovasiga ko'chirilmadi", error=exc)
+    finally:
+        db.close()

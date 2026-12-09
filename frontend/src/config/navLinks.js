@@ -324,9 +324,11 @@ export const APPS = [
 // listed twice. `group` places them in the whole register, `section` inside
 // the admin app; `tab` + `capKey` are what a capability grant is checked
 // against (adminNav.adminAllows).
+// An entry's `app` seats it in another app by default (its admin `section`
+// would name a menu tab that app does not have).
 export const ADMIN_PAGE_LINKS = ADMIN_NAV.map((n) => ({
-  to: adminPage(n.id), key: n.labelKey, icon: n.Icon, app: "admin", group: "admin",
-  section: n.group, tab: n.id, capKey: n.capKey, danger: n.danger,
+  to: adminPage(n.id), key: n.labelKey, icon: n.Icon, app: n.app ?? "admin", group: "admin",
+  section: n.app ? undefined : n.group, tab: n.id, capKey: n.capKey, danger: n.danger,
 }));
 
 // A whole nav group that sits inside another app on the launcher (2026-11-15,

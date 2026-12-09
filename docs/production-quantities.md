@@ -553,11 +553,20 @@ destination; an upload may still name its own targets for one file.
   the operator: people are assigned to a plant's 1st or 2nd shift's
   фаза/заголовок. One key per plant × shift (`capabilities.SAP_SLOTS` — plants
   listed by id, a new plant is one entry), group «production», each opening
-  the admin «Ishlab chiqarish» page with EVERYTHING on it cut to that shift's
+  the «SAP fayllari» page with EVERYTHING on it cut to that shift's
   brigadirs: the upload, the register's «Avto / Qo'lda» and «ПЛАН из SAP»,
   the catalog import and the штатка. Labelled on the Permissions tab by
   `utils/capLabel.js` from the plant's name (FactoryProvider hands the names
   over, `rememberPlants`).
+  - **The page is «SAP fayllari», a page of the PRODUCTION app** (the
+    operator, the same day: «Move this page to the production app»): its
+    `ADMIN_NAV` entry carries `app: "prod"`, so the coded default seats it
+    last among the Production app's own screens, and the one-shot
+    `startup.sap_page_to_production_app` moved it there in a layout saved on
+    the org chart (`nav_layout.move_screen`). Its address stays
+    `/panel/production` and its access the admin tab's and these grants —
+    only the app it is drawn in changed. It was named «Ishlab chiqarish»,
+    which inside the Production app named nothing.
   - **The file stays ONE plant-wide export** (asked and answered: every shift
     uploads the same export). A shift's upload still rewrites the date's
     global `pp_uploads` slice that every shift's later re-join reads — the

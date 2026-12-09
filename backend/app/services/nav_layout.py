@@ -193,6 +193,22 @@ def counts(layout: Optional[dict]) -> tuple:
     return len(apps), tabs, pages
 
 
+def move_screen(layout: dict, path: str, app_id: str) -> Optional[dict]:
+    """``layout`` with ``path`` taken from wherever it sits and put LAST among
+    app ``app_id``'s own screens — ``None`` when the layout has no such app
+    (the operator removed it; a one-shot does not re-make it)."""
+    if not any(a["id"] == app_id for a in layout["apps"]):
+        return None
+    drop = lambda pages: [p for p in pages if p != path]  # noqa: E731
+    apps = []
+    for a in layout["apps"]:
+        a = {**a, "pages": drop(a["pages"]), "tabs": [{**t, "pages": drop(t["pages"])} for t in a["tabs"]]}
+        if a["id"] == app_id:
+            a["pages"].append(path)
+        apps.append(a)
+    return {**layout, "apps": apps, "loose": drop(layout.get("loose") or [])}
+
+
 def save(db, raw: Any) -> Optional[dict]:
     """Store a layout (validated here) or, with ``None`` / no apps, remove the
     stored one — back to the coded default. Returns what is now in force."""

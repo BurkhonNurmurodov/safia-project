@@ -421,6 +421,12 @@ plan, and the alternative not taken, is `docs/plan-admin-app.md`.
   a `people` link (`adminOnly`, no page key, like «Tarkib»), its endpoint
   still `/api/admin/doc-audit` behind `verify_admin`. `/panel/docaudit`
   lands on it (`RETIRED_ADMIN`).
+- **An admin page can sit in another app** (2026-12-09, «SAP fayllari» into
+  Production): its `ADMIN_NAV` entry's `app` seats it there by default
+  (`ADMIN_PAGE_LINKS` then gives it no admin `section`, which would name a
+  menu tab that app does not have). Its address, frame and access stay the
+  admin app's. A saved layout needs the move too — a one-shot through
+  `nav_layout.move_screen`.
 - **On a phone** the ☰ drawer is the same list. A capability grantee has no launcher, so the
   admin pages their grants open are rows of their own sidebar, under an
   «Admin» section (`NAV_GROUPS.admin`) when the list is long enough to group;

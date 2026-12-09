@@ -612,6 +612,45 @@ export default function ProductionUpload() {
   // An upload-only grant (`production.sap.upload`) edits nothing: no table.
   const showTable = afLoading || editIds.length > 0 || others.length > 0;
 
+  // A brigadir's three controls — the same on the table and on a phone's card.
+  const fillToggle = (r, fill) => (
+    <SegmentedToggle size="sm" fill={fill} value={r.auto_fill ? "auto" : "manual"}
+      onChange={(v) => setAutoFill.mutate({ ids: [r.manager_id], on: v === "auto" })}
+      ariaLabel={`${t("admin.prod.afMode")}: ${tl(r.name)}`}
+      options={[
+        { value: "auto", label: t("admin.prod.afAuto"), disabled: !r.edit },
+        { value: "manual", label: t("admin.prod.afManual"), disabled: !r.edit },
+      ]} />
+  );
+  const planToggle = (r, fill) => (
+    <SegmentedToggle size="sm" fill={fill} value={r.sap_qty ? "sap" : "typed"}
+      onChange={(v) => setAskSap({ row: r, on: v === "sap" })}
+      ariaLabel={`${t("admin.prod.sqTitle")}: ${tl(r.name)}`}
+      options={[
+        { value: "typed", label: t("admin.prod.sqTyped"), disabled: !r.edit },
+        { value: "sap", label: t("admin.prod.sqSap"), disabled: !r.edit },
+      ]} />
+  );
+  const sapSince = (r) => (r.sap_qty && r.sap_qty_from
+    ? t("admin.prod.sqSince").replace("{d}", fmtDay(r.sap_qty_from)) : null);
+  const rowMenu = (r) => (
+    <ActionMenu
+      label={`${t("ui.modal.more")}: ${tl(r.name)}`}
+      items={r.edit ? [
+        { key: "catalog", label: t("admin.prod.menuCatalog"), icon: BookOpen, onSelect: () => setCatalogFor(r) },
+        { key: "wc", label: t("admin.prod.menuWc"), icon: Gauge, onSelect: () => setWcFor(r) },
+      ] : []}
+    />
+  );
+  const slotHead = (s, n) => (
+    <>
+      <span aria-hidden className="inline-block w-2 h-2 rounded-full mr-2 align-middle" style={{ background: slotHue(s.factory_id, s.shift) }} />
+      {slotLabel(s)}
+      <span className="ml-2 font-normal tabular-nums" style={{ color: "var(--text-3)" }}>{n}</span>
+    </>
+  );
+  const headCls = "px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap";
+
   const ok = state.status === "ok" ? state.data : null;
   // An unrecognized file must never sit under a green verdict.
   const unrecognized = ok?.files?.filter((f) => !f.faza && !f.zaga) ?? [];
@@ -775,6 +814,43 @@ export default function ProductionUpload() {
                 onClick={() => setAutoFill.mutate({ ids: editIds, on: false })}>{t("admin.prod.afAllOff")}</Button>
             </div>
           ) : null}
+          mobile={afLoading || afRows.length === 0 ? null : (
+            <div>
+              {slots.map((s) => {
+                const rows = rowsOf(s);
+                if (!rows.length) return null;
+                return (
+                  <div key={slotKey(s.factory_id, s.shift)}>
+                    {slots.length > 1 && (
+                      <div className={headCls} style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
+                        {slotHead(s, rows.length)}
+                      </div>
+                    )}
+                    {rows.map((r) => (
+                      <div key={r.manager_id} className="px-3 py-2.5 border-t" style={{ borderColor: "var(--border)" }}>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 min-w-0 text-sm font-semibold truncate" style={{ color: "var(--text-1)" }}>{tl(r.name)}</div>
+                          {rowMenu(r)}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mt-1.5">
+                          <div className="min-w-0">
+                            <div className="text-[11px] mb-1 truncate" style={{ color: "var(--text-3)" }}>{t("admin.prod.afMode")}</div>
+                            {fillToggle(r, true)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] mb-1 truncate" style={{ color: "var(--text-3)" }}>
+                              {[t("admin.prod.sqTitle"), sapSince(r)].filter(Boolean).join(" · ")}
+                            </div>
+                            {planToggle(r, true)}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           footer={others.length > 0 ? (
             <div className="px-3 py-2">
               <Button size="md" variant="ghost" icon={<Plus size={14} />} onClick={() => setCatalogFor({})}>
@@ -805,16 +881,12 @@ export default function ProductionUpload() {
             ) : slots.flatMap((s) => {
               const rows = rowsOf(s);
               if (!rows.length) return [];
-              const hue = slotHue(s.factory_id, s.shift);
               return [
                 // A shift heads its run of rows only where there are several.
                 slots.length > 1 && (
                   <tr key={`h${slotKey(s.factory_id, s.shift)}`}>
-                    <td colSpan={4} className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                      style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
-                      <span aria-hidden className="inline-block w-2 h-2 rounded-full mr-2 align-middle" style={{ background: hue }} />
-                      {slotLabel(s)}
-                      <span className="ml-2 font-normal tabular-nums" style={{ color: "var(--text-3)" }}>{rows.length}</span>
+                    <td colSpan={4} className={headCls} style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
+                      {slotHead(s, rows.length)}
                     </td>
                   </tr>
                 ),
@@ -824,41 +896,17 @@ export default function ProductionUpload() {
                       {tl(r.name)}
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex justify-end">
-                        <SegmentedToggle size="sm" value={r.auto_fill ? "auto" : "manual"}
-                          onChange={(v) => setAutoFill.mutate({ ids: [r.manager_id], on: v === "auto" })}
-                          ariaLabel={`${t("admin.prod.afMode")}: ${tl(r.name)}`}
-                          options={[
-                            { value: "auto", label: t("admin.prod.afAuto"), disabled: !r.edit },
-                            { value: "manual", label: t("admin.prod.afManual"), disabled: !r.edit },
-                          ]} />
-                      </div>
+                      <div className="flex justify-end">{fillToggle(r)}</div>
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end items-center gap-2 whitespace-nowrap">
-                        {r.sap_qty && r.sap_qty_from && (
-                          <span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
-                            {t("admin.prod.sqSince").replace("{d}", fmtDay(r.sap_qty_from))}
-                          </span>
+                        {sapSince(r) && (
+                          <span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sapSince(r)}</span>
                         )}
-                        <SegmentedToggle size="sm" value={r.sap_qty ? "sap" : "typed"}
-                          onChange={(v) => setAskSap({ row: r, on: v === "sap" })}
-                          ariaLabel={`${t("admin.prod.sqTitle")}: ${tl(r.name)}`}
-                          options={[
-                            { value: "typed", label: t("admin.prod.sqTyped"), disabled: !r.edit },
-                            { value: "sap", label: t("admin.prod.sqSap"), disabled: !r.edit },
-                          ]} />
+                        {planToggle(r)}
                       </div>
                     </td>
-                    <td className="px-2 py-2 text-right w-12">
-                      <ActionMenu
-                        label={`${t("ui.modal.more")}: ${tl(r.name)}`}
-                        items={r.edit ? [
-                          { key: "catalog", label: t("admin.prod.menuCatalog"), icon: BookOpen, onSelect: () => setCatalogFor(r) },
-                          { key: "wc", label: t("admin.prod.menuWc"), icon: Gauge, onSelect: () => setWcFor(r) },
-                        ] : []}
-                      />
-                    </td>
+                    <td className="px-2 py-2 text-right w-12">{rowMenu(r)}</td>
                   </tr>
                 )),
               ].filter(Boolean);
