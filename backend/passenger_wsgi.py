@@ -277,6 +277,8 @@ try:
     add_equipment_responsible_column()
     from app.startup import add_equipment_check_round_column
     add_equipment_check_round_column()
+    from app.startup import add_equipment_shift_columns
+    add_equipment_shift_columns()
     from app.startup import add_api_token_scope_columns
     add_api_token_scope_columns()
     from app.startup import add_api_access_endpoints

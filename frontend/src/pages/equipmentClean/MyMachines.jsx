@@ -4,16 +4,18 @@
 // the camera, then «Send»). A machine is photographed in three ROUNDS a day
 // (2026-12-08), in order: a round the AI finds clean opens the next on the same
 // card — «Raund 2 / 3» and a dot per round say where it stands — and a machine
-// whose every round is clean leaves the list for «Tayyor» below. Broken or
-// not, every sending is read by the AI. It opens with the machines the AI sent
-// back on top; after that it never reorders under a thumb — a card keeps its
-// place while the AI reads it, and only a finished machine leaves.
+// whose every round is clean leaves the list for «Tayyor» below. A card is a
+// machine on ONE shift (2026-12-09: each shift has its own person); where an
+// admin set the rounds' hours the card says the window, a round not open yet
+// says when it opens on its button, and one past its window says so in orange
+// and is still taken. It opens with the machines the AI sent back on top; after
+// that it never reorders under a thumb — a card keeps its place while the AI
+// reads it, and only a finished machine leaves.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronRight, Loader2, Send, X } from "lucide-react";
+import { AlarmClock, Camera, ChevronRight, Clock, Loader2, Send, X } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { Meter } from "../../components/ui/Meter";
 import Button from "../../components/ui/Button";
-import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import CameraSheet from "../../components/ui/CameraSheet";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -25,11 +27,13 @@ import { STATUS, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
 // every round of the day answered — nothing more is asked of the machine
 const isDone = (i) => i.round == null;
 const coll = new Intl.Collator(undefined, { numeric: true });
-// the opening order: sent back first, then not sent, then being read
-const RANK = { dirty: 0, unclear: 0, todo: 1, pending: 2 };
+// the opening order: sent back or past its window first, then not sent, then
+// being read, then not open yet
+const RANK = { dirty: 0, unclear: 0, late: 0, todo: 1, pending: 2, wait: 3 };
 const firstOrder = (list, tx) => [...list]
-  .sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3) || coll.compare(tx(a.name), tx(b.name)))
-  .map((i) => i.id);
+  .sort((a, b) => (RANK[a.status] ?? 4) - (RANK[b.status] ?? 4)
+    || (a.opens_at || "").localeCompare(b.opens_at || "") || coll.compare(tx(a.name), tx(b.name)))
+  .map((i) => i.key);
 
 export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
   const { tx } = useTranslit();
@@ -42,10 +46,12 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
   let ids = seq.ids;
   if (seq.items !== items) {
     const known = new Set(ids);
-    ids = [...ids, ...firstOrder(openNow.filter((i) => !known.has(i.id)), tx)];
+    ids = [...ids, ...firstOrder(openNow.filter((i) => !known.has(i.key)), tx)];
     setSeq({ items, ids });
   }
-  const byId = new Map(openNow.map((i) => [i.id, i]));
+  const byId = new Map(openNow.map((i) => [i.key, i]));
+  // a person who answers for a machine on both shifts sees which card is which
+  const twoShifts = new Set(items.map((i) => i.shift)).size > 1;
   const open = ids.map((id) => byId.get(id)).filter(Boolean);
   const n = items.length;
   const all = done.length === n;
@@ -76,7 +82,7 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
           </h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 items-start">
             {open.map((item) => (
-              <MachineCard key={item.id} item={item} photos={photos} T={T} onSent={onSent} toast={toast} />
+              <MachineCard key={item.key} item={item} photos={photos} T={T} onSent={onSent} toast={toast} twoShifts={twoShifts} />
             ))}
           </div>
         </section>
@@ -89,10 +95,11 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
           </h2>
           <ul className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
             {done.map((item, i) => (
-              <li key={item.id} style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
+              <li key={item.key} style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
                 <button type="button" onClick={() => onOpen(item)}
                   className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left rounded-none hover:bg-[var(--bg-inner)]">
                   <span className="flex-1 min-w-0 truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>{tx(item.name)}</span>
+                  {twoShifts && <span className="flex-shrink-0 text-xs" style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { s: item.shift })}</span>}
                   <StatusTag status={item.status} T={T} compact />
                   <span className="text-xs tabular-nums w-10 text-right" style={{ color: "var(--text-3)" }}>
                     {hhmm(item.check?.judged_at || item.check?.at)}
@@ -109,7 +116,7 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
 }
 
 // ── one machine still owing its photos ──────────────────────────────────────
-function MachineCard({ item, photos, T, onSent, toast }) {
+function MachineCard({ item, photos, T, onSent, toast, twoShifts }) {
   const { tx } = useTranslit();
   const where = useWhere();
   const check = item.check;
@@ -117,7 +124,7 @@ function MachineCard({ item, photos, T, onSent, toast }) {
   const again = item.status === "dirty" || item.status === "unclear";
 
   return (
-    <article id={`ec-m-${item.id}`} className="rounded-2xl p-4 min-w-0 scroll-mt-4"
+    <article id={`ec-m-${item.key}`} className="rounded-2xl p-4 min-w-0 scroll-mt-4"
       style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }} aria-label={tx(item.name)}>
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-[15px] font-semibold leading-snug min-w-0" style={{ color: "var(--text-1)" }}>{tx(item.name)}</h3>
@@ -129,6 +136,7 @@ function MachineCard({ item, photos, T, onSent, toast }) {
         )}
       </div>
       <div className="mt-0.5 text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>{where(item)}</div>
+      <When item={item} T={T} twoShifts={twoShifts} />
 
       {pending && check ? (
         <div className="mt-3 flex items-center gap-3">
@@ -145,6 +153,24 @@ function MachineCard({ item, photos, T, onSent, toast }) {
         </>
       )}
     </article>
+  );
+}
+
+// The round's window and the card's shift, on one line: orange once the
+// window has passed with the round unsent (it is still taken, as late).
+function When({ item, T, twoShifts }) {
+  const win = item.round && item.windows ? item.windows[item.round - 1] : null;
+  if (!win && !twoShifts) return null;
+  const late = item.status === "late" && win;
+  const Icon = late ? AlarmClock : Clock;
+  const parts = [twoShifts && fill(T.shiftN, { s: item.shift }),
+    win && (late ? fill(T.lateSince, { t: win[1] }) : fill(T.window, { a: win[0], b: win[1] }))].filter(Boolean);
+  return (
+    <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium tabular-nums"
+      style={{ color: late ? "var(--status-over)" : "var(--text-2)" }}>
+      <Icon size={13} className="flex-shrink-0" aria-hidden />
+      <span>{parts.join(" · ")}</span>
+    </div>
   );
 }
 
@@ -173,8 +199,8 @@ function Verdict({ check, photos, T }) {
   );
 }
 
-// The three frames, «works / broken», and the button that always does the next
-// thing. A photo is TAKEN on this page, never chosen (2026-12-08, the operator:
+// The three frames and the button that always does the next thing — or, while
+// the round's window has not opened, says when it opens (2026-12-09). A photo is TAKEN on this page, never chosen (2026-12-08, the operator:
 // «It should be taking pictures on camera itself. Just like on the leaders
 // monitoring»): a frame opens the in-page camera (`CameraSheet`) on every
 // device — Telegram, a browser, the Android app — which fills the frame
@@ -183,8 +209,6 @@ function Verdict({ check, photos, T }) {
 // offers «try again», as the leaders' proof camera does. A shot is kept here,
 // shrunk, until it is sent.
 function ShotForm({ item, name, photos, T, onSent, toast }) {
-  const [broken, setBroken] = useState(false);
-  const [note, setNote] = useState("");
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -199,7 +223,9 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
   const next = shots.findIndex((s) => !s);
   const left = photos - have;
 
-  const take = (i) => setCamAt(i);
+  const wait = item.status === "wait";
+  const opens = wait ? hhmm(item.opens_at) || item.windows?.[item.round - 1]?.[0] || "" : "";
+  const take = (i) => { if (!wait) setCamAt(i); };
   const put = (i, shot) => setShots((cur) => {
     const out = [...cur];
     if (out[i]) URL.revokeObjectURL(out[i].url);
@@ -223,8 +249,7 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
       fd.append("photos", s.file, `photo-${i + 1}.jpg`);
       fd.append("taken", s.taken || "");
     });
-    fd.append("broken", broken ? "true" : "false");
-    if (broken && note.trim()) fd.append("note", note.trim());
+    fd.append("shift", String(item.shift));
     try {
       const { data } = await api.post(`/api/equipment-clean/${item.id}/send`, fd);
       toast(T.sent, "success");
@@ -233,12 +258,12 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
       const raw = err?.response?.data?.detail_raw;
       const code = raw && typeof raw === "object" ? raw.code : null;
       const slot = raw && typeof raw === "object" && Number.isInteger(raw.slot) ? raw.slot : null;
-      toast(fill(T.err[code] || T.err.other, { i: (slot ?? 0) + 1, n: photos }), "error");
+      toast(fill(T.err[code] || T.err.other, { i: (slot ?? 0) + 1, n: photos, at: raw?.at || "" }), "error");
       if (slot != null) {
         put(slot, null);
         setBad(slot);
       }
-      if (code === "pending" || code === "done") onSent(null);
+      if (code === "pending" || code === "done" || code === "not_open") onSent(null);
     } finally {
       setBusy(false);
     }
@@ -247,31 +272,18 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
   const ready = have === photos;
   return (
     <div className="mt-3 space-y-3">
-      <SegmentedToggle fill value={broken} onChange={setBroken} ariaLabel={T.stateLabel}
-        options={[
-          { value: false, label: T.working },
-          { value: true, label: T.broken, activeBg: STATUS.broken.fill, activeFg: "#fff" },
-        ]} />
-
       <div className="grid grid-cols-3 gap-2">
         {shots.map((s, i) => (
-          <Frame key={i} i={i} shot={s} bad={bad === i} T={T}
+          <Frame key={i} i={i} shot={s} bad={bad === i} T={T} disabled={wait}
             onTake={() => take(i)} onRemove={() => put(i, null)} />
         ))}
       </div>
 
-      {broken && (
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={T.notePh}
-          aria-label={T.notePh}
-          className="w-full px-3 py-2.5 rounded-xl text-base md:text-sm outline-none focus:border-[var(--brand)]"
-          style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" }} />
-      )}
-
-      <Button size="lg" className="w-full" loading={busy} disabled={busy}
-        variant={ready ? "primary" : "secondary"}
-        icon={ready ? Send : Camera}
+      <Button size="lg" className="w-full" loading={busy} disabled={busy || wait}
+        variant={ready && !wait ? "primary" : "secondary"}
+        icon={wait ? Clock : ready ? Send : Camera}
         onClick={ready ? send : () => take(next)}>
-        {ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
+        {wait ? fill(T.opensAt, { t: opens }) : ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
       </Button>
 
       <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot}
@@ -280,12 +292,12 @@ function ShotForm({ item, name, photos, T, onSent, toast }) {
   );
 }
 
-function Frame({ i, shot, bad, T, onTake, onRemove }) {
+function Frame({ i, shot, bad, T, disabled, onTake, onRemove }) {
   const label = fill(T.photoN, { i: i + 1 });
   return (
     <div className="relative aspect-square">
-      <button type="button" onClick={onTake} aria-label={fill(T.addPhoto, { i: i + 1 })}
-        className="absolute inset-0 rounded-xl overflow-hidden grid place-items-center transition-colors"
+      <button type="button" onClick={onTake} aria-label={fill(T.addPhoto, { i: i + 1 })} disabled={disabled}
+        className="absolute inset-0 rounded-xl overflow-hidden grid place-items-center transition-colors disabled:opacity-50"
         style={shot
           ? { border: bad ? "2px solid var(--status-bad)" : "1px solid var(--border)", background: "var(--bg-inner)" }
           : { border: `1.5px dashed ${bad ? "var(--status-bad)" : "var(--text-4)"}`, background: "var(--bg-inner)" }}>

@@ -243,6 +243,7 @@ ADMIN_PAGES = (
     "education", "assessment", "people",
     "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks",
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
+    "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
 )
 
 

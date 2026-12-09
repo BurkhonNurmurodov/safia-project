@@ -264,6 +264,28 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("An exam has been assigned to you",
                "🎓 The dashboard exam\n⏳ Deadline: {deadline}\n«{note}»"),
     },
+    # «Uskunalar tozaligi» (2026-12-09): a round's window opened / ends in
+    # 30 minutes and these machines are not sent yet (equipment_clean_rounds.remind).
+    "equipment_round_open": {
+        "uz": ("{round}-raund boshlandi: {n} ta uskuna",
+               "📷 Uskunalar tozaligi · {t1}–{t2}\n{machines}"),
+        "uz_cyrl": ("{round}-раунд бошланди: {n} та ускуна",
+                    "📷 Ускуналар тозалиги · {t1}–{t2}\n{machines}"),
+        "ru": ("Раунд {round} начался: {n} ед. оборудования",
+               "📷 Чистота оборудования · {t1}–{t2}\n{machines}"),
+        "en": ("Round {round} is open: {n} machines",
+               "📷 Equipment cleanliness · {t1}–{t2}\n{machines}"),
+    },
+    "equipment_round_due": {
+        "uz": ("{round}-raund {t2} da tugaydi — {n} ta uskuna yuborilmagan",
+               "📷 Uskunalar tozaligi · {t1}–{t2}\n{machines}"),
+        "uz_cyrl": ("{round}-раунд {t2} да тугайди — {n} та ускуна юборилмаган",
+                    "📷 Ускуналар тозалиги · {t1}–{t2}\n{machines}"),
+        "ru": ("Раунд {round} заканчивается в {t2} — не отправлено: {n}",
+               "📷 Чистота оборудования · {t1}–{t2}\n{machines}"),
+        "en": ("Round {round} ends at {t2} — {n} machines not sent",
+               "📷 Equipment cleanliness · {t1}–{t2}\n{machines}"),
+    },
     "exam_due_soon": {
         "uz": ("Imtihon muddati ertaga tugaydi",
                "🎓 Dashboard imtihoni\n⏳ Muddat: {deadline}\n📋 Qolgan vazifalar: {left}"),
@@ -1670,6 +1692,8 @@ def _mk_notif(nkey: str, params: dict, lang: str) -> tuple[str, str]:
 # the bell does not (a greeting, an advisory paragraph, a premium emoji).
 _NOTIF_TG_ICON = {
     "education_lesson_new": "🎓",
+    "equipment_round_open": "📷",
+    "equipment_round_due": "⏰",
     "concern_created": "🔔",
     "concern_assigned": "📌",
     "concern_moved": "🔀",

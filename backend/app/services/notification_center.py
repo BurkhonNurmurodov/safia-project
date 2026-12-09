@@ -265,6 +265,8 @@ def link_for(kind: Optional[str], sid: Optional[str]) -> Optional[str]:
         return "/education"
     if kind == "exam":
         return "/exam"
+    if kind == "equipment_clean":                # «Uskunalar tozaligi»'s round reminders
+        return "/equipment-clean"
     if kind == "forecast":
         return "/trudoyomkost"
     return None

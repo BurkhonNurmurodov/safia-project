@@ -1,7 +1,7 @@
 // «Uskunalar tozaligi» — what both views share that is not drawn: the state
 // hues, the reading order, the Tashkent clock, the AI's words in the reader's
 // language, where a machine stands, and a photo made ready to leave the phone.
-import { CircleCheck, CircleDashed, CircleHelp, CircleX, Loader2, Wrench } from "lucide-react";
+import { AlarmClock, CircleCheck, CircleDashed, CircleHelp, CircleX, Clock, Loader2, Wrench } from "lucide-react";
 import CellLink from "../../components/ui/CellLink";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -13,15 +13,18 @@ import { fill } from "./ecText";
 export const STATUS = {
   dirty:   { fill: "#ef4444", ink: "var(--status-bad)",  Icon: CircleX },
   unclear: { fill: "#eab308", ink: "var(--status-warn)", Icon: CircleHelp },
-  broken:  { fill: "#f97316", ink: "var(--status-over)", Icon: Wrench },
+  late:    { fill: "#f97316", ink: "var(--status-over)", Icon: AlarmClock },
+  broken:  { fill: "#8b5cf6", ink: "var(--text-2)",      Icon: Wrench },
   todo:    { fill: "#94a3b8", ink: "var(--text-3)",      Icon: CircleDashed },
+  wait:    { fill: "#cbd5e1", ink: "var(--text-3)",      Icon: Clock },
   pending: { fill: "#3b82f6", ink: "var(--kpi-blue)",    Icon: Loader2, spin: true },
   clean:   { fill: "#22c55e", ink: "var(--status-ok)",   Icon: CircleCheck },
 };
 // The board's reading order — what needs a person first; the server sorts the
-// list the same way (`equipment_clean_day._ORDER`). «broken» is a state of the
-// days before 2026-12-08 only (a broken machine is judged since).
-export const ORDER = ["dirty", "unclear", "todo", "pending", "broken", "clean"];
+// list the same way (`equipment_clean_day._ORDER`). «late» is a round unsent
+// past its window, «wait» one whose window has not opened (2026-12-09).
+// «broken» is a state of the days before 2026-12-08 only.
+export const ORDER = ["dirty", "unclear", "late", "todo", "pending", "wait", "broken", "clean"];
 
 const TZ_TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent" });
 export const hhmm = (iso) => (iso ? TZ_TIME.format(new Date(iso)) : "");

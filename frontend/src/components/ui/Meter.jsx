@@ -13,7 +13,8 @@ import { ChevronRight } from "lucide-react";
  *              and its figure per line, inside a KPI card
  *   RankRow    one row of a RANKING card: its name, a bar against the list's
  *              own top, its figure and a quiet note — the whole row a button
- *              that opens what it ranks («Auditlar», «Nuqsonlar» · «Tahlil»)
+ *              that opens what it ranks («Auditlar», «Nuqsonlar» · «Tahlil»),
+ *              or a still row when it opens nothing (no `onClick`)
  *
  * All presentational: labels and colours come from the caller. A FILL takes a
  * raw hue (a bar is not text); INK on the card takes a `--status-*` /
@@ -120,10 +121,14 @@ export function FigureList({ rows, empty }) {
 // whose pick fills a pane beside it («Auditlar»' brigadirs, 2026-12-05).
 export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed }) {
   const pick = pressed !== undefined;
+  // no `onClick` and no `pressed`: a row that only READS — no button, no chevron
+  // (what the AI found on «Uskunalar tozaligi» · «Tahlil», which opens nothing)
+  const still = !onClick && !pick;
+  const Row = still ? "div" : "button";
   return (
     <li>
-      <button type="button" onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
-        className="w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] outline-none"
+      <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
+        className={`w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
         style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
         <span className="truncate text-sm min-w-0" style={{ color: "var(--text-1)" }}>{label}</span>
         <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
@@ -132,9 +137,9 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
         <span className="flex items-center justify-end gap-2 whitespace-nowrap">
           <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{valueText}</span>
           {sub && <span className="hidden sm:inline text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sub}</span>}
-          {!pick && <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />}
+          {!pick && !still && <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} />}
         </span>
-      </button>
+      </Row>
     </li>
   );
 }

@@ -419,13 +419,83 @@ windows for each round.»
   the next) and names the round. The board has a «Raundlar» column (the dots);
   the dialog groups the sendings under each round's heading.
 
+### Per shift, by the clock, scored — and broken no longer asked (2026-12-09)
+
+The operator: «On this page, we don't check if the equipment is broken or
+not. AI analyzes the image, and tells if the equipment is clean or not, that's
+it … also we need the analysis like leaders monitoring page … Also the admins
+should be able to set up times for each rounds of the picture taking.» The
+rulings, asked one by one the same day:
+
+| Question | Ruling |
+|---|---|
+| A window passes unsent | **late but accepted** — closed BEFORE its window, taken after it, marked late |
+| Whose windows | **per machine, per shift** — «Always 3 per shift. Each shift gets its own responsible person per equipment» |
+| Who sets them | **both** — the «Raund vaqtlari» tab (many machines at once) and the /equipment form |
+| No windows set | the round is **open all day and never late** |
+| Round order | **kept** — round N+1 is not taken before round N is clean, even inside its own window |
+| What passes | **clean on the FIRST try AND sent on time**; an «unclear» first try fails |
+| Telegram | **two reminders**: when a round opens, and 30 minutes before its end if still unsent |
+| The analysis | rate + trend, people ranking (podium + table), the day grid, what the AI found |
+| Who reads it | managers and admins — and **every responsible person their own score and place** |
+| The existing «Mas'ul shaxs» | **becomes the 1-smena person** |
+| A night round's day | **the day the shift started** |
+| A machine with one shift's person | asks **only that shift**; the empty shift counts as «no responsible person» |
+
+- **Broken is gone.** The page asks nothing but the photos; `send` stores
+  `broken=False`, no note, whatever an old tab sends. Old sendings keep their
+  flag in the table; nothing draws it. The `broken` STATE stays a day before
+  2026-12-08 only.
+- **A slot is (machine, shift)**, its key «id:shift». `equipment.responsible`
+  / `responsible_id` are 1-smena, `responsible2` / `responsible2_id` 2-smena;
+  `times1` / `times2` each shift's three windows as ONE string («08:00-10:00,
+  12:00-14:00, 16:00-18:00», "" = none). A sending carries its `shift` and
+  the `due_at` its round had (`equipment_checks`, additive, old rows 1 / null —
+  `startup.add_equipment_shift_columns`, both entrypoints). A tab that sends no
+  shift gets the one the sender holds (the running one if both — `sender_shift`).
+- **The shift-day** is the platform's (`live_overview.shift_frame`): the most
+  recent start of the shift names the day (`shift_day`, starts from
+  `cell_hours.defaults` = «Smena vaqtlari»), so a night round after midnight is
+  the evening's day, and a late round can be sent until the shift's next start.
+  The board's «today» is the later of the two shifts' days (`board_today`).
+- **A window** is read in the shift's own frame — minutes after its start
+  (`check_times`): it may pass midnight, never the shift's start; the three come
+  in order and never overlap. A slot's state (`slot_state`): `wait` before the
+  owed round's window, `late` once it has passed unsent, else the round's
+  answer. `send` refuses `not_open` (409, with the hour it opens).
+- **The roll `equipment_rounds`** — one row per (day, machine, shift, round)
+  owed, written by a pass every minute (`equipment_clean_rounds.tick`): it
+  follows the register (person, cell, window) until a sending answers the row
+  or its due time passes, then it is frozen, so a person or window changed
+  later never rewrites history. Its `result`: `pass` · `dirty` · `unclear` ·
+  `late` · `missed`, or none — a round whose only sendings the AI could not
+  read (`ai_failed`) is never held against the person. Scoring starts on
+  `SCORE_FROM` = 2026-12-08. A slot with nobody drops its unfrozen rows.
+- **Reminders** (`remind`): to the slot's person, one DM per person per round
+  window — `equipment_round_open` («2-raund boshlandi: 4 ta uskuna») and
+  `equipment_round_due` 30 minutes before its end, listing the machines still
+  unsent; a row is claimed before it is sent (`noticed` columns), nothing more
+  than 15 minutes late is sent. Through `notify_profile`, so the notification
+  centre has it too (`link_for` → /equipment-clean).
+- **The page**: a card is a machine on one shift — its window under the place
+  (orange «Muddat 10:00 da tugagan» once late), the button saying «08:00 da
+  ochiladi» while the window is shut. The board has a «Smena» filter and
+  column, `late` / `wait` states (late counts as «not sent» on the card beside),
+  and the unassigned line per shift. **«Tahlil»** (`GET /analysis`, a
+  responsible person alone sees «Natijalarim»): the score as a split of how the
+  rounds ended, first-try clean % and on-time %, the trend, the podium and the
+  ranking (places never skip — 1, 1, 2), each person's days as a grid in the
+  completion band, then what the AI found (residues, the machines and cells
+  sent back most). **«Raund vaqtlari»** (`GET /machines`, `PUT /times`,
+  `page.admin.equipment-clean` — the page key joined `ADMIN_PAGES`): tick
+  machines, set one shift's windows on all of them, or tap one machine's shift;
+  every change is a «Jurnal» row. The /equipment form has the 2-smena person and
+  both shifts' windows (`RoundTimes.jsx`, shared).
+
 ### Not built — the operator's next rulings
 
-1. **The time**: each round's time window («We'll assign the times later»), by
-   when the photos are due, and what a late one is. Today a machine is «not
-   sent» all day and nothing else happens.
-2. **Reminders**: none are sent (Telegram or otherwise).
+1. ~~The time~~ — ruled 2026-12-09 (above).
+2. ~~Reminders~~ — ruled 2026-12-09 (above).
 3. ~~Camera only?~~ — ruled 2026-12-08: yes, on every device (above).
 4. **Cost**: every sending is one AI call with three photos — three a machine
-   a day from 2026-12-08, broken ones included (a sent-back round, one more
-   each time).
+   a shift from 2026-12-09 (a sent-back round, one more each time).

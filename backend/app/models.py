@@ -6695,8 +6695,49 @@ class Equipment(Base):
     cell_code  = Column(String(40), nullable=False, default="")    # Mas'ul yacheyka (Verifix code)
     responsible = Column(String(120), nullable=False, default="")  # Mas'ul shaxs (2026-11-19) — the name as shown
     responsible_id = Column(String(64), nullable=False, default="")  # …its Verifix employee_id (2026-11-20); "" = typed by hand / nobody
+    # 2026-12-09: «Mas'ul shaxs» is PER SHIFT — the two above are 1-smena's,
+    # these 2-smena's; and each shift's three round windows of «Uskunalar
+    # tozaligi» as text, «08:00-10:00, 12:00-14:00, 16:00-18:00» ("" = none set:
+    # the rounds open all day and are never late — equipment_clean_day.parse_times)
+    responsible2 = Column(String(120), nullable=False, default="", server_default="")
+    responsible2_id = Column(String(64), nullable=False, default="", server_default="")
+    times1 = Column(String(64), nullable=False, default="", server_default="")
+    times2 = Column(String(64), nullable=False, default="", server_default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class EquipmentRound(Base):
+    """One round a machine OWED on one shift-day — «Uskunalar tozaligi»'s roll
+    and its result, what the analysis reads (2026-12-09, services/
+    equipment_clean_rounds.py). Written by the settle pass while the shift-day
+    runs (who answers, the window, from the register as it stands) and frozen
+    once a sending answers it or the day is over, so a later edit of the
+    register never rewrites a past day. `result`: pass (the FIRST try clean and
+    on time) · dirty · unclear · late (first sent after the window) · missed
+    (none sent by the window's end / the day's end); None while undecided."""
+    __tablename__ = "equipment_rounds"
+    __table_args__ = (UniqueConstraint("day", "equipment_id", "shift", "round_no", name="uq_equipment_round"),)
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False, index=True)            # the shift-day
+    equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
+    shift = Column(Integer, nullable=False)
+    round_no = Column(Integer, nullable=False)
+    person_vid = Column(String(64), nullable=False, default="")
+    person_name = Column(String(200), nullable=False, default="")
+    unit_id = Column(Integer, nullable=True)                  # the machine's first cell's unit then
+    factory_id = Column(Integer, nullable=True)
+    cell_code = Column(String(40), nullable=False, default="")
+    opens_at = Column(DateTime(timezone=True), nullable=True)  # None = no window set
+    due_at = Column(DateTime(timezone=True), nullable=True)
+    first_check_id = Column(Integer, nullable=True)
+    first_status = Column(String(12), nullable=True)           # the first try's answer (pending · clean · dirty · unclear)
+    sent_at = Column(DateTime(timezone=True), nullable=True)   # the first try's
+    result = Column(String(12), nullable=True)
+    settled = Column(Boolean, nullable=False, default=False)
+    open_noticed_at = Column(DateTime(timezone=True), nullable=True)   # «the round opened» DM
+    due_noticed_at = Column(DateTime(timezone=True), nullable=True)    # «30 min left» DM
 
 
 class EquipmentCheck(Base):
@@ -6717,6 +6758,8 @@ class EquipmentCheck(Base):
     equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
     day = Column(Date, nullable=False)
     round_no = Column(Integer, nullable=False, default=1, server_default="1")  # the day's round, 1…ROUNDS
+    shift = Column(Integer, nullable=False, default=1, server_default="1")     # 2026-12-09: whose shift; `day` is its shift-day
+    due_at = Column(DateTime(timezone=True), nullable=True)   # the round's window end when sent; None = no window
     broken = Column(Boolean, nullable=False, default=False)
     note = Column(Text, nullable=True)                 # what is broken, in the sender's words
     status = Column(String(12), nullable=False, default="pending")

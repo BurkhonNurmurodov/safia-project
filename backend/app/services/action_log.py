@@ -345,6 +345,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/kelish/workers/remove",                "attendance", "kelish.workers_removed"),
     (("POST",),   "/api/kelish/workers",                       "attendance", "kelish.worker_added"),
     (("POST",),   "/api/equipment-clean/{}/send",              "shopfloor", "equipment_clean.sent"),
+    (("PUT",),    "/api/equipment-clean/times",                "config", "equipment_clean.times_set"),
     (("PUT",),    "/api/defects/count",                        "shopfloor", "defects.count_set"),
     (("POST",),   "/api/defects/rows/remove",                  "shopfloor", "defects.row_removed"),
     (("PUT",),    "/api/defects/rows/order",                   "shopfloor", "defects.rows_ordered"),

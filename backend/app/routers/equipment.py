@@ -9,6 +9,13 @@ hand — add, change, delete — seeded once from the workbook
 carries `responsible_id`, and the name stored beside it is the directory's,
 never the client's. A row typed by hand before keeps its text with no id.
 
+«Mas'ul shaxs» is PER SHIFT since 2026-12-09 — `responsible` / `responsible_id`
+are 1-smena's, `responsible2` / `responsible2_id` 2-smena's — and each shift's
+three round windows of «Uskunalar tozaligi» are `times1` / `times2`
+(«08:00-10:00, 12:00-14:00, 16:00-18:00», "" = none; checked against the shift's
+hours by `equipment_clean_day.check_times`). A body from a tab before them
+leaves them as they stand.
+
 A row whose «Mas'ul yacheyka» names a platform cell is LINKED to it
 (2026-12-02, `services/equipment_cells.py`): every answer carries that cell's
 brigadir and leader as the platform names them today (`DERIVED`), and the page
@@ -44,6 +51,10 @@ class EquipmentIn(BaseModel):
     cell_code: str = Field("", max_length=40)
     responsible: str = Field("", max_length=120)
     responsible_id: str = Field("", max_length=64)   # Verifix employee_id; "" = none / typed by hand
+    responsible2: str = Field("", max_length=120)     # 2-smena's «Mas'ul shaxs» (2026-12-09)
+    responsible2_id: str = Field("", max_length=64)
+    times1: str = Field("", max_length=200)           # 1-smena's round windows
+    times2: str = Field("", max_length=200)           # 2-smena's
 
     @field_validator("*", mode="before")
     @classmethod
@@ -60,6 +71,8 @@ class EquipmentIn(BaseModel):
 
 
 FIELDS = tuple(EquipmentIn.model_fields)
+# Columns a tab from before 2026-12-09 does not send: kept as they stand when absent.
+LATER = ("responsible2", "responsible2_id", "times1", "times2")
 # Read off the linked cell, never stored: its brigadir and leader today (None
 # when the row is not linked, or the cell has nobody in that place).
 DERIVED = ("cell_brigadir", "cell_leader", "cell_department")
@@ -90,19 +103,35 @@ def _person_name(db: Session, eid: str) -> str:
 
 
 def _responsible(db: Session, body: EquipmentIn, data: dict, e: Optional[Equipment] = None) -> None:
-    """Settle «Mas'ul shaxs» in `data` before it is written.
+    """Settle both shifts' «Mas'ul shaxs» and round windows in `data` before it
+    is written.
+    - A column of :data:`LATER` absent from the body (a tab from before): the
+      stored value stays.
     - No `responsible_id` in the body (a tab from before the picker): the stored
       person stays while the text is unchanged; new text is a hand-typed name.
     - The id the row already holds: the stored name stays (no directory read,
       so the row stays editable while the directory is being re-read).
-    - A new id: the name is the directory's."""
-    rid = data["responsible_id"]
-    if "responsible_id" not in body.model_fields_set:
-        data["responsible_id"] = e.responsible_id if e is not None and data["responsible"] == e.responsible else ""
-    elif rid and e is not None and rid == e.responsible_id:
-        data["responsible"] = e.responsible
-    elif rid:
-        data["responsible"] = _person_name(db, rid)
+    - A new id: the name is the directory's.
+    - Round windows: canonical, or 422 `times_<why>` naming the shift."""
+    for k in LATER:
+        if k not in body.model_fields_set:
+            data[k] = getattr(e, k) if e is not None else ""
+    for name_k, id_k in (("responsible", "responsible_id"), ("responsible2", "responsible2_id")):
+        rid = data[id_k]
+        if id_k not in body.model_fields_set and id_k == "responsible_id":
+            data[id_k] = getattr(e, id_k) if e is not None and data[name_k] == getattr(e, name_k) else ""
+        elif rid and e is not None and rid == getattr(e, id_k):
+            data[name_k] = getattr(e, name_k)
+        elif rid:
+            data[name_k] = _person_name(db, rid)
+        elif id_k == "responsible2_id":
+            data[name_k] = ""          # 2-smena is picked, never typed
+    starts = equipment_clean_day.shift_starts(db)
+    for shift, k in ((1, "times1"), (2, "times2")):
+        try:
+            data[k] = equipment_clean_day.check_times(data[k], starts.get(shift, 480))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail={"code": f"times_{exc}", "shift": shift})
 
 
 @router.get("")
@@ -136,7 +165,7 @@ def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: di
     db.add(e)
     db.commit()
     db.refresh(e)
-    equipment_clean_day.tie_people(db, [e.responsible_id])   # the person named, on their profiles
+    equipment_clean_day.tie_people(db, [e.responsible_id, e.responsible2_id])   # the people named, on their profiles
     equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     action_log.record(db, category="config", action="equipment.created", actor=admin,
                       target_kind="equipment", target_id=e.id, target_name=_title(e))
@@ -159,8 +188,8 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
             setattr(e, k, v)
     db.commit()
     db.refresh(e)
-    if any(k == "responsible_id" for k, _, _ in changes):
-        equipment_clean_day.tie_people(db, [e.responsible_id])   # the person named, on their profiles
+    if any(k in ("responsible_id", "responsible2_id") for k, _, _ in changes):
+        equipment_clean_day.tie_people(db, [e.responsible_id, e.responsible2_id])   # the people named, on their profiles
     equipment_clean_day.forget()   # «Mas'ul shaxs» opens /equipment-clean
     if changes:
         action_log.record(db, category="config", action="equipment.updated", actor=admin,

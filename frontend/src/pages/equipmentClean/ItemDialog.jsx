@@ -1,8 +1,7 @@
-// «Uskunalar tozaligi» — one machine on one day: every sending of it, newest
-// first, each with its photos and what the AI said about them — under its
+// «Uskunalar tozaligi» — one machine on one shift of one day: every sending of
+// it, newest first, each with its photos and what the AI said about them — under its
 // round's heading on a day of rounds (2026-12-08).
 import { useQuery } from "@tanstack/react-query";
-import { Wrench } from "lucide-react";
 import Modal from "../../components/ui/Modal";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useLang } from "../../context/LangContext";
@@ -16,15 +15,18 @@ export default function ItemDialog({ item, day, T, onClose }) {
   const { tx, tl } = useTranslit();
   const where = useWhere();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["equipment-clean-item", item?.id, day],
-    queryFn: () => api.get(`/api/equipment-clean/item/${item.id}`, { params: day ? { day } : undefined }).then((r) => r.data),
+    queryKey: ["equipment-clean-item", item?.id, item?.shift, day],
+    queryFn: () => api.get(`/api/equipment-clean/item/${item.id}`, {
+      params: { shift: item.shift || 1, ...(day ? { day } : {}) },
+    }).then((r) => r.data),
     enabled: !!item,
     refetchInterval: (q) => (q.state.data?.status === "pending" ? 4000 : false),
   });
   if (!item) return null;
   const shown = data || item;
   const history = data?.history || [];
-  const person = shown.person ? tl(shown.person.name) : "";
+  const person = [shown.shift && fill(T.shiftN, { s: shown.shift }), shown.person && tl(shown.person.name)]
+    .filter(Boolean).join(" · ");
   const multi = (shown.rounds?.length || 1) > 1;
 
   return (
@@ -67,7 +69,7 @@ export default function ItemDialog({ item, day, T, onClose }) {
 
 function Sending({ check, T }) {
   const { lang } = useLang();
-  const { tl, tx } = useTranslit();
+  const { tl } = useTranslit();
   const { reason, findings, failed } = verdictWords(check, T, lang);
   return (
     <div className="space-y-2.5 pb-4">
@@ -75,15 +77,10 @@ function Sending({ check, T }) {
         <StatusTag status={check.status} T={T} />
         <span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>
           {fill(T.sentBy, { name: tl(check.by || ""), time: hhmm(check.at) }).replace(/^ · /, "")}
+          {check.late && <span className="ml-1.5 font-medium" style={{ color: "var(--status-over)" }}>· {T.an.res.late}</span>}
         </span>
       </div>
       {check.photos?.length > 0 && <ServerPhotos ids={check.photos} T={T} />}
-      {check.broken && (
-        <p className="flex items-start gap-2 text-[13px]" style={{ color: "var(--text-1)" }}>
-          <Wrench size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--status-over)" }} aria-hidden />
-          <span>{check.note ? tx(check.note) : T.brokenMark}</span>
-        </p>
-      )}
       {failed && <p className="text-[13px]" style={{ color: "var(--status-warn)" }}>{T.aiFailed}</p>}
       {reason && <p className="text-[13px] leading-snug" style={{ color: "var(--text-1)" }}>{reason}</p>}
       {findings.length > 0 && (

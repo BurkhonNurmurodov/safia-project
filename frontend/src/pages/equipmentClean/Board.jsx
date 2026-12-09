@@ -4,13 +4,15 @@
 // yet. The list itself comes dirty → unclear → not sent → checking → clean
 // (the server's order), so what needs a person is always on top. A machine is
 // owed three rounds a day (2026-12-08): its state is the round owed now — «not
-// sent» while round 2 waits — and its dots show every round. «Buzilgan» as a
-// STATE is only a day before then, when a broken machine was not judged; now a
-// broken one is judged like any other and wears a wrench beside its state.
+// sent» while round 2 waits — and its dots show every round. A row is a
+// machine on ONE shift (2026-12-09: each shift has its own person), and where
+// the rounds have hours a round not open yet is «Kutilmoqda» and one unsent
+// past its window «Kechikmoqda». «Buzilgan» as a STATE is only a day before
+// 2026-12-08, when a broken machine was not judged.
 import { useMemo, useState } from "react";
 import { inFactory } from "../../context/FactoryContext";
 import { useNavigate } from "react-router-dom";
-import { CircleDot, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
+import { CircleDot, Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { SplitBar, SplitLegend, FigureList } from "../../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
@@ -50,6 +52,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   const [unitSel, setUnit] = useState("");
   const [personSel, setPerson] = useState("");
   const [status, setStatus] = useState(null);
+  const [shiftSel, setShift] = useState("");
   const [search, setSearch] = useState("");
   const isToday = board.day === today;
 
@@ -58,8 +61,9 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   // every plant's list (the brigadir filter's «no cell» isolates it), so a
   // machine somebody answers for never drops out of sight behind a plant pick.
   const inPlant = useMemo(
-    () => board.items.filter((i) => i.factory == null || inFactory(factory, i.factory)),
-    [board.items, factory],
+    () => board.items.filter((i) => (i.factory == null || inFactory(factory, i.factory))
+      && (!shiftSel || String(i.shift) === shiftSel)),
+    [board.items, factory, shiftSel],
   );
   const unitOpts = useMemo(() => {
     const seen = new Map();
@@ -89,7 +93,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   const late = useMemo(() => {
     const by = new Map();
     for (const i of scoped) {
-      if (i.status !== "todo" || !i.person) continue;
+      if ((i.status !== "todo" && i.status !== "late") || !i.person) continue;
       const k = String(i.person.vid);
       const row = by.get(k) || { key: k, name: tl(i.person.name), n: 0, profile: i.person.keys?.length > 0 };
       row.n += 1;
@@ -108,7 +112,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   // The list belongs to the filters it was paged under: new filters, page 1;
   // the day read again (every minute, every few seconds while the AI reads)
   // keeps the page.
-  const fkey = JSON.stringify([board.day, factory, unit, person, status, search]);
+  const fkey = JSON.stringify([board.day, factory, shiftSel, unit, person, status, search]);
   const [pageAt, setPageAt] = useState({ at: fkey, v: 1 });
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE));
   const page = Math.min(pageAt.at === fkey ? pageAt.v : 1, pageCount);
@@ -124,6 +128,15 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
 
   const sections = [
     ...(factorySection ? [factorySection] : []),
+    {
+      key: "shift", icon: Clock3, label: T.fShift,
+      active: shiftSel !== "", display: shiftSel ? fill(T.shiftN, { s: shiftSel }) : "",
+      onClear: () => setShift(""),
+      render: ({ close } = {}) => (
+        <PickFilter close={close} value={shiftSel} onChange={setShift}
+          opts={[{ value: "", label: t("filter.all") }, { value: "1", label: fill(T.shiftN, { s: 1 }) }, { value: "2", label: fill(T.shiftN, { s: 2 }) }]} />
+      ),
+    },
     {
       key: "unit", icon: ShieldCheck, label: T.fUnit, pinned: true,
       active: unit !== "", display: unitOpts.find((o) => o.value === unit)?.label || "",
@@ -155,7 +168,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   ];
   // every filter of the page, the plant pick too where the viewer may change it
   const clearAll = () => {
-    setUnit(""); setPerson(""); setStatus(null); setSearch("");
+    setUnit(""); setPerson(""); setStatus(null); setSearch(""); setShift("");
     if (factorySection && !factorySection.static) factorySection.onClear?.();
   };
 
@@ -189,15 +202,10 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
       </span>
     );
   };
-  // the state, and a wrench when the last sending said the machine is broken
+  // the state; a round not open yet names its hour on hover
   const stateCell = (i) => (
-    <span className="inline-flex items-center gap-1.5 min-w-0">
+    <span className="inline-flex items-center min-w-0" title={i.status === "wait" && i.opens_at ? fill(T.opensAt, { t: hhmm(i.opens_at) }) : undefined}>
       <StatusTag status={i.status} T={T} compact />
-      {i.check?.broken && (
-        <span className="flex-shrink-0 inline-flex" role="img" aria-label={T.brokenMark} title={T.brokenMark}>
-          <Wrench size={13} style={{ color: "var(--status-over)" }} aria-hidden />
-        </span>
-      )}
     </span>
   );
   const sentAt = (i) => (i.check ? (
@@ -214,10 +222,14 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
     </div>
   );
 
-  const unassigned = board.unassigned || 0;
-  const notice = unassigned > 0 && (
+  // nobody answers for a machine on a shift: said per shift (a tab from before
+  // the shifts got one number)
+  const un = typeof board.unassigned === "number" ? { 1: board.unassigned } : board.unassigned || {};
+  const unLines = [1, 2].filter((s) => (un[s] || 0) > 0 && (!shiftSel || String(s) === shiftSel))
+    .map((s) => fill(T.unassignedShift, { s, n: un[s] }));
+  const notice = unLines.length > 0 && (
     <>
-      <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.unassigned, { n: unassigned })}</span>
+      <span className="text-xs" style={{ color: "var(--text-3)" }}>{unLines.join(" · ")}</span>
       {canRegister && (
         <Button variant="secondary" className="ml-auto" onClick={() => navigate("/equipment")}>{T.assign}</Button>
       )}
@@ -230,7 +242,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
         <div className="rounded-2xl py-10 text-center" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>{emptyText}</div>
       )}
       {pageRows.map((i) => (
-        <button key={i.id} type="button" onClick={() => onOpen(i)}
+        <button key={i.key} type="button" onClick={() => onOpen(i)}
           className="text-left rounded-2xl p-4 min-w-0" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
           <div className="flex items-start justify-between gap-3">
             <div className="text-[15px] font-medium leading-snug min-w-0" style={{ color: "var(--text-1)" }}>{tx(i.name)}</div>
@@ -242,7 +254,10 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
           <div className="mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>{where(i, { link: false })}</div>
           <div className="mt-3 flex items-center justify-between gap-3 text-[13px]" style={{ color: "var(--text-1)" }}>
             <span className="min-w-0">{personCell(i, false)}</span>
-            <span className="flex-shrink-0 text-xs" style={{ color: "var(--text-2)" }}>{sentAt(i)}</span>
+            <span className="flex-shrink-0 flex items-center gap-2 text-xs" style={{ color: "var(--text-2)" }}>
+              <span style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { s: i.shift })}</span>
+              {sentAt(i)}
+            </span>
           </div>
         </button>
       ))}
@@ -274,7 +289,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
           value={late.length}
           valueColor={late.length ? (isToday ? "var(--status-warn)" : "var(--status-bad)") : n ? "var(--status-ok)" : "var(--text-1)"}
           pressable
-          onValueClick={late.length ? () => setStatus("todo") : undefined}
+          onValueClick={late.length ? () => setStatus(count.late ? "late" : "todo") : undefined}
           sub={late.length > 3 ? `+${late.length - 3}` : undefined}>
           <FigureList empty={n ? T.kAllSent : null}
             rows={late.slice(0, 3).map((p) => ({
@@ -286,7 +301,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
         </KPICard>
       </div>
 
-      <TableCard fixed minWidth={940} mobileUntil="md" mobile={mobile} mobileCards
+      <TableCard fixed minWidth={1000} mobileUntil="md" mobile={mobile} mobileCards
         title={T.machines} right={<span className="tabular-nums">{rows.length === n ? n : `${rows.length} / ${n}`}</span>}
         toolbar={
           <SearchInput value={search} onChange={setSearch} placeholder={T.search}
@@ -295,19 +310,20 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
         footer={!phone && notice}>
         <thead>
           <tr>
-            <Th label={T.col.status} cls="w-[15%]" />
-            <Th label={T.col.name} cls="w-[27%]" />
-            <Th label={T.col.inv} cls="w-[10%]" />
+            <Th label={T.col.status} cls="w-[14%]" />
+            <Th label={T.col.name} cls="w-[24%]" />
+            <Th label={T.col.inv} cls="w-[9%]" />
             <Th label={T.col.cell} cls="w-[9%]" />
+            <Th label={T.col.shift} cls="w-[7%]" />
             <Th label={T.col.rounds} cls="w-[9%]" />
-            <Th label={T.col.person} cls="w-[21%]" />
-            <Th label={T.col.at} align="right" cls="w-[9%]" />
+            <Th label={T.col.person} cls="w-[20%]" />
+            <Th label={T.col.at} align="right" cls="w-[8%]" />
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <EmptyRow colSpan={7}>{emptyText}</EmptyRow>}
+          {rows.length === 0 && <EmptyRow colSpan={8}>{emptyText}</EmptyRow>}
           {pageRows.map((i) => (
-            <tr key={i.id} className="cursor-pointer" onClick={() => onOpen(i)}>
+            <tr key={i.key} className="cursor-pointer" onClick={() => onOpen(i)}>
               <td className="px-3 py-2">{stateCell(i)}</td>
               <td className="px-3 py-2">
                 <button type="button" title={tx(i.name)} onClick={(e) => { e.stopPropagation(); onOpen(i); }}
@@ -321,6 +337,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
                   ? i.cells.map((c, k) => <span key={c.code}>{k > 0 && ", "}<CellLink id={c.id}>{c.code}</CellLink></span>)
                   : <span style={{ color: "var(--text-4)" }}>—</span>}
               </td>
+              <td className="px-3 py-2 tabular-nums text-[12px]" style={{ color: "var(--text-2)" }}>{i.shift}</td>
               <td className="px-3 py-2"><RoundDots rounds={i.rounds} T={T} /></td>
               <td className="px-3 py-2 text-[13px]">{personCell(i)}</td>
               <td className="px-3 py-2 text-right text-[12px]" style={{ color: "var(--text-2)" }}>{sentAt(i)}</td>

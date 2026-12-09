@@ -304,6 +304,9 @@ async def lifespan(app: FastAPI):
     # equipment_checks.round_no is on the ORM model too (2026-12-08, three rounds a day).
     from app.startup import add_equipment_check_round_column
     run(add_equipment_check_round_column)
+    # equipment / equipment_checks per shift (2026-12-09, «Uskunalar tozaligi»).
+    from app.startup import add_equipment_shift_columns
+    run(add_equipment_shift_columns)
     from app.startup import add_api_token_scope_columns
     run(add_api_token_scope_columns)
     from app.startup import add_api_access_endpoints

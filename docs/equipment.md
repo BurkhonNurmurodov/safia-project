@@ -206,3 +206,16 @@ from the rows `/api/admin/equipment` already serves — no endpoint changed.
 - **A new card or gap**: a predicate in `GAPS` (+ its label in `GAP_LABEL`
   and `equipmentText.js`, four languages) gives the filter option and the
   count at once.
+
+## Two shifts' people and their round windows (2026-12-09)
+
+For «Uskunalar tozaligi» (`docs/equipment-clean.md`, «Per shift, by the clock,
+scored»): «Mas'ul shaxs» is now the **1-smena** person and `responsible2` /
+`responsible2_id` the **2-smena** one, picked from Verifix the same way
+(`ResponsibleField` with `keys`); `times1` / `times2` hold each shift's three
+round windows, validated by `equipment_clean_day.check_times` on save (422
+`times_<why>` with the shift). The form edits both; the table has a
+«Mas'ul shaxs · 2-smena» column. A body that leaves the four fields out (a tab
+from before) keeps what is stored. The external `/equipment` endpoint and its
+manual carry the four fields (they follow the form).
+

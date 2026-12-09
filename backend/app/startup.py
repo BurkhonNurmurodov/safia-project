@@ -14168,6 +14168,33 @@ def add_equipment_check_round_column() -> None:
         db.close()
 
 
+def add_equipment_shift_columns() -> None:
+    """2026-12-09: «Uskunalar tozaligi» per shift — ``equipment.responsible2`` /
+    ``responsible2_id`` (2-smena's «Mas'ul shaxs»; the old pair is 1-smena's),
+    ``times1`` / ``times2`` (each shift's round windows as text), and on
+    ``equipment_checks`` the sending's ``shift`` (every row before is 1-smena)
+    and ``due_at`` (its window's end; NULL = no window). The table
+    ``equipment_rounds`` is new and comes from ``create_all``. Pure DDL,
+    idempotent; the DB defaults cover an old worker inserting without them."""
+    db = SessionLocal()
+    try:
+        for sql in (
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS responsible2 VARCHAR(120) NOT NULL DEFAULT ''",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS responsible2_id VARCHAR(64) NOT NULL DEFAULT ''",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS times1 VARCHAR(64) NOT NULL DEFAULT ''",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS times2 VARCHAR(64) NOT NULL DEFAULT ''",
+            "ALTER TABLE equipment_checks ADD COLUMN IF NOT EXISTS shift INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE equipment_checks ADD COLUMN IF NOT EXISTS due_at TIMESTAMPTZ",
+        ):
+            db.execute(text(sql))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] equipment shift columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_cell_kpi_column() -> None:
     """2026-11-16: ``cells.kpi`` — «KPI hisoblanadi». TRUE for every existing
     cell; HR's list is switched off once by `kpi_off_cells_nov16`. Pure DDL,

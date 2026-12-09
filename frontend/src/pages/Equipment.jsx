@@ -57,19 +57,25 @@ import { FOLD_COLOR } from "../utils/chartPalette";
 import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useET, fill } from "./equipmentText";
+import SegmentedToggle from "../components/ui/SegmentedToggle";
+import { useEcT } from "./equipmentClean/ecText";
+import { RoundTimesFields } from "./equipmentClean/RoundTimes";
+import { joinTimes, splitTimes } from "./equipmentClean/roundWindows";
 
 const PAGE_SIZE = 50;
 const NUM = new Intl.NumberFormat("ru-RU");
-const EMPTY = { name_real: "", name_doc: "", serial: "", status: "", inv_code: "", department: "", brigadir: "", leader: "", cell_code: "", responsible: "", responsible_id: "" };
+// «Mas'ul shaxs» is the 1-smena person; the 2-smena one and each shift's
+// round windows came with «Uskunalar tozaligi»'s shifts (2026-12-09).
+const EMPTY = { name_real: "", name_doc: "", serial: "", status: "", inv_code: "", department: "", brigadir: "", leader: "", cell_code: "", responsible: "", responsible_id: "", responsible2: "", responsible2_id: "", times1: "", times2: "" };
 const FIELD_KEYS = Object.keys(EMPTY);
-// What the search box reads — never the Verifix id behind «Mas'ul shaxs».
-const SEARCH_KEYS = FIELD_KEYS.filter((k) => k !== "responsible_id");
+// What the search box reads — never a Verifix id or a clock.
+const SEARCH_KEYS = FIELD_KEYS.filter((k) => !["responsible_id", "responsible2_id", "times1", "times2"].includes(k));
 // The table's columns in their default order (the ⋮ is always last and not
 // among them). «Uskuna nomi (Doc)» is the locked identity column: 4 seeded rows
 // lack it against 103 without the Real name.
-const COL_KEYS = ["no", "name_real", "name_doc", "serial", "status", "inv_code", "department", "brigadir", "leader", "cell_code", "responsible"];
+const COL_KEYS = ["no", "name_real", "name_doc", "serial", "status", "inv_code", "department", "brigadir", "leader", "cell_code", "responsible", "responsible2"];
 const LOCKED = new Set(["name_doc"]);
-const COL_LABEL = { no: "colNo", name_real: "colReal", name_doc: "colDoc", serial: "colSerial", status: "colStatus", inv_code: "colInv", department: "colDept", brigadir: "colBrig", leader: "colLeader", cell_code: "colCell", responsible: "colResp" };
+const COL_LABEL = { no: "colNo", name_real: "colReal", name_doc: "colDoc", serial: "colSerial", status: "colStatus", inv_code: "colInv", department: "colDept", brigadir: "colBrig", leader: "colLeader", cell_code: "colCell", responsible: "colResp1", responsible2: "colResp2" };
 const COL_PREF_KEY = "equipment_cols";
 const MORE = "__more__";       // the «more matches» line of the person picker
 const TYPED = "__typed__";     // a «Mas'ul shaxs» typed by hand before the picker
@@ -111,6 +117,7 @@ const GRADE_COLOR = { a: "#4338ca", b: "#6366f1", c: "#a5b4fc", [NO_GRADE]: FOLD
 
 export default function Equipment() {
   const T = useET();
+  const ET = useEcT();   // «Uskunalar tozaligi»'s words for the round times
   const { tl, tx } = useTranslit();
   const { t, lang } = useLang();
   const toast = useToast();
@@ -260,27 +267,39 @@ export default function Equipment() {
   const [gone, setGone] = useState(null);   // the row asked to be deleted
   const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); toast.success(msg); };
 
+  // a shift's windows half filled never leaves the form; the server judges the rest
+  const [timesErr, setTimesErr] = useState(null);   // { shift, code }
+  const [timesShift, setTimesShift] = useState(1);
   const save = useMutation({
     mutationFn: (f) => {
       const body = Object.fromEntries(FIELD_KEYS.map((k) => [k, f[k]]));   // never the form's own `_live`
+      for (const s of [1, 2]) {
+        const v = joinTimes(f[`_t${s}`] || splitTimes(f[`times${s}`]));
+        if (v == null) return Promise.reject({ times: { shift: s, code: "times_count" } });
+        body[`times${s}`] = v;
+      }
       return f.id ? api.put(`/api/admin/equipment/${f.id}`, body) : api.post("/api/admin/equipment", body);
     },
-    onSuccess: (_, v) => { setForm(null); after(v.id ? T.saved : T.created); },
-    onError: () => toast.error(T.failed),
+    onSuccess: (_, v) => { setForm(null); setTimesErr(null); after(v.id ? T.saved : T.created); },
+    onError: (e) => {
+      const raw = e?.times || e?.response?.data?.detail_raw;
+      if (raw && typeof raw === "object" && String(raw.code || "").startsWith("times_")) setTimesErr({ shift: raw.shift || 1, code: raw.code });
+      else toast.error(T.failed);
+    },
   });
   const drop = useMutation({
     mutationFn: (r) => api.delete(`/api/admin/equipment/${r.id}`),
     onSuccess: () => { setGone(null); after(T.deleted); },
   });
 
-  const openNew = () => setForm({ id: null, ...EMPTY, department: dept.startsWith("t:") ? dept.slice(2) : "" });
-  const openEdit = (r) => setForm({
+  const openNew = () => { setTimesErr(null); setTimesShift(1); setForm({ id: null, ...EMPTY, department: dept.startsWith("t:") ? dept.slice(2) : "" }); };
+  const openEdit = (r) => { setTimesErr(null); setTimesShift(1); setForm({
     id: r.id, ...Object.fromEntries(FIELD_KEYS.map((k) => [k, r[k] ?? ""])),
     _live: isLinked(r) ? {
       cell: r.cell_code, brigadir: r.cell_brigadir || "", leader: r.cell_leader || "",
       department: r.cell_bolims?.length ? deptLabel(r) : "",   // the bo'lim; none → the typed field stays editable
     } : null,
-  });
+  }); };
   // The linked cell's names stand in the form while its «Mas'ul yacheyka» is unchanged.
   const live = form?._live && form.cell_code === form._live.cell ? form._live : null;
   const nameMissing = form && !form.name_real.trim() && !form.name_doc.trim();
@@ -320,15 +339,19 @@ export default function Equipment() {
             : txt(r.cell_code, 100)}
         </td>
       );
-      case "responsible": return (
-        <td key={k} className="px-3 py-2">
-          {r.responsible && r.responsible_id
-            ? <span className="block truncate" style={{ maxWidth: 200 }} title={tl(r.responsible)}>
-                <PersonLink employeeId={r.responsible_id}>{tl(r.responsible)}</PersonLink>
-              </span>
-            : txt(r.responsible, 200)}
-        </td>
-      );
+      case "responsible":
+      case "responsible2": {
+        const name = r[k], id = r[`${k}_id`];
+        return (
+          <td key={k} className="px-3 py-2">
+            {name && id
+              ? <span className="block truncate" style={{ maxWidth: 200 }} title={tl(name)}>
+                  <PersonLink employeeId={id}>{tl(name)}</PersonLink>
+                </span>
+              : txt(name, 200)}
+          </td>
+        );
+      }
       default: return null;
     }
   };
@@ -445,8 +468,23 @@ export default function Equipment() {
             <FormField label={T.colCell}>
               <input className={inputCls} style={inputStyle} value={form.cell_code} onChange={set("cell_code")} maxLength={40} />
             </FormField>
-            <ResponsibleField T={T} id={form.responsible_id} name={form.responsible}
+            <ResponsibleField T={T} label={T.colResp1} id={form.responsible_id} name={form.responsible}
               onPick={(p) => setForm((f) => ({ ...f, ...p }))} />
+            <ResponsibleField T={T} label={T.colResp2} keys={["responsible2_id", "responsible2"]}
+              id={form.responsible2_id} name={form.responsible2}
+              onPick={(p) => setForm((f) => ({ ...f, ...p }))} />
+            <div className="sm:col-span-2">
+              <FormField label={T.colTimes}
+                error={timesErr ? fill(T.timesErr, { s: timesErr.shift, e: ET.tm.err[timesErr.code] || ET.tm.err.other }) : null}>
+                <SegmentedToggle fill value={timesShift} onChange={setTimesShift}
+                  options={[[1, ET.tm.s1], [2, ET.tm.s2]]} />
+                <div className="mt-2.5">
+                  <RoundTimesFields T={ET} idPrefix={`eq-t${timesShift}`}
+                    value={form[`_t${timesShift}`] || splitTimes(form[`times${timesShift}`])}
+                    onChange={(v) => { setTimesErr(null); setForm((f) => ({ ...f, [`_t${timesShift}`]: v })); }} />
+                </div>
+              </FormField>
+            </div>
           </div>
         </Modal>
       )}
@@ -593,7 +631,8 @@ function People({ list, code, vers, tl, dash }) {
  *  directory with a server-side search (the /assessment candidate picker's
  *  pattern), never typed. A name typed by hand before the picker stays as an
  *  option of its own until somebody is picked over it; «—» clears the field. */
-function ResponsibleField({ T, id, name, onPick }) {
+function ResponsibleField({ T, id, name, onPick, label, keys = ["responsible_id", "responsible"] }) {
+  const [idKey, nameKey] = keys;
   const { tl } = useTranslit();
   const [query, setQuery] = useState("");
   const [dq, setDq] = useState("");            // the query, once typing pauses
@@ -645,12 +684,12 @@ function ResponsibleField({ T, id, name, onPick }) {
   const hint = handTyped ? T.respTypedHint : (picked && id && workPlace(picked)) || null;
 
   return (
-    <FormField label={T.colResp} hint={hint}>
-      <StyledSelect value={id || (handTyped ? TYPED : null)} ariaLabel={T.colResp}
+    <FormField label={label || T.colResp} hint={hint}>
+      <StyledSelect value={id || (handTyped ? TYPED : null)} ariaLabel={label || T.colResp}
         onChange={(v) => {
-          if (v === "") { setPicked(null); onPick({ responsible_id: "", responsible: "" }); return; }
+          if (v === "") { setPicked(null); onPick({ [idKey]: "", [nameKey]: "" }); return; }
           const w = rows.find((r) => r.employee_id === v);
-          if (w) { setPicked(w); onPick({ responsible_id: w.employee_id, responsible: w.name }); }
+          if (w) { setPicked(w); onPick({ [idKey]: w.employee_id, [nameKey]: w.name }); }
         }}
         options={options} placeholder={T.respPick}
         searchable onQuery={setQuery} searchPlaceholder={T.respSearch} searchEmpty={searchEmpty} />

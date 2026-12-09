@@ -20,15 +20,25 @@ card; the managers' day opens on the machines that are NOT fine yet.
   times later») — :func:`round_state` is the one place a round opens; until
   then nothing but the round before holds it shut. A day before
   :data:`ROUNDS_FROM` had ONE round, and is read so.
-- **A sending is exactly :data:`PHOTOS` photos** with «works» or «broken», and
-  EVERY sending goes to the AI judge (`equipment_clean.judge`) on a worker
-  thread — a machine reported broken too (2026-12-08, the operator: «Even if
-  the machine is broken the AI should check for cleanness»); «broken» and its
-  note are kept beside the verdict. «iflos» / «noaniq» is sent again — a new
-  `equipment_checks` row of the same round; a round's latest row is its answer.
-- **The day is Tashkent's calendar day** for now; the time rules (a deadline,
-  reminders) are the operator's to set later — :func:`today` is the one place
-  the day is decided.
+- **A sending is exactly :data:`PHOTOS` photos**, and EVERY sending goes to the
+  AI judge (`equipment_clean.judge`) on a worker thread. «Works / broken» is no
+  longer asked (2026-12-09, the operator: «we don't check if the equipment is
+  broken or not … AI tells if the equipment is clean or not, that's it») — a
+  tab from before still sends the field and it is ignored; rows sent 5–8 Dec
+  keep theirs. «iflos» / «noaniq» is sent again — a new `equipment_checks` row
+  of the same round; a round's latest row is its answer.
+- **Per shift (2026-12-09)**: «Mas'ul shaxs» is a person PER SHIFT
+  (`responsible_id` = 1-smena, `responsible2_id` = 2-smena), each owing the
+  machine's three rounds on their own SHIFT-DAY — the platform's rule
+  (`live_overview.shift_frame`: the most recent shift start names the day, so a
+  night shift's 02:00 belongs to the night before) — and a slot is the pair
+  (machine, shift). A shift with nobody asks nothing.
+- **Round windows (2026-12-09)**: each shift's three windows are typed per
+  machine (`times1` / `times2`, :func:`parse_times`). A round opens at its
+  window's start — and only once the round before is clean (the rounds keep
+  their order) — and a sending after the window's end is accepted but LATE
+  (`due_at` on the sending). With no windows set a round is open all day and
+  never late.
 - A photo the item was sent with before is refused (`sha`), and so is one whose
   camera clock is more than :data:`OLD_AFTER` behind the sending.
 """
@@ -37,10 +47,11 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
@@ -60,6 +71,7 @@ ROUNDS = 3                                  # sendings a machine owes a day, in 
 ROUNDS_FROM = date(2026, 12, 8)             # the first day of three rounds; one before
 MAX_BYTES = 20 * 1024 * 1024                # one photo, as sent
 OLD_AFTER = timedelta(hours=12)             # a camera clock further behind = an old photo
+SHIFTS = (1, 2)                             # a machine's two slots, one person each
 STATUSES = ("pending", "clean", "dirty", "unclear", "broken")  # broken: rows before 2026-12-08 only
 ROUND_DONE = ("clean", "broken")            # nothing more is asked of the round
 AGAIN = ("dirty", "unclear")                # cleaned / re-shot, the round is sent again
@@ -71,8 +83,112 @@ THUMB_SIDE = 360                            # a list tile, when it is cut here
 
 
 def today() -> date:
-    """THE day the page asks about — Tashkent's calendar day (see the module)."""
+    """Tashkent's calendar day — a fallback with no database at hand; the page
+    reads each shift's own day (:func:`shift_day`)."""
     return datetime.now(TZ).date()
+
+
+def shift_starts(db: Session) -> dict[int, int]:
+    """{shift: its start, minutes of the day} — the platform's shift hours
+    («Smena vaqtlari», `cell_hours.defaults`)."""
+    from app.services import cell_hours
+    out = {}
+    for s, (start, _end) in cell_hours.defaults(db).items():
+        out[s] = cell_hours._to_min(start) or 0
+    return out
+
+
+def shift_day(db: Session, shift: int, now: Optional[datetime] = None,
+              starts: Optional[dict] = None) -> date:
+    """The shift-day on the clock for `shift`: the date of its most recent
+    start (`live_overview.shift_frame`'s rule — a night shift's small hours
+    belong to the night before, and the day lasts until the next start)."""
+    now = (now or datetime.now(TZ)).astimezone(TZ)
+    s = (starts or shift_starts(db)).get(shift, 480)
+    m = now.hour * 60 + now.minute
+    return now.date() if m >= s else now.date() - timedelta(days=1)
+
+
+def day_start(day: date, shift: int, starts: dict) -> datetime:
+    """When `shift`'s shift-day `day` begins (its shift's start that date)."""
+    return datetime.combine(day, dtime(0), tzinfo=TZ) + timedelta(minutes=starts.get(shift, 480))
+
+
+def board_today(db: Session, starts: Optional[dict] = None) -> date:
+    """The board's day by default — the later of the two shifts' days."""
+    starts = starts or shift_starts(db)
+    return max(shift_day(db, s, starts=starts) for s in SHIFTS)
+
+
+def person_of(e: Equipment, shift: int) -> tuple[str, str]:
+    """(Verifix id, name) of `shift`'s «Mas'ul shaxs» — ("", "") for nobody."""
+    if shift == 2:
+        return e.responsible2_id or "", e.responsible2 or ""
+    return e.responsible_id or "", e.responsible or ""
+
+
+def times_of(e: Equipment, shift: int) -> str:
+    return (e.times2 if shift == 2 else e.times1) or ""
+
+
+# ── the round windows ────────────────────────────────────────────────────────
+_WIN = re.compile(r"^\s*(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\s*$")
+
+
+def parse_times(text: Optional[str]) -> list[tuple[int, int]]:
+    """«08:00-10:00, 12:00-14:00, 16:00-18:00» → [(480, 600), …] — minutes of
+    the day; [] for blank. Raises ValueError("format" | "count")."""
+    parts = [p for p in re.split(r"[,;\n]", text or "") if p.strip()]
+    if not parts:
+        return []
+    if len(parts) != ROUNDS:
+        raise ValueError("count")
+    out = []
+    for p in parts:
+        m = _WIN.match(p)
+        if not m:
+            raise ValueError("format")
+        h1, m1, h2, m2 = (int(x) for x in m.groups())
+        if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+            raise ValueError("format")
+        out.append((h1 * 60 + m1, h2 * 60 + m2))
+    return out
+
+
+def canon_times(pairs: list[tuple[int, int]]) -> str:
+    f = lambda t: f"{t // 60:02d}:{t % 60:02d}"   # noqa: E731
+    return ", ".join(f"{f(a)}-{f(b)}" for a, b in pairs)
+
+
+def check_times(text: Optional[str], start: int) -> str:
+    """The windows of a shift that starts at `start` (minutes), validated and in
+    canonical form ("" = none). Each window lies inside one shift-day (it may
+    pass midnight, never the shift's own start), and they come in order without
+    overlapping. Raises ValueError("format" | "count" | "span" | "order")."""
+    pairs = parse_times(text)
+    prev = -1
+    for a, b in pairs:
+        ra, rb = (a - start) % 1440, (b - start) % 1440
+        if rb <= ra:
+            raise ValueError("span")
+        if ra < prev:
+            raise ValueError("order")
+        prev = rb
+    return canon_times(pairs)
+
+
+def windows(e: Equipment, shift: int, day: date, starts: dict) -> Optional[list[tuple[datetime, datetime]]]:
+    """Each round's (opens, due) on `shift`'s day `day` — None when the
+    machine has no windows for that shift (open all day, never late)."""
+    try:
+        pairs = parse_times(times_of(e, shift))
+    except ValueError:
+        return None
+    if not pairs:
+        return None
+    s = starts.get(shift, 480)
+    t0 = day_start(day, shift, starts)
+    return [(t0 + timedelta(minutes=(a - s) % 1440), t0 + timedelta(minutes=(b - s) % 1440)) for a, b in pairs]
 
 
 def rounds_on(day: date) -> int:
@@ -81,11 +197,11 @@ def rounds_on(day: date) -> int:
 
 
 def round_state(checks: list[EquipmentCheck], n: int) -> tuple[list[str], Optional[int]]:
-    """A machine's rounds on one day from its sendings that day (oldest first):
+    """A slot's rounds on one day from its sendings that day (oldest first):
     each round's answer — its latest sending's status, «todo» while it has none
-    — and the round owed now: the first not done, None once all `n` are. THE
-    place a round opens; the rounds' hours, when the operator sets them, go
-    here."""
+    — and the round owed now: the first not done, None once all `n` are. The
+    rounds keep their order; WHEN the owed round opens is its window's
+    (:func:`windows`, read by the caller)."""
     last: dict[int, EquipmentCheck] = {}
     for c in checks:
         last[c.round_no or 1] = c
@@ -126,13 +242,20 @@ def profiles_by_vid(db: Session, vids: Iterable[str]) -> dict[str, list[dict]]:
     return out
 
 
+def named_vids(db: Session) -> list[str]:
+    """Every Verifix id named «Mas'ul shaxs» on some machine, either shift."""
+    out = {r[0] for r in db.query(Equipment.responsible_id).filter(Equipment.responsible_id != "").distinct()}
+    out |= {r[0] for r in db.query(Equipment.responsible2_id).filter(Equipment.responsible2_id != "").distinct()}
+    return sorted(out)
+
+
 def responsible_keys(db: Session) -> frozenset:
-    """Every profile tied to the «Mas'ul shaxs» of some item — whom the page
-    opens for. Read at most every 30 s: `capability_pages` asks on every
-    request through a page guard; :func:`forget` after a register write."""
+    """Every profile tied to the «Mas'ul shaxs» of some item, either shift —
+    whom the page opens for. Read at most every 30 s: `capability_pages` asks on
+    every request through a page guard; :func:`forget` after a register write."""
     now = time.monotonic()
     if now - _cache["at"] > _TTL:
-        vids = [r[0] for r in db.query(Equipment.responsible_id).filter(Equipment.responsible_id != "").distinct()]
+        vids = named_vids(db)
         keys = frozenset(p["key"] for ps in profiles_by_vid(db, vids).values() for p in ps)
         with _lock:
             _cache.update(at=now, keys=keys)
@@ -177,8 +300,7 @@ def tie_named_at_boot() -> None:
     would tie it. Idempotent — a person already carried is left alone."""
     from app.database import SessionLocal
     with SessionLocal() as db:
-        vids = [r[0] for r in db.query(Equipment.responsible_id)
-                .filter(Equipment.responsible_id != "").distinct()]
+        vids = named_vids(db)
         if vids:
             tie_people(db, vids)
 
@@ -233,9 +355,10 @@ def reach_units(db: Session, payload: dict) -> Optional[set[int]]:
 def _check_wire(c: EquipmentCheck, photo_ids: list[int], sent: int) -> dict:
     v = c.verdict or {}
     return {
-        "id": c.id, "round": c.round_no or 1, "status": c.status,
+        "id": c.id, "round": c.round_no or 1, "shift": c.shift or 1, "status": c.status,
         "broken": bool(c.broken), "note": c.note or "",
         "at": c.created_at.isoformat() if c.created_at else None,
+        "late": bool(c.due_at and c.created_at and c.created_at > c.due_at),
         "judged_at": c.judged_at.isoformat() if c.judged_at else None,
         "by": c.author_name or "", "by_key": c.author_key,
         "photos": photo_ids, "sent": sent,
@@ -256,99 +379,145 @@ def _photo_ids(db: Session, check_ids: list[int]) -> dict[int, list[int]]:
     return out
 
 
-def _day_checks(db: Session, day: date, ids: list[int]) -> dict[int, list[EquipmentCheck]]:
-    """{item: its sendings that day, oldest first}."""
-    out: dict[int, list[EquipmentCheck]] = {}
-    if not ids:
+def slot_checks(db: Session, slots: list[tuple[int, int, date]]) -> dict[tuple, list[EquipmentCheck]]:
+    """{(item, shift, day): its sendings, oldest first} for each slot asked."""
+    out: dict[tuple, list[EquipmentCheck]] = {}
+    if not slots:
         return out
+    want = set(slots)
+    days = sorted({d for _, _, d in slots})
+    ids = sorted({i for i, _, _ in slots})
     for c in (db.query(EquipmentCheck)
-              .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id.in_(ids))
+              .filter(EquipmentCheck.day.in_(days), EquipmentCheck.equipment_id.in_(ids))
               .order_by(EquipmentCheck.equipment_id, EquipmentCheck.id)):
-        out.setdefault(c.equipment_id, []).append(c)
+        k = (c.equipment_id, c.shift or 1, c.day)
+        if k in want:
+            out.setdefault(k, []).append(c)
     return out
 
 
-def _items(db: Session, rows: list[Equipment], day: date) -> list[dict]:
+def slot_state(cs: list[EquipmentCheck], wins, day: date, now: datetime,
+               start: Optional[datetime] = None) -> dict:
+    """Where a slot stands: each round's answer, the round owed now, and the
+    slot's one state — the owed round's answer, «wait» while its window (or,
+    with no window, its shift-day — `start`: the night shift on the day's
+    board before 20:00) has not opened, «late» while it is unsent past its
+    window, «clean» once all are."""
+    states, owed = round_state(cs, rounds_on(day))
+    opens = due = None
+    if owed and wins and owed <= len(wins):
+        opens, due = wins[owed - 1]
+    elif owed and start is not None and now < start:
+        opens = start
+    if owed is None:
+        status = "clean" if states[-1] == "clean" else states[-1]
+    else:
+        status = states[owed - 1]
+        if status == "todo" and opens and now < opens:
+            status = "wait"
+        elif status == "todo" and due and now > due:
+            status = "late"
+    return {"states": states, "owed": owed, "status": status, "opens": opens, "due": due}
+
+
+def unit_of(e: Equipment, by_code: dict) -> tuple[dict, Optional[int]]:
+    """The machine's live cell link and its first cell's unit."""
+    link = equipment_cells.live(e.cell_code, by_code)
+    first = by_code.get(link["cells"][0]["code"].upper()) if link["cells"] else None
+    return link, (first.get("unit") if first else None)
+
+
+def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[datetime] = None) -> list[dict]:
+    """Each (machine, shift, day) slot as the page draws it."""
+    now = now or datetime.now(TZ)
+    starts = shift_starts(db)
     by_code = equipment_cells.cells(db)
     factory_of = dict(db.query(Manager.id, Manager.factory_id).all())
-    people = profiles_by_vid(db, [e.responsible_id for e in rows])
-    sent = _day_checks(db, day, [e.id for e in rows])
+    people = profiles_by_vid(db, [person_of(e, s)[0] for e, s, _ in slots])
+    sent = slot_checks(db, [(e.id, s, d) for e, s, d in slots])
     photos = _photo_ids(db, [cs[-1].id for cs in sent.values()])
-    n = rounds_on(day)
+    f = lambda t: t.astimezone(TZ).strftime("%H:%M")   # noqa: E731
     out = []
-    for e in rows:
-        link = equipment_cells.live(e.cell_code, by_code)
-        first = by_code.get(link["cells"][0]["code"].upper()) if link["cells"] else None
-        unit = first.get("unit") if first else None
-        profs = people.get(e.responsible_id, []) if e.responsible_id else []
-        cs = sent.get(e.id, [])
+    for e, shift, day in slots:
+        link, unit = unit_of(e, by_code)
+        vid, name = person_of(e, shift)
+        cs = sent.get((e.id, shift, day), [])
         c = cs[-1] if cs else None
-        states, now = round_state(cs, n)
+        wins = windows(e, shift, day, starts)
+        st = slot_state(cs, wins, day, now, day_start(day, shift, starts))
         out.append({
-            "id": e.id, "name": title(e), "inv": e.inv_code or "", "serial": e.serial or "",
+            "id": e.id, "shift": shift, "key": f"{e.id}:{shift}", "day": day.isoformat(),
+            "name": title(e), "inv": e.inv_code or "", "serial": e.serial or "",
             "cells": link["cells"], "bolims": link["cell_bolims"],
             "department": e.department or "",
             "unit": unit, "brigadir": link["cell_brigadir"],
             "factory": factory_of.get(unit) if unit else None,
-            "person": {"vid": e.responsible_id, "name": e.responsible or "",
-                       "keys": [p["key"] for p in profs]} if e.responsible_id else None,
-            # the day's state: the round owed now, or the last round's answer
-            "status": states[now - 1] if now else states[-1],
-            "round": now, "rounds": states,
+            "person": {"vid": vid, "name": name,
+                       "keys": [p["key"] for p in people.get(vid, [])]} if vid else None,
+            "status": st["status"], "round": st["owed"], "rounds": st["states"],
+            "windows": [[f(a), f(b)] for a, b in wins] if wins else None,
+            "opens_at": st["opens"].isoformat() if st["opens"] and st["status"] == "wait" else None,
+            "due_at": st["due"].isoformat() if st["due"] else None,
             "check": _check_wire(c, photos.get(c.id, []), len(cs)) if c else None,
         })
     return out
 
 
-_ORDER = {"dirty": 0, "unclear": 1, "todo": 2, "pending": 3, "broken": 4, "clean": 5}
+_ORDER = {"dirty": 0, "unclear": 1, "late": 2, "todo": 3, "pending": 4, "wait": 5, "broken": 6, "clean": 7}
+
+
+def _mine_order(i: dict) -> tuple:
+    # what can be sent now first, then what is being read, then what opens later
+    return (i["round"] is None, i["status"] == "pending", i["status"] == "wait",
+            i.get("opens_at") or "", i["name"].lower(), i["shift"])
 
 
 def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Optional[date]) -> dict:
-    """THE answer of `GET /api/equipment-clean`: the viewer's own machines
-    (`mine`, today only — None when they answer for none) and the board of every
-    machine in their reach for `day` (`board`, None for a responsible person
-    alone)."""
-    now_day = today()
+    """THE answer of `GET /api/equipment-clean`: the viewer's own slots (`mine`,
+    each on its shift's current day — None when they answer for none) and the
+    board of every slot in their reach for `day` (`board`, None for a
+    responsible person alone). `unassigned` counts, per shift, the machines in
+    reach nobody answers for."""
+    from app.capabilities import page_admin
+    starts = shift_starts(db)
+    now_day = board_today(db, starts)
     board_ok = sees_board(db, payload)
     vid = profile_vid(db, viewer_key)
     out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "rounds": rounds_on(now_day),
-                 "mine": None, "board": None}
+                 "admin": page_admin(db, payload, PAGE), "mine": None, "board": None}
     if vid:
-        rows = (db.query(Equipment).filter(Equipment.responsible_id == vid)
+        rows = (db.query(Equipment)
+                .filter(or_(Equipment.responsible_id == vid, Equipment.responsible2_id == vid))
                 .order_by(Equipment.id).all())
-        if rows:
-            items = _items(db, rows, now_day)
-            items.sort(key=lambda i: (i["round"] is None, i["status"] == "pending", i["name"].lower()))
+        slots = [(e, s, shift_day(db, s, starts=starts)) for e in rows for s in SHIFTS
+                 if person_of(e, s)[0] == vid]
+        if slots:
+            items = _items(db, slots)
+            items.sort(key=_mine_order)
             out["mine"] = {"day": now_day.isoformat(), "items": items}
     if board_ok:
         d = min(day or now_day, now_day)
         units = reach_units(db, payload)
-        rows = db.query(Equipment).order_by(Equipment.id).all()
-        tracked = [e for e in rows if e.responsible_id]
-        items = _items(db, tracked, d)
-        if units is not None:
-            items = [i for i in items if i["unit"] in units]
-            by_code = equipment_cells.cells(db)
-            untracked = 0
-            for e in rows:
-                if e.responsible_id:
-                    continue
-                link = equipment_cells.live(e.cell_code, by_code)
-                first = by_code.get(link["cells"][0]["code"].upper()) if link["cells"] else None
-                if first and first.get("unit") in units:
-                    untracked += 1
-        else:
-            untracked = len(rows) - len(tracked)
-        items.sort(key=lambda i: (_ORDER.get(i["status"], 9), i["name"].lower()))
-        out["board"] = {"day": d.isoformat(), "items": items, "unassigned": untracked}
+        by_code = equipment_cells.cells(db)
+        rows = []
+        for e in db.query(Equipment).order_by(Equipment.id):
+            if units is not None and unit_of(e, by_code)[1] not in units:
+                continue
+            rows.append(e)
+        items = _items(db, [(e, s, d) for e in rows for s in SHIFTS if person_of(e, s)[0]])
+        items.sort(key=lambda i: (_ORDER.get(i["status"], 9), i["name"].lower(), i["shift"]))
+        unassigned = {str(s): sum(1 for e in rows if not person_of(e, s)[0]) for s in SHIFTS}
+        out["board"] = {"day": d.isoformat(), "items": items, "unassigned": unassigned,
+                        "machines": len(rows)}
     return out
 
 
-def item_payload(db: Session, e: Equipment, day: date) -> dict:
-    """One machine on one day with EVERY sending of it (the detail dialog)."""
-    item = _items(db, [e], day)[0]
+def item_payload(db: Session, e: Equipment, day: date, shift: int = 1) -> dict:
+    """One slot on one day with EVERY sending of it (the detail dialog)."""
+    item = _items(db, [(e, shift, day)])[0]
     checks = (db.query(EquipmentCheck)
-              .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id == e.id)
+              .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id == e.id,
+                      EquipmentCheck.shift == shift)
               .order_by(EquipmentCheck.id.desc()).all())
     photos = _photo_ids(db, [c.id for c in checks])
     item["history"] = [_check_wire(c, photos.get(c.id, []), len(checks)) for c in checks]
@@ -356,27 +525,26 @@ def item_payload(db: Session, e: Equipment, day: date) -> dict:
 
 
 def may_read_item(db: Session, payload: dict, viewer_key: Optional[str], e: Equipment) -> bool:
-    """The item's responsible person, or a board viewer whose reach holds it."""
-    if e.responsible_id and profile_vid(db, viewer_key) == e.responsible_id:
+    """The item's responsible person (either shift), or a board viewer whose
+    reach holds it."""
+    vid = profile_vid(db, viewer_key)
+    if vid and vid in (e.responsible_id, e.responsible2_id):
         return True
     if not sees_board(db, payload):
         return False
     units = reach_units(db, payload)
     if units is None:
         return True
-    by_code = equipment_cells.cells(db)
-    link = equipment_cells.live(e.cell_code, by_code)
-    first = by_code.get(link["cells"][0]["code"].upper()) if link["cells"] else None
-    return bool(first and first.get("unit") in units)
+    return unit_of(e, equipment_cells.cells(db))[1] in units
 
 
 # ── a sending ────────────────────────────────────────────────────────────────
 class Refused(ValueError):
     """A sending the page must say no to — `code` names why, `slot` which photo."""
 
-    def __init__(self, code: str, slot: Optional[int] = None, status: int = 422):
+    def __init__(self, code: str, slot: Optional[int] = None, status: int = 422, at: Optional[str] = None):
         super().__init__(code)
-        self.code, self.slot, self.status = code, slot, status
+        self.code, self.slot, self.status, self.at = code, slot, status, at
 
 
 def taken_at(raw: bytes) -> Optional[datetime]:
@@ -402,26 +570,51 @@ def parse_taken(value: Optional[str]) -> Optional[datetime]:
         return None
 
 
+def sender_shift(db: Session, e: Equipment, vid: Optional[str], shift: Optional[int],
+                 starts: dict, now: datetime) -> Optional[int]:
+    """Which of `e`'s slots a sending by `vid` answers — `shift` when the page
+    names it and `vid` holds it; a tab from before names none: the one slot
+    they hold, or of two the shift on the clock now. None = not theirs."""
+    mine = [s for s in SHIFTS if vid and person_of(e, s)[0] == vid]
+    if shift is not None:
+        return shift if shift in mine else None
+    if len(mine) < 2:
+        return mine[0] if mine else None
+    from app.services.live_overview import shift_frame
+    from app.services import cell_hours
+    wins = cell_hours.defaults(db)
+    running = [s for s in mine if shift_frame(now, s, wins.get(s) or ("08:00", "20:00"))["state"] == "running"]
+    return (running or mine)[0]
+
+
 def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
-         files: list[bytes], broken: bool, note: str,
-         taken: Optional[list[Optional[str]]] = None) -> EquipmentCheck:
-    """File one sending of `e` for today. Raises :class:`Refused`; the caller
-    then starts the worker (:func:`kick`) on the returned row. `taken` is the
-    camera clock the page read off each photo before shrinking it — used where
-    the bytes themselves no longer say (a deterrent, not a proof: the page is
-    the one saying it)."""
+         files: list[bytes], broken: bool = False, note: str = "",
+         taken: Optional[list[Optional[str]]] = None, shift: Optional[int] = None) -> EquipmentCheck:
+    """File one sending of slot (`e`, `shift`) for its shift-day. Raises
+    :class:`Refused`; the caller then starts the worker (:func:`kick`) on the
+    returned row. `broken` / `note` are a tab from before 2026-12-09 and are
+    ignored. `taken` is the camera clock the page read off each photo before
+    shrinking it — used where the bytes themselves no longer say (a deterrent,
+    not a proof: the page is the one saying it)."""
     from app.services.leader_checklist import normalize_image
-    if not e.responsible_id or profile_vid(db, viewer_key) != e.responsible_id:
+    now_tz = datetime.now(TZ)
+    starts = shift_starts(db)
+    shift = sender_shift(db, e, profile_vid(db, viewer_key), shift, starts, now_tz)
+    if shift is None:
         raise Refused("not_yours", status=403)
-    day = today()
+    day = shift_day(db, shift, now_tz, starts)
     sent = (db.query(EquipmentCheck)
-            .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id == e.id)
+            .filter(EquipmentCheck.day == day, EquipmentCheck.equipment_id == e.id,
+                    EquipmentCheck.shift == shift)
             .order_by(EquipmentCheck.id).all())
     if sent and sent[-1].status == "pending":
         raise Refused("pending", status=409)
-    _, now = round_state(sent, rounds_on(day))
-    if now is None:
+    st = slot_state(sent, windows(e, shift, day, starts), day, now_tz)
+    if st["owed"] is None:
         raise Refused("done", status=409)
+    if st["status"] == "wait":
+        raise Refused("not_open", status=409, at=st["opens"].astimezone(TZ).strftime("%H:%M"))
+    now = st["owed"]
     if len(files) != PHOTOS:
         raise Refused("photos")
     shas: list[str] = []
@@ -436,7 +629,7 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
                              .join(EquipmentCheck, EquipmentCheck.id == EquipmentCheckPhoto.check_id)
                              .filter(EquipmentCheck.equipment_id == e.id,
                                      EquipmentCheckPhoto.sha.in_(shas)))}
-    now_local = datetime.now(TZ).replace(tzinfo=None)
+    now_local = now_tz.replace(tzinfo=None)
     said = list(taken or [])
     shots = []
     for i, raw in enumerate(files):
@@ -450,9 +643,8 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
         except ValueError:
             raise Refused("invalid_image", i)
         shots.append((data, shas[i], when))
-    c = EquipmentCheck(equipment_id=e.id, day=day, round_no=now, broken=bool(broken),
-                       note=(" ".join((note or "").split())[:NOTE_MAX] or None) if broken else None,
-                       status="pending",   # broken or not, the AI reads it (2026-12-08)
+    c = EquipmentCheck(equipment_id=e.id, day=day, shift=shift, round_no=now, due_at=st["due"],
+                       broken=False, note=None, status="pending",
                        author_key=viewer_key, author_name=(viewer_name or "")[:200])
     db.add(c)
     db.flush()
@@ -530,7 +722,7 @@ def process(check_id: int) -> None:
             if c is None or e is None:
                 return
             name, inv, day, who = title(e), e.inv_code or "", c.day, c.author_name or ""
-            tag = f"{c.round_no or 1}-raund" + (" · buzilgan" if c.broken else "")
+            tag = f"{c.shift or 1}-smena · {c.round_no or 1}-raund"
             held = [(p.id, p.data) for p in (db.query(EquipmentCheckPhoto).filter_by(check_id=check_id)
                                             .order_by(EquipmentCheckPhoto.slot))
                     if p.data and not p.file_id]
@@ -606,10 +798,13 @@ def sweep() -> None:
 
 
 def register_jobs() -> None:
-    """The retry sweep. Mirrored in passenger_wsgi.py."""
+    """The retry sweep and the rounds pass. Mirrored in passenger_wsgi.py."""
     try:
         from app.scheduler import schedule_interval
         schedule_interval("equipment-clean-sweep", sweep, minutes=5)
+        # the roll of rounds owed and their results, then the round reminders
+        from app.services import equipment_clean_rounds
+        schedule_interval("equipment-clean-rounds", equipment_clean_rounds.tick, minutes=1)
     except Exception:  # noqa: BLE001
         log.exception("equipment clean: could not register the sweep")
 

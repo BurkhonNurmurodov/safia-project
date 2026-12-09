@@ -11,7 +11,10 @@
 // card; for managers and admins, exceptions first — the day split by state on
 // top (a tap on a state filters the list), who has not sent beside it, the
 // list ordered dirty → unclear → not sent. One answer, two views: whoever holds
-// both switches between them.
+// both switches between them. Beside them (2026-12-09) «Tahlil» — how the
+// rounds ended over a period, people ranked (a responsible person alone reads
+// their own as «Natijalarim») — and, for the page's admins, «Raund vaqtlari»,
+// each machine's round windows per shift.
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
@@ -28,6 +31,8 @@ import { fill, useEcT } from "./equipmentClean/ecText";
 import MyMachines from "./equipmentClean/MyMachines";
 import Board from "./equipmentClean/Board";
 import ItemDialog from "./equipmentClean/ItemDialog";
+import Analysis from "./equipmentClean/Analysis";
+import Times from "./equipmentClean/Times";
 
 const KEY = "equipment-clean";
 const anyPending = (d) => !!d && [d.mine?.items, d.board?.items].some((l) => l?.some((i) => i.status === "pending"));
@@ -57,7 +62,7 @@ export default function EquipmentClean() {
     if (item) {
       const fresh = { ...item };
       delete fresh.history;
-      const swap = (list) => list.map((i) => (i.id === fresh.id ? { ...i, ...fresh } : i));
+      const swap = (list) => list.map((i) => (i.key === fresh.key ? { ...i, ...fresh } : i));
       qc.setQueryData([KEY, day], (d) => d && {
         ...d,
         mine: d.mine && { ...d.mine, items: swap(d.mine.items) },
@@ -77,17 +82,17 @@ export default function EquipmentClean() {
     const items = data?.mine?.items;
     if (!items) return;
     const was = seen.current;
-    seen.current = new Map(items.map((i) => [i.id, i.check ? `${i.check.id}:${i.check.status}` : ""]));
+    seen.current = new Map(items.map((i) => [i.key, i.check ? `${i.check.id}:${i.check.status}` : ""]));
     if (!was) return;
     for (const i of items) {
       const c = i.check;
-      if (!c || c.status === "pending" || was.get(i.id) !== `${c.id}:pending`) continue;
+      if (!c || c.status === "pending" || was.get(i.key) !== `${c.id}:pending`) continue;
       const round = (i.rounds?.length || 1) > 1 ? ` · ${fill(T.roundN, { i: c.round })}` : "";
       const msg = `${tx(i.name)}${round} — ${T.status[c.status] || c.status}`;
       if (c.status === "clean") show(msg, "success");
       else {
         show(msg, c.status === "dirty" ? "error" : "warning", undefined, {
-          action: { label: T.see, onClick: () => document.getElementById(`ec-m-${i.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }) },
+          action: { label: T.see, onClick: () => document.getElementById(`ec-m-${i.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }) },
         });
       }
     }
@@ -97,10 +102,16 @@ export default function EquipmentClean() {
   const hasBoard = !!data?.board;
   // Somebody who holds both opens on their own machines while they still owe
   // photos today, on the board once they do not.
-  const view = tab ?? (hasMine && (!hasBoard || owes(data)) ? "mine" : "board");
-  const lead = hasMine && hasBoard ? (
-    <SegmentedToggle asTabs fill={phone} value={view} onChange={setTab}
-      options={[["mine", T.tabMine], ["board", T.tabBoard]]} />
+  const views = [
+    hasMine && ["mine", T.tabMine],
+    hasBoard && ["board", T.tabBoard],
+    (hasMine || hasBoard) && ["analysis", hasBoard ? T.tabAnalysis : T.tabResults],
+    hasBoard && data?.admin && ["times", T.tabTimes],
+  ].filter(Boolean);
+  const auto = hasMine && (!hasBoard || owes(data)) ? "mine" : "board";
+  const view = views.some(([v]) => v === tab) ? tab : auto;
+  const lead = views.length > 1 ? (
+    <SegmentedToggle asTabs fill={phone} value={view} onChange={setTab} options={views} />
   ) : null;
 
   let body;
@@ -125,14 +136,18 @@ export default function EquipmentClean() {
       <div className="space-y-4">
         {lead && <div className="flex flex-wrap items-center gap-2">{lead}</div>}
         <MyMachines mine={data.mine} photos={data.photos} T={T} onSent={onSent}
-          onOpen={(item) => setOpened({ item, day: data.mine.day })} toast={toast.show} />
+          onOpen={(item) => setOpened({ item, day: item.day })} toast={toast.show} />
       </div>
     );
+  } else if (view === "analysis") {
+    body = <Analysis T={T} lead={lead} board={data.board} today={data.today} />;
+  } else if (view === "times") {
+    body = <Times T={T} lead={lead} toast={toast.show} />;
   } else if (hasBoard) {
     body = (
       <Board board={data.board} today={data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
         onDay={(d) => setDay(d >= data.today ? null : d)}
-        onOpen={(item) => setOpened({ item, day: data.board.day })} />
+        onOpen={(item) => setOpened({ item, day: item.day })} />
     );
   } else {
     body = (
