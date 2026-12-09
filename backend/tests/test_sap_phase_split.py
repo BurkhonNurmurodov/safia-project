@@ -229,5 +229,20 @@ class A1231LoneStep(unittest.TestCase):
         kept, _ = ops_for_day(self._ops(), self.DUE, D8, self.SKU)
         self.assertEqual(kept, [])        # 1860349's 0040 belongs to its finish day, 9.12
 
+class RestateKeepsAStepsFigure(unittest.TestCase):
+    """2026-12-09: a restated row whose pair reads 0 but whose early step reads
+    240 (S00001437 at A1231) is KEPT (`startup._sap_row_empty`)."""
+
+    def test_a_row_with_a_steps_figure_is_not_empty(self):
+        from types import SimpleNamespace as R
+        from app.startup import _sap_row_empty
+        kw = dict(plan_qty=0, actual_qty=0, plan_override=None, actual_override=None)
+        self.assertFalse(_sap_row_empty(R(**kw, sap_by_op={"0040": {"plan_qty": 240.0,
+                                                                     "actual_qty": 0.0}})))
+        self.assertTrue(_sap_row_empty(R(**kw, sap_by_op={"0040": {"plan_qty": 0.0}})))
+        self.assertTrue(_sap_row_empty(R(**kw, sap_by_op=None)))
+        self.assertFalse(_sap_row_empty(R(**{**kw, "plan_override": 5}, sap_by_op=None)))
+
+
 if __name__ == "__main__":
     unittest.main()

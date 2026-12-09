@@ -13436,6 +13436,19 @@ def sap_phase_split_artikova() -> None:
         db.close()
 
 
+def _sap_row_empty(r) -> bool:
+    """A restated pp_daily row carrying nothing: no SAP figure, no per-step
+    figure (`sap_by_op` — a phase-split pair whose own figure is 0 can still
+    hold its early step's: S00001437 at A1231 on 9.12, 0 for the pair and 240
+    for 0040, was dropped by the first A1231 restate), nothing typed."""
+    if float(r.plan_qty or 0) or float(r.actual_qty or 0):
+        return False
+    if r.plan_override is not None or r.actual_override is not None:
+        return False
+    return not any(float((v or {}).get(f) or 0)
+                   for v in (r.sap_by_op or {}).values() for f in ("plan_qty", "actual_qty"))
+
+
 # ── A2731's steps count on their own SAP date (docs/production-quantities.md)
 # 2026-12-08, the operator: S00001437's 0020 line at A2731 read 480 while its
 # supervisor said «there is no plan for today», and F00002080 Муравейник read
@@ -13478,8 +13491,7 @@ def a2731_base_day_before() -> None:
             res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
             db.flush()
             for r in rows:
-                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
-                        and r.plan_override is None and r.actual_override is None):
+                if _sap_row_empty(r):
                     db.delete(r)
             done.append((mid, len(pairs), res.get("days", 0)))
         db.add(AppSetting(key=A2731_SHIFT_FLAG, value=datetime.now(timezone.utc).isoformat()))
@@ -13508,7 +13520,9 @@ def a2731_base_day_before() -> None:
 # counting as a step — `pp_calc._steps_at`; the first run left F00002564 at 30.)
 # (And as `…_dec09c` once the lone step split like a pair: the 0040 line the
 # PF made that day, the 0060 «GP» line the order finishing that day.)
-A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09c"
+# (And as `…_dec09d`: `…_dec09c` dropped S00001437's row — 0 for the pair,
+# 240 for its 0040 — before `_sap_row_empty` read `sap_by_op`.)
+A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09d"
 
 
 def a1231_lone_own_date() -> None:
@@ -13542,8 +13556,7 @@ def a1231_lone_own_date() -> None:
             res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
             db.flush()
             for r in rows:
-                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
-                        and r.plan_override is None and r.actual_override is None):
+                if _sap_row_empty(r):
                     db.delete(r)
             done.append((mid, len(pairs), res.get("days", 0)))
         db.add(AppSetting(key=A1231_LONE_FLAG, value=datetime.now(timezone.utc).isoformat()))
@@ -13601,8 +13614,7 @@ def s182_a2751_own_date() -> None:
             res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
             db.flush()
             for r in rows:
-                if (not float(r.plan_qty or 0) and not float(r.actual_qty or 0)
-                        and r.plan_override is None and r.actual_override is None):
+                if _sap_row_empty(r):
                     db.delete(r)
             done.append((mid, res.get("days", 0)))
         db.add(AppSetting(key=S182_A2751_FLAG, value=datetime.now(timezone.utc).isoformat()))
