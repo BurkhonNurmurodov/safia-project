@@ -623,7 +623,10 @@ function ImpersonationBar() {
 // glass over it (`.hdr-on-backdrop`, index.css). It has to live here: inside
 // the page it would sit in `.page-enter`, whose transform makes a `fixed` box
 // the size of the content column instead of the screen.
-export default function Layout({ children, title, subtitle, bare = false, backdrop = null }) {
+// `fill`: the page IS one surface that scrolls by itself — a frame filling the
+// content column edge to edge, no padding, no width cap, <main> not scrolling
+// (a «Ta'lim» guide, pages/EducationGuide.jsx).
+export default function Layout({ children, title, subtitle, bare = false, backdrop = null, fill = false }) {
   const { t, lang } = useLang();
   const { auth } = useAuth();
   // Inside an app, the way back to the launcher sits beside the title — for
@@ -859,7 +862,9 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
             // element can reach past it: a sticky box stops at the scroll
             // container's padding edge, which left the appeal chat's composer
             // floating 16px above the screen with the thread showing beneath.
-            className="h-full overflow-y-auto overflow-x-hidden [--main-pad:1rem] md:[--main-pad:1.5rem] p-[var(--main-pad)]"
+            className={fill
+              ? "h-full overflow-hidden [--main-pad:0px]"
+              : "h-full overflow-y-auto overflow-x-hidden [--main-pad:1rem] md:[--main-pad:1.5rem] p-[var(--main-pad)]"}
           >
             {/* The column is bounded and centred so that on a wide desktop
                 monitor the content does not smear edge to edge — a table whose
@@ -871,8 +876,10 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
                 broken and puts a 44px tap target a thumb-width from the Back
                 button. One spacing step on top keeps the page ending where the
                 app ends. */}
-            <div className="page-enter mx-auto w-full"
-              style={{ maxWidth: "var(--content-max)", paddingBottom: "calc(var(--tg-safe-bottom, 0px) + 1rem)" }}>
+            <div className={fill ? "page-enter h-full w-full" : "page-enter mx-auto w-full"}
+              style={fill
+                ? { paddingBottom: "var(--tg-safe-bottom, 0px)" }
+                : { maxWidth: "var(--content-max)", paddingBottom: "calc(var(--tg-safe-bottom, 0px) + 1rem)" }}>
               {/* The innermost boundary, and the one that does the most work:
                   a table, chart or modal that throws costs the CONTENT column
                   and nothing else — the sidebar, the bell and the profile menu

@@ -111,6 +111,7 @@ const Arc = lazyWithReload(() => import("./pages/Arc"));
 const Education = lazyWithReload(() => import("./pages/Education"));
 const Exam = lazyWithReload(() => import("./pages/Exam"));
 const EducationLesson = lazyWithReload(() => import("./pages/EducationLesson"));
+const EducationGuide = lazyWithReload(() => import("./pages/EducationGuide"));
 const BroadcastReceivers = lazyWithReload(() => import("./pages/BroadcastReceivers"));
 const BroadcastRecord = lazyWithReload(() => import("./pages/BroadcastRecord"));
 const Gamification = lazyWithReload(() => import("./pages/Gamification"));
@@ -206,7 +207,7 @@ function preloadOpenedRoute() {
     } else if (first === "cells" && second) Page = CellDetails;
     else if (first === "tg-user") Page = TgProfile;
     else if (first === "technologists") Page = TECH_PAGES[second || ""];
-    else if (first === "education" && second) Page = EducationLesson;
+    else if (first === "education" && second) Page = second === "guide" ? EducationGuide : EducationLesson;
     else if (first === "targets" && second) Page = TargetGoal;
     else if (first === "assessment" && second) Page = AssessmentGrade;
     else if (first === "panel") {
@@ -917,6 +918,8 @@ function AppWithLang() {
                 can send a colleague the lesson they were both assigned. */}
             <Route path="/education" element={<AuthGate><RequirePage page="education"><Education /></RequirePage></AuthGate>} />
             <Route path="/education/:id" element={<AuthGate><RequirePage page="education"><EducationLesson /></RequirePage></AuthGate>} />
+            {/* A guide — a designed handbook a «Materiallar» link opens in the app. */}
+            <Route path="/education/guide/:slug" element={<AuthGate><RequirePage page="education"><EducationGuide /></RequirePage></AuthGate>} />
             {/* «Imtihon» — the dashboard exam a leader sits; a supervisor reads their unit. */}
             <Route path="/exam" element={<AuthGate><RequirePage page="exam"><Exam /></RequirePage></AuthGate>} />
             {/* Safia Honors — gamification design preview, admin-only demo (no page-access key). */}

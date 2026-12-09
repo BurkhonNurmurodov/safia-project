@@ -115,3 +115,56 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
   the Jurnal like a manager's (`education.material_sent`); a download, like
   every read, is not. Pinned by
   `test_learners_read_and_only_managers_write`.
+
+## Guides — a designed handbook as a page of «Ta'lim» (2026-12-09)
+
+The operator, sending the safety handbook as a zip (one `index.html` + seven
+pictures): «Mehnat muhofazasi va texnik xavfsizlik bosilganda shu sahifa
+sifatida ishlasin, bunda IMSdagi kabi 4 til bor, faqat light mode dark modeni
+taxla uzing» — read as: both themes, following the IMS's. The material of that name on «Materiallar» now opens the
+handbook INSIDE the app, in the IMS's language and theme.
+
+- **Where**: `/education/guide/:slug` (`pages/EducationGuide.jsx`, page key
+  `education` — whoever reads «Ta'lim»). The guides are `GUIDES` in
+  `frontend/src/guides/index.js` (slug → title in the four UI languages +
+  `load`); the first is `mehnat-muhofazasi`. An unknown slug is a 404 screen
+  with the way back to «Ta'lim».
+- **The guide keeps its own design** and runs in a frame filling the content
+  column — `Layout fill` (no padding, no width cap, `<main>` does not scroll;
+  the frame scrolls itself, so the guide's sticky header, its scroll
+  animations and the extinguisher player work as designed).
+- **The frame is `srcdoc`, never a URL.** The document (`guides/<slug>/
+  guide.html`) travels in a JS chunk (`?raw`) with its pictures as hashed
+  `/assets` files (`guides/<slug>/index.js` rewrites `img/x.jpg` and fills the
+  `IMG` map the script reads computed paths from). A separate `.html` would
+  open the IMS inside the frame in the Android app, which serves no HTML page
+  but `index.html` (`docs/android.md`). A srcdoc frame is same-origin and
+  carries the page's CSP — inline script and Google Fonts are already allowed,
+  so the CSP did not change (checked under the production header).
+- **ONE language and ONE theme — the IMS's.** The guide reads the IMS's
+  `localStorage` «lang» / «theme» before it paints, then the page posts
+  `{source: "ims", lang, theme}` into it on load and on every change. The
+  guide's own pill (Oʻz · Ўз · Ру · En = uz · uz_cyrl · ru · en) and its new
+  sun / moon button post `{source: "safia-guide", lang | theme}` back, and the
+  page makes it the IMS's (`setLang` — saved to the profile like the header's
+  switch; `toggle`). Messages are taken only from the frame's own window.
+- **Light mode is the dark design's twin** (`[data-theme=light]` in the
+  guide's stylesheet): white ground, navy ink, a deeper Safia pink `#BE2B67`
+  so pink words still read on white and on the cards (AA); the pink cards and
+  the extinguisher figure keep their light-pink ground in both themes.
+- **Links inside the frame**: a srcdoc frame resolves `#s1` against the IMS
+  page's address, so a plain anchor would load the IMS into the frame — the
+  guide scrolls in-page links itself, and hands a web link (the UNDP
+  evacuation PDF) to the page, which opens it in the browser (Telegram's own
+  opener inside Telegram — `utils/openLink.openExternal`).
+- **The material**: a link material whose address is a ROUTE of this platform
+  opens in the app (`utils/openLink.appPath` → `navigate`), any other address
+  in the browser as before; the bot still sends the full address. The one-shot
+  `startup.safety_guide_link` (`later`, once — `SAFETY_GUIDE_FLAG`) pointed
+  the link material(s) titled «Mehnat muhofazasi va texnik xavfsizlik» (case
+  and spaces folded) at `webapp_url` + `/education/guide/mehnat-muhofazasi`,
+  and DMs the admins the address it had (none matched → it says so, and
+  «Tahrirlash» sets it by hand).
+- **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
+  pictures and an `index.js` like the first), a row in `GUIDES`, and a link
+  material pointing at `/education/guide/<slug>`.

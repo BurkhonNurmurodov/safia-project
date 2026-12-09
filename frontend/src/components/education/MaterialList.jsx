@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
@@ -16,7 +17,8 @@ import { SkeletonTable } from "../ui/Skeleton";
 import { PickFilter } from "../ui/ColumnFilter";
 import { useToast } from "../ui/Toast";
 import { useTranslit } from "../../utils/transliterate";
-import { isWebSession, inTelegram } from "../../utils/session";
+import { isWebSession } from "../../utils/session";
+import { openExternal, appPath } from "../../utils/openLink";
 import { saveBlob } from "../../utils/exportXlsx";
 import { copyText } from "../../utils/copyText";
 import api from "../../utils/api";
@@ -57,16 +59,6 @@ async function sendPiece(make, onProgress) {
       await wait(2000 * (attempt + 1));
     }
   }
-}
-
-/** A link material opens in the real browser — inside Telegram a
- *  `target=_blank` is swallowed, so its own opener is asked first. */
-function openUrl(url) {
-  const tg = window?.Telegram?.WebApp;
-  if (inTelegram() && tg?.openLink) {
-    try { tg.openLink(url); return; } catch { /* the plain way below */ }
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 const deptName = (d, T) => (d === GENERAL ? T.matGeneral : T.dept[d] || d);
@@ -362,6 +354,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   const qc = useQueryClient();
   const toast = useToast();
   const web = isWebSession();
+  const navigate = useNavigate();
   const fDept = dept;
   const uploading = adding;
   const setUploading = (v) => onAdding?.(v);
@@ -395,7 +388,13 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   // A file kept in pieces is too big for the bot: a browser downloads it, and
   // inside Telegram — no downloads folder there — the tap says where to get it.
   const openFile = async (row, how = row.url ? "open" : web ? "download" : "send") => {
-    if (how === "open") { openUrl(row.url); return; }
+    // A link to a page of this platform (a «Ta'lim» guide) opens in the app;
+    // any other address in the real browser.
+    if (how === "open") {
+      const path = appPath(row.url);
+      if (path) navigate(path); else openExternal(row.url);
+      return;
+    }
     if (opening) return;
     if (how === "send" && row.sendable === false) {
       toast.show(fill(T.matBigOpen, { mb: wholeMb }), "info");

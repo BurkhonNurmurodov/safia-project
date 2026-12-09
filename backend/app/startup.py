@@ -16627,3 +16627,60 @@ def equipment_on_review_key() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+SAFETY_GUIDE_FLAG = "oneshot:safety_guide_link_dec09"
+SAFETY_GUIDE_TITLE = "mehnat muhofazasi va texnik xavfsizlik"
+SAFETY_GUIDE_PATH = "/education/guide/mehnat-muhofazasi"
+
+
+def safety_guide_link() -> None:
+    """Point the «Materiallar» link «Mehnat muhofazasi va texnik xavfsizlik» at
+    the guide the app now draws itself (2026-12-09, the operator: «… bosilganda
+    shu sahifa sifatida ishlasin»): `SAFETY_GUIDE_PATH` on the platform's own
+    address, which `MaterialList` opens inside the app (`utils/openLink.appPath`)
+    and the bot still sends as a link. Matched by title — case and spaces
+    folded — among LINK materials only; the address it had is named in the
+    report, so «Tahrirlash» can put it back. Once (`SAFETY_GUIDE_FLAG`)."""
+    from urllib.parse import urlsplit
+    from app.models import AssessmentMaterial
+
+    title = "«Materiallar» · «Mehnat muhofazasi va texnik xavfsizlik» → IMS ichidagi qo'llanma"
+    url = settings.webapp_url.rstrip("/") + SAFETY_GUIDE_PATH
+    host = (urlsplit(url).hostname or "").lower()
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=SAFETY_GUIDE_FLAG).first():
+            return
+        rows = [m for m in db.query(AssessmentMaterial)
+                .filter(AssessmentMaterial.url.isnot(None)).all()
+                if " ".join((m.title or "").split()).lower() == SAFETY_GUIDE_TITLE]
+        was = [f"#{m.id}: {m.url}" for m in rows if m.url != url]
+        now = datetime.now(timezone.utc)
+        for m in rows:
+            if m.url != url:
+                m.url, m.name = url, host[4:] if host.startswith("www.") else host
+                m.updated_at, m.updated_by = now, "startup · safety_guide_link"
+        db.add(AppSetting(key=SAFETY_GUIDE_FLAG, value=f"{len(was)} of {len(rows)} · {now.isoformat()}"))
+        db.commit()
+        print(f"[startup] safety guide link: {len(was)} of {len(rows)} material(s) → {url}")
+        if rows:
+            _dm_report("ok", title,
+                       status=f"{len(was)} ta havola yangilandi" if was else "Havola allaqachon shu manzilda edi",
+                       rows=[("🔗", "Yangi manzil", url), ("↩️", "Avvalgi manzil", was)],
+                       notes=[("ℹ️", "Endi material bosilganda qo'llanma IMS ichida ochiladi: 4 til va "
+                                     "yorug'/qorong'i rejim IMS bilan bir xil.")],
+                       open=("Ta'lim", "/education"))
+        else:
+            _dm_report("warn", title,
+                       status="Shu nomli havola-material topilmadi — hech narsa o'zgarmadi",
+                       rows=[("🔗", "Qo'llanma manzili", url)],
+                       notes=[("ℹ️", "«Ta'lim» → «Materiallar»da materialni «Tahrirlash» orqali shu "
+                                     "manzilga o'zgartiring.")],
+                       open=("Ta'lim", "/education"))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] safety guide link failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
