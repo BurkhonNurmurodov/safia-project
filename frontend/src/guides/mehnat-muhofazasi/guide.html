@@ -7,7 +7,7 @@
      as the srcdoc of a same-origin frame: its language and theme are the IMS's
      (localStorage «lang» / «theme», then the page's messages), and a change made
      here is handed back to the IMS. The light theme is the dark one's twin. -->
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}if(window.parent!==window)document.documentElement.dataset.framed=''</script>
 <title>Safia xavfsizlik qoʻllanmasi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&family=Montserrat:wght@600;700;800&display=swap">
@@ -65,6 +65,10 @@ p{margin:0}
 .thm:hover{color:var(--pink)}
 .thm svg{width:20px;height:20px}
 @media (max-width:400px){.top-g{gap:10px}.langs button{min-width:40px}.thm{margin-left:0;width:44px;height:44px}}
+/* Inside the IMS the guide is the whole screen: the way back is its header's first button. */
+.back{display:none;margin-left:0}
+html[data-framed] .back{display:grid}
+@media (max-width:370px){html[data-framed] .brand{display:none}}
 @media (max-width:980px){.nav{display:none}}
 
 /* hero */
@@ -286,7 +290,7 @@ dd{margin:6px 0 0;font-size:18px}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap top-g"><a class="brand" href="#top"><img src="img/logo.png" alt="Safia" width="40" height="40"></a><nav class="nav" id="nav"></nav><div class="langs" role="group" aria-label="Til / Тил / Язык / Language"><button type="button" data-lang="uz" aria-pressed="false">Oʻz</button><button type="button" data-lang="uzc" aria-pressed="false">Ўз</button><button type="button" data-lang="ru" aria-pressed="false">Ру</button><button type="button" data-lang="en" aria-pressed="false">En</button></div><button type="button" class="thm" id="thm"></button></div></header>
+<header class="top"><div class="wrap top-g"><button type="button" class="thm back" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button><a class="brand" href="#top"><img src="img/logo.png" alt="Safia" width="40" height="40"></a><nav class="nav" id="nav"></nav><div class="langs" role="group" aria-label="Til / Тил / Язык / Language"><button type="button" data-lang="uz" aria-pressed="false">Oʻz</button><button type="button" data-lang="uzc" aria-pressed="false">Ўз</button><button type="button" data-lang="ru" aria-pressed="false">Ру</button><button type="button" data-lang="en" aria-pressed="false">En</button></div><button type="button" class="thm" id="thm"></button></div></header>
 <main id="main"></main>
 <footer class="band foot" id="foot"></footer>
 <script>
@@ -475,6 +479,7 @@ const THEME_T = {
   ru: { light: 'Светлая тема', dark: 'Тёмная тема' },
   en: { light: 'Light mode', dark: 'Dark mode' },
 };
+const BACK_T = { uz: 'Orqaga', uzc: 'Орқага', ru: 'Назад', en: 'Back' };
 const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 const framed = window.parent !== window;
@@ -491,6 +496,8 @@ function paintTheme() {
   const lbl = (THEME_T[cur] || THEME_T.uz)[next];
   b.setAttribute('aria-label', lbl); b.title = lbl;
   b.innerHTML = theme === 'dark' ? SUN : MOON;
+  const k = document.getElementById('back');
+  if (k) { k.setAttribute('aria-label', BACK_T[cur] || BACK_T.uz); k.title = BACK_T[cur] || BACK_T.uz; }
 }
 function setTheme(th) {
   theme = th === 'light' ? 'light' : 'dark';
@@ -518,6 +525,7 @@ window.addEventListener('message', e => {
 document.addEventListener('click', e => {
   const lb = e.target.closest('.langs button');
   if (lb) { apply(lb.dataset.lang); tell({ lang: TO_IMS[lb.dataset.lang] }); return; }
+  if (e.target.closest('#back')) { tell({ close: true }); return; }
   if (e.target.closest('#thm')) { setTheme(theme === 'dark' ? 'light' : 'dark'); tell({ theme: theme }); return; }
   // A srcdoc frame resolves «#s1» against the IMS page's address, so a plain
   // anchor would load the IMS into the frame: in-page links scroll here, and a
@@ -554,6 +562,9 @@ document.addEventListener('click', e => {
   const li = e.target.closest('.hw li');
   if (li) li.parentElement.querySelectorAll('li').forEach(x => x.classList.toggle('on', x === li));
 });
+
+// Escape leaves the guide, as it leaves any full-screen view of the IMS.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && framed) tell({ close: true }); });
 
 let start = 'uz';
 try { start = FROM_IMS[localStorage.getItem('lang')] || 'uz'; } catch (e) {}

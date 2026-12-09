@@ -129,10 +129,24 @@ handbook INSIDE the app, in the IMS's language and theme.
   `frontend/src/guides/index.js` (slug → title in the four UI languages +
   `load`); the first is `mehnat-muhofazasi`. An unknown slug is a 404 screen
   with the way back to «Ta'lim».
-- **The guide keeps its own design** and runs in a frame filling the content
-  column — `Layout fill` (no padding, no width cap, `<main>` does not scroll;
-  the frame scrolls itself, so the guide's sticky header, its scroll
-  animations and the extinguisher player work as designed).
+- **It opens FULL SCREEN, at once** (the operator, the same day, on the first
+  version drawn inside the app's sidebar and header: «link bosilganda sahifa
+  to'liq ekran ochilsin birdaniga»). The page draws NO `Layout`: the frame is
+  a `fixed inset-0` box over the whole window, padded by the safe areas
+  (`--tg-safe-*` — Telegram's buttons, a phone's home bar) on the guide's own
+  ground. Not the browser's Fullscreen API — the window, not the monitor. The
+  frame scrolls itself, so the guide's sticky header, its scroll animations
+  and the extinguisher player work as designed. Without `Layout` the page
+  pings the activity register itself (`useActivityPing`). The 404 and the
+  «could not open» screens keep `Layout`.
+- **The way back**: the guide's header gets a ← button (first, before the
+  logo; shown only inside the IMS — `html[data-framed]`, set before the first
+  paint; labelled in the four languages), Escape (inside the frame or out —
+  not while a dialog is open), and Telegram's own Back button (shown while the
+  guide is open, hidden on leaving). All three post / call the same `close`:
+  back to the page the guide was opened from (`navigate(-1)`), or to
+  «Ta'lim» when the guide was the first page of the visit (a link from
+  outside). Below 370px wide the guide's logo makes room for the ← button.
 - **The frame is `srcdoc`, never a URL.** The document (`guides/<slug>/
   guide.html`) travels in a JS chunk (`?raw`) with its pictures as hashed
   `/assets` files (`guides/<slug>/index.js` rewrites `img/x.jpg` and fills the

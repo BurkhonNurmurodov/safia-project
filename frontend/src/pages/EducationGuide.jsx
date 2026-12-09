@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, WifiOff } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import { SkeletonBlock } from "../components/ui/Skeleton";
+import { hasOpenDialog } from "../components/ui/dialogLayers";
 import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
+import useActivityPing from "../hooks/useActivityPing";
 import { GUIDES } from "../guides";
 import { openExternal } from "../utils/openLink";
+import { inTelegram } from "../utils/session";
 
 const LANGS = ["uz", "uz_cyrl", "ru", "en"];
 
@@ -16,13 +19,20 @@ const LANGS = ["uz", "uz_cyrl", "ru", "en"];
  * of the app, opened from its «Materiallar» link (2026-12-09, the first being
  * «Mehnat muhofazasi va texnik xavfsizlik»).
  *
- * The guide keeps its own design and runs in a frame filling the content
- * column (`Layout fill`), its document handed over as `srcdoc`: same-origin,
- * so it reads the IMS's language and theme at start, and the bundle carries
- * it, so it opens alike in a browser, Telegram and the Android app. ONE
- * language and ONE theme: the IMS's. A change in the IMS is posted into the
- * guide; a pick on the guide's own switches is posted back here and made the
- * IMS's (`setLang` saves it to the profile too, as the header's switch does).
+ * It opens FULL SCREEN at once (the operator, the same day: «link bosilganda
+ * sahifa to'liq ekran ochilsin birdaniga»): no sidebar, no header — the guide
+ * is the whole window, inside the safe areas. The way back is the guide's own
+ * header's first button, Escape, and Telegram's Back button; it returns to
+ * where the reader came from, or to «Ta'lim» when the guide was opened by a
+ * link from outside.
+ *
+ * The guide keeps its own design and runs in a frame, its document handed
+ * over as `srcdoc`: same-origin, so it reads the IMS's language and theme at
+ * start, and the bundle carries it, so it opens alike in a browser, Telegram
+ * and the Android app. ONE language and ONE theme: the IMS's. A change in the
+ * IMS is posted into the guide; a pick on the guide's own switches is posted
+ * back here and made the IMS's (`setLang` saves it to the profile too, as the
+ * header's switch does).
  */
 export default function EducationGuide() {
   const { slug } = useParams();
@@ -30,10 +40,15 @@ export default function EducationGuide() {
   const { t, lang, setLang } = useLang();
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
+  const { pathname, key } = useLocation();
   const frame = useRef(null);
   const [doc, setDoc] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  // Layout pings the activity register on every other page; this one draws
+  // no Layout, so it pings itself.
+  useActivityPing(pathname);
 
   useEffect(() => {
     if (!guide) return undefined;
@@ -44,17 +59,24 @@ export default function EducationGuide() {
     return () => { live = false; };
   }, [guide, attempt]);
 
+  // Back to the page the guide was opened from; a guide opened from outside
+  // the app (the first entry of its history) goes to «Ta'lim».
+  const close = useCallback(() => {
+    if (key !== "default") navigate(-1);
+    else navigate("/education", { replace: true });
+  }, [key, navigate]);
+
   // What the guide must show — read by the message handler at the moment a
   // message arrives, so it never answers with a language from a past render.
-  const now = useRef({ lang, theme, setLang, toggle });
-  useEffect(() => { now.current = { lang, theme, setLang, toggle }; });
+  const now = useRef({ lang, theme, setLang, toggle, close });
+  useEffect(() => { now.current = { lang, theme, setLang, toggle, close }; });
   const post = useCallback(() => frame.current?.contentWindow?.postMessage(
     { source: "ims", lang: now.current.lang, theme: now.current.theme }, "*"), []);
 
   // The IMS → the guide, on every change of either.
   useEffect(() => { post(); }, [post, lang, theme, doc]);
 
-  // The guide → the IMS: it is ready, a pick on its switches, a web link.
+  // The guide → the IMS: it is ready, a pick on its switches, a web link, back.
   useEffect(() => {
     const onMessage = (e) => {
       const m = e.data;
@@ -64,10 +86,34 @@ export default function EducationGuide() {
       if (LANGS.includes(m.lang) && m.lang !== now.current.lang) now.current.setLang(m.lang);
       if ((m.theme === "light" || m.theme === "dark") && m.theme !== now.current.theme) now.current.toggle();
       if (typeof m.open === "string" && /^https?:\/\//i.test(m.open)) openExternal(m.open);
+      if (m.close === true && !hasOpenDialog()) now.current.close();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [post]);
+
+  // Escape while the focus is outside the frame (the guide answers its own)
+  // — only while the guide is the screen, not on the 404 or the failure.
+  const full = !!guide && !failed;
+  useEffect(() => {
+    if (!full) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !hasOpenDialog()) now.current.close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+
+  // Telegram's own Back button, at the top of a full-screen mini app.
+  useEffect(() => {
+    const tg = window.Telegram?.WebApp;
+    if (!inTelegram() || !tg?.BackButton || !tg.isVersionAtLeast?.("6.1")) return undefined;
+    const back = () => now.current.close();
+    try { tg.BackButton.onClick(back); tg.BackButton.show(); } catch { return undefined; }
+    return () => {
+      try { tg.BackButton.offClick(back); tg.BackButton.hide(); } catch { /* the bridge is gone */ }
+    };
+  }, []);
 
   if (!guide) {
     return (
@@ -103,7 +149,18 @@ export default function EducationGuide() {
   }
 
   return (
-    <Layout title={title} fill>
+    <div
+      className="fixed inset-0 z-40 flex"
+      // The guide's own ground, so nothing flashes before it paints — and
+      // under Telegram's buttons and a phone's home bar, where it never draws.
+      style={{
+        background: theme === "light" ? "#FFFFFF" : "#0D1330",
+        paddingTop: "var(--tg-safe-top, 0px)",
+        paddingBottom: "var(--tg-safe-bottom, 0px)",
+        paddingLeft: "var(--tg-safe-left, 0px)",
+        paddingRight: "var(--tg-safe-right, 0px)",
+      }}
+    >
       {doc == null ? (
         <SkeletonBlock className="h-full w-full" style={{ borderRadius: 0 }} />
       ) : (
@@ -113,10 +170,9 @@ export default function EducationGuide() {
           title={title}
           onLoad={post}
           className="block h-full w-full border-0"
-          // The guide's own ground, so nothing flashes before it paints.
-          style={{ background: theme === "light" ? "#FFFFFF" : "#0D1330" }}
+          style={{ background: "transparent" }}
         />
       )}
-    </Layout>
+    </div>
   );
 }
