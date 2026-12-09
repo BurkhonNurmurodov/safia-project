@@ -23,6 +23,15 @@ export const GUIDES = {
     },
     load: () => import("./yacheyka-tashkil-qilish/index.js"),
   },
+  "kundalik-kaizen": {
+    title: {
+      uz: "Kundalik kaizen — liderlar uchun o'quv qo'llanma",
+      uz_cyrl: "Кундалик кайдзен — лидерлар учун ўқув қўлланма",
+      ru: "Ежедневный кайдзен — учебное пособие для лидеров",
+      en: "Daily Kaizen — a training guide for leaders",
+    },
+    load: () => import("./kundalik-kaizen/index.js"),
+  },
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;

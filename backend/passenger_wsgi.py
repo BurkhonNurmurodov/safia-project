@@ -372,6 +372,8 @@ try:
     safety_guide_link()
     from app.startup import cell_guide_link
     cell_guide_link()
+    from app.startup import kaizen_guide_link
+    kaizen_guide_link()
     from app.startup import container_receive_brigadirs
     container_receive_brigadirs()
     from app.startup import container_flow_managers_alerts_on

@@ -16770,6 +16770,16 @@ CELL_GUIDE_FLAG = "oneshot:cell_guide_link_dec09"
 CELL_GUIDE_TITLES = ("yacheykani tashkil qilish bo'yicha o'quv qo'llanma",
                      "yacheyka tashkil qilish bo'yicha o'quv qo'llanma")
 CELL_GUIDE_PATH = "/education/guide/yacheyka-tashkil-qilish"
+KAIZEN_GUIDE_FLAG = "oneshot:kaizen_guide_link_dec09"
+KAIZEN_GUIDE_TITLES = ("o'quv qo'llanma",
+                       "kundalik kaizen",
+                       "kundalik kaizen o'quv qo'llanma",
+                       "kundalik kaizen — liderlar uchun o'quv qo'llanma",
+                       "kundalik kaizen - liderlar uchun o'quv qo'llanma",
+                       "kundalik kaizen liderlar uchun o'quv qo'llanma",
+                       "kundalik kaizen — liderlar uchun qo'llanma",
+                       "kundalik kaizen liderlar uchun qo'llanma")
+KAIZEN_GUIDE_PATH = "/education/guide/kundalik-kaizen"
 
 # Every apostrophe an Uzbek title is typed with — ʻ ʼ ‘ ’ ` ´ — read as one.
 _APOSTROPHES = str.maketrans({c: "'" for c in "\u02bb\u02bc\u2018\u2019`\u00b4"})
@@ -16782,13 +16792,15 @@ def _fold_title(text: str | None) -> str:
 
 
 def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
-                             name: str, who: str) -> None:
+                             name: str, who: str, at_most: int | None = None) -> None:
     """Point the «Materiallar» LINK material(s) titled one of `titles` (folded
     — `_fold_title`) at the in-app guide `path` on the platform's own address,
     which `MaterialList` opens inside the app (`utils/openLink.appPath`) and the
     bot still sends as a link. The address it had is named in the admins'
     report, so «Tahrirlash» can put it back; none matched → the report says so
-    and changes nothing. Once (`flag`)."""
+    and changes nothing; more than `at_most` matched (a title as plain as
+    «O'quv qo'llanma» may name more than one) → the report lists them and
+    changes nothing, an admin picks with «Tahrirlash». Once (`flag`)."""
     from urllib.parse import urlsplit
     from app.models import AssessmentMaterial
 
@@ -16802,6 +16814,19 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
         rows = [m for m in db.query(AssessmentMaterial)
                 .filter(AssessmentMaterial.url.isnot(None)).all()
                 if _fold_title(m.title) in titles]
+        if at_most is not None and len(rows) > at_most:
+            db.add(AppSetting(key=flag, value=f"0 of {len(rows)} · too many · "
+                                              f"{datetime.now(timezone.utc).isoformat()}"))
+            db.commit()
+            print(f"[startup] {who}: {len(rows)} materials match, none changed")
+            _dm_report("warn", title,
+                       status=f"Shu nomli {len(rows)} ta havola-material bor — hech biri o'zgartirilmadi",
+                       rows=[("🔗", "Qo'llanma manzili", url),
+                             ("📄", "Topilganlar", [f"#{m.id} «{m.title}»: {m.url}" for m in rows])],
+                       notes=[("ℹ️", "Kerakli materialni «Ta'lim» → «Materiallar»da «Tahrirlash» orqali "
+                                     "shu manzilga o'zgartiring.")],
+                       open=("Ta'lim", "/education"))
+            return
         was = [f"#{m.id}: {m.url}" for m in rows if m.url != url]
         now = datetime.now(timezone.utc)
         for m in rows:
@@ -16845,3 +16870,12 @@ def cell_guide_link() -> None:
     (2026-12-09, the operator: «buni ham qilib ber … bosilganda»)."""
     _point_material_at_guide(CELL_GUIDE_FLAG, CELL_GUIDE_TITLES, CELL_GUIDE_PATH,
                              "Yacheykani tashkil qilish bo'yicha o'quv qo'llanma", "cell_guide_link")
+
+
+def kaizen_guide_link() -> None:
+    """« O'quv Qo'llanma» — the daily-kaizen handbook for leaders — → its
+    in-app guide (2026-12-09, the operator: «buni ham qilib ber " O'quv
+    Qo'llanma" bosilganda»). One material only: the title is plain enough to
+    name another, so two or more are left for an admin to pick."""
+    _point_material_at_guide(KAIZEN_GUIDE_FLAG, KAIZEN_GUIDE_TITLES, KAIZEN_GUIDE_PATH,
+                             "O'quv qo'llanma · Kundalik kaizen", "kaizen_guide_link", at_most=1)

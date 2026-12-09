@@ -427,6 +427,8 @@ async def lifespan(app: FastAPI):
     later(safety_guide_link)              # 9 Dec: «Mehnat muhofazasi…» material → the in-app guide
     from app.startup import cell_guide_link
     later(cell_guide_link)                # 9 Dec: «Yacheykani tashkil qilish…» material → the in-app guide
+    from app.startup import kaizen_guide_link
+    later(kaizen_guide_link)              # 9 Dec: « O'quv Qo'llanma» (daily kaizen) material → the in-app guide
     from app.startup import container_receive_brigadirs
     later(container_receive_brigadirs)
     from app.startup import container_flow_managers_alerts_on

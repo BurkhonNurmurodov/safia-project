@@ -204,6 +204,25 @@ handbook INSIDE the app, in the IMS's language and theme.
   (case, spaces and every apostrophe spelling — ʻ ʼ ‘ ’ ` ´ → '), is one of
   `titles`. The second is `startup.cell_guide_link` (`CELL_GUIDE_FLAG`,
   titles «yacheykani / yacheyka tashkil qilish bo'yicha o'quv qo'llanma»).
+  `at_most` caps how many rows one may move: more matched → nothing changes
+  and the admins' report lists them, so an admin picks with «Tahrirlash».
+- **The third guide — «Kundalik kaizen — liderlar uchun o'quv qo'llanma»**
+  (`kundalik-kaizen`, the same day; the operator, sending its zip: «buni ham
+  qilib ber " O'quv Qo'llanma" bosilganda»). The team leaders' and
+  brigadirs' daily-kaizen handbook in six sections (kaizen and the leader's
+  day, team meetings with tick-off checklists, deputising / gemba / kaizen
+  audit, concerns and the five-level cascade by shift, indicators with the
+  takt and efficiency calculators, on-the-job training with the skills
+  matrix). Same wiring and the same light palette and tokens as the second
+  (`--onL`, `--pinkT`, `--pinkS`, `--pinkH`); its own light touches: the
+  audit's 0–5 score squares mix the DEEP pink over the card with navy digits
+  up to 3 and white from 4, the «2-yo'l» / «3-yo'l» tags deepened, white ink
+  on every pink fill that inherited the page's ink. Its flip cards' back face
+  is the design's `.back`, so the IMS's ← button here is `.imsback` /
+  `#imsback`. The material is moved by `startup.kaizen_guide_link`
+  (`KAIZEN_GUIDE_FLAG`): titled «O'quv qo'llanma» (as the operator named it)
+  or one of the guide's own titles, and `at_most=1` — a title that plain may
+  name another handbook, so two matches change nothing and are reported.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, and a link material pointing at
