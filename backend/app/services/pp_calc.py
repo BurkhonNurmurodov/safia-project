@@ -361,10 +361,29 @@ STEP_DATE_WCS: frozenset = frozenset({"A2731"})
 STEP_DATE_FROM = date(2026, 12, 8)
 
 
-def step_date(day, wc) -> bool:
-    """Does a step at `wc` count on its own SAP date on `day`? THE test."""
+# …and ONE product at one team the same way (2026-12-09, the operator).
+# ПФ Чизкейк Экзотик S00000182: its filling, step 0020 at A2751, is made the
+# day BEFORE its order finishes — order 1861228 (240 ШТ) has 0020 at A2751 on
+# 9.12 and 0040 / 0060 at A1443 / A1441 on 10.12, its finish — so its A2751
+# line read nothing on 9.12. «Can you appear for them this plan for that SAP
+# code and phase for this team». (SKU, team) → the step's own SAP date, from
+# the date beside it; the product's steps at other teams keep the finish day.
+STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
+    ("S00000182", "A2751"): date(2026, 12, 9),
+}
+
+
+def step_date(day, wc, sku=None) -> bool:
+    """Does a step at `wc` (of product `sku`) count on its own SAP date on
+    `day`? THE test — `STEP_DATE_WCS` for a whole team, `STEP_DATE_PAIRS`
+    for one product at one."""
     d = _as_day(day)
-    return d is not None and d >= STEP_DATE_FROM and _key(wc) in STEP_DATE_WCS
+    if d is None:
+        return False
+    if d >= STEP_DATE_FROM and _key(wc) in STEP_DATE_WCS:
+        return True
+    since = STEP_DATE_PAIRS.get((_key(sku), _key(wc)))
+    return since is not None and d >= since
 
 
 def step_day(due, sku, wc):
@@ -475,7 +494,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         if own_date(d, op.get("wc")):
             due = None          # its order's start day answers (`OWN_DATE_WCS`)
             own = started.get(op.get("order"), own)
-        elif step_date(d, op.get("wc")):
+        elif step_date(d, op.get("wc"),
+                       op.get("sku") or (order_sku or {}).get(op.get("order"))):
             due = None          # the step's own date answers (`STEP_DATE_WCS`)
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),

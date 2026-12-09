@@ -157,5 +157,33 @@ class StepShare(unittest.TestCase):
         self.assertEqual([r["sap_plan_qty"] for r in out["rows"]], [200, 600])
 
 
+class S182OwnDate(unittest.TestCase):
+    """2026-12-09: S00000182's steps at A2751 count on their own SAP date
+    (`pp_calc.STEP_DATE_PAIRS`) — order 1861228, 240, finishing 10.12."""
+    D9, D10 = date(2026, 12, 9), date(2026, 12, 10)
+    SKU = {"1861228": "S00000182", "1860699": "S00000182", "9": "F00001225"}
+    DUE = {"1861228": date(2026, 12, 10), "1860699": date(2026, 12, 9), "9": date(2026, 12, 10)}
+
+    def _ops(self):
+        return [
+            {"order": "1861228", "op": "0020", "wc": "A2751", "plan": 240, "date": "2026-12-09"},
+            {"order": "1861228", "op": "0040", "wc": "A1443", "plan": 240, "date": "2026-12-10"},
+            {"order": "1861228", "op": "0060", "wc": "A1441", "plan": 240, "date": "2026-12-10"},
+            {"order": "1860699", "op": "0020", "wc": "A2751", "plan": 240, "date": "2026-12-08"},
+            {"order": "9", "op": "0020", "wc": "A2751", "plan": 100, "date": "2026-12-10"},
+        ]
+
+    def test_the_filling_counts_today_and_the_rest_on_the_finish_day(self):
+        kept, _ = ops_for_day(self._ops()[:4], self.DUE, self.D9, self.SKU)
+        self.assertEqual([(o["order"], o["wc"]) for o in kept], [("1861228", "A2751")])
+        kept, _ = ops_for_day(self._ops()[:4], self.DUE, self.D10, self.SKU)
+        self.assertEqual(sorted((o["order"], o["wc"]) for o in kept),
+                         [("1861228", "A1441"), ("1861228", "A1443")])
+
+    def test_another_product_at_a2751_keeps_its_rule(self):
+        kept, other = ops_for_day(self._ops()[4:], self.DUE, self.D9, self.SKU)
+        self.assertEqual([o["order"] for o in kept], ["9"])      # F00001225: finish − 1
+
+
 if __name__ == "__main__":
     unittest.main()
