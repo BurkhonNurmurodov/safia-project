@@ -285,9 +285,31 @@ _PLACE_EXCLUSIONS = {
 _EXCLUDED_BRIGADIRS = {b for _p, b in _PLACE_EXCLUSIONS}
 
 
-def register_brigadir(place: str | None, brigadir: str | None) -> str | None:
+# ─── Keles B2B answers to no brigadir (the operator, 2026-12-09) ─────────────
+# «B2B» is the Keles B2B site, not a cell of any IMS unit, yet its rows name
+# Suvonov Elshod as «Отв. бригадир» under several spellings and places
+# («Келес», «келесb2b», «Келес B2B») — the exclusion above caught only one of
+# them. The operator: «remove from him all B2B problems, he is not
+# responsible for that». A row whose culprit code is B2B, or whose place
+# names B2B, counts for NO brigadir on every reader; it stays in the register.
+_B2B_FOLD = {ord("В"): "B", ord("в"): "B"}   # «В2В» typed on the Russian layout
+
+
+def _is_b2b(place: str | None, code: str | None) -> bool:
+    def key(v) -> str:
+        return _place_key(str(v).translate(_B2B_FOLD)).replace(" ", "")
+    if code and key(code) == "B2B":
+        return True
+    return bool(place) and "B2B" in key(place)
+
+
+def register_brigadir(place: str | None, brigadir: str | None,
+                      code: str | None = None) -> str | None:
     """The quality-register «Отв. бригадир» to resolve to a unit for ONE row —
-    None when that row must count for no brigadir (see _PLACE_EXCLUSIONS)."""
+    None when that row must count for no brigadir (see _PLACE_EXCLUSIONS and
+    `_is_b2b`; `code` is the row's «Номер виновного цеха»)."""
+    if brigadir and _is_b2b(place, code):
+        return None
     if brigadir:
         nb = _norm(brigadir)
         if nb in _EXCLUDED_BRIGADIRS and (_place_key(place), nb) in _PLACE_EXCLUSIONS:

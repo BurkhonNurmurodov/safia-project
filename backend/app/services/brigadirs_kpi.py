@@ -332,7 +332,7 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
     nobody: dict[str, int] = defaultdict(int)
     no_brigadir = 0
     for q in qrows:
-        name = register_brigadir(q.place, q.brigadir)
+        name = register_brigadir(q.place, q.brigadir, q.fault_code)
         hit = who(q.place, q.brigadir, q.fault_code, q.date).unit
         if not hit:
             if name:

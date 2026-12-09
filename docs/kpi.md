@@ -1328,6 +1328,20 @@ CURRENT «Boshqaruvchi». `services/quality_attribution.py` is THE rule
   1811, 6832, 1410, 0613, Suvonov's «B2B» Келес); registering those cells
   would move them onto the cell rule.
 
+### Keles B2B answers to no brigadir (`name_map._is_b2b`, 2026-12-09)
+
+The operator, on Suvonov Elshod's Quality page: «remove from him all B2B
+problems, he is not responsible for that». «B2B» (the Keles B2B site) is no
+cell on /cells, so its rows fell back to «Отв. бригадир» — Suvonov under
+several spellings and places («Келес», «келесb2b», «Келес B2B»); the
+2026-10-29 `_PLACE_EXCLUSIONS` pair caught only one of them. Now a row whose
+«Номер виновного цеха» is B2B, or whose place names B2B (folded, «В2В» on the
+Russian layout too), counts for NO brigadir — `register_brigadir(place,
+brigadir, code)`, so the Quality page, «Sifat nazorati %», the ranking,
+«Hisobotlar» and «Brigadirlar KPI»'s OKK all drop it at once. The rows stay in
+the register, under nobody. Any brigadir, not only Suvonov: no IMS unit runs
+B2B.
+
 ## «Brigadirlar KPI» — HR's monthly brigadir KPI (`/brigadirs-kpi`, 2026-11-02)
 
 The operator, on HR's July 2026 workbook: «Build for first 2 KPI categories

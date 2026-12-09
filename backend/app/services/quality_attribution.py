@@ -89,7 +89,7 @@ class Resolver:
                 unit = self.live.get(mid) if mid is not None else None
                 if unit is not None:
                     return Who(unit, cid, leader, "cell")
-        name = register_brigadir(place, brigadir)
+        name = register_brigadir(place, brigadir, code)
         hit = self.match.get(name) if name else None
         # Before a brigadir change the name meant the unit its person ran THEN.
         hit = self.live.get(era_unit(name, day)) or hit
