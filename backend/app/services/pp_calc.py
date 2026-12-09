@@ -422,6 +422,27 @@ STEP_SHARE: dict[tuple[str, str, str], float] = {
 STEP_SHARE_FROM = date(2026, 12, 9)
 
 
+# A product SAP counts in KILOGRAMS whose line is counted in PIECES (2026-12-09,
+# the operator): Экзотик Чизкейк п/ф S00000368 at A2731 — order 1861873, its
+# 0040 «Тесто» 2000 Г (= 2 kg, `pp_parser.GRAM_TO_KG`), the order itself in КГ —
+# read «SAP reja» 2 beside a typed ПЛАН of 240 pieces. «For every kilo it should
+# give 120 pieces». (SKU, team) → pieces per kg: every line of the pair reads
+# its SAP plan and SAP fakt multiplied, from `STEP_PIECES_FROM`, at the page.
+STEP_PIECES: dict[tuple[str, str], float] = {
+    ("S00000368", "A2731"): 120,
+}
+STEP_PIECES_FROM = date(2026, 12, 9)
+
+
+def step_pieces(day, sku, wc) -> float:
+    """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
+    — 1 for every pair `STEP_PIECES` does not name."""
+    d = _as_day(day)
+    if d is None or d < STEP_PIECES_FROM:
+        return 1
+    return STEP_PIECES.get((_key(sku), _key(wc))) or 1
+
+
 def step_share(day, sku, wc, op) -> float:
     """What a line of (`sku`, `wc`) pinned to step `op` divides its pair's SAP
     figures by on `day` — 1 for every line `STEP_SHARE` does not name."""
@@ -437,13 +458,14 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     the pair's own (`sap_plan` / `sap_actual`), except a line whose «Faza» is a
     single EARLY step of a phase-split pair (a key of `by_op`), which reads that
     step's numbers. A pair stored before the split (no `by_op`) reads as it did.
-    A step `STEP_SHARE` names reads its figures divided by its number."""
+    A step `STEP_SHARE` names reads its figures divided by its number, a pair
+    `STEP_PIECES` names them in pieces."""
     by_op = q.get("by_op") if q else None
     o = norm_op(op)
     if by_op and o and o in by_op:
         v = by_op.get(o) or {}
         q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
-    n = step_share(day, sku, wc, op)
+    n = step_share(day, sku, wc, op) / step_pieces(day, sku, wc)
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}

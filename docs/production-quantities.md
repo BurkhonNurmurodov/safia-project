@@ -396,6 +396,8 @@ inflated on both sides.
 
 > **A step can read a SHARE of its order (2026-12-09, `pp_calc.STEP_SHARE`).** Маленький эклер весовой F00000437 is made at A2733 in two steps of ONE order — 9.12: order 1861532, 600 КГ, its 0020 and its 0040 both at A2733 — so both catalog lines read «SAP reja» 600. The operator: «for 0020 phase the plan should be divided by 3 — if it's 600 then the SAP plan should show 200, and for phase 0040 … 600». A line whose «Faza» is a step `STEP_SHARE` names — (SKU, team, step) → a divisor — reads its pair's SAP plan AND SAP fakt divided by it (`line_sap`, given the line's SKU, team and the day by `compute_dashboard(day=…)`); every other line of the pair, an unpinned one included, reads them whole. Applied at the page from `STEP_SHARE_FROM` = 9.12 — nothing stored changes, a day before reads as it did — so it moves the SAP columns, «SAP reja»'s minutes, and ПЛАН/ФАКТ only for a unit that reads them from SAP (`sap_qty`). Another step is one more entry.
 
+> **…and a pair SAP counts in kg can read in PIECES (2026-12-09, `pp_calc.STEP_PIECES`).** Экзотик Чизкейк п/ф S00000368 at A2731 — order 1861873, its 0040 2000 Г (2 kg once grams read as kg), the order in КГ — read «SAP reja» **2** beside a typed ПЛАН of 240 pieces. The operator: «for every kilo it should give 120 pieces». (SKU, team) → pieces per kg: every line of the pair reads its SAP plan and SAP fakt multiplied (`line_sap`, beside `STEP_SHARE`), from `STEP_PIECES_FROM` = 9.12, at the page — nothing stored changes. Another product is one more entry.
+
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок
 col J), for **both shifts**, and on no other day.

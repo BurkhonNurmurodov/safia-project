@@ -147,6 +147,14 @@ class StepShare(unittest.TestCase):
         self.assertEqual(line_sap(self.Q, "0020", "F00000437", "A2731", self.D9)["sap_plan"], 600)
         self.assertEqual(line_sap(self.Q, "0020", "F00000437", "A2733", D8)["sap_plan"], 600)
 
+    def test_kilograms_read_in_pieces(self):
+        # S00000368 at A2731: order 1861873, 2000 Г = 2 kg → 240 pieces
+        q = {"sap_plan": 2.0, "sap_actual": 0.5}
+        got = line_sap(q, "0040", "S00000368", "A2731", self.D9)
+        self.assertEqual((got["sap_plan"], got["sap_actual"]), (240, 60))
+        self.assertEqual(line_sap(q, "0040", "S00000368", "A2731", D8)["sap_plan"], 2)
+        self.assertEqual(line_sap(q, "0040", "S00000368", "A1231", self.D9)["sap_plan"], 2)
+
     def test_the_page_prints_it(self):
         lines = [{"id": i, "sap_code": "F00000437", "name": "Маленький эклер весовой",
                   "work_center": "A2733", "labor_time": 288.0, "sort_order": i, "op": op}
