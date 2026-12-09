@@ -342,12 +342,16 @@ def splits_on(day) -> bool:
 
 def _steps_at(ops, order_sku: dict | None, wcs) -> dict:
     """{(SKU, work centre): (step, …) sorted} — every product's steps seen at
-    the `wcs` teams among `ops`."""
+    the `wcs` teams among `ops`. A step SAP plans 0 of is no step the team
+    makes (2026-12-09): order 1855786 carried a 0030 «Оформление» of 0 at A1231
+    beside F00002564's real 0040, and that one row made Тарт Ореховый a PF / GP
+    pair in every window holding 4.12 — its lone PF then read the order
+    finishing that day (30) instead of the PF made that day (10)."""
     seen: dict = {}
     for op in ops or ():
         wc = _key(op.get("wc"))
         o = norm_op(op.get("op"))
-        if wc not in wcs or not o:
+        if wc not in wcs or not o or not _f(op.get("plan")):
             continue
         sku = _key(op.get("sku") or (order_sku or {}).get(op.get("order")))
         if sku:

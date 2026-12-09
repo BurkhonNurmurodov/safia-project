@@ -13504,7 +13504,9 @@ def a2731_base_day_before() -> None:
 # order 1861553's 10. 9.12 on is restated once at A1231 for every unit whose
 # catalog has a line there — as `s182_a2751_own_date`: the snapshot zeroed,
 # re-joined from the stored files, a row left empty and untyped dropped.
-A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09"
+# (Run again as `…_dec09b` the same day, once a zero-quantity step stopped
+# counting as a step — `pp_calc._steps_at`; the first run left F00002564 at 30.)
+A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09b"
 
 
 def a1231_lone_own_date() -> None:

@@ -205,6 +205,13 @@ class A1231LoneStep(unittest.TestCase):
         self.assertEqual(sorted((o["order"], o["wc"], o["plan"]) for o in kept),
                          [("1860349", "A1464", 360), ("1861553", "A1231", 10)])
 
+    def test_a_zero_step_beside_it_makes_no_pair(self):
+        ops = self._ops() + [{"order": "1855786", "op": "0030", "wc": "A1231", "plan": 0.0,
+                              "date": "2026-12-04"}]
+        sku = {**self.SKU, "1855786": "F00002564"}
+        kept, _ = ops_for_day(ops, {**self.DUE, "1855786": date(2026, 12, 5)}, self.D9, sku)
+        self.assertEqual([o["plan"] for o in kept if o["wc"] == "A1231"], [10])
+
     def test_the_day_before_reads_as_it_did(self):
         kept, _ = ops_for_day(self._ops(), self.DUE, D8, self.SKU)
         self.assertEqual(kept, [])        # 1860349's 0040 belongs to its finish day, 9.12
