@@ -2686,6 +2686,9 @@ _LT_MESSAGES = {
         "pt_state_failed": "\u26a0\ufe0f Rad etildi \u00b7 0/{w} ball",
         "pt_state_undone": "\u274c Bajarilmadi \u00b7 0/{w} ball",
         "pt_state_expired": "\u23f1 Vaqt tugadi \u00b7 0/{w} ball",
+        "why_when": "Rasm olingan vaqt",
+        "why_what": "Rasm mazmuni",
+        "why_unreadable": "Rasm o'qilmadi",
         "camera_prompt": "📌 {task}\n\n📷 Bu vazifaning rasmi ILOVADA olinadi — quyidagi tugmani bosing.\n\n📸 {k}/{min} rasm olindi.",
         "camera_ready": "📌 {task}\n\n✅ {k}/{min} rasm olindi — vazifa bajarildi.\n\nRasmni almashtirish yoki qo'shish uchun tugmani bosing.",
         "camera_hours": "\n\n🕒 Tavsiya etilgan vaqt: {lo} — {hi}. Undan tashqarida olingan rasm «kech» deb belgilanadi.",
@@ -2875,6 +2878,9 @@ _LT_MESSAGES = {
         "pt_state_failed": "\u26a0\ufe0f Рад этилди \u00b7 0/{w} балл",
         "pt_state_undone": "\u274c Бажарилмади \u00b7 0/{w} балл",
         "pt_state_expired": "\u23f1 Вақт тугади \u00b7 0/{w} балл",
+        "why_when": "Расм олинган вақт",
+        "why_what": "Расм мазмуни",
+        "why_unreadable": "Расм ўқилмади",
         "camera_prompt": "📌 {task}\n\n📷 Бу вазифанинг расми ИЛОВАДА олинади — қуйидаги тугмани босинг.\n\n📸 {k}/{min} расм олинди.",
         "camera_ready": "📌 {task}\n\n✅ {k}/{min} расм олинди — вазифа бажарилди.\n\nРасмни алмаштириш ёки қўшиш учун тугмани босинг.",
         "camera_hours": "\n\n🕒 Тавсия этилган вақт: {lo} — {hi}. Ундан ташқарида олинган расм «кеч» деб белгиланади.",
@@ -3063,6 +3069,9 @@ _LT_MESSAGES = {
         "pt_state_failed": "\u26a0\ufe0f Отклонено \u00b7 0/{w} баллов",
         "pt_state_undone": "\u274c Не выполнено \u00b7 0/{w} баллов",
         "pt_state_expired": "\u23f1 Время вышло \u00b7 0/{w} баллов",
+        "why_when": "Время съёмки",
+        "why_what": "Содержание фото",
+        "why_unreadable": "Фото не читается",
         "camera_prompt": "📌 {task}\n\n📷 Фото для этой задачи снимается В ПРИЛОЖЕНИИ — нажмите кнопку ниже.\n\n📸 Снято {k}/{min} фото.",
         "camera_ready": "📌 {task}\n\n✅ Снято {k}/{min} фото — задача выполнена.\n\nЧтобы заменить или добавить фото, нажмите кнопку.",
         "camera_hours": "\n\n🕒 Рекомендуемое время: {lo} — {hi}. Снимок вне этого промежутка помечается как «поздний».",
@@ -3251,6 +3260,9 @@ _LT_MESSAGES = {
         "pt_state_failed": "\u26a0\ufe0f Rejected \u00b7 0/{w} points",
         "pt_state_undone": "\u274c Not done \u00b7 0/{w} points",
         "pt_state_expired": "\u23f1 Time ran out \u00b7 0/{w} points",
+        "why_when": "When the photo was taken",
+        "why_what": "What the photo shows",
+        "why_unreadable": "The photo could not be read",
         "camera_prompt": "📌 {task}\n\n📷 This task's photo is taken IN THE APP — tap the button below.\n\n📸 {k}/{min} photos taken.",
         "camera_ready": "📌 {task}\n\n✅ {k}/{min} photos taken — task done.\n\nTap the button to replace or add a photo.",
         "camera_hours": "\n\n🕒 Expected hours: {lo} — {hi}. A shot taken outside them is marked «late».",
@@ -3383,6 +3395,40 @@ _LT_MESSAGES = {
 
 def _lt(lang: str, key: str) -> str:
     return _LT_MESSAGES.get(lang, _LT_MESSAGES["uz"]).get(key, _LT_MESSAGES["uz"].get(key, key))
+
+
+_LT_DATE_FLAGS = {"no_date", "date_mismatch"}
+
+
+def _lt_why(db, rev, lang: str) -> str:
+    """An AI verdict as the two checks it is made of — WHEN the photo was taken
+    and WHAT it shows — the failing one first (❌), the passing one after (✅).
+
+    The model's prose describes only the photo; the date verdict is the
+    backend's arithmetic (`leader_ai.date_prose`) and never reached the bot. A
+    proof refused for its clock alone read «…reja yopilgani tasdiqlangan» under
+    «Rad etildi · 0/10» — which a leader takes for a system error (the
+    operator, 2026-12-09). Plain text: the cards go out with no parse_mode.
+    """
+    prose = (getattr(rev, f"reason_{lang}", None) or rev.reason_ru
+             or rev.reason_uz or rev.reason_en or "").strip()[:400]
+    flags = set(rev.flags or [])
+    if not flags:
+        return prose
+    rule = leader_ai.date_rule_for(db, rev.task_id, rev.manager_id,
+                                   rev.leader_id, rev.shift, date=rev.date)
+    when = ""
+    if rule.checked and (rule.dayed or rule.timed):
+        when = leader_ai.date_prose(
+            rev.clocks, rev.date, rule.win, check=rule.checked, days=rule.dayed,
+            times=rule.timed, plus=rule.plus, shift=rev.shift).get(lang, "")
+    checks = [(bool(flags & _LT_DATE_FLAGS), "why_when", when),
+              (bool(flags - _LT_DATE_FLAGS),
+               "why_unreadable" if "unreadable" in flags else "why_what", prose)]
+    checks.sort(key=lambda c: not c[0])          # the failing check leads
+    return "\n\n".join(
+        f"{'❌' if bad else '✅'} {_lt(lang, key)}" + (f"\n{text}" if text else "")
+        for bad, key, text in checks if bad or text)
 
 
 _LT_CAPTURE_TTL = timedelta(minutes=30)
@@ -3863,8 +3909,12 @@ def _lt_pt_task_view(db, tid: int, pid: int, lang: str, chat_id: int,
                    "autofail": "pt_state_undone"}.get(state, "pt_state_undone")
             text += _lt(lang, key).format(w=weight)
             # The AI's own words, when it has any — the leader is entitled to read
-            # the reason a task they cannot change any more was rejected.
-            if rev is not None and getattr(rev, f"reason_{lang}", None):
+            # the reason a task they cannot change any more was rejected. A
+            # rejection leads with the check that failed (`_lt_why`).
+            why = _lt_why(db, rev, lang) if rev is not None and state == "rejected" else ""
+            if why:
+                text += "\n\n" + why
+            elif rev is not None and getattr(rev, f"reason_{lang}", None):
                 text += "\n\n" + getattr(rev, f"reason_{lang}")[:400]
             elif not entry.done and entry.reason:
                 text += "\n\n" + entry.reason[:400]
@@ -5860,10 +5910,7 @@ def _ad_card(db, d, lang: str) -> str:
         or db.query(LeaderAiReview).filter_by(ref=d.ref).first()
     verdict = "—"
     if rev is not None:
-        flags = ", ".join(rev.flags or []) or "—"
-        prose = (getattr(rev, f"reason_{lang}", None) or rev.reason_ru
-                 or rev.reason_uz or rev.reason_en or "").strip()
-        verdict = f"[{flags}] {prose}".strip()[:600]
+        verdict = _lt_why(db, rev, lang) or "—"
     else:
         # An objection to an AUTOMATIC check carries no AI verdict: the card
         # says what the check found and at what hour instead (`auto_entry`).

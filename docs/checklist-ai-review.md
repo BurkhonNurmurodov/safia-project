@@ -925,3 +925,20 @@ a new line tells the reviewer a scrollbar proves nothing either way.
   the function and its call in BOTH entrypoints once it has landed.
 - Like every criteria edit, it reaches proofs reviewed AFTER it. A proof
   already failed for the scrollbar is put right by «Qayta tekshirish».
+
+## A rejection says which check failed (bot cards, 9 December 2026)
+
+The operator, 2026-12-09: a proof refused for its clock alone showed the leader
+only the model's prose — «…reja yopilgani tasdiqlangan» under «Rad etildi ·
+0/10 ball» — which reads as «everything was fine, the system made a mistake».
+The prose only ever describes the photo; the date verdict is the backend's
+(`leader_ai.date_prose`) and the bot never printed it.
+
+A rejected task's bot card (and the brigadir's objection card «AI xulosasi»,
+which printed raw codes like `[date_mismatch]`) now goes through ONE helper,
+`telegram_bot._lt_why`: the verdict as its two checks, the failing one first —
+«❌ Rasm olingan vaqt» + the date sentence, «❌ Rasm mazmuni» + the model's prose
+(«Rasm o'qilmadi» for `unreadable`) — and the passing one after it with ✅. The
+date line is left out where the task's date is not checked. The date rule is
+the one `date_rule_for` resolves for the row, so the card, the web verdict and
+the reports say the same sentence. Test: `tests/test_bot_rejection_why.py`.
