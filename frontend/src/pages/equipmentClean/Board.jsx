@@ -1,30 +1,40 @@
-// «Uskunalar tozaligi» — the managers' day: exceptions first. The card on top
-// says how many machines are clean and shows the rest of the day split by
-// state; a tap on a state filters the list to it. Beside it, who has not sent
-// yet. The list itself comes dirty → unclear → not sent → checking → clean
-// (the server's order), so what needs a person is always on top. A machine is
-// owed three rounds a day (2026-12-08): its state is the round owed now — «not
-// sent» while round 2 waits — and its dots show every round. A row is a
-// machine on ONE shift (2026-12-09: each shift has its own person), and where
-// the rounds have hours a round not open yet is «Kutilmoqda» and one unsent
-// past its window «Kechikmoqda». «Buzilgan» as a STATE is only a day before
-// 2026-12-08, when a broken machine was not judged.
+// «Uskunalar tozaligi» · «Nazorat» — the managers' view: the period and its
+// day on ONE page (2026-12-09; «Kunlik nazorat» and «Tahlil» before).
+//
+// Insight: a manager asks two things at once — is anything wrong today, and
+// is it getting better — and a day only makes sense against its neighbours.
+// Concept: the period is a row of days and today is its live last day. On top
+// the period's PULSE (its score, and every day a column split by how its
+// rounds ended); a column opens that day below, where the day reads as before:
+// exceptions first — the day split by state (a tap on a state filters the
+// list), who has not sent beside it, the list ordered dirty → unclear → not
+// sent. Under the day, the period's people ranked and what the AI found. ONE
+// set of filters (plant → shift → brigadir → person) narrows all of it.
+//
+// A machine is owed three rounds a day (2026-12-08): its state is the round
+// owed now — «not sent» while round 2 waits — and its dots show every round. A
+// row is a machine on ONE shift (2026-12-09: each shift has its own person),
+// and where the rounds have hours a round not open yet is «Kutilmoqda» and one
+// unsent past its window «Kechikmoqda». «Buzilgan» as a STATE is only a day
+// before 2026-12-08, when a broken machine was not judged.
 import { useMemo, useState } from "react";
 import { inFactory } from "../../context/FactoryContext";
 import { useNavigate } from "react-router-dom";
-import { CircleDot, Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
+import { Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { SplitBar, SplitLegend, FigureList } from "../../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
 import SearchInput from "../../components/ui/SearchInput";
 import Pagination from "../../components/ui/Pagination";
 import DayStepper from "../../components/ui/DayStepper";
+import DateRangePicker from "../../components/ui/DateRangePicker";
 import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
 import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import CellLink from "../../components/ui/CellLink";
 import { FilterPanel, PickFilter } from "../../components/ui/ColumnFilter";
 import { useFactorySection, useFactoryIn } from "../../components/ui/FactorySelect";
+import { useFactoryParams } from "../../context/FactoryContext";
 import { PersonLink, useCanOpen } from "../../components/people/peopleUtil";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -32,7 +42,8 @@ import { latinFold } from "../../utils/latinCode";
 import useIsMobile from "../../hooks/useIsMobile";
 import { fill } from "./ecText";
 import { RoundDots, StatusTag } from "./parts";
-import { ORDER, STATUS, hhmm, useWhere } from "./ecUtil";
+import { ORDER, SCORE_FROM, STATUS, hhmm, useAnalysis, usePeriod, useWhere } from "./ecUtil";
+import { Findings, Pulse, Ranking } from "./Analysis";
 
 const NONE = "none";
 const PAGE = 50;
@@ -40,7 +51,7 @@ const unitOf = (i) => (i.unit == null ? NONE : String(i.unit));
 // The bar reads like a progress bar: clean grows from the left.
 const BAR = [...ORDER].reverse();
 
-export default function Board({ board, today, photos, rounds, onDay, T, onOpen, lead }) {
+export default function Board({ board, today, asked, photos, rounds, onDay, T, onOpen, lead }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const navigate = useNavigate();
@@ -54,6 +65,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   const [status, setStatus] = useState(null);
   const [shiftSel, setShift] = useState("");
   const [search, setSearch] = useState("");
+  const [from, to, setFrom, setTo] = usePeriod(today);
   const isToday = board.day === today;
 
   // ── scope: plant → brigadir → responsible person (each narrows the next) ──
@@ -73,12 +85,27 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   }, [inPlant, tl, T]);
   const unit = unitOpts.some((o) => o.value === unitSel) ? unitSel : "";
   const inUnit = useMemo(() => inPlant.filter((i) => !unit || unitOf(i) === unit), [inPlant, unit]);
+  const unitLabel = unitOpts.find((o) => o.value === unit)?.label || "";
+  const pickUnit = (v) => { setUnit(v); setPerson(""); };
+  // The filters in force are ONE answer for the day below and the period
+  // above: the same plant, shift, brigadir and person go to the server.
+  const person = personSel;
+  const base = useMemo(() => ({
+    date_from: from, date_to: to,
+    ...(shiftSel ? { shift: shiftSel } : {}),
+    ...(unit ? { unit } : {}),
+    ...(person ? { person } : {}),
+  }), [from, to, shiftSel, unit, person]);
+  const q = useAnalysis(useFactoryParams(base));
+  const data = q.data;
+  // who answers in the brigadir's reach on the day, and who answered in the period
   const personOpts = useMemo(() => {
     const seen = new Map();
     for (const i of inUnit) if (i.person) seen.set(String(i.person.vid), tl(i.person.name));
+    for (const p of data?.people || []) if (!seen.has(String(p.vid))) seen.set(String(p.vid), tl(p.name));
+    if (person && !seen.has(person)) seen.set(person, person);
     return [...seen].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  }, [inUnit, tl]);
-  const person = personOpts.some((o) => o.value === personSel) ? personSel : "";
+  }, [inUnit, data, person, tl]);
   const scoped = useMemo(
     () => inUnit.filter((i) => !person || String(i.person?.vid) === person),
     [inUnit, person],
@@ -123,9 +150,6 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
   // A state the scope does not hold is not named — unless it is the pick in
   // force, which must stay where it can be taken back.
   const legend = parts.filter((p) => p.value > 0 || p.key === status);
-  // «broken» is a state of the days before 2026-12-08 only: offered where it is
-  const picks = ORDER.filter((s) => s !== "broken" || count.broken > 0 || status === "broken");
-
   const sections = [
     ...(factorySection ? [factorySection] : []),
     {
@@ -139,10 +163,10 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
     },
     {
       key: "unit", icon: ShieldCheck, label: T.fUnit, pinned: true,
-      active: unit !== "", display: unitOpts.find((o) => o.value === unit)?.label || "",
-      onClear: () => setUnit(""),
+      active: unit !== "", display: unitLabel,
+      onClear: () => pickUnit(""),
       render: ({ close } = {}) => (
-        <PickFilter searchable close={close} value={unit} onChange={setUnit}
+        <PickFilter searchable close={close} value={unit} onChange={pickUnit}
           opts={[{ value: "", label: t("filter.all") }, ...unitOpts]} />
       ),
     },
@@ -153,16 +177,7 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
       render: ({ close } = {}) => (
         <PickFilter searchable close={close} value={person} onChange={setPerson}
           opts={[{ value: "", label: t("filter.all") }, ...personOpts]}
-          note={unit ? fill(t("plan.narrowedBy"), { x: unitOpts.find((o) => o.value === unit)?.label, n: personOpts.length }) : null} />
-      ),
-    },
-    {
-      key: "status", icon: CircleDot, label: T.fStatus, pinned: true,
-      active: status != null, display: status ? T.status[status] : "",
-      onClear: () => setStatus(null),
-      render: ({ close } = {}) => (
-        <PickFilter close={close} value={status ?? ""} onChange={(v) => setStatus(v || null)}
-          opts={[{ value: "", label: t("filter.all") }, ...picks.map((s) => ({ value: s, label: `${T.status[s]} · ${count[s] || 0}` }))]} />
+          note={unit ? fill(t("plan.narrowedBy"), { x: unitLabel, n: personOpts.length }) : null} />
       ),
     },
   ];
@@ -266,12 +281,22 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
       )}
     </div>
   );
+  // the ranking's squares: the period's last two weeks
+  const squares = (data?.days || []).slice(-14).map((d) => d.day);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {lead}
-        <DayStepper value={board.day} onChange={onDay} max={today} />
+        <DateRangePicker compactLabel dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
+          setDateFrom={setFrom} setDateTo={setTo} />
         <FilterPanel sections={sections} />
+      </div>
+
+      <Pulse q={q} from={from} to={to} picked={asked} onPick={onDay} T={T} />
+
+      <div className="flex items-center gap-3 pt-1">
+        <DayStepper value={asked} onChange={onDay} max={today} />
+        <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border)" }} />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -347,6 +372,9 @@ export default function Board({ board, today, photos, rounds, onDay, T, onOpen, 
       </TableCard>
       <Pagination page={page} pageCount={pageCount} total={rows.length} pageSize={PAGE}
         onPage={(v) => setPageAt({ at: fkey, v })} />
+
+      {data?.people?.length > 0 && <Ranking people={data.people} days={squares} A={T.an} />}
+      {data && <Findings data={data} T={T} />}
     </div>
   );
 }

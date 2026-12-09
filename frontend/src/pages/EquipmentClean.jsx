@@ -11,9 +11,11 @@
 // card; for managers and admins, exceptions first — the day split by state on
 // top (a tap on a state filters the list), who has not sent beside it, the
 // list ordered dirty → unclear → not sent. One answer, two views: whoever holds
-// both switches between them. Beside them (2026-12-09) «Tahlil» — how the
-// rounds ended over a period, people ranked (a responsible person alone reads
-// their own as «Natijalarim») — and, for the page's admins, «Raund vaqtlari»,
+// both switches between them. Since 2026-12-09 the managers' view is
+// «Nazorat»: the period's pulse on top — how its rounds ended, day by day, a
+// day column opening that day below — then the day, then the people ranked
+// and what the AI found (Board.jsx). A responsible person alone reads their
+// own period as «Natijalarim»; the page's admins also set «Raund vaqtlari»,
 // each machine's round windows per shift.
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,7 +33,7 @@ import { fill, useEcT } from "./equipmentClean/ecText";
 import MyMachines from "./equipmentClean/MyMachines";
 import Board from "./equipmentClean/Board";
 import ItemDialog from "./equipmentClean/ItemDialog";
-import Analysis from "./equipmentClean/Analysis";
+import MyResults from "./equipmentClean/Analysis";
 import Times from "./equipmentClean/Times";
 
 const KEY = "equipment-clean";
@@ -105,7 +107,7 @@ export default function EquipmentClean() {
   const views = [
     hasMine && ["mine", T.tabMine],
     hasBoard && ["board", T.tabBoard],
-    (hasMine || hasBoard) && ["analysis", hasBoard ? T.tabAnalysis : T.tabResults],
+    hasMine && !hasBoard && ["results", T.tabResults],
     hasBoard && data?.admin && ["times", T.tabTimes],
   ].filter(Boolean);
   const auto = hasMine && (!hasBoard || owes(data)) ? "mine" : "board";
@@ -139,13 +141,13 @@ export default function EquipmentClean() {
           onOpen={(item) => setOpened({ item, day: item.day })} toast={toast.show} />
       </div>
     );
-  } else if (view === "analysis") {
-    body = <Analysis T={T} lead={lead} board={data.board} today={data.today} />;
+  } else if (view === "results") {
+    body = <MyResults T={T} lead={lead} today={data.today} />;
   } else if (view === "times") {
     body = <Times T={T} lead={lead} toast={toast.show} />;
   } else if (hasBoard) {
     body = (
-      <Board board={data.board} today={data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
+      <Board board={data.board} today={data.today} asked={day ?? data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
         onDay={(d) => setDay(d >= data.today ? null : d)}
         onOpen={(item) => setOpened({ item, day: item.day })} />
     );

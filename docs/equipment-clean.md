@@ -481,7 +481,8 @@ rulings, asked one by one the same day:
   (orange «Muddat 10:00 da tugagan» once late), the button saying «08:00 da
   ochiladi» while the window is shut. The board has a «Smena» filter and
   column, `late` / `wait` states (late counts as «not sent» on the card beside),
-  and the unassigned line per shift. **«Tahlil»** (`GET /analysis`, a
+  and the unassigned line per shift. **«Tahlil»** (merged into «Nazorat» the
+  same day — below; `GET /analysis`, a
   responsible person alone sees «Natijalarim»): the score as a split of how the
   rounds ended, first-try clean % and on-time %, the trend, the podium and the
   ranking (places never skip — 1, 1, 2), each person's days as a grid in the
@@ -491,6 +492,44 @@ rulings, asked one by one the same day:
   machines, set one shift's windows on all of them, or tap one machine's shift;
   every change is a «Jurnal» row. The /equipment form has the 2-smena person and
   both shifts' windows (`RoundTimes.jsx`, shared).
+
+### «Nazorat» — the day and the period on ONE page (2026-12-09)
+
+The operator: «merge these pages» — «Kunlik nazorat» and «Tahlil» are one
+view, **«Nazorat»** (`Board.jsx`, built from `Analysis.jsx`'s `Pulse`,
+`Ranking`, `Findings`). Concept: the period is a row of days and today is its
+live last day.
+
+- **Toolbar**: the period (`DateRangePicker`, from `SCORE_FROM`, the last 30
+  days by default — `usePeriod`, which FOLLOWS today until the reader picks a
+  range, so a page left open over midnight moves with the board) and ONE
+  `FilterPanel` — plant → shift →
+  brigadir → person. The same picks narrow the day's list on the client and go
+  to `/analysis` as its params, so the day and the period never disagree. A
+  brigadir pick clears the person; a person stays picked until cleared (their
+  name is offered from the day's board and the period's people). The status is
+  no longer a toolbar filter: the day card's legend is it.
+- **The pulse** (one card, one shape while reading, failed, empty or scored, so
+  the day under it never moves): the period's «Toza va o'z vaqtida» %, its
+  rounds, first-try clean % and on-time % (a share with no rounds to count is
+  «—» with no bar, never an empty bar — no machine has windows yet), and every
+  day a column split by how its rounds ended (passed at the bottom; weeks past
+  three months, months past two years; today counts its rounds as they settle —
+  `useAnalysis` reads again every minute). A day column at least 14px wide
+  (`PICK_PX`) is a button that opens that day below and is ringed while
+  picked (a box-shadow — `outline` stays the keyboard's); a column is never
+  wider than 28px (`COL_MAX`), so a short period stands at the right edge with
+  today last; days padded before the period are dimmed; narrower (a 30-day period on a phone) it is drawn only and the
+  ‹ day › stepper picks. A padded day before `SCORE_FROM` is never a button.
+- **The day**: the ‹ day › stepper on a rule, then the day exactly as the board
+  was — «Bugun toza» split (its legend the status filter), «Hali
+  yubormaganlar», the machines, the pager.
+- **Under the day**: the podium and the ranking — each row ends in the
+  period's last 14 days as squares in the completion band (the separate day
+  grid is gone; not on a phone) — then what the AI found.
+- **Tabs**: «Mening uskunalarim» · «Nazorat» · «Raund vaqtlari» (admins). A
+  responsible person with no board reads «Natijalarim» — the same pulse with
+  their place, and the findings.
 
 ### Not built — the operator's next rulings
 

@@ -1,11 +1,14 @@
 // «Uskunalar tozaligi» — what both views share that is not drawn: the state
 // hues, the reading order, the Tashkent clock, the AI's words in the reader's
 // language, where a machine stands, and a photo made ready to leave the phone.
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, CircleDashed, CircleHelp, CircleX, Clock, Loader2, Wrench } from "lucide-react";
 import CellLink from "../../components/ui/CellLink";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import { bolimLine } from "../../utils/bolim";
+import api from "../../utils/api";
 import { fill } from "./ecText";
 
 // One hue per state, everywhere on the page. A FILL takes the raw hue; INK on
@@ -25,6 +28,50 @@ export const STATUS = {
 // past its window, «wait» one whose window has not opened (2026-12-09).
 // «broken» is a state of the days before 2026-12-08 only.
 export const ORDER = ["dirty", "unclear", "late", "todo", "pending", "wait", "broken", "clean"];
+
+// The day scoring starts (`equipment_clean_rounds.SCORE_FROM`), and how a
+// scored round ended — one hue each, the states' hues where they share a meaning.
+export const SCORE_FROM = "2026-12-08";
+export const RESULT = [
+  { key: "pass", color: "#22c55e" },
+  { key: "late", color: "#f97316" },
+  { key: "unclear", color: "#eab308" },
+  { key: "dirty", color: "#ef4444" },
+  { key: "missed", color: "#94a3b8" },
+];
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// the period a page opens on: the last 30 days, never before scoring began
+export function periodStart(today) {
+  const d = new Date(`${today}T00:00:00`);
+  d.setDate(d.getDate() - 29);
+  const from = isoOf(d);
+  return from < SCORE_FROM ? SCORE_FROM : from;
+}
+
+// The period a page reads: the last 30 days FOLLOWING today (a page left open
+// across midnight moves with it) until the reader picks one, never before
+// scoring began. [from, to, setFrom, setTo] — DateRangePicker's setters.
+export function usePeriod(today) {
+  const [picked, setPicked] = useState(null);
+  const from = picked?.from ?? periodStart(today);
+  const to = picked?.to ?? today;
+  const setFrom = (v) => setPicked((p) => ({
+    from: v && v < SCORE_FROM ? SCORE_FROM : v, to: p?.to ?? today,
+  }));
+  const setTo = (v) => setPicked((p) => ({ from: p?.from ?? periodStart(today), to: v }));
+  return [from, to, setFrom, setTo];
+}
+
+// How the rounds of a period ended (`GET /api/equipment-clean/analysis`) —
+// read again every minute, so today's rounds settle into the page as they end.
+export function useAnalysis(params) {
+  return useQuery({
+    queryKey: ["equipment-clean-analysis", params],
+    queryFn: () => api.get("/api/equipment-clean/analysis", { params }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+}
 
 const TZ_TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent" });
 export const hhmm = (iso) => (iso ? TZ_TIME.format(new Date(iso)) : "");
