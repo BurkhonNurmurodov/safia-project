@@ -373,17 +373,46 @@ def step_day(due, sku, wc):
     return due + timedelta(days=shift) if shift and due is not None else due
 
 
-def line_sap(q: dict, op) -> dict:
+# A STEP THAT IS A SHARE OF ITS ORDER (2026-12-09, the operator). Маленький
+# эклер весовой F00000437 is made at A2733 in two steps of ONE order — 9.12:
+# order 1861532, 600 КГ, its 0020 and 0040 both at A2733 — and both catalog
+# lines read the order's 600. The operator: «for 0020 phase the plan should be
+# divided by 3 … 200, and for phase 0040 … 600». A line whose «Faza» is the
+# step named here reads its pair's SAP figures divided by the number (`line_sap`);
+# every other line of the pair reads them whole. Read at the page, from
+# `STEP_SHARE_FROM` on — nothing stored changes. Another step is one more entry.
+STEP_SHARE: dict[tuple[str, str, str], float] = {
+    ("F00000437", "A2733", "0020"): 3,
+}
+STEP_SHARE_FROM = date(2026, 12, 9)
+
+
+def step_share(day, sku, wc, op) -> float:
+    """What a line of (`sku`, `wc`) pinned to step `op` divides its pair's SAP
+    figures by on `day` — 1 for every line `STEP_SHARE` does not name."""
+    d = _as_day(day)
+    o = norm_op(op)
+    if d is None or d < STEP_SHARE_FROM or not o:
+        return 1
+    return STEP_SHARE.get((_key(sku), _key(wc), o)) or 1
+
+
+def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     """The snapshot ONE catalog line reads from its pair's `quantities` entry:
     the pair's own (`sap_plan` / `sap_actual`), except a line whose «Faza» is a
     single EARLY step of a phase-split pair (a key of `by_op`), which reads that
-    step's numbers. A pair stored before the split (no `by_op`) reads as it did."""
+    step's numbers. A pair stored before the split (no `by_op`) reads as it did.
+    A step `STEP_SHARE` names reads its figures divided by its number."""
     by_op = q.get("by_op") if q else None
     o = norm_op(op)
-    if not by_op or not o or o not in by_op:
-        return q
-    v = by_op.get(o) or {}
-    return {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
+    if by_op and o and o in by_op:
+        v = by_op.get(o) or {}
+        q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
+    n = step_share(day, sku, wc, op)
+    if n != 1 and q:
+        q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
+             "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
+    return q
 
 
 def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
@@ -818,6 +847,7 @@ def compute_dashboard(
     typed_only: bool = False,
     planned_wcs=None,
     sap_qty: bool = False,
+    day=None,
 ) -> dict:
     """
     products:    [{sap_code, name, work_center, labor_time(None ok), sort_order}, ...]
@@ -946,7 +976,7 @@ def compute_dashboard(
     for i, p in enumerate(products, start=1):
         wc = p.get("work_center") or ""
         key = daily_key(p.get("sap_code"), p.get("name"))
-        q = line_sap(quantities.get((key, wc), {}), p.get("op"))
+        q = line_sap(quantities.get((key, wc), {}), p.get("op"), key, wc, day)
         # Three steps, narrowest first, and the last two are what the platform
         # already answered — so a line with no override of its own reads exactly
         # what it read before per-line quantities existed. The fallback is TOTAL:

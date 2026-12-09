@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from datetime import date
 
-from app.services.pp_calc import faza_quantities, line_sap, ops_for_day
+from app.services.pp_calc import compute_dashboard, faza_quantities, line_sap, ops_for_day
 
 D7, D8 = date(2026, 12, 7), date(2026, 12, 8)
 SKU = {"859357": "S00001436", "850000": "S00001436"}
@@ -129,6 +129,32 @@ class A2731OwnDate(unittest.TestCase):
     def test_before_the_rule_the_finish_day_answers(self):
         kept, _ = ops_for_day(self._ops()[3:4], self.DUE, date(2026, 12, 5), self.SKU)
         self.assertEqual([o["order"] for o in kept], ["1855784"])
+
+
+class StepShare(unittest.TestCase):
+    """2026-12-09: F00000437's 0020 at A2733 reads a third of its order
+    (`pp_calc.STEP_SHARE`) — order 1861532, 600 КГ, 0020 and 0040 at A2733."""
+    D9 = date(2026, 12, 9)
+    Q = {"sap_plan": 600.0, "sap_actual": 0.0}
+
+    def test_the_0020_line_reads_a_third_and_the_0040_line_the_whole(self):
+        self.assertEqual(line_sap(self.Q, "0020", "F00000437", "A2733", self.D9)["sap_plan"], 200)
+        self.assertEqual(line_sap(self.Q, "0040", "F00000437", "A2733", self.D9)["sap_plan"], 600)
+        self.assertEqual(line_sap(self.Q, None, "F00000437", "A2733", self.D9)["sap_plan"], 600)
+
+    def test_another_product_team_or_day_reads_whole(self):
+        self.assertEqual(line_sap(self.Q, "0020", "F00000438", "A2733", self.D9)["sap_plan"], 600)
+        self.assertEqual(line_sap(self.Q, "0020", "F00000437", "A2731", self.D9)["sap_plan"], 600)
+        self.assertEqual(line_sap(self.Q, "0020", "F00000437", "A2733", D8)["sap_plan"], 600)
+
+    def test_the_page_prints_it(self):
+        lines = [{"id": i, "sap_code": "F00000437", "name": "Маленький эклер весовой",
+                  "work_center": "A2733", "labor_time": 288.0, "sort_order": i, "op": op}
+                 for i, op in ((1, "0020"), (2, "0040"))]
+        out = compute_dashboard(lines, {("F00000437", "A2733"): {"plan_qty": 0, "actual_qty": 0,
+                                                               "sap_plan": 600.0, "sap_actual": 0.0}},
+                                [], day=self.D9)
+        self.assertEqual([r["sap_plan_qty"] for r in out["rows"]], [200, 600])
 
 
 if __name__ == "__main__":

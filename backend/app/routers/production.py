@@ -831,6 +831,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # «ПЛАН/ФАКТ из SAP» (services/sap_qty, 2026-12-07): this unit-day's
         # SAP-coded lines read the file's numbers and nothing typed.
         sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
+        # The day a step's share of its order is read on (pp_calc.STEP_SHARE).
+        day=day,
         # A leader's page is the unit's page cut to their work centres, but «does
         # this day have a plan, and where» is still the UNIT's question — the
         # загрузка's filter and the save door both ask the whole unit. Over the
