@@ -1,10 +1,12 @@
 // «Hub vazifalari» /hub-tasks — the tasks synced with the food-safety Hub
 // (page key `hub-tasks`, admin-only until admins grant it; docs/hub-sync.md,
-// phase 3). The list; a row opens the task's page (HubTaskDetail.jsx).
+// phase 3). Due first (2026-12-10): a strip of the open tasks by due date and
+// of every task by status — each part a filter — over the list, which is
+// sorted by due date; a row opens the task's page (HubTaskDetail.jsx).
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CircleDot, Plus, RotateCw, ShieldCheck, Waypoints } from "lucide-react";
+import { AlertTriangle, Building2, CalendarClock, CircleDot, Plus, RotateCw, UserRound, Waypoints } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th, EmptyRow } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
@@ -13,16 +15,37 @@ import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import EmptyState from "../components/ui/EmptyState";
 import Button from "../components/ui/Button";
+import { SplitBar, SplitLegend } from "../components/ui/Meter";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { usePersistentState } from "../hooks/usePersistentState";
 import api from "../utils/api";
-import { useHubTasksText, fill, errText, useFmt } from "./hubTasksText";
-import { HubTaskForm, PriorityText, StatusChip, SyncChip } from "./hubTasksShared";
+import {
+  useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday,
+} from "./hubTasksText";
+import { HubTaskForm, PriorityFlag, StatusChip, SyncChip } from "./hubTasksShared";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 200;
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
-const COLS = ["number", "title", "status", "department", "owner", "due", "priority", "sync", "updated"];
+const STATUS_ORDER = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
+// [column, its width] — the table is fixed, so the task takes what is left.
+const COLS = [["sync", "w-10"], ["number", "w-[124px]"], ["title", ""], ["status", "w-[140px]"], ["owner", "w-[22%]"], ["due", "w-[128px]"]];
+const SORT_KEY = {
+  number: (t) => t.number, title: (t) => t.title, status: (t) => STATUS_ORDER[t.status], owner: (t) => t.owner, due: (t) => t.due,
+};
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const blank = (v) => v == null || v === "";
+const names = (xs) => [...new Set(xs.filter(Boolean))].sort(collator.compare).map((n) => ({ value: n, label: n }));
+
+function Facet({ title, parts, picked, onPick, lg = false, className = "" }) {
+  return (
+    <div className={`min-w-0 ${className}`} style={{ borderColor: "var(--border)" }}>
+      <h2 className="text-xs font-semibold uppercase tracking-wider mb-2.5" style={{ color: "var(--text-3)" }}>{title}</h2>
+      <SplitBar parts={parts} height={8} />
+      <SplitLegend parts={parts} size={lg ? "lg" : "sm"} onPick={onPick} picked={picked} className={lg ? "mt-3" : "mt-2.5"} />
+    </div>
+  );
+}
 
 export default function HubTasks() {
   const T = useHubTasksText();
@@ -33,45 +56,74 @@ export default function HubTasks() {
   const [q, setQ] = usePersistentState("hub-tasks.q", "");
   const [view, setView] = usePersistentState("hub-tasks.view", "active");
   const [status, setStatus] = usePersistentState("hub-tasks.status", "");
+  const [due, setDue] = usePersistentState("hub-tasks.due", "");
+  const [owner, setOwner] = usePersistentState("hub-tasks.owner", "");
+  const [dept, setDept] = usePersistentState("hub-tasks.department", "");
   const [origin, setOrigin] = usePersistentState("hub-tasks.origin", "");
+  const [sort, setSort] = usePersistentState("hub-tasks.sort", { key: "due", dir: "asc" });
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
 
   const listQ = useQuery({
     queryKey: ["hub-tasks"],
     queryFn: () => api.get("/api/hub-tasks").then((r) => r.data),
-    // While a change is still on its way to the Hub, its chip is worth refreshing.
+    // While a change is still on its way to the Hub, its mark is worth refreshing.
     refetchInterval: (query) => (query.state.data?.tasks || []).some((t) => t.sync === "sending") ? 10_000 : false,
   });
   const tasks = listQ.data?.tasks;
+  const pending = listQ.isPending;
+  const today = tashkentToday();
 
-  const shown = useMemo(() => {
+  // Every filter but status and due. Those two are counted across each other,
+  // so the strip's parts say what picking them would leave.
+  const inView = useMemo(() => (tasks || []).filter((t) => (view === "archive") === t.archived), [tasks, view]);
+  const base = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (tasks || []).filter((t) => (view === "archive") === t.archived
-      && (!status || t.status === status)
+    return inView.filter((t) => (!owner || t.owner === owner) && (!dept || t.department === dept)
       && (!origin || t.origin === origin)
       && (!needle || `${t.number} ${t.title} ${t.owner || ""} ${t.department || ""}`.toLowerCase().includes(needle)));
-  }, [tasks, q, view, status, origin]);
-  const filterKey = `${q}|${view}|${status}|${origin}`;
+  }, [inView, q, owner, dept, origin]);
+  const bucketOf = useMemo(() => new Map(base.map((t) => [t.id, dueBucket(t, today)])), [base, today]);
+  const okStatus = (t) => !status || t.status === status;
+  const okDue = (t) => !due || bucketOf.get(t.id) === due;
+
+  const dueParts = DUE_BUCKETS.map((k) => {
+    const n = base.filter((t) => okStatus(t) && bucketOf.get(t.id) === k).length;
+    return { key: k, label: T.dueB[k], color: DUE_COLOR[k], value: n, text: pending ? "—" : undefined, ink: n ? DUE_INK[k] : undefined };
+  });
+  const statusParts = STATUSES.map((s) => ({
+    key: s, label: T.status[s], color: STATUS_COLOR[s],
+    value: base.filter((t) => okDue(t) && t.status === s).length, text: pending ? "—" : undefined,
+  }));
+
+  // Sort keys read once per row; a blank sorts last either way, ties newest first.
+  const keyOf = SORT_KEY[sort?.key] || SORT_KEY.due;
+  const sign = sort?.dir === "desc" ? -1 : 1;
+  const shown = base.filter((t) => okStatus(t) && okDue(t))
+    .map((t) => [keyOf(t), t])
+    .sort(([a, x], [b, y]) => (blank(a) ? (blank(b) ? 0 : 1) : blank(b) ? -1
+      : sign * (typeof a === "number" ? a - b : collator.compare(a, b))) || y.id - x.id)
+    .map(([, t]) => t);
+  const onSort = (k) => setSort((s) => (s?.key === k ? { key: k, dir: s.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
+
+  const filterKey = `${q}|${view}|${status}|${due}|${owner}|${dept}|${origin}|${sort?.key}|${sort?.dir}`;
   const [pageKey, setPageKey] = useState(filterKey);
   if (pageKey !== filterKey) { setPageKey(filterKey); setPage(1); }
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const at = Math.min(page, pageCount);
   const rows = shown.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE);
 
+  const pick = (key, icon, label, value, set, opts, searchable = false) => ({
+    key, icon, label, active: !!value, display: value ? (opts.find((o) => o.value === value)?.label ?? value) : "",
+    onClear: () => set(""),
+    render: ({ close }) => <PickFilter opts={opts} value={value} onChange={set} close={close} searchable={searchable} />,
+  });
   const sections = [
-    {
-      key: "status", icon: CircleDot, label: T.fStatus, active: !!status, display: status ? T.status[status] : "",
-      onClear: () => setStatus(""),
-      render: ({ close }) => <PickFilter opts={STATUSES.map((s) => ({ value: s, label: T.status[s] }))}
-        value={status} onChange={setStatus} close={close} />,
-    },
-    {
-      key: "origin", icon: Waypoints, label: T.fOrigin, active: !!origin, display: origin ? T.origin[origin] : "",
-      onClear: () => setOrigin(""),
-      render: ({ close }) => <PickFilter opts={["hub", "partner"].map((o) => ({ value: o, label: T.origin[o] }))}
-        value={origin} onChange={setOrigin} close={close} />,
-    },
+    pick("status", CircleDot, T.fStatus, status, setStatus, STATUSES.map((s) => ({ value: s, label: T.status[s] }))),
+    pick("due", CalendarClock, T.cDue, due, setDue, DUE_BUCKETS.map((k) => ({ value: k, label: T.dueB[k] }))),
+    pick("owner", UserRound, T.cOwner, owner, setOwner, names(inView.map((t) => t.owner)), true),
+    pick("department", Building2, T.cDepartment, dept, setDept, names(inView.map((t) => t.department)), true),
+    pick("origin", Waypoints, T.fOrigin, origin, setOrigin, ["hub", "partner"].map((o) => ({ value: o, label: T.origin[o] }))),
   ];
 
   const create = useMutation({
@@ -90,17 +142,32 @@ export default function HubTasks() {
     e.preventDefault();
     nav(`/hub-tasks/${t.id}`);
   };
-  const LABEL = { number: T.cNumber, title: T.cTask, status: T.cStatus, department: T.cDepartment, owner: T.cOwner,
-    due: T.cDue, priority: T.cPriority, sync: T.cSync, updated: T.cUpdated };
+  const LABEL = { sync: <span className="sr-only">{T.cSync}</span>, number: T.cNumber, title: T.cTask, status: T.cStatus,
+    owner: T.cOwner, due: T.cDue };
+  // A synced task carries no mark: only one still on its way, refused or gone.
+  const syncMark = (t) => (t.sync === "synced" ? null : <SyncChip T={T} sync={t.sync} iconOnly />);
+  const dueText = (t) => {
+    const b = bucketOf.get(t.id);
+    return (
+      <span className="tabular-nums whitespace-nowrap" title={t.due ? F.due(t.due) : undefined}
+        style={{ color: DUE_INK[b] ?? (t.due && b !== null ? undefined : "var(--text-3)") }}>
+        {F.dueSay(t.due, b !== null, today)}
+      </span>
+    );
+  };
+  const title = (t, cls) => (
+    <span className={`flex items-center gap-1.5 min-w-0 ${cls}`}>
+      <PriorityFlag T={T} priority={t.priority} />
+      <span className="truncate">{t.title}</span>
+    </span>
+  );
   const cell = (t, k) => {
     switch (k) {
+      case "sync": return syncMark(t);
       case "number": return <span className="tabular-nums" style={{ color: "var(--text-3)" }}>{t.number || "—"}</span>;
-      case "title": return <span className="font-medium">{t.title}</span>;
+      case "title": return title(t, "font-medium");
       case "status": return <StatusChip T={T} status={t.status} />;
-      case "due": return <span className="tabular-nums">{F.due(t.due)}</span>;
-      case "priority": return <PriorityText T={T} priority={t.priority} />;
-      case "sync": return <SyncChip T={T} sync={t.sync} />;
-      case "updated": return <span className="tabular-nums" style={{ color: "var(--text-3)" }}>{F.at(t.updated)}</span>;
+      case "due": return dueText(t);
       default: return t[k] || "—";
     }
   };
@@ -113,13 +180,19 @@ export default function HubTasks() {
           action={<Button variant="secondary" onClick={() => listQ.refetch()} icon={<RotateCw size={14} />}>{T.retry}</Button>} />
       ) : (
         <>
+          <section className="@container rounded-2xl mb-3 px-4 py-4 sm:px-5"
+            style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+            <div className="grid gap-5 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:gap-x-6">
+              <Facet lg title={T.dueTitle} parts={dueParts} picked={due} onPick={(k) => setDue((d) => (d === k ? "" : k))} />
+              <Facet title={T.fStatus} parts={statusParts} picked={status} onPick={(k) => setStatus((s) => (s === k ? "" : k))}
+                className="@3xl:border-l @3xl:pl-6" />
+            </div>
+          </section>
           <TableCard
-            icon={ShieldCheck}
-            title={T.title}
-            right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
-              {fill(T.count, { n: shown.length })}
-            </span>}
-            maxHeight="72vh"
+            fixed
+            pageScroll
+            mobileUntil="md"
+            mobileMaxHeight="none"
             toolbar={<>
               <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-full sm:w-72" />
               <SegmentedToggle value={view} onChange={setView}
@@ -131,7 +204,7 @@ export default function HubTasks() {
             </>}
             mobile={(
               <div>
-                {listQ.isPending && Array.from({ length: 6 }).map((_, i) => (
+                {pending && Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="px-4 py-3" style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
                     <SkeletonBlock className="h-4 w-3/4" /><SkeletonBlock className="h-3 w-1/2 mt-2" />
                   </div>
@@ -139,39 +212,42 @@ export default function HubTasks() {
                 {rows.map((t, i) => (
                   <button key={t.id} type="button" onClick={open(t)} className="block w-full text-left px-4 py-3"
                     style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
-                    <span className="flex justify-between gap-3 text-sm font-semibold">
-                      <span className="truncate min-w-0">{t.title}</span>
-                      <SyncChip T={T} sync={t.sync} iconOnly />
+                    <span className="flex items-center gap-2 text-sm">
+                      {syncMark(t)}
+                      {title(t, "flex-1 font-semibold")}
+                      <span className="flex-shrink-0 text-xs" style={{ color: "var(--text-2)" }}><StatusChip T={T} status={t.status} /></span>
                     </span>
                     <span className="flex justify-between gap-3 text-xs mt-1" style={{ color: "var(--text-3)" }}>
-                      <span className="truncate min-w-0">{t.number} · {t.owner || "—"} · {F.due(t.due)}</span>
-                      <StatusChip T={T} status={t.status} />
+                      <span className="truncate min-w-0">{t.number} · {t.owner || "—"}</span>
+                      {dueText(t)}
                     </span>
                   </button>
                 ))}
-                {!listQ.isPending && !rows.length && <div className="px-4 py-6 text-center">{nothing}</div>}
+                {!pending && !rows.length && <div className="px-4 py-6 text-center">{nothing}</div>}
               </div>
             )}
           >
             <thead>
-              <tr>{COLS.map((k) => <Th key={k} label={LABEL[k]} />)}</tr>
+              <tr>{COLS.map(([k, w]) => (
+                <Th key={k} label={LABEL[k]} cls={w} k={k === "sync" ? undefined : k} sort={sort} onSort={onSort} />
+              ))}</tr>
             </thead>
             <tbody>
-              {listQ.isPending && Array.from({ length: 10 }).map((_, i) => (
-                <tr key={i}>{COLS.map((k) => <td key={k} className="px-3 py-2.5"><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
+              {pending && Array.from({ length: 10 }).map((_, i) => (
+                <tr key={i}>{COLS.map(([k]) => <td key={k} className="px-3 py-2.5"><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
               ))}
               {rows.map((t) => (
                 <tr key={t.id} tabIndex={0} role="button" onClick={open(t)} onKeyDown={open(t)}
                   className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
-                  {COLS.map((k) => (
-                    <td key={k} className={`px-3 py-2.5 whitespace-nowrap ${k === "title" ? "max-w-[360px] truncate" : ""}`}
-                      title={k === "title" ? t.title : undefined}>
+                  {COLS.map(([k]) => (
+                    <td key={k} className="px-3 py-2.5 truncate"
+                      title={k === "title" ? t.title : k === "owner" ? t.owner || undefined : undefined}>
                       {cell(t, k)}
                     </td>
                   ))}
                 </tr>
               ))}
-              {!listQ.isPending && !rows.length && <EmptyRow colSpan={COLS.length} className="py-6">{nothing}</EmptyRow>}
+              {!pending && !rows.length && <EmptyRow colSpan={COLS.length} className="py-6">{nothing}</EmptyRow>}
             </tbody>
           </TableCard>
           <div className="mt-3">

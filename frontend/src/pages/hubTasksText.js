@@ -4,6 +4,8 @@
 // are the contract's codes; the Hub's own Russian labels are the `ru` set.
 import { useMemo } from "react";
 import { useLang } from "../context/LangContext";
+import { RED, AMBER } from "../utils/statusBands";
+import { FOLD_COLOR } from "../utils/chartPalette";
 
 export const fill = (s, vars) =>
   String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
@@ -11,9 +13,11 @@ export const fill = (s, vars) =>
 const uz = {
   title: "Hub vazifalari",
   newTask: "Yangi vazifa", search: "Vazifa yoki raqam", active: "Faol", archive: "Arxiv",
-  count: "{n} ta", empty: "Vazifa yo'q", loadFailed: "Vazifalar yuklanmadi", retry: "Qayta urinish",
+  empty: "Vazifa yo'q", loadFailed: "Vazifalar yuklanmadi", retry: "Qayta urinish",
   cNumber: "Raqam", cTask: "Vazifa", cStatus: "Holat", cDepartment: "Bo'lim", cOwner: "Mas'ul",
   cDue: "Muddat", cPriority: "Muhimlik", cSync: "Hub", cUpdated: "Yangilangan",
+  dueTitle: "Ochiq vazifalar muddati",
+  dueB: { overdue: "Muddati o'tgan", week: "7 kun ichida", month: "30 kun ichida", later: "Keyinroq", none: "Muddatsiz" },
   fStatus: "Holat", fOrigin: "Qayerda yaratilgan",
   status: { new: "Yangi", progress: "Jarayonda", review: "Tekshiruvda", revision: "Qayta ishlashda", done: "Bajarildi", rejected: "Rad etildi" },
   priority: { normal: "Oddiy", high: "Yuqori", critical: "Juda muhim" },
@@ -59,9 +63,11 @@ const uz = {
 const uz_cyrl = {
   title: "Hub вазифалари",
   newTask: "Янги вазифа", search: "Вазифа ёки рақам", active: "Фаол", archive: "Архив",
-  count: "{n} та", empty: "Вазифа йўқ", loadFailed: "Вазифалар юкланмади", retry: "Қайта уриниш",
+  empty: "Вазифа йўқ", loadFailed: "Вазифалар юкланмади", retry: "Қайта уриниш",
   cNumber: "Рақам", cTask: "Вазифа", cStatus: "Ҳолат", cDepartment: "Бўлим", cOwner: "Масъул",
   cDue: "Муддат", cPriority: "Муҳимлик", cSync: "Hub", cUpdated: "Янгиланган",
+  dueTitle: "Очиқ вазифалар муддати",
+  dueB: { overdue: "Муддати ўтган", week: "7 кун ичида", month: "30 кун ичида", later: "Кейинроқ", none: "Муддатсиз" },
   fStatus: "Ҳолат", fOrigin: "Қаерда яратилган",
   status: { new: "Янги", progress: "Жараёнда", review: "Текширувда", revision: "Қайта ишлашда", done: "Бажарилди", rejected: "Рад этилди" },
   priority: { normal: "Оддий", high: "Юқори", critical: "Жуда муҳим" },
@@ -107,9 +113,11 @@ const uz_cyrl = {
 const ru = {
   title: "Задачи Hub",
   newTask: "Новая задача", search: "Задача или номер", active: "Активные", archive: "Архив",
-  count: "{n}", empty: "Задач нет", loadFailed: "Задачи не загрузились", retry: "Повторить",
+  empty: "Задач нет", loadFailed: "Задачи не загрузились", retry: "Повторить",
   cNumber: "Номер", cTask: "Задача", cStatus: "Статус", cDepartment: "Отдел", cOwner: "Ответственный",
   cDue: "Срок", cPriority: "Приоритет", cSync: "Hub", cUpdated: "Обновлено",
+  dueTitle: "Сроки открытых задач",
+  dueB: { overdue: "Просрочено", week: "В течение 7 дней", month: "В течение 30 дней", later: "Позже", none: "Без срока" },
   fStatus: "Статус", fOrigin: "Где создана",
   status: { new: "Новая", progress: "В работе", review: "На проверке", revision: "Доработка", done: "Выполнено", rejected: "Отклонено" },
   priority: { normal: "Обычный", high: "Высокий", critical: "Критический" },
@@ -155,9 +163,11 @@ const ru = {
 const en = {
   title: "Hub tasks",
   newTask: "New task", search: "Task or number", active: "Active", archive: "Archive",
-  count: "{n}", empty: "No tasks", loadFailed: "The tasks did not load", retry: "Try again",
+  empty: "No tasks", loadFailed: "The tasks did not load", retry: "Try again",
   cNumber: "Number", cTask: "Task", cStatus: "Status", cDepartment: "Department", cOwner: "Owner",
   cDue: "Due", cPriority: "Priority", cSync: "Hub", cUpdated: "Updated",
+  dueTitle: "Open tasks by due date",
+  dueB: { overdue: "Overdue", week: "Within 7 days", month: "Within 30 days", later: "Later", none: "No due date" },
   fStatus: "Status", fOrigin: "Created in",
   status: { new: "New", progress: "In progress", review: "In review", revision: "Revision", done: "Done", rejected: "Rejected" },
   priority: { normal: "Normal", high: "High", critical: "Critical" },
@@ -212,6 +222,22 @@ export const STATUS_COLOR = {
 };
 export const PRIORITY_COLOR = { normal: "#94a3b8", high: "#f97316", critical: "#ef4444" };
 
+// The due horizon an OPEN task sits on (a closed one has none) — the list's
+// strip, its due filter and the cell's tint all read it from here.
+export const DUE_BUCKETS = ["overdue", "week", "month", "later", "none"];
+export const DUE_COLOR = { overdue: RED, week: AMBER, month: "#6366f1", later: "#14b8a6", none: FOLD_COLOR };
+export const DUE_INK = { overdue: "var(--status-bad)", week: "var(--status-warn)" };
+const CLOSED = new Set(["done", "rejected"]);
+const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" });
+export const tashkentToday = () => TODAY.format(new Date());
+const daysUntil = (iso, today) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 86_400_000);
+export function dueBucket(t, today) {
+  if (CLOSED.has(t.status)) return null;
+  if (!t.due) return "none";
+  const d = daysUntil(t.due, today);
+  return d < 0 ? "overdue" : d <= 7 ? "week" : d <= 30 ? "month" : "later";
+}
+
 export const inputCls = "w-full rounded-xl px-3 py-2 text-sm max-sm:text-base outline-none";
 export const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
@@ -220,12 +246,25 @@ const LOCALE = { uz: "uz-Latn", uz_cyrl: "uz-Cyrl", ru: "ru-RU", en: "en-GB" };
 export function useFmt() {
   const { lang } = useLang();
   return useMemo(() => {
-    const at = new Intl.DateTimeFormat(LOCALE[lang] || "ru-RU", {
+    const loc = LOCALE[lang] || "ru-RU";
+    const at = new Intl.DateTimeFormat(loc, {
       day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent",
     });
+    const rel = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
+    const day = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", timeZone: "UTC" });
+    const dayYear = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     return {
       at: (s) => (s ? at.format(new Date(s)) : "—"),
       due: (s) => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : "—"),
+      // The list's due date: an open task's past days and next week counted
+      // in days («3 days ago», «tomorrow»), the rest a date, its year only
+      // when it is more than half a year off.
+      dueSay: (s, open, today) => {
+        if (!s) return "—";
+        const d = daysUntil(s, today);
+        if (open && d <= 7) return rel.format(d, "day");
+        return (Math.abs(d) <= 180 ? day : dayYear).format(new Date(s.slice(0, 10)));
+      },
     };
   }, [lang]);
 }

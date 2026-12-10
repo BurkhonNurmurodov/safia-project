@@ -3,7 +3,7 @@
 // ONE task form (create and edit). docs/hub-sync.md, phase 3.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, CloudOff, Loader2, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CloudOff, Flag, Loader2, ShieldCheck, X } from "lucide-react";
 import Modal from "../components/ui/Modal";
 import Button from "../components/ui/Button";
 import FormField from "../components/ui/FormField";
@@ -27,6 +27,18 @@ export function StatusChip({ T, status }) {
 export function PriorityText({ T, priority }) {
   const p = priority || "normal";
   return <span style={{ color: p === "normal" ? "var(--text-3)" : PRIORITY_COLOR[p] }}>{T.priority[p] || p}</span>;
+}
+
+// The list's priority: a flag before the title for high and critical, nothing
+// for a normal task (a column of «Normal» said nothing).
+export function PriorityFlag({ T, priority }) {
+  if (priority !== "high" && priority !== "critical") return null;
+  return (
+    <span className="inline-flex flex-shrink-0" title={T.priority[priority]}>
+      <Flag size={13} style={{ color: PRIORITY_COLOR[priority] }} aria-hidden />
+      <span className="sr-only">{T.priority[priority]}</span>
+    </span>
+  );
 }
 
 const SYNC = {
