@@ -255,6 +255,23 @@ handbook INSIDE the app, in the IMS's language and theme.
   pink tints. The material is moved by `startup.quality_guide_link`
   (`QUALITY_GUIDE_FLAG`): titled «Качество и пищевая безопасность» or the
   guide's title in the other three languages, `at_most=1`.
+- **«НАССР на русско-узбекском» opens the same guide** (2026-12-10). The
+  operator sent the quality guide's zip again, byte for byte the same, with
+  «buni ham qilib ber "НАССР на русско-узбекском" bosilganda»: a second
+  material for the one guide, no second copy of it. `startup.haccp_guide_link`
+  (`HACCP_GUIDE_FLAG`) points that material at
+  `/education/guide/sifat-va-oziq-ovqat-xavfsizligi` and uses two options
+  `_point_material_at_guide` gained for it:
+  - `lookalikes` reads Cyrillic letters drawn like Latin ones as Latin
+    (`_LOOKALIKES`), so «НАССР» typed in Cyrillic and «HACCP» in Latin are one
+    title;
+  - `files` takes a FILE material of that title too. It gets the guide's
+    address, which every reader of a material follows before its file (the
+    list opens it, the bot sends it). The file is not deleted: `file_id` and
+    the archive copy stay, and the admins' report names the file
+    («fayl «…»»).
+
+  `at_most=1`, as for the kaizen and quality guides.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, and a link material pointing at

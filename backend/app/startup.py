@@ -16883,9 +16883,15 @@ QUALITY_GUIDE_TITLES = ("качество и пищевая безопаснос
                         "сифат ва озиқ-овқат хавфсизлиги",
                         "quality and food safety")
 QUALITY_GUIDE_PATH = "/education/guide/sifat-va-oziq-ovqat-xavfsizligi"
+HACCP_GUIDE_FLAG = "oneshot:haccp_ru_uz_guide_link_dec10"
+HACCP_GUIDE_TITLES = ("НАССР на русско-узбекском",)   # «HACCP» in either alphabet — lookalikes=True
 
 # Every apostrophe an Uzbek title is typed with — ʻ ʼ ‘ ’ ` ´ — read as one.
 _APOSTROPHES = str.maketrans({c: "'" for c in "\u02bb\u02bc\u2018\u2019`\u00b4"})
+# Cyrillic letters drawn like Latin ones, read as their Latin twins, so «НАССР»
+# typed in Cyrillic and «HACCP» typed in Latin are one title. Both sides of a
+# comparison pass through it, so the Russian words around it still match.
+_LOOKALIKES = str.maketrans("АВСЕНКМОРТХУавсенкмортху", "ABCEHKMOPTXYabcehkmoptxy")
 
 
 def _fold_title(text: str | None) -> str:
@@ -16895,7 +16901,8 @@ def _fold_title(text: str | None) -> str:
 
 
 def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
-                             name: str, who: str, at_most: int | None = None) -> None:
+                             name: str, who: str, at_most: int | None = None,
+                             lookalikes: bool = False, files: bool = False) -> None:
     """Point the «Materiallar» LINK material(s) titled one of `titles` (folded
     — `_fold_title`) at the in-app guide `path` on the platform's own address,
     which `MaterialList` opens inside the app (`utils/openLink.appPath`) and the
@@ -16903,7 +16910,12 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
     report, so «Tahrirlash» can put it back; none matched → the report says so
     and changes nothing; more than `at_most` matched (a title as plain as
     «O'quv qo'llanma» may name more than one) → the report lists them and
-    changes nothing, an admin picks with «Tahrirlash». Once (`flag`)."""
+    changes nothing, an admin picks with «Tahrirlash». Once (`flag`).
+    `lookalikes` compares titles with Cyrillic lookalike letters read as Latin
+    (`_LOOKALIKES`). `files` takes a FILE material of that title too: it gets
+    the guide's address, which every reader of a material follows before its
+    file (the list opens it, the bot sends it); its file is not deleted — the
+    archive copy and `file_id` stay, and the report names the file."""
     from urllib.parse import urlsplit
     from app.models import AssessmentMaterial
 
@@ -16914,9 +16926,12 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
     try:
         if db.query(AppSetting).filter_by(key=flag).first():
             return
-        rows = [m for m in db.query(AssessmentMaterial)
-                .filter(AssessmentMaterial.url.isnot(None)).all()
-                if _fold_title(m.title) in titles]
+        key = (lambda t: _fold_title((t or "").translate(_LOOKALIKES))) if lookalikes else _fold_title
+        want = {key(t) for t in titles}
+        q = db.query(AssessmentMaterial)
+        if not files:
+            q = q.filter(AssessmentMaterial.url.isnot(None))
+        rows = [m for m in q.all() if key(m.title) in want]
         if at_most is not None and len(rows) > at_most:
             db.add(AppSetting(key=flag, value=f"0 of {len(rows)} · too many · "
                                               f"{datetime.now(timezone.utc).isoformat()}"))
@@ -16930,7 +16945,9 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
                                      "shu manzilga o'zgartiring.")],
                        open=("Ta'lim", "/education"))
             return
-        was = [f"#{m.id}: {m.url}" for m in rows if m.url != url]
+        was = [f"#{m.id}: {m.url}" if m.url else f"#{m.id}: fayl «{m.name}»"
+               for m in rows if m.url != url]
+        had_file = any(not m.url for m in rows)
         now = datetime.now(timezone.utc)
         for m in rows:
             if m.url != url:
@@ -16944,7 +16961,9 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
                        status=f"{len(was)} ta havola yangilandi" if was else "Havola allaqachon shu manzilda edi",
                        rows=[("🔗", "Yangi manzil", url), ("↩️", "Avvalgi manzil", was)],
                        notes=[("ℹ️", "Endi material bosilganda qo'llanma IMS ichida, to'liq ekranda "
-                                     "ochiladi: 4 til va yorug'/qorong'i rejim IMS bilan bir xil.")],
+                                     "ochiladi: 4 til va yorug'/qorong'i rejim IMS bilan bir xil.")]
+                             + ([("📎", "Material fayl edi: endi u havola, fayl esa o'chirilmadi — "
+                                       "arxivda saqlanib turibdi.")] if had_file else []),
                        open=("Ta'lim", "/education"))
         else:
             _dm_report("warn", title,
@@ -16991,6 +17010,17 @@ def quality_guide_link() -> None:
     only, like the kaizen guide's: two or more are left for an admin to pick."""
     _point_material_at_guide(QUALITY_GUIDE_FLAG, QUALITY_GUIDE_TITLES, QUALITY_GUIDE_PATH,
                              "Качество и пищевая безопасность", "quality_guide_link", at_most=1)
+
+
+def haccp_guide_link() -> None:
+    """«НАССР на русско-узбекском» → the SAME guide as «Качество и пищевая
+    безопасность» (2026-12-10: the operator sent the identical zip again — «buni
+    ham qilib ber "НАССР на русско-узбекском" bosilganda»). «НАССР» may be typed
+    in Cyrillic or Latin letters (`lookalikes`), and the material may be a FILE
+    (`files`): it then opens the guide too, its file kept. One material only."""
+    _point_material_at_guide(HACCP_GUIDE_FLAG, HACCP_GUIDE_TITLES, QUALITY_GUIDE_PATH,
+                             "НАССР на русско-узбекском", "haccp_guide_link", at_most=1,
+                             lookalikes=True, files=True)
 
 
 # ── 9 Dec: «SAP fayllari» into the Production app (docs/navigation-and-shell.md) ──
