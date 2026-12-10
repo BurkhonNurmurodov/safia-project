@@ -110,7 +110,7 @@ HUB_PERSON = "Маматов Максуджон"       # the Hub takes only the 
 
 
 def _is_hub_person(p) -> bool:
-    return bool(p) and p["name"].casefold().split()[:2] == HUB_PERSON.casefold().split()
+    return isinstance(p, dict) and (p.get("name") or "").casefold().split()[:2] == HUB_PERSON.casefold().split()
 
 
 def shared_with_hub(fields: dict) -> bool:

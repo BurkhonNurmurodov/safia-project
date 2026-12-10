@@ -183,8 +183,13 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   saves. **A new task is made only when «Маматов Максуджон» is its owner or a
   co-owner** (`hub_local.HUB_PERSON`, the form's twin in `hubTasksShared.jsx`;
   his first two names, case-blind) — the reviewer alone does not count; the
-  form names the reason on «Hamijrochilar». A task already synced keeps syncing
-  if he is later taken off it. Already as the Hub asks: `task.partner` = our
+  form names the reason on «Hamijrochilar». **The page shows ONLY his tasks**
+  (the operator, 2026-12-10: «I'm still seeing others' tasks») — the list and a
+  task's page skip every task he is not the owner or a co-owner of, HACCP
+  protocols included (a participant alone is not counted). The Hub still sends
+  every task and each is still SAVED (a `200` only once saved, the pull keeps
+  them all) — unlisted, never deleted, so a task appears the moment he is put
+  on it, and one he is taken off leaves the page while it keeps syncing. Already as the Hub asks: `task.partner` = our
   `str(id)` (never re-spelled — it would orphan every synced task), the Hub's
   id learned from `localId`, a retry resends the same `eventId`, files go
   after the task. The Hub's «Страна» is not in the contract.

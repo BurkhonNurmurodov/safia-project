@@ -32,6 +32,7 @@ class HubForm(unittest.TestCase):
         self.assertTrue(shared_with_hub({"owner": other, "coowners": [{"name": "маматов  максуджон Абдуллаевич"}]}))
         self.assertFalse(shared_with_hub({"owner": other, "reviewer": him}))
         self.assertFalse(shared_with_hub({"owner": None, "coowners": []}))
+        self.assertFalse(shared_with_hub({}))
 
     def test_required(self):
         from app.services.hub_local import Refused, _required
