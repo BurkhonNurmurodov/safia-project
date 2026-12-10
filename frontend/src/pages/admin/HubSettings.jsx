@@ -6,7 +6,6 @@ import { copyText } from "../../utils/copyText";
 import { useLeaveGuard } from "../../hooks/useLeaveGuard";
 import Button from "../../components/ui/Button";
 import FormField from "../../components/ui/FormField";
-import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { SectionHead } from "../../components/ui/DataTable";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
@@ -15,9 +14,10 @@ import { useHubText, fill } from "./hubText";
 
 /**
  * «Hub» — the task sync with the food-safety Hub (docs/hub-sync.md). Phase 1:
- * the connection. Our side: our address and key A, which the Hub calls us
- * with (made by the server, rotated here). The Hub's side: its address and
- * key B, which it issued for our calls. A test calls the Hub's /directory.
+ * the connection. Our side: the address the Hub calls, and whether it has.
+ * The Hub's side: what the Hub team issued — its address, key A
+ * (PARTNER_SYNC_KEY_OUT, its calls to us) and key B (PARTNER_SYNC_KEY_IN, ours
+ * to it), one form, one save. A test calls the Hub's /directory.
  * Every key is SHOWN — the operator's ruling on integration tokens.
  */
 
@@ -57,28 +57,21 @@ export default function HubSettings() {
   const base = baseDraft ?? (data?.base || "");
   const [keyDraft, setKey] = useState(null);
   const keyB = keyDraft ?? (data?.key_out || "");
-  const [confirming, setConfirming] = useState(false);
-  const [typedA, setTypedA] = useState("");
-  const typedOk = /^[\x21-\x7e]{24,300}$/.test(typedA.trim());   // hub_sync.typed_key's rule
+  const [keyADraft, setKeyA] = useState(null);
+  const keyA = keyADraft ?? (data?.key_in || "");
 
   const keyEdited = !!data && keyB.trim() !== (data.key_out || "");
-  const dirty = !!data && (base.trim() !== (data.base || "") || keyEdited);
+  const keyAEdited = !!data && keyA.trim() !== (data.key_in || "");
+  const keyABad = keyAEdited && !/^[\x21-\x7e]{24,300}$/.test(keyA.trim());   // hub_sync.typed_key's rule
+  const dirty = !!data && (base.trim() !== (data.base || "") || keyEdited || keyAEdited);
   useLeaveGuard(dirty);
 
   const err = (e) => e?.response?.data?.detail || String(e?.message || e);
   const stored = (res) => qc.setQueryData(QK, res);
   const save = useMutation({
     mutationFn: (body) => api.put("/api/admin/hub", body).then((r) => r.data),
-    onSuccess: (res) => { setBase(null); setKey(null); stored(res); toast(T.saved, "success"); },
+    onSuccess: (res) => { setBase(null); setKey(null); setKeyA(null); stored(res); toast(T.saved, "success"); },
     onError: (e) => toast(err(e), "error"),
-  });
-  const rotate = useMutation({
-    // "typed": the Hub's own key A becomes the next key (the Hub issues PARTNER_SYNC_KEY_OUT).
-    mutationFn: (action) => api.post("/api/admin/hub/key",
-      action === "typed" ? { action: "next", key: typedA.trim() } : { action }).then((r) => r.data),
-    onSuccess: (res) => { setConfirming(false); setTypedA(""); stored(res); },
-    // Inside the dialog when it is open (the template's rule), a toast otherwise.
-    onError: (e) => { if (!confirming) toast(err(e), "error"); },
   });
   const test = useMutation({
     mutationFn: () => api.post("/api/admin/hub/test").then((r) => r.data),
@@ -123,35 +116,8 @@ export default function HubSettings() {
         <SectionHead icon={ArrowLeftRight} title={T.oursTitle} />
         <div className="p-4 sm:p-5 space-y-4">
           <Shown label={T.ourUrl} value={ourUrl} T={T} onCopy={copy} />
-          <Shown label={T.keyA} value={data.key_in} T={T} onCopy={copy} />
-          {data.key_in_next && <Shown label={T.keyNext} value={data.key_in_next} T={T} onCopy={copy} />}
-          {!data.key_in_next && (
-            <FormField label={T.hubKeyA} hint={T.hubKeyHint}>
-              <input value={typedA} onChange={(e) => setTypedA(e.target.value)} autoComplete="off" spellCheck={false}
-                className={`${inputCls} font-mono`} style={inputStyle} />
-            </FormField>
-          )}
-          <div className="flex items-center gap-2 flex-wrap">
-            {data.key_in_next ? (
-              <>
-                <Button size="lg" variant="primary" onClick={() => { rotate.reset(); setConfirming(true); }}>{T.promote}</Button>
-                <Button size="lg" variant="secondary" loading={rotate.isPending && rotate.variables === "cancel"}
-                  onClick={() => rotate.mutate("cancel")}>{T.cancel}</Button>
-              </>
-            ) : (
-              <>
-                <Button size="lg" variant="secondary" loading={rotate.isPending && rotate.variables === "next"}
-                  disabled={rotate.isPending} onClick={() => rotate.mutate("next")}>
-                  <KeyRound size={16} /> {T.rotate}
-                </Button>
-                <Button size="lg" variant="secondary" loading={rotate.isPending && rotate.variables === "typed"}
-                  disabled={!typedOk || rotate.isPending} onClick={() => rotate.mutate("typed")}>
-                  {T.useHubKey}
-                </Button>
-              </>
-            )}
-          </div>
-          <div className="text-xs" style={{ color: "var(--text-3)" }}>
+          <div className="flex items-center gap-2 text-xs" style={{ color: "var(--text-3)" }}>
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: data.last_in ? "#22c55e" : "#94a3b8" }} />
             {data.last_in ? fill(T.lastIn, { at: fmtAt(data.last_in.at), path: data.last_in.path }) : T.lastInNever}
           </div>
         </div>
@@ -161,10 +127,14 @@ export default function HubSettings() {
       <div className="rounded-2xl overflow-hidden" style={card}>
         <SectionHead icon={KeyRound} title={T.hubTitle} />
         <div className="p-4 sm:p-5 space-y-4">
+          <FormField label={T.base} required>
+            <input value={base} onChange={(e) => setBase(e.target.value)} autoComplete="off" spellCheck={false}
+              placeholder="https://…/hub/api/partner-sync/v1" className={`${inputCls} font-mono`} style={inputStyle} />
+          </FormField>
           <div className="grid sm:grid-cols-2 gap-4">
-            <FormField label={T.base} required>
-              <input value={base} onChange={(e) => setBase(e.target.value)} autoComplete="off" spellCheck={false}
-                placeholder="https://…/hub/api/partner-sync/v1" className={`${inputCls} font-mono`} style={inputStyle} />
+            <FormField label={T.keyA} required error={keyABad ? T.keyAFormat : undefined}>
+              <input value={keyA} onChange={(e) => setKeyA(e.target.value)} autoComplete="off" spellCheck={false}
+                className={`${inputCls} font-mono`} style={inputStyle} />
             </FormField>
             <FormField label={T.keyB} required
               error={data.key_out_readable === false && !keyEdited ? T.keyBUnreadable : undefined}>
@@ -172,11 +142,12 @@ export default function HubSettings() {
                 className={`${inputCls} font-mono`} style={inputStyle} />
             </FormField>
           </div>
-          <Button size="lg" variant="primary" loading={save.isPending} disabled={!dirty}
+          <Button size="lg" variant="primary" loading={save.isPending} disabled={!dirty || keyABad}
             onClick={() => save.mutate({
               base: base.trim(),
               // An emptied field removes the stored key.
               ...(keyEdited ? (keyB.trim() ? { key_out: keyB.trim() } : { clear_key_out: true }) : {}),
+              ...(keyAEdited ? { key_in: keyA.trim() } : {}),
             })}>
             {T.save}
           </Button>
@@ -312,8 +283,6 @@ export default function HubSettings() {
         );
       })()}
 
-      <ConfirmDialog open={confirming} title={T.promoteTitle} message={T.promoteMsg} confirmLabel={T.promote}
-        loading={rotate.isPending} error={rotate.isError ? err(rotate.error) : null} onCancel={() => setConfirming(false)} onConfirm={() => rotate.mutate("promote")} />
       {toastNode}
     </div>
   );

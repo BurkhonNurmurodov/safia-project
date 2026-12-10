@@ -132,17 +132,18 @@ class HubIn(BaseModel):
     # Sent only when edited; an emptied field sends `clear_key_out` instead.
     key_out: Optional[str] = Field(default=None, max_length=300)
     clear_key_out: bool = False
+    key_in: Optional[str] = Field(default=None, max_length=300)   # key A, the Hub's PARTNER_SYNC_KEY_OUT
 
 
 @router.put("")
 def save_hub(body: HubIn, db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
     try:
         changed = hub_sync.save(db, base=body.base, key_out=(body.key_out or "").strip() or None,
-                                clear_key_out=body.clear_key_out)
+                                clear_key_out=body.clear_key_out, key_in=(body.key_in or "").strip() or None)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc))
-    # THAT key B changed and its length — never the value.
+    # THAT a key changed and its length — never the value.
     details, changes = [], []
     if "base" in changed:
         changes.append(("base", *changed["base"]))
@@ -151,28 +152,11 @@ def save_hub(body: HubIn, db: Session = Depends(get_db), admin: dict = Depends(r
         details.append(("key_b", "cleared" if k == "cleared" else "set"))
         if k != "cleared":
             details.append(("size", k))
+    if "key_in" in changed:
+        details += [("key_a", "set"), ("size", changed["key_in"])]
     action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
                       details=details, changes=changes)
     log.info("hub: %s saved the connection (%s)", _who(admin), ", ".join(sorted(changed)) or "no change")
-    return _config(db)
-
-
-class KeyIn(BaseModel):
-    action: str = Field(pattern="^(next|promote|cancel)$")
-    key: Optional[str] = Field(default=None, max_length=300)    # with `next`: the Hub's own key A
-
-
-@router.post("/key")
-def rotate_key(body: KeyIn, db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
-    try:
-        hub_sync.rotate(db, body.action, body.key if body.action == "next" else None)
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail=str(exc))
-    typed = body.action == "next" and bool(body.key)     # the key itself is never logged
-    action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
-                      details=[("key_a", "next (Hub)" if typed else body.action)])
-    log.info("hub: %s rotated key A (%s)", _who(admin), body.action)
     return _config(db)
 
 

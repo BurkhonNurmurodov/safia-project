@@ -28,20 +28,17 @@ its «Partner app».
 - **`services/hub_sync.py` is THE connection**: `config`, `save`, `rotate`,
   `key_matches`, `note_call`, `directory`, `match_key`, `run_test`.
   `routers/hub_sync.py` holds both doors.
-- **Key A — the Hub calls US with it.** Made by the server (43 URL-safe
-  characters) the first time the card is opened (`ensure_key_in`, which loses
-  a race on the primary key gracefully), SEALED in `app_settings`
-  (`hub_key_in`), SHOWN on the card to be handed over. **A rotation keeps two
-  keys alive**, as the contract asks: «Kalitni almashtirish» makes a successor
-  (`hub_key_in_next`) that opens the door beside the current one; «Yangisiga
-  o'tish» (confirmed) makes it THE key and the old one stops; «Bekor qilish»
-  drops it. **The Hub's own key may be typed in instead (2026-12-10)**: the Hub
-  team issued `PARTNER_SYNC_KEY_OUT` (the key it calls us with) and
-  `PARTNER_SYNC_KEY_IN` (our key B), and the operator chose to take theirs
-  rather than hand over ours — «Hub bergan kalit A» on the card makes the typed
-  key the NEXT key (`rotate(db, "next", key)`, checked by `typed_key`: 24–300
-  printable characters, no spaces), and «Yangisiga o'tish» makes it THE key.
-  The key is never logged («next (Hub)» in the register).
+- **Key A — the Hub calls US with it — is the Hub's `PARTNER_SYNC_KEY_OUT`
+  (2026-12-10).** The Hub team issued both keys, and the operator chose to take
+  theirs: key A is PASTED on the card beside key B, in the «Hub tomoni» form,
+  one save (`save(key_in=…)`, checked by `typed_key` — 24–300 printable
+  characters, no spaces), SEALED in `app_settings` (`hub_key_in`), shown on the
+  card, never logged (its length is). The card's own key generation and its
+  rotation buttons (a next key beside the current, «Yangisiga o'tish») were
+  removed the same day; a successor left in `hub_key_in_next` still opens until
+  the next save drops it. **No overlap on a change**: a new key A replaces the
+  old at once, and the Hub's calls with the other key get `401` until it
+  switches — its retries carry them.
 - **Key B — the Hub issued it for OUR calls.** Pasted on the card, cleaned
   like the Tasker token (`tasker.clean_token` / `token_problem`), sealed
   (`hub_key_out`), shown. The action register records that it changed and its
@@ -62,7 +59,7 @@ its «Partner app».
   **it fails closed** — nothing stored, a seal that no longer opens, or nothing
   presented never matches. Every refusal is the contract's
   `{"error": {"code", "message"}}`, never FastAPI's `{"detail"}`. No throttle:
-  key A is 32 random bytes (a typed one at least 24 characters), and the contract's `429` would need `Retry-After`.
+  key A is at least 24 characters the Hub generated, and the contract's `429` would need `Retry-After`.
   An accepted call is remembered for the card (`hub_last_in`, at most one
   write a minute per path); a refused one writes nothing.
   - `GET /directory` — **REAL**: every admin, top-manager, shift-manager,
@@ -77,8 +74,10 @@ its «Partner app».
     (below); until then `[]`, `404` and `503 not_ready`.
 - **The card «Hub»** (`/panel/hub`, `pages/admin/HubSettings.jsx`, words in
   `hubText.js`): «Bizning tomon» — our address (this origin +
-  `OUR_PATH`) and key A with copy buttons, the rotation, the Hub's last call;
-  «Hub tomoni» — its address and key B; «Ulanish testi». An admin or the
+  `OUR_PATH`) with a copy button, and the Hub's last call (a dot: green once
+  it has called); «Hub tomoni» — its address, then key A and key B side by
+  side, labelled by the Hub's own names (`PARTNER_SYNC_KEY_OUT · Hub → IMS`,
+  `PARTNER_SYNC_KEY_IN · IMS → Hub`), one save; «Ulanish testi». An admin or the
   tab's grant (`admin.tab.hub`, in `capabilities.ADMIN_TABS`).
 
 ## The Hub task sync — phase 2, receiving (2026-12-08)

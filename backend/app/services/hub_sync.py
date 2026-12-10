@@ -25,14 +25,12 @@ import hmac
 import ipaddress
 import json
 import logging
-import secrets
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.services.tasker import clean_token, token_problem
@@ -110,57 +108,20 @@ def _open(db: Session, key: str) -> tuple[bool, Optional[str]]:
     return bool(sealed), (open_password(sealed) if sealed else None)
 
 
-def _new_key() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def ensure_key_in(db: Session) -> None:
-    """Key A exists from the first time the card is opened. Two admins opening
-    it at once: the second insert loses on the primary key and reads the first's."""
-    from app.web_auth import seal_password
-    if _get(db, K_KEY_IN):
-        return
-    try:
-        _put(db, K_KEY_IN, seal_password(_new_key()))
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-
-
 def typed_key(raw: str) -> str:
-    """A key A the Hub issued and an admin typed in (the operator, 2026-12-10:
-    the Hub sends its own PARTNER_SYNC_KEY_OUT): printable, no spaces, long enough."""
+    """Key A as the Hub issued it — its PARTNER_SYNC_KEY_OUT, pasted on the card
+    (the operator, 2026-12-10): printable, no spaces, long enough."""
     k = (raw or "").strip()
     if not 24 <= len(k) <= 300 or not all(33 <= ord(c) <= 126 for c in k):
         raise ValueError("A key of 24–300 printable characters without spaces is expected.")
     return k
 
 
-def rotate(db: Session, action: str, key: Optional[str] = None) -> str:
-    """``next`` makes a successor (both keys open the door) — generated, or the
-    Hub's own key when ``key`` is typed; ``promote`` makes the successor THE key
-    (the old one stops), ``cancel`` drops the successor."""
-    from app.web_auth import seal_password
-    if action == "next":
-        _put(db, K_KEY_IN_NEXT, seal_password(typed_key(key) if key else _new_key()))
-    elif action == "promote":
-        nxt = _get(db, K_KEY_IN_NEXT)
-        if not nxt:
-            raise ValueError("there is no next key to switch to")
-        _put(db, K_KEY_IN, nxt)
-        _put(db, K_KEY_IN_NEXT, None)
-    elif action == "cancel":
-        _put(db, K_KEY_IN_NEXT, None)
-    else:
-        raise ValueError("unknown action")
-    db.commit()
-    return action
-
-
 def key_matches(db: Session, presented: Optional[str]) -> Optional[str]:
-    """Which of our keys was presented — "current" / "next" — or None. Fails
-    closed: no key stored, a seal that no longer opens, or nothing presented
-    never matches."""
+    """Which key was presented — "current" / "next" (a successor left by the
+    rotation the card had until 2026-12-10, dropped by the next save) — or None.
+    Fails closed: no key stored, a seal that no longer opens, or nothing
+    presented never matches."""
     if not presented:
         return None
     given = presented.encode()
@@ -184,9 +145,7 @@ def _json(db: Session, key: str) -> Optional[dict]:
 
 
 def config(db: Session) -> dict:
-    ensure_key_in(db)
     _, key_in = _open(db, K_KEY_IN)
-    next_set, key_next = _open(db, K_KEY_IN_NEXT)
     out_set, key_out = _open(db, K_KEY_OUT)
     try:
         base = norm_base(_get(db, K_BASE))
@@ -195,7 +154,6 @@ def config(db: Session) -> dict:
     return {
         "our_path": OUR_PATH,
         "key_in": key_in,
-        "key_in_next": key_next if next_set else None,
         "base": base,
         "key_out": key_out,
         "key_out_set": out_set,
@@ -207,9 +165,9 @@ def config(db: Session) -> dict:
 
 
 def save(db: Session, *, base: Optional[str] = None, key_out: Optional[str] = None,
-         clear_key_out: bool = False) -> dict:
+         clear_key_out: bool = False, key_in: Optional[str] = None) -> dict:
     """``None`` leaves a field alone. Returns what changed for the action
-    register — key B's LENGTH, never the key."""
+    register — a key's LENGTH, never the key."""
     from app.web_auth import seal_password
     changed: dict[str, Any] = {}
     if base is not None:
@@ -233,7 +191,12 @@ def save(db: Session, *, base: Optional[str] = None, key_out: Optional[str] = No
         _put(db, K_KEY_OUT, seal_password(key_out))
         changed["key_out"] = len(key_out)
     if changed:
-        _put(db, K_LAST_TEST, None)
+        _put(db, K_LAST_TEST, None)     # the test calls the Hub with key B; key A plays no part
+    if key_in:
+        key_in = typed_key(key_in)
+        _put(db, K_KEY_IN, seal_password(key_in))
+        _put(db, K_KEY_IN_NEXT, None)
+        changed["key_in"] = len(key_in)
     db.commit()
     return changed
 
