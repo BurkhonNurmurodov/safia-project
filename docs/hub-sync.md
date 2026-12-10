@@ -174,6 +174,20 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   not columns. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
   never sideways: cards below lg, the owner column from xl (beside the pinned
   sidebar a 1024px screen leaves a ~720px card); 200 a page.
+- **What a task must carry, and which tasks go at all** (2026-12-10, the Hub's
+  partner rules for «Новая задача»; the operator chose «refuse to create it»):
+  a NEW task needs a title, department, owner and reviewer, and a due date when
+  it repeats (`hub_local._required` — never in `hub_rules`, which is also the
+  RECEIVER's rule book and must stay lenient to what the Hub sends); an edit is
+  held only to the fields it touches, so an older task lacking a reviewer still
+  saves. **A new task is made only when «Маматов Максуджон» is its owner or a
+  co-owner** (`hub_local.HUB_PERSON`, the form's twin in `hubTasksShared.jsx`;
+  his first two names, case-blind) — the reviewer alone does not count; the
+  form names the reason on «Hamijrochilar». A task already synced keeps syncing
+  if he is later taken off it. Already as the Hub asks: `task.partner` = our
+  `str(id)` (never re-spelled — it would orphan every synced task), the Hub's
+  id learned from `localId`, a retry resends the same `eventId`, files go
+  after the task. The Hub's «Страна» is not in the contract.
 - **People are picked from the Hub's own `/directory`**
   (`hub_sync.hub_directory`, kept 10 minutes, the last good copy kept when the
   Hub fails) and stored in the HUB's spelling — that is how the Hub matches a

@@ -88,6 +88,13 @@ function toBody(f) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// The Hub takes only a task he is an ASSIGNEE of — owner or co-owner, never the
+// reviewer alone. The twin of `hub_local.HUB_PERSON` (docs/hub-sync.md).
+export const HUB_PERSON = "Маматов Максуджон";
+const isHubPerson = (name) =>
+  (name || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 2).join(" ") === HUB_PERSON.toLowerCase();
+const sharedWithHub = (b) => [b.owner?.name, ...b.coowners.map((p) => p.name)].some(isHubPerson);
+
 /** Create (`task` null) or edit a task. `onSave(body)` gets only what changed
  *  on an edit, the whole form on a create; it returns a promise. */
 export function HubTaskForm({ T, task, onClose, onSave, saving }) {
@@ -129,6 +136,14 @@ export function HubTaskForm({ T, task, onClose, onSave, saving }) {
     : body;
   const titleMissing = !body.title;
   const nothing = !!task && !Object.keys(changes).length;
+  // The Hub's form: department, owner and reviewer named, a due date once it
+  // repeats. An edit is held only to the fields it touches (hub_local.update).
+  const touched = (k) => !task || k in changes;
+  const repeats = body.recurrence !== "none";
+  const missing = ["department", "owner", "reviewer"].some((k) => touched(k) && !body[k])
+    || (repeats && !body.due && (touched("due") || touched("recurrence")));
+  const notShared = !task && !sharedWithHub(body);
+  const notSharedShown = notShared && (!!body.owner || body.coowners.length > 0);
 
   const picker = (k, opts, multi = false) => (
     <StyledSelect value={f[k]} onChange={set(k)} options={multi ? opts.slice(1) : opts} placeholder={T.pick}
@@ -145,7 +160,7 @@ export function HubTaskForm({ T, task, onClose, onSave, saving }) {
       maxWidth="max-w-2xl"
       footer={<>
         <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
-        <Button onClick={() => onSave(changes)} loading={saving} disabled={titleMissing || nothing}>
+        <Button onClick={() => onSave(changes)} loading={saving} disabled={titleMissing || nothing || missing || notShared}>
           {task ? T.save : T.create}
         </Button>
       </>}
@@ -163,11 +178,11 @@ export function HubTaskForm({ T, task, onClose, onSave, saving }) {
               onChange={(e) => set("description")(e.target.value)} />
           </FormField>
         </div>
-        <FormField label={T.fDepartment} hint={dirHint}>{picker("department", departments)}</FormField>
-        <FormField label={T.fOwner} hint={dirHint}>{picker("owner", people)}</FormField>
-        <FormField label={T.fCoowners}>{picker("coowners", people, true)}</FormField>
-        <FormField label={T.fReviewer}>{picker("reviewer", people)}</FormField>
-        <FormField label={T.fDue}>
+        <FormField label={T.fDepartment} hint={dirHint} required>{picker("department", departments)}</FormField>
+        <FormField label={T.fOwner} hint={dirHint} required>{picker("owner", people)}</FormField>
+        <FormField label={T.fCoowners} error={notSharedShown ? fill(T.needHubPerson, { name: HUB_PERSON }) : null}>{picker("coowners", people, true)}</FormField>
+        <FormField label={T.fReviewer} required>{picker("reviewer", people)}</FormField>
+        <FormField label={T.fDue} required={repeats}>
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <DateRangePicker single dateFrom={f.due} dateTo={f.due} setDateFrom={set("due")} setDateTo={() => {}}

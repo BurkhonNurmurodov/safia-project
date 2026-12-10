@@ -104,6 +104,31 @@ def _apply(db: Session, row: HubTask, ev: dict, who: dict) -> rules.Delta:
     return delta
 
 
+# ── what the Hub asks of a task (its partner rules, 2026-12-10) ───────────────
+
+HUB_PERSON = "Маматов Максуджон"       # the Hub takes only the tasks he is an ASSIGNEE of
+
+
+def _is_hub_person(p) -> bool:
+    return bool(p) and p["name"].casefold().split()[:2] == HUB_PERSON.casefold().split()
+
+
+def shared_with_hub(fields: dict) -> bool:
+    """He is the owner or a co-owner — the reviewer alone does not count."""
+    return any(_is_hub_person(p) for p in [fields.get("owner"), *(fields.get("coowners") or [])])
+
+
+def _required(fields: dict, keys) -> None:
+    """Department, owner and reviewer named; a due date once the task repeats.
+    Only the receiver's rule book is lenient — what we SEND meets the Hub's form."""
+    for k in keys:
+        if k == "due":
+            if fields.get("recurrence", "none") != "none" and not fields.get("due"):
+                raise Refused("due_required")
+        elif not fields.get(k):
+            raise Refused("required")
+
+
 # ── the changes ───────────────────────────────────────────────────────────────
 
 def create(db: Session, payload: dict, values: dict) -> HubTask:
@@ -120,6 +145,9 @@ def create(db: Session, payload: dict, values: dict) -> HubTask:
             raise Refused(str(exc))
     if not fields.get("title"):
         raise Refused("title: required")
+    _required(fields, ("department", "owner", "reviewer", "due"))
+    if not shared_with_hub(fields):
+        raise Refused("not_shared")
     fields["status"], fields["archived"] = "new", False
     fields = rules.with_defaults(fields, "task")
     fat = {k: at for k in rules.FAT_KEYS if not k.startswith("haccp.")}
@@ -151,6 +179,9 @@ def update(db: Session, payload: dict, task_id: int, changes: dict) -> HubTask:
             raise Refused(str(exc))
         if row.fields.get(k) != v:
             clean[k] = v
+    if row.kind == "task":                    # only what this edit touches: an older task may lack a field
+        touched = [k for k in ("department", "owner", "reviewer") if k in clean]
+        _required({**row.fields, **clean}, touched + (["due"] if {"due", "recurrence"} & set(clean) else []))
     if clean:
         _apply(db, row, _event(row, "task.updated", {"changes": clean}, who, stamp(row.fat, clean)), who)
     return row

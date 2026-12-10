@@ -9,6 +9,9 @@ from unittest import mock
 from tests import pg_scratch
 
 ADMIN = {"full_name": "Test Admin", "role": "admin"}
+# what the Hub's form demands of a new task (docs/hub-sync.md, «What a task must carry»)
+FORM = {"department": {"name": "Производство"}, "owner": {"name": "Маматов Максуджон"},
+        "reviewer": {"name": "Цой Татьяна Вильгельмовна"}}
 
 
 def ok(local="H1"):
@@ -17,6 +20,28 @@ def ok(local="H1"):
 
 def err(status, code):
     return status, {"error": {"code": code, "message": "x"}}, None, ""
+
+
+class HubForm(unittest.TestCase):
+    """Only a task he is an assignee of goes to the Hub; the form's required fields."""
+
+    def test_shared_only_with_him_as_owner_or_coowner(self):
+        from app.services.hub_local import shared_with_hub
+        him, other = {"name": "Маматов Максуджон"}, {"name": "Ёқутхонов Азизхон"}
+        self.assertTrue(shared_with_hub({"owner": him}))
+        self.assertTrue(shared_with_hub({"owner": other, "coowners": [{"name": "маматов  максуджон Абдуллаевич"}]}))
+        self.assertFalse(shared_with_hub({"owner": other, "reviewer": him}))
+        self.assertFalse(shared_with_hub({"owner": None, "coowners": []}))
+
+    def test_required(self):
+        from app.services.hub_local import Refused, _required
+        keys = ("department", "owner", "reviewer", "due")
+        _required({**FORM, "recurrence": "none"}, keys)
+        _required({**FORM, "recurrence": "weekly", "due": "2026-12-15"}, keys)
+        for bad, code in (({**FORM, "reviewer": None}, "required"),
+                          ({**FORM, "recurrence": "daily", "due": None}, "due_required")):
+            with self.assertRaisesRegex(Refused, code):
+                _required(bad, keys)
 
 
 @unittest.skipUnless(pg_scratch.SERVER, "SAFIA_TEST_PG not set")
@@ -78,7 +103,7 @@ class Sender(unittest.TestCase):
 
     def new_task(self, title="Тест"):
         from app.services import hub_local
-        return self.local(hub_local.create, {"title": title})
+        return self.local(hub_local.create, {"title": title, **FORM})
 
     def outbox(self):
         from app.models import HubOutbox

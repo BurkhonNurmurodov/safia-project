@@ -29,6 +29,7 @@ const uz = {
   fReviewer: "Tasdiqlovchi", fDue: "Muddat", fPriority: "Muhimlik", fStandard: "Talab yoki standart",
   fRecurrence: "Takrorlanish", fHelp: "Yordam kerak",
   pick: "Tanlang", none: "—", typeName: "«{q}» deb yozish",
+  needHubPerson: "{name} mas'ul yoki hamijrochi bo'lmasa, vazifa Hubga yuborilmaydi",
   dirOff: "Hubning odamlar ro'yxati olinmadi — ismni Hubdagidek yozing",
   create: "Yaratish", save: "Saqlash", cancel: "Bekor qilish", edit: "Tahrirlash",
   saved: "Saqlandi", created: "Vazifa yaratildi", back: "Hub vazifalari",
@@ -57,6 +58,8 @@ const uz = {
   err: {
     deleted_in_hub: "Vazifa Hubda o'chirilgan", file_type: "Bu turdagi fayl yuborilmaydi: rasm, PDF, matn, MP4, DOCX yoki XLSX",
     too_large: "Fayl 20 MB dan katta", admin_only: "Buni faqat sahifa adminlari qila oladi",
+    required: "Bo'lim, mas'ul va tasdiqlovchi tanlanishi shart", due_required: "Takrorlanadigan vazifaga muddat kerak",
+    not_shared: "Hubga faqat Маматов Максуджон mas'ul yoki hamijrochi bo'lgan vazifa yuboriladi",
     not_found: "Topilmadi", hub_unreachable: "Hub javob bermadi — keyinroq urinib ko'ring", failed: "Bajarilmadi",
   },
 };
@@ -80,6 +83,7 @@ const uz_cyrl = {
   fReviewer: "Тасдиқловчи", fDue: "Муддат", fPriority: "Муҳимлик", fStandard: "Талаб ёки стандарт",
   fRecurrence: "Такрорланиш", fHelp: "Ёрдам керак",
   pick: "Танланг", none: "—", typeName: "«{q}» деб ёзиш",
+  needHubPerson: "{name} масъул ёки ҳамижрочи бўлмаса, вазифа Hubга юборилмайди",
   dirOff: "Hubнинг одамлар рўйхати олинмади — исмни Hubдагидек ёзинг",
   create: "Яратиш", save: "Сақлаш", cancel: "Бекор қилиш", edit: "Таҳрирлаш",
   saved: "Сақланди", created: "Вазифа яратилди", back: "Hub вазифалари",
@@ -108,6 +112,8 @@ const uz_cyrl = {
   err: {
     deleted_in_hub: "Вазифа Hubда ўчирилган", file_type: "Бу турдаги файл юборилмайди: расм, PDF, матн, MP4, DOCX ёки XLSX",
     too_large: "Файл 20 МБ дан катта", admin_only: "Буни фақат саҳифа админлари қила олади",
+    required: "Бўлим, масъул ва тасдиқловчи танланиши шарт", due_required: "Такрорланадиган вазифага муддат керак",
+    not_shared: "Hubга фақат Маматов Максуджон масъул ёки ҳамижрочи бўлган вазифа юборилади",
     not_found: "Топилмади", hub_unreachable: "Hub жавоб бермади — кейинроқ уриниб кўринг", failed: "Бажарилмади",
   },
 };
@@ -131,6 +137,7 @@ const ru = {
   fReviewer: "Проверяющий", fDue: "Срок", fPriority: "Приоритет", fStandard: "Требование или стандарт",
   fRecurrence: "Повтор", fHelp: "Нужна помощь",
   pick: "Выберите", none: "—", typeName: "Записать «{q}»",
+  needHubPerson: "Без {name} среди ответственных или соисполнителей задача не уйдёт в Hub",
   dirOff: "Список людей Hub не получен — пишите имя так, как в Hub",
   create: "Создать", save: "Сохранить", cancel: "Отмена", edit: "Изменить",
   saved: "Сохранено", created: "Задача создана", back: "Задачи Hub",
@@ -159,6 +166,8 @@ const ru = {
   err: {
     deleted_in_hub: "Задача удалена в Hub", file_type: "Такой файл не отправить: фото, PDF, текст, MP4, DOCX или XLSX",
     too_large: "Файл больше 20 МБ", admin_only: "Это могут только администраторы страницы",
+    required: "Нужно выбрать отдел, ответственного и проверяющего", due_required: "У повторяющейся задачи должен быть срок",
+    not_shared: "В Hub уходят только задачи, где Маматов Максуджон — ответственный или соисполнитель",
     not_found: "Не найдено", hub_unreachable: "Hub не ответил — попробуйте позже", failed: "Не выполнено",
   },
 };
@@ -182,6 +191,7 @@ const en = {
   fReviewer: "Reviewer", fDue: "Due", fPriority: "Priority", fStandard: "Requirement or standard",
   fRecurrence: "Repeats", fHelp: "Help needed",
   pick: "Choose", none: "—", typeName: "Write «{q}»",
+  needHubPerson: "Unless {name} is the owner or a co-owner, the task does not go to the Hub",
   dirOff: "The Hub's list of people did not load — write the name as the Hub spells it",
   create: "Create", save: "Save", cancel: "Cancel", edit: "Edit",
   saved: "Saved", created: "Task created", back: "Hub tasks",
@@ -210,6 +220,8 @@ const en = {
   err: {
     deleted_in_hub: "The task was deleted in the Hub", file_type: "This file cannot be sent: a photo, PDF, text, MP4, DOCX or XLSX",
     too_large: "The file is over 20 MB", admin_only: "Only the page's administrators can do this",
+    required: "Pick the department, the owner and the reviewer", due_required: "A repeating task needs a due date",
+    not_shared: "Only a task Маматов Максуджон owns or co-owns goes to the Hub",
     not_found: "Not found", hub_unreachable: "The Hub did not answer — try again later", failed: "Not done",
   },
 };
