@@ -32,6 +32,15 @@ export const GUIDES = {
     },
     load: () => import("./kundalik-kaizen/index.js"),
   },
+  "sifat-va-oziq-ovqat-xavfsizligi": {
+    title: {
+      uz: "Sifat va oziq-ovqat xavfsizligi",
+      uz_cyrl: "Сифат ва озиқ-овқат хавфсизлиги",
+      ru: "Качество и пищевая безопасность",
+      en: "Quality and food safety",
+    },
+    load: () => import("./sifat-va-oziq-ovqat-xavfsizligi/index.js"),
+  },
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;

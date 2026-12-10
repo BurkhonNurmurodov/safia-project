@@ -237,6 +237,24 @@ handbook INSIDE the app, in the IMS's language and theme.
   pink fill that inherited the page's ink → white) and the step words
   `.stn b` (pink words on white → `--pinkT`). The adapting script reproduces
   the first edition byte for byte from the first zip, so nothing else moved.
+- **The fourth guide — «Sifat va oziq-ovqat xavfsizligi» / «Качество и
+  пищевая безопасность»** (`sifat-va-oziq-ovqat-xavfsizligi`, 2026-12-10; the
+  operator, sending its zip: «buni ham qilib ber "Качество и пищевая
+  безопасность" bosilganda»). The quality and food-safety handbook for
+  production staff on GHP, GMP and HACCP in seven sections (quality and who
+  answers for it, the four hazard groups and how microbes multiply, PRP and
+  personal hygiene with the hand-wash player, production and equipment with the
+  pest zones and the after-repair checklist, storage and the blok-zona, 5S on
+  its wheel, the seven HACCP principles and the critical control points). Same
+  wiring, palette and tokens as the kaizen guide (its adapting script grew out
+  of that one); its own light touches: a category's hue as words and icons
+  (the hazard triangle, the 5S and HACCP wheels) is taken 45 % toward the navy
+  ink, a picked segment is ringed in navy instead of white, the warning tape and
+  the stickers keep their bright amber, sky blue is deepened with the status
+  hues, and the pill, ring numbers and zone notes take the deeper ink on their
+  pink tints. The material is moved by `startup.quality_guide_link`
+  (`QUALITY_GUIDE_FLAG`): titled «Качество и пищевая безопасность» or the
+  guide's title in the other three languages, `at_most=1`.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, and a link material pointing at

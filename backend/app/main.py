@@ -433,6 +433,8 @@ async def lifespan(app: FastAPI):
     later(cell_guide_link)                # 9 Dec: «Yacheykani tashkil qilish…» material → the in-app guide
     from app.startup import kaizen_guide_link
     later(kaizen_guide_link)              # 9 Dec: « O'quv Qo'llanma» (daily kaizen) material → the in-app guide
+    from app.startup import quality_guide_link
+    later(quality_guide_link)             # 10 Dec: «Качество и пищевая безопасность» material → the in-app guide
     from app.startup import sap_page_to_production_app
     later(sap_page_to_production_app)     # 9 Dec: «SAP fayllari» into the Production app of a saved layout
     from app.startup import container_receive_brigadirs

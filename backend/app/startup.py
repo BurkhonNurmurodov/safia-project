@@ -16877,6 +16877,12 @@ KAIZEN_GUIDE_TITLES = ("o'quv qo'llanma",
                        "kundalik kaizen — liderlar uchun qo'llanma",
                        "kundalik kaizen liderlar uchun qo'llanma")
 KAIZEN_GUIDE_PATH = "/education/guide/kundalik-kaizen"
+QUALITY_GUIDE_FLAG = "oneshot:quality_guide_link_dec10"
+QUALITY_GUIDE_TITLES = ("качество и пищевая безопасность",
+                        "sifat va oziq-ovqat xavfsizligi",
+                        "сифат ва озиқ-овқат хавфсизлиги",
+                        "quality and food safety")
+QUALITY_GUIDE_PATH = "/education/guide/sifat-va-oziq-ovqat-xavfsizligi"
 
 # Every apostrophe an Uzbek title is typed with — ʻ ʼ ‘ ’ ` ´ — read as one.
 _APOSTROPHES = str.maketrans({c: "'" for c in "\u02bb\u02bc\u2018\u2019`\u00b4"})
@@ -16976,6 +16982,15 @@ def kaizen_guide_link() -> None:
     name another, so two or more are left for an admin to pick."""
     _point_material_at_guide(KAIZEN_GUIDE_FLAG, KAIZEN_GUIDE_TITLES, KAIZEN_GUIDE_PATH,
                              "O'quv qo'llanma · Kundalik kaizen", "kaizen_guide_link", at_most=1)
+
+
+def quality_guide_link() -> None:
+    """«Качество и пищевая безопасность» — the quality and food-safety handbook
+    (GHP · GMP · HACCP) — → its in-app guide (2026-12-10, the operator: «buni
+    ham qilib ber "Качество и пищевая безопасность" bosilganda»). One material
+    only, like the kaizen guide's: two or more are left for an admin to pick."""
+    _point_material_at_guide(QUALITY_GUIDE_FLAG, QUALITY_GUIDE_TITLES, QUALITY_GUIDE_PATH,
+                             "Качество и пищевая безопасность", "quality_guide_link", at_most=1)
 
 
 # ── 9 Dec: «SAP fayllari» into the Production app (docs/navigation-and-shell.md) ──
