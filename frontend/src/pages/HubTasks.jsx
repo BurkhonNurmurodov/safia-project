@@ -188,12 +188,14 @@ export default function HubTasks() {
           action={<Button variant="secondary" onClick={() => listQ.refetch()} icon={<RotateCw size={14} />}>{T.retry}</Button>} />
       ) : (
         <>
+          {/* Below md the strip is the due horizon alone: the status split took a
+              phone's first screen, and «Holat» stays in the Filters sheet. */}
           <section className="@container rounded-2xl mb-3 px-4 py-4 sm:px-5"
             style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
             <div className="grid gap-5 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:gap-x-6">
               <Facet lg title={T.dueTitle} parts={dueParts} picked={due} onPick={(k) => setDue((d) => (d === k ? "" : k))} />
               <Facet title={T.fStatus} parts={statusParts} picked={status} onPick={(k) => setStatus((s) => (s === k ? "" : k))}
-                className="@3xl:border-l @3xl:pl-6" />
+                className="hidden md:block @3xl:border-l @3xl:pl-6" />
             </div>
           </section>
           <TableCard

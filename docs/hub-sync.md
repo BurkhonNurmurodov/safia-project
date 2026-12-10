@@ -161,7 +161,8 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   «New · ДКК · Normal» answered nothing). A strip over it — the OPEN tasks by
   due date (overdue · within 7 days · within 30 · later · no date;
   `dueBucket` in `hubTasksText.js`, today on the Tashkent clock; done and
-  rejected sit on none) and every task by status — each part a filter, each
+  rejected sit on none) and every task by status (from md; on a phone the
+  status split took the first screen and stays a filter) — each part a filter, each
   counted under every OTHER filter, so a part says what picking it leaves.
   The table: number (led by a sync mark only when sending / not sent /
   deleted in the Hub — nothing when synced; a column of its own stood empty) · task (a flag for high / critical) · status ·
