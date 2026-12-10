@@ -63,7 +63,8 @@ export function SplitBar({ parts, height = 6, label }) {
 // `onPick(key)` makes every part a BUTTON that narrows the page to it (the
 // «Uskunalar» condition card, 2026-12-05): `picked` is the key in force
 // (`aria-pressed`, tinted), `pickTitle(part)` its hover / screen-reader words;
-// a part counting 0 stays listed but cannot be picked.
+// a part counting 0 stays listed but cannot be picked (the picked one can
+// always be pressed again, to let go of it).
 // `size="lg"` makes the numbers the headline (the «Hub vazifalari» due strip,
 // 2026-12-10): each part a big figure over its name, `ink` its colour.
 export function SplitLegend({ parts, className = "", onPick, picked, pickTitle, size = "sm" }) {
@@ -95,7 +96,7 @@ export function SplitLegend({ parts, className = "", onPick, picked, pickTitle, 
         if (!onPick) return <span key={p.key} className={shape}>{body}</span>;
         const on = picked === p.key;
         return (
-          <button key={p.key} type="button" onClick={() => onPick(p.key)} disabled={!p.value}
+          <button key={p.key} type="button" onClick={() => onPick(p.key)} disabled={!p.value && !on}
             aria-pressed={on} title={pickTitle?.(p)}
             className={`${shape} ${lg ? "rounded-lg px-2 py-1.5 -mx-2" : "min-h-[26px] rounded-md px-1.5 -mx-1.5"} text-left hover:bg-[var(--bg-inner)] disabled:opacity-60 disabled:cursor-default disabled:hover:bg-transparent`}
             style={on ? { background: "var(--bg-inner)", boxShadow: "inset 0 0 0 1px var(--border)" } : undefined}>

@@ -168,7 +168,9 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   owner · due — said in days for an open task's past and next week, a date
   otherwise, its year only past half a year off; tinted red / amber. Sorted by
   due (no date last), every column sortable; owner and department are filters,
-  not columns. Fixed layout, scrolls with the page; 200 a page; cards below md.
+  not columns. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
+  never sideways: cards below lg, the owner column from xl (beside the pinned
+  sidebar a 1024px screen leaves a ~720px card); 200 a page.
 - **People are picked from the Hub's own `/directory`**
   (`hub_sync.hub_directory`, kept 10 minutes, the last good copy kept when the
   Hub fails) and stored in the HUB's spelling — that is how the Hub matches a

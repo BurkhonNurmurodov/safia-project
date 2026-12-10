@@ -29,7 +29,10 @@ const PAGE_SIZE = 200;
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
 const STATUS_ORDER = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
 // [column, its width] — the table is fixed, so the task takes what is left.
-const COLS = [["sync", "w-10"], ["number", "w-[124px]"], ["title", ""], ["status", "w-[140px]"], ["owner", "w-[22%]"], ["due", "w-[128px]"]];
+// Cards below lg; the owner only from xl (its filter and the search cover it
+// between), so the task stays the widest column beside the pinned sidebar.
+const COLS = [["sync", "w-10"], ["number", "w-[124px]"], ["title", ""], ["status", "w-[140px]"],
+  ["owner", "w-[22%] hidden xl:table-cell"], ["due", "w-[128px]"]];
 const SORT_KEY = {
   number: (t) => t.number, title: (t) => t.title, status: (t) => STATUS_ORDER[t.status], owner: (t) => t.owner, due: (t) => t.due,
 };
@@ -96,14 +99,16 @@ export default function HubTasks() {
     value: base.filter((t) => okDue(t) && t.status === s).length, text: pending ? "—" : undefined,
   }));
 
-  // Sort keys read once per row; a blank sorts last either way, ties newest first.
+  // Sort keys read once per row; a blank sorts last either way, ties newest
+  // first; by due, a closed task follows every open one.
+  const byDue = !SORT_KEY[sort?.key] || sort.key === "due";
   const keyOf = SORT_KEY[sort?.key] || SORT_KEY.due;
   const sign = sort?.dir === "desc" ? -1 : 1;
   const shown = base.filter((t) => okStatus(t) && okDue(t))
-    .map((t) => [keyOf(t), t])
-    .sort(([a, x], [b, y]) => (blank(a) ? (blank(b) ? 0 : 1) : blank(b) ? -1
+    .map((t) => [byDue && bucketOf.get(t.id) === null ? 1 : 0, keyOf(t), t])
+    .sort(([ra, a, x], [rb, b, y]) => ra - rb || (blank(a) ? (blank(b) ? 0 : 1) : blank(b) ? -1
       : sign * (typeof a === "number" ? a - b : collator.compare(a, b))) || y.id - x.id)
-    .map(([, t]) => t);
+    .map(([, , t]) => t);
   const onSort = (k) => setSort((s) => (s?.key === k ? { key: k, dir: s.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
 
   const filterKey = `${q}|${view}|${status}|${due}|${owner}|${dept}|${origin}|${sort?.key}|${sort?.dir}`;
@@ -191,7 +196,7 @@ export default function HubTasks() {
           <TableCard
             fixed
             pageScroll
-            mobileUntil="md"
+            mobileUntil="lg"
             mobileMaxHeight="none"
             toolbar={<>
               <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-full sm:w-72" />
@@ -234,13 +239,13 @@ export default function HubTasks() {
             </thead>
             <tbody>
               {pending && Array.from({ length: 10 }).map((_, i) => (
-                <tr key={i}>{COLS.map(([k]) => <td key={k} className="px-3 py-2.5"><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
+                <tr key={i}>{COLS.map(([k]) => <td key={k} className={`px-3 py-2.5 ${k === "owner" ? "hidden xl:table-cell" : ""}`}><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
               ))}
               {rows.map((t) => (
                 <tr key={t.id} tabIndex={0} role="button" onClick={open(t)} onKeyDown={open(t)}
                   className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
                   {COLS.map(([k]) => (
-                    <td key={k} className="px-3 py-2.5 truncate"
+                    <td key={k} className={`px-3 py-2.5 truncate ${k === "owner" ? "hidden xl:table-cell" : ""}`}
                       title={k === "title" ? t.title : k === "owner" ? t.owner || undefined : undefined}>
                       {cell(t, k)}
                     </td>
