@@ -63,14 +63,26 @@ export function SplitBar({ parts, height = 6, label }) {
 // `onPick(key)` makes every part a BUTTON that narrows the page to it (the
 // «Uskunalar» condition card, 2026-12-05): `picked` is the key in force
 // (`aria-pressed`, tinted), `pickTitle(part)` its hover / screen-reader words;
-// a part counting 0 stays listed but cannot be picked.
-export function SplitLegend({ parts, className = "", onPick, picked, pickTitle }) {
+// a part counting 0 stays listed but cannot be picked (the picked one can
+// always be pressed again, to let go of it).
+// `size="lg"` makes the numbers the headline (the «Hub vazifalari» due strip,
+// 2026-12-10): each part a big figure over its name, `ink` its colour.
+export function SplitLegend({ parts, className = "", onPick, picked, pickTitle, size = "sm" }) {
+  const lg = size === "lg";
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] ${className}`} style={{ color: "var(--text-3)" }}>
+    <div className={`flex flex-wrap ${lg ? "items-start gap-x-4 gap-y-2" : "items-center gap-x-3 gap-y-0.5 text-[11px]"} ${className}`} style={{ color: "var(--text-3)" }}>
       {parts.map((p) => {
         // An item breaks after its name or its number before it runs out of a
         // narrow card (a phone's half-width tile) — never through either.
-        const body = (
+        const body = lg ? (
+          <>
+            <b className="text-2xl font-semibold tabular-nums leading-none" style={{ color: p.ink ?? "var(--text-1)" }}>{p.text ?? p.value}</b>
+            <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
+              <span aria-hidden className="w-2 h-2 rounded-[2px] flex-shrink-0" style={{ background: p.color }} />
+              {p.label}
+            </span>
+          </>
+        ) : (
           <>
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span aria-hidden className="w-2 h-2 rounded-[2px] flex-shrink-0" style={{ background: p.color }} />
@@ -80,12 +92,13 @@ export function SplitLegend({ parts, className = "", onPick, picked, pickTitle }
             {p.sub && <span className="whitespace-nowrap">{p.sub}</span>}
           </>
         );
-        if (!onPick) return <span key={p.key} className="inline-flex flex-wrap items-center gap-x-1.5 min-w-0">{body}</span>;
+        const shape = lg ? "flex flex-col items-start gap-2 min-w-[88px]" : "inline-flex flex-wrap items-center gap-x-1.5 min-w-0";
+        if (!onPick) return <span key={p.key} className={shape}>{body}</span>;
         const on = picked === p.key;
         return (
-          <button key={p.key} type="button" onClick={() => onPick(p.key)} disabled={!p.value}
+          <button key={p.key} type="button" onClick={() => onPick(p.key)} disabled={!p.value && !on}
             aria-pressed={on} title={pickTitle?.(p)}
-            className="inline-flex flex-wrap items-center gap-x-1.5 min-w-0 min-h-[26px] rounded-md px-1.5 -mx-1.5 text-left hover:bg-[var(--bg-inner)] disabled:opacity-60 disabled:cursor-default disabled:hover:bg-transparent"
+            className={`${shape} ${lg ? "rounded-lg px-2 py-1.5 -mx-2" : "min-h-[26px] rounded-md px-1.5 -mx-1.5"} text-left hover:bg-[var(--bg-inner)] disabled:opacity-60 disabled:cursor-default disabled:hover:bg-transparent`}
             style={on ? { background: "var(--bg-inner)", boxShadow: "inset 0 0 0 1px var(--border)" } : undefined}>
             {body}
           </button>

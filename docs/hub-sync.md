@@ -145,8 +145,7 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
 
 - **«Hub vazifalari» `/hub-tasks`** (page key `hub-tasks`, group «quality»,
   ADMIN-ONLY — `permissions.PAGE_KEYS` + the matrix entry `[]`,
-  `capabilities.ADMIN_PAGES`; admins grant it): the list (Faol / Arxiv,
-  status and «Qayerda yaratilgan» filters, search, the sync chip per task) and
+  `capabilities.ADMIN_PAGES`; admins grant it): the list and
   `/hub-tasks/:id` — the fields, «Holatni o'zgartirish» (a move to
   done / revision / rejected carries a decision with the note; a move to
   review carries «Natija», sent as the «Результат:» comment), archive, files
@@ -157,6 +156,21 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   administrator removes a file). Pages: `pages/HubTasks.jsx`,
   `pages/HubTaskDetail.jsx`, `pages/hubTasksShared.jsx` (the chips and the ONE
   task form), `pages/hubTasksText.js`; API `routers/hub_tasks.py`.
+- **The list is DUE FIRST** (2026-12-10, the operator's «Yes, build it» after a
+  `/ui-ux-designer` audit: the sync column sat off-screen, and 53 rows of
+  «New · ДКК · Normal» answered nothing). A strip over it — the OPEN tasks by
+  due date (overdue · within 7 days · within 30 · later · no date;
+  `dueBucket` in `hubTasksText.js`, today on the Tashkent clock; done and
+  rejected sit on none) and every task by status — each part a filter, each
+  counted under every OTHER filter, so a part says what picking it leaves.
+  The table: a sync mark (only sending / not sent / deleted in the Hub —
+  nothing when synced) · number · task (a flag for high / critical) · status ·
+  owner · due — said in days for an open task's past and next week, a date
+  otherwise, its year only past half a year off; tinted red / amber. Sorted by
+  due (no date last), every column sortable; owner and department are filters,
+  not columns. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
+  never sideways: cards below lg, the owner column from xl (beside the pinned
+  sidebar a 1024px screen leaves a ~720px card); 200 a page.
 - **People are picked from the Hub's own `/directory`**
   (`hub_sync.hub_directory`, kept 10 minutes, the last good copy kept when the
   Hub fails) and stored in the HUB's spelling — that is how the Hub matches a
