@@ -44,3 +44,24 @@ export const GUIDES = {
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;
+
+/** The guide an in-app address opens (`/education/guide/<slug>`, from
+ *  `utils/openLink.appPath`), or null — what makes a «Materiallar» link a
+ *  guide's card rather than a row. */
+export function guideSlugOf(path) {
+  const m = /^\/education\/guide\/([\w-]+)\/?(?:[?#].*)?$/.exec(path || "");
+  return m && GUIDES[m[1]] ? m[1] : null;
+}
+
+// The thumbnails — each guide's first screen in every UI language and both
+// themes (`thumbs/<lang>-<theme>.webp`, made by frontend/tools/guides/thumbs.cjs).
+// Only their addresses are bundled; a card downloads the one it shows.
+const THUMBS = import.meta.glob("./*/thumbs/*.webp", { eager: true, import: "default", query: "?url" });
+
+/** The thumbnail of `slug` in the reader's language and theme — the Russian
+ *  one, then any, when that pair was never made; null for none at all. */
+export function guideThumb(slug, lang, theme) {
+  const at = (l, t) => THUMBS[`./${slug}/thumbs/${l}-${t}.webp`];
+  return at(lang, theme) || at("ru", theme) || at(lang, "dark") || at("ru", "dark")
+    || Object.entries(THUMBS).find(([k]) => k.startsWith(`./${slug}/`))?.[1] || null;
+}

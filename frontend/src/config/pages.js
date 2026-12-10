@@ -77,6 +77,9 @@ export const PAGES = [
   { key: "kelish", route: "/kelish", labelKey: "nav.kelish" },
   { key: "arc", route: "/arc", labelKey: "nav.arc" },
   { key: "education", route: "/education", labelKey: "nav.education" },
+  // «Materiallar» on «Ta'lim» and the guides it opens — a view, not a page of
+  // its own (2026-12-10), so never a landing page.
+  { key: "education-materials", route: "/education", labelKey: "nav.educationMaterials", noLanding: true },
   { key: "exam", route: "/exam", labelKey: "nav.exam" },
   // Admin-only pages that became grantable on 2026-11-19 (backend
   // permissions.PAGE_KEYS): admin-only by default, opened per person.
@@ -217,6 +220,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // content — while gating it would let a lesson somebody was DMed a link for
   // open onto "no access". Publishing stays admin-only, checked server-side.
   education: ["top-manager", "shift-manager", "supervisor", "leader", "guest"],
+  // «Materiallar» and the guides: admins and top-managers (the operator,
+  // 2026-12-10); `page.admin.education` opens it too (backend twin).
+  "education-materials": ["top-manager"],
   // «Imtihon» — the dashboard exam (backend twin: permissions.DEFAULT_PAGE_ACCESS).
   exam: ["supervisor", "leader"],
   // «Yordamchi» — the AI assistant. Admins and, from 2026-11-26, top-managers.

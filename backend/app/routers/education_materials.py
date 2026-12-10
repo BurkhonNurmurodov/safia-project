@@ -16,6 +16,15 @@ everybody who may open «Ta'lim» is served the list, the file and «send it to
 me» — the three reads. Adding (a file, its pieces, a link), editing and
 deleting stay the managers'. A material has no audience of its own, unlike a
 lesson: every material is every reader's.
+
+**Readers narrowed to admins and top-managers** (2026-12-10, the operator:
+«turn off the access for materials for everyone except admins and top
+management»): every endpoint here asks the page key `education-materials`
+(`permissions.DEFAULT_PAGE_ACCESS` — the top-manager role; admins always), so
+the Access tab or a personal grant opens it to anybody else. The materials'
+managers hold it through `page.admin.education`
+(`capabilities.ADMIN_PAGE_ALSO_OPENS`). The guides those materials open
+(`/education/guide/…`) are behind the same key in the browser.
 """
 from __future__ import annotations
 
@@ -39,7 +48,8 @@ from app.services import assessment as rules
 from app.services import leader_appeal_chat
 
 router = APIRouter(prefix="/api/education/materials", tags=["education"])
-PAGE = require_page("education")
+MATERIALS_PAGE = "education-materials"
+PAGE = require_page(MATERIALS_PAGE)
 
 
 def _is_admin(db: Session, payload: dict) -> bool:
@@ -111,7 +121,7 @@ def _m_department(value) -> Optional[str]:
 @router.get("")
 def list_materials(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """Every preparation material, newest first — to everybody who may open
-    «Ta'lim» (learners read; only managers write)."""
+    «Materiallar» (admins and top-managers by default; only managers write)."""
     rows = db.query(AssessmentMaterial).order_by(AssessmentMaterial.id.desc()).all()
     return {"rows": [_m_dict(m) for m in rows], "meta": rules.meta()}
 
@@ -326,7 +336,7 @@ def delete_material(mid: int, db: Session = Depends(get_db), payload: dict = Dep
 def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """The file itself, always as a DOWNLOAD behind `nosniff` — an uploaded
     page or SVG must never run in our own origin. One archive document, or the
-    pieces of a file too big to be one, in order. Every reader of «Ta'lim»."""
+    pieces of a file too big to be one, in order. Every reader of «Materiallar»."""
     m = _material(db, mid)
     if m.url:
         _refuse(409, "is_link", "This material is a link — open it instead.")
@@ -347,7 +357,7 @@ def send_material(mid: int, db: Session = Depends(get_db), payload: dict = Depen
     """Put the file into the caller's own Telegram chat, under its title and
     note — a mini app's WebView has no downloads folder, and a chat is where a
     file is forwarded to a candidate from. A link material goes as a message:
-    its title, its note, the address. Every reader of «Ta'lim», into their own
+    its title, its note, the address. Every reader of «Materiallar», into their own
     chat only — nothing here sends to anybody else."""
     m = _material(db, mid)
     if not m.file_id and not m.url:

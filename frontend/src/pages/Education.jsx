@@ -16,7 +16,7 @@ import { useToast } from "../components/ui/Toast";
 import LessonCard from "../components/education/LessonCard";
 import LessonWizard from "../components/education/LessonWizard";
 import WatchReport from "../components/education/WatchReport";
-import MaterialList, { useMaterialFilters, MAT_ALL, MAT_DEPT_KEY } from "../components/education/MaterialList";
+import MaterialList, { useMaterialFilters, MaterialCardsSkeleton, MAT_ALL, MAT_DEPT_KEY } from "../components/education/MaterialList";
 import { lessonLabels, normLabel } from "../utils/lessonLabels";
 
 // The «Yorliqsiz» choice of the label filter: lessons nobody labelled. A
@@ -37,7 +37,10 @@ const NO_LABEL = " none";
  * «Nomzodlarni baholash» on 2026-12-07 (`components/education/MaterialList`).
  * A learner gets two: «Darslar» and «Materiallar», which they READ — open,
  * download, send to themselves (the operator the same day: «yes learners
- * should see»).
+ * should see»). Since 2026-12-10 «Materiallar» is the admins' and the
+ * top-managers' (page key `education-materials`, opened to anybody else on the
+ * Access tab or by a grant): the server says who in `can_materials`, and a
+ * reader without it has the lessons alone — no toggle at all.
  */
 export default function Education() {
   const { t } = useLang();
@@ -62,12 +65,19 @@ export default function Education() {
   });
 
   const canManage = !!data?.can_manage;
+  // «Materiallar» — the server's own answer (`routers/education._sees_materials`),
+  // the very rule its endpoints are guarded by.
+  const canMaterials = !!data?.can_materials;
   const lessons = useMemo(() => data?.lessons || [], [data]);
   // A view a non-admin may not open cannot stand, and `usePersistentState`
   // remembers across sessions — so a stored «report» (or «archived») outliving
   // an admin grant would leave the page on a tab whose endpoint 403s, or on
-  // one the learner's toggle does not offer. «materials» is everybody's.
-  const tab = canManage ? view : (view === "materials" ? "materials" : "active");
+  // one the learner's toggle does not offer. «materials» is whoever may open it.
+  // While the answer is on its way a remembered «Materiallar» stays put (its
+  // cards' skeleton), so the page does not flash the lessons first.
+  const pending = !data && !isError;
+  const tab = view === "materials" ? (canMaterials || pending ? "materials" : "active")
+    : canManage ? view : "active";
   const isReport = tab === "report";
   const isMaterials = tab === "materials";
   // The two views that carry a table and a toolbar of their own, so the grid's
@@ -192,8 +202,10 @@ export default function Education() {
             filter in the same place, «Yorliq» on the lessons, «Bo'lim» on
             «Materiallar». Search is always
             inline — a filter that narrows what is on screen must never be
-            behind a button. Always drawn: the view toggle is everybody's since
-            learners read «Materiallar». «Hisobot» carries its own toolbar. */}
+            behind a button. The view toggle is drawn for a manager and for
+            whoever may open «Materiallar» (admins and top-managers since
+            2026-12-10); a reader with the lessons alone has nothing to switch.
+            «Hisobot» carries its own toolbar. */}
         <div className="flex flex-wrap items-center gap-2">
           {!isReport && (
             <SearchInput
@@ -208,7 +220,7 @@ export default function Education() {
             : isGrid && sections.length > 0 && <FilterPanel key="lessons" sections={sections} />}
           {/* Drawn once the lessons' answer says who is reading — a manager
               would otherwise see the learner's two tabs grow into four. */}
-          {(data || isError) && <SegmentedToggle
+          {(data || isError) && (canManage || canMaterials) && <SegmentedToggle
             asTabs
             value={tab}
             onChange={setView}
@@ -216,7 +228,7 @@ export default function Education() {
               { value: "active", label: t("education.view.active") },
               { value: "archived", label: t("education.view.archived") },
               { value: "report", label: t("education.view.report") },
-              { value: "materials", label: t("education.view.materials") },
+              ...(canMaterials ? [{ value: "materials", label: t("education.view.materials") }] : []),
             ] : [
               { value: "active", label: t("education.view.lessons") },
               { value: "materials", label: t("education.view.materials") },
@@ -231,9 +243,10 @@ export default function Education() {
 
         {isReport ? (
           <WatchReport />
-        ) : isMaterials ? (
+        ) : isMaterials ? (canMaterials ? (
           <MaterialList canManage={canManage} q={q} dept={matDept}
             adding={addingMat} onAdding={setAddingMat} />
+        ) : <MaterialCardsSkeleton />
         ) : isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (

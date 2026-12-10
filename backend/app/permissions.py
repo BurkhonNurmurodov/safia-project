@@ -41,7 +41,7 @@ TOGGLEABLE_ROLES = ["top-manager", "shift-manager", "supervisor", "leader", "gue
 
 # The pages an admin can control. Order matters: it drives the "first accessible
 # page" fallback on the frontend.
-PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "defects", "brak", "hub-tasks", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
+PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "education-materials", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "defects", "brak", "hub-tasks", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
 
 # Default access — mirrors the original hardcoded frontend guards.
 # "leaderboard" defaults to no toggleable roles, i.e. admin-only.
@@ -295,6 +295,12 @@ DEFAULT_PAGE_ACCESS = {
     # notification must never produce. Publishing stays admin-only, checked in
     # every writer.
     "education": ["top-manager", "shift-manager", "supervisor", "leader", "guest"],
+    # «Materiallar» on «Ta'lim» and the guides it opens (/education/guide/…):
+    # admins and top-managers only (the operator, 2026-12-10: «turn off the
+    # access for materials for everyone except admins and top management»).
+    # A page key of its own so it is opened per role on the Access tab or per
+    # person; `page.admin.education` (the materials' managers) opens it too.
+    "education-materials": ["top-manager"],
     # «Imtihon» — the dashboard exam. Leaders sit it; a supervisor reads their
     # unit's results on the same page. Admins assign from /panel/exam.
     "exam": ["supervisor", "leader"],

@@ -274,6 +274,59 @@ handbook INSIDE the app, in the IMS's language and theme.
   `at_most=1`, as for the kaizen and quality guides.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
-  a row in `GUIDES`, and a link material pointing at
+  a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs
+  <slug>` — see «A guide is a card» below), and a link material pointing at
   `/education/guide/<slug>` (by hand, or a `_point_material_at_guide`
   one-shot).
+
+## «Materiallar» — admins and top-managers only; a guide is a card (2026-12-10)
+
+Two asks the same day, with a screenshot of the table of five guide links:
+«bular kak pdfday turmasligi kerak endi, saytni previewsi yoki hero qismi
+thumbnailday turishi, va pastida title va boshqa ma'lumotlari videonikiday
+turishi kerak» and «turn off the access for materials for everyone except
+admins and top management».
+
+- **Who reads it — the page key `education-materials`** («Ta'lim —
+  materiallar» on the Access tab, `permissions.DEFAULT_PAGE_ACCESS` =
+  `["top-manager"]`; admins always). A key of its own rather than a role
+  check, so it is opened to another role on the Access tab or to one person
+  by a grant like every page; it shares the route `/education` and is never a
+  landing page (`noLanding`). **Every** endpoint of
+  `routers/education_materials.py` asks it (`MATERIALS_PAGE`) — the list, the
+  file and «send it to me» as before, the writes still `page_admin(…,
+  "education")` on top. The materials' managers hold it through
+  `page.admin.education`, which opens `education-materials` beside its own
+  page (`capabilities.ADMIN_PAGE_ALSO_OPENS`). «Ta'lim» itself is unchanged
+  — everybody's, the lessons addressed per profile.
+- **The guides follow it**: `/education/guide/:slug` is
+  `RequirePage page="education-materials"` in `App.jsx`, so a guide link sent
+  to a leader opens onto no-access (browser-side only: a guide is a static
+  chunk, there is no data behind it).
+- **The page asks the server**: `GET /api/education/lessons` sends
+  `can_materials` (`education._sees_materials` — the guard's own rule), and
+  «Ta'lim» draws «Materiallar» only on it. A reader without it has the lessons
+  alone and NO toggle (one tab switches nothing). A remembered «Materiallar»
+  waits on its cards' skeleton until the answer comes, then stands or falls
+  back to the lessons. The footer now says who sees the list (`matHow`:
+  admins, top-managers and those given access).
+- **A guide is a card** (`GuideCard` in `MaterialList.jsx`): a link material
+  whose address is a guide's route (`guides.guideSlugOf(appPath(url))`) is
+  drawn like a lesson — in the lessons' grid, ABOVE the table — and the table
+  keeps the files and every other link (it is not drawn when nothing is left
+  for it; its footer note then stands alone under the cards). The card:
+  the guide's first screen as its picture with «Qo'llanma» on it where a lesson
+  names its video host; under it the department chip, the MATERIAL's own title
+  (two materials may open one guide — «Качество и пищевая безопасность» and
+  «НАССР на русско-узбекском»), who added it and when, its note; the row's
+  ⋮ beside the title. The whole card is the target (`edu-stretch`, a real
+  `Link`), as on `LessonCard`. Search, «Bo'lim» and the sort cover both.
+- **The picture is the guide itself**, photographed: its hero screen in each
+  UI language and both themes, `guides/<slug>/thumbs/<lang>-<theme>.webp`
+  (768×432, ~20 KB each), found by `import.meta.glob` in `guides/index.js`
+  (`guideThumb(slug, lang, theme)` — the reader's pair, else Russian, else
+  any). Made by **`node frontend/tools/guides/thumbs.cjs [slug …]`**
+  (Playwright): the guide served from disk with the IMS's «lang» / «theme» in
+  localStorage, unframed (its own logo shows, as a link preview would), shot
+  at 1152×648 — wide enough that no guide's header menu wraps in Russian —
+  scaled and encoded to WebP in the page. Re-run it when a guide changes.

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy } from "lucide-react";
+import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -13,7 +13,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import ActionMenu from "../ui/ActionMenu";
 import FileIcon, { FileTile, humanSize } from "../ui/FileIcon";
 import { UploadDropzone, FileStateList, useFileStates } from "../ui/UploadDropzone";
-import { SkeletonTable } from "../ui/Skeleton";
+import { SkeletonTable, SkeletonBlock } from "../ui/Skeleton";
 import { PickFilter } from "../ui/ColumnFilter";
 import { useToast } from "../ui/Toast";
 import { useTranslit } from "../../utils/transliterate";
@@ -23,6 +23,10 @@ import { saveBlob } from "../../utils/exportXlsx";
 import { copyText } from "../../utils/copyText";
 import api from "../../utils/api";
 import { useAT, fill, errText, Chip, DEPT_ICON, fmtDate } from "../assessment/assessmentUtil";
+import { useLang } from "../../context/LangContext";
+import { useTheme } from "../../context/ThemeContext";
+import { guideSlugOf, guideThumb } from "../../guides";
+import { LessonPoster } from "./VideoEmbed";
 
 // A material belongs to one department or to none («Umumiy»): the server's
 // `rules.GENERAL`. Listed first — what everybody reads comes before a
@@ -291,6 +295,71 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
   );
 }
 
+/** The in-app guide a material links to (`/education/guide/<slug>`), or null. */
+const guideOf = (r) => (r.url ? guideSlugOf(appPath(r.url)) : null);
+
+/**
+ * A material that opens a «Ta'lim» guide, drawn the way a lesson is
+ * (2026-12-10, the operator: «bular kak pdfday turmasligi kerak endi, saytni
+ * previewsi yoki hero qismi thumbnailday turishi, va pastida title va boshqa
+ * ma'lumotlari videonikiday turishi kerak»): the guide's first screen — in the
+ * reader's language and theme — as its picture, «Qo'llanma» on it where a
+ * lesson names its video host, and under it the department, the material's own
+ * title (two materials may open one guide), who added it and when, and its
+ * note. The whole card opens the guide (`edu-stretch`, like `LessonCard`); the
+ * ⋮ beside the title sits above that target and keeps the row's actions.
+ */
+function GuideCard({ r, slug, menu, T }) {
+  const { lang } = useLang();
+  const { theme } = useTheme();
+  const { tl } = useTranslit();
+  const path = appPath(r.url);
+  return (
+    <article className="edu-card group relative flex flex-col rounded-2xl transition-shadow"
+      style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+      <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl" style={{ background: "var(--bg-inner)" }}>
+        <LessonPoster thumb={guideThumb(slug, lang, theme)} title={r.title} />
+        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium tracking-wide"
+          style={{ background: "rgba(0,0,0,0.62)", color: "#fff" }}>
+          <BookOpen size={11} aria-hidden="true" /> {T.matGuide}
+        </span>
+      </div>
+      <div className="flex flex-1 items-start gap-1 py-3 pl-3 pr-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="self-start"><MatDeptChip dept={r.department} T={T} /></span>
+          <h3 className="edu-clamp-2 text-sm font-semibold leading-snug" style={{ color: "var(--text-1)" }}>{r.title}</h3>
+          <p className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
+            {[r.created_by && tl(r.created_by), fmtDate(r.created_at)].filter(Boolean).join(" · ")}
+          </p>
+          {r.note && <p className="edu-clamp-2 text-xs" style={{ color: "var(--text-2)" }}>{r.note}</p>}
+        </div>
+        <div className="relative z-[2] -mt-1">{menu(r)}</div>
+      </div>
+      <Link to={path} className="edu-stretch" title={r.title}>
+        <span className="sr-only">{r.title}</span>
+      </Link>
+    </article>
+  );
+}
+
+/** The cards' frame while the list loads — the lessons' own skeleton. */
+export function MaterialCardsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="rounded-2xl overflow-hidden"
+          style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+          <SkeletonBlock className="aspect-video w-full rounded-none" />
+          <div className="space-y-2 p-3">
+            <SkeletonBlock className="h-3.5 w-4/5" />
+            <SkeletonBlock className="h-3 w-2/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** «Bo'lim» — every department, or all of them. */
 export const MAT_ALL = ALL;
 /** Where the department pick is remembered (the key it had on /assessment). */
@@ -327,7 +396,9 @@ export function useMaterialFilters(dept, setDept) {
  * its title and note, its size, who uploaded it and when. A tab of «Nomzodlarni
  * baholash» until 2026-12-07, a view of «Ta'lim» since (the operator: «The
  * materials tab … should be moved to Education»), READ by everybody who opens
- * «Ta'lim» from the same day («yes learners should see»): a learner opens,
+ * «Ta'lim» from the same day («yes learners should see») — narrowed to admins
+ * and top-managers on 2026-12-10 (page key `education-materials`); a guide's
+ * link is a card (`GuideCard`). A reader opens,
  * downloads and sends a material to themselves; `canManage` (the lessons'
  * managers — the server's own rule, `routers/education_materials.py`) adds
  * «Material qo'shish», «Tahrirlash» and «O'chirish». Its words stay in
@@ -439,6 +510,11 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
     return f.map((r) => [key(r), r]).sort((a, b) => (a[0] > b[0] ? dir : a[0] < b[0] ? -dir : 0)).map((x) => x[1]);
   }, [list.data, q, fDept, sort, tx]);
 
+  // A link to a guide is a CARD above the table (`GuideCard`); the table keeps
+  // the files and every other link. Both in the one order the sort sets.
+  const cards = useMemo(() => rows.map((r) => [r, guideOf(r)]).filter(([, slug]) => slug), [rows]);
+  const tableRows = useMemo(() => rows.filter((r) => !guideOf(r)), [rows]);
+
   const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "size" || k === "added" ? "desc" : "asc" }));
 
   const copyLink = async (r) => {
@@ -474,7 +550,15 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
     : !web && r.sendable === false ? fill(T.matBigOpen, { mb: wholeMb })
     : `${web ? T.matDownload : T.matSend} — ${r.name}`);
 
-  const empty = !list.isLoading && rows.length === 0;
+  const empty = !list.isLoading && tableRows.length === 0;
+  // Only guides to show: no table under the cards, its footer note on its own.
+  const cardsOnly = !list.isLoading && !list.isError && cards.length > 0 && tableRows.length === 0;
+  const how = (
+    <div className="flex items-start gap-2 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
+      <Info size={13} className="mt-[1px] flex-shrink-0" aria-hidden="true" />
+      <span>{canManage ? T.matHow : T.matHowLearner}</span>
+    </div>
+  );
   const emptyNode = list.isError ? (
     <EmptyState tone="danger" title={T.loadFailed} message={errText(list.error, T)} showUploadLink={false}
       action={<Button variant="secondary" onClick={() => list.refetch()}>{T.retry}</Button>} />
@@ -490,7 +574,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
 
   const mobile = list.isLoading ? <div className="p-4"><SkeletonTable rows={4} cols={2} /></div> : empty ? emptyNode : (
     <ul>
-      {rows.map((r) => (
+      {tableRows.map((r) => (
         <li key={r.id} className="px-4 py-3 flex items-start gap-3" style={{ borderTop: "1px solid var(--border)" }}>
           {icon(r, 36)}
           <div className="min-w-0 flex-1">
@@ -513,14 +597,16 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
 
   return (
     <div className="space-y-4">
+      {list.isLoading && <MaterialCardsSkeleton />}
+      {cards.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {cards.map(([r, slug]) => <GuideCard key={r.id} r={r} slug={slug} menu={menu} T={T} />)}
+        </div>
+      )}
+      {cardsOnly ? <div className="px-1">{how}</div> : !list.isLoading && (
       <TableCard icon={FolderOpen} title={T.tabMaterials}
-        right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: rows.length })}</span> : null}
-        footer={(
-          <div className="flex items-start gap-2 text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
-            <Info size={13} className="mt-[1px] flex-shrink-0" aria-hidden="true" />
-            <span>{canManage ? T.matHow : T.matHowLearner}</span>
-          </div>
-        )}
+        right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: tableRows.length })}</span> : null}
+        footer={how}
         mobile={mobile} fixed minWidth={640}>
         <colgroup>
           <col style={{ width: 170 }} /><col /><col style={{ width: 96 }} />
@@ -542,7 +628,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
             ))
           ) : empty ? (
             <tr><td colSpan={5}>{emptyNode}</td></tr>
-          ) : rows.map((r) => (
+          ) : tableRows.map((r) => (
             <tr key={r.id}>
               <td className="px-3 py-2"><MatDeptChip dept={r.department} T={T} /></td>
               <td className="px-3 py-1.5">
@@ -564,6 +650,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
           ))}
         </tbody>
       </TableCard>
+      )}
       {canManage && uploading && (
         <AddModal T={T} wholeMb={wholeMb} maxMb={maxMb} partBytes={partBytes}
           onLinked={() => { refresh(); setUploading(false); toast.success(T.matLinkAdded); }}

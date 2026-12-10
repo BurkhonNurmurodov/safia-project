@@ -9,8 +9,10 @@ file is one row; a title goes with one file only; a refused file adds nothing;
 editing never touches the file; a file over 20 MB arrives in pieces and is
 listed only once they are exactly the file; a material may be a LINK — a web
 address and nothing else — opened, sent as a message, its address editable;
-everybody who opens «Ta'lim» lists, opens and sends a material to
-themselves; adding, editing and deleting are its managers' alone.
+everybody who opens «Materiallar» lists, opens and sends a material to
+themselves; adding, editing and deleting are its managers' alone. Who opens
+«Materiallar» at all needs no database either: admins and top-managers by
+default (2026-12-10), the materials' managers through `page.admin.education`.
 """
 import asyncio
 import io
@@ -27,6 +29,36 @@ from fastapi import HTTPException
 
 from app.services import action_log
 from app.services import assessment as rules
+
+
+class WhoReadsTest(unittest.TestCase):
+    """2026-12-10, the operator: «turn off the access for materials for
+    everyone except admins and top management»."""
+
+    def test_every_endpoint_asks_the_materials_page(self):
+        from app.routers import education_materials as r
+        self.assertEqual(r.MATERIALS_PAGE, "education-materials")
+        self.assertTrue(r.router.routes)
+        for route in r.router.routes:
+            deps = {id(d.call) for d in route.dependant.dependencies}
+            self.assertIn(id(r.PAGE), deps, route.path)
+        cells = [c.cell_contents for c in (r.PAGE.__closure__ or ()) if isinstance(c.cell_contents, list)]
+        self.assertEqual(cells, [["education-materials"]])
+
+    def test_admins_and_top_managers_only_by_default(self):
+        from app.permissions import DEFAULT_PAGE_ACCESS, PAGE_KEYS, TOGGLEABLE_ROLES, role_can_access
+        self.assertIn("education-materials", PAGE_KEYS)
+        access = {"education-materials": DEFAULT_PAGE_ACCESS["education-materials"]}
+        may = {role for role in TOGGLEABLE_ROLES + ["admin"]
+               if role_can_access(role, ["education-materials"], access)}
+        self.assertEqual(may, {"admin", "top-manager"})
+        # «Ta'lim» itself stays everybody's: the lessons are addressed per profile.
+        self.assertIn("leader", DEFAULT_PAGE_ACCESS["education"])
+
+    def test_the_materials_managers_open_it(self):
+        from app.capabilities import CAPABILITIES, page_admin_cap
+        cap = next(c for c in CAPABILITIES if c["key"] == page_admin_cap("education"))
+        self.assertEqual(cap["pages"], ["education", "education-materials"])
 
 
 class RulesTest(unittest.TestCase):
@@ -399,8 +431,9 @@ class MaterialsTest(unittest.TestCase):
 
     def test_learners_read_and_only_managers_write(self):
         # 2026-12-07, the operator: «yes learners should see» — everybody who
-        # may open «Ta'lim» lists, opens and sends a material to themselves;
-        # adding, editing and deleting stay the managers'.
+        # may open «Materiallar» (top-managers since 2026-12-10, the page's
+        # guard — `WhoReadsTest`) lists, opens and sends a material to
+        # themselves; adding, editing and deleting stay the managers'.
         mid = self._add(["a.pdf"], title="Qo'llanma")["rows"][0]["id"]
         learner = {"sub": "5", "full_name": "Lider"}
         with mock.patch.object(self.r, "_is_admin", return_value=False):

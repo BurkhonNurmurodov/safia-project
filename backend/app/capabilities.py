@@ -247,6 +247,13 @@ ADMIN_PAGES = (
 )
 
 
+# Pages an admin grant opens BESIDE its own page: whoever manages «Ta'lim»
+# adds, edits and deletes its materials, so `page.admin.education` opens
+# «Materiallar» (`education-materials`, admins and top-managers by default since
+# 2026-12-10) — a manager is never refused the list they keep.
+ADMIN_PAGE_ALSO_OPENS = {"education": ("education-materials",)}
+
+
 # The pages whose data actually narrows to the viewer — the only ones where
 # "own" and "all" mean different things. Every other page is already
 # factory-wide for whoever may open it, so its grant is stored at "all" and the
@@ -357,7 +364,7 @@ CAPABILITIES = [
     for t in ADMIN_TABS
 ] + [
     {"key": page_admin_cap(p), "group": "pageadmin",
-     "pages": [p] if p in PAGE_KEYS else [], "tab": None,
+     "pages": ([p] if p in PAGE_KEYS else []) + list(ADMIN_PAGE_ALSO_OPENS.get(p, ())), "tab": None,
      "scoped": False, "page": None, "admin_page": p}
     for p in ADMIN_PAGES
 ]

@@ -205,6 +205,18 @@ def _is_admin(db: Session, payload: dict) -> bool:
     return page_admin(db, payload, "education")
 
 
+def _sees_materials(db: Session, payload: dict) -> bool:
+    """May the caller open «Materiallar» (and the guides it opens)? The page key
+    `education-materials` the materials' endpoints are guarded by — admins and
+    top-managers by default (2026-12-10), a manager through
+    `page.admin.education`. Sent as `can_materials`, so the page draws the tab
+    only for whoever the server will serve it to."""
+    from app.capabilities import caller_denied_pages, capability_pages
+    from app.permissions import get_page_access, role_can_access
+    return role_can_access(payload.get("role"), ["education-materials"], get_page_access(db),
+                           capability_pages(db, payload), caller_denied_pages(db, payload))
+
+
 def _require_admin(db: Session, payload: dict) -> None:
     if not _is_admin(db, payload):
         raise HTTPException(status_code=403, detail="admin_only")
@@ -323,7 +335,8 @@ def list_lessons(db: Session = Depends(get_db),
     q = db.query(EducationLesson)
     if not admin:
         if not mine:
-            return {"lessons": [], "can_manage": False, "profile": viewer}
+            return {"lessons": [], "can_manage": False, "profile": viewer,
+                    "can_materials": _sees_materials(db, payload)}
         q = q.filter(EducationLesson.id.in_(mine),
                      EducationLesson.archived.is_(False))
     lessons = q.order_by(EducationLesson.created_at.desc().nullslast(),
@@ -376,6 +389,7 @@ def list_lessons(db: Session = Depends(get_db),
                                  progress=progress, done_counts=done_counts)
                     for x in lessons],
         "can_manage": admin,
+        "can_materials": _sees_materials(db, payload),
         "profile": viewer,
     }
 

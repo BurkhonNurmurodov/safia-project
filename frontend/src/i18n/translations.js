@@ -8209,6 +8209,7 @@ const t = {
     "navgrp.lab":        "Laboratoriya",
     // ── «Ta'lim» — video lessons (/education) ─────────────────────────────
     "nav.education": "Ta'lim",
+    "nav.educationMaterials": "Ta'lim — materiallar",
     "navgrp.education": "Ta'lim",
     "education.subtitle": "Sizga biriktirilgan video darslar",
     "education.subtitleAdmin": "Video darslar — yarating va kimga ko'rinishini belgilang",
@@ -18136,6 +18137,7 @@ const t = {
     "navgrp.lab":        "Лаборатория",
     // ── «Ta'lim» — video lessons (/education) ─────────────────────────────
     "nav.education": "Таълим",
+    "nav.educationMaterials": "Таълим — материаллар",
     "navgrp.education": "Таълим",
     "education.subtitle": "Сизга бириктирилган видео дарслар",
     "education.subtitleAdmin": "Видео дарслар — яратинг ва кимга кўринишини белгиланг",
@@ -28063,6 +28065,7 @@ const t = {
     "navgrp.lab":        "Лаборатория",
     // ── «Ta'lim» — video lessons (/education) ─────────────────────────────
     "nav.education": "Обучение",
+    "nav.educationMaterials": "Обучение — материалы",
     "navgrp.education": "Обучение",
     "education.subtitle": "Видеоуроки, назначенные вам",
     "education.subtitleAdmin": "Видеоуроки — создавайте и назначайте, кому они видны",
@@ -37990,6 +37993,7 @@ const t = {
     "navgrp.lab":        "Laboratory",
     // ── «Ta'lim» — video lessons (/education) ─────────────────────────────
     "nav.education": "Education",
+    "nav.educationMaterials": "Education — materials",
     "navgrp.education": "Education",
     "education.subtitle": "The video lessons assigned to you",
     "education.subtitleAdmin": "Video lessons — publish them and choose who they reach",
