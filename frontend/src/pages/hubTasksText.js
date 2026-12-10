@@ -18,6 +18,7 @@ const uz = {
   cDue: "Muddat", cPriority: "Muhimlik", cSync: "Hub", cUpdated: "Yangilangan",
   dueTitle: "Ochiq vazifalar muddati",
   dueB: { overdue: "Muddati o'tgan", week: "7 kun ichida", month: "30 kun ichida", later: "Keyinroq", none: "Muddatsiz" },
+  dueWords: { today: "bugun", tomorrow: "ertaga", yesterday: "kecha", inDays: "{n} kundan keyin", daysAgo: "{n} kun oldin" },
   fStatus: "Holat", fOrigin: "Qayerda yaratilgan",
   status: { new: "Yangi", progress: "Jarayonda", review: "Tekshiruvda", revision: "Qayta ishlashda", done: "Bajarildi", rejected: "Rad etildi" },
   priority: { normal: "Oddiy", high: "Yuqori", critical: "Juda muhim" },
@@ -68,6 +69,7 @@ const uz_cyrl = {
   cDue: "Муддат", cPriority: "Муҳимлик", cSync: "Hub", cUpdated: "Янгиланган",
   dueTitle: "Очиқ вазифалар муддати",
   dueB: { overdue: "Муддати ўтган", week: "7 кун ичида", month: "30 кун ичида", later: "Кейинроқ", none: "Муддатсиз" },
+  dueWords: { today: "бугун", tomorrow: "эртага", yesterday: "кеча", inDays: "{n} кундан кейин", daysAgo: "{n} кун олдин" },
   fStatus: "Ҳолат", fOrigin: "Қаерда яратилган",
   status: { new: "Янги", progress: "Жараёнда", review: "Текширувда", revision: "Қайта ишлашда", done: "Бажарилди", rejected: "Рад этилди" },
   priority: { normal: "Оддий", high: "Юқори", critical: "Жуда муҳим" },
@@ -118,6 +120,7 @@ const ru = {
   cDue: "Срок", cPriority: "Приоритет", cSync: "Hub", cUpdated: "Обновлено",
   dueTitle: "Сроки открытых задач",
   dueB: { overdue: "Просрочено", week: "В течение 7 дней", month: "В течение 30 дней", later: "Позже", none: "Без срока" },
+  dueWords: { today: "сегодня", tomorrow: "завтра", yesterday: "вчера", inDays: "через {n} дн.", daysAgo: "{n} дн. назад" },
   fStatus: "Статус", fOrigin: "Где создана",
   status: { new: "Новая", progress: "В работе", review: "На проверке", revision: "Доработка", done: "Выполнено", rejected: "Отклонено" },
   priority: { normal: "Обычный", high: "Высокий", critical: "Критический" },
@@ -168,6 +171,7 @@ const en = {
   cDue: "Due", cPriority: "Priority", cSync: "Hub", cUpdated: "Updated",
   dueTitle: "Open tasks by due date",
   dueB: { overdue: "Overdue", week: "Within 7 days", month: "Within 30 days", later: "Later", none: "No due date" },
+  dueWords: { today: "today", tomorrow: "tomorrow", yesterday: "yesterday", inDays: "in {n} days", daysAgo: "{n} days ago" },
   fStatus: "Status", fOrigin: "Created in",
   status: { new: "New", progress: "In progress", review: "In review", revision: "Revision", done: "Done", rejected: "Rejected" },
   priority: { normal: "Normal", high: "High", critical: "Critical" },
@@ -228,8 +232,8 @@ export const DUE_BUCKETS = ["overdue", "week", "month", "later", "none"];
 export const DUE_COLOR = { overdue: RED, week: AMBER, month: "#6366f1", later: "#14b8a6", none: FOLD_COLOR };
 export const DUE_INK = { overdue: "var(--status-bad)", week: "var(--status-warn)" };
 const CLOSED = new Set(["done", "rejected"]);
-const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" });
-export const tashkentToday = () => TODAY.format(new Date());
+// Tashkent is UTC+5 all year (no summer time): today without any locale data.
+export const tashkentToday = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 const daysUntil = (iso, today) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 86_400_000);
 export function dueBucket(t, today) {
   if (CLOSED.has(t.status)) return null;
@@ -241,6 +245,14 @@ export function dueBucket(t, today) {
 export const inputCls = "w-full rounded-xl px-3 py-2 text-sm max-sm:text-base outline-none";
 export const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
+// The month in a spelled date — the comment thread's spellings (CommentsModal).
+const MONTHS = {
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  ru: ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
+  uz: ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"],
+  uz_cyrl: ["январ", "феврал", "март", "апрел", "май", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"],
+};
+
 const LOCALE = { uz: "uz-Latn", uz_cyrl: "uz-Cyrl", ru: "ru-RU", en: "en-GB" };
 
 export function useFmt() {
@@ -250,20 +262,27 @@ export function useFmt() {
     const at = new Intl.DateTimeFormat(loc, {
       day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent",
     });
-    const rel = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
-    const day = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", timeZone: "UTC" });
-    const dayYear = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const w = (TXT[lang] || TXT.uz).dueWords;
+    const months = MONTHS[lang] || MONTHS.uz;
     return {
       at: (s) => (s ? at.format(new Date(s)) : "—"),
       due: (s) => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : "—"),
       // The list's due date: an open task's past days and next week counted
       // in days («3 days ago», «tomorrow»), the rest a date, its year only
-      // when it is more than half a year off.
+      // when it is more than half a year off. Our own words, never Intl's:
+      // a browser without Uzbek data printed «+5 d» and «M12 18».
       dueSay: (s, open, today) => {
         if (!s) return "—";
         const d = daysUntil(s, today);
-        if (open && d <= 7) return rel.format(d, "day");
-        return (Math.abs(d) <= 180 ? day : dayYear).format(new Date(s.slice(0, 10)));
+        if (open && d <= 7) {
+          if (d === 0) return w.today;
+          if (d === 1) return w.tomorrow;
+          if (d === -1) return w.yesterday;
+          return fill(d > 0 ? w.inDays : w.daysAgo, { n: Math.abs(d) });
+        }
+        const [y, m, day] = s.slice(0, 10).split("-").map(Number);
+        const dm = lang === "en" || lang === "ru" ? `${day} ${months[m - 1]}` : `${day}-${months[m - 1]}`;
+        return Math.abs(d) <= 180 ? dm : lang === "en" || lang === "ru" ? `${dm} ${y}` : `${dm}, ${y}`;
       },
     };
   }, [lang]);

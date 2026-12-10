@@ -163,10 +163,12 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   `dueBucket` in `hubTasksText.js`, today on the Tashkent clock; done and
   rejected sit on none) and every task by status — each part a filter, each
   counted under every OTHER filter, so a part says what picking it leaves.
-  The table: a sync mark (only sending / not sent / deleted in the Hub —
-  nothing when synced) · number · task (a flag for high / critical) · status ·
+  The table: number (led by a sync mark only when sending / not sent /
+  deleted in the Hub — nothing when synced; a column of its own stood empty) · task (a flag for high / critical) · status ·
   owner · due — said in days for an open task's past and next week, a date
-  otherwise, its year only past half a year off; tinted red / amber. Sorted by
+  otherwise, its year only past half a year off; tinted red / amber — in the
+  page's own words and month names (`dueWords`, `MONTHS`), never `Intl`: a
+  browser without Uzbek data printed «+5 d» and «M12 18» (checked 2026-12-10). Sorted by
   due (no date last), every column sortable; owner and department are filters,
   not columns. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
   never sideways: cards below lg, the owner column from xl (beside the pinned

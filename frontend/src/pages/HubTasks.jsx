@@ -31,8 +31,8 @@ const STATUS_ORDER = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
 // [column, its width] — the table is fixed, so the task takes what is left.
 // Cards below lg; the owner only from xl (its filter and the search cover it
 // between), so the task stays the widest column beside the pinned sidebar.
-const COLS = [["sync", "w-10"], ["number", "w-[124px]"], ["title", ""], ["status", "w-[140px]"],
-  ["owner", "w-[22%] hidden xl:table-cell"], ["due", "w-[128px]"]];
+const COLS = [["number", "w-[148px]"], ["title", ""], ["status", "w-[140px]"],
+  ["owner", "w-[22%] hidden xl:table-cell"], ["due", "w-[140px]"]];
 const SORT_KEY = {
   number: (t) => t.number, title: (t) => t.title, status: (t) => STATUS_ORDER[t.status], owner: (t) => t.owner, due: (t) => t.due,
 };
@@ -147,8 +147,7 @@ export default function HubTasks() {
     e.preventDefault();
     nav(`/hub-tasks/${t.id}`);
   };
-  const LABEL = { sync: <span className="sr-only">{T.cSync}</span>, number: T.cNumber, title: T.cTask, status: T.cStatus,
-    owner: T.cOwner, due: T.cDue };
+  const LABEL = { number: T.cNumber, title: T.cTask, status: T.cStatus, owner: T.cOwner, due: T.cDue };
   // A synced task carries no mark: only one still on its way, refused or gone.
   const syncMark = (t) => (t.sync === "synced" ? null : <SyncChip T={T} sync={t.sync} iconOnly />);
   const dueText = (t) => {
@@ -168,8 +167,12 @@ export default function HubTasks() {
   );
   const cell = (t, k) => {
     switch (k) {
-      case "sync": return syncMark(t);
-      case "number": return <span className="tabular-nums" style={{ color: "var(--text-3)" }}>{t.number || "—"}</span>;
+      // The Hub mark leads the number — no column of its own, which stood empty while all was synced.
+      case "number": return (
+        <span className="flex items-center gap-1.5 min-w-0">
+          {syncMark(t)}<span className="truncate tabular-nums" style={{ color: "var(--text-3)" }}>{t.number || "—"}</span>
+        </span>
+      );
       case "title": return title(t, "font-medium");
       case "status": return <StatusChip T={T} status={t.status} />;
       case "due": return dueText(t);
@@ -234,7 +237,7 @@ export default function HubTasks() {
           >
             <thead>
               <tr>{COLS.map(([k, w]) => (
-                <Th key={k} label={LABEL[k]} cls={w} k={k === "sync" ? undefined : k} sort={sort} onSort={onSort} />
+                <Th key={k} label={LABEL[k]} cls={w} k={k} sort={sort} onSort={onSort} />
               ))}</tr>
             </thead>
             <tbody>
