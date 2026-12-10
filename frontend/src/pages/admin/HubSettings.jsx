@@ -58,6 +58,8 @@ export default function HubSettings() {
   const [keyDraft, setKey] = useState(null);
   const keyB = keyDraft ?? (data?.key_out || "");
   const [confirming, setConfirming] = useState(false);
+  const [typedA, setTypedA] = useState("");
+  const typedOk = /^[\x21-\x7e]{24,300}$/.test(typedA.trim());   // hub_sync.typed_key's rule
 
   const keyEdited = !!data && keyB.trim() !== (data.key_out || "");
   const dirty = !!data && (base.trim() !== (data.base || "") || keyEdited);
@@ -71,8 +73,10 @@ export default function HubSettings() {
     onError: (e) => toast(err(e), "error"),
   });
   const rotate = useMutation({
-    mutationFn: (action) => api.post("/api/admin/hub/key", { action }).then((r) => r.data),
-    onSuccess: (res) => { setConfirming(false); stored(res); },
+    // "typed": the Hub's own key A becomes the next key (the Hub issues PARTNER_SYNC_KEY_OUT).
+    mutationFn: (action) => api.post("/api/admin/hub/key",
+      action === "typed" ? { action: "next", key: typedA.trim() } : { action }).then((r) => r.data),
+    onSuccess: (res) => { setConfirming(false); setTypedA(""); stored(res); },
     // Inside the dialog when it is open (the template's rule), a toast otherwise.
     onError: (e) => { if (!confirming) toast(err(e), "error"); },
   });
@@ -121,6 +125,12 @@ export default function HubSettings() {
           <Shown label={T.ourUrl} value={ourUrl} T={T} onCopy={copy} />
           <Shown label={T.keyA} value={data.key_in} T={T} onCopy={copy} />
           {data.key_in_next && <Shown label={T.keyNext} value={data.key_in_next} T={T} onCopy={copy} />}
+          {!data.key_in_next && (
+            <FormField label={T.hubKeyA} hint={T.hubKeyHint}>
+              <input value={typedA} onChange={(e) => setTypedA(e.target.value)} autoComplete="off" spellCheck={false}
+                className={`${inputCls} font-mono`} style={inputStyle} />
+            </FormField>
+          )}
           <div className="flex items-center gap-2 flex-wrap">
             {data.key_in_next ? (
               <>
@@ -129,9 +139,16 @@ export default function HubSettings() {
                   onClick={() => rotate.mutate("cancel")}>{T.cancel}</Button>
               </>
             ) : (
-              <Button size="lg" variant="secondary" loading={rotate.isPending} onClick={() => rotate.mutate("next")}>
-                <KeyRound size={16} /> {T.rotate}
-              </Button>
+              <>
+                <Button size="lg" variant="secondary" loading={rotate.isPending && rotate.variables === "next"}
+                  disabled={rotate.isPending} onClick={() => rotate.mutate("next")}>
+                  <KeyRound size={16} /> {T.rotate}
+                </Button>
+                <Button size="lg" variant="secondary" loading={rotate.isPending && rotate.variables === "typed"}
+                  disabled={!typedOk || rotate.isPending} onClick={() => rotate.mutate("typed")}>
+                  {T.useHubKey}
+                </Button>
+              </>
             )}
           </div>
           <div className="text-xs" style={{ color: "var(--text-3)" }}>

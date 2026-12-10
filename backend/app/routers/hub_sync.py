@@ -159,17 +159,19 @@ def save_hub(body: HubIn, db: Session = Depends(get_db), admin: dict = Depends(r
 
 class KeyIn(BaseModel):
     action: str = Field(pattern="^(next|promote|cancel)$")
+    key: Optional[str] = Field(default=None, max_length=300)    # with `next`: the Hub's own key A
 
 
 @router.post("/key")
 def rotate_key(body: KeyIn, db: Session = Depends(get_db), admin: dict = Depends(require_tab("hub"))):
     try:
-        hub_sync.rotate(db, body.action)
+        hub_sync.rotate(db, body.action, body.key if body.action == "next" else None)
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc))
+    typed = body.action == "next" and bool(body.key)     # the key itself is never logged
     action_log.enrich(target_kind="setting", target_id="hub", target_name="Hub",
-                      details=[("key_a", body.action)])
+                      details=[("key_a", "next (Hub)" if typed else body.action)])
     log.info("hub: %s rotated key A (%s)", _who(admin), body.action)
     return _config(db)
 

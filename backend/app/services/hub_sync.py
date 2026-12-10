@@ -127,12 +127,22 @@ def ensure_key_in(db: Session) -> None:
         db.rollback()
 
 
-def rotate(db: Session, action: str) -> str:
-    """``next`` makes a successor (both keys open the door), ``promote`` makes the
-    successor THE key (the old one stops), ``cancel`` drops the successor."""
+def typed_key(raw: str) -> str:
+    """A key A the Hub issued and an admin typed in (the operator, 2026-12-10:
+    the Hub sends its own PARTNER_SYNC_KEY_OUT): printable, no spaces, long enough."""
+    k = (raw or "").strip()
+    if not 24 <= len(k) <= 300 or not all(33 <= ord(c) <= 126 for c in k):
+        raise ValueError("A key of 24–300 printable characters without spaces is expected.")
+    return k
+
+
+def rotate(db: Session, action: str, key: Optional[str] = None) -> str:
+    """``next`` makes a successor (both keys open the door) — generated, or the
+    Hub's own key when ``key`` is typed; ``promote`` makes the successor THE key
+    (the old one stops), ``cancel`` drops the successor."""
     from app.web_auth import seal_password
     if action == "next":
-        _put(db, K_KEY_IN_NEXT, seal_password(_new_key()))
+        _put(db, K_KEY_IN_NEXT, seal_password(typed_key(key) if key else _new_key()))
     elif action == "promote":
         nxt = _get(db, K_KEY_IN_NEXT)
         if not nxt:

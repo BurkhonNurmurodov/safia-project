@@ -35,7 +35,13 @@ its «Partner app».
   keys alive**, as the contract asks: «Kalitni almashtirish» makes a successor
   (`hub_key_in_next`) that opens the door beside the current one; «Yangisiga
   o'tish» (confirmed) makes it THE key and the old one stops; «Bekor qilish»
-  drops it.
+  drops it. **The Hub's own key may be typed in instead (2026-12-10)**: the Hub
+  team issued `PARTNER_SYNC_KEY_OUT` (the key it calls us with) and
+  `PARTNER_SYNC_KEY_IN` (our key B), and the operator chose to take theirs
+  rather than hand over ours — «Hub bergan kalit A» on the card makes the typed
+  key the NEXT key (`rotate(db, "next", key)`, checked by `typed_key`: 24–300
+  printable characters, no spaces), and «Yangisiga o'tish» makes it THE key.
+  The key is never logged («next (Hub)» in the register).
 - **Key B — the Hub issued it for OUR calls.** Pasted on the card, cleaned
   like the Tasker token (`tasker.clean_token` / `token_problem`), sealed
   (`hub_key_out`), shown. The action register records that it changed and its
@@ -56,7 +62,7 @@ its «Partner app».
   **it fails closed** — nothing stored, a seal that no longer opens, or nothing
   presented never matches. Every refusal is the contract's
   `{"error": {"code", "message"}}`, never FastAPI's `{"detail"}`. No throttle:
-  key A is 32 random bytes, and the contract's `429` would need `Retry-After`.
+  key A is 32 random bytes (a typed one at least 24 characters), and the contract's `429` would need `Retry-After`.
   An accepted call is remembered for the card (`hub_last_in`, at most one
   write a minute per path); a refused one writes nothing.
   - `GET /directory` — **REAL**: every admin, top-manager, shift-manager,

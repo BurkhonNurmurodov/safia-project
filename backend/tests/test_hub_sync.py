@@ -40,6 +40,18 @@ class KeyMatches(unittest.TestCase):
             self.assertIsNone(hub_sync.key_matches(None, ""))
 
 
+class TypedKey(unittest.TestCase):
+    def test_kept_as_typed(self):
+        k = "Ab-_.~" * 5
+        self.assertEqual(hub_sync.typed_key(f"  {k}\n"), k)
+
+    def test_refused(self):
+        for raw in ("", "short-key", "x" * 23, "has a space in it 1234567890", "tab\tinside-1234567890abcdef",
+                    "кириллица-кириллица-кириллица", "x" * 301):
+            with self.assertRaises(ValueError, msg=raw):
+                hub_sync.typed_key(raw)
+
+
 class MatchKey(unittest.TestCase):
     def test_case_and_spaces(self):
         self.assertEqual(hub_sync.match_key("  Aripova   Manzura "), hub_sync.match_key("aripova manzura"))
