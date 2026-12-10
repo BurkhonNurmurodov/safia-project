@@ -287,16 +287,16 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {lead}
-        <DateRangePicker compactLabel dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
+        <DateRangePicker compactLabel="xl" dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
           setDateFrom={setFrom} setDateTo={setTo} />
-        <FilterPanel sections={sections} />
+        <FilterPanel sections={sections} chipsWrap="always" />
       </div>
 
       <Pulse q={q} from={from} to={to} picked={asked} onPick={onDay} T={T} />
 
       <div className="flex items-center gap-3 pt-1">
         <DayStepper value={asked} onChange={onDay} max={today} />
-        <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border)" }} />
+        <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border-md)" }} />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -373,6 +373,14 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
       <Pagination page={page} pageCount={pageCount} total={rows.length} pageSize={PAGE}
         onPage={(v) => setPageAt({ at: fkey, v })} />
 
+      {data && (data.people.length > 0 || data.machines.length > 0) && (
+        // back to the period: its span on a rule, as the day has its own above
+        <div className="flex items-center gap-3 pt-2">
+          <DateRangePicker bare dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
+            setDateFrom={setFrom} setDateTo={setTo} />
+          <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border-md)" }} />
+        </div>
+      )}
       {data?.people?.length > 0 && <Ranking people={data.people} days={squares} A={T.an} />}
       {data && <Findings data={data} T={T} />}
     </div>

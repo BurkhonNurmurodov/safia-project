@@ -119,7 +119,10 @@ export function FigureList({ rows, empty }) {
 // read to open what it ranks. `pressed` (true / false) makes it a PICK instead
 // of a door — `aria-pressed`, the picked row tinted, no chevron — for a list
 // whose pick fills a pane beside it («Auditlar»' brigadirs, 2026-12-05).
-export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed }) {
+// `stack` gives the label a line of its own below sm, the bar and the figure
+// under it — for names that must read whole on a phone (2026-12-10, what the AI
+// found on «Uskunalar tozaligi»); sm+ is unchanged.
+export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false }) {
   const pick = pressed !== undefined;
   // no `onClick` and no `pressed`: a row that only READS — no button, no chevron
   // (what the AI found on «Uskunalar tozaligi» · «Tahlil», which opens nothing)
@@ -128,9 +131,9 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
   return (
     <li>
       <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
-        className={`w-full grid grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center gap-4 px-4 py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
+        className={`w-full grid ${stack ? "grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:gap-4" : "grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] gap-4"} sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center px-4 py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
         style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
-        <span className="truncate text-sm min-w-0" style={{ color: "var(--text-1)" }}>{label}</span>
+        <span className={`truncate text-sm min-w-0 ${stack ? "max-sm:col-span-2" : ""}`} style={{ color: "var(--text-1)" }}>{label}</span>
         <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
           <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
         </span>

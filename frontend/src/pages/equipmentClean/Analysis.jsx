@@ -77,7 +77,7 @@ export function Pulse({ q, from, to, picked, onPick, T, place }) {
             <span className="whitespace-nowrap" style={{ color: "var(--text-3)" }}>{fill(A.placeOf, { of: place.of })}</span>
           </div>
         )}
-        <div className="mt-4 lg:mt-auto lg:pt-4 grid grid-cols-2 lg:grid-cols-1 gap-x-4 gap-y-3">
+        <div className="mt-4 lg:mt-auto lg:pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-4 gap-y-3">
           <Mini label={A.clean} value={tot?.clean_pct} color="#3b82f6" />
           <Mini label={A.onTime} value={tot?.on_time_pct} color="#a855f7" />
         </div>
@@ -116,13 +116,17 @@ function Mini({ label, value, color }) {
 
 // Every day of the period a column split by how its rounds ended (passed at
 // the bottom), today's rounds counted as they settle. Over three months the
-// columns are weeks, over two years months. A day column wide enough to press
-// opens that day below; the picked one is outlined.
+// columns are weeks, over two years months. A short period is led by the days
+// before it, dimmed, until the row fills its width — the row always reads as
+// time running up to today. A day column wide enough to press opens that day
+// below; the picked one is ringed.
 function Strip({ days, from, to, picked, onPick, A }) {
   const [ref, width] = useElementWidth();
+  // as many columns as fit at their widest, never fewer than a week
+  const fit = width ? Math.max(7, Math.min(45, Math.floor((width + 3) / (COL_MAX + 3)))) : 7;
   const { grain, cols } = useMemo(() => {
     const by = new Map((days || []).map((d) => [d.day, d]));
-    const list = listChartDays(padChartFrom(from, to), to);
+    const list = listChartDays(padChartFrom(from, to, fit), to);
     const g = trendGrain(list.length);
     const out = [];
     let cur = null;
@@ -141,7 +145,7 @@ function Strip({ days, from, to, picked, onPick, A }) {
       }
     }
     return { grain: g, cols: out };
-  }, [days, from, to]);
+  }, [days, from, to, fit]);
   const n = cols.length;
   const gapPx = n > 45 ? 1 : 3;
   // the real pitch of a column (its width and its gap)
@@ -166,7 +170,7 @@ function Strip({ days, from, to, picked, onPick, A }) {
           // a padded day before the period is dimmed: an empty track means «no rounds» only
           const look = {
             background: "var(--bg-inner)",
-            ...(c.last < from ? { opacity: 0.4 } : null),
+            ...(c.last < from ? { opacity: 0.55 } : null),
             // the ring of the picked day leaves `outline` to the keyboard's focus
             ...(on ? { boxShadow: "0 0 0 2px var(--brand)", position: "relative", zIndex: 1 } : null),
           };
@@ -184,7 +188,7 @@ function Strip({ days, from, to, picked, onPick, A }) {
         {cols.map((c, i) => {
           const on = grain === "day" && c.day === picked;
           return (
-            <span key={c.key} className={`${colW} flex justify-center`} style={c.last < from ? { opacity: 0.4 } : undefined}>
+            <span key={c.key} className={`${colW} flex justify-center`} style={c.last < from ? { opacity: 0.55 } : undefined}>
               {(n - 1 - i) % step === 0 && (
                 <span className="whitespace-nowrap text-[10px] leading-3 tabular-nums"
                   style={{ color: on ? "var(--brand-text)" : "var(--text-3)", fontWeight: on ? 700 : 400 }}>{labels[i]}</span>
@@ -364,7 +368,7 @@ export function Findings({ data, T }) {
               <ul>
                 {l.rows.map((r) => (
                   <RankRow key={r.key} label={r.label} title={r.label} value={(r.n * 100) / max}
-                    valueText={r.text} color="#ef4444" onClick={r.open} />
+                    valueText={r.text} color="#ef4444" onClick={r.open} stack />
                 ))}
               </ul>
             </div>

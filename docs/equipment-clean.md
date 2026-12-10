@@ -527,6 +527,16 @@ live last day.
 - **Under the day**: the podium and the ranking — each row ends in the
   period's last 14 days as squares in the completion band (the separate day
   grid is gone; not on a phone) — then what the AI found.
+- **Checked in a browser (2026-12-10)** on a scratch copy with invented people
+  and rounds, at 1440, 1024 and 384 wide, both themes. What that check changed:
+  a short period's row is led by the days before it, dimmed, until it fills the
+  card (`fit` in `Strip`) — two columns alone at the right edge read as a
+  broken chart; the two rules use `--border-md` (`--border` vanished on the
+  dark page); a period rule (the `bare` `DateRangePicker`) heads the people
+  and findings, so they are never read as the day's; the toolbar's period is
+  `compactLabel="xl"` and its chips wrap (`chipsWrap="always"`) — at 1024 the
+  plant chip was squeezed to 12px; the two small shares stack below sm; the
+  findings' rows are `RankRow stack` — machine names were cut to ~110px.
 - **Tabs**: «Mening uskunalarim» · «Nazorat» · «Raund vaqtlari» (admins). A
   responsible person with no board reads «Natijalarim» — the same pulse with
   their place, and the findings.
