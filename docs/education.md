@@ -223,6 +223,20 @@ handbook INSIDE the app, in the IMS's language and theme.
   (`KAIZEN_GUIDE_FLAG`): titled «O'quv qo'llanma» (as the operator named it)
   or one of the guide's own titles, and `at_most=1` — a title that plain may
   name another handbook, so two matches change nothing and are reported.
+- **The safety guide's second edition (2026-12-10)** — the operator sent a
+  new zip of the first guide: «It is updated one for the one which is going
+  to open when Mehnat muhofazasi va texnik xavfsizlik is clicked». It
+  REPLACES `mehnat-muhofazasi` under the same slug, so the material, its
+  route and the one-shot are untouched. It has seven sections (workwear,
+  hygiene and medical checks, briefings, equipment, fire, first aid and
+  earthquakes, work rules); two of them have no picture, and two new
+  pictures came with it (`s6`, `s7`; the other seven are byte-identical). It
+  is adapted the way the first edition was (the framed flag, the ← button,
+  the IMS's language and theme, no `safia-lang` storage), and only two of its
+  new rules needed light-theme handling: the earthquake banner `.quake` (a
+  pink fill that inherited the page's ink → white) and the step words
+  `.stn b` (pink words on white → `--pinkT`). The adapting script reproduces
+  the first edition byte for byte from the first zip, so nothing else moved.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, and a link material pointing at
