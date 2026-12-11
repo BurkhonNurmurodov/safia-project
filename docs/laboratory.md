@@ -68,6 +68,30 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   opens. «Baholashni ochish» goes to the sitting. **A redrawn set is replaced
   by the new one, never kept** (the redraw deletes its items), so a retired
   number has no row. The search box finds a number or a name.
+- **Four cards above «Baholashlar»** (2026-12-11, the operator: «what kind of
+  4 info cards I could put in there» → «yes, build them»;
+  `components/assessment/AssessmentCards.jsx`, `KPICard` + `Meter.jsx`). They
+  count the WHOLE register, never the Ochiq / Yopilgan toggle — so the list
+  now reads `status=all` once (one poll) and the toggle cuts it in the browser.
+  **«Ochiq baholashlar»**: the open count (pressed → the toggle on «Ochiq») and
+  the three open sittings waiting longest, aged in Tashkent days from
+  `held_on`. **«Hay'at varaqlari»**: every seat of the open sittings —
+  submitted (green, as the seat squares) · being graded · free — and who owes
+  the most (one or two departments by name, three or four as a count, all five
+  as «har bo'limdan»). **«O'rtacha natija»**: the mean of the CLOSED sittings'
+  `overall.pct`, each candidate weighing the same, counted only where the
+  reader is shown the result (`results_hidden` rows are skipped and counted
+  aside, so a judge with an open scorecard learns nothing); a `Meter` with no
+  target and no traffic light — no pass mark exists. **The fourth is per
+  role**: an admin's «Savollar banki» — active questions and whether they fill
+  a draw, naming what is short or else the thinnest part (pressed → the bank
+  tab), from **`GET /api/assessment/pool`** (`{active, pool}`, admins only like
+  the bank; `/questions` carries every text in four languages, too much for a
+  card); a judge's «Sizni kutmoqda» — their own unsubmitted scorecards in open
+  sittings, the three oldest listed, pressed → the oldest. Colour stays a
+  verdict's: neutral icon chips, green only for submitted seats and the bank's
+  ready / red for short (the bank tab's own `PoolCard` colours). Pinned by
+  `test_pool_card_counts_the_active_bank` (Postgres).
 - **«Materiallar» — the files a candidate prepares from** (2026-11-21, the
   operator: «we need another table in which I can upload the materials for
   candidates to prepare»). **MOVED to «Ta'lim» on 2026-12-07** — a view of

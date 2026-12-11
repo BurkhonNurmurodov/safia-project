@@ -12,6 +12,7 @@ import { usePersistentState } from "../../hooks/usePersistentState";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import NewAssessmentModal from "./NewAssessmentModal";
+import AssessmentCards from "./AssessmentCards";
 import { useAT, fill, DEPT_ICON, pct0, fmtDate, VERDICT, workPlace, TicketChip, CandidateAvatar } from "./assessmentUtil";
 import { PersonLink } from "../people/peopleUtil";
 
@@ -67,7 +68,7 @@ function Result({ row, T }) {
   );
 }
 
-export default function AssessmentList({ isAdmin }) {
+export default function AssessmentList({ isAdmin, onOpenBank }) {
   const T = useAT();
   const { tl } = useTranslit();
   const nav = useNavigate();
@@ -76,15 +77,18 @@ export default function AssessmentList({ isAdmin }) {
   const [sort, setSort] = useState({ k: "id", d: "desc" });
   const [creating, setCreating] = useState(false);
 
+  // The WHOLE register is read once and the Ochiq / Yopilgan toggle cuts it
+  // here (2026-12-11): the cards above the table count every sitting whatever
+  // the toggle says, and one poll serves both.
   const list = useQuery({
-    queryKey: ["assessment-list", status],
-    queryFn: () => api.get("/api/assessment/assessments", { params: { status } }).then((r) => r.data),
+    queryKey: ["assessment-list", "all"],
+    queryFn: () => api.get("/api/assessment/assessments", { params: { status: "all" } }).then((r) => r.data),
     placeholderData: keepPreviousData,
     refetchInterval: 15000,
   });
 
   const rows = useMemo(() => {
-    const all = list.data?.rows || [];
+    const all = (list.data?.rows || []).filter((r) => status === "all" || r.status === status);
     const needle = q.trim().toLowerCase();
     // A number (with or without «№» / «#») finds its ticket too.
     const num = needle.replace(/^[№#]\s*/, "");
@@ -101,7 +105,7 @@ export default function AssessmentList({ isAdmin }) {
       : r.id;
     const dir = sort.d === "asc" ? 1 : -1;
     return [...f].map((r) => [key(r), r]).sort((a, b) => (a[0] > b[0] ? dir : a[0] < b[0] ? -dir : 0)).map((x) => x[1]);
-  }, [list.data, q, sort, tl]);
+  }, [list.data, status, q, sort, tl]);
 
   const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "candidate" ? "asc" : "desc" }));
   const open = (r) => nav(`/assessment/${r.id}`);
@@ -159,6 +163,8 @@ export default function AssessmentList({ isAdmin }) {
 
   return (
     <>
+      <AssessmentCards rows={list.data?.rows} loading={list.isLoading} isAdmin={isAdmin} T={T} tl={tl}
+        onStatus={setStatus} onOpenBank={onOpenBank} onOpen={open} />
       <TableCard icon={ClipboardCheck} title={T.tabList}
         right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: rows.length })}</span> : null}
         toolbar={toolbar} mobile={mobile}>

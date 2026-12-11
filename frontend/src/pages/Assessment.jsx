@@ -40,7 +40,7 @@ export default function Assessment() {
             options={[["list", T.tabList], ["tickets", T.tabTickets], ["bank", T.tabBank]]} />
         )}
         {view === "bank" ? <QuestionBank /> : view === "tickets" ? <TicketList />
-          : <AssessmentList isAdmin={isAdmin} />}
+          : <AssessmentList isAdmin={isAdmin} onOpenBank={() => setTab("bank")} />}
       </div>
     </Layout>
   );

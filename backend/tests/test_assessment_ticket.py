@@ -167,6 +167,29 @@ class TicketTest(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 r.get_ticket(first.id, db=self.db, payload={})
 
+    def test_pool_card_counts_the_active_bank(self):
+        """«Savollar banki» above the sittings (2026-12-11): the active
+        questions and whether they fill a draw — archived ones left out; admins
+        only, like the bank."""
+        from app.routers import assessment as r
+        with mock.patch.object(r, "_is_admin", return_value=True):
+            empty = r.bank_pool(db=self.db, payload={})
+            self.assertEqual(empty["active"], 0)
+            self.assertFalse(empty["pool"]["ready"])
+            for dept, qtype in BANK:
+                self.db.add(AssessmentQuestion(department=dept, qtype=qtype, text=f"{dept} {qtype} {id(object())}"))
+            gone = AssessmentQuestion(department="tb", qtype="theory", text="archived", archived_at=T0)
+            self.db.add(gone)
+            self.db.commit()
+            full = r.bank_pool(db=self.db, payload={})
+            self.assertEqual(full["active"], len(BANK))
+            self.assertTrue(full["pool"]["ready"])
+            self.assertEqual(full["pool"]["counts"]["tb"]["theory"], 3)
+        with mock.patch.object(r, "_is_admin", return_value=False):
+            with self.assertRaises(HTTPException) as ctx:
+                r.bank_pool(db=self.db, payload={})
+            self.assertEqual(ctx.exception.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

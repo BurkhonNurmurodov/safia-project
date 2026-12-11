@@ -221,6 +221,17 @@ def list_questions(db: Session = Depends(get_db), payload: dict = Depends(PAGE))
             "pool": rules.pool_status(_active_pool(db)), "meta": rules.meta()}
 
 
+@router.get("/pool")
+def bank_pool(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """The bank's state WITHOUT the bank: how many questions are active and
+    whether they fill a draw — the «Savollar banki» card above the sittings
+    (2026-12-11). Admins only, like the bank it summarises; `/questions` sends
+    every question's text and answer in four languages, too much for a card."""
+    _require_admin(db, payload)
+    pool = _active_pool(db)
+    return {"active": len(pool), "pool": rules.pool_status(pool)}
+
+
 def _valid_dept_type(department, qtype) -> tuple[str, str]:
     if department not in rules.DEPARTMENTS:
         _refuse(400, "bad_department", "Unknown department.")
