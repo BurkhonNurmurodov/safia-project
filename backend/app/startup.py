@@ -11129,6 +11129,71 @@ def retranslate_kaizen_cases() -> None:
                                       ("languages", ", ".join(tr.LANGS))])
 
 
+def fix_kaizen_case_spelling() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-11), `services/assessment_spelling_kaizen_dec11.py`:
+    the spelling slips in the Latin originals of the Kaizen cases edited on
+    2026-12-08 corrected (the operator: «imlo xatolarini ham lotinchada
+    tuzatib yubor»). Runs AFTER `retranslate_kaizen_cases`, which is keyed by
+    the uncorrected text. A text — or an answer — is replaced only where it is
+    still exactly what production held on 2026-12-11 (fingerprint); one edited
+    since is left. Drawn sittings keep their copies, as with every bank edit;
+    the translations are untouched. The rows and the flag ride ONE
+    transaction. Delete this function, the module and both calls once the
+    flag reads «done»."""
+    import hashlib
+    from sqlalchemy import func
+    from app.models import AppSetting, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_spelling_kaizen_dec11 as sp
+    fp = lambda t: hashlib.sha256((t or "").encode("utf-8")).hexdigest()[:16]
+    by = "Imlo tuzatish (tizim, 2026-12-11)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == sp.FLAG).first():
+            return
+        qs = {q.id: q for q in db.query(AssessmentQuestion).filter(
+            AssessmentQuestion.id.in_(list(sp.FIXES))).all()}
+        texts = answers = 0
+        left = []
+        for qid, (text_fp, text, ans_fp, answer) in sp.FIXES.items():
+            q = qs.get(qid)
+            if q is None:
+                left.append(qid)
+                continue
+            touched = False
+            if text is not None:
+                if fp(q.text) == text_fp:
+                    q.text = text
+                    texts += 1
+                    touched = True
+                else:
+                    left.append(qid)
+            if answer is not None:
+                if fp(q.answer) == ans_fp:
+                    q.answer = answer
+                    answers += 1
+                    touched = True
+                else:
+                    left.append(qid)
+            if touched:
+                q.updated_at = func.now()
+                q.updated_by = by
+        db.add(AppSetting(key=sp.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] Kaizen case spelling fix skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] Kaizen cases spelling fixed: {texts} questions, {answers} answers; "
+          f"left as they are (changed since): {sorted(set(left))}")
+    action_log.record_system("training", "assessment.question_edited",
+                             target_kind="assessment_question",
+                             details=[("spelling_fixed_questions", texts), ("spelling_fixed_answers", answers),
+                                      ("skipped_changed", len(set(left)))])
+
+
 def seed_hr_contact() -> None:
     """The HR contact job seekers are sent to (docs/registration.md «Job
     seekers go to HR») starts as the one the operator named on 2026-11-09,

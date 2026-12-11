@@ -195,6 +195,7 @@ async def lifespan(app: FastAPI):
         add_assessment_translation_columns,
         seed_assessment_translations,
         retranslate_kaizen_cases,
+        fix_kaizen_case_spelling,
         replace_tb_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
@@ -661,6 +662,11 @@ async def lifespan(app: FastAPI):
     # Remove with startup.retranslate_kaizen_cases and
     # services/assessment_tr_kaizen_cases_dec11.py once its flag reads «done».
     later(retranslate_kaizen_cases)
+    # ⚠ TEMPORARY one-shot (2026-12-11): the same cases' Latin spelling slips
+    # corrected. AFTER retranslate_kaizen_cases (keyed by the uncorrected text).
+    # Remove with startup.fix_kaizen_case_spelling and
+    # services/assessment_spelling_kaizen_dec11.py once its flag reads «done».
+    later(fix_kaizen_case_spelling)
     # ⚠ TEMPORARY one-shot (2026-12-09): the TB bank replaced — its questions
     # archived, the new test's 30 in. AFTER seed_tb_safety_questions. Remove with
     # startup.replace_tb_questions and services/assessment_seed_tb_dec09.py once

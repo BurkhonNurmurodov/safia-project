@@ -204,6 +204,44 @@ class TranslationsTest(unittest.TestCase):
         self._retranslate({stale.id: (_fp("Yangi matn"), fpj(new_tr), {"ru": "Третий"}, None, None, None)})
         self.assertEqual(self.db.get(AssessmentQuestion, stale.id).text_tr, new_tr)
 
+    def _spell(self, fixes):
+        module = SimpleNamespace(FLAG="assessment_test_spelling_v1", FIXES=fixes)
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+                mock.patch.dict("sys.modules", {"app.services.assessment_spelling_kaizen_dec11": module}), \
+                mock.patch("app.services.action_log.record_system"):
+            import app.services as pkg
+            with mock.patch.object(pkg, "assessment_spelling_kaizen_dec11", module, create=True):
+                startup.fix_kaizen_case_spelling()
+        self.db.expire_all()
+
+    def test_the_spelling_fix_corrects_only_the_text_it_was_written_for(self):
+        """2026-12-11: the Latin originals' slips corrected — only where the text
+        (or answer) is still the one read from production; the translations and
+        a drawn copy are left; once."""
+        tr = {"ru": "Перевод"}
+        q = AssessmentQuestion(department="kaizen", qtype="practical", text="mahsulot tuti", answer="muddatI",
+                               text_tr=tr)
+        moved = AssessmentQuestion(department="kaizen", qtype="practical", text="boshqa matn")
+        self.db.add_all([q, moved])
+        self.db.commit()
+        a = Assessment(candidate_id=self.cand.id)
+        self.db.add(a)
+        self.db.flush()
+        self.db.add(AssessmentItem(assessment_id=a.id, position=1, question_id=q.id, department="kaizen",
+                                   qtype="practical", text="mahsulot tuti", answer="muddatI"))
+        self.db.commit()
+        self._spell({
+            q.id: (_fp("mahsulot tuti"), "mahsulot turi", _fp("muddatI"), "muddatni"),
+            moved.id: (_fp("eski matn"), "tuzatilgan", None, None),
+        })
+        got = self.db.get(AssessmentQuestion, q.id)
+        self.assertEqual((got.text, got.answer, got.text_tr), ("mahsulot turi", "muddatni", tr))
+        self.assertEqual(got.updated_by, "Imlo tuzatish (tizim, 2026-12-11)")
+        self.assertEqual(self.db.get(AssessmentQuestion, moved.id).text, "boshqa matn")   # edited since: left
+        self.assertEqual(self.db.query(AssessmentItem).one().text, "mahsulot tuti")      # a sitting keeps its copy
+        self._spell({q.id: (_fp("mahsulot turi"), "yana", None, None)})                  # runs once
+        self.assertEqual(self.db.get(AssessmentQuestion, q.id).text, "mahsulot turi")
+
 
 if __name__ == "__main__":
     unittest.main()

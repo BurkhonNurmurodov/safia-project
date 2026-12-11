@@ -471,6 +471,23 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   translation. Dry-run on production's own rows before shipping: 7 texts, 1
   answer, 99 / 101 / 105 untouched. Jurnal `assessment.questions_translated`.
   Delete the module, the function and both calls once the flag reads «done».
+- **…and their Latin spelling corrected the same day** (the operator: «imlo
+  xatolarini ham lotinchada tuzatib yubor»): 97 «zonasiada / xarakat /
+  tashishni» → zonasida / harakat / tashishning, 98 «tuti» → turi, 102
+  «maxoratga» → mahoratga, 103 the title's double and trailing space and the
+  answer's «muddatI» → muddatni; the straight apostrophes the 2026-12-08 titles
+  were typed with (97, 98, 104) became the ‘ / ’ the rest of the text uses.
+  Russian terms used on purpose («переналадка», «List razbivki rabot»,
+  «granitsa liniyasi», «podacha») stay. TEMPORARY
+  `startup.fix_kaizen_case_spelling` (`later`, both entrypoints, AFTER
+  `retranslate_kaizen_cases`, which is keyed by the uncorrected text; flag
+  `assessment_kaizen_cases_spelling_2026_12_11_v1` in the same transaction)
+  over `services/assessment_spelling_kaizen_dec11.py`, keyed by id and the
+  fingerprint of the text / answer as read that morning; `updated_by` «Imlo
+  tuzatish (tizim, 2026-12-11)». Drawn sittings keep their copies (every bank
+  edit does); the translations are untouched — they already read the meant
+  words. Jurnal `assessment.question_edited`. Delete the module, the function
+  and both calls once the flag reads «done».
 - **The TB bank was seeded once** from the operator's document «Вопросы по
   пищевой безопасности для аттестации производственного персонала» — 20
   theory questions with their model answers, verbatim — by TEMPORARY

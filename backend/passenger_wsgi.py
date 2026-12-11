@@ -169,6 +169,7 @@ try:
         add_assessment_translation_columns,
         seed_assessment_translations,
         retranslate_kaizen_cases,
+        fix_kaizen_case_spelling,
         replace_tb_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
@@ -596,6 +597,7 @@ try:
     add_assessment_translation_columns()
     seed_assessment_translations()
     retranslate_kaizen_cases()
+    fix_kaizen_case_spelling()
     replace_tb_questions()
     add_pp_product_containers()
     add_forecast_answer_columns()
