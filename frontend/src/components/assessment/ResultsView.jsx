@@ -52,9 +52,10 @@ function ShareRow({ label, s }) {
 }
 
 /** One department of the panel: its judge, the pass share of its questions,
- *  and every question as a square in the verdict colour (dashed until that
- *  judge submits). Nothing is computed: it is the rows, drawn small. */
-function DeptColumn({ seat, judge, rows, T, tl }) {
+ *  its weight in the overall result (`results.weights`, the server's — never a
+ *  copy here), and every question as a square in the verdict colour (dashed
+ *  until that judge submits). Nothing is computed: it is the rows, drawn small. */
+function DeptColumn({ seat, judge, rows, weight, T, tl }) {
   const qtr = useQTr();
   const Icon = DEPT_ICON[seat.department];
   const mine = rows.filter((r) => r.department === seat.department).sort((a, b) => a.position - b.position);
@@ -66,6 +67,11 @@ function DeptColumn({ seat, judge, rows, T, tl }) {
         <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold min-w-0" style={{ color: "var(--text-1)" }}>
           {Icon && <Icon size={14} style={{ color: "var(--text-3)" }} aria-hidden="true" />}
           <span className="truncate">{T.dept[seat.department]}</span>
+          {weight != null && (
+            <span className="flex-shrink-0 text-[11px] font-normal tabular-nums" style={{ color: "var(--text-3)" }} title={T.weightTip}>
+              · {fill(T.weightOf, { w: String(weight).replace(".", T.decimal) })}
+            </span>
+          )}
         </span>
         <span className="text-sm font-semibold tabular-nums" style={{ color: judge ? "var(--text-1)" : "var(--text-3)" }}>
           {judge ? pct0(judge.pct) : "—"}
@@ -119,14 +125,14 @@ export default function ResultsView({ data }) {
             <ScoreRing pct={res.overall.pct} passed={res.overall.passed} judged={res.overall.judged} />
             <div className="sm:hidden min-w-0">
               <div className="text-[13px] font-semibold" style={{ color: "var(--text-1)" }}>{T.overallRes}</div>
-              <div className="mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>{fill(T.overallResSub, { p: res.overall.passed, j: res.overall.judged })}</div>
+              <div className="mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>{fill(T.overallResSub, { p: res.overall.passed, j: res.overall.judged })} · {T.weightedNote}</div>
             </div>
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="hidden sm:block">
               <div className="text-[15px] font-semibold" style={{ color: "var(--text-1)" }}>{T.overallRes}</div>
               <div className="mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>
-                {fill(T.overallResSub, { p: res.overall.passed, j: res.overall.judged })}
+                {fill(T.overallResSub, { p: res.overall.passed, j: res.overall.judged })} · {T.weightedNote}
                 {res.judges.length < 5 && <> · {fill(T.partialNote, { n: res.judges.length })}</>}
               </div>
             </div>
@@ -144,7 +150,8 @@ export default function ResultsView({ data }) {
           <div className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--text-3)" }}>{T.byQDept}</div>
           <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
             {seats.map((s) => (
-              <DeptColumn key={s.department} seat={s} judge={judged.get(s.department)} rows={res.rows} T={T} tl={tl} />
+              <DeptColumn key={s.department} seat={s} judge={judged.get(s.department)} rows={res.rows}
+                weight={res.weights?.[s.department]} T={T} tl={tl} />
             ))}
           </div>
         </div>

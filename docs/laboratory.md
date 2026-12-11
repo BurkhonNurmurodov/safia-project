@@ -79,7 +79,8 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   submitted (green, as the seat squares) · being graded · free — and who owes
   the most (one or two departments by name, three or four as a count, all five
   as «har bo'limdan»). **«O'rtacha natija»**: the mean of the CLOSED sittings'
-  `overall.pct`, each candidate weighing the same, counted only where the
+  `overall.pct` (each the department-WEIGHTED result, below), each candidate
+  weighing the same, counted only where the
   reader is shown the result (`results_hidden` rows are skipped and counted
   aside, so a judge with an open scorecard learns nothing); a `Meter` with no
   target and no traffic light — no pass mark exists. **The fourth is per
@@ -328,7 +329,16 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   seat is on screen (`_hidden` without `current`); a test sitting alone keeps
   the seat-on-screen rule below. Results fold SUBMITTED
   scorecards only, each grade on its own department's questions alone: pass ÷
-  graded overall, per judge, per type; every question with its one verdict and
+  graded per judge, per type; **the OVERALL result is WEIGHTED by department
+  (2026-12-11, the operator): Kaizen 27.5 %, Production 27.5 %, TB 15 %, HR
+  15 %, OKK 15 %** — Σ weight × that department's pass ÷ graded, over the
+  departments whose judge has submitted, their weights scaled back up to 100
+  while the panel is partial (`rules.WEIGHTS` is THE table, `weighted_pct`
+  the one sum — the sitting's results and the list's «Natija» both call it;
+  `results.weights` carries the table to the page, which prints each
+  department's weight beside its name and «bo'limlar vazni bilan» beside the
+  ring's count). The ring's «p / j» and the list's count stay the PLAIN pass
+  count, so 14 / 20 may sit under 71 %; every question with its one verdict and
   note («Topshirmagan» while its judge has not submitted); every judge's
   overall feedback. **No pass mark exists**, so percentages wear no traffic light — colour
   on this page means a verdict (green Pass / red No pass) and nothing else;

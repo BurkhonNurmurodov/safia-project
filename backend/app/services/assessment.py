@@ -44,6 +44,13 @@ TOTAL = sum(sum(b["types"].values()) if "types" in b else b["count"] for b in BL
 # The order seats are listed in — the panel's own order, the draw's blocks first.
 SEAT_ORDER = ("kaizen", "production", "tb", "hr", "okk")
 
+# Each department's share of the OVERALL result (the operator, 2026-12-11):
+# Kaizen and Production 27.5 % each, TB, HR and OKK 15 % each — 100 in all.
+# The overall result is Σ weight × (that department's pass ÷ graded), over the
+# departments whose judge has submitted; while some have not, the weights of
+# those that have are scaled back up to 100 (`weighted_pct`).
+WEIGHTS = {"kaizen": 27.5, "production": 27.5, "tb": 15.0, "hr": 15.0, "okk": 15.0}
+
 # The `created_by` stamp of a SAMPLE question — written for trying the page
 # out, not by a department. The bank marks such rows and removes them (and the
 # sittings drawn from them) in one go: `DELETE /api/assessment/samples`.
@@ -290,6 +297,22 @@ def _pct(a: int, b: int) -> Optional[float]:
     return round(a * 100.0 / b, 1) if b else None
 
 
+def weighted_pct(per_dept: dict) -> Optional[float]:
+    """The overall result from `{department: (passed, graded)}`: each
+    department's pass ÷ graded weighted by `WEIGHTS`. A department with nothing
+    graded (its judge has not submitted) is left out and the others' weights
+    scaled back up to 100, so a partial panel reads as the share of what has
+    been judged. Nothing graded → None."""
+    num = den = 0.0
+    for dept, (passed, graded) in per_dept.items():
+        w = WEIGHTS.get(dept, 0.0)
+        if not graded or not w:
+            continue
+        num += w * passed / graded
+        den += w
+    return round(num * 100.0 / den, 1) if den else None
+
+
 def own_items(items: list[dict], department: str) -> list[dict]:
     """The questions ONE judge grades: those of their own department. A judge
     answers for their department and nothing else (the operator, 2026-10-31);
@@ -304,7 +327,9 @@ def results(items: list[dict], evaluations: list[dict]) -> dict:
     overall_feedback, grades: {item_id: {verdict, note}}}] — submitted ones
     only. Each question is judged by the judge of ITS department alone; a grade
     a scorecard holds on another department's question is never counted.
-    Percentages are pass ÷ graded, never a mean of means."""
+    Every percentage is pass ÷ graded, except the OVERALL one: that is the
+    departments' shares weighted by `WEIGHTS` (2026-12-11); its `passed` /
+    `judged` stay the plain counts."""
     def grade(e: Optional[dict], it: dict) -> dict:
         return ((e.get("grades") or {}).get(it["id"]) or {}) if e else {}
 
@@ -352,10 +377,13 @@ def results(items: list[dict], evaluations: list[dict]) -> dict:
 
     total_p = sum(r["passed"] for r in rows)
     total_j = sum(r["judged"] for r in rows)
+    by_department = fold(lambda r: r["department"])
     return {
         "judges": judges,
         "rows": rows,
-        "by_department": fold(lambda r: r["department"]),
+        "by_department": by_department,
         "by_type": fold(lambda r: r["qtype"]),
-        "overall": {"passed": total_p, "judged": total_j, "pct": _pct(total_p, total_j)},
+        "overall": {"passed": total_p, "judged": total_j, "pct": weighted_pct(
+            {d: (s["passed"], s["judged"]) for d, s in by_department.items()})},
+        "weights": dict(WEIGHTS),
     }
