@@ -193,6 +193,32 @@ class S182OwnDate(unittest.TestCase):
         self.assertEqual([o["order"] for o in kept], ["9"])      # F00001225: finish − 1
 
 
+class A2751OwnDate(unittest.TestCase):
+    """2026-12-11: every step at A2751 counts on its own SAP date
+    (`pp_calc.STEP_DATE_TEAMS`) — today's plan; A1461 keeps the finish day."""
+    D10, D11 = date(2026, 12, 10), date(2026, 12, 11)
+    SKU = {"1": "F00000297", "2": "F00000297"}
+    DUE = {"1": date(2026, 12, 11), "2": date(2026, 12, 12)}
+
+    def _ops(self):
+        return [
+            {"order": "1", "op": "0020", "wc": "A2751", "plan": 50, "date": "2026-12-10"},
+            {"order": "1", "op": "0040", "wc": "A1461", "plan": 50, "date": "2026-12-11"},
+            {"order": "2", "op": "0020", "wc": "A2751", "plan": 120, "date": "2026-12-11"},
+            {"order": "2", "op": "0040", "wc": "A1461", "plan": 120, "date": "2026-12-12"},
+        ]
+
+    def test_a2751_reads_today_and_a1461_the_finish_day(self):
+        kept, _ = ops_for_day(self._ops(), self.DUE, self.D11, self.SKU)
+        self.assertEqual(sorted((o["order"], o["wc"]) for o in kept),
+                         [("1", "A1461"), ("2", "A2751")])
+
+    def test_before_the_date_a2751_keeps_the_finish_day(self):
+        kept, _ = ops_for_day(self._ops()[:2], {"1": self.D10}, self.D10, self.SKU)
+        self.assertEqual(sorted((o["order"], o["wc"]) for o in kept),
+                         [("1", "A1461"), ("1", "A2751")])
+
+
 class A1231LoneStep(unittest.TestCase):
     """2026-12-09: a product's ONLY step at A1231 splits (`pp_calc.LONE_STEP_FROM`)
     — F00002564 Тарт Ореховый, 0040 at A1231, lines 0040 and 0060 «GP»: the 0040

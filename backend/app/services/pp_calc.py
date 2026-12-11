@@ -389,14 +389,29 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
 }
 
 
+# …and a WHOLE team from a date of its own (2026-12-11, the operator). Talipova
+# Mamura's A2751 and A1461 make the same products: «A2751 will do today's plan
+# and the team A1461 will do tomorrow this plan». A1461 already read right (the
+# finish day); A2751 read the orders FINISHING today — the ones it made
+# yesterday — e.g. Вишневый кекс F00000297 «SAP reja» 50 beside a plan of 120.
+# Every step at A2751 now counts on the date SAP gives it, like A2731 above; the
+# product's steps at other teams keep their own rule. Team → first day.
+STEP_DATE_TEAMS: dict[str, date] = {
+    "A2751": date(2026, 12, 11),
+}
+
+
 def step_date(day, wc, sku=None) -> bool:
     """Does a step at `wc` (of product `sku`) count on its own SAP date on
-    `day`? THE test — `STEP_DATE_WCS` for a whole team, `STEP_DATE_PAIRS`
-    for one product at one."""
+    `day`? THE test — `STEP_DATE_WCS` / `STEP_DATE_TEAMS` for a whole team,
+    `STEP_DATE_PAIRS` for one product at one."""
     d = _as_day(day)
     if d is None:
         return False
     if d >= STEP_DATE_FROM and _key(wc) in STEP_DATE_WCS:
+        return True
+    team = STEP_DATE_TEAMS.get(_key(wc))
+    if team is not None and d >= team:
         return True
     since = STEP_DATE_PAIRS.get((_key(sku), _key(wc)))
     return since is not None and d >= since
