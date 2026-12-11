@@ -7,6 +7,7 @@ import Button from "../ui/Button";
 import { FilterPanel, OptsFilter, PickFilter } from "../ui/ColumnFilter";
 import { useTranslit } from "../../utils/transliterate";
 import { useAT, useQTr, fill, pct0, DeptChip, TypeChip, VERDICT, DEPT_ICON, fmtDateTime } from "./assessmentUtil";
+import { WeightsButton } from "./WeightsEditor";
 
 function Mark({ v }) {
   if (v === "pass") return <Check size={15} strokeWidth={3} style={{ color: VERDICT.pass.ink }} aria-label="pass" />;
@@ -304,7 +305,12 @@ export default function ResultsView({ data }) {
           </div>
         </div>
         <div className="px-4 sm:px-5 pb-4 sm:pb-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--text-3)" }}>{T.byQDept}</div>
+          {/* the department boxes carry the weights, so their caption holds the
+              admins' way to change them */}
+          <div className="mb-2 min-h-[26px] flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{T.byQDept}</span>
+            <WeightsButton />
+          </div>
           <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
             {seats.map((s) => (
               <DeptColumn key={s.department} seat={s} judge={judged.get(s.department)} rows={res.rows}

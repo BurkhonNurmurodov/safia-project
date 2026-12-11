@@ -333,7 +333,20 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   (2026-12-11, the operator): Kaizen 27.5 %, Production 27.5 %, TB 15 %, HR
   15 %, OKK 15 %** — Σ weight × that department's pass ÷ graded, over the
   departments whose judge has submitted, their weights scaled back up to 100
-  while the panel is partial (`rules.WEIGHTS` is THE table, `weighted_pct`
+  while the panel is partial. **Those are the DEFAULT: the page's admins
+  (`page.admin.assessment`) set their own on «Bo'lim vaznlari»** (the
+  operator, the same day: «I need to be able to adjust the weights») — ONE
+  `app_settings` row `assessment_weights` (JSON), `GET/PUT
+  /api/assessment/weights`, `rules.clean_weights` the rule (0…100 each, kept
+  to two decimals, a «27,5» comma read as a point, the five adding up to 100
+  — 400 `bad_weights` / `weights_sum`); absent or unreadable → the default.
+  Read live on every request, so a change re-scores EVERY sitting, closed ones
+  too, and nothing else is rewritten; the Jurnal records old → new per
+  department. The dialog (`WeightsEditor.jsx`) opens from the card under the
+  bank's «enough questions?» card and from «Vaznlar» on a sitting's
+  department row (admins only), shows a live total, refuses anything but 100
+  and has «Standart qiymatlar». (`rules.WEIGHTS` is the default table,
+  `weighted_pct`
   the one sum — the sitting's results and the list's «Natija» both call it;
   `results.weights` carries the table to the page, which prints each
   department's weight under its percentage, opposite the judge (beside the

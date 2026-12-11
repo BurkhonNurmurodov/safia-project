@@ -58,6 +58,44 @@ class WeightsTest(unittest.TestCase):
         self.assertIsNone(rules.weighted_pct({"kaizen": (0, 0)}))
         self.assertEqual(rules.weighted_pct({"hr": (2, 3)}), 66.7)
 
+    def test_stored_weights_replace_the_default(self):
+        items = _items()
+        evs = [_ev(items, "kaizen", 5), _ev(items, "production", 3), _ev(items, "tb", 0),
+               _ev(items, "hr", 3), _ev(items, "okk", 3)]
+        mine = {"kaizen": 20, "production": 20, "tb": 20, "hr": 20, "okk": 20}
+        res = rules.results(items, evs, mine)
+        # 20·1 + 20·0.5 + 20·0 + 20·1 + 20·1 = 70
+        self.assertEqual(res["overall"]["pct"], 70.0)
+        self.assertEqual(res["weights"], mine)
+
+
+class CleanWeightsTest(unittest.TestCase):
+    def test_a_good_table_is_kept_in_panel_order(self):
+        w = rules.clean_weights({"okk": 15, "hr": "15", "tb": 15.0, "production": "27,5", "kaizen": 27.5})
+        self.assertEqual(list(w), list(rules.SEAT_ORDER))
+        self.assertEqual(w["production"], 27.5)
+
+    def test_a_zero_weight_is_allowed(self):
+        w = rules.clean_weights({"kaizen": 50, "production": 50, "tb": 0, "hr": 0, "okk": 0})
+        self.assertEqual(w["tb"], 0.0)
+
+    def test_refusals(self):
+        bad = [None, [], {"kaizen": 100},                                   # not a table / one missing
+               {"kaizen": -1, "production": 41, "tb": 20, "hr": 20, "okk": 20},
+               {"kaizen": 101, "production": 0, "tb": 0, "hr": 0, "okk": 0},
+               {"kaizen": "x", "production": 40, "tb": 20, "hr": 20, "okk": 20},
+               {"kaizen": True, "production": 40, "tb": 20, "hr": 20, "okk": 20}]
+        for v in bad:
+            with self.assertRaises(ValueError) as c:
+                rules.clean_weights(v)
+            self.assertEqual(str(c.exception), "bad_weights", v)
+        with self.assertRaises(ValueError) as c:
+            rules.clean_weights({"kaizen": 30, "production": 30, "tb": 15, "hr": 15, "okk": 15})
+        self.assertEqual(str(c.exception), "weights_sum")
+
+    def test_the_default_passes_its_own_check(self):
+        self.assertEqual(rules.clean_weights(rules.WEIGHTS), rules.WEIGHTS)
+
 
 if __name__ == "__main__":
     unittest.main()

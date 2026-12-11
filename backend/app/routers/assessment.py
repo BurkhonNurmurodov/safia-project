@@ -21,6 +21,7 @@ which the action register skips — the submit is the act it records.
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timezone
 from typing import Optional
@@ -35,7 +36,7 @@ from app.capabilities import page_admin
 from app.database import get_db
 from app.identity import viewer_profile_key
 from app.models import (
-    Assessment, AssessmentCandidate, AssessmentGrade, AssessmentItem,
+    AppSetting, Assessment, AssessmentCandidate, AssessmentGrade, AssessmentItem,
     AssessmentQuestion, JudgeEvaluation,
     TurnoverPerson, TurnoverRead,
 )
@@ -79,6 +80,22 @@ def _is_admin(db: Session, payload: dict) -> bool:
 def _require_admin(db: Session, payload: dict) -> None:
     if not _is_admin(db, payload):
         raise HTTPException(status_code=403, detail={"code": "admin_only", "message": "Only an admin can do this."})
+
+
+# The department weights of the overall result, set by the page's admins
+# (2026-12-11): ONE `app_settings` row of JSON; absent or unreadable → the
+# default `rules.WEIGHTS`. Read live, so a change re-reads every sitting.
+WEIGHTS_KEY = "assessment_weights"
+
+
+def _weights(db: Session) -> dict:
+    row = db.query(AppSetting).filter(AppSetting.key == WEIGHTS_KEY).first()
+    if row:
+        try:
+            return rules.clean_weights(json.loads(row.value))
+        except (ValueError, TypeError):
+            pass
+    return dict(rules.WEIGHTS)
 
 
 def _judge_key(db: Session, payload: dict) -> str:
@@ -219,6 +236,40 @@ def list_questions(db: Session = Depends(get_db), payload: dict = Depends(PAGE))
     rows = db.query(AssessmentQuestion).order_by(AssessmentQuestion.id.desc()).all()
     return {"rows": [_q_dict(q, used) for q in rows],
             "pool": rules.pool_status(_active_pool(db)), "meta": rules.meta()}
+
+
+@router.get("/weights")
+def get_weights(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """The department weights of the overall result — the stored table, the
+    default beside it, and whether this viewer may change them."""
+    w = _weights(db)
+    return {"weights": w, "default": dict(rules.WEIGHTS), "is_default": w == rules.WEIGHTS,
+            "can_edit": _is_admin(db, payload)}
+
+
+@router.put("/weights")
+def put_weights(body: dict = Body(...), db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """Set the weights (the page's admins, 2026-12-11): a number 0…100 for
+    every department, the five adding up to 100 (400 `bad_weights` /
+    `weights_sum`). Every sitting's overall result — closed ones too — reads
+    the new table from the next request; nothing else is rewritten."""
+    _require_admin(db, payload)
+    try:
+        w = rules.clean_weights(body.get("weights"))
+    except ValueError as e:
+        code = str(e)
+        _refuse(400, code, "The weights must add up to 100." if code == "weights_sum"
+                else "Every weight must be a number from 0 to 100.")
+    before = _weights(db)
+    row = db.query(AppSetting).filter(AppSetting.key == WEIGHTS_KEY).first()
+    if row:
+        row.value = json.dumps(w)
+    else:
+        db.add(AppSetting(key=WEIGHTS_KEY, value=json.dumps(w)))
+    db.commit()
+    action_log.enrich(target_kind="assessment_weights",
+                      changes=[(d, before.get(d), w[d]) for d in w if before.get(d) != w[d]])
+    return {"weights": w, "default": dict(rules.WEIGHTS), "is_default": w == rules.WEIGHTS, "can_edit": True}
 
 
 @router.get("/pool")
@@ -584,6 +635,7 @@ def list_assessments(
     for e in evs_all:
         by_a.setdefault(e.assessment_id, []).append(e)
     emps = _photo_emps(db)
+    weights = _weights(db)
     out = []
     for a in rows:
         evs = by_a.get(a.id, [])
@@ -607,7 +659,7 @@ def list_assessments(
             "seats": _seats(evs, grades, me, idep),
             "submitted": len(sub),
             "results_hidden": hidden,
-            "overall": None if hidden or not j else {"passed": p, "judged": j, "pct": rules.weighted_pct(per_dept)},
+            "overall": None if hidden or not j else {"passed": p, "judged": j, "pct": rules.weighted_pct(per_dept, weights)},
         })
     return {"rows": out, "is_admin": _is_admin(db, payload), "total": rules.TOTAL}
 
@@ -730,7 +782,7 @@ def get_assessment(aid: int, seat: Optional[str] = Query(default=None),
         res = rules.results([_item_dict(i) for i in items], [
             {"department": e.department, "judge_name": e.judge_name, "submitted_at": _iso(e.submitted_at),
              "overall_feedback": e.overall_feedback, "grades": grades.get(e.id, {})}
-            for e in evs if e.submitted_at])
+            for e in evs if e.submitted_at], _weights(db))
     is_open = a.status == "open"
     taken = {e.department for e in evs}
     work = _has_work(db, aid)

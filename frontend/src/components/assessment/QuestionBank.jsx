@@ -18,6 +18,7 @@ import { usePersistentState } from "../../hooks/usePersistentState";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { useAT, useQTr, fill, errText, DeptChip, TypeChip, DEPT_ICON, TYPE_ICON, fmtDate, VERDICT } from "./assessmentUtil";
+import { WeightsCard } from "./WeightsEditor";
 
 const DEPTS = ["kaizen", "production", "tb", "hr", "okk"];
 const TYPES = ["theory", "practical"];
@@ -376,6 +377,7 @@ export default function QuestionBank() {
   return (
     <div className="space-y-4">
       <PoolCard pool={bank.data?.pool} T={T} />
+      <WeightsCard />
       {sampleCount > 0 && (
         <SampleBar count={sampleCount} T={T} toast={toast} onRemoved={() => {
           qc.invalidateQueries({ queryKey: ["assessment-bank"] });

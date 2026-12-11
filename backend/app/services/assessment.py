@@ -49,7 +49,33 @@ SEAT_ORDER = ("kaizen", "production", "tb", "hr", "okk")
 # The overall result is Σ weight × (that department's pass ÷ graded), over the
 # departments whose judge has submitted; while some have not, the weights of
 # those that have are scaled back up to 100 (`weighted_pct`).
+# These are the DEFAULT: the page's admins set their own on «Bo'lim vaznlari»
+# (the operator, the same day) — one stored table, `clean_weights` its shape.
 WEIGHTS = {"kaizen": 27.5, "production": 27.5, "tb": 15.0, "hr": 15.0, "okk": 15.0}
+WEIGHT_SUM_TOL = 0.01
+
+
+def clean_weights(value) -> dict:
+    """A weights table as it may be stored: a number 0…100 for EVERY
+    department (a «27,5» comma is read as a point), at most two decimals, and
+    the five adding up to 100. Raises ValueError(«bad_weights» | «weights_sum»)."""
+    if not isinstance(value, dict):
+        raise ValueError("bad_weights")
+    out = {}
+    for d in SEAT_ORDER:
+        v = value.get(d)
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            raise ValueError("bad_weights")
+        try:
+            f = float(str(v).strip().replace(",", "."))
+        except ValueError:
+            raise ValueError("bad_weights") from None
+        if f != f or not 0 <= f <= 100:
+            raise ValueError("bad_weights")
+        out[d] = round(f, 2)
+    if abs(sum(out.values()) - 100) > WEIGHT_SUM_TOL:
+        raise ValueError("weights_sum")
+    return out
 
 # The `created_by` stamp of a SAMPLE question — written for trying the page
 # out, not by a department. The bank marks such rows and removes them (and the
@@ -297,15 +323,17 @@ def _pct(a: int, b: int) -> Optional[float]:
     return round(a * 100.0 / b, 1) if b else None
 
 
-def weighted_pct(per_dept: dict) -> Optional[float]:
+def weighted_pct(per_dept: dict, weights: Optional[dict] = None) -> Optional[float]:
     """The overall result from `{department: (passed, graded)}`: each
-    department's pass ÷ graded weighted by `WEIGHTS`. A department with nothing
+    department's pass ÷ graded weighted by `weights` (the stored table; the
+    default `WEIGHTS` when none is given). A department with nothing
     graded (its judge has not submitted) is left out and the others' weights
     scaled back up to 100, so a partial panel reads as the share of what has
     been judged. Nothing graded → None."""
+    weights = weights if weights is not None else WEIGHTS
     num = den = 0.0
     for dept, (passed, graded) in per_dept.items():
-        w = WEIGHTS.get(dept, 0.0)
+        w = weights.get(dept, 0.0)
         if not graded or not w:
             continue
         num += w * passed / graded
@@ -321,15 +349,17 @@ def own_items(items: list[dict], department: str) -> list[dict]:
     return [it for it in items if it["department"] == department]
 
 
-def results(items: list[dict], evaluations: list[dict]) -> dict:
+def results(items: list[dict], evaluations: list[dict], weights: Optional[dict] = None) -> dict:
     """Fold the SUBMITTED scorecards. `items` = [{id, position, department,
     qtype, text}]; `evaluations` = [{department, judge_name, submitted_at,
     overall_feedback, grades: {item_id: {verdict, note}}}] — submitted ones
     only. Each question is judged by the judge of ITS department alone; a grade
     a scorecard holds on another department's question is never counted.
     Every percentage is pass ÷ graded, except the OVERALL one: that is the
-    departments' shares weighted by `WEIGHTS` (2026-12-11); its `passed` /
-    `judged` stay the plain counts."""
+    departments' shares weighted by `weights` (2026-12-11; the default
+    `WEIGHTS` when none is given); its `passed` / `judged` stay the plain
+    counts."""
+    weights = weights if weights is not None else WEIGHTS
     def grade(e: Optional[dict], it: dict) -> dict:
         return ((e.get("grades") or {}).get(it["id"]) or {}) if e else {}
 
@@ -384,6 +414,6 @@ def results(items: list[dict], evaluations: list[dict]) -> dict:
         "by_department": by_department,
         "by_type": fold(lambda r: r["qtype"]),
         "overall": {"passed": total_p, "judged": total_j, "pct": weighted_pct(
-            {d: (s["passed"], s["judged"]) for d, s in by_department.items()})},
-        "weights": dict(WEIGHTS),
+            {d: (s["passed"], s["judged"]) for d, s in by_department.items()}, weights)},
+        "weights": dict(weights),
     }
