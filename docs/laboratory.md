@@ -336,13 +336,26 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   while the panel is partial (`rules.WEIGHTS` is THE table, `weighted_pct`
   the one sum — the sitting's results and the list's «Natija» both call it;
   `results.weights` carries the table to the page, which prints each
-  department's weight beside its name and «bo'limlar vazni bilan» beside the
-  ring's count). The ring's «p / j» and the list's count stay the PLAIN pass
+  department's weight under its percentage, opposite the judge (beside the
+  name it cut «Ishlab chiqarish» to «Ishla…»), and «bo'limlar vazni bilan»
+  beside the ring's count). The ring's «p / j» and the list's count stay the PLAIN pass
   count, so 14 / 20 may sit under 71 %; every question with its one verdict and
   note («Topshirmagan» while its judge has not submitted); every judge's
   overall feedback. **No pass mark exists**, so percentages wear no traffic light — colour
   on this page means a verdict (green Pass / red No pass) and nothing else;
   departments and types are icon + word chips.
+- **«Savollar bo'yicha» — the sitting's every question — is searched,
+  filtered and sorted** (2026-12-11, the operator: «this table also should
+  have sorting, filtering and searching»), all in the browser over the
+  sitting's 20 rows (`QuestionTable` in `ResultsView.jsx`): the search reads
+  the question in the reader's language and as written, the note and the
+  judge, and a bare number («15», «№15») is also a position; a `FilterPanel`
+  of «Bo'lim» · «Turi» · «Baho» (O'tdi · O'tmadi · Topshirmagan — the last
+  only while some judge has not submitted) · «Izoh» (bor / yo'q); every
+  column sorts, «Baho» putting the misses first, ties always in the ticket's
+  order. The head's count reads «n / 20 ta» while anything narrows it; a
+  search or filter that leaves nothing says so with ONE button clearing them
+  all. Nothing is kept — the table opens whole and in ticket order.
 - **Admins only**: the bank (read and write — a judge never browses it; lines
   of the add form become one question each, an identical active question of
   the same department is skipped), opening a sitting, closing / reopening it,
