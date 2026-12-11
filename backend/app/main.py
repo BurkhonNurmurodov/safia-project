@@ -194,6 +194,7 @@ async def lifespan(app: FastAPI):
         seed_production_sap_questions,
         add_assessment_translation_columns,
         seed_assessment_translations,
+        retranslate_kaizen_cases,
         replace_tb_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
@@ -655,6 +656,11 @@ async def lifespan(app: FastAPI):
     # with startup.seed_assessment_translations and
     # services/assessment_tr_kaizen_production_dec08.py once its flag reads «done».
     later(seed_assessment_translations)
+    # ⚠ TEMPORARY one-shot (2026-12-11): the Kaizen cases edited in Latin after
+    # that morning get their translations rewritten. AFTER seed_assessment_translations.
+    # Remove with startup.retranslate_kaizen_cases and
+    # services/assessment_tr_kaizen_cases_dec11.py once its flag reads «done».
+    later(retranslate_kaizen_cases)
     # ⚠ TEMPORARY one-shot (2026-12-09): the TB bank replaced — its questions
     # archived, the new test's 30 in. AFTER seed_tb_safety_questions. Remove with
     # startup.replace_tb_questions and services/assessment_seed_tb_dec09.py once

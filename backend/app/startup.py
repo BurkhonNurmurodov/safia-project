@@ -11060,6 +11060,75 @@ def seed_assessment_translations() -> None:
                                       ("languages", ", ".join(tr.LANGS))])
 
 
+def retranslate_kaizen_cases() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-11), `services/assessment_tr_kaizen_cases_dec11.py`:
+    the Kaizen cases edited in Latin Uzbek on 2026-12-08 — after the morning's
+    translations were written — get their uz_cyrl / ru / en translations
+    rewritten to the edited text (the operator: «qolgan tillarda ham ushanga
+    asosan to'g'irlab yuborgin»). Unlike the 2026-12-08 seed this REPLACES a
+    translation, so it writes only where the question's text is the one
+    translated (fingerprint) AND its translation is still the stale one read
+    from production (fingerprint of the JSON, keys sorted) — a text edited
+    again, or a translation corrected by hand since, is left as it is. A
+    sitting's copy is rewritten where its text IS the edited text and its
+    translation the stale one or none. The rows and the flag ride ONE
+    transaction. Delete this function, the module and both calls once the
+    flag reads «done»."""
+    import hashlib
+    import json
+    from app.models import AppSetting, AssessmentItem, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_tr_kaizen_cases_dec11 as tr
+    fp = lambda t: hashlib.sha256((t or "").encode("utf-8")).hexdigest()[:16]
+    fpj = lambda d: fp(json.dumps(d or {}, sort_keys=True, ensure_ascii=False))
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == tr.FLAG).first():
+            return
+        qs = {q.id: q for q in db.query(AssessmentQuestion).filter(
+            AssessmentQuestion.id.in_(list(tr.TRANSLATIONS))).all()}
+        texts = answers = items = 0
+        left = []
+        for qid, (text_fp, stale_fp, text_tr, ans_fp, ans_stale_fp, ans_tr) in tr.TRANSLATIONS.items():
+            q = qs.get(qid)
+            if q is None or fp(q.text) != text_fp:
+                left.append(qid)
+                continue
+            if not q.text_tr or fpj(q.text_tr) == stale_fp:
+                q.text_tr = dict(text_tr)
+                texts += 1
+            else:
+                left.append(qid)
+            ans_ok = bool(ans_tr) and fp(q.answer) == ans_fp
+            if ans_ok and (not q.answer_tr or fpj(q.answer_tr) == ans_stale_fp):
+                q.answer_tr = dict(ans_tr)
+                answers += 1
+            for it in db.query(AssessmentItem).filter(AssessmentItem.question_id == qid).all():
+                touched = False
+                if it.text == q.text and (not it.text_tr or fpj(it.text_tr) == stale_fp):
+                    it.text_tr = dict(text_tr)
+                    touched = True
+                if ans_ok and it.answer == q.answer and (not it.answer_tr or fpj(it.answer_tr) == ans_stale_fp):
+                    it.answer_tr = dict(ans_tr)
+                    touched = True
+                items += touched
+        db.add(AppSetting(key=tr.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] Kaizen case retranslation skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] Kaizen cases retranslated: {texts} questions, {answers} answers, "
+          f"{items} drawn copies; left as they are (changed since): {sorted(set(left))}")
+    action_log.record_system("training", "assessment.questions_translated",
+                             target_kind="assessment_question",
+                             details=[("questions", texts), ("answers", answers),
+                                      ("drawn_copies", items), ("skipped_changed", len(set(left))),
+                                      ("languages", ", ".join(tr.LANGS))])
+
+
 def seed_hr_contact() -> None:
     """The HR contact job seekers are sent to (docs/registration.md «Job
     seekers go to HR») starts as the one the operator named on 2026-11-09,

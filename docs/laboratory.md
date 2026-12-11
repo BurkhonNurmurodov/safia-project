@@ -434,6 +434,30 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   copy gets them only where it IS that text. Jurnal
   `assessment.questions_translated`. Delete the module, the function and both
   calls once the flag reads «done».
+- **The Kaizen cases were RE-translated on 2026-12-11** (the operator: «Kaizen
+  Amaliy savollari uzbekcha-lotinchada o'zgartirish kiritildi, qolgan
+  tillarda ham ushanga asosan to'g'irlab yuborgin»). Abbos edited eight of the
+  ten Latin originals on 2026-12-08, 11:26–11:42 UTC — AFTER that morning's
+  translations were written, so those described the old text (editing an
+  original never clears its translations). Read again through the report door
+  (Abbos allowed it) and diffed line by line against the old Cyrillic: 96, 97,
+  98, 100, 103, 104 got a new title, 102 two words of its situation («yangi
+  maxoratga», «rejasidan»), 103's answer dropped «va KPI»; 105's one word was
+  already in its Cyrillic by hand and its ru / en needed nothing, so it is
+  left out. Only the changed lines were rewritten, the rest keeps the
+  2026-12-08 wording; the original's typos are translated as meant («tuti»,
+  «zonasiada», «muddatI») and the original is left as written. TEMPORARY
+  `startup.retranslate_kaizen_cases` (`later`, both entrypoints, after
+  `seed_assessment_translations`; flag `assessment_tr_kaizen_cases_2026_12_11_v1`
+  in the same transaction) over `services/assessment_tr_kaizen_cases_dec11.py`.
+  **It REPLACES a translation, so it is keyed three ways**: the question's id,
+  the fingerprint of the edited text, and the fingerprint of the STALE
+  translation (its JSON, keys sorted) — a text edited again or a translation
+  corrected by hand since is left as it is; a sitting's copy is rewritten
+  where its text IS the edited text, a copy of the old text keeps the old
+  translation. Dry-run on production's own rows before shipping: 7 texts, 1
+  answer, 99 / 101 / 105 untouched. Jurnal `assessment.questions_translated`.
+  Delete the module, the function and both calls once the flag reads «done».
 - **The TB bank was seeded once** from the operator's document «Вопросы по
   пищевой безопасности для аттестации производственного персонала» — 20
   theory questions with their model answers, verbatim — by TEMPORARY

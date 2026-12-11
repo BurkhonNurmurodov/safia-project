@@ -147,6 +147,63 @@ class TranslationsTest(unittest.TestCase):
         self._seed({same.id: (_fp("Savol bir"), {"ru": "Другое"}, None, None)})
         self.assertEqual(self.db.get(AssessmentQuestion, same.id).text_tr, ru)
 
+    def _retranslate(self, translations):
+        module = SimpleNamespace(FLAG="assessment_tr_test_cases_v1", LANGS=("uz_cyrl", "ru", "en"),
+                                 TRANSLATIONS=translations)
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+                mock.patch.dict("sys.modules", {"app.services.assessment_tr_kaizen_cases_dec11": module}), \
+                mock.patch("app.services.action_log.record_system"):
+            import app.services as pkg
+            with mock.patch.object(pkg, "assessment_tr_kaizen_cases_dec11", module, create=True):
+                startup.retranslate_kaizen_cases()
+        self.db.expire_all()
+
+    def test_the_retranslation_replaces_only_a_stale_translation(self):
+        """2026-12-11: the Kaizen cases edited after their translations were
+        written get new ones — REPLACING the old, but only the old as read from
+        production: a translation corrected by hand since, or a text edited
+        again, is left; a drawn copy of the old text keeps the old one."""
+        old_tr = {"uz_cyrl": "Эски", "ru": "Старый", "en": "Old"}
+        old_ans = {"ru": "Старый ответ"}
+        fpj = lambda d: _fp(__import__("json").dumps(d, sort_keys=True, ensure_ascii=False))
+        stale = AssessmentQuestion(department="kaizen", qtype="practical", text="Yangi matn", answer="Yangi javob",
+                                   text_tr=old_tr, answer_tr=old_ans)
+        by_hand = AssessmentQuestion(department="kaizen", qtype="practical", text="Ikkinchi matn",
+                                     text_tr={"ru": "Исправлено вручную"})
+        again = AssessmentQuestion(department="kaizen", qtype="practical", text="Yana tahrirlangan",
+                                   text_tr=old_tr)
+        self.db.add_all([stale, by_hand, again])
+        self.db.commit()
+        a = Assessment(candidate_id=self.cand.id)
+        self.db.add(a)
+        self.db.flush()
+        drawn_new = AssessmentItem(assessment_id=a.id, position=1, question_id=stale.id, department="kaizen",
+                                   qtype="practical", text="Yangi matn", answer="Yangi javob",
+                                   text_tr=old_tr, answer_tr=old_ans)
+        drawn_old = AssessmentItem(assessment_id=a.id, position=2, question_id=stale.id, department="kaizen",
+                                   qtype="practical", text="Eski matn", answer="Eski javob",
+                                   text_tr=old_tr, answer_tr=old_ans)
+        self.db.add_all([drawn_new, drawn_old])
+        self.db.commit()
+        new_tr = {"uz_cyrl": "Янги матн", "ru": "Новый текст", "en": "New text"}
+        new_ans = {"uz_cyrl": "Янги жавоб", "ru": "Новый ответ", "en": "New answer"}
+        self._retranslate({
+            stale.id: (_fp("Yangi matn"), fpj(old_tr), new_tr, _fp("Yangi javob"), fpj(old_ans), new_ans),
+            by_hand.id: (_fp("Ikkinchi matn"), fpj(old_tr), {"ru": "Второй"}, None, None, None),
+            again.id: (_fp("Tahrirlangan"), fpj(old_tr), {"ru": "Не то"}, None, None, None),
+        })
+        q = {x.id: x for x in self.db.query(AssessmentQuestion).all()}
+        self.assertEqual(q[stale.id].text_tr, new_tr)
+        self.assertEqual(q[stale.id].answer_tr, new_ans)
+        self.assertEqual(q[by_hand.id].text_tr, {"ru": "Исправлено вручную"})   # corrected by hand: kept
+        self.assertEqual(q[again.id].text_tr, old_tr)                          # text edited again: kept
+        items = {x.position: x for x in self.db.query(AssessmentItem).all()}
+        self.assertEqual((items[1].text_tr, items[1].answer_tr), (new_tr, new_ans))  # a copy of the new text
+        self.assertEqual((items[2].text_tr, items[2].answer_tr), (old_tr, old_ans))  # a copy of the old one
+        # runs once
+        self._retranslate({stale.id: (_fp("Yangi matn"), fpj(new_tr), {"ru": "Третий"}, None, None, None)})
+        self.assertEqual(self.db.get(AssessmentQuestion, stale.id).text_tr, new_tr)
+
 
 if __name__ == "__main__":
     unittest.main()
