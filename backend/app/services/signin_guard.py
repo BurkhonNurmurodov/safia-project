@@ -53,6 +53,45 @@ EDIT_DELAY = 2.0       # seconds an alert edit waits for further tries
 EVENTS_KEPT = 8
 MARKS_KEPT = 5
 
+# The operator, 2026-12-11: Fozilova Dilafruz (head of AXO) was shut out of the
+# browser login by the guard's «many attempts» — take it out «for her account
+# only». A login whose profile is hers is never refused as a blocked device or
+# by the address throttle, and its wrong passwords count on no device. Matched
+# by NAME (her profile's role and id are not known to the code; she was a
+# guest on 2026-11-13), every token of a set present in one of the profile's
+# four spellings. Everything else about the guard (new-device notice,
+# «forgot» asking first) is unchanged for her.
+EXEMPT_NAMES = ({"fozilova", "dilafruz"},)
+
+
+def exempt(db, cred) -> bool:
+    """Is this credential's profile one the operator took out of the guard?
+    False on any doubt (no credential, a unit profile, a failed read)."""
+    if not cred or not getattr(cred, "profile_key", None):
+        return False
+    try:
+        from app.models import RoleProfile
+        from app.services.people import fold_name
+
+        role, _, pid = cred.profile_key.partition(":")
+        if role == "supervisor" or not pid.isdigit():
+            return False
+        p = db.get(RoleProfile, int(pid))
+        if not p:
+            return False
+        names = (p.name, p.name_uz_cyrl, p.name_ru, p.name_en)
+        for n in names:
+            if not n:
+                continue
+            words = set(fold_name(n).split())
+            if any(tokens <= words for tokens in EXEMPT_NAMES):
+                return True
+        return False
+    except Exception as exc:  # noqa: BLE001
+        log.warning("SIGNIN-GUARD exempt failed: %s", exc)
+        return False
+
+
 # Tests run the Telegram work inline and hand in a stand-in bot.
 _sync = False
 _bot_override = None

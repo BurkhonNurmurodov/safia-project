@@ -693,6 +693,18 @@ One file: `services/signin_guard.py`; three tables: `signin_devices`,
   is what slows that one); clearing a browser's site data makes it a new
   device; the alerts are in Uzbek only.
 
+- **One login is OUT of the guard (2026-12-11)** — the operator: Fozilova
+  Dilafruz (head of AXO) was shut out by «many attempts», «take out this kind
+  of things … for her account only». A login whose profile carries her name
+  (`signin_guard.EXEMPT_NAMES`, every token in one of the profile's four
+  spellings — `signin_guard.exempt`) is never refused by the address throttle
+  or as a blocked device, on `/login` and `/forgot`, and its wrong passwords
+  count on no device and no address (log `WEB-LOGIN fail_exempt`, the register
+  row says `status=exempt`). The new-device notice and «forgot» asking her
+  first are unchanged. Another person out of the guard is one more set in
+  `EXEMPT_NAMES`. Her password is generated, so the throttle it skips guarded
+  little for her.
+
 ## A password session holds the PROFILE's permissions only (2026-11-11)
 
 Account-level grants («Shaxsiy vakolatlar» → «Hisoblar») exist so ONE person

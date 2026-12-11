@@ -80,16 +80,19 @@ def _device_details(dev: dict, run: int | None = None) -> list:
 @router.post("/login")
 def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     ip = _client_ip(request)
-    if web_auth.ip_throttled(ip):
+    username = web_auth.normalize_username(body.username)
+    cred = db.query(WebCredential).filter(WebCredential.username == username).first()
+    # A login the operator took out of the guard (2026-12-11, Fozilova
+    # Dilafruz — ``signin_guard.exempt``): no address throttle, no device
+    # block, and its wrong passwords count on nothing.
+    free = signin_guard.exempt(db, cred)
+    if not free and web_auth.ip_throttled(ip):
         raise HTTPException(status_code=429, detail="too_many_attempts")
     # The device this comes from (services/signin_guard): wrong passwords are
     # counted on IT — never on the login, which nobody can lock any more.
     dev = signin_guard.describe(request)
 
-    username = web_auth.normalize_username(body.username)
-    cred = db.query(WebCredential).filter(WebCredential.username == username).first()
-
-    if signin_guard.is_blocked(dev):
+    if not free and signin_guard.is_blocked(dev):
         # Recorded and put on the admins' alert — with whether the password it
         # typed was RIGHT, the one fact that says a login is in a stranger's
         # hands. Not counted against the address: the device is already stopped.
@@ -111,6 +114,12 @@ def web_login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
         raise _refused(ip, 401, "invalid_credentials")
 
     if not web_auth.verify_password(body.password, cred.password_hash):
+        if free:
+            log.info("WEB-LOGIN fail_exempt | login=%s | ip=%s", cred.username, ip)
+            action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
+                              details=[("login", cred.username), ("status", "exempt")]
+                              + _device_details(dev))
+            raise HTTPException(status_code=401, detail="invalid_credentials")
         run = signin_guard.on_failure(dev, username, "fail")
         action_log.enrich(target_kind="weblogin", target_id=cred.profile_key,
                           details=[("login", cred.username)] + _device_details(dev, run))
@@ -271,14 +280,16 @@ def web_forgot(body: ForgotBody, request: Request, db: Session = Depends(get_db)
     would otherwise be a membership oracle.
     """
     ip = _client_ip(request)
-    if web_auth.ip_throttled(ip):
-        raise HTTPException(status_code=429, detail="too_many_attempts")
-    web_auth.record_ip_attempt(ip)
-    dev = signin_guard.describe(request)
-
     username = web_auth.normalize_username(body.username)
     cred = db.query(WebCredential).filter(WebCredential.username == username).first()
-    if signin_guard.is_blocked(dev):
+    free = signin_guard.exempt(db, cred)   # 2026-12-11, see web_login
+    if not free:
+        if web_auth.ip_throttled(ip):
+            raise HTTPException(status_code=429, detail="too_many_attempts")
+        web_auth.record_ip_attempt(ip)
+    dev = signin_guard.describe(request)
+
+    if not free and signin_guard.is_blocked(dev):
         # A blocked device asks nobody anything; the admins see it tried.
         signin_guard.on_blocked_try(dev, username, False, what="forgot")
         log.info("WEB-LOGIN self_reset_skipped | login=%s | ip=%s | reason=device_blocked",
