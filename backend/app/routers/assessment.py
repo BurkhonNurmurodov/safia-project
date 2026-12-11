@@ -580,9 +580,14 @@ def list_assessments(
         hidden = _hidden(evs, me)
         sub = [e for e in evs if e.submitted_at]
         idep = depts.get(a.id, {})
-        p = sum(1 for e in sub for k, v in grades.get(e.id, {}).items()
-                if v.get("verdict") == "pass" and idep.get(k) == e.department)
-        j = sum(_graded(grades.get(e.id, {}), _own_ids(idep, e.department)) for e in sub)
+        # each submitted judge's (passed, graded) on their own department's
+        # questions — the overall figure weights them (`rules.weighted_pct`)
+        per_dept = {e.department: (
+            sum(1 for k, v in grades.get(e.id, {}).items()
+                if v.get("verdict") == "pass" and idep.get(k) == e.department),
+            _graded(grades.get(e.id, {}), _own_ids(idep, e.department))) for e in sub}
+        p = sum(v[0] for v in per_dept.values())
+        j = sum(v[1] for v in per_dept.values())
         out.append({
             "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "held_on": _iso(a.held_on),
             "created_at": _iso(a.created_at), "created_by": a.created_by,
@@ -591,7 +596,7 @@ def list_assessments(
             "seats": _seats(evs, grades, me, idep),
             "submitted": len(sub),
             "results_hidden": hidden,
-            "overall": None if hidden or not j else {"passed": p, "judged": j, "pct": round(p * 100.0 / j, 1)},
+            "overall": None if hidden or not j else {"passed": p, "judged": j, "pct": rules.weighted_pct(per_dept)},
         })
     return {"rows": out, "is_admin": _is_admin(db, payload), "total": rules.TOTAL}
 

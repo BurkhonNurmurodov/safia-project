@@ -60,7 +60,7 @@ function Result({ row, T }) {
   }
   if (!row.overall) return <span style={{ color: "var(--text-3)" }}>{T.resultNone}</span>;
   return (
-    <span className="tabular-nums" title={fill(T.overallResSub, { p: row.overall.passed, j: row.overall.judged })}>
+    <span className="tabular-nums" title={`${fill(T.overallResSub, { p: row.overall.passed, j: row.overall.judged })} · ${T.weightedNote}`}>
       <b style={{ color: "var(--text-1)" }}>{pct0(row.overall.pct)}</b>
       <span className="ml-1.5" style={{ color: "var(--text-3)" }}>{row.overall.passed}/{row.overall.judged}</span>
     </span>
