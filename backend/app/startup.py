@@ -13824,6 +13824,79 @@ def f2592_a28910_own_date() -> None:
         db.close()
 
 
+# ── S00001863's piece steps in kilograms (2026-12-12) ───────────────────────
+# `pp_parser.PIECES_AS_KG`: ПФ Аморе мини's 0040 (600 ШТ, order 1865430) reads
+# 4.8 kg beside its 0020 крем. The stored фаза slices from 12.12 on are
+# converted once, then every unit whose catalog holds the product is restated
+# from them — as `f2592_a28910_own_date`.
+S1863_KG_FLAG = "oneshot:s00001863_pieces_as_kg_dec12"
+
+
+def s1863_pieces_as_kg() -> None:
+    from datetime import date as _date
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import PPDaily, PPUpload
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+    from app.services.pp_parser import pieces_as_kg
+
+    title = "Faza · S00001863 — dona bosqichlari kilogrammda, 12 dekabrdan"
+    day = _date(2026, 12, 12)
+    sku = "S00001863"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=S1863_KG_FLAG).first():
+            return
+        steps = 0
+        for up in db.query(PPUpload).filter(PPUpload.file_type == "faza",
+                                            PPUpload.date >= day).all():
+            rows = [list(r) for r in (up.rows or [])]
+            ops = [{"order": r[0], "op": r[1], "sku": r[3], "plan": r[5], "conf": r[8],
+                    "unit": r[9], "i": i}
+                   for i, r in enumerate(rows) if len(r) > 9 and str(r[3]).upper() == sku]
+            n = pieces_as_kg(ops, {})
+            if not n:
+                continue
+            for op in ops:
+                rows[op["i"]][5], rows[op["i"]][8], rows[op["i"]][9] = op["plan"], op["conf"], op["unit"]
+            up.rows = rows
+            flag_modified(up, "rows")
+            steps += n
+        db.flush()
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date >= day).distinct().all() if m is not None})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[0].strip().upper() == sku}
+            if not pairs:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.sap_code == sku).all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if _sap_row_empty(r):
+                    db.delete(r)
+            done.append((mid, res.get("days", 0)))
+        db.add(AppSetting(key=S1863_KG_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] S00001863 pieces as kg: {steps} steps, {done}")
+        _dm_report("ok", title, status=f"{steps} bosqich · {len(done)} brigadir",
+                   notes=[("ℹ️", "ПФ Аморе мини — buyurtma 1865430: 0040 600 ШТ → 4.8 КГ.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] S00001863 pieces as kg failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── A product's ONLY step at A1231 on its own SAP date (2026-12-09) ─────────
 # `pp_calc.LONE_STEP_FROM`: Тарт Ореховый F00002564's PF 0040 at A1231 read
 # 30 (order 1860349, its 0040 on 8.12) on 9.12, where the PF made that day is

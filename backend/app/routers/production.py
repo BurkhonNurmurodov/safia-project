@@ -71,7 +71,7 @@ from app.services import shift_scope
 from app.services import wc_group
 from app.services import zagruzka_source
 from app.services.pp_parser import (read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS,
-                                   GRAM_TO_KG, gram_to_kg)
+                                   GRAM_TO_KG, gram_to_kg, pieces_as_kg)
 from app.services.pp_calc import OWN_DATE_WCS
 from app.services.pp_calc import (compute_dashboard, daily_key, is_local_key, line_numbers,
                                    line_keys, line_ident, group_sizes, faza_quantities, takes_sap,
@@ -3960,6 +3960,13 @@ def upload_phase(
                         order_deliv.setdefault(str(r[0]), float(r[4] or 0))
                     if len(r) > 6:
                         order_due.setdefault(str(r[0]), r[6])
+
+    # A product whose piece steps read in kg (`pp_parser.PIECES_AS_KG`) — its
+    # order's SKU is known only now, so the steps are converted here, on every
+    # day of the file at once (an order's kg step may sit on another day).
+    if faza_present:
+        pieces_as_kg(faza_ops + [op for v in faza_earlier.values() for op in v] + faza_later,
+                     order_sku)
 
     # What of THIS file belongs to another day — `ops_for_day` over the file's
     # own rows, so the card can say it. The upload deliberately writes only the

@@ -59,6 +59,50 @@ GRAM_TO_KG = "КГ ← Г"
 def gram_to_kg(v) -> float:
     """A quantity in grams, in kilograms (float noise rounded off)."""
     return round(float(v or 0) / 1000.0, 6)
+
+
+# A PRODUCT WHOSE PIECE STEPS ARE READ IN KILOGRAMS (2026-12-12, the operator).
+# ПФ Аморе мини S00001863 at A0081 — order 1865430: 0020 «крем» 4800 Г
+# (= 4.8 kg) and 0040 «Монетка … пирожное» 600 ШТ — one product, two units.
+# «Make all in kilograms … next time write all this product in kilograms».
+# A ШТ step of a product named here takes the kg of its ORDER's own kg step
+# per piece (4.8 / 600 = 0.008 kg): plan and confirmed output are multiplied
+# at the upload, so every figure downstream is kg; the stored «Ед.» says
+# `PIECE_TO_KG`. An order with no kg step is left as SAP wrote it. A product
+# added here counts so from its next upload. Not every mixed order: 64 of the
+# 12.12 file's orders mix Г / КГ with ШТ, and most of their lines (eclairs,
+# cakes, pies) are counted in pieces.
+PIECES_AS_KG = frozenset({"S00001863"})
+PIECE_TO_KG = "КГ ← ШТ"
+_KG_UNITS = frozenset({"кг", "kg", GRAM_TO_KG.lower()})
+_PIECE_UNITS = frozenset({"шт", "pc", "pcs"})
+
+
+def pieces_as_kg(ops, order_sku: dict) -> int:
+    """Convert, IN PLACE, the ШТ steps of every order whose SKU `PIECES_AS_KG`
+    names into kg (`order`, `op`, `plan`, `conf`, `unit` dicts). How many
+    steps changed."""
+    by_order: dict[str, list] = {}
+    for op in ops:
+        sku = (order_sku.get(str(op.get("order"))) or op.get("sku") or "").strip().upper()
+        if sku in PIECES_AS_KG:
+            by_order.setdefault(str(op.get("order")), []).append(op)
+    changed = 0
+    for steps in by_order.values():
+        steps = sorted(steps, key=lambda s: str(s.get("op") or ""))
+        unit = lambda s: str(s.get("unit") or "").strip().lower().rstrip(".")
+        kg = next((s for s in steps if unit(s) in _KG_UNITS and float(s.get("plan") or 0) > 0), None)
+        pc = next((s for s in steps if unit(s) in _PIECE_UNITS and float(s.get("plan") or 0) > 0), None)
+        if kg is None or pc is None:
+            continue
+        per = float(kg["plan"]) / float(pc["plan"])
+        for s in steps:
+            if unit(s) in _PIECE_UNITS:
+                s["plan"] = round(float(s.get("plan") or 0) * per, 6)
+                s["conf"] = round(float(s.get("conf") or 0) * per, 6)
+                s["unit"] = PIECE_TO_KG
+                changed += 1
+    return changed
 # заголовок (order headers)
 ZG_ORDER, ZG_SKU, ZG_PLANT, ZG_ORDQTY, ZG_DELIV, ZG_CONF, ZG_DATE, ZG_NAME, ZG_STATUS = 1, 2, 4, 5, 6, 7, 11, 12, 13
 # ZG_DATE is the order's FINISH day, «БазисСрокКонца». Until 2026-11-28 it was
