@@ -72,7 +72,7 @@ from app.services import wc_group
 from app.services import zagruzka_source
 from app.services.pp_parser import (read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS,
                                    GRAM_TO_KG, gram_to_kg, pieces_as_kg)
-from app.services.pp_calc import OWN_DATE_WCS
+from app.services.pp_calc import own_group
 from app.services.pp_calc import (compute_dashboard, daily_key, is_local_key, line_numbers,
                                    line_keys, line_ident, group_sizes, faza_quantities, takes_sap,
                                    ops_for_day, by_due_day, TYPED_ONLY_FROM,
@@ -4023,13 +4023,14 @@ def upload_phase(
         # already holds that step.
         if faza_later:
             known = _stored_op_keys(db, day)
-            # an order's start day over the whole file (`pp_calc.OWN_DATE_WCS`)
+            # an order's start day over the whole file (`pp_calc.own_group`)
             starts: dict = {}
             for op in list(faza_ops) + [o for v in faza_earlier.values() for o in v]:
-                if str(op.get("wc") or "").strip().upper() not in OWN_DATE_WCS:
+                g = own_group(day, op.get("wc"))
+                if g is None:
                     continue
                 od = _as_iso_day(op.get("date"))
-                k = op.get("order")
+                k = (op.get("order"), g)
                 if od is not None and (k not in starts or od < starts[k]):
                     starts[k] = od
             extra, _later = ops_for_day(

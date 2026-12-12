@@ -13967,6 +13967,62 @@ def _pieces_as_kg_restate(sku: str, flag: str, title: str, note: str) -> None:
         db.close()
 
 
+# ── A0081 on its orders' start date (2026-12-12) ──────────────────────────
+# `pp_calc.OWN_DATE_TEAMS`: every step at A0081 counts on the day its order's
+# first step there is dated — plan and «Поставлено» once. 12.12 on is restated
+# once for every unit whose catalog holds a line at A0081, as
+# `f2592_a28910_own_date` does per pair.
+A0081_OWN_FLAG = "oneshot:a0081_own_date_dec12"
+
+
+def a0081_own_date() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja / fakt · A0081 — buyurtmaning birinchi bosqichi sanasida, 12 dekabrdan"
+    day = _date(2026, 12, 12)
+    wc = "A0081"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A0081_OWN_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date >= day).distinct().all() if m is not None})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[1].strip().upper() == wc}
+            if not pairs:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.work_center == wc).all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if _sap_row_empty(r):
+                    db.delete(r)
+            done.append((mid, len(pairs), res.get("days", 0)))
+        db.add(AppSetting(key=A0081_OWN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A0081 own date: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   notes=[("ℹ️", "A0081: buyurtma reja va «Поставлено» bir marta, birinchi "
+                                 "bosqich sanasida (masalan 1864831 — 30, 12 dekabr).")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A0081 own date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── A product's ONLY step at A1231 on its own SAP date (2026-12-09) ─────────
 # `pp_calc.LONE_STEP_FROM`: Тарт Ореховый F00002564's PF 0040 at A1231 read
 # 30 (order 1860349, its 0040 on 8.12) on 9.12, where the PF made that day is

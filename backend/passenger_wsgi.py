@@ -430,6 +430,8 @@ try:
     f2592_a28910_own_date()                   # 12 Dec: F00002592's step at A28910 on its own SAP date (once)
     from app.startup import f561_a0081_own_date
     f561_a0081_own_date()                     # 12 Dec: F00000561's step at A0081 on its own SAP date (once)
+    from app.startup import a0081_own_date
+    a0081_own_date()                          # 12 Dec: A0081 on its orders' start date, plan + fakt (once)
     from app.startup import s1863_pieces_as_kg
     s1863_pieces_as_kg()                      # 12 Dec: S00001863's piece steps in kg (once)
     from app.startup import s1864_pieces_as_kg

@@ -301,11 +301,38 @@ STEP_OP_FROM = date(2026, 12, 7)
 OWN_DATE_WCS: frozenset = frozenset({"A1431", "A1432", "A1433", "A1434", "A1435", "A1436"})
 OWN_DATE_FROM = date(2026, 12, 8)
 
+# …and a TEAM of its own under the same rule, from a date of its own (2026-12-12,
+# the operator, Aripova Manzura's A0081 — «пригот. начинок»): «do all changes
+# for A0081 for SAP plan, and do the same for SAP actual too». An order there
+# often has two steps on two days — Конфитюр Малиновый F00000561, order 1864831
+# (30): 0020 on 12.12, 0040 on 13.12, finishing 13.12 — and the team cooks it on
+# the FIRST. So every step of an order at A0081 counts on the day its first step
+# at A0081 is dated: the plan ONCE (the steps carry one quantity) and the
+# order's «Поставлено» with it, on the same day — never the finish day, never
+# twice. Its start is read at A0081 alone (Suvonov's teams share one start).
+# Team → first day.
+OWN_DATE_TEAMS: dict[str, date] = {
+    "A0081": date(2026, 12, 12),
+}
+
+
+def own_group(day, wc) -> str | None:
+    """The team set whose earliest step dates an order at `wc` on `day` —
+    «S» for Suvonov's `OWN_DATE_WCS`, the team itself for `OWN_DATE_TEAMS`,
+    None where the rule does not apply."""
+    d = _as_day(day)
+    if d is None:
+        return None
+    w = _key(wc)
+    if d >= OWN_DATE_FROM and w in OWN_DATE_WCS:
+        return "S"
+    since = OWN_DATE_TEAMS.get(w)
+    return w if since is not None and d >= since else None
+
 
 def own_date(day, wc) -> bool:
     """Does a step at `wc` count on its order's start date on `day`? THE test."""
-    d = _as_day(day)
-    return d is not None and d >= OWN_DATE_FROM and _key(wc) in OWN_DATE_WCS
+    return own_group(day, wc) is not None
 
 
 def norm_op(op) -> str | None:
@@ -392,11 +419,8 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
     # order finishing 12.12, whose A28910 step was the day before. «should be
     # 480 not 320».
     ("F00002592", "A28910"): date(2026, 12, 12),
-    # Конфитюр Малиновый F00000561 at A0081 (2026-12-12, the operator, Aripova
-    # Manzura's unit): order 1864831 (30 ШТ) has its 0020 there dated 12.12 and
-    # finishes 13.12, so «SAP reja» read nothing on the day the team cooks it.
-    # «they are doing 30 for today and we have SAP plan for that».
-    ("F00000561", "A0081"): date(2026, 12, 12),
+    # (F00000561 at A0081 stood here for an hour on 2026-12-12 — the whole team
+    # moved to `OWN_DATE_TEAMS` the same afternoon, which counts the order once.)
 }
 
 
@@ -569,13 +593,16 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
     # `OWN_DATE_WCS`: each order's start day — its earliest step date in hand
     # (`starts` = earlier start days the caller knows from ops it is not
     # handing in — the upload's later-dated steps read beside the whole file)
+    # keyed (order, `own_group`) — an order's start at A0081 is not its start
+    # at Suvonov's teams
     started: dict = dict(starts or {})
-    if by_due_day(d) and d is not None and d >= OWN_DATE_FROM:
+    if by_due_day(d) and d is not None:
         for op in ops or ():
-            if _key(op.get("wc")) not in OWN_DATE_WCS:
+            g = own_group(d, op.get("wc"))
+            if g is None:
                 continue
             od = _as_day(op.get("date"))
-            k = op.get("order")
+            k = (op.get("order"), g)
             if od is not None and (k not in started or od < started[k]):
                 started[k] = od
     for op in ops or ():
@@ -616,7 +643,7 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         due = _as_day((order_due or {}).get(op.get("order")))
         if own_date(d, op.get("wc")):
             due = None          # its order's start day answers (`OWN_DATE_WCS`)
-            own = started.get(op.get("order"), own)
+            own = started.get((op.get("order"), own_group(d, op.get("wc"))), own)
         elif step_date(d, op.get("wc"),
                        op.get("sku") or (order_sku or {}).get(op.get("order"))):
             due = None          # the step's own date answers (`STEP_DATE_WCS`)
