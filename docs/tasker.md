@@ -314,6 +314,13 @@ skipping it.
   (2 days checked). Not candidates: Мастика гул А2693 day 2. / 3. Сырье — done
   on some days. To be confirmed with Tasker's admin before any is listed.
 - Test: `tests/test_tasker.py` `test_task4_skips_removed_cards`.
+- **Does Tasker send a department's card list?** (the operator asked, 12 Dec)
+  Not in what the platform reads: `/checklists/daily` lists only inspected
+  checklists, `/daily` none. `/departments` was only ever read for id and
+  name, so from v4.849.1 the connection test keeps its RAW answer
+  (`tasker_departments_raw`, `{at, body}`, never shown on the card) and its
+  field names (the departments step's `keys`); the checklists step adds
+  `uninspected` (checklists listed with no inspection that day) and `keys`.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 

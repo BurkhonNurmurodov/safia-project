@@ -52,6 +52,9 @@ K_CELLS = "tasker_cells"
 # — КРУ cards Tasker's admin REMOVED from a department (2026-12-12): never owed
 # by task 4 from their «from» day on (`removed_on`, `kru_required`).
 K_REMOVED = "tasker_removed_cards"
+# JSON {"at", "body"} — the connection test's raw /departments answer, kept to
+# see whether Tasker sends a department's card list (2026-12-12). Never shown.
+K_DEPTS_RAW = "tasker_departments_raw"
 
 # What a copy from a chat, a doc or a code block brings along that is no part of
 # any token: zero-width characters and soft hyphens, a typographic dash where
@@ -702,14 +705,18 @@ def run_test(db: Session, actor: str = "") -> dict:
     with client(cfg) as c:
         step: dict[str, Any] = {"key": "departments"}
         try:
-            for d in _items(call(c, "/departments")):
+            raw = call(c, "/departments")
+            _put(db, K_DEPTS_RAW, json.dumps({"at": result["at"], "body": raw}, ensure_ascii=False))
+            keys: set[str] = set()
+            for d in _items(raw):
+                keys |= set(d)
                 name = clean(d.get("branch_name"))
                 cell = match_cell(name, cmap)
                 rows[str(d.get("branch_id") or "")] = {
                     "id": str(d.get("branch_id") or ""), "name": name,
                     "cell": cell["code"] if cell else None, "cell_id": cell["id"] if cell else None,
                     "value": None, "revisions": None, "checklists": None}
-            step.update(ok=True, total=len(rows),
+            step.update(ok=True, total=len(rows), keys=sorted(keys),
                         matched=sum(1 for r in rows.values() if r["cell"]))
         except TaskerError as e:
             step.update(_fail(e))
@@ -742,10 +749,16 @@ def run_test(db: Session, actor: str = "") -> dict:
                 left = max(5.0, deadline - time.monotonic())
                 types: Counter = Counter()
                 obxod: Counter = Counter()
-                total = 0
+                total = uninspected = 0
+                cl_keys: set[str] = set()
                 for b in _items(call(c, "/checklists/daily", params, timeout=left)):
                     lists = _items(b.get("checklists") or [])
                     total += len(lists)
+                    # Does Tasker list a checklist nobody inspected that day?
+                    uninspected += sum(1 for cl in lists if not cl.get("daily")
+                                       and not num(cl.get("total_revisions")))
+                    for cl in lists:
+                        cl_keys |= set(cl)
                     r = rows.get(str(b.get("branch_id") or ""))
                     if r is not None:
                         r["checklists"] = len(lists)
@@ -754,7 +767,7 @@ def run_test(db: Session, actor: str = "") -> dict:
                         name = clean(cl.get("checklist_name"))
                         if "обход" in name.casefold():
                             obxod[name] += 1
-                step.update(ok=True, total=total,
+                step.update(ok=True, total=total, uninspected=uninspected, keys=sorted(cl_keys),
                             types=[{"name": k, "count": v} for k, v in types.most_common(20)],
                             obxod=[{"name": k, "count": v} for k, v in obxod.most_common(10)])
             except TaskerError as e:
