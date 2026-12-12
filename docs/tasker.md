@@ -245,8 +245,9 @@ stricter.** The shortcut's limit (in the code): Tasker's API lists only cards
 that were INSPECTED, so a card the department has but never inspected in 90
 days is not owed, and the other way round a card the department dropped (or
 one inspected once by mistake) stays owed for up to 90 days while its section
-is inspected — when Tasker sends each department's card list, owe that list
-instead.
+is inspected — unless a person lists it as removed («Cards Tasker's admin
+removed» below, 2026-12-12); when Tasker sends each department's card list,
+owe that list instead.
 
 **What the screens hid.** The verdict's own lines never showed which cards
 were missing: `leader_auto.results_for` passes on only `_RESULT_KEYS`, and
@@ -278,6 +279,41 @@ five the new rule also passes, which the operator did not pick (the proof the
 card does not exist there was not as clear): Karimjonova 3–4 Dec, Normanov 3 Dec,
 Sarimsoqova and Tapilova 3 Dec. Departments with no КРУ card at all (8624,
 8225, Пончик, Слойка, Келес, Сдоба before 5 Dec) still fail, per the ruling.
+
+## Cards Tasker's admin removed (`tasker_removed_cards`, 2026-12-12)
+
+The operator, 12 Dec: Tasker's admin «has removed some cards from some
+departments», and task 4 kept deducting points asking for them. The 8 Dec rule
+owes a card Tasker recorded in the last 90 days, and Tasker's API lists only
+INSPECTED cards — a removed card and a skipped card look the same, so a
+removed one stayed owed for up to 90 days (the shortcut named in 8 Dec's
+section). The operator chose a LIST over a shorter memory (14 days was the
+other option): a shorter memory would let a department stop owing a card by
+skipping it.
+
+- **Stored per department**: `app_settings` `tasker_removed_cards` = {branch_id:
+  {name, cards: [{shift, round, section, from}]}} (`tasker.set_removed`,
+  validated by `clean_removed`: shift 1–2, round 1–3, one of the four judged
+  sections, an ISO day). Kept apart from the cells map and the test.
+- **The rule**: `kru_required(…, removed)` drops every card in
+  `removed_on(stored, branch, shift, day)` — those whose `from` ≤ the checked
+  day — from BOTH answers: the history's cards and the «nothing in 30 days =
+  all twelve» fallback. A department whose every card is listed owes nothing.
+  Past verdicts are not re-judged by the list; a day before `from` keeps the
+  card owed.
+- **Edited on `/panel/tasker`**: a department row's ⋮ → «Olib tashlangan
+  kartochkalar» (count in brackets) — the list with ✕ per card, and an add row
+  (smena · raund · kartochka · qaysi kundan); `PUT /api/admin/tasker/removed`
+  replaces the department's list whole, the action register records old → new.
+- **Which cards** (12 Dec, read off the stored verdicts 3–11 Dec through the
+  report door — cards missing every checked day while the department inspected
+  its others): Цех Фасовка 2.21 day 2. / 3. Мойка since 8 Dec · Бисконти Отдел
+  day 3. Сырье since 8 Dec · Бисквит Смазка отдел day 3. Сырье never, 2.
+  Сырье once (8 Dec) · Цех приготовления кремов 1.22 night round 1 since 6 Dec
+  (1. Логистика never) · Заготовка Пирожных 1.24 night rounds 1 and 3 never
+  (2 days checked). Not candidates: Мастика гул А2693 day 2. / 3. Сырье — done
+  on some days. To be confirmed with Tasker's admin before any is listed.
+- Test: `tests/test_tasker.py` `test_task4_skips_removed_cards`.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 

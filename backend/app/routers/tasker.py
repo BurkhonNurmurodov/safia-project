@@ -30,7 +30,8 @@ log = logging.getLogger(__name__)
 def _state(db: Session) -> dict:
     cfg = tasker.config(db)
     return {**cfg, "default_base": tasker.PROD_BASE, "last_test": tasker.last_test(db),
-            "dept_cells": tasker.cells_view(db), "cells": tasker.cell_options(db)}
+            "dept_cells": tasker.cells_view(db), "cells": tasker.cell_options(db),
+            "removed": tasker.removed_cards(db)}
 
 
 @router.get("")
@@ -92,6 +93,38 @@ def save_cells(body: CellsIn, db: Session = Depends(get_db),
     action_log.enrich(target_kind="setting", target_id=f"tasker:{body.branch_id}",
                       target_name=body.name or body.branch_id, changes=[("cells", fmt(old), fmt(new))])
     log.info("tasker: %s set %s's cells: %s → %s", _who(admin), body.branch_id, fmt(old), fmt(new))
+    return _state(db)
+
+
+class RemovedCard(BaseModel):
+    shift: int
+    round: int
+    section: str = Field(max_length=40)
+    from_: str = Field(alias="from", max_length=10)
+
+
+class RemovedIn(BaseModel):
+    branch_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=200)
+    cards: list[RemovedCard] = Field(default_factory=list, max_length=24)
+
+
+@router.put("/removed")
+def save_removed(body: RemovedIn, db: Session = Depends(get_db),
+                 admin: dict = Depends(require_tab("tasker"))):
+    """One department's КРУ cards Tasker removed, replaced whole — task 4 stops
+    owing each from its day (`tasker.set_removed`, docs/tasker.md)."""
+    try:
+        old, new = tasker.set_removed(db, body.branch_id, body.name,
+                                      [c.model_dump(by_alias=True) for c in body.cards])
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
+    fmt = lambda cs: "; ".join(map(tasker.removed_label, cs)) or "—"  # noqa: E731
+    action_log.enrich(target_kind="setting", target_id=f"tasker:{body.branch_id}",
+                      target_name=body.name or body.branch_id,
+                      changes=[("removed_cards", fmt(old), fmt(new))])
+    log.info("tasker: %s set %s's removed cards: %s → %s", _who(admin), body.branch_id, fmt(old), fmt(new))
     return _state(db)
 
 

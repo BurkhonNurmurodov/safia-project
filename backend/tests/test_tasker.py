@@ -190,6 +190,29 @@ class TaskerTest(unittest.TestCase):
         self.assertEqual(len(tasker.kru_required([], br(*night), "b", 2)), 12)
         self.assertEqual(len(tasker.kru_required(br(*night, shift=1), [], "b", 2)), 12)
 
+    def test_task4_skips_removed_cards(self):
+        """2026-12-12: Tasker's admin removed cards from departments and task 4
+        kept owing them — a removed card is owed up to the day before its «from»."""
+        t2 = "КРУ чек лист (2-смена)"
+        hist = [{"branch_id": "b", "checklists": [
+            {"type_name": t2, "checklist_name": f"{r}.4 Логистика 18:30 - 19:30", "total_revisions": 1,
+             "daily": [{"day": "d", "value": "100.0"}]} for r in (1, 2)]}]
+        stored = {"b": {"name": "B", "cards": tasker.clean_removed(
+            [{"shift": 2, "round": 2, "section": "Логистика", "from": "2026-12-05"},
+             {"shift": 1, "round": 1, "section": "Логистика", "from": "2026-12-01"}])}}
+        before = tasker.removed_on(stored, "b", 2, "2026-12-04")
+        on = tasker.removed_on(stored, "b", 2, "2026-12-05")
+        self.assertEqual(before, set())
+        self.assertEqual(on, {(2, "Логистика")})
+        self.assertEqual(tasker.kru_required(hist, [], "b", 2, before), [(1, "Логистика"), (2, "Логистика")])
+        self.assertEqual(tasker.kru_required(hist, [], "b", 2, on), [(1, "Логистика")])
+        # Nothing seen: the twelve, minus what was removed.
+        self.assertEqual(len(tasker.kru_required([], [], "b", 2, on)), 11)
+        with self.assertRaises(ValueError):
+            tasker.clean_removed([{"shift": 2, "round": 4, "section": "Логистика", "from": "2026-12-05"}])
+        with self.assertRaises(ValueError):
+            tasker.clean_removed([{"shift": 2, "round": 1, "section": "Холодильник", "from": "2026-12-05"}])
+
 
 if __name__ == "__main__":
     unittest.main()
