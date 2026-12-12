@@ -393,7 +393,11 @@ the operator answered **«not even bell»**.
   in the set keeps reaching them, so a new notice is never silenced by accident.
 - Rows written before the change stay in the admins' history.
   `tests/test_admin_quiet.py`.
-- **Not yet cut**: the approval cards for Verifix drafts (role change, worker
-  exchange — up to ~40 a day each, from the draft counts) go to every admin even
-  where the receiving brigadir decides, and the capability-use alerts
-  (`capability_alerts`, one per grant use, no throttle) were not counted.
+- **Kept on purpose — the Verifix approval cards** (the operator, same day,
+  «keep every card»). Every admin still gets the card for each role change and
+  worker exchange draft: ~37 a day each. Measured over 29 Nov – 12 Dec, admins
+  decided 12 of 516 (2%), and shift-managers and receiving brigadirs decided the
+  rest (median 24 min for a role change, 84 min for an exchange). Do not propose
+  cutting them again unless the operator raises it.
+- **The capability-use alerts** (`capability_alerts`) fired **0** times in those
+  14 days, so they were not a source of the noise.
