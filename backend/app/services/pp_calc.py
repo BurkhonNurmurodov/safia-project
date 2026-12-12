@@ -455,6 +455,38 @@ STEP_PIECES: dict[tuple[str, str], float] = {
 STEP_PIECES_FROM = date(2026, 12, 9)
 
 
+# A product counted in QOZON (cauldrons) (2026-12-12, the operator). The
+# marmalades S00001974…S00001978 at A0081 come about 200 pieces to one qozon;
+# their lines read «SAP reja» 192 (+191) beside a ПЛАН of 1. «When SAP plan
+# comes convert this into qozon … it should be always whole … 192 should write
+# 1». (SKU, team) → pieces per qozon: every line of the pair reads its SAP plan
+# and SAP fakt as WHOLE qozon, ROUNDED UP (192 → 1, 201 → 2 — a part-filled
+# qozon is still a qozon), from `STEP_BATCH_FROM`, at the page — nothing
+# stored changes. Another product is one more entry.
+STEP_BATCH: dict[tuple[str, str], float] = {
+    ("S00001974", "A0081"): 200,    # Яблочный мармелад
+    ("S00001975", "A0081"): 200,    # Клубничный мармелад
+    ("S00001976", "A0081"): 200,    # Вишневый мармелад
+    ("S00001977", "A0081"): 200,    # Апельсиновый мармелад
+    ("S00001978", "A0081"): 200,    # Лимонный мармелад
+}
+STEP_BATCH_FROM = date(2026, 12, 12)
+
+
+def step_batch(day, sku, wc) -> float | None:
+    """Pieces per qozon a line of (`sku`, `wc`) reads its SAP figures in on
+    `day` — None for every pair `STEP_BATCH` does not name."""
+    d = _as_day(day)
+    if d is None or d < STEP_BATCH_FROM:
+        return None
+    return STEP_BATCH.get((_key(sku), _key(wc)))
+
+
+def as_batches(qty, per) -> int:
+    """`qty` pieces as whole batches of `per`, rounded up (float noise off)."""
+    return int(math.ceil(round(_f(qty) / per, 6)))
+
+
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -480,7 +512,8 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     single EARLY step of a phase-split pair (a key of `by_op`), which reads that
     step's numbers. A pair stored before the split (no `by_op`) reads as it did.
     A step `STEP_SHARE` names reads its figures divided by its number, a pair
-    `STEP_PIECES` names them in pieces."""
+    `STEP_PIECES` names them in pieces, a pair `STEP_BATCH` names them in
+    whole qozon."""
     by_op = q.get("by_op") if q else None
     o = norm_op(op)
     if by_op and o and o in by_op:
@@ -490,6 +523,10 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
+    per = step_batch(day, sku, wc)
+    if per and q:
+        q = {**q, "sap_plan": as_batches(q.get("sap_plan"), per),
+             "sap_actual": as_batches(q.get("sap_actual"), per)}
     return q
 
 
