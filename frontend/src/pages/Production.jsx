@@ -232,11 +232,11 @@ const GROUP_COL = "wc_group";
 const AUTOFILL_COL = "autofill";
 // «SAP reja» / «SAP fakt», and the two KPI cards worked out from them, are for
 // these roles only (the operator: admins 2026-11-04, shift managers 2026-11-06,
-// brigadirs 2026-12-03 — leaders still not).
+// brigadirs 2026-12-03, leaders 2026-12-12 — their own team's lines).
 // The server serves their figures to the same roles and nobody else
 // (production.SAP_ROLES), so `absentCols` and the cards read this one list.
 const SAP_COLS = ["sap_plan", "sap_fact"];
-const SAP_ROLES = ["admin", "shift-manager", "supervisor"];
+const SAP_ROLES = ["admin", "shift-manager", "supervisor", "leader"];
 // The ten container columns (CONTAINERS above) — capacities and counts — are
 // for these roles only from 2026-11-15 (the operator: the brigadirs' time to
 // fill the capacities is over). Like the «SAP» pair they are ABSENT for
