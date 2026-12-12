@@ -13833,6 +13833,23 @@ S1863_KG_FLAG = "oneshot:s00001863_pieces_as_kg_dec12"
 
 
 def s1863_pieces_as_kg() -> None:
+    _pieces_as_kg_restate("S00001863", S1863_KG_FLAG,
+                          "Faza · S00001863 — dona bosqichlari kilogrammda, 12 dekabrdan",
+                          "ПФ Аморе мини — buyurtma 1865430: 0040 600 ШТ → 4.8 КГ.")
+
+
+# S00001864 (ПФ Ананас конфи на Экзот мини, order 1865429: 0040 605 ШТ → 4.84
+# kg) — added to `pp_parser.PIECES_AS_KG` the same afternoon, restated alike.
+S1864_KG_FLAG = "oneshot:s00001864_pieces_as_kg_dec12"
+
+
+def s1864_pieces_as_kg() -> None:
+    _pieces_as_kg_restate("S00001864", S1864_KG_FLAG,
+                          "Faza · S00001864 — dona bosqichlari kilogrammda, 12 dekabrdan",
+                          "ПФ Ананас конфи на Экзот мини — buyurtma 1865429: 0040 605 ШТ → 4.84 КГ.")
+
+
+def _pieces_as_kg_restate(sku: str, flag: str, title: str, note: str) -> None:
     from datetime import date as _date
     from sqlalchemy.orm.attributes import flag_modified
     from app.models import PPDaily, PPUpload
@@ -13840,12 +13857,10 @@ def s1863_pieces_as_kg() -> None:
     from app.services import pp_catalog
     from app.services.pp_parser import pieces_as_kg
 
-    title = "Faza · S00001863 — dona bosqichlari kilogrammda, 12 dekabrdan"
     day = _date(2026, 12, 12)
-    sku = "S00001863"
     db = SessionLocal()
     try:
-        if db.query(AppSetting).filter_by(key=S1863_KG_FLAG).first():
+        if db.query(AppSetting).filter_by(key=flag).first():
             return
         steps = 0
         for up in db.query(PPUpload).filter(PPUpload.file_type == "faza",
@@ -13884,14 +13899,14 @@ def s1863_pieces_as_kg() -> None:
                 if _sap_row_empty(r):
                     db.delete(r)
             done.append((mid, res.get("days", 0)))
-        db.add(AppSetting(key=S1863_KG_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
-        print(f"[startup] S00001863 pieces as kg: {steps} steps, {done}")
+        print(f"[startup] {sku} pieces as kg: {steps} steps, {done}")
         _dm_report("ok", title, status=f"{steps} bosqich · {len(done)} brigadir",
-                   notes=[("ℹ️", "ПФ Аморе мини — buyurtma 1865430: 0040 600 ШТ → 4.8 КГ.")])
+                   notes=[("ℹ️", note)])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] S00001863 pieces as kg failed: {exc}")
+        print(f"[startup] {sku} pieces as kg failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()

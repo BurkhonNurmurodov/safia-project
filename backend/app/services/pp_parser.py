@@ -72,7 +72,10 @@ def gram_to_kg(v) -> float:
 # added here counts so from its next upload. Not every mixed order: 64 of the
 # 12.12 file's orders mix Г / КГ with ШТ, and most of their lines (eclairs,
 # cakes, pies) are counted in pieces.
-PIECES_AS_KG = frozenset({"S00001863"})
+PIECES_AS_KG = frozenset({
+    "S00001863",    # ПФ Аморе мини (12.12)
+    "S00001864",    # ПФ Ананас конфи на Экзот мини — 1865429: 4.84 kg / 605 ШТ (12.12)
+})
 PIECE_TO_KG = "КГ ← ШТ"
 _KG_UNITS = frozenset({"кг", "kg", GRAM_TO_KG.lower()})
 _PIECE_UNITS = frozenset({"шт", "pc", "pcs"})
