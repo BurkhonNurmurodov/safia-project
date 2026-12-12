@@ -327,6 +327,19 @@ skipping it.
   `average, checklist_id, checklist_name, daily, total_revisions, type_id,
   type_name`. A department's card list exists only in Tasker's app — the
   removed-cards list stays the way to tell task 4, until Tasker adds it.
+- **The owed cards must come from Tasker by themselves** (the operator, 12 Dec:
+  «I don't want to tell you every time she changes the cards. This should be
+  automatic»). Nobody keeps the removed-cards list and nobody is asked for
+  the Tasker admin's list — the five candidates above stay unconfirmed and
+  ungranted. The operator asked Safia's IT for an endpoint listing every
+  checklist ASSIGNED to a department, inspected or not (`branch_id`,
+  `checklist_id`, `checklist_name`, `type_name`, and the day each card was
+  added and removed — a removed card kept in the answer with its date, so a
+  past day is judged by the cards it had). When it exists: `kru_required` owes
+  exactly the department's cards that day (the 90-day memory and the list go),
+  and the failed days since each card's removal are re-judged and given back
+  like 8 Dec's. Until then task 4 keeps owing a removed card for up to 90
+  days. Built only once the endpoint answers — its real shape decides the code.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 
