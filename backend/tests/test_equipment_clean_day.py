@@ -275,6 +275,53 @@ class Day(unittest.TestCase):
         c = self.db.get(EquipmentCheck, check.id)
         self.assertEqual((c.status, c.verdict["flags"]), ("unclear", ["ai_failed"]))
 
+    def test_the_verdict_reaches_the_sender_s_chat_once(self):
+        """The inline flow (2026-12-12): the pass that judges a sending DMs its
+        sender — the AI's reason in their language, a button back into that
+        machine's camera — and no later pass says it again."""
+        from app import models as m
+        from app.services.equipment_clean import Verdict
+        unit = self.leader["role_id"]
+        self.db.add(m.TelegramUser(telegram_id=901, full_name="Lider Uch", role="leader", role_id=unit,
+                                   language="ru", status="approved"))
+        self.db.add(m.TelegramUserRole(telegram_id=901, role="leader", role_id=unit, full_name="Lider Uch",
+                                       profile_key=self.lead_key, status="approved"))
+        self.db.commit()
+
+        def forget_the_holder():
+            self.db.rollback()
+            self.db.query(m.TelegramUserRole).filter_by(telegram_id=901).delete()
+            self.db.query(m.TelegramUser).filter_by(telegram_id=901).delete()
+            self.db.commit()
+        self.addCleanup(forget_the_holder)
+
+        reasons = {lang: f"{lang}: " + "x" * 1400 for lang in ("uz", "uz_cyrl", "ru", "en")}
+        check = self.send(self.e1, [_jpeg((31, 20, 20)), _jpeg((20, 31, 20)), _jpeg((20, 20, 31))])
+        with mock.patch("app.telegram_bot.send_tg_notification", return_value=True) as dm:
+            self._process(check.id, Verdict(status="dirty", flags=["dirty"], level="dirty", reasons=reasons))
+            self._process(check.id, self._verdict("clean"))      # a judged sending is not judged, or told, again
+        rows = self.db.query(m.Notification).filter_by(nkey="equipment_dirty").all()
+        self.assertEqual([(r.recipient_profile, r.params["round"]) for r in rows], [(self.lead_key, 1)])
+        self.assertEqual(dm.call_count, 1)
+        self.assertEqual(dm.call_args.args[:2], (901, "Грязно: Testomes · INV-1"))
+        self.assertIn("ru: xxxx", dm.call_args.kwargs["html"])
+        retake = dm.call_args.kwargs["markup"].keyboard[0][0]
+        self.assertTrue(retake.web_app.url.endswith(f"/equipment-clean?m={self.e1.id}&s=1&c=1"), retake.web_app.url)
+
+        # the same round sent again, and the AI cannot read it at all: said as that
+        again = self.send(self.e1, [_jpeg((32, 20, 20)), _jpeg((20, 32, 20)), _jpeg((20, 20, 32))])
+        again.tries = self.ecd.MAX_TRIES - 1
+        self.db.commit()
+        with mock.patch("app.telegram_bot.send_tg_notification", return_value=True) as dm:
+            self._process(again.id, error=RuntimeError("model down"))
+        self.assertEqual(dm.call_args.args[1], "ИИ не смог проверить: Testomes · INV-1")
+
+        # clean: nothing per machine, one message once the round's last machine is clean
+        last = self.send(self.e1, [_jpeg((33, 20, 20)), _jpeg((20, 33, 20)), _jpeg((20, 20, 33))])
+        with mock.patch("app.telegram_bot.send_tg_notification", return_value=True) as dm:
+            self._process(last.id, self._verdict("clean"))
+        self.assertEqual(dm.call_args.args[1], "Раунд 1 готов: чисто — 1 ед. оборудования")
+
     def test_an_ai_switched_off_says_it_has_not_answered(self):
         from app.models import EquipmentCheck
         check = self.send(self.e1, [_jpeg((200, 100, 0)), _jpeg((0, 200, 100)), _jpeg((100, 0, 200))])

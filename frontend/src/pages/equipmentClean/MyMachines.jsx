@@ -35,8 +35,12 @@ const firstOrder = (list, tx) => [...list]
     || (a.opens_at || "").localeCompare(b.opens_at || "") || coll.compare(tx(a.name), tx(b.name)))
   .map((i) => i.key);
 
-export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
+export default function MyMachines({ mine, photos, T, onSent, onOpen, toast, focus, onFocused }) {
   const { tx } = useTranslit();
+  // The bot's slot (`focus`) is used by the FIRST list drawn — its card's own
+  // effect ran before this one — and dropped whether or not the list held it:
+  // a card that appears later must never open a camera by itself.
+  useEffect(() => { onFocused?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
   const items = mine.items;
   const done = items.filter(isDone);
   const openNow = useMemo(() => items.filter((i) => !isDone(i)), [items]);
@@ -82,7 +86,8 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
           </h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 items-start">
             {open.map((item) => (
-              <MachineCard key={item.key} item={item} photos={photos} T={T} onSent={onSent} toast={toast} twoShifts={twoShifts} />
+              <MachineCard key={item.key} item={item} photos={photos} T={T} onSent={onSent} toast={toast} twoShifts={twoShifts}
+                focus={focus?.key === item.key ? focus : null} />
             ))}
           </div>
         </section>
@@ -116,12 +121,19 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast }) {
 }
 
 // ── one machine still owing its photos ──────────────────────────────────────
-function MachineCard({ item, photos, T, onSent, toast, twoShifts }) {
+function MachineCard({ item, photos, T, onSent, toast, twoShifts, focus }) {
   const { tx } = useTranslit();
   const where = useWhere();
   const check = item.check;
   const pending = item.status === "pending";
   const again = item.status === "dirty" || item.status === "unclear";
+  // Opened from the bot on THIS slot (`focus`, EquipmentClean): the card is
+  // brought into view once, and its camera opens by itself when there is
+  // nothing to read first — a round not sent yet, or the bot's «retake».
+  const autoCam = !!focus && item.status !== "wait" && (focus.cam || item.status === "todo" || item.status === "late");
+  useEffect(() => {
+    if (focus) document.getElementById(`ec-m-${item.key}`)?.scrollIntoView({ block: "start" });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, at the card's first sight
 
   return (
     <article id={`ec-m-${item.key}`} className="rounded-2xl p-4 min-w-0 scroll-mt-4"
@@ -149,7 +161,7 @@ function MachineCard({ item, photos, T, onSent, toast, twoShifts }) {
       ) : (
         <>
           {again && check && <Verdict check={check} photos={photos} T={T} />}
-          <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} />
+          <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} autoCam={autoCam} />
         </>
       )}
     </article>
@@ -208,12 +220,12 @@ function Verdict({ check, photos, T }) {
 // no file input and no «choose a file»: a camera that cannot open says why and
 // offers «try again», as the leaders' proof camera does. A shot is kept here,
 // shrunk, until it is sent.
-function ShotForm({ item, name, photos, T, onSent, toast }) {
+function ShotForm({ item, name, photos, T, onSent, toast, autoCam }) {
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
   // the frame the in-page camera is filling, or null while it is closed
-  const [camAt, setCamAt] = useState(null);
+  const [camAt, setCamAt] = useState(autoCam ? 0 : null);
   const live = useRef(shots);
   useEffect(() => { live.current = shots; }, [shots]);
   // every preview made here is let go when the card leaves

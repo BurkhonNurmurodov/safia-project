@@ -286,6 +286,50 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Round {round} ends at {t2} — {n} machines not sent",
                "📷 Equipment cleanliness · {t1}–{t2}\n{machines}"),
     },
+    # «Uskunalar tozaligi» in the bot's chat (2026-12-12): the AI's answer to a
+    # sending (equipment_clean_chat.notify_verdict). `reason` is the AI's own
+    # sentence in the reader's language (`reasons` → _notif_values); blank, its
+    # row drops out.
+    "equipment_dirty": {
+        "uz": ("Iflos: {machine}",
+               "🔁 {round}-raund — tozalab, {n} ta yangi rasm yuboring\n«{reason}»"),
+        "uz_cyrl": ("Ифлос: {machine}",
+                    "🔁 {round}-раунд — тозалаб, {n} та янги расм юборинг\n«{reason}»"),
+        "ru": ("Грязно: {machine}",
+               "🔁 Раунд {round} — очистите и отправьте {n} новых фото\n«{reason}»"),
+        "en": ("Dirty: {machine}",
+               "🔁 Round {round} — clean it and send {n} new photos\n«{reason}»"),
+    },
+    "equipment_unclear": {
+        "uz": ("Noaniq: {machine}",
+               "🔁 {round}-raund — yaqinroqdan, yorug'da qayta suratga oling\n«{reason}»"),
+        "uz_cyrl": ("Ноаниқ: {machine}",
+                    "🔁 {round}-раунд — яқинроқдан, ёруғда қайта суратга олинг\n«{reason}»"),
+        "ru": ("Неясно: {machine}",
+               "🔁 Раунд {round} — переснимите ближе и при хорошем свете\n«{reason}»"),
+        "en": ("Unclear: {machine}",
+               "🔁 Round {round} — shoot again closer, in good light\n«{reason}»"),
+    },
+    "equipment_ai_failed": {
+        "uz": ("AI tekshira olmadi: {machine}",
+               "🔁 {round}-raund — rasmlarni qayta yuboring"),
+        "uz_cyrl": ("AI текшира олмади: {machine}",
+                    "🔁 {round}-раунд — расмларни қайта юборинг"),
+        "ru": ("ИИ не смог проверить: {machine}",
+               "🔁 Раунд {round} — отправьте фото ещё раз"),
+        "en": ("The AI could not check: {machine}",
+               "🔁 Round {round} — send the photos again"),
+    },
+    "equipment_round_clean": {
+        "uz": ("{round}-raund tayyor: {n} ta uskuna toza",
+               "📷 Uskunalar tozaligi · {shift}-smena"),
+        "uz_cyrl": ("{round}-раунд тайёр: {n} та ускуна тоза",
+                    "📷 Ускуналар тозалиги · {shift}-смена"),
+        "ru": ("Раунд {round} готов: чисто — {n} ед. оборудования",
+               "📷 Чистота оборудования · смена {shift}"),
+        "en": ("Round {round} is done: {n} machines clean",
+               "📷 Equipment cleanliness · shift {shift}"),
+    },
     "exam_due_soon": {
         "uz": ("Imtihon muddati ertaga tugaydi",
                "🎓 Dashboard imtihoni\n⏳ Muddat: {deadline}\n📋 Qolgan vazifalar: {left}"),
@@ -1651,6 +1695,11 @@ def _notif_values(params: dict, lang: str, *, escape: bool = False) -> dict:
     if "creator_role" in params:
         by_lang = _TASK_SETTER_LABELS.get(params["creator_role"], {})
         values["creator_role_label"] = by_lang.get(lang) or by_lang.get("en") or ""
+    if isinstance(params.get("reasons"), dict):
+        # The equipment AI writes its reason in all four languages
+        # (equipment_dirty / equipment_unclear): the reader gets their own.
+        by_lang = params["reasons"]
+        values["reason"] = by_lang.get(lang) or by_lang.get("ru") or ""
     if "days_late" in params:
         # A task reminder's «overdue by» — blank while the deadline is ahead,
         # which drops its row (`_render_body`).
@@ -1694,6 +1743,10 @@ _NOTIF_TG_ICON = {
     "education_lesson_new": "🎓",
     "equipment_round_open": "📷",
     "equipment_round_due": "⏰",
+    "equipment_dirty": "🔴",
+    "equipment_unclear": "🟡",
+    "equipment_ai_failed": "⚠️",
+    "equipment_round_clean": "✅",
     "concern_created": "🔔",
     "concern_assigned": "📌",
     "concern_moved": "🔀",

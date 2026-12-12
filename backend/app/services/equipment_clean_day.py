@@ -472,6 +472,24 @@ def _mine_order(i: dict) -> tuple:
             i.get("opens_at") or "", i["name"].lower(), i["shift"])
 
 
+def mine_items(db: Session, vids: Iterable[str], starts: Optional[dict] = None) -> list[dict]:
+    """The slots these people answer for, each on its shift's current day — the
+    page's «Mening uskunalarim» and the bot's list (`equipment_clean_chat`) are
+    this one answer, so the chat never names a machine the page does not."""
+    vids = {v for v in vids if v}
+    if not vids:
+        return []
+    starts = starts or shift_starts(db)
+    rows = (db.query(Equipment)
+            .filter(or_(Equipment.responsible_id.in_(vids), Equipment.responsible2_id.in_(vids)))
+            .order_by(Equipment.id).all())
+    slots = [(e, s, shift_day(db, s, starts=starts)) for e in rows for s in SHIFTS
+             if person_of(e, s)[0] in vids]
+    items = _items(db, slots) if slots else []
+    items.sort(key=_mine_order)
+    return items
+
+
 def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Optional[date]) -> dict:
     """THE answer of `GET /api/equipment-clean`: the viewer's own slots (`mine`,
     each on its shift's current day — None when they answer for none) and the
@@ -485,16 +503,9 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
     vid = profile_vid(db, viewer_key)
     out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "rounds": rounds_on(now_day),
                  "admin": page_admin(db, payload, PAGE), "mine": None, "board": None}
-    if vid:
-        rows = (db.query(Equipment)
-                .filter(or_(Equipment.responsible_id == vid, Equipment.responsible2_id == vid))
-                .order_by(Equipment.id).all())
-        slots = [(e, s, shift_day(db, s, starts=starts)) for e in rows for s in SHIFTS
-                 if person_of(e, s)[0] == vid]
-        if slots:
-            items = _items(db, slots)
-            items.sort(key=_mine_order)
-            out["mine"] = {"day": now_day.isoformat(), "items": items}
+    items = mine_items(db, [vid], starts)
+    if items:
+        out["mine"] = {"day": now_day.isoformat(), "items": items}
     if board_ok:
         d = min(day or now_day, now_day)
         units = reach_units(db, payload)
@@ -768,6 +779,11 @@ def process(check_id: int) -> None:
                     c.error = None
                     c.judged_at = datetime.now(timezone.utc)
                 db.commit()
+                if c.status != "pending":
+                    # judged on THIS pass: a later pass over the row (the sweep
+                    # relaying a photo) never reaches this line, so it is told once
+                    _tell(db, check_id)
+                    c = db.get(EquipmentCheck, check_id)
             if c.status != "pending":
                 # nothing more will read them here: the channel copy is the one kept
                 (db.query(EquipmentCheckPhoto)
@@ -779,6 +795,18 @@ def process(check_id: int) -> None:
             db.query(EquipmentCheck).filter(EquipmentCheck.id == check_id).update(
                 {"claimed_at": None}, synchronize_session=False)
             db.commit()
+
+
+def _tell(db: Session, check_id: int) -> None:
+    """The AI's answer to the person who sent the photos, in the bot's chat
+    (`equipment_clean_chat.notify_verdict`). Never raises: a DM that fails must
+    not cost the sending its verdict."""
+    try:
+        from app.services import equipment_clean_chat
+        equipment_clean_chat.notify_verdict(db, db.get(EquipmentCheck, check_id))
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("equipment clean: telling the verdict of sending %s", check_id)
 
 
 def sweep() -> None:

@@ -4423,6 +4423,36 @@ def _lt_log(db, tid: int, prof, date: str, action: str, **kw) -> None:
         logger.debug("action log: checklist row failed (%s)", action, exc_info=True)
 
 
+# ── «Uskunalar tozaligi» in the chat (/uskunalar) ──────────────────────────────
+# The inline flow of the equipment-cleanliness rounds (2026-12-12,
+# services/equipment_clean_chat.py): the account's machines as buttons, each
+# opening that machine's camera on the page. Nothing is sent IN the chat, so
+# there is no capture state — every screen is drawn from the day as it stands.
+@bot.message_handler(commands=["uskunalar"])
+def _eq_cmd(message: types.Message):
+    from app.services import equipment_clean_chat
+    tid = message.from_user.id
+    with SessionLocal() as db:
+        text, kb = equipment_clean_chat.screen(db, tid, _get_lang(tid))
+    _lt_edit(message.chat.id, None, text, kb)
+
+
+@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("eq:"))
+def _eq_callback(call: types.CallbackQuery):
+    """`eq:list:<page>` redraws the list in place (its own ↻ and ‹ ›);
+    `eq:new` — «Ro'yxat» under a reminder or a verdict — sends it as a new
+    message, so the notice it hangs on stays as it was sent."""
+    from app.services import equipment_clean_chat
+    tid = call.from_user.id
+    parts = call.data.split(":")
+    page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+    with SessionLocal() as db:
+        text, kb = equipment_clean_chat.screen(db, tid, _get_lang(tid), page)
+    bot.answer_callback_query(call.id)
+    own = len(parts) > 1 and parts[1] == "list"
+    _lt_edit(call.message.chat.id, call.message.message_id if own else None, text, kb)
+
+
 @bot.message_handler(commands=["tasks"])
 def _lt_cmd(message: types.Message):
     tid = message.from_user.id
@@ -6961,6 +6991,7 @@ _MENUS = {
         types.BotCommand("start", "Boshlash / dashboard"),
         types.BotCommand("register", "Ro'yxatdan o'tish / yangi rol qo'shish"),
         types.BotCommand("tasks", "Kunlik vazifalar (liderlar)"),
+        types.BotCommand("uskunalar", "Uskunalar tozaligi (mas'ullar)"),
         types.BotCommand("ojidaniya", "Ojidaniya sahifasi rasmi"),
         types.BotCommand("android", "Android ilovasini yuklab olish"),
     ],
@@ -6968,6 +6999,7 @@ _MENUS = {
         types.BotCommand("start", "Запуск / дашборд"),
         types.BotCommand("register", "Регистрация / добавить роль"),
         types.BotCommand("tasks", "Ежедневные задачи (лидеры)"),
+        types.BotCommand("uskunalar", "Чистота оборудования (ответственные)"),
         types.BotCommand("ojidaniya", "Снимок страницы «Ожидания»"),
         types.BotCommand("android", "Скачать приложение для Android"),
     ],
@@ -6975,6 +7007,7 @@ _MENUS = {
         types.BotCommand("start", "Start / dashboard"),
         types.BotCommand("register", "Register / add a role"),
         types.BotCommand("tasks", "Daily tasks (leaders)"),
+        types.BotCommand("uskunalar", "Equipment cleanliness (responsible people)"),
         types.BotCommand("ojidaniya", "Snapshot of the Ojidaniya page"),
         types.BotCommand("android", "Download the Android app"),
     ],
@@ -7052,6 +7085,7 @@ def setup_webhook():
         types.BotCommand("start", "Boshlash / dashboard"),
         types.BotCommand("pending", "Kutilayotgan ro'yxatdan o'tishlar"),
         types.BotCommand("tasks", "Kunlik vazifalar (liderlar)"),
+        types.BotCommand("uskunalar", "Uskunalar tozaligi (mas'ullar)"),
         types.BotCommand("ojidaniya", "Ojidaniya sahifasi rasmi"),
         types.BotCommand("forecast", "Xodim chaqirish prognozi (sinov)"),
         types.BotCommand("broadcast", _BC_ROW[None]),

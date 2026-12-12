@@ -19,6 +19,7 @@
 // each machine's round windows per shift.
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -46,7 +47,13 @@ export default function EquipmentClean() {
   const qc = useQueryClient();
   const toast = useToast();
   const [day, setDay] = useState(null);       // null = the server's today
-  const [tab, setTab] = useState(null);       // null = the view the day calls for
+  // A bot button opens the page ON one slot — `?m=<machine>&s=<shift>`, `c=1`
+  // to open its camera whatever its state (equipment_clean_chat.slot_url). Read
+  // once: the card is brought into view and then the page is its usual self.
+  const [params] = useSearchParams();
+  const [focus, setFocus] = useState(() => (params.get("m")
+    ? { key: `${params.get("m")}:${params.get("s") || 1}`, cam: params.get("c") === "1" } : null));
+  const [tab, setTab] = useState(focus ? "mine" : null);   // null = the view the day calls for
   const [opened, setOpened] = useState(null); // { item, day }
   const { tx } = useTranslit();
   const phone = useIsMobile(768);
@@ -138,7 +145,8 @@ export default function EquipmentClean() {
       <div className="space-y-4">
         {lead && <div className="flex flex-wrap items-center gap-2">{lead}</div>}
         <MyMachines mine={data.mine} photos={data.photos} T={T} onSent={onSent}
-          onOpen={(item) => setOpened({ item, day: item.day })} toast={toast.show} />
+          onOpen={(item) => setOpened({ item, day: item.day })} toast={toast.show}
+          focus={focus} onFocused={() => setFocus(null)} />
       </div>
     );
   } else if (view === "results") {

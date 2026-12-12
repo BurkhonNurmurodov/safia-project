@@ -541,6 +541,80 @@ live last day.
   responsible person with no board reads «Natijalarim» — the same pulse with
   their place, and the findings.
 
+### In the bot's chat — the inline flow (2026-12-12)
+
+The operator: «we need to make inline feature also just like leaders
+monitoring». The leaders do their checklist from the bot's own buttons
+(`/tasks` → task → 📷); the responsible people now reach their machines the
+same way. Concept: **the chat is a door to the camera, never a second place to
+send from** (`services/equipment_clean_chat.py`).
+
+- **The list** — `/uskunalar` (in every command menu), and «Ro'yxat» under any
+  notice: «📷 Uskunalar tozaligi · Tayyor: 2 / 5» over one button per slot
+  still owing a round, in the page's opening order (sent back or late → not
+  sent → being read → not open yet). A slot that can be shot NOW (📷 not sent,
+  ⏰ late, 🔴 dirty, 🟡 unclear) is a `web_app` button into its camera; one being
+  read (⏳) or not open yet (🕗 «16:00 da») is a DISABLED button
+  (`tg_buttons.disabled` — shown, tappable by nobody); a finished machine is
+  only counted. A label is mark · name · INV · round («2/3»), the name giving
+  way when it is long. More than 8 owed are paged (‹ 1 / 3 ›); «↻ Yangilash»
+  redraws in place. No colour on any button: colour means a decision
+  (`docs/notifications-and-telegram.md`).
+- **It is the page's own answer**: `equipment_clean_day.mine_items` — one
+  function the page's «Mening uskunalarim» and the chat both read, so the chat
+  never names a machine the page does not.
+- **Whose machines**: every profile the ACCOUNT is approved on, and its admin
+  profile (`account_vids`) — the chat has no active profile, which is exactly
+  what `capabilities.account_profile_keys` is for. **The page still answers for
+  the profile the session is in**: a person whose tied profile is not the one
+  they are switched into sees the machine in chat and must switch profile to
+  send. (Naming somebody ties every non-leader profile of theirs —
+  «Naming somebody ties their own profiles» above — so this is rare.)
+- **A button opens the page ON that slot**: `/equipment-clean?m=<machine>&s=<shift>`
+  (`slot_url`; `EquipmentClean.jsx` reads it once). The card is scrolled to,
+  and its camera opens by itself where nothing is to be read first — a round
+  not sent yet or late. A sent-back slot opens on its card, the AI's reason
+  first; the «📷 Qayta suratga olish» under a verdict adds `c=1` and opens the
+  camera at once (its reader has the reason in the chat). After the third shot
+  the page sends as always and stays on the list — the next machine is there,
+  so a round of five machines is one trip out of the chat.
+- **The reminders are the list too**: `equipment_round_open` /
+  `equipment_round_due` keep their text and carry a camera button per machine
+  they name (the first 8) and «Ro'yxat» (`reminder_kb`, through
+  `notify_profile(markup_fn=)`). Before, they carried no button at all.
+- **The AI's answer comes to the chat** — until now it was a toast on the page
+  alone, so somebody who shot and closed never heard «dirty».
+  `equipment_clean_day.process` calls `_tell` once, on the pass that judges the
+  sending (a sweep's later pass over the row never reaches the line; `ai_off`
+  and a quota error tell nothing — nothing was judged):
+  - **dirty / unclear** → `equipment_dirty` / `equipment_unclear` to the
+    SENDER's profile (`author_key`; the bell gets it too): «Iflos: Pech ·
+    INV-014», the round, what to do, and the AI's reason in the READER's
+    language (`reasons` → `reason` in `staff._notif_values`; Russian where the
+    AI gave none, no row where it gave nothing), over «📷 Qayta suratga olish»
+    and «Ro'yxat». A sending the AI could not read at all (`ai_failed`) is
+    `equipment_ai_failed` — «AI tekshira olmadi … rasmlarni qayta yuboring»,
+    the page's own words, never «shoot closer».
+  - **clean** → silent per machine; ONE `equipment_round_clean` («2-raund
+    tayyor: 5 ta uskuna toza») when the round's last machine of that person's
+    shift-day is clean (`round_clean`). A message per clean machine would be up
+    to nine a machine a day.
+- **Nothing is sent in the chat, so there is no chat state** — no capture
+  table, no migration, no startup step. A screen is drawn from the day as it
+  stands; results arrive as NEW messages at the bottom of the chat and old
+  ones are not edited — a button left in an old message opens the slot's live
+  state, and the page's own refusals (`pending`, `done`, `not_open`) answer a
+  stale tap. A photo sent INTO the chat gets the bot's ordinary reply: the
+  8 Dec ruling stands («No uploading. Just taking»).
+- **Left out on purpose** (the leaders' flow has them, this one does not):
+  Ha / Yo'q, a reason text, «KUNNI YOPISH», a reset, the late-proof screens —
+  a sending is one post of exactly three photos and the rounds settle by the
+  clock (`equipment_rounds`).
+- Callbacks: `eq:list:<page>` (the list's own ↻ and ‹ ›, edited in place) and
+  `eq:new` («Ro'yxat» under a notice — a new message, the notice stays as it
+  was sent). Handlers `_eq_cmd` / `_eq_callback` in `telegram_bot.py`, beside
+  `/tasks`. Tests: `tests/test_equipment_clean_chat.py`.
+
 ### Not built — the operator's next rulings
 
 1. ~~The time~~ — ruled 2026-12-09 (above).

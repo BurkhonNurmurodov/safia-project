@@ -170,6 +170,7 @@ def remind(db: Session, now: Optional[datetime] = None) -> int:
     end — to the person of every slot whose round is not sent yet. One DM per
     person, kind and window; returns how many went."""
     from app.routers.staff import notify_profile
+    from app.services import equipment_clean_chat as chat
     now = now or datetime.now(ecd.TZ)
     rows = (db.query(EquipmentRound)
             .filter(EquipmentRound.settled.is_(False), EquipmentRound.opens_at.isnot(None),
@@ -201,11 +202,14 @@ def remind(db: Session, now: Optional[datetime] = None) -> int:
             params = {"round": rnd, "t1": opens.astimezone(ecd.TZ).strftime("%H:%M"),
                       "t2": due.astimezone(ecd.TZ).strftime("%H:%M"), "n": len(items),
                       "machines": "\n".join(f"• {x}" for x in shown)}
+            # each machine named is a button into its camera (the inline flow, 2026-12-12)
+            slots = sorted((names.get(r.equipment_id, ""), r.equipment_id, r.shift) for r in rs)
             dmed: set[int] = set()
             for p in people.get(vid, []):
                 try:
                     dmed |= notify_profile(db, p["key"], nkey, params, type="warning" if nkey.endswith("due") else "info",
-                                           skip_accounts=dmed, subject=("equipment_clean", "1"))
+                                           skip_accounts=dmed, subject=("equipment_clean", "1"),
+                                           markup_fn=lambda lang, s=slots: chat.reminder_kb(s, lang))
                     n += 1
                 except Exception:  # noqa: BLE001 — a DM that fails must not stop the others
                     log.exception("equipment clean: %s to %s failed", nkey, p["key"])
