@@ -281,6 +281,11 @@ Where this section and the two below disagree, THIS section is current.
   and are spared a second DM. Keys: `leader_dispute_filed` (neutral now),
   `leader_dispute_message`, `late_proof_filed`, `late_proof_message`, the
   existing ruling keys, and `*_undone` / `*_undone_sup` (reopened).
+  **Narrowed on 2026-12-12 (the operator, «not even bell»)**: the admins and
+  the «Lider nazorati — admin» holders are told only while the appeal waits on
+  them — stage 2, or stage 1 at a unit with no brigadir account. See
+  `docs/notifications-and-telegram.md` «An admin is told only what needs an
+  admin».
 - **An ADMIN brings people in by @mentioning them** (2026-09-30, the operator's
   rulings of 26 Sep): typing «@» in the composer opens a list of EVERY profile
   on the platform, guests included, the unit's own shift-managers first

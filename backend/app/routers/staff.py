@@ -2621,9 +2621,11 @@ def _notify_all_parties(
     # set out of registrations instead gave a profile held by two accounts two
     # identical bell rows (three holders → three), because each holder
     # contributed its own row for the same person.
+    from app.services import notification_center as notif_center
     admin_rows = db.query(Admin).all()
     admin_ids: set[int] = {a.telegram_id for a in admin_rows}
-    profiles: set[str] = {
+    # An admin is not told what they would only watch (`ADMIN_QUIET`).
+    profiles: set[str] = set() if notif_center.admin_quiet(nkey, params) else {
         _profile_key("admin", a.profile_id) for a in admin_rows if a.profile_id
     }
 
@@ -2651,7 +2653,6 @@ def _notify_all_parties(
         ).all()
     } if actor_tg_id else set()
 
-    from app.services import notification_center as notif_center
     dmed: set[int] = set()
     for prof in sorted(profiles):
         holders = identity.profile_holders(db, prof)

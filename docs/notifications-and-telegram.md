@@ -358,3 +358,42 @@ every start, because it retries — it is the step's flag that stops it.
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — the notification centre on a phone (no raw emojis in the text). md+ is unchanged.
+
+## An admin is told only what needs an admin (`ADMIN_QUIET`, 2026-12-12)
+
+The operator: admin notifications came «so frequently and so much» that the
+admins stopped reading them, and «we're missing important things». Measured
+on production (3–9 Dec 2026, through the report door), each of the 5 admins
+got **~155 bell rows a day**. About 70 of them were also Telegram DMs, and
+all of those were news about something somebody else had decided or had to
+rule: Verifix role changes and exchanges posted (~39), objections and late
+proofs at the brigadir's stage and their outcomes (~33). (`live_day_closed`
+and `live_day_auto_closed`, ~21 more rows, were already bell-only for admins.
+A new draft reaches them as its approval CARD, not as a DM.) Shown the cut,
+the operator answered **«not even bell»**.
+
+- **`notification_center.ADMIN_QUIET`** lists those keys. For them the admins
+  are **not addressed at all** — no bell row, no DM, no push. `admin_quiet(nkey,
+  params)` is asked where the admins are added: `staff_live._notify`,
+  `staff._notify_all_parties` and `leader_appeal_chat.fanout`.
+- **The «Lider nazorati — admin» holders follow the admins** (the operator, same
+  day) — `fanout` leaves them out with the admins.
+- **An appeal reaches the admins while it waits on them**: `fanout` adds
+  `admin_turn` to the params when the objection's or late proof's status is
+  `admin`, or `supervisor` at a unit with no brigadir account (whose stage-1
+  card goes to the admins). Then the filing, the uplift, every chat message and
+  an undo back to stage 2 reach them as before. An admin's own ruling at stage
+  2 is not echoed to the other admins.
+- **Untouched**: approval cards (`approvals._broadcast` — they ARE the
+  decisions), anything addressed to an admin as a PERSON (a concern or task of
+  theirs, an invitation into a chat, a lesson whose audience names them),
+  `live_day_auto_closed_warn` (please check), `live_day_reopened`,
+  `live_shift_summary` (one line per shift), and every Telegram-only alert
+  (sign-in guard, AI keys, Hub, Verifix sync, crashes, boot reports). A key not
+  in the set keeps reaching them, so a new notice is never silenced by accident.
+- Rows written before the change stay in the admins' history.
+  `tests/test_admin_quiet.py`.
+- **Not yet cut**: the approval cards for Verifix drafts (role change, worker
+  exchange — up to ~40 a day each, from the draft counts) go to every admin even
+  where the receiving brigadir decides, and the capability-use alerts
+  (`capability_alerts`, one per grant use, no throttle) were not counted.

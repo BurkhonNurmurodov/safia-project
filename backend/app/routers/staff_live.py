@@ -223,7 +223,7 @@ def _notify(db: Session, nkey: str, params: dict, *, units: tuple = (), admins: 
         from app.services import notification_center as notif_center
         keys: set = set(profiles)
         admin_keys: set = set()
-        if admins:
+        if admins and not notif_center.admin_quiet(nkey, params):
             admin_keys = {identity.profile_key("admin", a.profile_id)
                           for a in db.query(Admin).all() if a.profile_id}
             keys |= admin_keys

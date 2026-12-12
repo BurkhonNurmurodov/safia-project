@@ -553,7 +553,8 @@ def fanout(db: Session, thread: str, row, nkey: str, params: dict, *,
            stage: str | None = None) -> set[int]:
     """Tell all three parties — the leader, the unit's brigadir and EVERY admin
     (the operator's ruling) — and everybody an admin brought in, each with the
-    button onto the chat.
+    button onto the chat. The admins only while the appeal waits on them
+    (`notification_center.ADMIN_QUIET`, the operator, 2026-12-12).
 
     The author is told nothing about their own words: no bell row on their
     profile and no DM to their account. `skip_dm` are accounts that already got
@@ -569,13 +570,24 @@ def fanout(db: Session, thread: str, row, nkey: str, params: dict, *,
 
     Never fatal, and never raises into a ruling somebody already made.
     """
-    from app.identity import profile_key
+    from app.identity import profile_holders, profile_key
     from app.routers.staff import notify_profile
     from app.services import leader_appeal_rich as card
+    from app.services import notification_center as notif_center
     dmed: set[int] = set(skip_dm or ())
     if author_telegram:
         dmed.add(int(author_telegram))
     told: set[int] = set()
+    # The admins (and the «Lider nazorati — admin» holders) are told only while
+    # the appeal waits on them (`notification_center.ADMIN_QUIET`, 2026-12-12):
+    # stage 2, or stage 1 at a unit with no brigadir account, whose stage-1 card
+    # goes to the admins (`telegram_bot._ad_send_to_supervisor`).
+    status = getattr(row, "status", None)
+    if status == "admin" or (status == "supervisor" and not (
+            getattr(row, "manager_id", None)
+            and profile_holders(db, profile_key("supervisor", int(row.manager_id))))):
+        params = {**params, "admin_turn": True}
+    watchers = not notif_center.admin_quiet(nkey, params)
 
     def markup(lang):
         return open_chat_markup(thread, row.id, lang)
@@ -591,7 +603,7 @@ def fanout(db: Session, thread: str, row, nkey: str, params: dict, *,
     if getattr(row, "manager_id", None):
         targets.append(profile_key("supervisor", int(row.manager_id)))
     try:
-        admins = db.query(Admin).all()
+        admins = db.query(Admin).all() if watchers else []
     except Exception:
         admins = []
     admin_profiles = sorted({a.profile_id for a in admins if a.profile_id})
@@ -601,8 +613,9 @@ def fanout(db: Session, thread: str, row, nkey: str, params: dict, *,
     grant_ids: set[int] = set()
     try:
         from app.capabilities import CAP_LEADERS_ADMIN, cap_holder_targets
-        grant_keys, grant_ids = cap_holder_targets(db, CAP_LEADERS_ADMIN)
-        targets += [k for k in sorted(grant_keys) if k not in targets]
+        if watchers:
+            grant_keys, grant_ids = cap_holder_targets(db, CAP_LEADERS_ADMIN)
+            targets += [k for k in sorted(grant_keys) if k not in targets]
     except Exception:
         logger.warning("leaders-admin holders unreadable", exc_info=True)
     try:

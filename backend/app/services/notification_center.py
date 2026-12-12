@@ -187,6 +187,41 @@ def set_prefs(db: Session, profile: str, changes: dict,
     return prefs_for(db, profile, channel)
 
 
+# Notices an admin would only WATCH — somebody else decided, or it is the
+# brigadir's to rule (the operator, 2026-12-12: ~155 notices a day each, the
+# important ones lost among them; «not even bell»). Admins and the
+# «Lider nazorati — admin» holders are not addressed for these at all — no
+# bell row, no DM, no push. An appeal's notice still reaches them while the
+# appeal waits on the admins (`admin_turn`, set by `leader_appeal_chat.fanout`).
+# Approval cards are not notices and are not touched here.
+ADMIN_QUIET = frozenset({
+    # Verifix documents and days decided by somebody else
+    "live_exchange_approved", "live_exchange_cancelled",
+    "live_role_change_approved", "live_role_change_cancelled",
+    "live_delete_approved", "live_delete_rejected", "live_request_undone",
+    "live_record_deleted", "live_document_rejected",
+    "live_day_closed", "live_day_auto_closed",
+    # the same on the older /staff flow
+    "worker_exchange_approved", "worker_exchange_cancelled", "role_change_approved",
+    "request_approved_others", "request_rejected_others", "request_undone",
+    "document_rejected", "admin_record_deleted", "admin_record_edited", "day_closed",
+    # appeals the brigadir rules, and their outcomes
+    "leader_dispute_filed", "leader_dispute_filed_auto", "leader_dispute_filed_deadline",
+    "leader_dispute_filed_admin", "leader_dispute_message", "leader_dispute_uplifted",
+    "leader_dispute_approved", "leader_dispute_rejected", "leader_dispute_sup_rejected",
+    "leader_dispute_sup_rejected_admin", "leader_dispute_sup_rejected_auto",
+    "leader_dispute_sup_rejected_deadline", "leader_dispute_undone",
+    "leader_dispute_undone_sup",
+    "late_proof_filed", "late_proof_message", "late_proof_uplifted", "late_proof_approved",
+    "late_proof_rejected", "late_proof_undone", "late_proof_undone_sup",
+})
+
+
+def admin_quiet(nkey: Optional[str], params: Optional[dict] = None) -> bool:
+    """True when the admins are not to be told about this notice at all."""
+    return nkey in ADMIN_QUIET and not (params or {}).get("admin_turn")
+
+
 def telegram_muted(db: Session, profile: Optional[str], nkey: Optional[str]) -> bool:
     """True when ``profile`` asked the bot not to DM this key's category. The
     bell row is written either way — this decides the DM alone."""
