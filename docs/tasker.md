@@ -321,6 +321,12 @@ skipping it.
   (`tasker_departments_raw`, `{at, body}`, never shown on the card) and its
   field names (the departments step's `keys`); the checklists step adds
   `uninspected` (checklists listed with no inspection that day) and `keys`.
+  **Answer, test of 12 Dec 15:05 (day 11 Dec): NO.** `/departments` = 57
+  objects of `branch_id` + `branch_name` and nothing else; `/checklists/daily`
+  = 881 checklists, every one with an inspection (`uninspected` 0), fields
+  `average, checklist_id, checklist_name, daily, total_revisions, type_id,
+  type_name`. A department's card list exists only in Tasker's app — the
+  removed-cards list stays the way to tell task 4, until Tasker adds it.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 
