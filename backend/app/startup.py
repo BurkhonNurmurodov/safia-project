@@ -13824,6 +13824,61 @@ def f2592_a28910_own_date() -> None:
         db.close()
 
 
+# ── F00000561 at A0081 on its own SAP date (2026-12-12) ──────────────────────
+# `pp_calc.STEP_DATE_PAIRS`: Конфитюр Малиновый's 0020 at A0081 counts on the
+# date SAP gives it, so order 1864831's 30 reads on 12.12 (finishing 13.12).
+# 12.12 on is restated once — as `f2592_a28910_own_date`.
+F561_A0081_FLAG = "oneshot:f00000561_a0081_own_date_dec12"
+
+
+def f561_a0081_own_date() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · F00000561 A0081 — SAP'dagi o'z sanasida, 12 dekabrdan"
+    day = _date(2026, 12, 12)
+    sku, wc = "F00000561", "A0081"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=F561_A0081_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date >= day).distinct().all() if m is not None})
+        done = []
+        for mid in mids:
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[0].strip().upper() == sku and p[1].strip().upper() == wc}
+            if not pairs:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.sap_code == sku,
+                                            PPDaily.work_center == wc).all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if _sap_row_empty(r):
+                    db.delete(r)
+            done.append((mid, res.get("days", 0)))
+        db.add(AppSetting(key=F561_A0081_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] F00000561 A0081 own date: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   notes=[("ℹ️", "Конфитюр Малиновый (A0081) — buyurtma 1864831, 30, 12 dekabrda ko'rinadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] F00000561 A0081 own date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── S00001863's piece steps in kilograms (2026-12-12) ───────────────────────
 # `pp_parser.PIECES_AS_KG`: ПФ Аморе мини's 0040 (600 ШТ, order 1865430) reads
 # 4.8 kg beside its 0020 крем. The stored фаза slices from 12.12 on are

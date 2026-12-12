@@ -428,6 +428,8 @@ try:
     a2751_own_date()                          # 11 Dec: every A2751 step on its own SAP date (once)
     from app.startup import f2592_a28910_own_date
     f2592_a28910_own_date()                   # 12 Dec: F00002592's step at A28910 on its own SAP date (once)
+    from app.startup import f561_a0081_own_date
+    f561_a0081_own_date()                     # 12 Dec: F00000561's step at A0081 on its own SAP date (once)
     from app.startup import s1863_pieces_as_kg
     s1863_pieces_as_kg()                      # 12 Dec: S00001863's piece steps in kg (once)
     from app.startup import s1864_pieces_as_kg

@@ -392,6 +392,11 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
     # order finishing 12.12, whose A28910 step was the day before. «should be
     # 480 not 320».
     ("F00002592", "A28910"): date(2026, 12, 12),
+    # Конфитюр Малиновый F00000561 at A0081 (2026-12-12, the operator, Aripova
+    # Manzura's unit): order 1864831 (30 ШТ) has its 0020 there dated 12.12 and
+    # finishes 13.12, so «SAP reja» read nothing on the day the team cooks it.
+    # «they are doing 30 for today and we have SAP plan for that».
+    ("F00000561", "A0081"): date(2026, 12, 12),
 }
 
 
