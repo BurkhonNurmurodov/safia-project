@@ -386,6 +386,12 @@ STEP_DATE_FROM = date(2026, 12, 8)
 # the date beside it; the product's steps at other teams keep the finish day.
 STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
     ("S00000182", "A2751"): date(2026, 12, 9),
+    # Круглый Вишнёво-яблочный пирог F00002592 at A28910 (2026-12-12, the
+    # operator, Abdukarimov Sanjar's unit): order 1865129's 0060 there is
+    # dated 12.12 (480), its finish later; the line read 1864032's 320 — the
+    # order finishing 12.12, whose A28910 step was the day before. «should be
+    # 480 not 320».
+    ("F00002592", "A28910"): date(2026, 12, 12),
 }
 
 
