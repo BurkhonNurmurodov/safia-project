@@ -520,6 +520,25 @@ def as_batches(qty, per) -> int:
     return int(math.ceil(round(_f(qty) / per, 6)))
 
 
+# A product whose SAP figures read MULTIPLIED (2026-12-14, the operator):
+# Ягода начинка круассан F00001220 at A0081 read «SAP reja» 45 beside a ПЛАН
+# of 135 — «can you always multiply this plan to 3». (SKU, team) → factor:
+# every line of the pair reads its SAP plan and SAP fakt times it, from
+# `STEP_MULT_FROM`, at the page — nothing stored changes.
+STEP_MULT: dict[tuple[str, str], float] = {
+    ("F00001220", "A0081"): 3,      # Ягода начинка круассан (шт)
+}
+STEP_MULT_FROM = date(2026, 12, 14)
+
+
+def step_mult(day, sku, wc) -> float:
+    """What a line of (`sku`, `wc`) multiplies its SAP figures by on `day`."""
+    d = _as_day(day)
+    if d is None or d < STEP_MULT_FROM:
+        return 1
+    return STEP_MULT.get((_key(sku), _key(wc))) or 1
+
+
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -552,7 +571,7 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if by_op and o and o in by_op:
         v = by_op.get(o) or {}
         q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
-    n = step_share(day, sku, wc, op) / step_pieces(day, sku, wc)
+    n = step_share(day, sku, wc, op) / (step_pieces(day, sku, wc) * step_mult(day, sku, wc))
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
