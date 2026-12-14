@@ -13989,16 +13989,34 @@ A0081_OWN_FLAG = "oneshot:a0081_own_date_dec12"
 
 def a0081_own_date() -> None:
     from datetime import date as _date
+    _a0081_restate(A0081_OWN_FLAG, _date(2026, 12, 12),
+                   "SAP reja / fakt · A0081 — buyurtmaning birinchi bosqichi sanasida, 12 dekabrdan",
+                   "A0081: buyurtma reja va «Поставлено» bir marta, birinchi "
+                   "bosqich sanasida (masalan 1864831 — 30, 12 dekabr).")
+
+
+# `pp_calc.own_start` (2026-12-14): an A0081 order whose first step is dated a
+# Sunday counts on the Monday — 1865782 (F00000561, 30) moves 13.12 → 14.12.
+A0081_SUNDAY_FLAG = "oneshot:a0081_sunday_to_monday_dec14"
+
+
+def a0081_sunday_to_monday() -> None:
+    from datetime import date as _date
+    _a0081_restate(A0081_SUNDAY_FLAG, _date(2026, 12, 13),
+                   "SAP reja / fakt · A0081 — yakshanba boshlangan buyurtma dushanbada",
+                   "A0081: 1865782 (Конфитюр Малиновый, 30) — 13 dekabr (yakshanba) "
+                   "o'rniga 14 dekabrda.")
+
+
+def _a0081_restate(flag: str, day, title: str, note: str) -> None:
     from app.models import PPDaily
     from app.routers.production import _rejoin_lines, _sap_pairs
     from app.services import pp_catalog
 
-    title = "SAP reja / fakt · A0081 — buyurtmaning birinchi bosqichi sanasida, 12 dekabrdan"
-    day = _date(2026, 12, 12)
     wc = "A0081"
     db = SessionLocal()
     try:
-        if db.query(AppSetting).filter_by(key=A0081_OWN_FLAG).first():
+        if db.query(AppSetting).filter_by(key=flag).first():
             return
         mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
             PPDaily.date >= day).distinct().all() if m is not None})
@@ -14021,12 +14039,11 @@ def a0081_own_date() -> None:
                 if _sap_row_empty(r):
                     db.delete(r)
             done.append((mid, len(pairs), res.get("days", 0)))
-        db.add(AppSetting(key=A0081_OWN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         print(f"[startup] A0081 own date: {done}")
         _dm_report("ok", title, status=f"{len(done)} brigadir",
-                   notes=[("ℹ️", "A0081: buyurtma reja va «Поставлено» bir marta, birinchi "
-                                 "bosqich sanasida (masalan 1864831 — 30, 12 dekabr).")])
+                   notes=[("ℹ️", note)])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] A0081 own date failed: {exc}")

@@ -434,6 +434,8 @@ try:
     f561_a0081_own_date()                     # 12 Dec: F00000561's step at A0081 on its own SAP date (once)
     from app.startup import a0081_own_date
     a0081_own_date()                          # 12 Dec: A0081 on its orders' start date, plan + fakt (once)
+    from app.startup import a0081_sunday_to_monday
+    a0081_sunday_to_monday()                  # 14 Dec: an A0081 order started on a Sunday counts on Monday (once)
     from app.startup import s1863_pieces_as_kg
     s1863_pieces_as_kg()                      # 12 Dec: S00001863's piece steps in kg (once)
     from app.startup import s1864_pieces_as_kg

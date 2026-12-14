@@ -330,6 +330,19 @@ def own_group(day, wc) -> str | None:
     return w if since is not None and d >= since else None
 
 
+# …and at those teams an order whose first step is dated a SUNDAY starts on the
+# Monday (2026-12-14, the operator): Конфитюр Малиновый F00000561, order 1865782
+# (30) — 0020 at A0081 dated Sunday 13.12, 0040 Monday 14.12 — read on the 13th
+# and «—» on the 14th, the day the team made it: «it didn't change, fix it».
+# Saturday stays a working day (1864831 keeps 12.12). Suvonov's teams are not
+# touched.
+def own_start(group, d):
+    """The day an order whose first step at `group` is dated `d` counts on."""
+    if d is not None and group in OWN_DATE_TEAMS and d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
 def own_date(day, wc) -> bool:
     """Does a step at `wc` count on its order's start date on `day`? THE test."""
     return own_group(day, wc) is not None
@@ -605,7 +618,7 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
             g = own_group(d, op.get("wc"))
             if g is None:
                 continue
-            od = _as_day(op.get("date"))
+            od = own_start(g, _as_day(op.get("date")))
             k = (op.get("order"), g)
             if od is not None and (k not in started or od < started[k]):
                 started[k] = od
