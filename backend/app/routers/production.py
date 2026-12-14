@@ -72,7 +72,7 @@ from app.services import wc_group
 from app.services import zagruzka_source
 from app.services.pp_parser import (read_workbook_slices, parse_catalog_workbook, FAZA_COLUMNS,
                                    GRAM_TO_KG, gram_to_kg, pieces_as_kg)
-from app.services.pp_calc import own_group, own_start
+from app.services.pp_calc import own_group
 from app.services.pp_calc import (compute_dashboard, daily_key, is_local_key, line_numbers,
                                    line_keys, line_ident, group_sizes, faza_quantities, takes_sap,
                                    ops_for_day, by_due_day, TYPED_ONLY_FROM,
@@ -4029,7 +4029,7 @@ def upload_phase(
                 g = own_group(day, op.get("wc"))
                 if g is None:
                     continue
-                od = own_start(g, _as_iso_day(op.get("date")))
+                od = _as_iso_day(op.get("date"))
                 k = (op.get("order"), g)
                 if od is not None and (k not in starts or od < starts[k]):
                     starts[k] = od

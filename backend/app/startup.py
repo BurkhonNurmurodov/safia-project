@@ -13987,44 +13987,14 @@ def _pieces_as_kg_restate(sku: str, flag: str, title: str, note: str) -> None:
 A0081_OWN_FLAG = "oneshot:a0081_own_date_dec12"
 
 
-def a0081_own_date() -> None:
+def a0081_own_date(flag: str = A0081_OWN_FLAG) -> None:
     from datetime import date as _date
-    _a0081_restate(A0081_OWN_FLAG, _date(2026, 12, 12),
-                   "SAP reja / fakt · A0081 — buyurtmaning birinchi bosqichi sanasida, 12 dekabrdan",
-                   "A0081: buyurtma reja va «Поставлено» bir marta, birinchi "
-                   "bosqich sanasida (masalan 1864831 — 30, 12 dekabr).")
-
-
-# `pp_calc.own_start` (2026-12-14): an A0081 order whose first step is dated a
-# Sunday counts on the Monday — 1865782 (F00000561, 30) moves 13.12 → 14.12.
-A0081_SUNDAY_FLAG = "oneshot:a0081_sunday_to_monday_dec14"
-
-
-def a0081_sunday_to_monday() -> None:
-    from datetime import date as _date
-    _a0081_restate(A0081_SUNDAY_FLAG, _date(2026, 12, 13),
-                   "SAP reja / fakt · A0081 — yakshanba boshlangan buyurtma dushanbada",
-                   "A0081: 1865782 (Конфитюр Малиновый, 30) — 13 dekabr (yakshanba) "
-                   "o'rniga 14 dekabrda.")
-
-
-# A0081 moved to `pp_calc.STEP_DATE_TEAMS` (2026-12-14): each step on its own
-# SAP date — 1866225 (F00002329, 30, Sunday 13.12) off the 14th, which reads 50.
-A0081_STEP_FLAG = "oneshot:a0081_step_date_dec14"
-
-
-def a0081_step_date() -> None:
-    from datetime import date as _date
-    _a0081_restate(A0081_STEP_FLAG, _date(2026, 12, 12),
-                   "SAP reja / fakt · A0081 — har bosqich o'z SAP sanasida, 12 dekabrdan",
-                   "A0081: F00002329 14 dekabr — 50 (1867362); 1866225 (30) 13 dekabrda.")
-
-
-def _a0081_restate(flag: str, day, title: str, note: str) -> None:
     from app.models import PPDaily
     from app.routers.production import _rejoin_lines, _sap_pairs
     from app.services import pp_catalog
 
+    title = "SAP reja / fakt · A0081 — buyurtmaning birinchi bosqichi sanasida, 12 dekabrdan"
+    day = _date(2026, 12, 12)
     wc = "A0081"
     db = SessionLocal()
     try:
@@ -14055,7 +14025,8 @@ def _a0081_restate(flag: str, day, title: str, note: str) -> None:
         db.commit()
         print(f"[startup] A0081 own date: {done}")
         _dm_report("ok", title, status=f"{len(done)} brigadir",
-                   notes=[("ℹ️", note)])
+                   notes=[("ℹ️", "A0081: buyurtma reja va «Поставлено» bir marta, birinchi "
+                                 "bosqich sanasida (masalan 1864831 — 30, 12 dekabr).")])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] A0081 own date failed: {exc}")
@@ -14077,6 +14048,16 @@ def _a0081_restate(flag: str, day, title: str, note: str) -> None:
 # (And as `…_dec09d`: `…_dec09c` dropped S00001437's row — 0 for the pair,
 # 240 for its 0040 — before `_sap_row_empty` read `sap_by_op`.)
 A1231_LONE_FLAG = "oneshot:a1231_lone_step_own_date_dec09d"
+
+# v4.865.0 (Sunday → Monday) and v4.866.0 (each step on its own date) were
+# reverted on 2026-12-14 on the operator's word — «SAP plan was perfect but it
+# changed to all incorrect now». Their one-shots had restated A0081 from 12.12
+# under those rules; this restates it once more under the order-start rule.
+A0081_BACK_FLAG = "oneshot:a0081_back_to_order_start_dec14"
+
+
+def a0081_back_to_start() -> None:
+    a0081_own_date(A0081_BACK_FLAG)
 
 
 def a1231_lone_own_date() -> None:

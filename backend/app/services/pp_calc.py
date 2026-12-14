@@ -311,12 +311,9 @@ OWN_DATE_FROM = date(2026, 12, 8)
 # order's «Поставлено» with it, on the same day — never the finish day, never
 # twice. Its start is read at A0081 alone (Suvonov's teams share one start).
 # Team → first day.
-# A0081 stood here 12–14 Dec 2026 and moved to `STEP_DATE_TEAMS` (each step on
-# its own date) on the 14th: order 1866225 (F00002329, 30) had its A0081 step on
-# Sunday 13.12 with 30 CONFIRMED — the team works Sundays — and still read on the
-# 14th beside 1867362 (50), «it's 50». Step-by-step is the one rule all three of
-# the operator's cases agree with (1864831 → 12.12, 1865782 → 14.12, 50 today).
-OWN_DATE_TEAMS: dict[str, date] = {}
+OWN_DATE_TEAMS: dict[str, date] = {
+    "A0081": date(2026, 12, 12),
+}
 
 
 def own_group(day, wc) -> str | None:
@@ -331,19 +328,6 @@ def own_group(day, wc) -> str | None:
         return "S"
     since = OWN_DATE_TEAMS.get(w)
     return w if since is not None and d >= since else None
-
-
-# …and at those teams an order whose first step is dated a SUNDAY starts on the
-# Monday (2026-12-14, the operator): Конфитюр Малиновый F00000561, order 1865782
-# (30) — 0020 at A0081 dated Sunday 13.12, 0040 Monday 14.12 — read on the 13th
-# and «—» on the 14th, the day the team made it: «it didn't change, fix it».
-# Saturday stays a working day (1864831 keeps 12.12). Suvonov's teams are not
-# touched.
-def own_start(group, d):
-    """The day an order whose first step at `group` is dated `d` counts on."""
-    if d is not None and group in OWN_DATE_TEAMS and d.weekday() == 6:
-        return d + timedelta(days=1)
-    return d
 
 
 def own_date(day, wc) -> bool:
@@ -449,7 +433,6 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
 # product's steps at other teams keep their own rule. Team → first day.
 STEP_DATE_TEAMS: dict[str, date] = {
     "A2751": date(2026, 12, 11),
-    "A0081": date(2026, 12, 12),    # 2026-12-14 — see `OWN_DATE_TEAMS`
 }
 
 
@@ -622,7 +605,7 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
             g = own_group(d, op.get("wc"))
             if g is None:
                 continue
-            od = own_start(g, _as_day(op.get("date")))
+            od = _as_day(op.get("date"))
             k = (op.get("order"), g)
             if od is not None and (k not in started or od < started[k]):
                 started[k] = od
