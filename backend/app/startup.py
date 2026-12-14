@@ -13904,6 +13904,18 @@ def s1864_pieces_as_kg() -> None:
                           "ПФ Ананас конфи на Экзот мини — buyurtma 1865429: 0040 605 ШТ → 4.84 КГ.")
 
 
+# S00001865 (ПФ Конфи апельсинка мини, order 1867574: 0040 580 ШТ → 4.64 kg) —
+# added to `pp_parser.PIECES_AS_KG` on 2026-12-14; its line read «SAP reja» 585
+# (4.64 + 580 summed, two steps in two units). Restated alike.
+S1865_KG_FLAG = "oneshot:s00001865_pieces_as_kg_dec14"
+
+
+def s1865_pieces_as_kg() -> None:
+    _pieces_as_kg_restate("S00001865", S1865_KG_FLAG,
+                          "Faza · S00001865 — dona bosqichlari kilogrammda",
+                          "ПФ Конфи апельсинка мини — buyurtma 1867574: 0040 580 ШТ → 4.64 КГ.")
+
+
 def _pieces_as_kg_restate(sku: str, flag: str, title: str, note: str) -> None:
     from datetime import date as _date
     from sqlalchemy.orm.attributes import flag_modified
