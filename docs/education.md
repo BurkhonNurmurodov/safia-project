@@ -279,7 +279,8 @@ handbook INSIDE the app, in the IMS's language and theme.
   slider and SMART; the employee's road — onboarding, the succession switch,
   turnover's cost; communication — the loop, feedback, conflicts). It comes with
   its OWN «Mualliflar» credits (in the footer, the designer's `.crd`, and a
-  byline under the hero) — kept as designed. Same wiring, palette and tokens as
+  byline under the hero) — kept as designed; its content authors and expert
+  review are HR's own since the same day (see «Every guide's credits»). Same wiring, palette and tokens as
   the quality guide (its adapting script grew out of that one); its own light
   touches: the KPI slider's plan mark is navy, the pink labels on the cards
   (`.tdf small`, `.mp small`) and the pill take the deeper ink, the credits'
@@ -349,7 +350,7 @@ admins and top management».
   at 1152×648 — wide enough that no guide's header menu wraps in Russian —
   scaled and encoded to WebP in the page. Re-run it when a guide changes.
 
-## The Kaizen guide's credits «Mualliflar» (2026-12-14)
+## Every guide's credits «Mualliflar» (2026-12-14)
 
 The operator asked for a film-titles «Mualliflar» section at the very end of
 a guide's page, before the footer: «Veb-sahifa oxiriga "Mualliflar" (kino
@@ -377,3 +378,24 @@ mascot `img/crd.jpg`, a byline under the hero's title). It went into
 - **The mascot** is the operator's 1500×2000 picture made 4:5 like the
   guide's others (720×900): the backdrop's edge columns stretched 50px a side,
   nothing of the figure cropped.
+- **Then on every guide** (the same day, the operator: «Qolgan saytlarga ham
+  qo'yilsin, bir xil bo'ladi faqat ayrimlarida quyidagilar o'zgaradi»): the
+  SAME block, byline and mascot copied into `mehnat-muhofazasi`,
+  `yacheyka-tashkil-qilish` and `sifat-va-oziq-ovqat-xavfsizligi` (each
+  `img/crd.jpg` is the Kaizen one; the safety guide, which has no `J`, gets
+  its own one-line `J` with the block). The rows are Kaizen's except two, by
+  the operator's list:
+
+  | guide | Mazmun mualliflari | Ekspert koʻrigi |
+  |---|---|---|
+  | Kaizen, Yacheyka | Kaizen boʻlimi mutaxassislari | Xusanov Azimjon Davron oʻgʻli |
+  | Mehnat muhofazasi | Mehnatni muhofaza qilish, texnika va yongʻin xavfsizligi boʻlimi mutaxassislari | Shamsiyev Eldar Daniyarovich |
+  | HR | HR boʻlimi mutaxassislari | Narzullayeva Nargiza Rustamovna |
+  | Sifat (and «НАССР на русско-узбекском», the same guide) | Sifat nazorati boʻlimi mutaxassislari | Soy Tatyana Vilgelmovna |
+
+  Names were sent in capitals and are written like the other rows (Surname
+  Name Patronymic, Cyrillic in Ўз / Ру). **HR keeps its designer's own
+  credits** (`t.cr` in `D`, drawn in the footer) — only these two rows
+  changed, and its English names now follow the IMS spelling like the others.
+  The three guides' thumbnails were re-shot (the byline is on the hero); HR's
+  hero did not change.

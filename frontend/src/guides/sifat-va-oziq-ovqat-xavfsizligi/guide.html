@@ -10,7 +10,7 @@
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}if(window.parent!==window)document.documentElement.dataset.framed=''</script>
 <title>Sifat va oziq-ovqat xavfsizligi · Safia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,600&family=Montserrat:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400;1,600&family=Montserrat:wght@600;700;800&display=swap">
 <style>
 /* VOICE   occasion: a quality and food-safety handbook for production staff — clear, practical, visual
    IDEA    Safia deck: navy stage, pink brand ink, the 3D chef girl opening each of seven sections
@@ -76,7 +76,7 @@ html[data-framed] .back{display:grid}
 .hero{padding-top:clamp(28px,4vw,56px);position:relative;overflow:hidden}
 .hero-g{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,4vw,56px);align-items:center}
 .hero-t>*{animation:up .8s cubic-bezier(.2,.7,.2,1) both}
-.hero-t>*:nth-child(2){animation-delay:.08s}.hero-t>*:nth-child(3){animation-delay:.16s}.hero-t>*:nth-child(4){animation-delay:.24s}.hero-t>*:nth-child(5){animation-delay:.32s}
+.hero-t>*:nth-child(2){animation-delay:.08s}.hero-t>*:nth-child(3){animation-delay:.16s}.hero-t>*:nth-child(4){animation-delay:.24s}.hero-t>*:nth-child(5){animation-delay:.32s}.hero-t>*:nth-child(6){animation-delay:.4s}
 @keyframes up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 .pill{display:inline-block;padding:8px 16px;border-radius:999px;background:color-mix(in srgb,var(--pink) 18%,transparent);color:var(--pink);font-weight:700;font-size:14px}
 h1{font-size:clamp(36px,5.2vw,64px);font-weight:800;margin:18px 0}
@@ -592,6 +592,37 @@ h3{font-size:clamp(24px,2.6vw,32px);font-weight:800;margin-bottom:16px}
 [data-theme=light] .tlb.b{color:#0B5232}
 [data-theme=light] .zh p span{color:#454B70}
 [data-theme=light] .z3 .zh p span{color:#7E0F40}
+/* ===== «Mualliflar» (#crd) — the credits, film-titles style: the page's last section, just before the footer.
+   ONE self-contained block: its own tokens, resets and motion. Dark = exactly the design's navy / white / pink;
+   light = the guide's light palette, so the page never turns dark at its end. */
+.crd{--c-bg:var(--bg,#0D1330);--c-ink:var(--ink,#FFFFFF);--c-pink:var(--pink,#F2679A);--c-mut:var(--mut,#B3BADB);--c-ver:#7F88B5;--c-line:var(--line,#2E3A6E);background:var(--c-bg);color:var(--c-ink);padding:clamp(24px,4vw,48px) max(5vw,16px) clamp(40px,6vw,72px);border-bottom:1px solid var(--c-line);text-align:center}
+[data-theme=light] .crd{--c-ver:#6B7399}
+#main:has(> .crd:last-child) + .foot,.crd + .foot{border-top:0}
+.crd-w{max-width:1200px;margin:0 auto}
+.crd-m{width:clamp(180px,19vw,236px);margin:0 auto clamp(24px,3vw,36px)}
+.crd-m img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:28px;animation:crdFloat 6s ease-in-out infinite}
+@keyframes crdFloat{50%{transform:translateY(-12px)}}
+.crd-k{margin:0 0 12px;font:800 13px/1.4 var(--hd);text-transform:uppercase;letter-spacing:.16em;color:var(--c-pink)}
+.crd-h{margin:0 0 clamp(32px,4vw,48px);font:800 clamp(26px,3vw,38px)/1.15 var(--hd);letter-spacing:-.01em;color:var(--c-ink);text-wrap:balance}
+.crd-l{max-width:760px;margin:0 auto;padding:0;display:grid;gap:20px}
+.crd-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:baseline}
+.crd dt,.crd dd{margin:0;padding:0;border:0;background:none}
+.crd dt{text-align:right;font:700 12px/1.4 var(--hd);text-transform:uppercase;letter-spacing:.12em;color:var(--c-pink)}
+.crd dd{text-align:left;display:grid;gap:8px;font:400 18px/1.4 var(--bd);color:var(--c-ink)}
+.crd-n{display:block}
+.crd-p{display:block;margin-top:2px;font-size:14px;color:var(--c-mut)}
+.crd-d{display:block;width:44px;height:3px;border-radius:3px;background:var(--c-pink);margin:clamp(36px,4vw,52px) auto 20px}
+.crd-t{margin:0;font:italic 400 17px/1.5 var(--bd);color:var(--c-mut)}
+.crd-v{margin:12px 0 0;font:700 12px/1.4 var(--hd);text-transform:uppercase;letter-spacing:.12em;color:var(--c-ver)}
+html.js .crd-w[data-go]>*{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--i,0)*.1s)}
+html.js .crd-w[data-go].go>*{opacity:1;transform:none}
+@media (max-width:560px){.crd-r{grid-template-columns:minmax(0,1fr);gap:6px}.crd dt,.crd dd{text-align:center}.crd dd{font-size:17px}}
+@media (prefers-reduced-motion:reduce){.crd *{animation:none!important;transition:none!important}html.js .crd-w[data-go]>*{opacity:1;transform:none}}
+/* the hero's byline — who made it, and the way down to the credits */
+.byl{display:block;width:fit-content;max-width:100%;margin-top:20px;padding-top:12px;border-top:1px solid var(--line);font:400 15px/1.5 var(--bd);color:var(--mut);text-decoration:none}
+.byl span{color:var(--pink);font-weight:600;white-space:nowrap}
+.byl i{font-style:normal}
+.byl:hover span{text-decoration:underline;text-underline-offset:3px}
 </style>
 </head>
 <body>
@@ -628,6 +659,30 @@ function WHEEL(items, colors, center, cls) {
   return `<div class="wheel ${cls || ''}">${svg}</svg>${btn}<div class="wc">${center}</div></div>`;
 }
 
+// «Mualliflar» — who made this guide, in each of its languages (names: Cyrillic
+// in uzc / ru, the IMS's English spelling in en). Joined onto D as t.crd.
+const CRD_T = {
+  uz: { kick: 'Mualliflar', h: 'Bu qoʻllanma ustida ishlaganlar', by: 'Tayyorladi: SAFIA Ishlab chiqarish boʻlimi', go: 'Mualliflar',
+    rows: [['Gʻoya va rahbarlik', [['Mamatov Maksudjon Mashrabjanovich'], ['Roʻziyev Turgʻun Muxtor oʻgʻli']]], ['Mazmun mualliflari', [['Sifat nazorati boʻlimi mutaxassislari']]], ['Ekspert koʻrigi', [['Soy Tatyana Vilgelmovna']]], ['Dizayn va ishlab chiqish', [['Mustafakulov Abbos Valijonovich']]], ['Tasdiqladi', [['Mamatov Maksudjon Mashrabjanovich', 'Ishlab chiqarish direktori']]]],
+    thanks: 'Oʻz tajribasini boʻlishgan barcha hamkasblarga rahmat.', ver: 'Versiya 1.0 · Dekabr 2026 · SAFIA' },
+  uzc: { kick: 'Муаллифлар', h: 'Бу қўлланма устида ишлаганлар', by: 'Тайёрлади: SAFIA Ишлаб чиқариш бўлими', go: 'Муаллифлар',
+    rows: [['Ғоя ва раҳбарлик', [['Маматов Максуджон Машрабжанович'], ['Рўзиев Турғун Мухтор ўғли']]], ['Мазмун муаллифлари', [['Сифат назорати бўлими мутахассислари']]], ['Эксперт кўриги', [['Сой Татьяна Вильгельмовна']]], ['Дизайн ва ишлаб чиқиш', [['Мустафакулов Аббос Валижонович']]], ['Тасдиқлади', [['Маматов Максуджон Машрабжанович', 'Ишлаб чиқариш директори']]]],
+    thanks: 'Ўз тажрибасини бўлишган барча ҳамкасбларга раҳмат.', ver: 'Версия 1.0 · Декабрь 2026 · SAFIA' },
+  ru: { kick: 'Авторы', h: 'Над этим пособием работали', by: 'Подготовлено: производственный отдел SAFIA', go: 'Авторы',
+    rows: [['Идея и руководство', [['Маматов Максуджон Машрабжанович'], ['Рузиев Тургун Мухтор угли']]], ['Авторы содержания', [['Специалисты отдела контроля качества']]], ['Экспертная проверка', [['Сой Татьяна Вильгельмовна']]], ['Дизайн и разработка', [['Мустафакулов Аббос Валижонович']]], ['Утвердил', [['Маматов Максуджон Машрабжанович', 'Директор по производству']]]],
+    thanks: 'Спасибо всем коллегам, которые поделились своим опытом.', ver: 'Версия 1.0 · Декабрь 2026 · SAFIA' },
+  en: { kick: 'Credits', h: 'The people behind this guide', by: 'Prepared by: SAFIA Production Department', go: 'Credits',
+    rows: [['Concept and leadership', [['Mamatov Maksudjon Mashrabjanovich'], ['Ruziyev Turghun Mukhtor ughli']]], ['Content authors', [['Quality control department specialists']]], ['Expert review', [['Soy Tatyana Vilgelmovna']]], ['Design and development', [['Mustafakulov Abbos Valijonovich']]], ['Approved by', [['Mamatov Maksudjon Mashrabjanovich', 'Production Director']]]],
+    thanks: 'Thanks to every colleague who shared their experience.', ver: 'Version 1.0 · December 2026 · SAFIA' },
+};
+Object.keys(CRD_T).forEach(k => { D[k].crd = CRD_T[k]; });
+// The byline under the hero's title, and the credits section itself (the last
+// thing in <main>, so the footer follows it). data-go = the page's reveal.
+const BYL = c => `<a class="byl" href="#crd">${c.by} · <span>${c.go} <i aria-hidden="true">↓</i></span></a>`;
+function CRD(c) {
+  return `<section class="crd" id="crd" aria-labelledby="crd-h"><div class="crd-w" data-go><figure class="crd-m"><img src="img/crd.jpg" alt="" width="720" height="900" loading="lazy"></figure><p class="crd-k" style="--i:1">${c.kick}</p><h2 class="crd-h" id="crd-h" style="--i:1">${c.h}</h2><dl class="crd-l" style="--i:2">${J(c.rows, r => `<div class="crd-r"><dt>${r[0]}</dt><dd>${J(r[1], p => `<span class="crd-n">${p[0]}${p[1] ? `<small class="crd-p">${p[1]}</small>` : ''}</span>`)}</dd></div>`)}</dl><span class="crd-d" style="--i:3" aria-hidden="true"></span><p class="crd-t" style="--i:3">${c.thanks}</p><p class="crd-v" style="--i:3">${c.ver}</p></div></section>`;
+}
+
 function TPL(t, I) {
   const secIc = SECIC(I);
   const head = n => { const S = t.secs[n - 1]; return `<header class="sh rv"><div><p class="kick">${t.sec.replace('{n}', n)}</p><h2>${S.n}</h2><ul class="ruled">${J(S.items, x => `<li>${x}</li>`)}</ul></div><figure class="mascot"><img src="${IMG['s' + n + '.jpg']}" alt="" loading="lazy" width="720" height="900"></figure></header>`; };
@@ -643,7 +698,7 @@ function TPL(t, I) {
 
   // hero + overview
   const hs = t.ov.house;
-  h += `<section class="band hero" id="top"><div class="wrap hero-g"><div class="hero-t"><span class="pill">${t.hero.badge}</span><h1>${t.hero.h}</h1><p class="lead">${t.hero.sub}</p><div class="cta"><a class="btn" href="#s1">${t.hero.cta}${I.down}</a><a class="btn ghost" href="#ov">${t.hero.cta2}</a></div><ul class="dots">${J(secIc, (ic, i) => `<li><a href="#s${i + 1}" title="${t.secs[i].n}">${ic}</a></li>`)}</ul></div><figure class="hero-p"><img src="img/hero.jpg" alt="" width="720" height="900"></figure></div></section>`;
+  h += `<section class="band hero" id="top"><div class="wrap hero-g"><div class="hero-t"><span class="pill">${t.hero.badge}</span><h1>${t.hero.h}</h1><p class="lead">${t.hero.sub}</p>${BYL(t.crd)}<div class="cta"><a class="btn" href="#s1">${t.hero.cta}${I.down}</a><a class="btn ghost" href="#ov">${t.hero.cta2}</a></div><ul class="dots">${J(secIc, (ic, i) => `<li><a href="#s${i + 1}" title="${t.secs[i].n}">${ic}</a></li>`)}</ul></div><figure class="hero-p"><img src="img/hero.jpg" alt="" width="720" height="900"></figure></div></section>`;
   h += `<section class="band alt" id="ov"><div class="wrap ov-g"><div><h2 class="rv">${t.ov.h}</h2>${lead(t.ov.lead)}<ol class="phs">${J(t.secs, (S, i) => `<li class="rv"><a href="#s${i + 1}"><span class="ic solid">${secIc[i]}</span><span class="pt2"><b>${S.n}</b><span>${S.d}</span></span><span class="ar">${I.arrow}</span></a></li>`)}</ol></div><figure class="house rv" data-go><div class="hs hs-top"><span class="ic">${I.shield}</span><b>${hs.top}</b></div><div class="hs hs-mid"><b>${hs.mid}</b><span>${hs.midS}</span></div><div class="hs-cols"><div class="hs hs-c"><b>${hs.p1}</b><span>${hs.p1s}</span></div><div class="hs hs-c"><b>${hs.p2}</b><span>${hs.p2s}</span></div></div><div class="hs hs-base"><b>${hs.base}</b></div></figure></div></section>`;
 
   // ===== 1
@@ -720,6 +775,7 @@ function TPL(t, I) {
   h += blk(d7, `<div class="banner"><span class="ic">${I.flag}</span><p><b>${d7.def}</b></p></div><p class="k">${I.flag}${d7.k}</p><figure class="line" data-go><span class="ln-lb">${d7.line}</span><div class="ln"><i class="ln-dot"></i>${J(d7.ex, (x, n) => `<div class="ccp" style="--p:${16 + n * 22.5};--i:${n}"><span class="fl">${I.flag}</span><b>${x}</b></div>`)}</div></figure><p class="k">${I.list}${d7.kk}</p><div class="g4">${J(d7.each, (x, n) => `<div class="card pc"><span class="pn">${n + 1}</span><span class="ic tint">${[I.ruler, I.eye, I.repeat, I.file][n]}</span><b>${x[0]}</b><p>${x[1]}</p></div>`)}</div>`);
   h += blk(e7, `<div class="two">${J(e7.docs, x => `<div class="card doc"><span class="ic solid">${I.file}</span><div><b>${x[0]}</b><p>${x[1]}</p></div></div>`)}</div>`);
   h += `</div></section>`;
+  h += CRD(t.crd);
   return h;
 }
 

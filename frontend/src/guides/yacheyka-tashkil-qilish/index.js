@@ -2,6 +2,7 @@
 // handbook on setting up a lean production cell, as ONE document for an
 // <iframe srcdoc> (why not an .html of its own: ../mehnat-muhofazasi/index.js).
 import html from "./guide.html?raw";
+import crd from "./img/crd.jpg";
 import hero from "./img/hero.jpg";
 import logo from "./img/logo.png";
 import s1 from "./img/s1.jpg";
@@ -11,6 +12,6 @@ import s4 from "./img/s4.jpg";
 import { withPictures } from "../srcdoc";
 
 export default withPictures(html, {
-  "hero.jpg": hero, "logo.png": logo,
+  "crd.jpg": crd, "hero.jpg": hero, "logo.png": logo,
   "s1.jpg": s1, "s2.jpg": s2, "s3.jpg": s3, "s4.jpg": s4,
 });
