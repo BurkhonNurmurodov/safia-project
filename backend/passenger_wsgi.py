@@ -438,6 +438,8 @@ try:
     a0081_back_to_start()                     # 14 Dec: A0081 restated again after the revert (once)
     from app.startup import a0081_rejoin_every_line
     a0081_rejoin_every_line()                 # 14 Dec: A0081 lines added after 12.12 re-joined (once)
+    from app.startup import f561_sunday_to_monday
+    f561_sunday_to_monday()                   # 14 Dec: F00000561's Sunday order at A0081 on Monday (once)
     from app.startup import s1863_pieces_as_kg
     s1863_pieces_as_kg()                      # 12 Dec: S00001863's piece steps in kg (once)
     from app.startup import s1864_pieces_as_kg

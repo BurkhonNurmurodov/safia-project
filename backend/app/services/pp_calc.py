@@ -330,6 +330,25 @@ def own_group(day, wc) -> str | None:
     return w if since is not None and d >= since else None
 
 
+# …and ONE product there whose order, started on a SUNDAY, counts on the Monday
+# (2026-12-14, the operator): Конфитюр Малиновый F00000561, order 1865782 (30) —
+# its first A0081 step dated Sunday 13.12, its 0040 Monday 14.12 — read «—» on
+# the 14th: «it should be 30». The rule for the whole team (v4.865.0) moved
+# F00002329's Sunday order onto Monday too and was reverted, so it is THIS
+# product's alone. (SKU, team) → first day.
+SUNDAY_TO_MONDAY: dict[tuple[str, str], date] = {
+    ("F00000561", "A0081"): date(2026, 12, 13),
+}
+
+
+def own_start(sku, wc, d):
+    """The day an order whose first step at `wc` is dated `d` counts on."""
+    since = SUNDAY_TO_MONDAY.get((_key(sku), _key(wc)))
+    if d is not None and since is not None and d >= since and d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
 def own_date(day, wc) -> bool:
     """Does a step at `wc` count on its order's start date on `day`? THE test."""
     return own_group(day, wc) is not None
@@ -627,7 +646,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
             g = own_group(d, op.get("wc"))
             if g is None:
                 continue
-            od = _as_day(op.get("date"))
+            od = own_start(op.get("sku") or (order_sku or {}).get(op.get("order")),
+                           op.get("wc"), _as_day(op.get("date")))
             k = (op.get("order"), g)
             if od is not None and (k not in started or od < started[k]):
                 started[k] = od

@@ -95,6 +95,20 @@ class OwnDateA0081(unittest.TestCase):
         kept, _ = ops_for_day(later, self.DUE, D12, self.SKU, {("1864831", "A0081"): D12})
         self.assertEqual(len(kept), 1)
 
+    def test_f561_sunday_start_counts_on_monday(self):
+        # 1865782: 0020 Sunday 13.12, 0040 Monday 14.12 → once, on 14.12
+        ops = [{"order": "1865782", "op": "0020", "wc": "A0081", "plan": 30.0, "date": "2026-12-13"},
+               {"order": "1865782", "op": "0040", "wc": "A0081", "plan": 30.0, "date": "2026-12-14"}]
+        due, sku = {"1865782": date(2026, 12, 14)}, {"1865782": "F00000561"}
+        self.assertEqual(ops_for_day(ops, due, date(2026, 12, 13), sku)[0], [])
+        self.assertEqual(len(ops_for_day(ops, due, date(2026, 12, 14), sku)[0]), 2)
+
+    def test_another_products_sunday_start_stays(self):
+        ops = [{"order": "1866225", "op": "0020", "wc": "A0081", "plan": 30.0, "date": "2026-12-13"}]
+        due, sku = {"1866225": date(2026, 12, 14)}, {"1866225": "F00002329"}
+        self.assertEqual(len(ops_for_day(ops, due, date(2026, 12, 13), sku)[0]), 1)
+        self.assertEqual(ops_for_day(ops, due, date(2026, 12, 14), sku)[0], [])
+
     def test_before_its_date_the_finish_day_answers(self):
         kept, _ = ops_for_day(self.OPS, self.DUE, date(2026, 12, 11), self.SKU)
         self.assertEqual(kept, [])

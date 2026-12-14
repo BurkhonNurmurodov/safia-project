@@ -14060,6 +14060,63 @@ def a0081_back_to_start() -> None:
     a0081_own_date(A0081_BACK_FLAG)
 
 
+# `pp_calc.SUNDAY_TO_MONDAY` (2026-12-14): F00000561 at A0081 — order 1865782,
+# started Sunday 13.12, counts on the 14th. Its line alone is cleared from
+# 13.12 and re-joined, for every unit whose catalog held it on any of those days.
+F561_SUNDAY_FLAG = "oneshot:f00000561_a0081_sunday_to_monday_dec14"
+
+
+def f561_sunday_to_monday() -> None:
+    from datetime import date as _date, timedelta as _td
+    from app.models import Manager, PPDaily
+    from app.routers.production import _autofill_off_ids, _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · F00000561 A0081 — yakshanba buyurtmasi dushanbada"
+    day = _date(2026, 12, 13)
+    last = datetime.now(timezone.utc).date() + _td(days=1)
+    pair = ("F00000561", "A0081")
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=F561_SUNDAY_FLAG).first():
+            return
+        done = []
+        off = _autofill_off_ids(db)
+        for (mid,) in db.query(Manager.id).order_by(Manager.id).all():
+            if mid in off:
+                continue
+            held, d = False, day
+            while d <= last and not held:
+                held = any(p[0].strip().upper() == pair[0] and p[1].strip().upper() == pair[1]
+                           for p in _sap_pairs(pp_catalog.at(db, mid, d).lines))
+                d += _td(days=1)
+            if not held:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.sap_code == pair[0],
+                                            PPDaily.work_center == pair[1]).all()
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, {pair}, since=day, commit=False, force=True)
+            db.flush()
+            done.append((mid, len(rows), res.get("rows", 0)))
+        db.add(AppSetting(key=F561_SUNDAY_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] F00000561 Sunday → Monday: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   notes=[("ℹ️", "1865782 (Малиновый конфитюр, 30) — 13 dekabr (yakshanba) "
+                                 "o'rniga 14 dekabrda.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] F00000561 Sunday → Monday failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # …and the A0081 restates above (`a0081_own_date`, the reverted Sunday and
 # step-date ones, `a0081_back_to_start`) each ZEROED every A0081 row from 12.12
 # and deleted the empty ones, but re-joined only the pairs the unit's catalog held
