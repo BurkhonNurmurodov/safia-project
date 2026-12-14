@@ -272,6 +272,24 @@ handbook INSIDE the app, in the IMS's language and theme.
     («fayl «…»»).
 
   `at_most=1`, as for the kaizen and quality guides.
+- **The fifth guide — «HR: jamoa va kommunikatsiya»** (`hr-jamoa-va-kommunikatsiya`,
+  2026-12-14; the operator, sending its zip: «Shu saytni ham joylab ber, HRniki
+  bu»). HR's handbook for staff and managers in four sections (Safia's culture —
+  mission, values, corporate principles; motivation and KPI with the plan
+  slider and SMART; the employee's road — onboarding, the succession switch,
+  turnover's cost; communication — the loop, feedback, conflicts). It comes with
+  its OWN «Mualliflar» credits (in the footer, the designer's `.crd`, and a
+  byline under the hero) — kept as designed. Same wiring, palette and tokens as
+  the quality guide (its adapting script grew out of that one); its own light
+  touches: the KPI slider's plan mark is navy, the pink labels on the cards
+  (`.tdf small`, `.mp small`) and the pill take the deeper ink, the credits'
+  version line `#6B7399`. What stays under 4.5:1 in light is the design's own
+  in both themes (the watermark numbers `.pn`).
+  **No material was named**, so `startup.hr_guide_link` (`HR_GUIDE_FLAG`)
+  points a link material titled like the guide (its four languages, or
+  «HR (jamoa va kommunikatsiya)» and similar spellings) at it, `at_most=1`, and
+  when none exists ADDS one — «HR: jamoa va kommunikatsiya» in the HR
+  department, no author (`_point_material_at_guide`'s new `create`).
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs

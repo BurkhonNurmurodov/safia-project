@@ -41,6 +41,15 @@ export const GUIDES = {
     },
     load: () => import("./sifat-va-oziq-ovqat-xavfsizligi/index.js"),
   },
+  "hr-jamoa-va-kommunikatsiya": {
+    title: {
+      uz: "HR: jamoa va kommunikatsiya",
+      uz_cyrl: "HR: жамоа ва коммуникация",
+      ru: "HR: команда и коммуникация",
+      en: "HR: teamwork and communication",
+    },
+    load: () => import("./hr-jamoa-va-kommunikatsiya/index.js"),
+  },
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;

@@ -17328,6 +17328,15 @@ QUALITY_GUIDE_TITLES = ("качество и пищевая безопаснос
 QUALITY_GUIDE_PATH = "/education/guide/sifat-va-oziq-ovqat-xavfsizligi"
 HACCP_GUIDE_FLAG = "oneshot:haccp_ru_uz_guide_link_dec10"
 HACCP_GUIDE_TITLES = ("НАССР на русско-узбекском",)   # «HACCP» in either alphabet — lookalikes=True
+HR_GUIDE_FLAG = "oneshot:hr_guide_link_dec14"
+HR_GUIDE_TITLE = "HR: jamoa va kommunikatsiya"
+HR_GUIDE_TITLES = ("hr: jamoa va kommunikatsiya", "hr jamoa va kommunikatsiya",
+                   "hr (jamoa va kommunikatsiya)", "hr - jamoa va kommunikatsiya",
+                   "hr — jamoa va kommunikatsiya", "hr. jamoa va kommunikatsiya",
+                   "jamoa va kommunikatsiya",
+                   "hr: жамоа ва коммуникация", "hr: команда и коммуникация",
+                   "hr: teamwork and communication")
+HR_GUIDE_PATH = "/education/guide/hr-jamoa-va-kommunikatsiya"
 
 # Every apostrophe an Uzbek title is typed with — ʻ ʼ ‘ ’ ` ´ — read as one.
 _APOSTROPHES = str.maketrans({c: "'" for c in "\u02bb\u02bc\u2018\u2019`\u00b4"})
@@ -17345,7 +17354,8 @@ def _fold_title(text: str | None) -> str:
 
 def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
                              name: str, who: str, at_most: int | None = None,
-                             lookalikes: bool = False, files: bool = False) -> None:
+                             lookalikes: bool = False, files: bool = False,
+                             create: tuple[str, str] | None = None) -> None:
     """Point the «Materiallar» LINK material(s) titled one of `titles` (folded
     — `_fold_title`) at the in-app guide `path` on the platform's own address,
     which `MaterialList` opens inside the app (`utils/openLink.appPath`) and the
@@ -17358,7 +17368,10 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
     (`_LOOKALIKES`). `files` takes a FILE material of that title too: it gets
     the guide's address, which every reader of a material follows before its
     file (the list opens it, the bot sends it); its file is not deleted — the
-    archive copy and `file_id` stay, and the report names the file."""
+    archive copy and `file_id` stay, and the report names the file.
+    `create` = (department, title): when NO material matched, a link material
+    of that title is added to that department instead (no author — the card
+    names none), so the guide is on «Materiallar» either way."""
     from urllib.parse import urlsplit
     from app.models import AssessmentMaterial
 
@@ -17392,12 +17405,31 @@ def _point_material_at_guide(flag: str, titles: tuple[str, ...], path: str,
                for m in rows if m.url != url]
         had_file = any(not m.url for m in rows)
         now = datetime.now(timezone.utc)
+        made = None
+        if not rows and create:
+            made = AssessmentMaterial(department=create[0], title=create[1], note=None,
+                                      name=(host[4:] if host.startswith("www.") else host)[:255],
+                                      url=url, file_id="", created_by=None)
+            db.add(made)
+            db.flush()   # its id, for the flag and the report
         for m in rows:
             if m.url != url:
                 m.url, m.name = url, host[4:] if host.startswith("www.") else host
                 m.updated_at, m.updated_by = now, f"startup · {who}"
-        db.add(AppSetting(key=flag, value=f"{len(was)} of {len(rows)} · {now.isoformat()}"))
+        db.add(AppSetting(key=flag, value=(f"added #{made.id} · {now.isoformat()}" if made is not None else
+                                           f"{len(was)} of {len(rows)} · {now.isoformat()}")))
         db.commit()
+        if made is not None:
+            print(f"[startup] {who}: no material matched — added #{made.id} «{made.title}» → {url}")
+            _dm_report("ok", title,
+                       status="Shu nomli material yo'q edi — yangisi qo'shildi",
+                       rows=[("🔗", "Qo'llanma manzili", url),
+                             ("📄", "Yangi material", f"#{made.id} «{made.title}» · {create[0]}")],
+                       notes=[("ℹ️", "U «Ta'lim» → «Materiallar»da qo'llanma kartasi bo'lib turadi: bosilganda "
+                                     "IMS ichida, to'liq ekranda ochiladi. Nomini yoki bo'limini «Tahrirlash» "
+                                     "orqali o'zgartirsa bo'ladi.")],
+                       open=("Ta'lim", "/education"))
+            return
         print(f"[startup] {who}: {len(was)} of {len(rows)} material(s) → {url}")
         if rows:
             _dm_report("ok", title,
@@ -17464,6 +17496,18 @@ def haccp_guide_link() -> None:
     _point_material_at_guide(HACCP_GUIDE_FLAG, HACCP_GUIDE_TITLES, QUALITY_GUIDE_PATH,
                              "НАССР на русско-узбекском", "haccp_guide_link", at_most=1,
                              lookalikes=True, files=True)
+
+
+def hr_guide_link() -> None:
+    """«HR: jamoa va kommunikatsiya» — HR's handbook on teamwork and
+    communication — on «Materiallar» (2026-12-14, the operator, sending its
+    zip: «Shu saytni ham joylab ber, HRniki bu»). No material was named: a link
+    material of that title (any of the guide's four languages, or a plain
+    spelling of it) is pointed at the guide; none → one is ADDED to the HR
+    department. One material only, as for the kaizen and quality guides."""
+    _point_material_at_guide(HR_GUIDE_FLAG, HR_GUIDE_TITLES, HR_GUIDE_PATH,
+                             HR_GUIDE_TITLE, "hr_guide_link", at_most=1,
+                             create=("hr", HR_GUIDE_TITLE))
 
 
 # ── 9 Dec: «SAP fayllari» into the Production app (docs/navigation-and-shell.md) ──
