@@ -115,7 +115,9 @@ was built and dropped the same day: it duplicated that card.)
   nothing stored — by the audit KPI's own rule (`tech_audit.division_keys`: the
   FIRST code the name carries that is a cell of ours — «9422 - Фасовка
   самса,9122 - …» is 9422's, 2026-12-02 — `PANEL_WORKSHOP_CELL` for a workshop
-  still named by an old code), against ONE cell map for the period (as on its last day,
+  still named by an old code; an AXO room — «1 - Ахо оформления пирожный 4611
+  (кру)» — on NO cell whatever code it carries, 2026-12-14, `tech_audit._AXO`,
+  the record in docs/tasker.md «Tasker natijalari»), against ONE cell map for the period (as on its last day,
   `panel_audits._cmap`). «Ro'yxat»'s column and the record's subtitle print the
   cell as `cellLabel(code, leader)` (a `CellLink`), «Tahlil»'s weakest bars too
   (a bar opens the register on its cell); the panel's own name

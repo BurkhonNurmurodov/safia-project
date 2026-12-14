@@ -514,6 +514,21 @@ viewer may see.
     cells (in the viewer's reach) on a shift asked. A day = the mean over the
     shifts asked of each shift's audits that day — Tasker's own arithmetic
     (`tasker_results.kru_scores`). A room on no cell counts for no department.
+  - **An AXO room is on no cell, whatever code its name carries** (2026-12-14,
+    `tech_audit._AXO`). The operator asked why «Марьям цех A1464», 1-smena,
+    showed KRU 90.6 % over 5 audits for December when the panel's row «1 - 4611
+    - Оформ.Пир.глаз (кру) Талипова Мамура» reads 3 audits, 96.51 % (3, 8, 13
+    Dec). A report-door SELECT of `panel_audit_days` showed the other two:
+    «1 - Ахо оформления пирожный 4611 (кру)» (panel id 380), AXO's own area at
+    4611, 91.89 % on 3 Dec and 75.68 % on 12 Dec. Its first code, 4611, put it
+    on Talipova's cell. A name carrying «Ахо» as a word of its own (either
+    alphabet, any case) now places nowhere, unless its panel id is in
+    `PANEL_WORKSHOP_CELL`. The month comes back to 3 audits, 96.51 %. Taking AXO
+    rooms off every cell is my reading, not a ruling. `division_keys` places
+    every panel row, so «Brigadirlar reytingi», «Hisobotlar», the «Auditlar»
+    register and the technologists' audit KPI drop them too. The other rows the
+    same SELECT found name no code («2 - Фасовка марьям (кру)», «Морозилка гп
+    фасовка марьям (кру)») and were already on no cell.
   - **KRU rates the DEPARTMENT, not the cell** (2026-12-05, the operator:
     «everyone is confirming KRU rates the departments not cells … group the
     cells with same date of inspection and the same scores»): the panel writes

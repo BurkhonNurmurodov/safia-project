@@ -81,6 +81,21 @@ class KruScoresTest(unittest.TestCase):
         scores, n = kru_scores(audits, self.CMAP, self.CELLS, {1}, FIRST, LAST)
         self.assertEqual((scores, n), ({"2026-12-03": 70.0}, 2))
 
+    def test_an_axo_room_naming_the_cell_is_not_the_cells(self):
+        # Production, December 2026 («Марьям цех A1464», 1-smena): the panel
+        # rates Talipova's row 3 times, avg 96.51 %. «1 - Ахо оформления
+        # пирожный 4611 (кру)» is AXO's area at 4611 — placed on 4611 it made
+        # 5 audits, 90.6 % (2026-12-14).
+        cmap = {code_key(k): {"id": i} for i, k in enumerate(["4611", "4612", "4613", "4614"], 1)}
+        cells = [{"id": i, "shift": 1} for i in (1, 2, 3, 4)]
+        tal, axo = "1 - 4611 - Оформ.Пир.глаз (кру) Талипова Мамура", "1 - Ахо оформления пирожный 4611 (кру)"
+        audits = [{"id": i, "day": date(2026, 12, d), "workshop": w, "workshop_id": wid, "rating": r}
+                  for i, (d, w, wid, r) in enumerate([(3, tal, 51, 97.48), (8, tal, 51, 96.7), (13, tal, 51, 95.36),
+                                                      (3, axo, 380, 91.89), (12, axo, 380, 75.68)])]
+        scores, n = kru_scores(audits, cmap, cells, {1}, FIRST, LAST)
+        self.assertEqual(n, 3)
+        self.assertEqual(round(sum(scores.values()) / len(scores), 2), 96.51)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,15 @@ The operator's rulings (2026-11-06, asked one by one):
   first). A workshop the panel still
   names by an OLD code is placed by its panel id (`PANEL_WORKSHOP_CELL`). A
   workshop that names no cell of ours counts toward nobody and is NAMED.
+* **An AXO room is on no cell, whatever code its name carries** (2026-12-14,
+  `_AXO`): «1 - Ахо оформления пирожный 4611 (кру)» is AXO's area at 4611,
+  rated by KRU as AXO's own — not Talipova Mamura's «1 - 4611 - Оформ.Пир.глаз
+  (кру)». Placed on 4611 it put two audits (91.89 %, 75.68 %) into her
+  December KRU on «Tasker natijalari» — 5 audits, 90.6 % — where the panel's
+  own row reads 3 audits, 96.51 % (the operator asked why the two differ,
+  2026-12-14). Taking AXO rooms off every cell is my reading, not a ruling;
+  this rule places every panel row, so «Auditlar», the KPI and the KRU
+  figures all drop them.
 * **Credited like every leaders' KPI**: one row per cell with an OWNER («Egasi»)
   on the month's last day, standing on it (`turnover.cell_map` + `owned`).
 * **HR's bands on the mean as the panel prints it — TWO decimals** (2026-11-21:
@@ -90,6 +99,10 @@ PANEL_WORKSHOP_CELL = {11: "7315", 176: "A0061", 122: "7414", 39: "7223", 129: "
 # day would need this line gone. 2735 → 7321: the operator, 2026-12-01, «7321
 # is 2735 on the panel for tech audits».
 OLD_CODE_CELLS = {"8917": ("7423", "7425"), "2735": ("7321",)}
+# An AXO room («Ахо …», the administrative-household department's area) is no
+# production cell even where its name carries the code of the cell it stands
+# at — the module notes. Either alphabet, any case, a word of its own.
+_AXO = re.compile(r"(?<!\w)[аa][хx][оo](?!\w)", re.IGNORECASE)
 # A cell scored by another cell's audits as well: every audit credited to the
 # key counts for these too — here, in the KPI, only; the «Auditlar» register
 # (KRU rows included) still places a row by the codes its name carries. The
@@ -265,9 +278,11 @@ def division_key(name: str, cmap: dict) -> Optional[str]:
 def division_keys(a: dict, cmap: dict) -> list[str]:
     """The cell(s) of `cmap` a panel workshop counts for (the module notes): the
     FIRST code in its name that is a cell of ours — or every cell a retired
-    code was split into (`OLD_CODE_CELLS`)."""
+    code was split into (`OLD_CODE_CELLS`); none for an AXO room (`_AXO`)."""
     to = PANEL_WORKSHOP_CELL.get(a.get("workshop_id"))
     name = a.get("division") or ""
+    if not to and _AXO.search(name):
+        return []
     codes = [to] if to else (_CODES.findall(name) or [division_key(name, cmap)])
     for c in codes:
         keys: list[str] = []

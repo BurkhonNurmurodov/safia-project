@@ -66,6 +66,13 @@ class Crediting(unittest.TestCase):
         self.assertEqual((row["9411"]["audits"], row["9412"]["audits"], row["9412"]["pct"]), (1, 1, 80.0))
         self.assertEqual(ta.division_keys(audits[0], cmap), ["9411"])   # the register is untouched
 
+    def test_an_axo_room_is_on_no_cell_whatever_code_it_names(self):
+        self.assertEqual(self._keys("1 - Ахо оформления пирожный 8911 (кру)"), [])
+        self.assertEqual(self._keys("АХО 7411"), [])
+        self.assertEqual(self._keys("Axo 7411"), [])                       # Latin letters too
+        self.assertEqual(self._keys("Ахо 2322 - Оф.Мел.Изд.Экл2", wid=11), ["7315"])   # a panel id still wins
+        self.assertEqual(self._keys("8911 Махорка (кру)"), ["8911"])        # «ахо» inside a word is not AXO
+
     def test_list_numbers_and_floors_are_not_codes(self):
         self.assertEqual(self._keys("1 - 8920 Цех выпекания б блок 3 этаж (кру)"), ["8920"])
 

@@ -1230,6 +1230,11 @@ THE rule.
     «Обработка яиц» → A0061, which Verifix itself names «0611 Обработка яиц».
     HR's fifth pair, 7427/8922, needs nothing: «8922 - Цех Пирог» is 7427 in
     the Tasker, and /cells still has it as 7427;
+  - **an AXO room counts for no cell, whatever code its name carries**
+    (2026-12-14, `_AXO`; the panel id map still wins): «1 - Ахо оформления
+    пирожный 4611 (кру)» is AXO's area at 4611, not the cell's. Found on KRU
+    (docs/tasker.md «Tasker natijalari»); the same rule places the technical
+    audit's rows, so a technical row named «Ахо …» would drop out too;
   - **a retired code split between two cells counts for both** (`OLD_CODE_CELLS`,
     by the code in the panel's name): 8917 «Цех Печенье7», which no cell carries,
     → 7423 AND 7425 — every audit of it in each cell's month, as a workshop
