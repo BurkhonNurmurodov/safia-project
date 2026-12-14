@@ -498,6 +498,9 @@ STEP_BATCH: dict[tuple[str, str], float] = {
     ("S00001976", "A0081"): 200,    # Вишневый мармелад
     ("S00001977", "A0081"): 200,    # Апельсиновый мармелад
     ("S00001978", "A0081"): 200,    # Лимонный мармелад
+    # 2026-12-14, the operator: 50 pieces to one qozon
+    ("F00002310", "A0081"): 50,     # Marmelad Mishka
+    ("F00002311", "A0081"): 50,     # Baby Shark
 }
 STEP_BATCH_FROM = date(2026, 12, 12)
 
