@@ -527,6 +527,8 @@ def as_batches(qty, per) -> int:
 # `STEP_MULT_FROM`, at the page — nothing stored changes.
 STEP_MULT: dict[tuple[str, str], float] = {
     ("F00001220", "A0081"): 3,      # Ягода начинка круассан (шт)
+    ("F00001216", "A0081"): 3,      # Миндал круассан (шт) — 39 → 117
+    ("F00001218", "A0081"): 3,      # Фисташка круассан — 33 → 99
 }
 STEP_MULT_FROM = date(2026, 12, 14)
 
