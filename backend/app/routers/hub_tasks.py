@@ -89,6 +89,7 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
             "id": r.id, "number": r.number, "kind": r.kind, "origin": r.origin,
             "title": f.get("title"), "status": f.get("status"), "priority": f.get("priority"),
             "department": (f.get("department") or {}).get("name"), "owner": (f.get("owner") or {}).get("name"),
+            "coowners": [p["name"] for p in (f.get("coowners") or []) if (p or {}).get("name")],
             "due": f.get("due"), "archived": bool(f.get("archived")),
             "updated": hub_engine._later(r.created_wire, *r.fat.values()),
             "comments": comments.get(r.id, 0), "files": files.get(r.id, 0),

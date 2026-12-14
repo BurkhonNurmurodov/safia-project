@@ -166,13 +166,15 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   counted under every OTHER filter, so a part says what picking it leaves.
   The table: number (led by a sync mark only when sending / not sent /
   deleted in the Hub — nothing when synced; a column of its own stood empty) · task (a flag for high / critical) · status ·
-  owner · due — said in days for an open task's past and next week, a date
+  owner · co-owners («Hamijrochilar», 2026-12-14 — the operator: «show them
+  too, as a column of their own»; joined with commas, cut with «…», each name
+  on hover; the search finds them too) · due — said in days for an open task's past and next week, a date
   otherwise, its year only past half a year off; tinted red / amber — in the
   page's own words and month names (`dueWords`, `MONTHS`), never `Intl`: a
   browser without Uzbek data printed «+5 d» and «M12 18» (checked 2026-12-10). Sorted by
-  due (no date last), every column sortable; owner and department are filters,
-  not columns. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
-  never sideways: cards below lg, the owner column from xl (beside the pinned
+  due (no date last), every column sortable; department is a filter, not a
+  column. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
+  never sideways: cards below lg, the owner and co-owner columns from xl (beside the pinned
   sidebar a 1024px screen leaves a ~720px card); 200 a page.
 - **What a task must carry, and which tasks go at all** (2026-12-10, the Hub's
   partner rules for «Новая задача»; the operator chose «refuse to create it»):
