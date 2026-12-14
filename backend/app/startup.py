@@ -14008,6 +14008,18 @@ def a0081_sunday_to_monday() -> None:
                    "o'rniga 14 dekabrda.")
 
 
+# A0081 moved to `pp_calc.STEP_DATE_TEAMS` (2026-12-14): each step on its own
+# SAP date — 1866225 (F00002329, 30, Sunday 13.12) off the 14th, which reads 50.
+A0081_STEP_FLAG = "oneshot:a0081_step_date_dec14"
+
+
+def a0081_step_date() -> None:
+    from datetime import date as _date
+    _a0081_restate(A0081_STEP_FLAG, _date(2026, 12, 12),
+                   "SAP reja / fakt · A0081 — har bosqich o'z SAP sanasida, 12 dekabrdan",
+                   "A0081: F00002329 14 dekabr — 50 (1867362); 1866225 (30) 13 dekabrda.")
+
+
 def _a0081_restate(flag: str, day, title: str, note: str) -> None:
     from app.models import PPDaily
     from app.routers.production import _rejoin_lines, _sap_pairs

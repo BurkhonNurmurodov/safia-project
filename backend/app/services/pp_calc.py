@@ -311,9 +311,12 @@ OWN_DATE_FROM = date(2026, 12, 8)
 # order's «Поставлено» with it, on the same day — never the finish day, never
 # twice. Its start is read at A0081 alone (Suvonov's teams share one start).
 # Team → first day.
-OWN_DATE_TEAMS: dict[str, date] = {
-    "A0081": date(2026, 12, 12),
-}
+# A0081 stood here 12–14 Dec 2026 and moved to `STEP_DATE_TEAMS` (each step on
+# its own date) on the 14th: order 1866225 (F00002329, 30) had its A0081 step on
+# Sunday 13.12 with 30 CONFIRMED — the team works Sundays — and still read on the
+# 14th beside 1867362 (50), «it's 50». Step-by-step is the one rule all three of
+# the operator's cases agree with (1864831 → 12.12, 1865782 → 14.12, 50 today).
+OWN_DATE_TEAMS: dict[str, date] = {}
 
 
 def own_group(day, wc) -> str | None:
@@ -446,6 +449,7 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
 # product's steps at other teams keep their own rule. Team → first day.
 STEP_DATE_TEAMS: dict[str, date] = {
     "A2751": date(2026, 12, 11),
+    "A0081": date(2026, 12, 12),    # 2026-12-14 — see `OWN_DATE_TEAMS`
 }
 
 
