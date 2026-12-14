@@ -14060,6 +14060,60 @@ def a0081_back_to_start() -> None:
     a0081_own_date(A0081_BACK_FLAG)
 
 
+# …and the A0081 restates above (`a0081_own_date`, the reverted Sunday and
+# step-date ones, `a0081_back_to_start`) each ZEROED every A0081 row from 12.12
+# and deleted the empty ones, but re-joined only the pairs the unit's catalog held
+# ON 12.12 — a line added later (ПФ Конфи апельсинка мини S00001865, Aripova
+# Manzura's) lost its stored figures and read nothing on 14.12, with both its
+# steps plainly 4.64 kg on the «Faza» tab. This re-joins every A0081 pair ANY
+# catalog of the unit held on any day from 12.12 on, deleting nothing.
+A0081_REJOIN_FLAG = "oneshot:a0081_rejoin_every_line_dec14"
+
+
+def a0081_rejoin_every_line() -> None:
+    from datetime import date as _date, timedelta as _td
+    from app.models import Manager
+    from app.routers.production import _autofill_off_ids, _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog
+
+    title = "SAP reja · A0081 — 12 dekabrdan keyin qo'shilgan qatorlar qayta to'ldirildi"
+    day = _date(2026, 12, 12)
+    last = datetime.now(timezone.utc).date() + _td(days=1)
+    wc = "A0081"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=A0081_REJOIN_FLAG).first():
+            return
+        done = []
+        off = _autofill_off_ids(db)
+        for (mid,) in db.query(Manager.id).order_by(Manager.id).all():
+            if mid in off:
+                continue
+            pairs: set = set()
+            d = day
+            while d <= last:
+                pairs |= {p for p in _sap_pairs(pp_catalog.at(db, mid, d).lines)
+                          if p[1].strip().upper() == wc}
+                d += _td(days=1)
+            if not pairs:
+                continue
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            done.append((mid, len(pairs), res.get("rows", 0)))
+        db.add(AppSetting(key=A0081_REJOIN_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] A0081 rejoin every line: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   notes=[("ℹ️", "A0081: 12 dekabrdan keyin katalogga qo'shilgan qatorlar "
+                                 "(masalan S00001865 — 4.64 kg) SAP rejasi qayta yozildi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] A0081 rejoin every line failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 def a1231_lone_own_date() -> None:
     from datetime import date as _date
     from app.models import PPDaily
