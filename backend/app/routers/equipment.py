@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Equipment
+from app.models import Cell, Equipment
 from app.permissions import require_page
 from app.services import action_log, equipment_cells, equipment_clean_day, people
 
@@ -138,7 +138,10 @@ def _responsible(db: Session, body: EquipmentIn, data: dict, e: Optional[Equipme
 def list_equipment(db: Session = Depends(get_db), _: dict = Depends(require_page("equipment"))):
     rows = db.query(Equipment).order_by(Equipment.id).all()
     by_code = equipment_cells.cells(db)
-    return {"rows": [_out(e, by_code) for e in rows]}
+    # The form's «Mas'ul yacheyka» picker: every active cell's code.
+    cells = sorted(c for (c,) in db.query(Cell.verifix_code)
+                   .filter(Cell.archived_at.is_(None), Cell.verifix_code.isnot(None)) if c)
+    return {"rows": [_out(e, by_code) for e in rows], "cells": cells}
 
 
 @router.get("/people")

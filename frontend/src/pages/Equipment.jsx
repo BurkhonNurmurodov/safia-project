@@ -125,10 +125,10 @@ export default function Equipment() {
 
   const listQ = useQuery({
     queryKey: ["equipment"],
-    queryFn: () => api.get("/api/admin/equipment").then((r) => r.data.rows),
+    queryFn: () => api.get("/api/admin/equipment").then((r) => r.data),
     placeholderData: keepPreviousData,
   });
-  const rows = useMemo(() => listQ.data || [], [listQ.data]);
+  const rows = useMemo(() => listQ.data?.rows || [], [listQ.data]);
   // Whose face is on file — asked beside the list, never before it, so the
   // table paints at once with initials and a photo replaces them as it lands.
   const { data: photoVers } = usePhotoVersions();
@@ -466,7 +466,13 @@ export default function Equipment() {
                 value={live ? tl(live.leader) : form.leader} onChange={set("leader")} disabled={!!live} />
             </FormField>
             <FormField label={T.colCell}>
-              <input className={inputCls} style={inputStyle} value={form.cell_code} onChange={set("cell_code")} maxLength={40} />
+              {/* Picked, never typed; two codes = 1-smena, then 2-smena. A stored code no active cell has stays pickable so an edit keeps it. */}
+              <StyledSelect multiple hideSelectAll searchable placeholder="—"
+                value={form.cell_code.split(CODE_SPLIT).filter(Boolean)}
+                onChange={(v) => setForm((f) => ({ ...f, cell_code: v.join(", ") }))}
+                countLabel={() => form.cell_code}
+                options={[...new Set([...form.cell_code.split(CODE_SPLIT).filter(Boolean), ...(listQ.data?.cells || [])])]
+                  .map((c) => ({ value: c, label: c }))} />
             </FormField>
             <ResponsibleField T={T} label={T.colResp1} id={form.responsible_id} name={form.responsible}
               onPick={(p) => setForm((f) => ({ ...f, ...p }))} />

@@ -76,6 +76,12 @@ is the register linked to cells and kept in step with Verifix.
   then shift 2, the sheet's own order («a row with two leaders and two
   brigadirs: one answers for shift 1, the other for shift 2»). A code the
   platform does not know links nothing.
+- **It is PICKED, never typed** (2026-12-14, the operator: «yacheykani
+  yozadigan emas tanlanadigan qilish kk»): the form's field is a multi
+  `StyledSelect` of every ACTIVE cell's code (`cells` beside `rows` on
+  `GET /api/admin/equipment`), the ticks joined «9412, 9423» in the order
+  ticked — 1-smena first. A stored code no active cell carries stays listed
+  and ticked, so editing an old row never drops it silently.
 - **A linked row's brigadir and leader are its cell's TODAY**, by the
   platform's names — the cell's unit and its leader, which the Verifix sync
   keeps current — served beside the row as `cells` ([{code, id}]),
