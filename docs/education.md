@@ -330,3 +330,32 @@ admins and top management».
   localStorage, unframed (its own logo shows, as a link preview would), shot
   at 1152×648 — wide enough that no guide's header menu wraps in Russian —
   scaled and encoded to WebP in the page. Re-run it when a guide changes.
+
+## The Kaizen guide's credits «Mualliflar» (2026-12-14)
+
+The operator asked for a film-titles «Mualliflar» section at the very end of
+a guide's page, before the footer: «Veb-sahifa oxiriga "Mualliflar" (kino
+titrlariga o'xshash) bo'limini yasab ber» — framework-free HTML + CSS to a
+spec of their own (colours, fonts, sizes, a phone layout, `id="crd"`, the
+mascot `img/crd.jpg`, a byline under the hero's title). It went into
+`kundalik-kaizen` — its content authors are «Kaizen bo'limi mutaxassislari».
+
+- **One block in `guide.html`**: its CSS (`.crd*`, own tokens, the `dt` / `dd`
+  margin / padding / border reset, its own float keyframes, the phone
+  ≤ 560px one-column layout, `prefers-reduced-motion`), the texts `CRD_T` in
+  the guide's four languages (joined onto `D` as `t.crd`; names in Cyrillic
+  for Ўз / Ру, the IMS's English spelling for En), and `CRD(c)` — the LAST
+  section of `<main>`, so the footer follows it. Its fade-up is the page's
+  own reveal (`data-go` → `.go` from `init()`'s observer).
+- **Dark = the spec's exact colours** (they are the guide's dark tokens,
+  `#0D1330` / white / `#F2679A` / `#B3BADB` / `#2E3A6E`; the version line
+  `#7F88B5`); **light = the guide's light palette** (version line `#6B7399`,
+  AA on white), so the page does not turn dark at its end.
+- The section's own bottom line replaces the footer's top line
+  (`#main:has(> .crd:last-child) + .foot`), so there is ONE line.
+- **The byline** `BYL` — «Tayyorladi: SAFIA Ishlab chiqarish bo'limi ·
+  Mualliflar ↓», a link to `#crd` — sits under the hero's lead (in-page links
+  scroll inside the frame), so the guide's thumbnails were re-shot.
+- **The mascot** is the operator's 1500×2000 picture made 4:5 like the
+  guide's others (720×900): the backdrop's edge columns stretched 50px a side,
+  nothing of the figure cropped.
