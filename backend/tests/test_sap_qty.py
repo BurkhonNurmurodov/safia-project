@@ -289,11 +289,15 @@ class K3Orders(unittest.TestCase):
     def test_her_unit_from_the_day(self):
         from datetime import date
         from app.services import sap_k3
-        names = {11: "Талипова Мамура", 6: "Erkanboyev Zafarjon"}
+        names = {11: "Талипова Мамура", 6: "Erkanboyev Zafarjon",
+                 3: "Абдукаримов Санжар", 1: "Арипова Манзура"}
         db = NS(get=lambda _cls, mid: NS(name=names[mid]) if mid in names else None)
         self.assertTrue(sap_k3.applies(db, 11, date(2026, 12, 15)))
         self.assertFalse(sap_k3.applies(db, 11, date(2026, 12, 14)))
+        self.assertTrue(sap_k3.applies(db, 3, date(2026, 12, 15)))
+        self.assertFalse(sap_k3.applies(db, 3, date(2026, 12, 14)))
         self.assertFalse(sap_k3.applies(db, 6, date(2026, 12, 15)))
+        self.assertFalse(sap_k3.applies(db, 1, date(2026, 12, 15)))
 
 
 if __name__ == "__main__":

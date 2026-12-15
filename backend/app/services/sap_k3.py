@@ -20,7 +20,10 @@ raw «Faza» tab still lists every row: it is the file, not the fold.
 
 A day before `FROM` keeps the figures it was stored with; the days from it
 were restated once at the deploy (`startup.sap_k3_talipova_dec15`, its flag
-renamed `_v2` with the second rule so it ran again).
+renamed `_v2` with the second rule so it ran again). Abdukarimov Sanjar's
+unit joined the same evening, on the operator's «do the same only for
+Abdukarimov Sanjar» — the same rule, the same `FROM`; the flag became `_v3`
+so his days were restated too (hers again, which changes nothing).
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-UNITS = ("Talipova Mamura",)
+UNITS = ("Talipova Mamura", "Abdukarimov Sanjar")
 FROM = date(2026, 12, 15)
 
 _WORD = r"0-9A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ"

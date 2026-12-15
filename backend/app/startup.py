@@ -17688,7 +17688,7 @@ def sap_page_to_production_app() -> None:
 # is cleared or moved), through the upload's own path (`_backfill_manager`).
 # v2 (v4.881.0): a «К3» order is dropped only beside a plain one — a product
 # whose orders are all «К3» keeps them; the restatement runs again under it.
-SAP_K3_FLAG = "oneshot:sap_k3_talipova_dec15_v2"
+SAP_K3_FLAG = "oneshot:sap_k3_talipova_dec15_v3"
 
 
 def sap_k3_talipova_dec15() -> None:
@@ -17696,7 +17696,7 @@ def sap_k3_talipova_dec15() -> None:
     from app.routers.production import _backfill_manager
     from app.services import action_log, sap_k3
 
-    title = "SAP reja: «К3» buyurtmalari Talipova Mamura bo'limidan chiqarildi"
+    title = "SAP reja: «К3» buyurtmalari chiqarildi (Talipova Mamura, Abdukarimov Sanjar)"
     db = SessionLocal()
     try:
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_K3_FLAG})
@@ -17716,7 +17716,7 @@ def sap_k3_talipova_dec15() -> None:
                 reason="«К3» buyurtmalari SAP rejadan chiqarildi (one-shot 2026-12-15)")
             print(f"[startup] sap k3 {m.name}: {res}")
         if not units:
-            rows.append(("⚠️", "Talipova Mamura", "bo'lim topilmadi"))
+            rows.append(("⚠️", ", ".join(sap_k3.UNITS), "bo'lim topilmadi"))
         db.add(AppSetting(key=SAP_K3_FLAG, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)

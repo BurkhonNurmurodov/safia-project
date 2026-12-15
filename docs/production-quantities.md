@@ -1482,7 +1482,7 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   загрузка figure, report or API reads it. Widen = a name in `UNITS`; end =
   empty it. Tests: `tests/test_sap_qty.py` (`MirrorTrial`).
 
-## «К3» orders left out of «SAP reja» — Talipova Mamura's unit (2026-12-15)
+## «К3» orders left out of «SAP reja» — Talipova Mamura's and Abdukarimov Sanjar's units (2026-12-15)
 
 The operator, on «Яблочный кекс new» F00000303 at team A1461, 15 Dec: the фаза
 file carries two orders there — «# Яблочный кекс new» 40 and «# Яблочный кекс
@@ -1512,4 +1512,8 @@ products, only for Talipova Mamura».
   cleared or moved). A day before keeps what it was stored with.
 - ПЛАН and ФАКТ are typed and never read the file — neither moves. The raw
   «Faza» tab still lists every row: it is the file, not the fold.
+- **Abdukarimov Sanjar's unit too** (v4.882.0, the same evening — «do the same
+  only for Abdukarimov Sanjar»): `UNITS` names both, the same rule and the same
+  `FROM`; the flag became `oneshot:sap_k3_talipova_dec15_v3`, so his days from
+  15 Dec were restated (hers again, which changes nothing).
 - Another unit is one more name in `UNITS`.
