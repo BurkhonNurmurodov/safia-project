@@ -896,6 +896,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # «ПЛАН/ФАКТ из SAP» (services/sap_qty, 2026-12-07): this unit-day's
         # SAP-coded lines read the file's numbers and nothing typed.
         sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
+        # …and the LINES switched to «SAP» on «Manba» (2026-12-15).
+        sap_lines=sap_qty.lines_on_day(sap_qty.line_eras(db), manager_id, day),
         # The day a step's share of its order is read on (pp_calc.STEP_SHARE).
         day=day,
         # A leader's page is the unit's page cut to their work centres, but «does
@@ -1000,6 +1002,9 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # The unit-day reads ПЛАН/ФАКТ from SAP on its SAP-coded lines
         # (`sap_locked` per row); the page locks those cells.
         "sap_qty": sap_qty.on_day(sap_qty.eras(db), manager_id, day),
+        # May this viewer switch a line's «Manba» (`/api/production/sap-line`)?
+        "can_sap_line": bool(payload) and _may_sap_line(db, payload),
+        "today": cell_archive.today().isoformat(),
     })
     # what the «Odamlar soni» tab needs to show and reset the efficiency box
     result["constants"].update({
@@ -2409,7 +2414,9 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     # ПЛАН is the file's number — a typed one would be stored and read by
     # nobody, so it is refused. ФАКТ, and a code-less line, are typed as ever.
     if (body.field == "plan" and not is_local_key(body.sap_code)
-            and sap_qty.on_day(sap_qty.eras(db), mid, day)):
+            and (sap_qty.on_day(sap_qty.eras(db), mid, day)
+                 or (line and (body.sap_code, body.work_center or "", line)
+                     in sap_qty.lines_on_day(sap_qty.line_eras(db), mid, day)))):
         raise HTTPException(status_code=409, detail="sap_qty_locked")
 
     col = OVERRIDE_COLS[body.field]
@@ -2457,6 +2464,64 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
         changes=[({"plan": "plan", "actual": "fact"}.get(body.field, body.field),
                   float(was) if was is not None else None, body.value)],
     )
+    return _build_dashboard(db, mid, day, scope, payload)
+
+
+# ── «Manba» — one line's ПЛАН from SAP or typed (2026-12-15) ──────────────
+# The operator: «make it editable» — admins and brigadirs, from today on
+# (`sap_qty.set_line`). A line switched to «SAP» reads its own «SAP reja» as
+# ПЛАН, read-only; «Qo'lda» is typed again. The typed number is kept stored.
+
+def _may_sap_line(db: Session, payload: dict) -> bool:
+    return (payload.get("role") in sap_qty.LINE_ROLES
+            or page_admin(db, payload, PAGE))
+
+
+class SapLineBody(BaseModel):
+    date: str               # the day on screen — today or later
+    sap_code: str           # the row's `qty_key`
+    work_center: str
+    line_key: str
+    on: bool                # True = ПЛАН from SAP, False = typed
+
+
+@router.post("/api/production/sap-line")
+def set_sap_line(
+    body: SapLineBody,
+    manager_id: Optional[int] = Query(None),
+    payload: dict = Depends(require_page(PAGE)),
+    db: Session = Depends(get_db),
+):
+    if not _may_sap_line(db, payload):
+        raise HTTPException(status_code=403, detail="Only admins and brigadirs switch «Manba»")
+    day = _parse_date(body.date)
+    today = cell_archive.today()
+    # From today on: a past day keeps the ПЛАН it was read with, so a switch
+    # pressed on one would change nothing on the page it was pressed on.
+    if day < today:
+        raise HTTPException(status_code=400, detail="past_day")
+    if is_local_key(body.sap_code):
+        raise HTTPException(status_code=400, detail="no_sap_code")
+    mid = _resolve_manager_id(payload, manager_id, db, day)
+    idle_lock.require_open(db, mid, day)
+    wc = body.work_center or ""
+    keys = line_keys(pp_catalog.at(db, mid, day).lines)
+    if not any(lk == body.line_key for lk in keys.values()):
+        raise HTTPException(status_code=404, detail="line not in the catalog")
+    pp_catalog.lock(db, [mid], ns=pp_catalog.NS_QTY, shared=True)
+    was = (body.sap_code, wc, body.line_key) in sap_qty.lines_on_day(
+        sap_qty.line_eras(db), mid, today)
+    changed = sap_qty.set_line(db, mid, wc, body.sap_code, body.line_key, body.on, today)
+    db.commit()
+    action_log.enrich(
+        target_kind="sap_line",
+        target_id=f"{mid}:{body.sap_code}:{wc}:{body.line_key}",
+        target_name=body.sap_code, unit_id=mid, day=today,
+        details=[("from", str(today)), ("sap_code", body.sap_code),
+                 ("work_center", wc), ("line", body.line_key), ("changed", changed)],
+        changes=[("source", "SAP" if was else "manual", "SAP" if body.on else "manual")],
+    )
+    scope = _leader_wc_scope(db, payload, day, mid)
     return _build_dashboard(db, mid, day, scope, payload)
 
 

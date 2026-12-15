@@ -1408,3 +1408,36 @@ only — nothing on the platform marks a «limit» product.
 - **Shown to everybody by default** — no longer an admin-only default; a
   profile that saved its own column choice keeps it. Nothing on the server
   changed.
+
+### …and EDITABLE, per line (2026-12-15, same day)
+
+The operator: «how can I change it … make it editable». Asked, they chose:
+**admins and brigadirs** switch it, **from today on**.
+
+- **The cell** is a `SegmentedToggle` «SAP · Qo'lda» on a row an admin or the
+  unit's brigadir may switch (`can_sap_line` on the payload): an open day, today
+  or later, a typed-only day, a SAP-coded line. A press asks first
+  (`ConfirmDialog` — it changes every day from today, not only the one on
+  screen). Everywhere else the chip reads as before. A unit switched whole on
+  `/panel/production` («ПЛАН из SAP») shows «SAP» on every coded line,
+  not switchable here.
+- **«SAP»** = the line's ПЛАН IS its own «SAP reja» (`pp_calc.line_sap` — its
+  step, share, pieces, batches), 0 where the file has no row, read-only; a typed
+  ПЛАН is passed over and kept stored; `POST /override` answers 409
+  `sap_qty_locked` for its ПЛАН. ФАКТ is typed as ever. **«Qo'lda»** = typed again.
+- **Stored as ERAS per line** in `app_settings` `pp_sap_qty_lines`
+  (`{"<unit>": {"<wc>\t<qty_key>\t<line_key>": [[from, until], …]}}`), the
+  unit switch's own era rule (`sap_qty._switch`): ON from today, OFF closes at
+  yesterday, a past era never rewritten. A line is the identity its typed
+  numbers are stored under (`pp_calc.line_keys`), so a renamed line or one whose
+  Трудоемкость changed reads typed again.
+- **Door**: `POST /api/production/sap-line {date, sap_code, work_center,
+  line_key, on}` — role `admin` / `supervisor` or `page.admin.production`
+  (`sap_qty.LINE_ROLES`), `date` ≥ today, the day open; Jurnal
+  `production.sap_line_set`.
+- **Every reader agrees**: `compute_dashboard(sap_lines=…)` for the table (row
+  `sap_line` = the line's own switch, `sap_locked` = either switch), and
+  `sap_qty.apply_lines` in the three загрузка builders —
+  `zagruzka_source._labor_inputs` (загрузка, Plan bajarish, KPI, shift report,
+  container flow, …), `/live`, `/zagruzka-cell`. A new builder of `per_line`
+  must call it too. Tests: `tests/test_sap_qty.py`.

@@ -143,6 +143,11 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
                 lo.plan_override, lo.actual_override)
             if lo.updated_at is not None and (updated is None or lo.updated_at > updated):
                 updated = lo.updated_at
+        # a line switched to «SAP» on «Manba» reads its own SAP ПЛАН (`sap_qty`)
+        per_line = sap_qty.apply_lines(
+            sap_qty.line_eras(db).get(uid, {}), ups, per_line,
+            {(d.work_center, d.sap_code, d.date): (d.plan_qty, d.sap_by_op)
+             for d in by_daily.get(uid, [])})
         pm, am = line_minutes(lines_by_key, shared, per_line, _SEC_PER_MIN, sap_off)
         pg, ag = line_minutes_by_group(lines_by_key, shared, per_line, _SEC_PER_MIN,
                                        sap_off, wc_group.line_groups(ups))

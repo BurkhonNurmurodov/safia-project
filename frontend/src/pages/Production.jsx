@@ -2024,6 +2024,27 @@ export default function Production() {
     },
     onError: (e) => toast.error(writeErr(e)),
   });
+  // «Manba» — one line's ПЛАН from SAP or typed, from today on (2026-12-15,
+  // `/api/production/sap-line`, sap_qty.set_line). Asked first: it changes the
+  // line on every day from today, not only the one on screen.
+  const [sapAsk, setSapAsk] = useState(null);   // {row, on}
+  const [sapErr, setSapErr] = useState(null);
+  const sapLineM = useMutation({
+    mutationFn: (body) => api.post("/api/production/sap-line", { date, ...body }, { params: managerParam }),
+    onSuccess: (_res, body) => {
+      qc.invalidateQueries({ queryKey: ["production", date] });
+      setSapAsk(null);
+      toast.success(t(body.on ? "production.autofill.setSap" : "production.autofill.setManual"));
+    },
+    onError: (e) => setSapErr(writeErr(e)),
+  });
+  // May THIS row's «Manba» be switched here: an admin or the brigadir, an open
+  // day from today on (the server's own rule), a SAP-coded line, and not a unit
+  // whose every line reads SAP by the admin page's unit switch.
+  const canSapLine = !!data?.can_sap_line && dayOpen && typedOnly
+    && !!data?.today && date >= data.today;
+  const sapLineEditable = (r) => canSapLine && !!r.sap_code && !!r.line_key
+    && !(r.sap_locked && !r.sap_line);
   const override = useMutation({
     mutationFn: (body) => api.post("/api/production/override", body, { params: managerParam }),
     onSuccess: () => {
@@ -3091,6 +3112,19 @@ export default function Production() {
         // Where ПЛАН came from (`planSource`): the SAP file or a person. WHY a
         // line is typed (switched off, or no SAP code) lives in the tooltip,
         // not in a third chip; a line with no ПЛАН at all reads «—».
+        if (sapLineEditable(r)) {
+          return (
+            <td key={key} className="px-2 py-1.5 text-center">
+              <SegmentedToggle size="sm" className="mx-auto"
+                value={r.sap_line ? "sap" : "manual"}
+                onChange={(v) => { if ((v === "sap") !== !!r.sap_line) { setSapErr(null); setSapAsk({ row: r, on: v === "sap" }); } }}
+                options={[
+                  { value: "sap", label: t("production.autofill.sap"), title: t("production.autofill.toSapHint") },
+                  { value: "manual", label: t("production.autofill.manual"), title: t("production.autofill.toManualHint") },
+                ]} />
+            </td>
+          );
+        }
         const src = planSource(r, typedOnly);
         if (src == null) {
           return (
@@ -5104,6 +5138,25 @@ export default function Production() {
         onSave={(body) => priorityTeam.mutate(body)}
         saving={priorityTeam.isPending}
         t={t} fmt={fmt} tx={tx}
+      />
+      <ConfirmDialog
+        open={!!sapAsk}
+        onCancel={() => { setSapAsk(null); setSapErr(null); }}
+        onConfirm={() => {
+          if (!sapAsk) return;
+          setSapErr(null);
+          const r = sapAsk.row;
+          sapLineM.mutate({ sap_code: r.qty_key ?? r.sap_code, work_center: r.work_center,
+                            line_key: r.line_key, on: sapAsk.on });
+        }}
+        title={t(sapAsk?.on ? "production.autofill.toSapTitle" : "production.autofill.toManualTitle")}
+        message={sapAsk
+          ? `${sapAsk.row.sap_code} — ${tx(sapAsk.row.name)}. ${t(sapAsk.on ? "production.autofill.toSapConfirm" : "production.autofill.toManualConfirm")}`
+          : ""}
+        confirmLabel={t(sapAsk?.on ? "production.autofill.toSapGo" : "production.autofill.toManualGo")}
+        cancelLabel={t("production.cancelEdit")}
+        error={sapErr}
+        loading={sapLineM.isPending}
       />
       <ConfirmDialog
         open={copyAsk}

@@ -308,6 +308,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/production/wc-override",               "shopfloor", "production.wc_override_set"),
     # «Navbat» — its own keys: readers of override_set take every change for ПЛАН/ФАКТ.
     (("POST",),   "/api/production/priority",                  "shopfloor", "production.priority_set"),
+    (("POST",),   "/api/production/sap-line",                  "shopfloor", "production.sap_line_set"),
     (("POST",),   "/api/production/priority/copy",             "shopfloor", "production.priority_copied"),
     (("POST",),   "/api/production/priority/team",             "shopfloor", "production.priority_reordered"),
     (("POST",),   "/api/production/staffing",                  "shopfloor", "production.staffing_set"),

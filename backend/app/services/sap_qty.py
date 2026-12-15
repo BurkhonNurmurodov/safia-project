@@ -57,18 +57,23 @@ def _parse(raw: Optional[str]) -> dict[int, list[tuple[date, Optional[date]]]]:
             mid = int(k)
         except (TypeError, ValueError):
             continue
-        got = []
-        for sp in spans or ():
-            try:
-                lo = date.fromisoformat(sp[0])
-                hi = date.fromisoformat(sp[1]) if sp[1] else None
-            except (TypeError, ValueError, IndexError):
-                continue
-            if hi is None or hi >= lo:
-                got.append((lo, hi))
+        got = _spans(spans)
         if got:
-            out[mid] = sorted(got)
+            out[mid] = got
     return out
+
+
+def _spans(raw) -> list[tuple[date, Optional[date]]]:
+    got = []
+    for sp in raw or ():
+        try:
+            lo = date.fromisoformat(sp[0])
+            hi = date.fromisoformat(sp[1]) if sp[1] else None
+        except (TypeError, ValueError, IndexError):
+            continue
+        if hi is None or hi >= lo:
+            got.append((lo, hi))
+    return sorted(got)
 
 
 def eras(db: Session) -> dict[int, list[tuple[date, Optional[date]]]]:
@@ -104,20 +109,27 @@ def since(all_eras: dict, mid) -> Optional[date]:
     return None
 
 
+def _switch(spans: list, on: bool, today: date) -> Optional[list]:
+    """The spans after pressing the switch, or None when it changes nothing.
+    ON opens an era from today; OFF closes the open one at yesterday (an era
+    opened today vanishes); a past era is never rewritten."""
+    if on:
+        if any(hi is None for _lo, hi in spans):
+            return None
+        return sorted([*spans, (today, None)])
+    if not any(hi is None for _lo, hi in spans):
+        return None
+    until = today - timedelta(days=1)
+    spans = [(lo, hi if hi is not None else until) for lo, hi in spans]
+    return [(lo, hi) for lo, hi in spans if hi is None or hi >= lo]
+
+
 def set_unit(db: Session, mid: int, on: bool, today: date) -> bool:
     """Switch one unit; True when anything changed. Does not commit."""
     cur = {m: list(v) for m, v in eras(db).items()}
-    spans = cur.get(int(mid), [])
-    if on:
-        if any(hi is None for _lo, hi in spans):
-            return False
-        spans.append((today, None))
-    else:
-        if not any(hi is None for _lo, hi in spans):
-            return False
-        until = today - timedelta(days=1)
-        spans = [(lo, hi if hi is not None else until) for lo, hi in spans]
-        spans = [(lo, hi) for lo, hi in spans if hi is None or hi >= lo]
+    spans = _switch(cur.get(int(mid), []), on, today)
+    if spans is None:
+        return False
     if spans:
         cur[int(mid)] = sorted(spans)
     else:
@@ -132,6 +144,132 @@ def set_unit(db: Session, mid: int, on: bool, today: date) -> bool:
     db.info.pop(_MEMO, None)
     forget_caches()
     return True
+
+
+# ── One LINE's ПЛАН from SAP («Manba», 2026-12-15) ─────────────────────────
+# The operator: «Manba» made editable on «Zagruzka fayli» — a line switched to
+# «SAP» reads its ПЛАН from the file (its «SAP reja», `pp_calc.line_sap`), read-
+# only; «Qo'lda» is typed again. Admins and the unit's brigadir switch it
+# (`LINE_ROLES`), from TODAY on, like the unit switch above: the same eras, in a
+# row of their own, per line —
+#   {"<manager id>": {"<work centre>\t<qty_key>\t<line_key>": [[from, until], …]}}
+# A line is the identity a typed quantity is stored under (`pp_calc.line_keys`,
+# `pp_line_daily`), so the switch follows the line exactly as its numbers do.
+LINES_KEY = "pp_sap_qty_lines"
+_LMEMO = "sap_qty_line_eras"
+LINE_ROLES = ("admin", "supervisor")
+
+
+def line_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
+    """{unit id: {(work centre, qty_key, line_key): [(from, until | None), …]}}."""
+    if _LMEMO in db.info:
+        return db.info[_LMEMO]
+    row = db.get(AppSetting, LINES_KEY)
+    out: dict[int, dict] = {}
+    try:
+        data = json.loads((row.value if row else None) or "{}")
+    except (TypeError, ValueError):
+        data = {}
+    for mid, lines in (data.items() if isinstance(data, dict) else ()):
+        if not isinstance(lines, dict):
+            continue
+        got = {}
+        for k, raw in lines.items():
+            parts = str(k).split("\t")
+            spans = _spans(raw) if len(parts) == 3 else []
+            if spans:
+                got[tuple(parts)] = spans
+        try:
+            if got:
+                out[int(mid)] = got
+        except (TypeError, ValueError):
+            continue
+    db.info[_LMEMO] = out
+    return out
+
+
+def _in(spans, day) -> bool:
+    return any(lo <= day and (hi is None or day <= hi) for lo, hi in spans)
+
+
+def lines_on_day(all_lines: dict, mid, day) -> set:
+    """{(qty_key, work centre, line_key)} whose ПЛАН is SAP's on this day — the
+    order `pp_calc.compute_dashboard` keys a line by."""
+    if mid is None or day is None:
+        return set()
+    return {(key, wc, lk) for (wc, key, lk), spans in all_lines.get(int(mid), {}).items()
+            if _in(spans, day)}
+
+
+def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
+             today: date) -> bool:
+    """Switch one line; True when anything changed. Does not commit."""
+    cur = {m: {k: list(v) for k, v in ls.items()} for m, ls in line_eras(db).items()}
+    unit = cur.setdefault(int(mid), {})
+    spans = _switch(unit.get((wc, key, lk), []), on, today)
+    if spans is None:
+        return False
+    if spans:
+        unit[(wc, key, lk)] = spans
+    else:
+        unit.pop((wc, key, lk), None)
+    value = json.dumps({
+        str(m): {"\t".join(k): [[lo.isoformat(), hi.isoformat() if hi else None] for lo, hi in v]
+                 for k, v in sorted(ls.items())}
+        for m, ls in sorted(cur.items()) if ls})
+    row = db.get(AppSetting, LINES_KEY)
+    if row is None:
+        db.add(AppSetting(key=LINES_KEY, value=value))
+    else:
+        row.value = value
+    db.info.pop(_LMEMO, None)
+    forget_caches()
+    return True
+
+
+def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
+                lo: Optional[date] = None, hi: Optional[date] = None) -> dict:
+    """`per_line` with every switched line's ПЛАН set to ITS SAP number on the
+    days it is switched — the line's own «SAP reja» (`pp_calc.line_sap`: its
+    step, share, pieces, batches), 0 where the file has no row; its ФАКТ
+    untouched. `snap` = {(work centre, qty_key, date): (plan_qty, sap_by_op)}
+    from `pp_daily`; `products` the catalog lines in force over [lo, hi]. A
+    per-line value is the narrowest level `pp_calc._line_minutes` reads, so the
+    line's typed ПЛАН is passed over and kept stored. Returns a NEW dict when it
+    changes anything; the caller's is never written."""
+    if not unit_lines:
+        return per_line
+    from app.services.pp_calc import daily_key, line_keys, line_sap
+    keys = line_keys(products)
+    ops = {}
+    for p in products:
+        k = keys.get(p.id)
+        if k:
+            ops[(p.work_center, daily_key(p.sap_code, p.name), k)] = p.op
+    dates: dict = {}
+    for (wc, key, d) in snap:
+        dates.setdefault((wc, key), set()).add(d)
+    have: dict = {}
+    for (wc, key, d, lk) in per_line:
+        have.setdefault((wc, key, lk), set()).add(d)
+    out = None
+    for (wc, key, lk), spans in unit_lines.items():
+        if (wc, key, lk) not in ops or _local(key):
+            continue
+        for d in dates.get((wc, key), set()) | have.get((wc, key, lk), set()):
+            if (lo is not None and d < lo) or (hi is not None and d > hi) or not _in(spans, d):
+                continue
+            s = snap.get((wc, key, d))
+            plan = 0.0
+            if s is not None:
+                q = line_sap({"sap_plan": float(s[0] or 0), "sap_actual": 0.0, "by_op": s[1]},
+                             ops[(wc, key, lk)], key, wc, d)
+                plan = float(q.get("sap_plan") or 0)
+            if out is None:
+                out = dict(per_line)
+            _p, a = per_line.get((wc, key, d, lk), (None, None))
+            out[(wc, key, d, lk)] = (plan, a)
+    return out if out is not None else per_line
 
 
 def forget_caches() -> None:
