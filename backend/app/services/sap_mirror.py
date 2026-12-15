@@ -23,8 +23,8 @@ from sqlalchemy.orm import Session
 
 # Talipova Mamura first; Erkanboyev Zafarjon's unit (unit 6 since the brigadir
 # change of 24 Oct) added the same evening — the operator: «next is Erkanboyev
-# Zafar».
-UNITS = ("Talipova Mamura", "Erkanboyev Zafarjon")
+# Zafar», then Abdukarimov Sanjar's (unit 3): «next is Abdukarimov Sanjar».
+UNITS = ("Talipova Mamura", "Erkanboyev Zafarjon", "Abdukarimov Sanjar")
 
 
 def applies(db: Session, manager_id, payload) -> bool:
