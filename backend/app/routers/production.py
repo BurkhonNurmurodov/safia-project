@@ -63,6 +63,7 @@ from app.services import cell_archive
 from app.services import forecast_autocall
 from app.services import idle_lock
 from app.services import sap_mirror
+from app.services import sap_k3
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -3294,7 +3295,7 @@ def _sap_scope_of(cat) -> tuple:
 
 def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
                  products, own_wcs: set, catalog_skus: set,
-                 exclude: set = frozenset()) -> list[tuple]:
+                 exclude: set = frozenset(), drop_k3: bool = False) -> list[tuple]:
     """Фаза operations cut to one unit and joined to their SKU, ready for
     `pp_calc.faza_quantities`.
 
@@ -3311,7 +3312,10 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     both halves pass the filters (`_moved_out_exclude`): the two filters are a
     cross product — SKU in the catalog AND work centre in the catalog — so a
     position that left with its cell stays reachable through the unit's other
-    lines of that SKU or at that work centre."""
+    lines of that SKU or at that work centre.
+
+    `drop_k3` leaves out every «К3» operation (`services/sap_k3.py` — a unit
+    and day it names; 2026-12-15, Talipova Mamura's)."""
     if not products:
         return []
     out = []
@@ -3322,6 +3326,8 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
         if not sku or sku not in catalog_skus:
             continue
         if (sku, op["wc"]) in exclude:            # left with its cell
+            continue
+        if drop_k3 and sap_k3.is_k3(op.get("name")):   # a «К3» order (sap_k3)
             continue
         # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
         # handed no step (`pp_calc.LONE_STEP_FROM`)
@@ -3414,7 +3420,8 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
     # a second spelling of it, and the startup migration that corrects already
     # stored days reads the same function.
     faza_agg = faza_quantities(_scoped_faza(faza_ops, order_sku, order_deliv,
-                                           products, own_wcs, catalog_skus, exclude), day)
+                                           products, own_wcs, catalog_skus, exclude,
+                                           sap_k3.applies(db, manager_id, day)), day)
 
     updated = 0
     if faza_agg and not pp_sap_counts(day):
@@ -3674,6 +3681,7 @@ def _load_slices(db, lo: date, hi: date) -> dict:
         ops[d] = [
             # stored faza row: [order, op, wc, sku, name, plan, status, date, conf, unit]
             {"order": str(r[0]), "op": str(r[1] or ""), "wc": str(r[2] or ""), "plan": _plan(r),
+             "name": str(r[4] or "") if len(r) > 4 else "",
              "sku": (str(r[3]) if len(r) > 3 and r[3] and r[3] != "—" else None),
              "date": (r[7] if len(r) > 7 and r[7] else d)}
             for up in faza_ups for r in (up.rows or [])
@@ -3852,7 +3860,8 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         products, own_wcs, catalog_skus = _sap_scope_of(cat)
         agg = faza_quantities(_scoped_faza(
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
-            _moved_out_exclude(db, manager_id, day, products)), day)
+            _moved_out_exclude(db, manager_id, day, products),
+            sap_k3.applies(db, manager_id, day)), day)
         n = 0
         for (sap, wc), a in agg.items():
             if (sap, wc) not in pairs:

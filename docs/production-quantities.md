@@ -1481,3 +1481,28 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   on every screen, and the Excel the page builds carries the same. No
   загрузка figure, report or API reads it. Widen = a name in `UNITS`; end =
   empty it. Tests: `tests/test_sap_qty.py` (`MirrorTrial`).
+
+## «К3» orders left out of «SAP reja» — Talipova Mamura's unit (2026-12-15)
+
+The operator, on «Яблочный кекс new» F00000303 at team A1461, 15 Dec: the фаза
+file carries two orders there — «# Яблочный кекс new» 40 and «# Яблочный кекс
+new К3» 21 — and «SAP reja» read 61. The «К3» order is not this unit's product
+to count, so it must read 40: «remove or just minus this К3 products from this
+products, only for Talipova Mamura».
+
+- **The rule** (`services/sap_k3.py`): on a unit named in `UNITS` (Talipova
+  Mamura's), from `FROM` = 2026-12-15, an operation whose Наименование carries
+  «К3» as a word — Cyrillic or Latin К, then the digit 3 or the letter З
+  (`is_k3`; «К30», «АК3» are not) — is left out of the fold
+  (`production._scoped_faza`, `drop_k3`, asked by `_ingest_for_manager` and
+  `_rejoin_lines`). Its plan AND its order's «Поставлено» go, so «SAP reja»
+  and «SAP fakt» lose the same order.
+- The stored фаза rows now hand their Наименование to the fold
+  (`_load_slices` keeps `name`), which is what lets a re-join read it.
+- **Days from 15 Dec were restated once** at the deploy
+  (`startup.sap_k3_talipova_dec15`, flag `oneshot:sap_k3_talipova_dec15`,
+  through `_backfill_manager` — the SAP columns only; no typed ПЛАН/ФАКТ is
+  cleared or moved). A day before keeps what it was stored with.
+- ПЛАН and ФАКТ are typed and never read the file — neither moves. The raw
+  «Faza» tab still lists every row: it is the file, not the fold.
+- Another unit is one more name in `UNITS`.

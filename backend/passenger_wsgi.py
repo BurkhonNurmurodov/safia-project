@@ -977,6 +977,8 @@ try:
     exchange_approver_suvonov()
     from app.startup import cell_hours_a1283_ten
     cell_hours_a1283_ten()
+    from app.startup import sap_k3_talipova_dec15
+    sap_k3_talipova_dec15()
     # No readable password copies; every password changes at 15:00 on 7 Dec.
     from app.services import password_rotation
     password_rotation.wipe_copies()

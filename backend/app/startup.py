@@ -17678,3 +17678,49 @@ def sap_page_to_production_app() -> None:
         _dm_report("fail", "«SAP fayllari» «Ishlab chiqarish» ilovasiga ko'chirilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── 15 Dec: «К3» orders out of Talipova Mamura's «SAP reja» ──────────────────
+# The operator: «Яблочный кекс new» at A1461 read 61 = 40 + a «К3» order's 21;
+# it must read 40 — «only for Talipova Mamura» (`services/sap_k3.py`). The rule
+# folds every upload from `sap_k3.FROM`; the days from it already stored are
+# restated here ONCE — the SAP columns only (typed-only era: no typed ПЛАН/ФАКТ
+# is cleared or moved), through the upload's own path (`_backfill_manager`).
+SAP_K3_FLAG = "oneshot:sap_k3_talipova_dec15"
+
+
+def sap_k3_talipova_dec15() -> None:
+    from app.models import Manager
+    from app.routers.production import _backfill_manager
+    from app.services import action_log, sap_k3
+
+    title = "SAP reja: «К3» buyurtmalari Talipova Mamura bo'limidan chiqarildi"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_K3_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_K3_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all() if sap_k3.named(db, m.id)]
+        rows = []
+        for m in units:
+            res = _backfill_manager(db, m.id, since=sap_k3.FROM)
+            rows.append(("📄", m.name, "o'chiq — tegilmadi" if res["skipped"]
+                         else f"{res['days']} kun · {res['rows']} qator"))
+            action_log.record_system(
+                "shopfloor", "production.phase_uploaded", db=db, target_kind="batch",
+                target_id=f"pp:k3:{m.id}", day=sap_k3.FROM,
+                details=[("date", str(sap_k3.FROM)), ("rows", res["rows"])],
+                reason="«К3» buyurtmalari SAP rejadan chiqarildi (one-shot 2026-12-15)")
+            print(f"[startup] sap k3 {m.name}: {res}")
+        if not units:
+            rows.append(("⚠️", "Talipova Mamura", "bo'lim topilmadi"))
+        db.add(AppSetting(key=SAP_K3_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap k3 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

@@ -1238,6 +1238,9 @@ async def lifespan(app: FastAPI):
     # Abdukarimov Sanjar's A1283 starts at 10:00 (4 Dec, once).
     from app.startup import cell_hours_a1283_ten
     later(cell_hours_a1283_ten)
+    # 15 Dec: «К3» orders out of Talipova Mamura's «SAP reja» from that day (once).
+    from app.startup import sap_k3_talipova_dec15
+    later(sap_k3_talipova_dec15)
     # No readable copy of a password is kept from 2026-12-07 — clear any left
     # (idempotent, every boot). And every password changes at 15:00 that day,
     # once (⚠ TEMPORARY: remove with services/password_rotation.py once its

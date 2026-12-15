@@ -243,5 +243,40 @@ class MirrorUnits(unittest.TestCase):
         self.assertFalse(sap_mirror.applies(db, 1, None))
 
 
+class K3Orders(unittest.TestCase):
+    def test_which_names(self):
+        from app.services.sap_k3 import is_k3
+        for n in ("Яблочный кекс new К3", "# Яблочный кекс new К3", "Кекс КЗ",
+                  "кекс к3", "Keks K3", "К3 кекс"):
+            self.assertTrue(is_k3(n), n)
+        for n in ("Яблочный кекс new", "# Яблочный кекс new", "Кекс К30", "АК3",
+                  "К3А", "", None, "Кекс 3"):
+            self.assertFalse(is_k3(n), n)
+
+    def test_the_fold_drops_k3_only_when_asked(self):
+        from app.routers.production import _scoped_faza
+        from app.services.pp_calc import faza_quantities
+        ops = [{"order": "1867298", "op": "0080", "wc": "A1461", "plan": 40.0,
+                "name": "# Яблочный кекс new"},
+               {"order": "1867860", "op": "0080", "wc": "A1461", "plan": 21.0,
+                "name": "# Яблочный кекс new К3"}]
+        sku = {"1867298": "F00000303", "1867860": "F00000303"}
+        deliv = {"1867298": 30.0, "1867860": 20.0}
+        args = (ops, sku, deliv, [object()], {"A1461"}, {"F00000303"})
+        both = faza_quantities(_scoped_faza(*args))[("F00000303", "A1461")]
+        self.assertEqual((both["plan_qty"], both["actual_qty"]), (61.0, 50.0))
+        one = faza_quantities(_scoped_faza(*args, drop_k3=True))[("F00000303", "A1461")]
+        self.assertEqual((one["plan_qty"], one["actual_qty"]), (40.0, 30.0))
+
+    def test_her_unit_from_the_day(self):
+        from datetime import date
+        from app.services import sap_k3
+        names = {11: "Талипова Мамура", 6: "Erkanboyev Zafarjon"}
+        db = NS(get=lambda _cls, mid: NS(name=names[mid]) if mid in names else None)
+        self.assertTrue(sap_k3.applies(db, 11, date(2026, 12, 15)))
+        self.assertFalse(sap_k3.applies(db, 11, date(2026, 12, 14)))
+        self.assertFalse(sap_k3.applies(db, 6, date(2026, 12, 15)))
+
+
 if __name__ == "__main__":
     unittest.main()
