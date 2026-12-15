@@ -1450,7 +1450,7 @@ The operator: «how can I change it … make it editable». Asked, they chose:
   puts the mark on the row (`sap_line`), `planSource` draws «SAP» for it.
   Tests: `tests/test_sap_qty.py`.
 
-## «SAP reja» from «Manba» — a trial on Talipova Mamura's, Erkanboyev Zafarjon's and Abdukarimov Sanjar's units (2026-12-15)
+## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
 The operator: «don't touch the SAP plans for which we know from Manba, and the
 products which [are] written manual copy the plan to [SAP] plan — only for
@@ -1474,6 +1474,8 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   Erkanboyev Zafar») — the second name in `UNITS`; the same rule, every viewer.
 - **…and Abdukarimov Sanjar's unit** (v4.878.0, «next is Abdukarimov Sanjar»)
   — the third name in `UNITS`.
+- **…and Aripova Manzura's unit** (v4.879.0, «next is Aripova Manzura») — the
+  fourth name in `UNITS`.
 - **A VIEW, nothing stored**: it rewrites the rows of that one read, so the
   column, its red gap (0 on a mirrored line) and the two «· SAP» cards agree
   on every screen, and the Excel the page builds carries the same. No
