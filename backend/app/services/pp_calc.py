@@ -1204,10 +1204,12 @@ def compute_dashboard(
         plan_own = lo.get("plan")
         actual_own = lo.get("actual")
         # «ПЛАН из SAP»: a SAP-coded line's ПЛАН IS the file's number (ФАКТ typed).
-        # …or THIS line is switched to «SAP» on «Manba» (`sap_lines`, the set of
-        # (qty_key, work centre, line_key) — sap_qty.lines_on_day).
+        sap_line = sap_qty and not is_local_key(key)
+        # «Manba» — THIS line marked «SAP» (`sap_lines`, the set of (qty_key,
+        # work centre, line_key) — sap_qty.lines_on_day). A LABEL only (the
+        # operator, 2026-12-15: «just column for now … should not effect plan
+        # and actual»): it moves no quantity and locks no cell.
         line_on = (key, wc, line_key) in sap_lines
-        sap_line = (sap_qty or line_on) and not is_local_key(key)
         # …and step 3, the SAP snapshot, answers only while the line TAKES it: a
         # row switched off auto-fill, or carrying no SAP code, is not filled by
         # the file (see takes_sap). Step 2 is untouched — the group's value is
@@ -1288,7 +1290,7 @@ def compute_dashboard(
                                   or bool(q.get("actual_overridden"))),
             # «ПЛАН из SAP» — ПЛАН is the file's; no typing it here (ФАКТ is typed).
             "sap_locked": sap_line,
-            # …and whether it is THIS line's own «Manba» switch (not the unit's)
+            # …and the line's own «Manba» mark — a label, nothing reads it
             "sap_line": line_on and not is_local_key(key),
             # does the SAP upload fill this row (takes_sap), and the stored flag
             # behind it. Two questions: the first is what the cell reads, the

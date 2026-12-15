@@ -146,12 +146,12 @@ def set_unit(db: Session, mid: int, on: bool, today: date) -> bool:
     return True
 
 
-# ── One LINE's ПЛАН from SAP («Manba», 2026-12-15) ─────────────────────────
-# The operator: «Manba» made editable on «Zagruzka fayli» — a line switched to
-# «SAP» reads its ПЛАН from the file (its «SAP reja», `pp_calc.line_sap`), read-
-# only; «Qo'lda» is typed again. Admins and the unit's brigadir switch it
-# (`LINE_ROLES`), from TODAY on, like the unit switch above: the same eras, in a
-# row of their own, per line —
+# ── One LINE marked «SAP» or «Qo'lda» («Manba», 2026-12-15) ───────────────
+# The operator: «Manba» made editable on «Zagruzka fayli» — and, the same day,
+# «just column for now … should not effect plan and actual»: the mark is a
+# LABEL. Nothing reads it but the column; ПЛАН and ФАКТ stay typed. Admins and
+# the unit's brigadir set it (`LINE_ROLES`), from TODAY on, like the unit switch
+# above: the same eras, in a row of their own, per line —
 #   {"<manager id>": {"<work centre>\t<qty_key>\t<line_key>": [[from, until], …]}}
 # A line is the identity a typed quantity is stored under (`pp_calc.line_keys`,
 # `pp_line_daily`), so the switch follows the line exactly as its numbers do.
@@ -225,51 +225,6 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
     db.info.pop(_LMEMO, None)
     forget_caches()
     return True
-
-
-def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
-                lo: Optional[date] = None, hi: Optional[date] = None) -> dict:
-    """`per_line` with every switched line's ПЛАН set to ITS SAP number on the
-    days it is switched — the line's own «SAP reja» (`pp_calc.line_sap`: its
-    step, share, pieces, batches), 0 where the file has no row; its ФАКТ
-    untouched. `snap` = {(work centre, qty_key, date): (plan_qty, sap_by_op)}
-    from `pp_daily`; `products` the catalog lines in force over [lo, hi]. A
-    per-line value is the narrowest level `pp_calc._line_minutes` reads, so the
-    line's typed ПЛАН is passed over and kept stored. Returns a NEW dict when it
-    changes anything; the caller's is never written."""
-    if not unit_lines:
-        return per_line
-    from app.services.pp_calc import daily_key, line_keys, line_sap
-    keys = line_keys(products)
-    ops = {}
-    for p in products:
-        k = keys.get(p.id)
-        if k:
-            ops[(p.work_center, daily_key(p.sap_code, p.name), k)] = p.op
-    dates: dict = {}
-    for (wc, key, d) in snap:
-        dates.setdefault((wc, key), set()).add(d)
-    have: dict = {}
-    for (wc, key, d, lk) in per_line:
-        have.setdefault((wc, key, lk), set()).add(d)
-    out = None
-    for (wc, key, lk), spans in unit_lines.items():
-        if (wc, key, lk) not in ops or _local(key):
-            continue
-        for d in dates.get((wc, key), set()) | have.get((wc, key, lk), set()):
-            if (lo is not None and d < lo) or (hi is not None and d > hi) or not _in(spans, d):
-                continue
-            s = snap.get((wc, key, d))
-            plan = 0.0
-            if s is not None:
-                q = line_sap({"sap_plan": float(s[0] or 0), "sap_actual": 0.0, "by_op": s[1]},
-                             ops[(wc, key, lk)], key, wc, d)
-                plan = float(q.get("sap_plan") or 0)
-            if out is None:
-                out = dict(per_line)
-            _p, a = per_line.get((wc, key, d, lk), (None, None))
-            out[(wc, key, d, lk)] = (plan, a)
-    return out if out is not None else per_line
 
 
 def forget_caches() -> None:

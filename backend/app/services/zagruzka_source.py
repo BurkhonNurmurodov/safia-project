@@ -664,11 +664,9 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
     # line and ignores what was typed there (`sap_qty`, 2026-12-07).
     sq = sap_qty.eras(db)
     shared: dict[int, dict] = defaultdict(dict)
-    snap: dict[int, dict] = defaultdict(dict)
     for d in db.query(
         PPDaily.manager_id, PPDaily.work_center, PPDaily.sap_code, PPDaily.date,
         PPDaily.plan_qty, PPDaily.plan_override, PPDaily.actual_qty, PPDaily.actual_override,
-        PPDaily.sap_by_op,
     ).filter(
         PPDaily.manager_id.in_(ids),
         PPDaily.date >= date_from,
@@ -679,7 +677,6 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         # upload does not fill without blanking what somebody typed.)
         shared[int(d.manager_id)][(d.work_center, d.sap_code, d.date)] = sap_qty.shared_row(
             d, sap_qty.on_day(sq, d.manager_id, d.date))
-        snap[int(d.manager_id)][(d.work_center, d.sap_code, d.date)] = (d.plan_qty, d.sap_by_op)
     per_line: dict[int, dict] = defaultdict(dict)
     for lo in db.query(
         PPLineDaily.manager_id, PPLineDaily.work_center, PPLineDaily.qty_key,
@@ -693,14 +690,6 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         per_line[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
             sap_qty.on_day(sq, lo.manager_id, lo.date), lo.qty_key,
             lo.plan_override, lo.actual_override)
-    # …and a LINE switched to «SAP» on «Manba» reads its own SAP ПЛАН, each
-    # catalog span priced with the lines it had (`sap_qty.apply_lines`).
-    le = sap_qty.line_eras(db)
-    for mid, sp in prods.items():
-        if le.get(mid):
-            for cat, lo_d, hi_d in sp:
-                per_line[mid] = sap_qty.apply_lines(
-                    le[mid], cat.lines, per_line.get(mid, {}), snap.get(mid, {}), lo_d, hi_d)
     return prods, shared, per_line
 
 

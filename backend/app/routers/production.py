@@ -896,7 +896,7 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # «ПЛАН/ФАКТ из SAP» (services/sap_qty, 2026-12-07): this unit-day's
         # SAP-coded lines read the file's numbers and nothing typed.
         sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
-        # …and the LINES switched to «SAP» on «Manba» (2026-12-15).
+        # …and the LINES marked «SAP» on «Manba» (2026-12-15) — a label only.
         sap_lines=sap_qty.lines_on_day(sap_qty.line_eras(db), manager_id, day),
         # The day a step's share of its order is read on (pp_calc.STEP_SHARE).
         day=day,
@@ -2414,9 +2414,7 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     # ПЛАН is the file's number — a typed one would be stored and read by
     # nobody, so it is refused. ФАКТ, and a code-less line, are typed as ever.
     if (body.field == "plan" and not is_local_key(body.sap_code)
-            and (sap_qty.on_day(sap_qty.eras(db), mid, day)
-                 or (line and (body.sap_code, body.work_center or "", line)
-                     in sap_qty.lines_on_day(sap_qty.line_eras(db), mid, day)))):
+            and sap_qty.on_day(sap_qty.eras(db), mid, day)):
         raise HTTPException(status_code=409, detail="sap_qty_locked")
 
     col = OVERRIDE_COLS[body.field]
@@ -2467,10 +2465,11 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     return _build_dashboard(db, mid, day, scope, payload)
 
 
-# ── «Manba» — one line's ПЛАН from SAP or typed (2026-12-15) ──────────────
+# ── «Manba» — a line marked «SAP» or «Qo'lda» (2026-12-15) ─────────────────
 # The operator: «make it editable» — admins and brigadirs, from today on
-# (`sap_qty.set_line`). A line switched to «SAP» reads its own «SAP reja» as
-# ПЛАН, read-only; «Qo'lda» is typed again. The typed number is kept stored.
+# (`sap_qty.set_line`) — and, the same day, «just column for now … should not
+# effect plan and actual»: the mark is a LABEL. No ПЛАН, ФАКТ or загрузка figure
+# reads it; ПЛАН stays typed on every line.
 
 def _may_sap_line(db: Session, payload: dict) -> bool:
     return (payload.get("role") in sap_qty.LINE_ROLES

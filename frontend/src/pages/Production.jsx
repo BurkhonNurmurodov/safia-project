@@ -346,7 +346,9 @@ const groupUntypedTitle = (t, w, g) => (g.orphan ? t("production.group.orphan")
 // asked for the column back: «SAP plan or by hand»).
 const planSource = (r, typedOnly) => {
   if (!typedOnly) return r.sap_filled !== false ? "sap" : "manual";
-  return r.sap_locked ? "sap" : "manual";
+  // `sap_locked`: the unit's «ПЛАН из SAP» (the plan IS the file's);
+  // `sap_line`: the line's own «Manba» mark — a label, it moves no number.
+  return r.sap_locked || r.sap_line ? "sap" : "manual";
 };
 
 // Sort accessor per column — mirrors how each cell derives its value, so a header
@@ -2033,9 +2035,9 @@ export default function Production() {
     },
     onError: (e) => toast.error(writeErr(e)),
   });
-  // «Manba» — one line's ПЛАН from SAP or typed, from today on (2026-12-15,
-  // `/api/production/sap-line`, sap_qty.set_line). Asked first: it changes the
-  // line on every day from today, not only the one on screen.
+  // «Manba» — a line marked «SAP» or «Qo'lda», from today on (2026-12-15,
+  // `/api/production/sap-line`, sap_qty.set_line). A LABEL only: ПЛАН and
+  // ФАКТ stay typed. Asked first: the mark holds on every day from today.
   const [sapAsk, setSapAsk] = useState(null);   // {row, on}
   const [sapErr, setSapErr] = useState(null);
   const sapLineM = useMutation({

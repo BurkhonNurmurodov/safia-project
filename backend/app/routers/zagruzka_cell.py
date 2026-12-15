@@ -499,7 +499,6 @@ def cell_zagruzka(
     # the line's own value wins, else the group's, else the SAP snapshot.
     sq = sap_qty.eras(db)
     shared: dict[tuple[str, str, date], tuple] = {}
-    snap: dict[tuple[str, str, date], tuple] = {}
     for d in db.query(PPDaily).filter(
         PPDaily.manager_id == mgr.id,
         PPDaily.date >= date_from,
@@ -513,7 +512,6 @@ def cell_zagruzka(
         # the snapshot on its SAP-coded lines (`sap_qty`).
         shared[(d.work_center, d.sap_code, d.date)] = sap_qty.shared_row(
             d, sap_qty.on_day(sq, mgr.id, d.date))
-        snap[(d.work_center, d.sap_code, d.date)] = (d.plan_qty, d.sap_by_op)
     per_line: dict[tuple[str, str, date, int], tuple] = {}
     for lo in db.query(PPLineDaily).filter(
         PPLineDaily.manager_id == mgr.id,
@@ -545,7 +543,6 @@ def cell_zagruzka(
     # re-lettered a line labels each day as a read of that day alone does.
     letters_on_lines: dict[str, set] = defaultdict(set)
     _span_letters: list[tuple[date, date, dict]] = []
-    _line_eras = sap_qty.line_eras(db).get(mgr.id, {})
     for _cat, _lo, _hi in cat_spans:
         lines_by_key, sap_off, _missing = _span_lines(_cat.lines)
         if len(cat_spans) == 1:
@@ -553,8 +550,6 @@ def cell_zagruzka(
         else:
             _sh = {k: v for k, v in shared.items() if _lo <= k[2] <= _hi}
             _pl = {k: v for k, v in per_line.items() if _lo <= k[2] <= _hi}
-        # a line switched to «SAP» on «Manba» reads its own SAP ПЛАН (`sap_qty`)
-        _pl = sap_qty.apply_lines(_line_eras, _cat.lines, _pl, snap, _lo, _hi)
         _spm, _sam = line_minutes(lines_by_key, _sh, _pl, _SEC_PER_MIN, sap_off)
         _pm.update(_spm)
         _am.update(_sam)
