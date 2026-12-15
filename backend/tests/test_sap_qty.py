@@ -268,6 +268,24 @@ class K3Orders(unittest.TestCase):
         one = faza_quantities(_scoped_faza(*args, drop_k3=True))[("F00000303", "A1461")]
         self.assertEqual((one["plan_qty"], one["actual_qty"]), (40.0, 30.0))
 
+    def test_a_lone_k3_order_stays(self):
+        from app.routers.production import _scoped_faza
+        from app.services.pp_calc import faza_quantities
+        ops = [{"order": "1867912", "op": "0060", "wc": "A1463", "plan": 120.0,
+                "name": "# Рулет Меренговый Кз"},
+               {"order": "1867860", "op": "0080", "wc": "A1461", "plan": 21.0,
+                "name": "# Яблочный кекс new К3"},
+               {"order": "1867298", "op": "0060", "wc": "A1464", "plan": 40.0,
+                "name": "Яблочный кекс new"}]
+        sku = {"1867912": "F00001293", "1867860": "F00000303", "1867298": "F00000303"}
+        agg = faza_quantities(_scoped_faza(
+            ops, sku, {}, [object()], {"A1463", "A1461", "A1464"},
+            {"F00001293", "F00000303"}, drop_k3=True))
+        self.assertEqual(agg[("F00001293", "A1463")]["plan_qty"], 120.0)
+        # a plain order of the SKU at ANOTHER team does not drop this team's К3
+        self.assertEqual(agg[("F00000303", "A1461")]["plan_qty"], 21.0)
+        self.assertEqual(agg[("F00000303", "A1464")]["plan_qty"], 40.0)
+
     def test_her_unit_from_the_day(self):
         from datetime import date
         from app.services import sap_k3

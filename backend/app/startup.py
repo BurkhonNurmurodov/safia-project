@@ -17686,7 +17686,9 @@ def sap_page_to_production_app() -> None:
 # folds every upload from `sap_k3.FROM`; the days from it already stored are
 # restated here ONCE — the SAP columns only (typed-only era: no typed ПЛАН/ФАКТ
 # is cleared or moved), through the upload's own path (`_backfill_manager`).
-SAP_K3_FLAG = "oneshot:sap_k3_talipova_dec15"
+# v2 (v4.881.0): a «К3» order is dropped only beside a plain one — a product
+# whose orders are all «К3» keeps them; the restatement runs again under it.
+SAP_K3_FLAG = "oneshot:sap_k3_talipova_dec15_v2"
 
 
 def sap_k3_talipova_dec15() -> None:

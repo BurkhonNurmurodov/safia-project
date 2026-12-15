@@ -1497,6 +1497,13 @@ products, only for Talipova Mamura».
   (`production._scoped_faza`, `drop_k3`, asked by `_ingest_for_manager` and
   `_rejoin_lines`). Its plan AND its order's «Поставлено» go, so «SAP reja»
   and «SAP fakt» lose the same order.
+- **Only beside a plain order** (v4.881.0, the same evening): a «К3» operation
+  is dropped only where the same (SKU, work centre) also has one without «К3»
+  — «take another without К3». A product whose orders at a team are ALL «К3»
+  keeps them: «Меренгивой рулет мини» F00001293 at A1463 had only «# Рулет
+  Меренговый Кз» 120, and v4.880.0's drop-every-«К3» left its «SAP reja» empty
+  («why is the plan not coming»). The restatement ran again
+  (flag `oneshot:sap_k3_talipova_dec15_v2`).
 - The stored фаза rows now hand their Наименование to the fold
   (`_load_slices` keeps `name`), which is what lets a re-join read it.
 - **Days from 15 Dec were restated once** at the deploy

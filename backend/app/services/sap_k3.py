@@ -11,11 +11,16 @@ So, on a unit named in `UNITS`, from `FROM` on, an operation whose Наимен�
 carries «К3» as a word (Cyrillic or Latin К, the digit 3 or the letter З —
 `is_k3`) is left out of the fold (`production._scoped_faza`, `drop_k3`) — its
 plan AND its order's «Поставлено», so «SAP reja» and «SAP fakt» lose the same
-order. ПЛАН and ФАКТ are typed and never read the file, so neither moves. The
+order — **but only where the same (SKU, work centre) also has an operation
+without «К3»** («take another without К3»). A product whose orders at a team
+are ALL «К3» keeps them: «Меренгивой рулет мини» F00001293 at A1463 has only
+«# Рулет Меренговый Кз» 120 on 15 Dec, and the operator asked why its plan did
+not come (v4.880.0 dropped every «К3» row; v4.881.0 keeps a lone one). ПЛАН and ФАКТ are typed and never read the file, so neither moves. The
 raw «Faza» tab still lists every row: it is the file, not the fold.
 
 A day before `FROM` keeps the figures it was stored with; the days from it
-were restated once at the deploy (`startup.sap_k3_talipova_dec15`).
+were restated once at the deploy (`startup.sap_k3_talipova_dec15`, its flag
+renamed `_v2` with the second rule so it ran again).
 """
 from __future__ import annotations
 

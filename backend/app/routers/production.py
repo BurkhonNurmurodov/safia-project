@@ -3314,10 +3314,14 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     position that left with its cell stays reachable through the unit's other
     lines of that SKU or at that work centre.
 
-    `drop_k3` leaves out every «К3» operation (`services/sap_k3.py` — a unit
-    and day it names; 2026-12-15, Talipova Mamura's)."""
+    `drop_k3` leaves out a «К3» operation where the same (SKU, work centre)
+    also has one without «К3» — that one is taken instead; a pair with «К3»
+    orders alone keeps them (`services/sap_k3.py` — a unit and day it names;
+    2026-12-15, Talipova Mamura's)."""
     if not products:
         return []
+    plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
+              if not sap_k3.is_k3(op.get("name"))} if drop_k3 else set())
     out = []
     for op in faza_ops:
         if own_wcs and op["wc"] not in own_wcs:   # not this brigadir's work center
@@ -3327,7 +3331,8 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
             continue
         if (sku, op["wc"]) in exclude:            # left with its cell
             continue
-        if drop_k3 and sap_k3.is_k3(op.get("name")):   # a «К3» order (sap_k3)
+        if (drop_k3 and sap_k3.is_k3(op.get("name"))      # a «К3» order beside
+                and (sku, op["wc"]) in plain):              # a plain one (sap_k3)
             continue
         # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
         # handed no step (`pp_calc.LONE_STEP_FROM`)
