@@ -336,17 +336,17 @@ const groupUntypedTitle = (t, w, g) => (g.orphan ? t("production.group.orphan")
   : g.people != null && w.people_whole != null && !w.groups.some((x) => x.people_overridden)
     ? t("production.group.wholeCell") : t("production.peopleNotEnteredCell"));
 
-// «Manba» — where the row's ПЛАН came from: "sap" · "manual" · null (none).
+// «Manba» — where the row's ПЛАН came from: "sap" · "manual" — every row one
+// of the two (the operator, 2026-12-15: «make it all same SAP and qo'lda»).
 // Before `TYPED_ONLY_FROM` (05.11.2026) the file filled ПЛАН/ФАКТ unless the
 // line's auto-fill switch said otherwise, so that switch is the answer. From
 // then on ПЛАН is typed, except on a «ПЛАН из SAP» unit-day (`sap_locked`,
 // services/sap_qty), where a SAP-coded line's ПЛАН IS the file's number — and
-// a line nobody typed has no source at all (the operator, 2026-12-15, asked for
-// the column back: «SAP plan or by hand»).
+// a line nobody typed yet is still a typed line (the operator, 2026-12-15,
+// asked for the column back: «SAP plan or by hand»).
 const planSource = (r, typedOnly) => {
   if (!typedOnly) return r.sap_filled !== false ? "sap" : "manual";
-  if (r.sap_locked) return "sap";
-  return r.plan_overridden ? "manual" : null;
+  return r.sap_locked ? "sap" : "manual";
 };
 
 // Sort accessor per column — mirrors how each cell derives its value, so a header
@@ -367,7 +367,7 @@ const sortVal = (r, key, typedOnly) => {
     case "vyp":          return r.total_labor ? r.actual_labor / r.total_labor : null;
     case "fact":         return r.actual_qty;
     // Groups the manual rows together; the chip below says which is which.
-    case "autofill":     { const src = planSource(r, typedOnly); return src == null ? null : src === "sap" ? 1 : 0; }
+    case "autofill":     return planSource(r, typedOnly) === "sap" ? 1 : 0;
     case "plan":         return r.plan_qty;
     case "sap_plan":     return r.sap_plan_qty ?? null;
     case "sap_fact":     return r.sap_actual_qty ?? null;
@@ -2038,13 +2038,16 @@ export default function Production() {
     },
     onError: (e) => setSapErr(writeErr(e)),
   });
-  // May THIS row's «Manba» be switched here: an admin or the brigadir, an open
-  // day from today on (the server's own rule), a SAP-coded line, and not a unit
-  // whose every line reads SAP by the admin page's unit switch.
-  const canSapLine = !!data?.can_sap_line && dayOpen && typedOnly
-    && !!data?.today && date >= data.today;
-  const sapLineEditable = (r) => canSapLine && !!r.sap_code && !!r.line_key
-    && !(r.sap_locked && !r.sap_line);
+  // …and WHY a row's switch cannot move here (null = it can) — every row draws
+  // the same «SAP · Qo'lda» switch, a locked one with its other side greyed and
+  // this reason on it, so the column reads one way on every product.
+  const sapLineLock = (r) => (
+    !data?.can_sap_line ? "production.autofill.lockRole"
+    : !dayOpen ? "production.autofill.lockClosed"
+    : !typedOnly || !data?.today || date < data.today ? "production.autofill.lockPast"
+    : !r.sap_code || !r.line_key ? "production.autofill.lockNoCode"
+    : r.sap_locked && !r.sap_line ? "production.autofill.lockUnit"
+    : null);
   const override = useMutation({
     mutationFn: (body) => api.post("/api/production/override", body, { params: managerParam }),
     onSuccess: () => {
@@ -3109,45 +3112,27 @@ export default function Production() {
         );
       }
       case "autofill": {
-        // Where ПЛАН came from (`planSource`): the SAP file or a person. WHY a
-        // line is typed (switched off, or no SAP code) lives in the tooltip,
-        // not in a third chip; a line with no ПЛАН at all reads «—».
-        if (sapLineEditable(r)) {
-          return (
-            <td key={key} className="px-2 py-1.5 text-center">
-              <SegmentedToggle size="sm" className="mx-auto"
-                value={r.sap_line ? "sap" : "manual"}
-                onChange={(v) => { if ((v === "sap") !== !!r.sap_line) { setSapErr(null); setSapAsk({ row: r, on: v === "sap" }); } }}
-                options={[
-                  { value: "sap", label: t("production.autofill.sap"), title: t("production.autofill.toSapHint") },
-                  { value: "manual", label: t("production.autofill.manual"), title: t("production.autofill.toManualHint") },
-                ]} />
-            </td>
-          );
-        }
+        // Where ПЛАН came from (`planSource`), as ONE switch on every row. A
+        // row that may move here asks first (`sapAsk`); a locked one shows its
+        // side and greys the other, the reason in the tooltip (`sapLineLock`).
         const src = planSource(r, typedOnly);
-        if (src == null) {
-          return (
-            <td key={key} className="px-3 py-2 text-center"
-                title={t("production.qty.notTyped")} style={{ color: "var(--text-4)" }}>—</td>
-          );
-        }
-        const auto = src === "sap";
-        const why = typedOnly
-          ? (auto ? "production.autofill.whySapPlan" : "production.autofill.whyTyped")
-          : auto ? "production.autofill.whyOn"
-          : r.sap_code ? "production.autofill.whyOff" : "production.autofill.whyNoCode";
+        const lock = sapLineLock(r);
+        const hint = (v) => t(lock ?? (v === "sap" ? "production.autofill.toSapHint" : "production.autofill.toManualHint"));
         return (
-          <td key={key} className="px-3 py-2 text-center">
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap"
-                  title={t(why)}
-                  style={auto
-                    ? { color: "var(--text-3)", border: "1px solid var(--border)" }
-                    : { color: "var(--brand-text)", background: "rgba(var(--brand-rgb), 0.12)",
-                        border: "1px solid rgba(var(--brand-rgb), 0.28)" }}>
-              {auto ? <Download size={10} /> : <Pencil size={10} />}
-              {t(auto ? "production.autofill.sap" : "production.autofill.manual")}
-            </span>
+          <td key={key} className="px-2 py-1.5 text-center">
+            <SegmentedToggle size="sm" className="mx-auto"
+              value={src}
+              onChange={(v) => {
+                if (lock || v === src) return;
+                setSapErr(null);
+                setSapAsk({ row: r, on: v === "sap" });
+              }}
+              options={[
+                { value: "sap", label: t("production.autofill.sap"), title: hint("sap"),
+                  disabled: !!lock && src !== "sap" },
+                { value: "manual", label: t("production.autofill.manual"), title: hint("manual"),
+                  disabled: !!lock && src !== "manual" },
+              ]} />
           </td>
         );
       }
@@ -3220,7 +3205,7 @@ export default function Production() {
       }
       case "autofill": {
         const src = planSource(r, typedOnly);
-        return src == null ? XL_DASH : src === "sap"
+        return src === "sap"
           ? { t: t("production.autofill.sap"), fg: XL_SOFT }
           : { t: t("production.autofill.manual"), fg: "#b07828" };
       }

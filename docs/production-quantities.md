@@ -1405,6 +1405,7 @@ only — nothing on the platform marks a «limit» product.
   where its ПЛАН was typed (`plan_overridden`), «—» where nobody typed one. On a
   day before 5 Nov it is the old answer, the line's auto-fill switch
   (`sap_filled`). It speaks of ПЛАН alone now: ФАКТ is typed on every line.
+  (Superseded the same day: «—» is gone, an untyped line reads «Qo'lda».)
 - **Shown to everybody by default** — no longer an admin-only default; a
   profile that saved its own column choice keeps it. Nothing on the server
   changed.
@@ -1414,13 +1415,16 @@ only — nothing on the platform marks a «limit» product.
 The operator: «how can I change it … make it editable». Asked, they chose:
 **admins and brigadirs** switch it, **from today on**.
 
-- **The cell** is a `SegmentedToggle` «SAP · Qo'lda» on a row an admin or the
-  unit's brigadir may switch (`can_sap_line` on the payload): an open day, today
-  or later, a typed-only day, a SAP-coded line. A press asks first
+- **The cell** is ONE `SegmentedToggle` «SAP · Qo'lda» on EVERY row (the
+  operator, same day: «make it all same SAP and qo'lda» — the old chip and
+  «—» are gone; a line nobody typed reads «Qo'lda»). It moves for an admin or
+  the unit's brigadir (`can_sap_line` on the payload) on an open day, today or
+  later, a typed-only day, a SAP-coded line; anywhere else it shows its side and
+  greys the other, the reason in the tooltip (`sapLineLock` — role, closed day,
+  past day, no SAP code, unit switched whole). A press asks first
   (`ConfirmDialog` — it changes every day from today, not only the one on
-  screen). Everywhere else the chip reads as before. A unit switched whole on
-  `/panel/production` («ПЛАН из SAP») shows «SAP» on every coded line,
-  not switchable here.
+  screen). A unit switched whole on `/panel/production` («ПЛАН из SAP») shows
+  «SAP» on every coded line, not switchable here.
 - **«SAP»** = the line's ПЛАН IS its own «SAP reja» (`pp_calc.line_sap` — its
   step, share, pieces, batches), 0 where the file has no row, read-only; a typed
   ПЛАН is passed over and kept stored; `POST /override` answers 409
