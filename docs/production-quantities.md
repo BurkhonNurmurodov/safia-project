@@ -1406,9 +1406,11 @@ only — nothing on the platform marks a «limit» product.
   day before 5 Nov it is the old answer, the line's auto-fill switch
   (`sap_filled`). It speaks of ПЛАН alone now: ФАКТ is typed on every line.
   (Superseded the same day: «—» is gone, an untyped line reads «Qo'lda».)
-- **Shown to everybody by default** — no longer an admin-only default; a
-  profile that saved its own column choice keeps it. Nothing on the server
-  changed.
+- **Shown to everybody by default** — no longer an admin-only default. A column
+  choice SAVED before then hid it without anybody choosing to, so (the operator,
+  same day: «show this to all supervisors and editable») a saved list without
+  the `manba` stamp shows it once; every picker save now writes `manba: 1`, so
+  hiding it again afterwards stands. Nothing on the server changed.
 
 ### …and EDITABLE, per line (2026-12-15, same day)
 

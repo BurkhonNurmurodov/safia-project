@@ -1946,6 +1946,14 @@ export default function Production() {
         && defaultHidden(isAdmin).includes(GROUP_COL) && !hidden.includes(GROUP_COL)) {
       hidden.push(GROUP_COL);
     }
+    // «Manba» was hidden by default for everybody but an admin until
+    // 2026-12-15, so a list saved before then hides it without anybody having
+    // chosen to (the operator: «show this to all supervisors and editable»).
+    // Such a list — one without the `manba` stamp every save now writes —
+    // shows it once; hiding it again afterwards is that person's answer.
+    if (Array.isArray(saved?.hidden) && !saved?.manba) {
+      return { order, hidden: hidden.filter((k) => k !== "autofill") };
+    }
     return { order, hidden };
   }, [colsLocal, savedCols, isAdmin]);
   const saveCols = useMutation({
@@ -1981,6 +1989,7 @@ export default function Production() {
       // else: the reconcile above seats it where COLS puts it
       next = { order, hidden };
     }
+    next = { ...next, manba: 1 };   // a choice made after «Manba» opened to all
     setColsLocal(next);
     qc.setQueryData(["ui-pref", COL_PREF_KEY], next);
     saveCols.mutate(next);
