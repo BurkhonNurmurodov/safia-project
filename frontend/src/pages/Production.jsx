@@ -3107,7 +3107,7 @@ export default function Production() {
           );
         }
         const own = shownQty(r, key === "sap_plan" ? "plan" : "actual");
-        // The trial on one unit, admins only (services/sap_mirror): a line not
+        // The trial on one unit (services/sap_mirror): a line not
         // marked «SAP» on «Manba» shows its typed ПЛАН here — said with a pencil.
         if (key === "sap_plan" && r.sap_mirrored && v != null) {
           return (

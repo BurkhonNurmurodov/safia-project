@@ -1450,7 +1450,7 @@ The operator: «how can I change it … make it editable». Asked, they chose:
   puts the mark on the row (`sap_line`), `planSource` draws «SAP» for it.
   Tests: `tests/test_sap_qty.py`.
 
-## «SAP reja» from «Manba» — a trial on Talipova Mamura's unit, admins only (2026-12-15)
+## «SAP reja» from «Manba» — a trial on Talipova Mamura's unit (2026-12-15)
 
 The operator: «don't touch the SAP plans for which we know from Manba, and the
 products which [are] written manual copy the plan to [SAP] plan — only for
@@ -1465,11 +1465,13 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   page draws such a number with a gold pencil and a tooltip
   (`production.sapCol.mirrored`). ПЛАН and ФАКТ never move.
 - **Who and where** (`services/sap_mirror.applies`): the unit whose name folds
-  to «Talipova Mamura» (`UNITS`, matched like the Suvonov one-shots), read by a
-  viewer with `page.admin.production` (an admin). Everybody else — the
-  brigadir, her leaders, the shift managers — sees the file's numbers.
+  to «Talipova Mamura» (`UNITS`, matched like the Suvonov one-shots). Shipped
+  for admins alone (v4.876.0); the same evening the operator, having looked:
+  «ok I like it, now others can also see that» — from v4.876.1 every viewer of
+  the unit reads it (whoever is served the «SAP» columns at all —
+  `production.SAP_ROLES`: the brigadir, her leaders, the shift managers).
 - **A VIEW, nothing stored**: it rewrites the rows of that one read, so the
   column, its red gap (0 on a mirrored line) and the two «· SAP» cards agree
-  on the admin's screen, and the Excel the page builds carries the same. No
+  on every screen, and the Excel the page builds carries the same. No
   загрузка figure, report or API reads it. Widen = a name in `UNITS`; end =
   empty it. Tests: `tests/test_sap_qty.py` (`MirrorTrial`).

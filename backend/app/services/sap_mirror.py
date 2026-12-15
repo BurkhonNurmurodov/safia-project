@@ -1,4 +1,4 @@
-"""«SAP reja» from «Manba» — a TRIAL on one unit, seen by admins only.
+"""«SAP reja» from «Manba» — a TRIAL on one unit, seen by everyone who reads it.
 
 The operator, 2026-12-15, on «Zagruzka fayli»: «don't touch the SAP plans for
 which we know from Manba, and the products which [are] written manual copy the
@@ -6,13 +6,15 @@ plan to [SAP] plan — only for Talipova Mamura, I want to test it … show it o
 to admins». Asked, they chose: a line marked «SAP» on «Manba» keeps its «SAP
 reja»; every other line («Qo'lda», a code-less one included) shows its typed
 ПЛАН in the «SAP reja» column — «—» where nobody typed one. ПЛАН and ФАКТ never
-change.
+change. Shown to admins alone at first; the same evening the operator, having
+looked: «ok I like it, now others can also see that» — so every viewer of the
+unit (the brigadir, her leaders, the shift managers — whoever is served the
+«SAP» columns at all, `production.SAP_ROLES`) reads it.
 
 A VIEW, nothing stored: `pp_calc.compute_dashboard(sap_mirror_manual=True)`
 rewrites the rows' `sap_plan_qty` for this one read, so the «SAP reja» column,
 its red gap and the two «· SAP» cards (worked out from those rows) agree on the
-admin's screen. The brigadir, her leaders, the shift managers and every
-загрузка figure read the file's numbers as before. Widening the trial is one
+screen. No загрузка figure, report or API reads it. Widening the trial is one
 name in `UNITS`; ending it is emptying it.
 """
 from __future__ import annotations
@@ -25,9 +27,6 @@ UNITS = ("Talipova Mamura",)
 def applies(db: Session, manager_id, payload) -> bool:
     """Does THIS read of THIS unit show the mirrored «SAP reja»?"""
     if not payload or manager_id is None or not UNITS:
-        return False
-    from app.capabilities import page_admin
-    if not page_admin(db, payload, "production"):
         return False
     from app.models import Manager
     from app.services.people import fold_name
