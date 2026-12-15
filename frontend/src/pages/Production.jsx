@@ -3107,6 +3107,17 @@ export default function Production() {
           );
         }
         const own = shownQty(r, key === "sap_plan" ? "plan" : "actual");
+        // The trial on one unit, admins only (services/sap_mirror): a line not
+        // marked «SAP» on «Manba» shows its typed ПЛАН here — said with a pencil.
+        if (key === "sap_plan" && r.sap_mirrored && v != null) {
+          return (
+            <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap"
+                title={t("production.sapCol.mirrored")} style={{ color: "var(--text-2)" }}>
+              <Pencil size={10} className="inline mr-1 align-[-1px]" style={{ color: "var(--brand-text)" }} />
+              {fmt(v, 0)}
+            </td>
+          );
+        }
         return (
           <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap"
               title={gap == null ? undefined : t("production.sapCol.diffHint")

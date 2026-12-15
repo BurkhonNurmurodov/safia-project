@@ -1065,6 +1065,7 @@ def compute_dashboard(
     sap_qty: bool = False,
     day=None,
     sap_lines=frozenset(),
+    sap_mirror_manual: bool = False,
 ) -> dict:
     """
     products:    [{sap_code, name, work_center, labor_time(None ok), sort_order}, ...]
@@ -1210,6 +1211,8 @@ def compute_dashboard(
         # operator, 2026-12-15: «just column for now … should not effect plan
         # and actual»): it moves no quantity and locks no cell.
         line_on = (key, wc, line_key) in sap_lines
+        mirror = sap_mirror_manual and not (line_on or sap_line)
+        plan_typed = (not sap_line) and (plan_own is not None or bool(q.get("plan_overridden")))
         # …and step 3, the SAP snapshot, answers only while the line TAKES it: a
         # row switched off auto-fill, or carrying no SAP code, is not filled by
         # the file (see takes_sap). Step 2 is untouched — the group's value is
@@ -1304,8 +1307,13 @@ def compute_dashboard(
             # and None where the file has no row for the pair or the line has
             # no SAP code (the join reaches a line through its code). Read by
             # no figure: from the floor ПЛАН/ФАКТ above are the typed numbers.
-            "sap_plan_qty": (_f(q["sap_plan"]) if str(p.get("sap_code") or "").strip()
-                             and q.get("sap_plan") is not None else None),
+            "sap_plan_qty": (
+                # the trial on one unit, for admins (`services/sap_mirror`): a
+                # line not marked «SAP» on «Manba» shows its typed ПЛАН here
+                (plan_qty if plan_typed else None) if mirror
+                else (_f(q["sap_plan"]) if str(p.get("sap_code") or "").strip()
+                      and q.get("sap_plan") is not None else None)),
+            "sap_mirrored": mirror,
             "sap_actual_qty": (_f(q["sap_actual"]) if str(p.get("sap_code") or "").strip()
                                and q.get("sap_actual") is not None else None),
             # what the client echoes back when it overrides this line's quantity

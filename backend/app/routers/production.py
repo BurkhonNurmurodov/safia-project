@@ -62,6 +62,7 @@ from app.services import factory_scope
 from app.services import cell_archive
 from app.services import forecast_autocall
 from app.services import idle_lock
+from app.services import sap_mirror
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -898,6 +899,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
         # …and the LINES marked «SAP» on «Manba» (2026-12-15) — a label only.
         sap_lines=sap_qty.lines_on_day(sap_qty.line_eras(db), manager_id, day),
+        # The trial «SAP reja from Manba» — one unit, admins only (sap_mirror).
+        sap_mirror_manual=sap_mirror.applies(db, manager_id, payload),
         # The day a step's share of its order is read on (pp_calc.STEP_SHARE).
         day=day,
         # A leader's page is the unit's page cut to their work centres, but «does

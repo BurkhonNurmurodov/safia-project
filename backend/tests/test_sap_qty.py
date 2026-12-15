@@ -173,5 +173,58 @@ class DashboardLine(unittest.TestCase):
         del local
 
 
+class MirrorTrial(unittest.TestCase):
+    """`sap_mirror_manual` (services/sap_mirror, 2026-12-15): a line not marked
+    «SAP» on «Manba» shows its typed ПЛАН as «SAP reja»; a marked one keeps
+    the file's; ПЛАН and ФАКТ never move."""
+
+    def _rows(self, mirror):
+        local = daily_key(None, "Донат")
+        products = [
+            {"id": 1, "sap_code": "F1", "name": "Торт", "work_center": WC, "labor_time": 60,
+             "sort_order": 0, "auto_fill": True, "line_key": "a"},
+            {"id": 2, "sap_code": "F2", "name": "Пирог", "work_center": WC, "labor_time": 60,
+             "sort_order": 1, "auto_fill": True, "line_key": "b"},
+            {"id": 3, "sap_code": None, "name": "Донат", "work_center": WC, "labor_time": 60,
+             "sort_order": 2, "auto_fill": True, "line_key": "c"},
+            {"id": 4, "sap_code": "F4", "name": "Кекс", "work_center": WC, "labor_time": 60,
+             "sort_order": 3, "auto_fill": True, "line_key": "d"},
+        ]
+        quantities = {
+            ("F1", WC): {"plan_qty": 0, "actual_qty": 0, "plan_overridden": False,
+                         "actual_overridden": False, "sap_plan": 120, "sap_actual": 0},
+            ("F2", WC): {"plan_qty": 50, "actual_qty": 0, "plan_overridden": True,
+                         "actual_overridden": False, "sap_plan": 0, "sap_actual": 0},
+            (local, WC): {"plan_qty": 30, "actual_qty": 0, "plan_overridden": True,
+                          "actual_overridden": False, "sap_plan": 0, "sap_actual": 0},
+            ("F4", WC): {"plan_qty": 0, "actual_qty": 0, "plan_overridden": False,
+                         "actual_overridden": False, "sap_plan": 70, "sap_actual": 0},
+        }
+        out = compute_dashboard(
+            products=products, quantities=quantities,
+            work_centers=[{"code": WC, "shtatka": 4, "capacity": None, "sort_order": 0}],
+            line_overrides={("F1", WC, "a"): {"plan": 100}},
+            typed_only=True, sap_lines={("F1", WC, "a")}, sap_mirror_manual=mirror)
+        return {r["id"]: r for r in out["rows"]}, out["totals"]
+
+    def test_mirror(self):
+        rows, totals = self._rows(True)
+        self.assertEqual(rows[1]["sap_plan_qty"], 120.0)     # marked SAP: the file's
+        self.assertEqual(rows[1]["plan_qty"], 100.0)          # ПЛАН untouched
+        self.assertEqual(rows[2]["sap_plan_qty"], 50.0)       # Qo'lda: its typed ПЛАН
+        self.assertEqual(rows[3]["sap_plan_qty"], 30.0)       # code-less too
+        self.assertIsNone(rows[4]["sap_plan_qty"])            # nothing typed: «—»
+        self.assertFalse(rows[1]["sap_mirrored"])
+        self.assertTrue(rows[2]["sap_mirrored"])
+        self.assertEqual(totals["sap_plan_labor"], 200.0)     # 120 + 50 + 30 minutes
+
+    def test_off_unchanged(self):
+        rows, _ = self._rows(False)
+        self.assertEqual(rows[2]["sap_plan_qty"], 0.0)
+        self.assertIsNone(rows[3]["sap_plan_qty"])
+        self.assertEqual(rows[4]["sap_plan_qty"], 70.0)
+        self.assertFalse(any(r["sap_mirrored"] for r in rows.values()))
+
+
 if __name__ == "__main__":
     unittest.main()
