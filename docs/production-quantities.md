@@ -1389,3 +1389,22 @@ while it was locked was refused, and every typed value stayed stored.)
   9th and off as from the 10th, era [9 Dec, 9 Dec]: the 9th's coded ПЛАН is
   the «SAP reja» column, typed again from the 10th. Nothing had been typed for
   the 9th (checked on production first), so nothing was hidden.
+
+## «Manba» is back — where a line's ПЛАН came from (2026-12-15)
+
+The operator, on «Zagruzka fayli»: «add the one column … if its SAP plan or by
+hand» — and «I think we had this kind of column before». We had: «Manba»
+(`autofill`) answered whether the file filled ПЛАН/ФАКТ, and from
+`TYPED_ONLY_FROM` (5 Nov) it was simply not drawn, since the file filled
+nothing. Asked about a third state, «limit», the operator chose SAP / Qo'lda
+only — nothing on the platform marks a «limit» product.
+
+- **One answer, `planSource(r, typedOnly)`** in `pages/Production.jsx` — the
+  cell, the sort and the Excel cell all read it. On a typed-only day: «SAP»
+  where the row is `sap_locked` (a «ПЛАН из SAP» unit-day, `sap_qty`), «Qo'lda»
+  where its ПЛАН was typed (`plan_overridden`), «—» where nobody typed one. On a
+  day before 5 Nov it is the old answer, the line's auto-fill switch
+  (`sap_filled`). It speaks of ПЛАН alone now: ФАКТ is typed on every line.
+- **Shown to everybody by default** — no longer an admin-only default; a
+  profile that saved its own column choice keeps it. Nothing on the server
+  changed.

@@ -211,25 +211,18 @@ const COL_PREF_KEY = "production.positions.cols";
 const LOCKED_COLS = new Set(["name"]);
 // Hidden until the reader unhides it. «Опер.» (the operator's call,
 // 2026-09-02) is blank on almost every row, so it spent a column on nothing.
-// «Манба» (2026-09-09) is off for everyone BUT AN ADMIN: it answers whether the
-// row's ПЛАН/ФАКТ came from the SAP file or from a person, which is the same
-// question the per-row auto-fill switch is set from — and only an admin can set
-// one, or upload the file the other half of the answer names. Everybody else
-// was spending a column on a fact they cannot act on.
-// It is a DEFAULT and not a lock: the picker still offers it to everyone, one
-// tap away, because a supervisor asking "why is this number not the file's"
-// must be able to see the answer. Applied only while a profile has never saved
-// a visibility choice — a saved `hidden` list, an empty one included («Show
+// «Манба» was hidden from everybody but an admin from 2026-09-09 until it was
+// brought back for everyone on 2026-12-15 («SAP plan or by hand» — `planSource`).
+// A default is not a lock: applied only while a profile has never saved a
+// visibility choice — a saved `hidden` list, an empty one included («Show
 // all»), is that person's answer and stands.
-// «Guruh» follows the same reasoning: only an admin sets a line's group, and the
-// Команда chip already carries the letter beside the code for everybody else.
-const defaultHidden = (isAdmin) => (isAdmin ? ["op"] : ["op", "autofill", "wc_group"]);
+// «Guruh»: only an admin sets a line's group, and the Команда chip already
+// carries the letter beside the code for everybody else.
+const defaultHidden = (isAdmin) => (isAdmin ? ["op"] : ["op", "wc_group"]);
 // The group column exists only for a unit that HAS groups — on every other unit
 // it would be a column of «—» and a picker row that toggles nothing, and a unit
 // nobody has grouped must read exactly as it did before groups existed.
 const GROUP_COL = "wc_group";
-// «Manba» — absent on a day ПЛАН/ФАКТ are typed only (`typedOnly` below).
-const AUTOFILL_COL = "autofill";
 // «SAP reja» / «SAP fakt», and the two KPI cards worked out from them, are for
 // these roles only (the operator: admins 2026-11-04, shift managers 2026-11-06,
 // brigadirs 2026-12-03, leaders 2026-12-12 — their own team's lines).
@@ -343,10 +336,23 @@ const groupUntypedTitle = (t, w, g) => (g.orphan ? t("production.group.orphan")
   : g.people != null && w.people_whole != null && !w.groups.some((x) => x.people_overridden)
     ? t("production.group.wholeCell") : t("production.peopleNotEnteredCell"));
 
+// «Manba» — where the row's ПЛАН came from: "sap" · "manual" · null (none).
+// Before `TYPED_ONLY_FROM` (05.11.2026) the file filled ПЛАН/ФАКТ unless the
+// line's auto-fill switch said otherwise, so that switch is the answer. From
+// then on ПЛАН is typed, except on a «ПЛАН из SAP» unit-day (`sap_locked`,
+// services/sap_qty), where a SAP-coded line's ПЛАН IS the file's number — and
+// a line nobody typed has no source at all (the operator, 2026-12-15, asked for
+// the column back: «SAP plan or by hand»).
+const planSource = (r, typedOnly) => {
+  if (!typedOnly) return r.sap_filled !== false ? "sap" : "manual";
+  if (r.sap_locked) return "sap";
+  return r.plan_overridden ? "manual" : null;
+};
+
 // Sort accessor per column — mirrors how each cell derives its value, so a header
 // click sorts on exactly what the row shows. Returns null for "missing" cells
 // (no labour / no plan) so they sink to the bottom regardless of direction.
-const sortVal = (r, key) => {
+const sortVal = (r, key, typedOnly) => {
   switch (key) {
     case "seq":          return r.seq ?? null;
     case "priority":     return r.priority ?? null;
@@ -361,7 +367,7 @@ const sortVal = (r, key) => {
     case "vyp":          return r.total_labor ? r.actual_labor / r.total_labor : null;
     case "fact":         return r.actual_qty;
     // Groups the manual rows together; the chip below says which is which.
-    case "autofill":     return r.sap_filled === false ? 0 : 1;
+    case "autofill":     { const src = planSource(r, typedOnly); return src == null ? null : src === "sap" ? 1 : 0; }
     case "plan":         return r.plan_qty;
     case "sap_plan":     return r.sap_plan_qty ?? null;
     case "sap_fact":     return r.sap_actual_qty ?? null;
@@ -1768,8 +1774,8 @@ export default function Production() {
   // From `pp_calc.TYPED_ONLY_FROM` (05.11.2026) ПЛАН/ФАКТ are what a person
   // typed and nothing else — the SAP file's numbers sit in the «SAP» columns and
   // count nowhere. On such a day a line nobody typed shows «—» (its figures
-  // count 0), and the «Manba» column and the per-line SAP switch, which answer
-  // whether the file fills ПЛАН/ФАКТ, are not drawn: it fills them on no line.
+  // count 0), and the per-line SAP switch is not drawn: it fills them on no
+  // line. «Manba» stays, answering for ПЛАН alone (`planSource`).
   const typedOnly = !!data?.typed_only;
   // «ПЛАН из SAP» (services/sap_qty, 2026-12-07): on such a unit-day a
   // SAP-coded row's ПЛАН (`sap_locked`) IS the file's number — read-only, «—»
@@ -1954,10 +1960,9 @@ export default function Production() {
   // to the picker either, since a picker row that toggles nothing is a
   // control that says nothing.
   const absentCols = useMemo(
-    () => [...(hasGroups ? [] : [GROUP_COL]), ...(typedOnly ? [AUTOFILL_COL] : []),
-           ...(sapRole ? [] : SAP_COLS), ...(containerRole ? [] : CONTAINER_COLS),
+    () => [...(hasGroups ? [] : [GROUP_COL]), ...(sapRole ? [] : SAP_COLS), ...(containerRole ? [] : CONTAINER_COLS),
            ...(canEditUomRole ? [] : ["uom"])],
-    [hasGroups, typedOnly, sapRole, containerRole, canEditUomRole],
+    [hasGroups, sapRole, containerRole, canEditUomRole],
   );
   const onColsChange = (value) => {
     // The picker is never shown an absent column, and its hide-all / show-all /
@@ -2607,7 +2612,7 @@ export default function Production() {
     if (sort.key) {
       const dir = sort.dir === "asc" ? 1 : -1;
       out = [...out].sort((a, b) => {
-        const av = sortVal(a, sort.key), bv = sortVal(b, sort.key);
+        const av = sortVal(a, sort.key, typedOnly), bv = sortVal(b, sort.key, typedOnly);
         const aNull = av == null || (typeof av === "number" && Number.isNaN(av));
         const bNull = bv == null || (typeof bv === "number" && Number.isNaN(bv));
         if (aNull && bNull) return 0;
@@ -2618,7 +2623,7 @@ export default function Production() {
       });
     }
     return out;
-  }, [rows, search, wcSel, sort]);
+  }, [rows, search, wcSel, sort, typedOnly]);
 
   // «№» inside a Команда (2026-11-12, the operator: «by choosing a team it
   // should start from 1 for every team»). Each line's place among its OWN
@@ -3083,16 +3088,25 @@ export default function Production() {
         );
       }
       case "autofill": {
-        // Two states, never three: a row is filled by the file or it is typed.
-        // WHY it is typed — the operator switched it off, or the line carries no
-        // SAP code and never could be filled — is the same fact for a reader, so
-        // it lives in the tooltip instead of a third chip nobody can decode.
-        const auto = r.sap_filled !== false;
-        const why = r.sap_code ? "production.autofill.whyOff" : "production.autofill.whyNoCode";
+        // Where ПЛАН came from (`planSource`): the SAP file or a person. WHY a
+        // line is typed (switched off, or no SAP code) lives in the tooltip,
+        // not in a third chip; a line with no ПЛАН at all reads «—».
+        const src = planSource(r, typedOnly);
+        if (src == null) {
+          return (
+            <td key={key} className="px-3 py-2 text-center"
+                title={t("production.qty.notTyped")} style={{ color: "var(--text-4)" }}>—</td>
+          );
+        }
+        const auto = src === "sap";
+        const why = typedOnly
+          ? (auto ? "production.autofill.whySapPlan" : "production.autofill.whyTyped")
+          : auto ? "production.autofill.whyOn"
+          : r.sap_code ? "production.autofill.whyOff" : "production.autofill.whyNoCode";
         return (
           <td key={key} className="px-3 py-2 text-center">
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium"
-                  title={t(auto ? "production.autofill.whyOn" : why)}
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap"
+                  title={t(why)}
                   style={auto
                     ? { color: "var(--text-3)", border: "1px solid var(--border)" }
                     : { color: "var(--brand-text)", background: "rgba(var(--brand-rgb), 0.12)",
@@ -3170,9 +3184,12 @@ export default function Production() {
         const c = num(key === "sap_plan" ? r.sap_plan_qty : r.sap_actual_qty, NUM_DEC.plan);
         return sapGap(r, key) == null ? c : { ...c, fg: XL_BAD, b: true };
       }
-      case "autofill": return r.sap_filled !== false
-        ? { t: t("production.autofill.sap"), fg: XL_SOFT }
-        : { t: t("production.autofill.manual"), fg: "#b07828" };
+      case "autofill": {
+        const src = planSource(r, typedOnly);
+        return src == null ? XL_DASH : src === "sap"
+          ? { t: t("production.autofill.sap"), fg: XL_SOFT }
+          : { t: t("production.autofill.manual"), fg: "#b07828" };
+      }
       case "actual_labor": return num(r.actual_labor, NUM_DEC.actual_labor);
       case "labor_total": return num(r.total_labor, NUM_DEC.labor_total);
       case "minutes": { const c = num(r.minutes, NUM_DEC.minutes); return c.m ? c : { ...c, fg: XL_SOFT }; }
