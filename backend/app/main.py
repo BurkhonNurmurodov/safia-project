@@ -1241,6 +1241,8 @@ async def lifespan(app: FastAPI):
     # 15 Dec: «К3» orders out of Talipova Mamura's «SAP reja» from that day (once).
     from app.startup import sap_k3_talipova_dec15
     later(sap_k3_talipova_dec15)
+    from app.startup import a28910_own_date
+    later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     # No readable copy of a password is kept from 2026-12-07 — clear any left
     # (idempotent, every boot). And every password changes at 15:00 that day,
     # once (⚠ TEMPORARY: remove with services/password_rotation.py once its

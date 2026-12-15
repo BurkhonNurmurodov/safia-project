@@ -450,8 +450,16 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
 # yesterday — e.g. Вишневый кекс F00000297 «SAP reja» 50 beside a plan of 120.
 # Every step at A2751 now counts on the date SAP gives it, like A2731 above; the
 # product's steps at other teams keep their own rule. Team → first day.
+# …and Abdukarimov Sanjar's A28910 (2026-12-15, the operator), where a pie's
+# step is made ahead of its order's finish. Пирог творог вишня F00002591 on
+# 15.12 read «SAP reja» 1 120: order 1868243's 0040 there (400, dated 15.12)
+# plus 720 of an order FINISHING 15.12 whose A28910 step was dated the day
+# before — the day's фаза file shows 400 alone. «Change it now for Abdukarimov
+# Sanjar». F00002592 at A28910 had needed the same as a pair on 12.12
+# (`STEP_DATE_PAIRS`); the second product moved the whole team.
 STEP_DATE_TEAMS: dict[str, date] = {
     "A2751": date(2026, 12, 11),
+    "A28910": date(2026, 12, 15),
 }
 
 
