@@ -226,5 +226,20 @@ class MirrorTrial(unittest.TestCase):
         self.assertFalse(any(r["sap_mirrored"] for r in rows.values()))
 
 
+class MirrorUnits(unittest.TestCase):
+    def test_which_units(self):
+        from app.services import sap_mirror
+        names = {1: "Талипова Мамура", 6: "Эрканбоев Зафаржон", 5: "Suvonov Elshod OF",
+                 7: "Erkanboyev Zafarjon OF"}
+        db = NS(get=lambda _cls, mid: NS(name=names[mid]) if mid in names else None)
+        pay = {"role": "supervisor"}
+        self.assertTrue(sap_mirror.applies(db, 1, pay))
+        self.assertTrue(sap_mirror.applies(db, 6, pay))
+        self.assertTrue(sap_mirror.applies(db, 7, pay))      # the first words, like the one-shots
+        self.assertFalse(sap_mirror.applies(db, 5, pay))
+        self.assertFalse(sap_mirror.applies(db, 99, pay))
+        self.assertFalse(sap_mirror.applies(db, 1, None))
+
+
 if __name__ == "__main__":
     unittest.main()
