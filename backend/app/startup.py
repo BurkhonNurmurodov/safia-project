@@ -18089,3 +18089,81 @@ def maksumov_b2881_plan_back() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 16 Dec 2026: B2881's two midday ПЛАН edits taken back to the morning's ──
+# The carry (maksumov_b2881_plan_back) moved every typed value back onto the
+# morning's labor, including two Maksumov Sanjar typed at midday ON THE CUT
+# labor: BISKONTE (F00000133) 20 → 179 at labor 195.61, and TRI SHOK
+# (S00000133) 2 → 10. On the morning labor (1917 / 613) they read ~9× the
+# work, so B2881 did not come back to the morning's 112 %. The operator asked
+# for the plan the brigadir typed for 112 %: the morning's 20 and 2. A value
+# changed again since (not 179 / 10) is left alone and reported.
+MAKSUMOV_B2881_MIDDAY_FLAG = "oneshot:maksumov_b2881_midday_plan_dec16"
+MAKSUMOV_B2881_MIDDAY = (           # (qty_key, line name, now, morning)
+    ("F00000133", "biskonte", 179.0, 20.0),
+    ("S00000133", "tri shok", 10.0, 2.0),
+)
+
+
+def maksumov_b2881_midday_plan() -> None:
+    import json
+    from datetime import date as _date
+    from app.models import PPLineDaily
+    from app.services import action_log
+    from app.services.people import fold_name
+
+    title = "Kunduzgi reja ertalabkiga qaytarildi · Maksumov Sanjar — B2881"
+    day = _date(2026, 12, 16)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=MAKSUMOV_B2881_MIDDAY_FLAG).first():
+            return
+        w = fold_name("Maksumov Sanjar")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=MAKSUMOV_B2881_MIDDAY_FLAG, value=f"refused: {why}"))
+            db.commit()
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        rows = db.query(PPLineDaily).filter(
+            PPLineDaily.manager_id == m.id, PPLineDaily.date == day,
+            PPLineDaily.work_center == "B2881").all()
+        done, skipped = [], []
+        for code, name, now, morning in MAKSUMOV_B2881_MIDDAY:
+            hits = [r for r in rows
+                    if (r.qty_key or "").strip().upper() == code
+                    and (r.line_key or "").lower().startswith(name + "|")
+                    and r.plan_override is not None]
+            match = [r for r in hits if abs(float(r.plan_override) - now) < 1e-6]
+            if len(match) != 1:
+                skipped.append([code, [(r.line_key, float(r.plan_override)) for r in hits]])
+                continue
+            match[0].plan_override = morning
+            done.append([code, match[0].line_key, now, morning])
+        db.add(AppSetting(key=MAKSUMOV_B2881_MIDDAY_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "done": done,
+             "skipped": skipped}, ensure_ascii=False)))
+        if done:
+            action_log.record_system(
+                "shopfloor", "production.override_set", target_kind="override",
+                target_id=f"{m.id}:{day}", target_name=m.name, unit_id=m.id, day=day,
+                changes=[("plan", d[2], d[3]) for d in done],
+                details=[("work_center", "B2881"),
+                         ("lines", ", ".join(f"{d[0]} {d[1]}" for d in done))],
+                reason="B2881: kunduzgi ПЛАН ertalabki qiymatga qaytarildi (one-shot 2026-12-16)")
+        db.commit()
+        print(f"[startup] Maksumov B2881 midday plan: {len(done)} back, {len(skipped)} skipped")
+        _dm_report("ok" if done and not skipped else "fail", title,
+                   status=f"{len(done)} ta ПЛАН ertalabkiga qaytarildi",
+                   rows=[("✅", f"{d[0]} · {d[1]}", [f"{d[2]:g} → {d[3]:g}"]) for d in done]
+                        + [("⚠️", f"{s[0]} — o'tkazildi", [str(s[1])]) for s in skipped])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Maksumov B2881 midday plan failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

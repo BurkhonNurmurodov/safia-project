@@ -1470,3 +1470,11 @@ code or work centre must carry like the edit handler does.** The «Manba» marks
 set that day sit on the edited keys, so the restored lines read «Qo'lda».
 The v4.895.3 deploy did not run on the push (production stayed on v4.895.2);
 v4.895.4 was pushed only to start the deploy again.
+
+The carry brought back two numbers Maksumov Sanjar had typed at MIDDAY on the
+cut labor — BISKONTE (F00000133) 20 → 179 at 195.61 and TRI SHOK (S00000133)
+2 → 10. On the morning labor (1917 / 613) they read ~9× the work, so B2881 did
+not return to the morning's 112 %. The operator asked for the plan the brigadir
+typed for 112 %: `startup.maksumov_b2881_midday_plan` sets them back to the
+morning's 20 and 2 (16 Dec, B2881 only, and only where the value is still 179 /
+10 — anything typed since is left and reported).
