@@ -17900,3 +17900,126 @@ def sap_k3_talipova_dec15() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── Maksumov Sanjar's team B2881: this morning's labor back (2026-12-16) ────
+# Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by
+# hand (46 lines, 99 edits — action_logs 1360438 … 1362160), and with the
+# «Manba» lock of v4.891.0 the team's load left the 112 % it read in the
+# morning. The operator: «give back all change for Maksumov Sanjar for that
+# team B2881 even labor … can you give back the labors too». Each line goes
+# back to the value it had before its first edit of the day; a line whose
+# labor is no longer the value the last logged edit left is skipped and named
+# (somebody changed it since). product id → (code, value the edits left,
+# the morning's value). The catalog boundary for 16 Dec was drawn by those
+# edits, so the restore counts from 16 Dec and earlier days are untouched.
+MAKSUMOV_B2881_LABOR_FLAG = "oneshot:maksumov_b2881_labor_back_dec16"
+MAKSUMOV_B2881_LABOR: dict[int, tuple[str, float, float]] = {
+    2530: ('S00000317', 5.63, 338.0),
+    2531: ('S00000291', 13.15, 789.0),
+    2532: ('S00000328', 13.15, 789.0),
+    2533: ('S00000379', 12.57, 704.0),
+    2535: ('S00000133', 1.4, 613.0),
+    2536: ('S00000315', 34.27, 1131.0),
+    2537: ('S00000355', 54.6, 1256.0),
+    2538: ('S00000329', 6.1, 366.0),
+    2539: ('S00000347', 100.57, 1911.0),
+    2540: ('S00000306', 7.86, 629.0),
+    2541: ('S00000275', 26.17, 1335.0),
+    2542: ('S00000364', 54.96, 1649.0),
+    2543: ('S00000286', 49.86, 1496.0),
+    2544: ('F00000156', 44.42, 1075.0),
+    2545: ('S00000301', 30.31, 682.0),
+    2546: ('S00000323', 11.9, 750.0),
+    2547: ('S00000289', 147.77, 665.0),
+    2548: ('S00000322', 21.63, 476.0),
+    2550: ('S00001820', 12.5, 300.0),
+    2551: ('S00001818', 12.5, 300.0),
+    2552: ('S00000287', 278.1, 1335.0),
+    2553: ('S00001751', 5.76, 338.0),
+    2554: ('S00001194', 8.4, 127.0),
+    2555: ('S00000050', 15.04, 364.0),
+    2556: ('F00000514', 14.36, 862.0),
+    2557: ('S00000292', 22.6, 1130.0),
+    2558: ('F00000133', 195.61, 1917.0),
+    2559: ('S00000270', 35.5, 671.0),
+    2560: ('S00000370', 49.56, 684.0),
+    2561: ('S00000332', 11.37, 455.0),
+    2562: ('S00000272', 20.26, 1054.0),
+    2563: ('BANACHIK', 70.41, 845.0),
+    2565: ('F00000129', 10.33, 1091.0),
+    2566: ('S00000293', 39.76, 1336.0),
+    2567: ('S00000297', 48.94, 1204.0),
+    2568: ('S00000320', 61.38, 1510.0),
+    2569: ('S00000336', 48.94, 1204.0),
+    2570: ('S00000313', 21.8, 943.0),
+    2571: ('F00000180', 25.86, 1200.0),
+    2572: ('S00000345', 31.42, 1257.0),
+    2573: ('S00000354', 27.52, 1299.0),
+    2574: ('F00001231', 64.85, 668.0),
+    2575: ('S00001847', 167.56, 620.0),
+    2576: ('S00000267', 14.28, 857.0),
+    2577: ('S00001764', 53.48, 1444.0),
+    2580: ('tyorka kroshka', 13.76, 34.0),
+}
+
+
+def maksumov_b2881_labor_back() -> None:
+    import json
+    from app.models import PPProduct
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Trudoyomkost qaytarildi · Maksumov Sanjar — B2881"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=MAKSUMOV_B2881_LABOR_FLAG).first():
+            return
+        w = fold_name("Maksumov Sanjar")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=MAKSUMOV_B2881_LABOR_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Maksumov B2881 labor: nothing done — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        eff = pp_catalog.freeze(db, m.id, "labor back (one-shot 2026-12-16)")
+        prods = {p.id: p for p in db.query(PPProduct).filter(
+            PPProduct.id.in_(list(MAKSUMOV_B2881_LABOR)), PPProduct.manager_id == m.id)}
+        done, skipped = [], []
+        for pid, (code, left, morning) in sorted(MAKSUMOV_B2881_LABOR.items()):
+            p = prods.get(pid)
+            if p is None or (p.work_center or "").strip().upper() != "B2881":
+                skipped.append((pid, code, "yo'q"))
+                continue
+            cur = float(p.labor_time) if p.labor_time is not None else None
+            if cur is None or abs(cur - left) > 1e-6:
+                skipped.append((pid, code, f"hozir {cur}"))
+                continue
+            p.labor_time = morning
+            done.append((pid, code, left, morning))
+        db.add(AppSetting(key=MAKSUMOV_B2881_LABOR_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "from": eff.isoformat(),
+             "done": done, "skipped": skipped})))
+        if done:
+            action_log.record_system(
+                "shopfloor", "production.catalog_bulk_edited", target_kind="catalog",
+                target_id=str(m.id), target_name=m.name, unit_id=m.id, day=eff,
+                details=[("work_center", "B2881"), ("from", eff.isoformat()),
+                         ("lines", len(done)), ("skipped", len(skipped) or None)],
+                reason="B2881: ertalabki trudoyomkost qaytarildi (one-shot 2026-12-16)")
+        db.commit()
+        print(f"[startup] Maksumov B2881 labor: {len(done)} back, {len(skipped)} skipped")
+        _dm_report("ok", title, status=f"{len(done)} ta pozitsiya qaytarildi",
+                   rows=[("🔁", c, [f"{a:g} → {b:g}"]) for _, c, a, b in done][:25]
+                   + [("⚠️", c, [why]) for _, c, why in skipped],
+                   notes=[("ℹ️", f"{eff:%d.%m} dan; oldingi kunlar tegilmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Maksumov B2881 labor failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

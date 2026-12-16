@@ -1440,3 +1440,19 @@ left alone. Once (`oneshot:task4_ghost_cards_dec08`, whose value lists what was
 granted); Jurnal `checklist.auto_points_restored`; one admin DM, none to the
 leaders. The rule change and the five days left as judged:
 `docs/tasker.md`, «Cards a department does not have».
+
+## Maksumov Sanjar's team B2881 — the morning's labor put back (2026-12-16)
+
+Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by hand
+(46 lines, 99 edits, `action_logs` 1360438 … 1362160) and, with the «Manba» lock
+of v4.891.0, the team's load left the 112 % it read that morning. The operator:
+«give back all change for Maksumov Sanjar for that team B2881 even labor … can
+you give back the labors too». The code half was reverted in v4.895.1
+(`docs/production-quantities.md`); this is the data half:
+`startup.maksumov_b2881_labor_back` (flag
+`oneshot:maksumov_b2881_labor_back_dec16`) sets each line back to the value it
+had before its first edit of the day — `MAKSUMOV_B2881_LABOR`, product id →
+(code, value the edits left, the morning's value) — and skips and names a line
+whose labor is no longer what the last logged edit left. It counts from 16 Dec
+(the edits had already drawn that day's catalog boundary); earlier days are
+untouched. The «O'lchov birligi» kg set on S00000317 the same morning stays.
