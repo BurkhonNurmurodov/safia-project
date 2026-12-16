@@ -1468,3 +1468,5 @@ its flag holds a `done` list) carries them with the catalog edit's own
 `_carry_manual_quantities`, from 16 Dec. **A one-shot that edits labor, name,
 code or work centre must carry like the edit handler does.** The «Manba» marks
 set that day sit on the edited keys, so the restored lines read «Qo'lda».
+The v4.895.3 deploy did not run on the push (production stayed on v4.895.2);
+v4.895.4 was pushed only to start the deploy again.
