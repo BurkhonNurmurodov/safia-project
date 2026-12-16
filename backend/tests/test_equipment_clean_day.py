@@ -97,6 +97,21 @@ class Windows(unittest.TestCase):
         self.assertEqual(result_of(None, None, now, True, False), "missed")
         self.assertIsNone(result_of(None, None, now, True, True))       # only the AI failed
 
+    def test_each_round_reads_as_the_clock_stands(self):
+        """«Nazorat»'s rounds board (2026-12-16): an answered round keeps its
+        answer; an unsent one waits for its window, is open in it, late after it."""
+        from app.services.equipment_clean_day import TZ, round_live
+        t0 = datetime(2026, 12, 16, 8, 0, tzinfo=TZ)
+        w = lambda a, b: (t0 + timedelta(minutes=a), t0 + timedelta(minutes=b))   # noqa: E731
+        wins = [w(10, 20), w(300, 310), w(530, 540)]
+        now = t0 + timedelta(minutes=305)
+        self.assertEqual(round_live(["clean", "todo", "todo"], wins, now, t0), ["clean", "todo", "wait"])
+        self.assertEqual(round_live(["todo", "todo", "skip"], wins, now, t0), ["late", "todo", "skip"])
+        # no windows: open all day, late once the shift-day is over
+        self.assertEqual(round_live(["todo"] * 3, None, now, t0), ["todo"] * 3)
+        self.assertEqual(round_live(["todo"] * 3, None, t0 + timedelta(days=1, minutes=1), t0), ["late"] * 3)
+        self.assertEqual(round_live(["todo"] * 3, None, t0 - timedelta(minutes=1), t0), ["wait"] * 3)
+
     def test_a_night_slot_waits_for_its_shift_without_windows(self):
         from datetime import date
         from app.services.equipment_clean_day import TZ, day_start, slot_state
@@ -318,6 +333,46 @@ class Day(unittest.TestCase):
         top = self.ecd.day_payload(self.db, self.top, None, None)["board"]
         self.assertEqual([i["name"] for i in top["items"]], ["Testomes"])
         self.assertEqual(top["unassigned"], {"1": 1, "2": 2})
+
+    def test_the_board_counts_how_far_the_machines_are_under_control(self):
+        """«Nazorat»'s coverage (2026-12-16): per unit, the machines, those set
+        up, and per shift those with a person, with round times, owing."""
+        shift = self.ecd.day_payload(self.db, self.shift, None, None)["board"]
+        cov = {r["unit"]: r for r in shift["coverage"]}
+        self.assertEqual(sum(r["machines"] for r in cov.values()), shift["machines"])
+        u1 = next(r for r in cov.values() if r["brigadir"] == "Brigadir Bir")
+        # Testomes (V1, owing) and Mikser (nobody) at 9412
+        self.assertEqual((u1["machines"], u1["setup"]), (2, 0))
+        self.assertEqual((u1["person"], u1["ready"]), ({"1": 1, "2": 0}, {"1": 1, "2": 0}))
+        self.assertEqual(u1["times"], {"1": 0, "2": 0})            # no windows, no defaults here
+        items = {i["name"]: i for i in shift["items"]}
+        self.assertEqual(len(items["Testomes"]["live"]), 3)
+
+    def test_the_analysis_says_where_rounds_fail(self):
+        """The period's breakdowns (2026-12-16): by round, shift, unit, cell and
+        machine — and how many send-backs ended in a clean machine."""
+        from app.models import EquipmentCheck, EquipmentRound
+        from app.services import equipment_clean_rounds as ecr
+        day = ecr.SCORE_FROM + timedelta(days=1)
+        from app.models import Manager
+        unit = self.db.query(Manager).filter_by(name="Brigadir Bir").one()
+        rows = [(1, "pass", "clean"), (2, "dirty", "dirty"), (3, "missed", None)]
+        for n, result, first in rows:
+            self.db.add(EquipmentRound(day=day, equipment_id=self.e1.id, shift=1, round_no=n, person_vid="V1",
+                                       person_name="Lider Uch", unit_id=unit.id, cell_code="9412",
+                                       first_status=first, result=result, settled=True))
+        self.db.add_all([EquipmentCheck(equipment_id=self.e1.id, day=day, shift=1, round_no=2, status="dirty"),
+                         EquipmentCheck(equipment_id=self.e1.id, day=day, shift=1, round_no=2, status="clean")])
+        self.db.commit()
+        out = ecr.analysis(self.db, self.shift, None, day, day)
+        self.assertEqual([(r["round"], r["pass"], r["decided"]) for r in out["by_round"]],
+                         [(1, 1, 1), (2, 0, 1), (3, 0, 1)])
+        self.assertEqual([(r["shift"], r["decided"]) for r in out["by_shift"]], [(1, 3)])
+        b = out["breakdown"]
+        self.assertEqual([(u["name"], u["results"]["missed"]) for u in b["units"]], [("Brigadir Bir", 1)])
+        self.assertEqual([(c["code"], c["decided"]) for c in b["cells"]], [("9412", 3)])
+        self.assertEqual([(m["name"], m["inv"], m["pass"]) for m in b["machines"]], [("Testomes", "INV-1", 1)])
+        self.assertEqual(out["fixed"], {"back": 1, "cleaned": 1})
 
     def test_what_a_sending_must_be(self):
         a, b, c = _jpeg((200, 0, 0)), _jpeg((0, 200, 0)), _jpeg((0, 0, 200))

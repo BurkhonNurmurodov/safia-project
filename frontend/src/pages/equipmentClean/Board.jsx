@@ -1,28 +1,33 @@
-// «Uskunalar tozaligi» · «Nazorat» — the managers' view: the period and its
-// day on ONE page (2026-12-09; «Kunlik nazorat» and «Tahlil» before).
+// «Uskunalar tozaligi» · «Nazorat» — the managers' view (2026-12-09; rebuilt
+// 2026-12-16).
 //
-// Insight: a manager asks two things at once — is anything wrong today, and
-// is it getting better — and a day only makes sense against its neighbours.
-// Concept: the period is a row of days and today is its live last day. On top
-// the period's PULSE (its score, and every day a column split by how its
-// rounds ended); a column opens that day below, where the day reads as before:
-// exceptions first — the day split by state (a tap on a state filters the
-// list), who has not sent beside it, the list ordered dirty → unclear → not
-// sent. Under the day, the period's people ranked and what the AI found. ONE
-// set of filters (plant → shift → brigadir → person) narrows all of it.
-//
-// A machine is owed three rounds a day (2026-12-08): its state is the round
-// owed now — «not sent» while round 2 waits — and its dots show every round. A
-// row is a machine on ONE shift (2026-12-09: each shift has its own person),
-// and where the rounds have hours a round not open yet is «Kutilmoqda» and one
-// unsent past its window «Kechikmoqda». «Buzilgan» as a STATE is only a day
-// before 2026-12-08, when a broken machine was not judged.
+// Insight: the page printed 0 % over a few rounds while most machines were
+// not in the programme at all — a manager's real question is how much of the
+// plant is under photo control and where control breaks: machines nobody
+// watches, rounds nobody sends, or machines the AI finds dirty.
+// Concept: the control chain, read top to bottom — each link with its losses
+// and the one who closes them:
+//   1. «Nazoratda» — what is left before machines owe their photos (setup
+//      photos → each shift's person → round times), each line with its
+//      action; gone once nothing is left (Coverage.jsx).
+//   2. The period — its score, every day a column split by how its rounds
+//      ended, and the same split by round of the shift and by shift (Pulse);
+//      a day column opens that day below.
+//   3. The day as its ROUNDS — each shift a row, each round a column, like a
+//      departure board (DayRounds.jsx); a round narrows the machine list to
+//      itself; who has not sent beside it; the machines below, their legend
+//      the status filter.
+//   4. Who and where — one table, a toggle for people · brigadirs · cells ·
+//      machines, each row's rounds split by how they ended (a missed round
+//      never reads as a dirty machine), the podium once somebody has scored.
+//   5. What the AI found — whether a send-back ends clean, and the residue.
+// ONE set of filters (plant → shift → brigadir → person) narrows all of it.
 import { useMemo, useState } from "react";
 import { inFactory } from "../../context/FactoryContext";
 import { useNavigate } from "react-router-dom";
-import { CirclePause, Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
+import { Clock3, ShieldCheck, UserRound, UserX, X } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
-import { SplitBar, SplitLegend, FigureList } from "../../components/ui/Meter";
+import { SplitLegend, FigureList } from "../../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
 import SearchInput from "../../components/ui/SearchInput";
 import Pagination from "../../components/ui/Pagination";
@@ -39,17 +44,19 @@ import { PersonLink, useCanOpen } from "../../components/people/peopleUtil";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import { latinFold } from "../../utils/latinCode";
-import useIsMobile from "../../hooks/useIsMobile";
 import { fill } from "./ecText";
 import { RoundDots, StatusTag } from "./parts";
 import { ORDER, SCORE_FROM, STATUS, hhmm, useAnalysis, usePeriod, useWhere } from "./ecUtil";
-import { Findings, Pulse, Ranking } from "./Analysis";
+import { AiFound, Breakdown, Pulse } from "./Analysis";
+import Coverage from "./Coverage";
+import DayRounds from "./DayRounds";
 
 const NONE = "none";
 const PAGE = 50;
 const unitOf = (i) => (i.unit == null ? NONE : String(i.unit));
-// The bar reads like a progress bar: clean grows from the left.
-const BAR = [...ORDER].reverse();
+const rank = (s) => { const k = ORDER.indexOf(s); return k < 0 ? ORDER.length : k; };
+// the legend reads like a progress bar: clean first
+const LEGEND = [...ORDER].reverse();
 
 export default function Board({ board, today, asked, photos, rounds, onDay, T, onOpen, lead, onSetup, onTimes }) {
   const { t } = useLang();
@@ -57,7 +64,6 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
   const navigate = useNavigate();
   const where = useWhere();
   const canRegister = useCanOpen("equipment");
-  const phone = useIsMobile(768);
   const factorySection = useFactorySection();
   const factory = useFactoryIn();
   const [unitSel, setUnit] = useState("");
@@ -65,8 +71,10 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
   const [status, setStatus] = useState(null);
   const [shiftSel, setShift] = useState("");
   const [search, setSearch] = useState("");
+  const [pickAt, setPick] = useState(null);    // { shift, round } — one round of the day
   const [from, to, setFrom, setTo] = usePeriod(today);
   const isToday = board.day === today;
+  const shifts = shiftSel ? [Number(shiftSel)] : [1, 2];
 
   // ── scope: plant → brigadir → responsible person (each narrows the next) ──
   // A machine whose cell is not a platform cell has no known plant: it stays in
@@ -77,18 +85,25 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
       && (!shiftSel || String(i.shift) === shiftSel)),
     [board.items, factory, shiftSel],
   );
+  const covPlant = useMemo(
+    () => (board.coverage || []).filter((r) => r.factory == null || inFactory(factory, r.factory)),
+    [board.coverage, factory],
+  );
+  // every brigadir with machines in the plant — named on the day or not yet
   const unitOpts = useMemo(() => {
     const seen = new Map();
     for (const i of inPlant) seen.set(unitOf(i), i.unit == null ? T.noUnit : tl(i.brigadir || "") || T.noUnit);
+    for (const r of covPlant) if (!seen.has(unitOf(r))) seen.set(unitOf(r), r.unit == null ? T.noUnit : tl(r.brigadir || "") || T.noUnit);
     return [...seen].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || a[1].localeCompare(b[1]))
       .map(([value, label]) => ({ value, label }));
-  }, [inPlant, tl, T]);
+  }, [inPlant, covPlant, tl, T]);
   const unit = unitOpts.some((o) => o.value === unitSel) ? unitSel : "";
   const inUnit = useMemo(() => inPlant.filter((i) => !unit || unitOf(i) === unit), [inPlant, unit]);
+  const covRows = useMemo(() => covPlant.filter((r) => !unit || unitOf(r) === unit), [covPlant, unit]);
   const unitLabel = unitOpts.find((o) => o.value === unit)?.label || "";
   const pickUnit = (v) => { setUnit(v); setPerson(""); };
-  // The filters in force are ONE answer for the day below and the period
-  // above: the same plant, shift, brigadir and person go to the server.
+  // The filters in force are ONE answer for the day and the period: the same
+  // plant, shift, brigadir and person go to the server.
   const person = personSel;
   const base = useMemo(() => ({
     date_from: from, date_to: to,
@@ -111,45 +126,60 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
     [inUnit, person],
   );
 
-  // The cards count the scope — never the search or their own status pick.
+  // one round of the day picked on the board: the list is that shift's
+  // machines as they stand in that round
+  const pick = pickAt && shifts.includes(pickAt.shift) ? pickAt : null;
+  const stateOf = (i) => (pick ? i.live?.[pick.round - 1] || i.status : i.status);
+  const listed = useMemo(() => {
+    if (!pick) return scoped;
+    const k = pick.round - 1;
+    const st = (i) => i.live?.[k];
+    return scoped.filter((i) => i.shift === pick.shift && i.status !== "off" && st(i) && st(i) !== "skip")
+      .sort((a, b) => rank(st(a)) - rank(st(b)) || tx(a.name).localeCompare(tx(b.name)));
+  }, [scoped, pick, tx]);
+
+  // the legend counts the list — never the search or its own pick
   const count = useMemo(() => {
-    const c = Object.fromEntries(ORDER.map((s) => [s, 0]));
-    for (const i of scoped) c[i.status] = (c[i.status] || 0) + 1;
+    const c = {};
+    for (const i of listed) { const s = stateOf(i); c[s] = (c[s] || 0) + 1; }
     return c;
-  }, [scoped]);
+  }, [listed, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the people with a round to send now or overdue — a slot owing nothing is nobody's
+  const owing = useMemo(() => scoped.filter((i) => i.status !== "off"), [scoped]);
   const late = useMemo(() => {
     const by = new Map();
-    for (const i of scoped) {
+    for (const i of owing) {
       if ((i.status !== "todo" && i.status !== "late") || !i.person) continue;
       const k = String(i.person.vid);
-      const row = by.get(k) || { key: k, name: tl(i.person.name), n: 0, profile: i.person.keys?.length > 0 };
+      const row = by.get(k) || { key: k, name: tl(i.person.name), n: 0, late: 0, profile: i.person.keys?.length > 0 };
       row.n += 1;
+      row.late += i.status === "late";
       by.set(k, row);
     }
-    return [...by.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  }, [scoped, tl]);
+    return [...by.values()].sort((a, b) => b.late - a.late || b.n - a.n || a.name.localeCompare(b.name));
+  }, [owing, tl]);
 
   const rows = useMemo(() => {
-    const q = latinFold(search.trim());
-    return scoped.filter((i) => (!status || i.status === status) && (!q || latinFold([
+    const qs = latinFold(search.trim());
+    return listed.filter((i) => (!status || stateOf(i) === status) && (!qs || latinFold([
       tx(i.name), i.inv, i.serial, ...(i.cells || []).map((c) => c.code), i.person ? tl(i.person.name) : "",
-    ].join(" ")).includes(q)));
-  }, [scoped, status, search, tx, tl]);
+    ].join(" ")).includes(qs)));
+  }, [listed, status, search, tx, tl, pick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The list belongs to the filters it was paged under: new filters, page 1;
   // the day read again (every minute, every few seconds while the AI reads)
   // keeps the page.
-  const fkey = JSON.stringify([board.day, factory, shiftSel, unit, person, status, search]);
+  const fkey = JSON.stringify([board.day, factory, shiftSel, unit, person, status, search, pick]);
   const [pageAt, setPageAt] = useState({ at: fkey, v: 1 });
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE));
   const page = Math.min(pageAt.at === fkey ? pageAt.v : 1, pageCount);
   const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
 
-  const n = scoped.length;
-  const parts = BAR.map((s) => ({ key: s, label: T.status[s], value: count[s] || 0, color: STATUS[s].fill }));
-  // A state the scope does not hold is not named — unless it is the pick in
-  // force, which must stay where it can be taken back.
-  const legend = parts.filter((p) => p.value > 0 || p.key === status);
+  const n = listed.length;
+  // a state the list does not hold is not named — unless it is the pick in
+  // force, which must stay where it can be taken back
+  const legend = LEGEND.map((s) => ({ key: s, label: T.status[s], value: count[s] || 0, color: STATUS[s].fill }))
+    .filter((p) => p.value > 0 || p.key === status);
   const sections = [
     ...(factorySection ? [factorySection] : []),
     {
@@ -183,36 +213,46 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
   ];
   // every filter of the page, the plant pick too where the viewer may change it
   const clearAll = () => {
-    setUnit(""); setPerson(""); setStatus(null); setSearch(""); setShift("");
+    setUnit(""); setPerson(""); setStatus(null); setSearch(""); setShift(""); setPick(null);
     if (factorySection && !factorySection.static) factorySection.onClear?.();
   };
 
-  // what keeps named machines from owing photos (2026-12-16): no setup
-  // photos, a shift with no round times
-  const su = board.setup || {};
-  const waitSetup = (su.photos || 0) + (su.times?.["1"] || 0) + (su.times?.["2"] || 0);
-  if (!board.items.length) {
-    const named = waitSetup > 0;
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2">
+      {lead}
+      <DateRangePicker compactLabel="xl" dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
+        setDateFrom={setFrom} setDateTo={setTo} />
+      <FilterPanel sections={sections} chipsWrap="always" />
+    </div>
+  );
+  const coverage = !person && (
+    <Coverage rows={covRows} shifts={shifts} T={T} canRegister={canRegister} onSetup={onSetup} onTimes={onTimes} />
+  );
+
+  // nothing registered in reach: the register is where it starts
+  if (!board.machines) {
     return (
       <div className="space-y-4">
         {lead && <div className="flex flex-wrap items-center gap-2">{lead}</div>}
         <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          {named ? (
-            <EmptyState icon={CirclePause} height="h-72" showUploadLink={false}
-              title={T.emptySetupTitle} message={T.emptySetupMsg}
-              action={(onSetup || onTimes) && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {onSetup && su.photos > 0 && <Button variant="primary" onClick={onSetup}>{T.tabSetup}</Button>}
-                  {onTimes && <Button variant="secondary" onClick={onTimes}>{T.tabTimes}</Button>}
-                </div>
-              )} />
-          ) : (
-            <EmptyState icon={UserX} height="h-72" showUploadLink={false}
-              title={T.emptyTitle}
-              message={canRegister ? fill(T.emptyMsg, { n: photos, r: rounds }) : T.emptyAsk}
-              action={canRegister && <Button variant="primary" onClick={() => navigate("/equipment")}>{T.emptyAction}</Button>} />
-          )}
+          <EmptyState icon={UserX} height="h-72" showUploadLink={false}
+            title={T.emptyTitle}
+            message={canRegister ? fill(T.emptyMsg, { n: photos, r: rounds }) : T.emptyAsk}
+            action={canRegister && <Button variant="primary" onClick={() => navigate("/equipment")}>{T.emptyAction}</Button>} />
         </div>
+      </div>
+    );
+  }
+  // nobody owes anything yet and nothing was ever scored: the work left is the page
+  if (!board.items.length && !data?.totals?.decided) {
+    return (
+      <div className="space-y-4">
+        {toolbar}
+        {coverage || (
+          <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+            <EmptyState icon={UserX} height="h-56" showUploadLink={false} title={T.emptySetupTitle} message={T.emptySetupMsg} />
+          </div>
+        )}
       </div>
     );
   }
@@ -234,11 +274,14 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
     );
   };
   // the state; a round not open yet names its hour on hover
-  const stateCell = (i) => (
-    <span className="inline-flex items-center min-w-0" title={i.status === "wait" && i.opens_at ? fill(T.opensAt, { t: hhmm(i.opens_at) }) : undefined}>
-      <StatusTag status={i.status} T={T} compact />
-    </span>
-  );
+  const stateCell = (i) => {
+    const s = stateOf(i);
+    return (
+      <span className="inline-flex items-center min-w-0" title={s === "wait" && !pick && i.opens_at ? fill(T.opensAt, { t: hhmm(i.opens_at) }) : undefined}>
+        <StatusTag status={s} T={T} compact />
+      </span>
+    );
+  };
   const sentAt = (i) => (i.check ? (
     <span className="tabular-nums" title={i.check.sent > 1 ? fill(T.timesN, { n: i.check.sent }) : undefined}>
       {hhmm(i.check.at)}
@@ -251,33 +294,6 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
       <div className="text-sm" style={{ color: "var(--text-3)" }}>{T.noMatch}</div>
       <button type="button" onClick={clearAll} className="text-xs underline underline-offset-2" style={{ color: "var(--brand-text)" }}>{T.clearAll}</button>
     </div>
-  );
-
-  // nobody answers for a machine on a shift: said per shift (a tab from before
-  // the shifts got one number)
-  const un = typeof board.unassigned === "number" ? { 1: board.unassigned } : board.unassigned || {};
-  const unLines = [1, 2].filter((s) => (un[s] || 0) > 0 && (!shiftSel || String(s) === shiftSel))
-    .map((s) => fill(T.unassignedShift, { s, n: un[s] }));
-  // named machines that owe nothing yet — not set up (2026-12-16)
-  const setupLines = [
-    su.photos > 0 && fill(T.setupPhotosN, { n: su.photos }),
-    ...[1, 2].filter((s) => (su.times?.[s] || 0) > 0 && (!shiftSel || String(s) === shiftSel))
-      .map((s) => fill(T.timesMissing, { s, n: su.times[s] })),
-  ].filter(Boolean);
-  const lines = [...unLines, ...setupLines];
-  const notice = lines.length > 0 && (
-    <>
-      <span className="text-xs" style={{ color: "var(--text-3)" }}>{lines.join(" · ")}</span>
-      <span className="ml-auto flex flex-wrap gap-2">
-        {canRegister && unLines.length > 0 && (
-          <Button variant="secondary" onClick={() => navigate("/equipment")}>{T.assign}</Button>
-        )}
-        {onSetup && su.photos > 0 && <Button variant="secondary" onClick={onSetup}>{T.tabSetup}</Button>}
-        {onTimes && setupLines.length > (su.photos > 0 ? 1 : 0) && (
-          <Button variant="secondary" onClick={onTimes}>{T.tabTimes}</Button>
-        )}
-      </span>
-    </>
   );
 
   const mobile = (
@@ -305,48 +321,37 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
           </div>
         </button>
       ))}
-      {notice && (
-        <div className="flex flex-wrap items-center gap-2 px-1 pt-1">{notice}</div>
-      )}
     </div>
   );
   // the ranking's squares: the period's last two weeks
   const squares = (data?.days || []).slice(-14).map((d) => d.day);
+  const pickName = pick && fill(T.dz.pick, { s: pick.shift, r: pick.round });
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {lead}
-        <DateRangePicker compactLabel="xl" dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
-          setDateFrom={setFrom} setDateTo={setTo} />
-        <FilterPanel sections={sections} chipsWrap="always" />
-      </div>
+      {toolbar}
+      {coverage}
 
-      <Pulse q={q} from={from} to={to} picked={asked} onPick={onDay} T={T} />
+      <Pulse q={q} from={from} to={to} picked={asked} onPick={onDay} T={T} shiftPicked={!!shiftSel} />
 
       <div className="flex items-center gap-3 pt-1">
-        <DayStepper value={asked} onChange={onDay} max={today} />
+        <DayStepper value={asked} onChange={(d) => { setPick(null); onDay(d); }} max={today} />
         <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border-md)" }} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KPICard className="col-span-2" size="lg"
-          label={isToday ? T.kClean : T.kCleanPast}
-          value={count.clean}
-          unit={fill(T.kOf, { n })}
-          valueColor={n && count.clean === n ? "var(--status-ok)" : "var(--text-1)"}>
-          <SplitBar parts={parts} height={8} />
-          <SplitLegend className="mt-2.5" parts={legend} picked={status}
-            onPick={(k) => setStatus((cur) => (cur === k ? null : k))} />
-        </KPICard>
-        <KPICard className="col-span-2"
+      <div className="grid gap-3 lg:grid-cols-12">
+        <div className="lg:col-span-8 min-w-0">
+          <DayRounds items={scoped} shifts={shifts} isToday={isToday} pick={pick}
+            onPick={(p) => { setPick(p); setStatus(null); }} T={T} />
+        </div>
+        <KPICard className="lg:col-span-4"
           label={isToday ? T.kNotSent : T.kNotSentPast}
-          value={late.length}
-          valueColor={late.length ? (isToday ? "var(--status-warn)" : "var(--status-bad)") : n ? "var(--status-ok)" : "var(--text-1)"}
+          value={owing.length ? late.length : "—"}
           pressable
-          onValueClick={late.length ? () => setStatus(count.late ? "late" : "todo") : undefined}
-          sub={late.length > 3 ? `+${late.length - 3}` : undefined}>
-          <FigureList empty={n ? T.kAllSent : null}
-            rows={late.slice(0, 3).map((p) => ({
+          onValueClick={late.length ? () => { setPick(null); setStatus(late.some((p) => p.late) ? "late" : "todo"); } : undefined}
+          valueColor={late.length ? (isToday ? "var(--status-warn)" : "var(--status-bad)") : owing.length ? "var(--status-ok)" : "var(--text-3)"}
+          sub={late.length > 6 ? `+${late.length - 6}` : undefined}>
+          <FigureList empty={owing.length ? T.kAllSent : null}
+            rows={late.slice(0, 6).map((p) => ({
               key: p.key, title: p.profile ? undefined : T.noProfileTip,
               // nobody can send for a person with no profile — said, not hidden in a hover
               label: p.profile ? p.name : <>{p.name} <span style={{ color: "var(--status-warn)" }}>· {T.noProfile}</span></>,
@@ -358,13 +363,23 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
       <TableCard fixed minWidth={1000} mobileUntil="md" mobile={mobile} mobileCards
         title={T.machines} right={<span className="tabular-nums">{rows.length === n ? n : `${rows.length} / ${n}`}</span>}
         toolbar={
-          <SearchInput value={search} onChange={setSearch} placeholder={T.search}
-            className="max-md:w-full md:flex-1 md:min-w-[12rem] md:max-w-[22rem]" />
-        }
-        footer={!phone && notice}>
+          <>
+            {pick && (
+              <Button variant="secondary" size="lg" onClick={() => setPick(null)} aria-label={`${pickName} — ${T.dz.unpick}`}>
+                {pickName}<X size={14} aria-hidden />
+              </Button>
+            )}
+            <SearchInput value={search} onChange={setSearch} placeholder={T.search}
+              className="max-md:w-full md:flex-1 md:min-w-[12rem] md:max-w-[22rem]" />
+            {legend.length > 0 && (
+              <SplitLegend className="md:ml-auto" parts={legend} picked={status}
+                onPick={(k) => setStatus((cur) => (cur === k ? null : k))} />
+            )}
+          </>
+        }>
         <thead>
           <tr>
-            <Th label={T.col.status} cls="w-[14%]" />
+            <Th label={pick ? pickName : T.col.status} cls="w-[14%]" />
             <Th label={T.col.name} cls="w-[24%]" />
             <Th label={T.col.inv} cls="w-[9%]" />
             <Th label={T.col.cell} cls="w-[9%]" />
@@ -402,7 +417,7 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
       <Pagination page={page} pageCount={pageCount} total={rows.length} pageSize={PAGE}
         onPage={(v) => setPageAt({ at: fkey, v })} />
 
-      {data && (data.people.length > 0 || data.machines.length > 0) && (
+      {data && (
         // back to the period: its span on a rule, as the day has its own above
         <div className="flex items-center gap-3 pt-2">
           <DateRangePicker bare dateFrom={from} dateTo={to} min={SCORE_FROM} max={today}
@@ -410,8 +425,8 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
           <span aria-hidden className="flex-1 h-px" style={{ background: "var(--border-md)" }} />
         </div>
       )}
-      {data?.people?.length > 0 && <Ranking people={data.people} days={squares} A={T.an} />}
-      {data && <Findings data={data} T={T} />}
+      {data && <Breakdown data={data} T={T} days={squares} />}
+      {data && <AiFound data={data} T={T} />}
     </div>
   );
 }
