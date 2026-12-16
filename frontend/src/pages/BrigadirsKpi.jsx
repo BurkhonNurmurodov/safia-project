@@ -1,8 +1,9 @@
-// «Brigadirlar KPI» (/brigadirs-kpi) — HR's monthly brigadir KPI (2026-11-02):
-// four pass / fail criteria at 25% each. The two the platform answers are
-// computed — «Qo'nimsizlik» (turnover, Verifix) and «OKK tuzatuvchi choralar»
-// (the quality register) — and the three it has no source for yet —
-// «Murabbiylik», «KRU» and the payout — are places with the rule printed.
+// «Brigadirlar KPI» (/brigadirs-kpi) — the brigadirs' monthly KPI (2026-11-02;
+// the operator's rule of 2026-12-16): four yes / no criteria at 25% each.
+// Three are computed — «Qo'nimsizlik» (the whole unit's turnover, Verifix),
+// «OKK» (DKK: the quality register's records resolved) and «KRU» (the KRU
+// department's audits, a cell with none at 0%) — and the two it has no source
+// for yet — «Murabbiylik samaradorligi» and the payout — are places.
 // Brigadirs who are not units on the platform (washing, kitchen, supply,
 // logistics…) come from Verifix, marked so. One request serves every tab
 // (`GET /api/brigadirs-kpi`); `services/brigadirs_kpi.py` computes, this page
@@ -28,13 +29,13 @@ import api from "../utils/api";
 import { usePhotoVersions } from "../components/ui/ProfileAvatar";
 import { exportXlsx } from "../utils/exportXlsx";
 import { TXT, fill } from "./brigadirsKpiText";
-import { OkkTab, PlaceholderTab, TurnoverTab } from "../components/brigadirkpi/BkpiTabs";
+import { KruTab, OkkTab, PlaceholderTab, TurnoverTab } from "../components/brigadirkpi/BkpiTabs";
 import BkpiBoard from "../components/brigadirkpi/BkpiBoard";
 import { BrigadirModal, RulesModal } from "../components/brigadirkpi/BkpiModals";
 import { PAST_FROM, START_MONTH, curMonth, errText, monthLabel, prevMonth, sortRows, todayISO, useSort } from "../components/kpi/kpiUtil";
 
 const TAB_KEYS = ["board", "turnover", "okk", "mentoring", "kru", "payout"];
-const PLACES = new Set(["mentoring", "kru", "payout"]);
+const PLACES = new Set(["mentoring", "payout"]);
 
 export default function BrigadirsKpi() {
   const { t, lang } = useLang();
@@ -53,6 +54,7 @@ export default function BrigadirsKpi() {
   const [sortB, onSortB] = useSort("bkpi.sortB", { key: "passed", dir: "desc" });
   const [sortT, onSortT] = useSort("bkpi.sortT", { key: "rate", dir: "desc" });
   const [sortO, onSortO] = useSort("bkpi.sortO", { key: "pct", dir: "asc" });
+  const [sortK, onSortK] = useSort("bkpi.sortK", { key: "pct", dir: "asc" });
 
   const deepLinked = useRef(false);
   useEffect(() => {
@@ -141,7 +143,7 @@ export default function BrigadirsKpi() {
     : allRows), [allRows, needle, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const boardRows = useMemo(() => sortRows(found, sortB, (x, k) => ({
     name: tl(x.name || ""), shift: x.shift, passed: x.passed,
-    turnover: x.turnover?.value, okk: x.okk?.pct,
+    turnover: x.turnover?.value, okk: x.okk?.pct, kru: x.kru?.value,
   })[k]), [found, sortB, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Excel ─────────────────────────────────────────────────────────────────
@@ -216,6 +218,9 @@ export default function BrigadirsKpi() {
         onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
     } else if (tabKey === "okk") {
       body = <OkkTab T={T} tl={tl} data={data} rows={found} sort={sortO} onSort={onSortO}
+        onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
+    } else if (tabKey === "kru") {
+      body = <KruTab T={T} tl={tl} data={data} rows={found} sort={sortK} onSort={onSortK}
         onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
     } else {
       body = <BkpiBoard T={T} tl={tl} data={data} rows={boardRows} prev={prevQ.data} sort={sortB} onSort={onSortB}

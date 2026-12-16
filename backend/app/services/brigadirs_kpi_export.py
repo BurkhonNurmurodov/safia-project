@@ -5,14 +5,14 @@ the file and the page can never state two answers. The WORDS come from the
 client in the viewer's language (`labels`), Uzbek as the floor. The house
 report style is `quality_export`'s, the row helpers `leaders_kpi_export`'s.
 
-    Reyting        one row per brigadir in the screen's order — the four HR
-                   criteria (two computed, two «hali hisoblanmaydi»), passed
-                   of 4, the payout place
+    Reyting        one row per brigadir in the screen's order — the four
+                   criteria (turnover, DKK and KRU computed, mentoring «hali
+                   hisoblanmaydi»), passed of 4, the payout place
     Qo'nimsizlik   per brigadir: cells, working, left, the figure, the verdict
     Yacheykalar    every credited cell with its rate and how it was credited
     Ketganlar      who left, by brigadir
-    OKK            per brigadir: all, resolved, unresolved, repeat, %, verdict
-    OKK yozuvlari  the quality-register records behind it
+    DKK            per brigadir: all, resolved, unresolved, repeat, %, verdict
+    DKK yozuvlari  the quality-register records behind it (key `okk`)
 """
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ from app.translit import transliterate
 
 LABELS_UZ = {
     "sheetBoard": "Reyting", "sheetTurnover": "Qo'nimsizlik", "sheetCells": "Yacheykalar",
-    "sheetLeavers": "Ketganlar", "sheetOkk": "OKK", "sheetRecords": "OKK yozuvlari",
+    "sheetLeavers": "Ketganlar", "sheetOkk": "DKK", "sheetRecords": "DKK yozuvlari",
     "colBrigadir": "Brigadir", "colShift": "Smena", "colSource": "Manba",
-    "kTurnover": "Qo'nimsizlik", "kOkk": "OKK tuzatuvchi choralar", "kMentoring": "Murabbiylik",
+    "kTurnover": "Qo'nimsizlik", "kOkk": "DKK: shikoyatlar", "kMentoring": "Murabbiylik",
     "kKru": "KRU", "colPassed": "O'tgan mezonlar", "colPct": "Natija, %", "colPayout": "To'lov",
     "colCells": "Yacheykalar", "colWorking": "Ishlayotganlar", "colLeft": "Ketganlar",
     "colRate": "Qo'nimsizlik, %", "colVerdict": "Natija",
@@ -43,7 +43,7 @@ LABELS_UZ = {
     "pass": "O'tdi", "fail": "O'tmadi", "blank": "—", "notYet": "Hali hisoblanmaydi",
     "srcUnit": "IMS", "srcVerifix": "Verifix",
     "howRegister": "Yacheykalar reyestri", "howVerifix": "Verifix brigadiri", "howVerifixUnit": "Verifix brigadiri",
-    "cardBrigadirs": "Brigadirlar", "cardTurnover": "Qo'nimsizlikdan o'tgan", "cardOkk": "OKK'dan o'tgan",
+    "cardBrigadirs": "Brigadirlar", "cardTurnover": "Qo'nimsizlikdan o'tgan", "cardOkk": "DKK'dan o'tgan",
     "statuses": {}, "shift": "{n}-smena",
 }
 
@@ -99,16 +99,18 @@ def _board(wb: Workbook, p: dict) -> None:
         tv, tv_tone = _verdict(p, x.get("turnover"))
         ok, ok_tone = _verdict(p, x.get("okk"))
         mn, _ = _verdict(p, x.get("mentoring"))
-        kr, _ = _verdict(p, x.get("kru"))
+        kr, kr_tone = _verdict(p, x.get("kru"))
         tvv = (x.get("turnover") or {}).get("value")
         okv = (x.get("okk") or {}).get("pct")
+        krv = (x.get("kru") or {}).get("value")
         body.append(([
             _name(x.get("name")), _shift(p, x.get("shift")),
             _l(p, "srcVerifix") if x.get("kind") == "verifix" else _l(p, "srcUnit"),
             f"{tvv:g}% · {tv}" if tvv is not None else tv,
             f"{okv:g}% · {ok}" if okv is not None else ok,
-            mn, kr, f"{x['passed']} / {x['of']}", x.get("pct"), _l(p, "notYet"),
-        ], {"tints": {3: tv_tone, 4: ok_tone}, "centers": (1, 2, 5, 6, 7, 9)}))
+            mn, f"{krv:g}% · {kr}" if krv is not None else kr, f"{x['passed']} / {x['of']}", x.get("pct"),
+            _l(p, "notYet"),
+        ], {"tints": {3: tv_tone, 4: ok_tone, 6: kr_tone}, "centers": (1, 2, 5, 6, 7, 9)}))
     _table(ws, row, 2, labels, body)
 
 

@@ -1283,7 +1283,9 @@ THE rule.
   lists them; the workbook's audit sheet carries «Auditlar o'rtachasi» and
   «Jarimalar» before «Yakuniy baho». The board's keep is keyed by the month's
   fines, so a saved fine shows at once.
-- The board's 60 s keep applies. Not built: the KRU half for «Brigadirlar KPI».
+- The board's 60 s keep applies. The KRU department's own audits (the panel's
+  type 10, the same «По дням» grid) score «Brigadirlar KPI»' KRU since
+  2026-12-16 — see «Brigadirlar KPI» on the operator's rule.
 
 ## Who answers for a Quality record (`quality_attribution`, 2026-11-02)
 
@@ -1343,6 +1345,10 @@ the register, under nobody. Any brigadir, not only Suvonov: no IMS unit runs
 B2B.
 
 ## «Brigadirlar KPI» — HR's monthly brigadir KPI (`/brigadirs-kpi`, 2026-11-02)
+
+**Its four criteria were re-ruled on 2026-12-16** — see «Brigadirlar KPI» on
+the operator's rule, below; what follows is the July rule and the page it
+built, still true where that section does not say otherwise.
 
 The operator, on HR's July 2026 workbook: «Build for first 2 KPI categories
 and leave space for the remaining 3. For the brigadirs which are not on our
@@ -1430,6 +1436,58 @@ for every tab, kept 60 s like /api/leaders-kpi; `POST …/export.xlsx` →
   2026-11-03 against sample months through a local proxy (desktop 1280 /
   1440, tablet 800, phone 384; uz · ru; dark · light; empty, three rows,
   nobody through). Nothing computes a score.
+
+## «Brigadirlar KPI» on the operator's rule (`/brigadirs-kpi`, 2026-12-16)
+
+The operator: «Ok, now we build Brigadirs' KPI. They have 4 categories. Each
+category answers yes/no … Each category holds 25%. Each yes → 25%, each no →
+0%. Total is the sum.» It REPLACES HR's July rule on the same page (the
+section above): same rows, same crediting, same board; the four criteria now
+read as below, asked one by one on 2026-12-16. `services/brigadirs_kpi.py` is
+still THE rule; the stored override moved to a new key, **`brigadir_kpi_rule_v2`**,
+so a value saved under the July rule cannot bend this one.
+
+- **Qo'nimsizlik — the whole unit.** «The same as Leaders KPI but for the
+  whole unit, not for cells»: every leaver of the month from the unit's cells
+  ÷ everybody working in them on its last day × 12 (`method: "pooled"` — a
+  cell nobody works in any more still brings its leavers). The leaders'
+  turnover month's own figures (HR's six excluded reasons, KPI-off cells out).
+  **YES at 60.0 % or below** (judged as printed to one decimal). The July
+  mean of the cells' rates stays in the rule as `method: "mean"`.
+- **Murabbiylik samaradorligi** (Эффективность наставничества — the operator's
+  «Effect…, I'll describe it later. Leave it alone for now»): still a place, and
+  counts as NO. While it stands, the highest total is 75 %.
+- **KRU — the KRU department's audits, not Tasker's self-score.** The panel's
+  «КРУ Производство» (type 10) «По дням» grid `panel_audits` keeps, 100 %
+  audits included (`tech_audit.read_month(kind="kru")`). Placed on cells by
+  the audit KPI's rule (`tech_audit.division_keys`); AXO's areas are nobody's,
+  and on one cell a date with one score is ONE audit (KRU writes a department's
+  audit onto a row per cell). A cell's month = the average of its audits (two
+  decimals, as the panel prints). A brigadir = the PLAIN average of ALL their
+  cells, **a cell with no KRU audit counting 0 %** (the operator's pick of
+  three: skip it · yes · 0 %). Their cells = the cells their turnover counts
+  (somebody working there or leaving it that month) plus any cell KRU audited;
+  archived and KPI-off cells are out — a cell of nobody is not one KRU could
+  audit, and counting it 0 % would only punish an empty register row.
+  **YES at 80.0 % or above.** No cell → no figure (NO). A month the panel was
+  never read (or its login refused) leaves KRU uncounted for everybody
+  (`kpis[].live` false, the tab says why) rather than 0 % everywhere.
+  Consequence to know: early in a month most cells have no KRU audit yet, so
+  the running figure starts low and climbs as KRU audits.
+- **DKK — the quality register's ЖАЛОБЫ** (the key stays `okk`; the label is
+  «DKK»): every record of the month, **every source** (production, guest,
+  store — the operator's pick over guest + store only) and **hair included**,
+  credited by `quality_attribution` (the record's cell on its date — the cells
+  register Verifix's live sync keeps — else «Отв. бригадир»). «Да» resolved;
+  «Нет», waiting and repeat not; «Не требуется мера» out of the count.
+  **YES at 90.0 % or above, and YES with no record at all** («nothing to
+  resolve», `no_records: "pass"`).
+- **The page** says the same: the lines are «≤» / «≥» (the line itself
+  passes), KRU is a gate on the board, the ring and the ranking, its tab lists
+  each brigadir's cells · audited cells · audits · figure, and a row's dialog
+  has a KRU part — each cell, its audits, lowest, highest and its month (an
+  unaudited cell red at 0 %). The workbook's KRU column carries the figure.
+  Tested by `tests/test_brigadirs_kpi_rule.py`.
 
 ## «Brigadirlar reytingi» on real data (`/leaderboard`, 2026-10-23)
 

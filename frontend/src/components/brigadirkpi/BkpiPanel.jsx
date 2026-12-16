@@ -48,7 +48,7 @@ function Gauge({ k, v, state, rule }) {
       <span className="absolute text-[11px] tabular-nums" style={{ left: 0, top: 33, color: "var(--text-3)" }}>{Math.round(lo)}%</span>
       <span className="absolute text-[11px] font-semibold tabular-nums whitespace-nowrap"
         style={{ left: `${pt}%`, top: 33, transform: "translateX(-50%)", color: "var(--text-2)" }}>
-        {lower ? `< ${Math.round(t)}%` : `> ${Math.round(t)}%`}
+        {lower ? `≤ ${Math.round(t)}%` : `≥ ${Math.round(t)}%`}
       </span>
       <span className="absolute text-[11px] tabular-nums" style={{ right: 0, top: 33, color: "var(--text-3)" }}>{Math.round(hi)}%</span>
     </div>
@@ -56,13 +56,15 @@ function Gauge({ k, v, state, rule }) {
 }
 
 // How far from the line, in words — inside it for a pass, outside for a fail,
-// «exactly on it» for a figure at the threshold (both comparisons are strict).
+// «exactly on it» for a figure at the threshold (the line passes since
+// 2026-12-16).
+const MARGIN = { turnover: "tv", okk: "okk", kru: "kr" };
 function marginText(k, v, state, rule, T) {
   const t = thresholdOf(rule, k);
   const d = marginOf(v, t);
   if (d == null) return null;
   if (d === 0) return T.bdAtEdge;
-  const key = `${k === "turnover" ? "tv" : "okk"}Margin${state === "pass" ? "Pass" : "Fail"}`;
+  const key = `${MARGIN[k] || "okk"}Margin${state === "pass" ? "Pass" : "Fail"}`;
   return fill(T[key], { d: d.toFixed(1) });
 }
 
@@ -81,13 +83,18 @@ function GateBlock({ k, row, prevRow, data, live, T, on, setActive, onOpen }) {
     facts = fill(T.bdTvFacts, { c: n0(row.turnover.cells), w: n0(row.turnover.working), l: n0(row.turnover.left) });
   } else if (k === "okk" && row.okk?.total) {
     facts = fill(T.countsLine, { t: n0(row.okk.total), d: n0(row.okk.done), u: n0(row.okk.unresolved), r: n0(row.okk.repeat) });
+  } else if (k === "okk" && row.okk && state === "pass") {
+    facts = T.noRecordsPass;
+  } else if (k === "kru" && row.kru?.cells) {
+    facts = fill(T.bdKrFacts, { c: n0(row.kru.cells), a: n0(row.kru.audited), n: n0(row.kru.audits) });
   }
   let why = null;
   if (state === "nodata") {
-    why = k === "turnover" ? (row.turnover ? T.noPeople : T.tvPast) : T.noRecords;
+    why = k === "turnover" ? (row.turnover ? T.noPeople : T.tvPast) : k === "kru" ? T.krNoCells : T.noRecords;
   } else if (state === "pending") {
     const r = rule[k];
-    why = r ? fill(T.phRule, { rule: fill(k === "mentoring" ? T.phRuleMentoring : T.phRuleKru, { min: r.min }) }) : T.notYet;
+    why = k === "kru" ? T.krNotRead
+      : r ? fill(T.phRule, { rule: fill(T.phRuleMentoring, { min: r.min }) }) : T.notYet;
   }
   const margin = v != null && (state === "pass" || state === "fail") ? marginText(k, v, state, rule, T) : null;
 
@@ -127,11 +134,11 @@ function GateBlock({ k, row, prevRow, data, live, T, on, setActive, onOpen }) {
             )}
           </p>
         )}
-        {(k === "turnover" || k === "okk") && state !== "pending" && (
+        {(k === "turnover" || k === "okk" || k === "kru") && state !== "pending" && (
           <div className="pt-1 -ml-2">
             <Button size="sm" variant="ghost" onClick={() => onOpen(row, k)}>
               <span className="inline-flex items-center gap-1">
-                {k === "turnover" ? T.bdCells : T.bdRecords}
+                {k === "turnover" ? T.bdCells : k === "kru" ? T.bdKrCells : T.bdRecords}
                 <ChevronRight size={13} aria-hidden />
               </span>
             </Button>

@@ -43,26 +43,38 @@ export function groupOf(row, live) {
 }
 
 // The figure a gate is judged on and the threshold beside it.
-export const figureOfGate = (row, key) => (key === "turnover" ? row?.turnover?.value : key === "okk" ? row?.okk?.pct : null) ?? null;
+export const figureOfGate = (row, key) => (key === "turnover" ? row?.turnover?.value
+  : key === "okk" ? row?.okk?.pct : key === "kru" ? row?.kru?.value : null) ?? null;
 
-// Which side of the line passes: turnover passes BELOW its maximum, OKK ABOVE
-// its minimum — both strict, as HR's file compares.
-export const LOWER_PASSES = { turnover: true, okk: false };
+// Which side of the line passes: turnover AT OR BELOW its maximum, DKK (okk)
+// and KRU AT OR ABOVE their minimum — the line itself passes (the operator's
+// rule of 2026-12-16: «t <= 60% yes», «p >= 80% yes», «>= 90% yes»).
+export const LOWER_PASSES = { turnover: true, okk: false, kru: false };
 
 export function thresholdOf(rule, key) {
   if (key === "turnover") return Number(rule?.turnover?.max ?? 60);
   if (key === "okk") return Number(rule?.okk?.min ?? 90);
+  if (key === "kru") return Number(rule?.kru?.min ?? 80);
   return Number(rule?.[key]?.min ?? NaN);
 }
+
+// A gate's line in words («60% va undan past — o'tadi»).
+const RULE_TEXT = { turnover: "tvRule", okk: "okkRule", kru: "krRule" };
+export const ruleTextOf = (rule, key, T) => {
+  const t = thresholdOf(rule, key);
+  return fill(T[RULE_TEXT[key]] ?? "", { max: t, min: t });
+};
 
 // The scale a strip and a gauge are drawn on — taken from the RULE, never from
 // the month's values, so a dot sits in the same place every month. Turnover
 // runs 0 → twice its maximum (at least 100%); OKK runs from 20 points under
-// its minimum (in tens, at most 50) to 100. A value past either end is pinned
-// to it and says so.
+// its minimum (in tens, at most 50) to 100; KRU the whole 0 → 100, since an
+// unaudited cell counts 0% and pulls a brigadir far below the line. A value
+// past either end is pinned to it and says so.
 export function domainOf(rule, key) {
   const t = thresholdOf(rule, key);
   if (key === "turnover") return [0, Math.max(100, Math.ceil((t * 2) / 10) * 10)];
+  if (key === "kru") return [0, 100];
   return [Math.max(0, Math.min(50, Math.floor((t - 20) / 10) * 10)), 100];
 }
 

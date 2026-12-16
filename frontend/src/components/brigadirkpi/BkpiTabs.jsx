@@ -7,7 +7,7 @@ import EmptyState from "../ui/EmptyState";
 import TableCard, { Th } from "../ui/DataTable";
 import { fill } from "../../pages/brigadirsKpiText";
 import { Count, EmptyRow, MobileRow, Notes, RulesButton, Summary, VerdictChip } from "../kpi/KpiBits";
-import { notesOf } from "./bkpiUtil";
+import { notesOf, ruleTextOf } from "./bkpiUtil";
 import { dmHm, n0, pct1, sortRows } from "../kpi/kpiUtil";
 
 // A criterion's verdict, said in words and colour together.
@@ -61,7 +61,7 @@ export function TurnoverTab({ T, tl, data, rows, sort, onSort, onOpen, onRules }
     <>
       <Summary value={n0(passed)} label={fill(T.tvSum, { of: n0(list.length) })}
         meta={[
-          fill(T.tvRule, { max: rule.max }),
+          ruleTextOf(data?.rule, "turnover", T),
           fill(T.method, { m: rule.method === "pooled" ? T.tvMethodPooled : T.tvMethodMean }),
           monthMeta(data, T),
           tv.read?.ok ? fill(T.tvRead, { at: dmHm(tv.read.ok.at) }) : T.tvReadNever,
@@ -114,13 +114,12 @@ export function OkkTab({ T, tl, data, rows, sort, onSort, onOpen, onRules }) {
     verdict: x.okk?.pass == null ? -1 : x.okk.pass ? 1 : 0,
   })[k]);
   const passed = list.filter((x) => x.okk?.pass).length;
-  const rule = data?.rule?.okk || {};
   const notes = notesOf(data, T);
   return (
     <>
       <Summary value={n0(passed)} label={fill(T.okkSum, { of: n0(list.length) })}
         meta={[
-          fill(T.okkRule, { min: rule.min }),
+          ruleTextOf(data?.rule, "okk", T),
           monthMeta(data, T),
           data?.quality_sync?.at && fill(T.qualityAt, { at: dmHm(data.quality_sync.at) }),
         ]}
@@ -165,11 +164,75 @@ export function OkkTab({ T, tl, data, rows, sort, onSort, onOpen, onRules }) {
   );
 }
 
-// ── the three places left for what the platform has no source for ───────────
+// ── KRU ──────────────────────────────────────────────────────────────────────
+
+export function KruTab({ T, tl, data, rows, sort, onSort, onOpen, onRules }) {
+  const src = data?.kru?.source || {};
+  if (!src.ok) {
+    const msg = { missing: T.krMissing, no_read: T.krNoLogin, error: T.krError }[src.why] || T.krNotRead;
+    return (
+      <EmptyState icon={BadgeCheck} height="h-auto py-12" showUploadLink={false}
+        title={fill(T.phTitle, { kpi: T.kpi.kru })} message={msg} />
+    );
+  }
+  const list = sortRows(rows.filter((x) => x.kru), sort, (x, k) => ({
+    name: tl(x.name || ""), shift: x.shift, cells: x.kru.cells, audited: x.kru.audited,
+    audits: x.kru.audits, pct: x.kru.value, verdict: x.kru.pass == null ? -1 : x.kru.pass ? 1 : 0,
+  })[k]);
+  const passed = list.filter((x) => x.kru.pass).length;
+  const notes = notesOf(data, T);
+  return (
+    <>
+      <Summary value={n0(passed)} label={fill(T.krSum, { of: n0(list.length) })}
+        meta={[
+          ruleTextOf(data?.rule, "kru", T),
+          monthMeta(data, T),
+          src.read_at ? fill(T.krRead, { at: dmHm(src.read_at) }) : null,
+        ]}
+        actions={<RulesButton label={T.rulesBtn} onClick={onRules} />} />
+      <TableCard title={T.krTitle} right={<Count>{n0(list.length)}</Count>}
+        footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
+        mobile={list.length ? list.map((x) => (
+          <MobileRow key={x.key} onClick={() => onOpen(x, "kru")}
+            title={tl(x.name || "—")} sub={subOf(x, T)}
+            foot={fill(T.bdKrFacts, { c: n0(x.kru.cells), a: n0(x.kru.audited), n: n0(x.kru.audits) })}
+            right={<><span className="text-sm font-semibold tabular-nums">{pct1(x.kru.value)}</span><Verdict x={x.kru} T={T} /></>} />
+        )) : <p className="px-4 py-8 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.noRows}</p>}>
+        <thead>
+          <tr>
+            <Th label={T.colBrigadir} k="name" sort={sort} onSort={onSort} />
+            <Th label={T.colShift} k="shift" sort={sort} onSort={onSort} align="center" />
+            <Th label={T.colCells} k="cells" sort={sort} onSort={onSort} align="right" hint={T.hKrCells} />
+            <Th label={T.colAudited} k="audited" sort={sort} onSort={onSort} align="right" />
+            <Th label={T.colAudits} k="audits" sort={sort} onSort={onSort} align="right" />
+            <Th label={T.colKruPct} k="pct" sort={sort} onSort={onSort} align="right" hint={T.hKruPct} />
+            <Th label={T.colVerdict} k="verdict" sort={sort} onSort={onSort} align="center" />
+          </tr>
+        </thead>
+        <tbody>
+          {list.length === 0 ? <EmptyRow cols={7} text={T.noRows} /> : list.map((x) => (
+            <tr key={x.key} className="cursor-pointer" onClick={() => onOpen(x, "kru")}>
+              <td className="px-3 py-2 max-w-[320px]"><NameCell x={x} T={T} tl={tl} /></td>
+              <td className="px-3 py-2 text-center" style={{ color: "var(--text-2)" }}>{shiftOf(x, T)}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{n0(x.kru.cells)}</td>
+              <td className="px-3 py-2 text-right tabular-nums"
+                style={{ color: x.kru.audited < x.kru.cells ? "var(--status-bad)" : undefined }}>{n0(x.kru.audited)}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{n0(x.kru.audits)}</td>
+              <td className="px-3 py-2 text-right tabular-nums font-semibold"
+                title={x.kru.value == null ? T.krNoCells : undefined}>{pct1(x.kru.value)}</td>
+              <td className="px-3 py-1.5 text-center"><Verdict x={x.kru} T={T} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </TableCard>
+    </>
+  );
+}
+
+// ── the two places left for what the platform has no source for ─────────────
 
 const PH = {
   mentoring: { Icon: GraduationCap, text: "phMentoring", rule: "phRuleMentoring" },
-  kru: { Icon: BadgeCheck, text: "phKru", rule: "phRuleKru" },
   payout: { Icon: Wallet, text: "phPayout", rule: null },
 };
 

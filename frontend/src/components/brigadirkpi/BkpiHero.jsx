@@ -7,7 +7,7 @@
 // beside the line they had to cross. Nothing here computes a figure: verdicts,
 // counts and the rule's own threshold.
 import { useMemo, useState } from "react";
-import { Award, PieChart, ShieldCheck, UserMinus, X } from "lucide-react";
+import { Award, BadgeCheck, PieChart, ShieldCheck, UserMinus, X } from "lucide-react";
 import ProfileAvatar from "../ui/ProfileAvatar";
 import { useTheme } from "../../context/ThemeContext";
 import useIsMobile from "../../hooks/useIsMobile";
@@ -16,7 +16,7 @@ import { surnameInitial } from "../../utils/personName";
 import { fill } from "../../pages/brigadirsKpiText";
 import { Delta } from "../kpi/KpiBits";
 import { hexA, medalOf } from "../kpi/kpiUtil";
-import { GATE_INK, GROUPS, GROUP_INK, LOWER_PASSES, domainOf, figureOfGate, gateOf, groupOf, pct1, thresholdOf } from "./bkpiUtil";
+import { GATE_INK, GROUPS, GROUP_INK, LOWER_PASSES, domainOf, figureOfGate, gateOf, groupOf, pct1, ruleTextOf, thresholdOf } from "./bkpiUtil";
 
 // A brigadir's face: their unit's profile photo, else the tinted initials.
 export function BrigAvatar({ row, tl, photoVers, size = 28 }) {
@@ -225,10 +225,12 @@ function Strip({ k, rows, shown, open, rule, live, T, tl, onPick }) {
   const failTo = lowerPasses ? xOf(hi) : tx;
   const clampedLo = rows.some((x) => (figureOfGate(x, k) ?? lo) < lo);
   const clampedHi = rows.some((x) => (figureOfGate(x, k) ?? hi) > hi);
-  const showLo = tx - xOf(lo) > 34;
-  const showHi = xOf(hi) - tx > 34;
+  // An end label stays only where it clears the line's own label, which is
+  // centred on the line («≥ 80%», ~44px) — 34px let «100%» run into it.
+  const showLo = tx - xOf(lo) > 56;
+  const showHi = xOf(hi) - tx > 56;
   const fmt = (v) => `${Math.round(v)}%`;
-  const aria = fill(T.bdStripAria, { kpi: T.kpi[k], p: passed, c: counted, rule: fill(k === "turnover" ? T.tvRule : T.okkRule, { max: t, min: t }) });
+  const aria = fill(T.bdStripAria, { kpi: T.kpi[k], p: passed, c: counted, rule: ruleTextOf(rule, k, T) });
 
   const tipRows = tip?.list || [];
   const tipLeft = tip ? Math.max(84, Math.min(w - 84, tip.x)) : 0;
@@ -275,7 +277,7 @@ function Strip({ k, rows, shown, open, rule, live, T, tl, onPick }) {
         <div className="absolute left-0 right-0 text-[11px] tabular-nums" style={{ top: H + 6, color: "var(--text-3)" }} aria-hidden>
           {showLo && <span className="absolute" style={{ left: xOf(lo) - 2 }}>{clampedLo ? `‹${fmt(lo)}` : fmt(lo)}</span>}
           <span className="absolute font-semibold whitespace-nowrap" style={{ left: tx, transform: "translateX(-50%)", color: "var(--text-1)" }}>
-            {lowerPasses ? `< ${fmt(t)}` : `> ${fmt(t)}`}
+            {lowerPasses ? `≤ ${fmt(t)}` : `≥ ${fmt(t)}`}
           </span>
           {showHi && <span className="absolute" style={{ right: w - xOf(hi) - 2 }}>{clampedHi ? `${fmt(hi)}›` : fmt(hi)}</span>}
         </div>
@@ -300,11 +302,10 @@ function Strip({ k, rows, shown, open, rule, live, T, tl, onPick }) {
   );
 }
 
-const GATE_ICON = { turnover: UserMinus, okk: ShieldCheck };
+const GATE_ICON = { turnover: UserMinus, okk: ShieldCheck, kru: BadgeCheck };
 
 export function GateTile({ k, data, rows, shown, open, live, T, tl, prevData, onPick }) {
   const rule = data?.rule || {};
-  const t = thresholdOf(rule, k);
   const passed = rows.filter((x) => gateOf(x, k, live) === "pass").length;
   const counted = rows.filter((x) => ["pass", "fail"].includes(gateOf(x, k, live))).length;
   const blank = rows.length - counted;
@@ -326,7 +327,7 @@ export function GateTile({ k, data, rows, shown, open, live, T, tl, prevData, on
             delta={d != null && <span className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--text-3)" }}><Delta d={d} size="sm" />{T.bdVsPrev}</span>} />
           <Strip k={k} rows={rows} shown={shown} open={open} rule={rule} live={live} T={T} tl={tl} onPick={onPick} />
           <p className="mt-auto pt-1 text-xs leading-snug" style={{ color: "var(--text-3)" }}>
-            {fill(k === "turnover" ? T.tvRule : T.okkRule, { max: t, min: t })}
+            {ruleTextOf(rule, k, T)}
             {blank > 0 && <> · {fill(T.bdNoFigureN, { n: blank })}</>}
           </p>
         </>

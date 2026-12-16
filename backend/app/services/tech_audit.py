@@ -65,6 +65,7 @@ from app.services.turnover import (
 from app.services.factory_scope import in_plant
 
 AUDIT_TYPE = "Технический аудит"
+AUDIT_TYPES = {"tech": AUDIT_TYPE, "kru": "КРУ Производство"}   # the panel's own names
 TABLE = "public.audit"
 RULE_KEY = "audit_rule"
 DEFAULT_RULE = {
@@ -224,17 +225,19 @@ def drop_older_loads(db: Session) -> tuple[int, int]:
     return int(done.rowcount or 0), missing
 
 
-def read_month(db: Session, m: date) -> tuple[dict, list[dict]]:
-    """(source, month `m`'s technical audits from the panel's «По дням» as last
-    read). Never raises: a month never read, a login that cannot be used or a
-    failed read returns `source.ok` False and no rows."""
+def read_month(db: Session, m: date, kind: str = "tech") -> tuple[dict, list[dict]]:
+    """(source, month `m`'s audits of `kind` from the panel's «По дням» as last
+    read — «tech» the technical audits, «kru» the KRU department's, which
+    «Brigadirlar KPI» reads). Never raises: a month never read, a login that
+    cannot be used or a failed read returns `source.ok` False and no rows."""
     from app.services import panel_audits
 
-    src: dict = {"ok": False, "why": None, "type": AUDIT_TYPE, "first": None, "last": None, "total": 0}
+    src: dict = {"ok": False, "why": None, "type": AUDIT_TYPES.get(kind, kind), "first": None, "last": None,
+                 "total": 0}
     rows: list[dict] = []
     try:
         with db.begin_nested():
-            slot, days = panel_audits.days_of(db, "tech", m)
+            slot, days = panel_audits.days_of(db, kind, m)
             if slot is None:
                 login = panel_audits.configured(db)
                 bad = not login["configured"] or login["refused"] or login["readable"] is False

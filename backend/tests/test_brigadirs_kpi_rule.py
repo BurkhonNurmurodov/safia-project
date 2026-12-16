@@ -1,0 +1,93 @@
+"""«Brigadirlar KPI» — the operator's rule of 2026-12-16: four yes / no
+criteria at 25 % each, the total = the yeses × 25 %.
+
+Turnover is the whole unit pooled, yes at 60 % or below; KRU the average of
+the brigadir's cells, an unaudited cell 0 %, yes at 80 % or above; DKK the
+resolved share of the month's quality records, hair included, yes at 90 % or
+above and yes with no record at all. No database needed.
+"""
+import unittest
+
+from app.services import brigadirs_kpi as bk
+
+
+def _rule():
+    return {k: dict(v) for k, v in bk.DEFAULT_RULE.items()}
+
+
+class Turnover(unittest.TestCase):
+    def test_the_whole_unit_is_one_count(self):
+        r = _rule()["turnover"]
+        # 2 + 3 left of 40 + 20 working, × 12: 100.0 — not 120, the mean of 60 and 180.
+        cells = [{"working": 40, "left": 2}, {"working": 20, "left": 3}]
+        x = bk._turnover_of(cells, 12, r)
+        self.assertEqual(x["value"], 100.0)
+        self.assertIs(x["pass"], False)
+
+    def test_a_cell_nobody_works_in_still_counts_its_leavers(self):
+        r = _rule()["turnover"]
+        x = bk._turnover_of([{"working": 100, "left": 2}, {"working": 0, "left": 3}], 12, r)
+        self.assertEqual(x["value"], 60.0)          # 5 ÷ 100 × 12
+        self.assertEqual(x["left_unrated"], 0)
+
+    def test_sixty_exactly_is_yes(self):
+        r = _rule()["turnover"]
+        self.assertIs(bk._turnover_of([{"working": 100, "left": 5}], 12, r)["pass"], True)
+        self.assertIs(bk._turnover_of([{"working": 1000, "left": 51}], 12, r)["pass"], False)   # 61.2
+
+    def test_nobody_working_has_no_figure(self):
+        x = bk._turnover_of([{"working": 0, "left": 0}], 12, _rule()["turnover"])
+        self.assertIsNone(x["value"])
+        self.assertIsNone(x["pass"])
+
+
+class Dkk(unittest.TestCase):
+    def test_ninety_exactly_is_yes(self):
+        r = _rule()["okk"]
+        self.assertIs(bk._okk_of({"total": 10, "done": 9}, r)["pass"], True)
+        self.assertIs(bk._okk_of({"total": 100, "done": 89}, r)["pass"], False)
+
+    def test_no_record_is_yes(self):
+        x = bk._okk_of({}, _rule()["okk"])
+        self.assertIsNone(x["pct"])
+        self.assertIs(x["pass"], True)
+
+    def test_hair_is_counted(self):
+        self.assertIs(_rule()["okk"]["skip_hair"], False)
+
+
+class Kru(unittest.TestCase):
+    def test_a_cell_is_the_average_of_its_audits(self):
+        c = bk._kru_cell("7411", {"code": "7411", "id": 1},
+                         [{"rating": 90.0}, {"rating": 80.0}, {"rating": 75.5}])
+        self.assertEqual(c["avg"], 81.83)
+        self.assertEqual(c["pct"], 81.83)
+        self.assertEqual(c["audits"], 3)
+
+    def test_an_unaudited_cell_is_zero(self):
+        c = bk._kru_cell("7412", {"code": "7412", "id": 2}, [])
+        self.assertIsNone(c["avg"])
+        self.assertEqual(c["pct"], 0.0)
+
+    def test_the_brigadir_is_the_plain_average_of_every_cell(self):
+        r = _rule()["kru"]
+        cells = [bk._kru_cell("a", {}, [{"rating": 100.0}]), bk._kru_cell("b", {}, [{"rating": 90.0}]),
+                 bk._kru_cell("c", {}, [])]
+        x = bk._kru_of(cells, r)
+        self.assertEqual(x["value"], 63.3)          # (100 + 90 + 0) ÷ 3
+        self.assertIs(x["pass"], False)
+        self.assertEqual((x["cells"], x["audited"], x["audits"]), (3, 2, 2))
+
+    def test_eighty_exactly_is_yes(self):
+        r = _rule()["kru"]
+        self.assertIs(bk._kru_of([bk._kru_cell("a", {}, [{"rating": 80.0}])], r)["pass"], True)
+        self.assertIs(bk._kru_of([bk._kru_cell("a", {}, [{"rating": 79.94}])], r)["pass"], False)
+
+    def test_no_cell_has_no_figure(self):
+        x = bk._kru_of([], _rule()["kru"])
+        self.assertIsNone(x["value"])
+        self.assertIsNone(x["pass"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,6 +10,7 @@ import SegmentedToggle from "../ui/SegmentedToggle";
 import { fill } from "../../pages/brigadirsKpiText";
 import { dmy, n0, pct1 } from "../kpi/kpiUtil";
 import { Verdict } from "./BkpiTabs";
+import { ruleTextOf } from "./bkpiUtil";
 
 function Section({ icon: Icon, title, count, children }) {
   return (
@@ -67,7 +68,7 @@ function TurnoverPart({ T, tl, tx, row, data }) {
   return (
     <div className="space-y-5">
       <Headline value={t.value} x={t} T={T} lines={[
-        fill(T.threshold, { rule: fill(T.tvRule, { max: rule.max }) }),
+        fill(T.threshold, { rule: ruleTextOf(data?.rule, "turnover", T) }),
         fill(T.method, { m: rule.method === "pooled" ? T.tvMethodPooled : T.tvMethodMean }),
         t.value == null && T.noPeople,
         t.left_unrated ? fill(T.unrated, { n: n0(t.left_unrated) }) : null,
@@ -111,15 +112,15 @@ function TurnoverPart({ T, tl, tx, row, data }) {
 
 function OkkPart({ T, tx, row, data }) {
   const o = row.okk || {};
-  const rule = data?.rule?.okk || {};
   const recs = (data?.okk?.records || {})[row.key] || [];
   const spelled = Object.keys((data?.okk?.spellings || {})[row.key] || {});
   const stColor = (s) => (s === "done" ? "var(--status-ok)" : s === "open" || s === "repeat" ? "var(--status-bad)" : s === "waiting" ? "var(--status-warn)" : "var(--text-3)");
   return (
     <div className="space-y-5">
       <Headline value={o.pct} x={o} T={T} lines={[
-        fill(T.threshold, { rule: fill(T.okkRule, { min: rule.min }) }),
-        o.total ? fill(T.countsLine, { t: n0(o.total), d: n0(o.done), u: n0(o.unresolved), r: n0(o.repeat) }) : T.noRecords,
+        fill(T.threshold, { rule: ruleTextOf(data?.rule, "okk", T) }),
+        o.total ? fill(T.countsLine, { t: n0(o.total), d: n0(o.done), u: n0(o.unresolved), r: n0(o.repeat) })
+          : o.pass ? T.noRecordsPass : T.noRecords,
         (o.not_required || o.hair) ? fill(T.extraLine, { nr: n0(o.not_required || 0), h: n0(o.hair || 0) }) : null,
         spelled.length ? fill(T.spelled, { names: spelled.join(", ") }) : null,
       ]} />
@@ -145,6 +146,38 @@ function OkkPart({ T, tx, row, data }) {
   );
 }
 
+function KruPart({ T, row, data }) {
+  const k = row.kru;
+  const cells = (data?.kru?.cells || {})[row.key] || [];
+  if (!k) return <p className="text-sm" style={{ color: "var(--text-3)" }}>{T.krNotRead}</p>;
+  return (
+    <div className="space-y-5">
+      <Headline value={k.value} x={k} T={T} lines={[
+        fill(T.threshold, { rule: ruleTextOf(data?.rule, "kru", T) }),
+        k.cells ? fill(T.bdKrFacts, { c: n0(k.cells), a: n0(k.audited), n: n0(k.audits) }) : T.krNoCells,
+        k.audited < k.cells ? T.krZeroNote : null,
+      ]} />
+      <Section icon={LayoutGrid} title={T.cellsOf} count={n0(cells.length)}>
+        {cells.length === 0 ? <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.krNoCells}</p> : (
+          <Table head={[[T.colCell], [T.colAudits, "right"], [T.colMin, "right"], [T.colMax, "right"], [T.colKruPct, "right"]]}>
+            {cells.map((c) => (
+              <tr key={c.key}>
+                <td className="px-3 py-1.5 tabular-nums">{c.id ? <CellLink id={c.id}>{c.code}</CellLink> : c.code}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{n0(c.audits)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{c.min == null ? "—" : pct1(c.min)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{c.max == null ? "—" : pct1(c.max)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums font-semibold"
+                  style={{ color: c.audits ? undefined : "var(--status-bad)" }}
+                  title={c.audits ? undefined : T.krNoAudit}>{pct1(c.pct)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+    </div>
+  );
+}
+
 export function BrigadirModal({ T, tl, tx, row, data, part, onPart, onClose, mLabel }) {
   const sub = [row.shift ? fill(T.shiftN, { n: row.shift }) : null,
     row.kind === "verifix" ? T.srcVerifix : null, mLabel].filter(Boolean).join(" · ");
@@ -153,11 +186,13 @@ export function BrigadirModal({ T, tl, tx, row, data, part, onPart, onClose, mLa
       icon={<ClipboardCheck size={18} style={{ color: "var(--brand-text)" }} />}
       footer={<Button variant="secondary" onClick={onClose}>{T.close}</Button>}>
       <SegmentedToggle asTabs value={part} onChange={onPart} ariaLabel={row.name}
-        options={[["turnover", T.dlgTurnover], ["okk", T.dlgOkk]]} />
+        options={[["turnover", T.dlgTurnover], ["okk", T.dlgOkk], ...(row.kru ? [["kru", T.dlgKru]] : [])]} />
       <div className="pt-2">
         {part === "okk"
           ? <OkkPart T={T} tx={tx} row={row} data={data} />
-          : <TurnoverPart T={T} tl={tl} tx={tx} row={row} data={data} />}
+          : part === "kru"
+            ? <KruPart T={T} row={row} data={data} />
+            : <TurnoverPart T={T} tl={tl} tx={tx} row={row} data={data} />}
       </div>
     </Modal>
   );
@@ -167,13 +202,16 @@ export function RulesModal({ T, data, onClose }) {
   const r = data?.rule || {};
   const tv = r.turnover || {};
   const ok = r.okk || {};
+  const kr = r.kru || {};
   return (
     <Modal open onClose={onClose} title={T.rulesTitle} maxWidth="max-w-xl"
       footer={<Button variant="secondary" onClick={onClose}>{T.close}</Button>}>
       <div className="space-y-3 text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
         <p>{T.rulesIntro}</p>
         <p>{fill(T.rulesTurnover, { m: tv.method === "pooled" ? T.tvMethodPooled : T.tvMethodMean, max: tv.max })}</p>
-        <p>{fill(T.rulesOkk, { min: ok.min, hair: ok.skip_hair ? T.rulesHair : "" })}</p>
+        <p>{fill(T.rulesOkk, { min: ok.min, hair: ok.skip_hair ? T.rulesHair : T.rulesHairIn,
+          none: ok.no_records === "pass" ? T.rulesNoneYes : T.rulesNoneNo })}</p>
+        <p>{fill(T.rulesKru, { min: kr.min })}</p>
         <p>{T.rulesWho}</p>
         <p style={{ color: "var(--text-3)" }}>{T.rulesRest}</p>
       </div>

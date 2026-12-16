@@ -1,34 +1,42 @@
-"""«Brigadirlar KPI» (`/brigadirs-kpi`) — HR's monthly brigadir KPI, the
-criteria the platform can answer computed, the rest left as places to fill
-(2026-11-02, the operator: «Build for first 2 KPI categories and leave space
-for the remaining 3. For the brigadirs which are not on our IMS, check our
-resources Verifix and sheets for their data to load»).
+"""«Brigadirlar KPI» (`/brigadirs-kpi`) — the brigadirs' monthly KPI: four
+yes / no criteria at 25% each, the result = the criteria passed × 25%.
 
-HR's July 2026 workbook is the specification: four pass / fail criteria at
-25% each, the score = criteria passed ÷ 4, the payout = passed × a per-person
-amount. What this module answers:
+Built on 2026-11-02 from HR's July 2026 workbook; **the rule is the operator's
+of 2026-12-16** («Ok, now we build Brigadirs' KPI. They have 4 categories.
+Each category answers yes/no … Each yes → 25%, each no → 0%. Total is the
+sum»), which replaced the July one. What this module answers:
 
-* **Qo'nimsizlik (Текучесть)** — LIVE. Per cell: the month's leavers ÷ the
-  people working on its last day × 12 (`turnover.month_payload`, the leaders'
-  turnover KPI's own month, never re-measured). A brigadir's figure is the
-  MEAN of their cells' rates (HR's AVERAGEIFS; `method: "pooled"` in the rule
-  is the alternative) over the cells with somebody working — a cell with nobody
-  on its list has no rate, and HR's IFERROR → 0 was not carried over. Passes
-  when the figure, rounded to the decimal printed, is BELOW `turnover.max`
-  (60), strict, as HR's file compares.
-* **OKK tuzatuvchi choralar (ОКК корректирующие меры)** — LIVE. The month's
-  quality-register records the brigadir answers for (`quality_attribution`,
-  the Quality page's own rule: the record's cell on its date, else «Отв.
-  бригадир»), the statuses
-  that describe work (`shift_report.ACTIONABLE`): resolved ÷ all. The hair
-  category is left out by default (`okk.skip_hair`, the platform's reading
-  since 2026-09-18). Passes when the resolved share, rounded to the decimal
-  printed, is ABOVE `okk.min` (90), strict. A month with no record has no
-  figure and does not pass (HR's #DIV/0! → blank, `okk.no_records`).
-* **Murabbiylik**, **KRU** and **To'lov** — PLACES: the platform has no
-  source for the attestation result, the KRU department's audit score, or the
-  rates and allowances the payout multiplies (Verifix's payroll lists are
-  closed since 2026-10-03). Each is null on every row and says why.
+* **Qo'nimsizlik (Текучесть)** — «the same as Leaders KPI but for the whole
+  unit, not for cells». The unit's cells pooled: every leaver of the month
+  from them ÷ everybody working in them on its last day × 12, the leaders'
+  turnover month's own figures (`turnover.month_payload` — its read, its
+  frozen months, HR's excluded reasons, KPI-off cells out). YES when the
+  figure, rounded to the decimal printed, is AT MOST `turnover.max` (60).
+  `method: "mean"` (the July rule's mean of the cells' rates) stays in the rule.
+* **Murabbiylik samaradorligi** (Эффективность наставничества) — a PLACE: the
+  operator will describe it («Leave it alone for now»). It counts as «no».
+* **KRU** — the KRU department's audits («КРУ Производство» on
+  panel.safiabakery.uz, the «По дням» grid `panel_audits` keeps, 100 % audits
+  included). A cell's month = the average of its audits (two decimals, as the
+  panel prints), placed on cells by the technologists' audit rule
+  (`tech_audit.division_keys`; AXO's areas on no cell, one date and one score
+  on a cell = one audit — KRU's own reading, `tasker_results.by_cell`). A
+  brigadir's figure = the plain average over ALL their cells, **a cell with
+  no KRU audit in the month counting as 0 %** (the operator, 2026-12-16).
+  Their cells = the cells their turnover counts (somebody working there or
+  leaving it that month) plus any cell KRU audited; archived and KPI-off
+  cells are out. YES at `kru.min` (80) or above. No cell → no figure (no).
+  A month the panel was never read leaves KRU uncounted (`kpis[].live`).
+* **DKK (ДКК — the quality department's ЖАЛОБЫ)** — every record of the
+  month's quality register (`для свода`, every source: production, guest,
+  store — and hair, since 2026-12-16) the brigadir answers for
+  (`quality_attribution`, the Quality page's own rule: the record's cell on
+  its date, else «Отв. бригадир»), the statuses that describe work
+  (`shift_report.ACTIONABLE`: «Да» resolved; «Нет», waiting and repeat not):
+  resolved ÷ all. YES at `okk.min` (90) or above, and YES with no record at
+  all («nothing to resolve», `okk.no_records` = pass). The key stays `okk`.
+* **To'lov** — a PLACE: the rates and allowances the payout multiplies are on
+  no source the platform reads (Verifix's payroll lists are closed).
 
 **Who is a brigadir here** — HR's list is wider than the platform's units:
 it carries the washing, kitchen, supply, Keles and logistics brigadirs too.
@@ -36,11 +44,11 @@ Every non-archived unit with a cell or a quality record is a row, AND every
 WORKING Verifix brigadir (`verifix_org.brigadirs_over`, a brigadir's job) who
 answers for cells or records but is tied to no unit here — keyed `v:<id>`,
 named as Verifix spells them. A cell is credited by the cells register on the
-month's last day (`turnover.cell_map`); a cell with no brigadir there, or a
-Verifix subdivision /cells does not carry, by the Verifix brigadir standing
-over it — HR's own reading («Руководитель» in the directory). A quality
-spelling is matched against the units AND those Verifix brigadirs together, so
-a Verifix brigadir's records reach their row.
+month's last day (`turnover.cell_map`, which Verifix's live sync keeps); a
+cell with no brigadir there, or a Verifix subdivision /cells does not carry,
+by the Verifix brigadir standing over it — HR's own reading («Руководитель» in
+the directory). A quality spelling is matched against the units AND those
+Verifix brigadirs together, so a Verifix brigadir's records reach their row.
 
 Nothing is stored; every figure is derived per request (and kept for a minute
 by the router).
@@ -56,24 +64,27 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.models import AppSetting, Manager, QualityComplaint
-from app.services import foreign_objects, quality_attribution, shift_report, turnover, verifix_org
+from app.services import foreign_objects, quality_attribution, shift_report, tech_audit, turnover, verifix_org
 from app.services.name_map import register_brigadir
 from app.services.turnover import (PAST_FROM, last_day, local, month_start, next_month, now_aware,
                                    round1, ym)
 from app.services.factory_scope import in_plant
 
 KPI_KEYS = ("turnover", "okk", "mentoring", "kru")
-LIVE = ("turnover", "okk")
+LIVE = ("turnover", "okk", "kru")      # KRU only once its month has been read
 CRITERIA = len(KPI_KEYS)
-RULE_KEY = "brigadir_kpi_rule"
+# A new key on 2026-12-16: a value written under HR's July rule (mean of the
+# cells, strict lines, hair left out) must not bend the operator's new one.
+RULE_KEY = "brigadir_kpi_rule_v2"
 DEFAULT_RULE = {
-    # HR's July file: «Текучесть ниже 60%», strict.
-    "turnover": {"max": 60.0, "method": "mean"},
-    # «ОКК Корректирующие меры 90%», strict; a month with no record does not pass.
-    "okk": {"min": 90.0, "skip_hair": True, "no_records": "fail"},
-    # The two criteria with no source yet — their thresholds, printed on the tab.
+    # «Max 60%. t <= 60% yes, t > 60% no» — the whole unit, pooled.
+    "turnover": {"max": 60.0, "method": "pooled"},
+    # DKK: «Min is 90%, if its >= 90% yes» — hair included; no record = yes.
+    "okk": {"min": 90.0, "skip_hair": False, "no_records": "pass"},
+    # Murabbiylik samaradorligi — not described yet; its line is a place-holder.
     "mentoring": {"min": 80.0},
-    "kru": {"min": 90.0},
+    # «Min is 80%. If p >= 80% yes» — an unaudited cell counts 0 %.
+    "kru": {"min": 80.0},
 }
 RESOLVED = "done"
 UNRESOLVED = ("open", "waiting")
@@ -195,20 +206,24 @@ class _Verifix:
 # ── the two live criteria ─────────────────────────────────────────────────────
 
 def _turnover_of(cells: list[dict], mult: float, r: dict) -> dict:
-    """A brigadir's turnover from their credited cells."""
+    """A brigadir's turnover from their credited cells. Pooled (the rule since
+    2026-12-16): the unit as ONE — every leaver ÷ everybody working, a cell
+    nobody works in any more included. Mean (the July rule): the cells' rates
+    averaged over the cells somebody works in."""
     rated = [c for c in cells if c["working"] > 0]
     working = sum(c["working"] for c in cells)
     left = sum(c["left"] for c in cells)
+    pooled = r["method"] == "pooled"
     value = None
-    if rated:
-        if r["method"] == "pooled":
-            value = round1(sum(c["left"] for c in rated) / sum(c["working"] for c in rated) * mult * 100)
-        else:
-            value = round1(sum(c["left"] / c["working"] * mult * 100 for c in rated) / len(rated))
+    if pooled:
+        if working:
+            value = round1(left / working * mult * 100)
+    elif rated:
+        value = round1(sum(c["left"] / c["working"] * mult * 100 for c in rated) / len(rated))
     return {
         "value": value, "working": working, "left": left, "cells": len(cells), "rated": len(rated),
-        "left_unrated": sum(c["left"] for c in cells if c["working"] == 0),
-        "pass": None if value is None else value < r["max"],
+        "left_unrated": 0 if pooled else sum(c["left"] for c in cells if c["working"] == 0),
+        "pass": None if value is None else value <= r["max"],
     }
 
 
@@ -219,10 +234,50 @@ def _okk_of(counts: dict, r: dict) -> dict:
     if pct is None:
         ok = True if r["no_records"] == "pass" else None
     else:
-        ok = pct > r["min"]
+        ok = pct >= r["min"]
     return {"total": total, "done": done, "unresolved": counts.get("unresolved", 0),
             "repeat": counts.get("repeat", 0), "not_required": counts.get("not_required", 0),
             "hair": counts.get("hair", 0), "pct": pct, "pass": ok}
+
+
+# ── KRU ───────────────────────────────────────────────────────────────────────
+
+def _kru_month(db: Session, m: date, cmap: dict) -> tuple[dict, dict[str, list[dict]]]:
+    """(source, {cell key: its KRU audits of month `m`}). The KRU department's
+    «По дням» grid as last read (`tech_audit.read_month`, kind «kru»), every
+    workshop placed by the audit KPI's rule against `cmap`; AXO's areas are no
+    cell's, and on one cell a date with one score is ONE audit (KRU writes a
+    department's audit onto a row per cell — `tasker_results.kru_days`).
+    Never raises: a month never read or a failed read is `source.ok` False."""
+    from app.services.tasker_results import AXO_WORKSHOP
+
+    src, audits = tech_audit.read_month(db, m, kind="kru")
+    per: dict[str, dict] = defaultdict(dict)
+    for a in audits:
+        if AXO_WORKSHOP.search(a.get("division") or ""):
+            continue
+        for k in tech_audit.division_keys(a, cmap):
+            per[k].setdefault((a["date"], round(float(a["rating"]), 2)),
+                              {"date": a["date"], "rating": float(a["rating"]), "division": a["division"]})
+    return src, {k: sorted(v.values(), key=lambda a: a["date"]) for k, v in per.items()}
+
+
+def _kru_cell(key: str, c: dict, audits: list[dict]) -> dict:
+    """One cell's KRU month: the average of its audits, 0 % with none (the
+    operator, 2026-12-16: an unaudited cell counts as 0 %)."""
+    vals = [a["rating"] for a in audits]
+    avg = tech_audit.mean1(vals)
+    return {"key": key, "code": c.get("code"), "id": c.get("id"), "audits": len(vals),
+            "avg": avg, "pct": avg if avg is not None else 0.0,
+            "min": min(vals) if vals else None, "max": max(vals) if vals else None}
+
+
+def _kru_of(cells: list[dict], r: dict) -> dict:
+    """A brigadir's KRU: the plain average of their cells' months (`_kru_cell`)."""
+    value = round1(sum(c["pct"] for c in cells) / len(cells)) if cells else None
+    return {"value": value, "cells": len(cells), "audited": sum(1 for c in cells if c["audits"]),
+            "audits": sum(c["audits"] for c in cells),
+            "pass": None if value is None else value >= r["min"]}
 
 
 def _quality_rows(db: Session, m: date) -> list:
@@ -264,7 +319,7 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         "quality_sync": foreign_objects.sync_info(db),
     }
     if state in ("before", "future"):
-        return {**base, "rows": [], "turnover": None, "okk": None, "notes": {},
+        return {**base, "rows": [], "turnover": None, "okk": None, "kru": None, "notes": {},
                 "options": {"shifts": [], "brigadirs": []}}
 
     units = db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
@@ -367,12 +422,40 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
             "description": _cut(q.description, 220), "action": _cut(q.action, 220),
         })
 
+    # ── KRU: the KRU department's audits, per cell, every cell counted ──────
+    # A brigadir's cells are those their turnover counts (somebody working or
+    # leaving there this month — a cell of nobody is not a cell KRU could audit)
+    # plus every cell KRU did audit; an unaudited one counts 0 %.
+    cmap = turnover.cell_map(db, d)
+    kru_src, kru_per = _kru_month(db, m, cmap)
+    kru_live = bool(kru_src.get("ok"))
+    kru_cells: dict[str, dict[str, dict]] = defaultdict(dict)
+    if kru_live:
+        for c in cell_rows:
+            if c["registered"] and c["brigadir"] and c["key"] in cmap and not cmap[c["key"]].get("archived"):
+                kru_cells[c["brigadir"]][c["key"]] = _kru_cell(c["key"], cmap[c["key"]], kru_per.get(c["key"], []))
+        for k, audits in kru_per.items():
+            c = cmap.get(k)
+            if not c or c.get("archived") or c.get("kpi") is False:
+                continue
+            if k in cell_owner:
+                bkey = cell_owner[k]
+            elif c.get("manager_id") in unit_by_id:
+                bkey = f"m:{c['manager_id']}"
+            else:
+                bkey, _how = vfx.credit(k)
+            if bkey and k not in kru_cells[bkey]:
+                kru_cells[bkey][k] = _kru_cell(k, c, audits)
+    kpis = [{"key": k, "live": k in LIVE and (k != "kru" or kru_live)} for k in KPI_KEYS]
+    live_keys = [x["key"] for x in kpis if x["live"]]
+
     # ── the rows ────────────────────────────────────────────────────────────
     live_cells = defaultdict(int)
-    for c in turnover.cell_map(db, d).values():
+    for c in cmap.values():
         if c.get("manager_id") and not c.get("archived"):
             live_cells[f"m:{c['manager_id']}"] += 1
-    keys = set(cells_of) | set(okk_counts) | {k for k in live_cells if int(k[2:]) in unit_by_id}
+    keys = (set(cells_of) | set(okk_counts) | {k for k, v in kru_cells.items() if v}
+            | {k for k in live_cells if int(k[2:]) in unit_by_id})
     # A plant pick narrows every row, a Verifix brigadir's by the plant
     # `plant_of` reads; a shift or a brigadir pick (units here) leaves them out
     # — Verifix gives them neither. What counts for nobody is said only on the
@@ -415,11 +498,13 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
                      "shift": u.shift, "factory_id": u.factory_id}
         tvr = _turnover_of(cells_of.get(bkey, []), mult, r["turnover"]) if have_tv else None
         okr = _okk_of(okk_counts.get(bkey, {}), r["okk"])
-        passed = sum(1 for x in (tvr, okr) if x and x["pass"])
+        krr = _kru_of(list(kru_cells.get(bkey, {}).values()), r["kru"]) if kru_live else None
+        # Each yes is 25 %, each no — and a criterion not counted — 0 %.
+        passed = sum(1 for x in (tvr, okr, krr) if x and x["pass"])
         rows.append({
             "key": bkey, **ident,
             "cell_count": live_cells.get(bkey, 0),
-            "turnover": tvr, "okk": okr, "mentoring": None, "kru": None,
+            "turnover": tvr, "okk": okr, "mentoring": None, "kru": krr,
             "passed": passed, "of": CRITERIA, "pct": round(passed / CRITERIA * 100),
             "payout": None,
         })
@@ -435,8 +520,11 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
     return {
         **base,
         "rows": rows,
+        "kpis": kpis,
         "totals": {"brigadirs": len(rows), "turnover": by_score("turnover"), "okk": by_score("okk"),
-                   "by_passed": {str(n): sum(1 for x in rows if x["passed"] == n) for n in range(0, len(LIVE) + 1)}},
+                   "kru": by_score("kru"),
+                   "by_passed": {str(n): sum(1 for x in rows if x["passed"] == n)
+                                 for n in range(0, len(live_keys) + 1)}},
         "turnover": {
             "state": tstate, "read": tv.get("read"), "multiplier": mult,
             "as_of": tv.get("as_of"), "source": tv.get("roster_source"),
@@ -446,6 +534,11 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         "okk": {
             "records": {k: v for k, v in records_of.items() if k in shown},
             "spellings": {k: dict(v) for k, v in spelled_by.items() if k in shown},
+        },
+        "kru": {
+            "source": kru_src,
+            "cells": {k: sorted(v.values(), key=lambda c: (c["pct"], c["code"] or ""))
+                      for k, v in kru_cells.items() if k in shown},
         },
         "notes": {
             "uncredited": [] if narrowed or lock is not None else sorted(
