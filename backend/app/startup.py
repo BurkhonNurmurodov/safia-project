@@ -18167,3 +18167,105 @@ def maksumov_b2881_midday_plan() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 16 Dec 2026: 33 new positions for Abdukarimov Sanjar's cell A1871 ──
+# The operator sent «lyuks boks.xlsx» (cell, faza, SAP code, name, Трудоемкость)
+# and asked to open them in Abdukarimov Sanjar's catalog. Each line goes through
+# THE create core (`routers.production._create_catalog_line`), so it is dated
+# from the shift in progress, Latin-coded, archive-checked and re-joined to the
+# фаза rows already stored. A line already live at the same code and Команда is
+# left alone; one in the archive is reported, never duplicated.
+ABDUKARIMOV_A1871_FLAG = "oneshot:abdukarimov_a1871_lines_dec16"
+ABDUKARIMOV_A1871_WC = "A1871"
+ABDUKARIMOV_A1871_LINES = (         # (faza, SAP code, name, Трудоемкость)
+    (20, "F00002715", "Draje assorti lyuks", 60),
+    (20, "F00002714", "Keks assorti lyuks", 144),
+    (20, "F00002728", "Kukis assorti lyuks", 62),
+    (20, "F00002713", "Pecheni assorti nabor lyuks", 180),
+    (60, "F00002719", "Plitka dubayskiy shokolad lyuks", 24),
+    (20, "F00002716", "Varene assorti nabor lyuks", 110),
+    (60, "F00002725", "Mini turbichka so sgushenko lyuks", 9),
+    (60, "F00002724", "Mini turbichka so fistashkoviye lyuks", 9),
+    (60, "F00002726", "Oreshki lyuks", 18),
+    (60, "F00002723", "Orexoviy tart lyuks", 12),
+    (100, "F00001548", "Mishka pirog PP", 60),
+    (60, "F00001550", "TV chiya chernosliv PP", 60),
+    (100, "F00001547", "Vishnoviy pirog PP", 60),
+    (60, "F00001549", "TV klyukva pirog PP", 60),
+    (80, "F00001551", "Yablochniy pirog PP", 60),
+    (100, "F00001546", "Vish yabl pirog PP", 60),
+    (60, "F00001544", "Rogalik orex PP", 60),
+    (80, "F00001543", "Rogalik vishnya PP", 60),
+    (60, "F00001529", "Lochira PP", 60),
+    (60, "F00001531", "Biskonti PP", 60),
+    (60, "F00001538", "Beze pecheniye PP", 60),
+    (60, "F00001545", "Sushki PP", 60),
+    (100, "F00001530", "Oreshki PP", 60),
+    (60, "F00001539", "Kunjitniy pecheniye PP", 60),
+    (60, "F00001537", "Apelsin pecheniye PP", 60),
+    (60, "F00001534", "Kofe pecheniye PP", 60),
+    (100, "F00001542", "Yablochniy pecheniye(1.p) PP", 60),
+    (60, "F00001541", "Funduk pecheniye (2.p) PP", 60),
+    (60, "F00001528", "Keta PP", 60),
+    (80, "F00001535", "Mindal pecheniye (1.p) PP", 60),
+    (100, "F00001536", "Ovsyanka pecheniya (1.p) PP", 60),
+    (60, "F00001532", "Detskiy qorasi(1.p) PP", 60),
+    (60, "F00001540", "Pecheni fistashka PP", 60),
+)
+
+
+def abdukarimov_a1871_lines() -> None:
+    import json
+    from fastapi import HTTPException
+    from app.models import PPProduct
+    from app.services.people import fold_name
+    from app.routers.production import CatalogCreateBody, _create_catalog_line
+
+    title = "Yangi pozitsiyalar · Abdukarimov Sanjar — A1871"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=ABDUKARIMOV_A1871_FLAG).first():
+            return
+        w = fold_name("Abdukarimov Sanjar")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=ABDUKARIMOV_A1871_FLAG, value=f"refused: {why}"))
+            db.commit()
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        mid = units[0].id
+        added, skipped = [], []
+        for faza, code, name, labor in ABDUKARIMOV_A1871_LINES:
+            live = db.query(PPProduct).filter(
+                PPProduct.manager_id == mid, PPProduct.active.is_not(False),
+                PPProduct.sap_code == code,
+                PPProduct.work_center == ABDUKARIMOV_A1871_WC).first()
+            if live:
+                skipped.append([code, "bor"])
+                continue
+            try:
+                _create_catalog_line(db, CatalogCreateBody(
+                    manager_id=mid, sap_code=code, name=name,
+                    work_center=ABDUKARIMOV_A1871_WC, op=str(faza).zfill(4),
+                    labor_time=float(labor)))
+                added.append(code)
+            except HTTPException as exc:
+                db.rollback()
+                skipped.append([code, str(exc.detail)])
+        db.add(AppSetting(key=ABDUKARIMOV_A1871_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "unit": mid,
+             "added": added, "skipped": skipped}, ensure_ascii=False)))
+        db.commit()
+        print(f"[startup] Abdukarimov A1871: {len(added)} added, {len(skipped)} skipped")
+        _dm_report("ok" if not skipped else "fail", title,
+                   status=f"{len(added)} ta pozitsiya qo'shildi",
+                   rows=[("⚠️", f"{s[0]} — o'tkazildi", [s[1]]) for s in skipped])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Abdukarimov A1871 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

@@ -524,6 +524,8 @@ try:
     maksumov_b2881_plan_back()                # 16 Dec: …and the typed ПЛАН follows the lines back (once)
     from app.startup import maksumov_b2881_midday_plan
     maksumov_b2881_midday_plan()              # 16 Dec: …BISKONTE 179 → 20, TRI SHOK 10 → 2, the morning's (once)
+    from app.startup import abdukarimov_a1871_lines
+    abdukarimov_a1871_lines()                 # 16 Dec: 33 new positions on A1871 (once)
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

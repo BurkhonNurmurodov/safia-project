@@ -1478,3 +1478,13 @@ not return to the morning's 112 %. The operator asked for the plan the brigadir
 typed for 112 %: `startup.maksumov_b2881_midday_plan` sets them back to the
 morning's 20 and 2 (16 Dec, B2881 only, and only where the value is still 179 /
 10 — anything typed since is left and reported).
+
+## 33 new positions on Abdukarimov Sanjar's A1871 (2026-12-16)
+
+The operator sent «lyuks boks.xlsx» — 33 lines for cell A1871 (faza, SAP code,
+name, Трудоемкость: the ten «lyuks» boxes and 23 «PP» lines) — and asked them
+opened in Abdukarimov Sanjar's catalog. One-shot `startup.abdukarimov_a1871_lines`
+(flag `oneshot:abdukarimov_a1871_lines_dec16`) runs each line through THE
+create core `_create_catalog_line`: counted from the shift in progress, the
+faza pinned as `op` («0020»…), re-joined to the фаза rows already stored. A line
+already live at the same code on A1871 is skipped; the result is DM'd.
