@@ -1480,6 +1480,13 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
 - **Erkanboyev Zafarjon's unit too** (v4.887.0, the same day — «do the same for
   Erkanboyev Zafar»): one more name in `LOCK_UNITS`, the same `LOCK_FROM`.
 - Another unit is one more name in `LOCK_UNITS`.
+- **Abdukarimov Sanjar's unit TAKEN OUT the same evening (v4.901.2).** His
+  load read 94 % in the morning and 37 % in the evening: 43 of his A1871 lines
+  were marked «SAP» on 15.12 (14:18–14:23) while A1871's plan is typed by hand
+  (08:33–08:39 on 16.12) and SAP has almost nothing there, so from the lock
+  (10:53) those lines read a ПЛАН of ~0. The operator: «just give that 94%».
+  His marks are a label again — every line's ПЛАН is typed; nothing stored
+  moved.
 - **Maksumov Sanjar's team B2881 — added and TAKEN BACK the same day**
   (v4.891.0 the lock, v4.892–4.894 F00000133 · S00000272 · S00000267 read
   grams → kg; all reverted in v4.895.1 on the operator's word: «give back all

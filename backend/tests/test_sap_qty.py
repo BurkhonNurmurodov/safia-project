@@ -202,8 +202,8 @@ class DashboardLine(unittest.TestCase):
 
 
 class LockEras(unittest.TestCase):
-    """2026-12-16: the «SAP» mark locks ПЛАН on Abdukarimov Sanjar's unit only,
-    from 16 Dec (`sap_qty.lock_eras`)."""
+    """2026-12-16: the «SAP» mark locks ПЛАН on the named units only, from
+    16 Dec (`sap_qty.lock_eras`); Abdukarimov Sanjar's was taken out (v4.901.2)."""
 
     def _db(self):
         from app.models import AppSetting
@@ -211,9 +211,10 @@ class LockEras(unittest.TestCase):
                ' "A1\\tF2\\ty#0": [["2026-12-15", "2026-12-15"]]},'
                ' "1": {"A1\\tF1\\tx#0": [["2026-12-15", null]]},'
                ' "7": {"B2881\\tF1\\tx#0": [["2026-12-16", null]],'
-               ' "B2882\\tF2\\ty#0": [["2026-12-16", null]]}}')
-        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура", 6: "Erkanboyev Zafarjon",
-                 7: "Maksumov Sanjar"}
+               ' "B2882\\tF2\\ty#0": [["2026-12-16", null]]},'
+               ' "4": {"A1871\\tF1\\tx#0": [["2026-12-15", null]]}}')
+        names = {3: "Erkanboyev Zafarjon", 1: "Арипова Манзура", 6: "Erkanboyev Zafarjon",
+                 7: "Maksumov Sanjar", 4: "Абдукаримов Санжар"}
 
         def get(cls, k):
             if cls is AppSetting:
@@ -223,7 +224,7 @@ class LockEras(unittest.TestCase):
 
     def test_his_unit_from_the_day(self):
         le = sap_qty.lock_eras(self._db())
-        self.assertEqual(set(le), {3, 7})
+        self.assertEqual(set(le), {3, 7})        # 4 = Abdukarimov: not locked
         # Maksumov Sanjar's unit locks on B2881 only
         self.assertEqual(le[7], {("B2881", "F1", "x#0"): [(date(2026, 12, 16), None)]})
         self.assertEqual(le[3], {("A1", "F1", "x#0"): [(date(2026, 12, 16), None)]})
@@ -236,6 +237,7 @@ class LockEras(unittest.TestCase):
         self.assertFalse(sap_qty.locks_on(db, 3, date(2026, 12, 15)))
         self.assertFalse(sap_qty.locks_on(db, 1, date(2026, 12, 16)))
         self.assertTrue(sap_qty.locks_on(db, 6, date(2026, 12, 16)))
+        self.assertFalse(sap_qty.locks_on(db, 4, date(2026, 12, 16)))   # Abdukarimov
         self.assertFalse(sap_qty.locks_on(db, 6, date(2026, 12, 15)))
 
 
