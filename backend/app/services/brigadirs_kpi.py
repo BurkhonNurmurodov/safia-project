@@ -313,7 +313,9 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
     """Every row and every tab of month `m`. `scope` = {factory, shift,
     managers}; `lock` = the units the viewer may see (None = every unit; an
     EMPTY list is a real answer — nobody). `scope["units"]` is the plant +
-    brigadir narrowing already resolved (`scoped_manager_ids`)."""
+    brigadir narrowing already resolved (`scoped_manager_ids`). A change to
+    the SHAPE of this answer bumps `SHAPE` in `pages/BrigadirsKpi.jsx` — a
+    device shows the answer it kept before the server's lands."""
     at = at or now_aware()
     now = local(at)
     d = last_day(m)

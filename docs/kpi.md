@@ -1537,6 +1537,28 @@ is.
   grow past their share — three faces and «+N» had pushed the third card off a
   375 px screen.
 
+## «Brigadirlar KPI»' answer carries its SHAPE in the query key (2026-12-16)
+
+The operator, the same afternoon, on October's «Audit (KRU)» tab reading
+«This month's KRU audits have not been read yet» — «But why?». October's KRU
+«По дням» HAD been read (1,124 audits, 3 Dec, `panel_audits_state` asked through the
+report door). The tab was drawing an answer the DEVICE had kept
+(`utils/offlineCache.js` — every page's last answer, a week, shown before the
+server's lands) from before the KRU rule: that payload had no `kru` block, so
+the tab fell to its last-resort text. A row kept under the same MAJOR is
+restored whatever release wrote it, and a shape the page cannot read only
+crashes visibly — here it read as a false fact.
+
+- **`SHAPE` in `pages/BrigadirsKpi.jsx` is part of both query keys**
+  (`["brigadirs-kpi", SHAPE, params]`), so an answer kept under an older shape
+  is never restored: the page shows its skeleton until the server answers.
+  **Bump it whenever `brigadirs_kpi.board` changes shape** (its docstring says
+  so). `v2` = the four-gate rule with places (v4.899–4.900).
+- The server's own answer was never the cause: it reads October's KRU from
+  what was kept on 3 Dec. Reproduced locally by taking `kru` out of a kept
+  October answer: the old page printed the operator's screen, the new one its
+  skeleton and then the KRU register.
+
 ## «Brigadirlar reytingi» on real data (`/leaderboard`, 2026-10-23)
 
 The Laboratory's brigadir board was a deterministic mock until 2026-10-23

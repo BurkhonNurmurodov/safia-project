@@ -40,6 +40,13 @@ import { PAST_FROM, START_MONTH, curMonth, errText, monthLabel, prevMonth, sortR
 
 const TAB_KEYS = ["board", "turnover", "okk", "mentoring", "kru", "payout"];
 const PLACES = new Set(["mentoring", "payout"]);
+// The answer's SHAPE, carried in its query key. The device keeps every page's
+// last answer for a week and shows it before the server answers
+// (utils/offlineCache.js), so an answer saved before the payload changed shape
+// reads WRONG, not merely old: on 16 Dec 2026 October's KRU tab said «not read
+// yet» off an answer saved before the KRU rule existed, while October's audits
+// had been read on 3 Dec. Bump it whenever `brigadirs_kpi.board` changes shape.
+const SHAPE = "v2";
 
 export default function BrigadirsKpi() {
   const { t, lang } = useLang();
@@ -81,7 +88,7 @@ export default function BrigadirsKpi() {
   const params = useFactoryParams(base);
 
   const dataQ = useQuery({
-    queryKey: ["brigadirs-kpi", params],
+    queryKey: ["brigadirs-kpi", SHAPE, params],
     queryFn: () => api.get("/api/brigadirs-kpi", { params }).then((r) => r.data),
     placeholderData: keepPreviousData,
   });
@@ -95,7 +102,7 @@ export default function BrigadirsKpi() {
   const prevYm = prevMonth(ym);
   const prevParams = useMemo(() => ({ ...params, month: prevYm }), [params, prevYm]);
   const prevQ = useQuery({
-    queryKey: ["brigadirs-kpi", prevParams],
+    queryKey: ["brigadirs-kpi", SHAPE, prevParams],
     queryFn: () => api.get("/api/brigadirs-kpi", { params: prevParams }).then((r) => r.data),
     enabled: tabKey === "board" && prevYm >= START_MONTH && ["open", "ended"].includes(state),
     staleTime: 5 * 60_000,
