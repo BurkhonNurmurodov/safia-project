@@ -151,6 +151,19 @@ class StepShareUp(unittest.TestCase):
         self.assertEqual(line_sap(self.Q, "0020", "S00001104", "A2733", date(2026, 12, 15))["sap_plan"], 100)
 
 
+class StepGrams(unittest.TestCase):
+    """F00000133's SAP figures come in grams — read as kg from 16 Dec."""
+
+    def test_grams_to_kg(self):
+        q = {"sap_plan": 179000.0, "sap_actual": 5000.0}
+        got = line_sap(q, None, "F00000133", "B2881", date(2026, 12, 16))
+        self.assertEqual((got["sap_plan"], got["sap_actual"]), (179.0, 5.0))
+        self.assertEqual(line_sap(q, None, "F00000133", "B2881", date(2026, 12, 15))["sap_plan"],
+                         179000.0)
+        self.assertEqual(line_sap(q, None, "F00000134", "B2881", date(2026, 12, 16))["sap_plan"],
+                         179000.0)
+
+
 class StepShare(unittest.TestCase):
     """2026-12-09: F00000437's 0020 at A2733 reads a third of its order
     (`pp_calc.STEP_SHARE`) — order 1861532, 600 КГ, 0020 and 0040 at A2733."""
