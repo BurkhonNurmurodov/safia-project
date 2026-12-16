@@ -595,25 +595,6 @@ def step_mult(day, sku, wc) -> float:
     return STEP_MULT.get((_key(sku), _key(wc))) or 1
 
 
-# A product whose SAP figures come in GRAMS while its line is counted in KG
-# (2026-12-16, the operator): F00000133 — «this plan comes from the sap in
-# gramms convert it to kilograms … it should 179 kg». Every line of the SKU, at
-# any team, reads its SAP plan and SAP fakt ÷ 1000, from `STEP_GRAMS_FROM`, at
-# the page — nothing stored changes. Another product is one more code —
-# S00000272 joined the same day («should be 260 kilograms too»), then S00000267.
-STEP_GRAMS: frozenset = frozenset({"F00000133", "S00000272", "S00000267"})
-STEP_GRAMS_FROM = date(2026, 12, 16)
-
-
-def step_grams(day, sku) -> float:
-    """What a line of `sku` divides its SAP figures by on `day` — 1000 for a
-    product SAP counts in grams (`STEP_GRAMS`), else 1."""
-    d = _as_day(day)
-    if d is None or d < STEP_GRAMS_FROM:
-        return 1
-    return 1000 if _key(sku) in STEP_GRAMS else 1
-
-
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -646,8 +627,7 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if by_op and o and o in by_op:
         v = by_op.get(o) or {}
         q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
-    n = (step_share(day, sku, wc, op) * step_grams(day, sku)
-         / (step_pieces(day, sku, wc) * step_mult(day, sku, wc)))
+    n = step_share(day, sku, wc, op) / (step_pieces(day, sku, wc) * step_mult(day, sku, wc))
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}

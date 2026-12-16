@@ -1012,9 +1012,6 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         "can_sap_line": bool(payload) and _may_sap_line(db, payload),
         # …and whether a «SAP» mark locks ПЛАН here (sap_qty.lock_eras)
         "sap_line_locks": sap_qty.locks_on(db, manager_id, day),
-        # …on these work centres only (null = every one of the unit's)
-        "sap_line_lock_wcs": (list(w) if (w := sap_qty.lock_wcs(db, manager_id)) is not None
-                              else None),
         "today": cell_archive.today().isoformat(),
     })
     # what the «Odamlar soni» tab needs to show and reset the efficiency box

@@ -209,11 +209,8 @@ class LockEras(unittest.TestCase):
         from app.models import AppSetting
         raw = ('{"3": {"A1\\tF1\\tx#0": [["2026-12-15", null]],'
                ' "A1\\tF2\\ty#0": [["2026-12-15", "2026-12-15"]]},'
-               ' "1": {"A1\\tF1\\tx#0": [["2026-12-15", null]]},'
-               ' "7": {"B2881\\tF1\\tx#0": [["2026-12-16", null]],'
-               ' "B2882\\tF2\\ty#0": [["2026-12-16", null]]}}')
-        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура", 6: "Erkanboyev Zafarjon",
-                 7: "Maksumov Sanjar"}
+               ' "1": {"A1\\tF1\\tx#0": [["2026-12-15", null]]}}')
+        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура", 6: "Erkanboyev Zafarjon"}
 
         def get(cls, k):
             if cls is AppSetting:
@@ -223,9 +220,7 @@ class LockEras(unittest.TestCase):
 
     def test_his_unit_from_the_day(self):
         le = sap_qty.lock_eras(self._db())
-        self.assertEqual(set(le), {3, 7})
-        # Maksumov Sanjar's unit locks on B2881 only
-        self.assertEqual(le[7], {("B2881", "F1", "x#0"): [(date(2026, 12, 16), None)]})
+        self.assertEqual(set(le), {3})
         self.assertEqual(le[3], {("A1", "F1", "x#0"): [(date(2026, 12, 16), None)]})
         self.assertEqual(sap_qty.lines_on_day(le, 3, date(2026, 12, 15)), set())
         self.assertEqual(sap_qty.lines_on_day(le, 3, date(2026, 12, 16)), {("F1", "A1", "x#0")})
