@@ -600,8 +600,8 @@ def step_mult(day, sku, wc) -> float:
 # gramms convert it to kilograms … it should 179 kg». Every line of the SKU, at
 # any team, reads its SAP plan and SAP fakt ÷ 1000, from `STEP_GRAMS_FROM`, at
 # the page — nothing stored changes. Another product is one more code —
-# S00000272 joined the same day («should be 260 kilograms too»).
-STEP_GRAMS: frozenset = frozenset({"F00000133", "S00000272"})
+# S00000272 joined the same day («should be 260 kilograms too»), then S00000267.
+STEP_GRAMS: frozenset = frozenset({"F00000133", "S00000272", "S00000267"})
 STEP_GRAMS_FROM = date(2026, 12, 16)
 
 
