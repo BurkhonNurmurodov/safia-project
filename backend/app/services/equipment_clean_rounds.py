@@ -309,6 +309,13 @@ def analysis(db: Session, payload: dict, viewer_key: Optional[str], d_from: date
 
     total = _Tally()
     days: dict[date, _Tally] = defaultdict(_Tally)
+    # where and when (2026-12-16, «Nazorat»'s «Kim va qayerda»): every round
+    # of the day, shift, unit, cell and machine, with how its rounds ended
+    by_round: dict[int, _Tally] = defaultdict(_Tally)
+    by_shift: dict[int, _Tally] = defaultdict(_Tally)
+    by_unit: dict = defaultdict(_Tally)
+    by_cell: dict[str, _Tally] = defaultdict(_Tally)
+    by_machine: dict[int, _Tally] = defaultdict(_Tally)
     who: dict[str, _Tally] = defaultdict(_Tally)
     who_days: dict[str, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     names: dict[str, str] = {}
@@ -317,6 +324,12 @@ def analysis(db: Session, payload: dict, viewer_key: Optional[str], d_from: date
     for r in scope:
         total.add(r)
         days[r.day].add(r)
+        by_round[r.round_no].add(r)
+        by_shift[r.shift].add(r)
+        by_unit[r.unit_id].add(r)
+        by_machine[r.equipment_id].add(r)
+        if r.cell_code:
+            by_cell[r.cell_code.upper()].add(r)
         who[r.person_vid].add(r)
         cell = who_days[r.person_vid][r.day]
         cell[1] += 1
@@ -359,6 +372,10 @@ def analysis(db: Session, payload: dict, viewer_key: Optional[str], d_from: date
         "cells": [{"code": code, "id": (by_code.get(code) or {}).get("id"), "failed": f, "decided": n}
                   for code, f, n in top(cells)],
         "findings": _findings(db, scope),
+        "by_round": [{"round": k, **t.wire()} for k, t in sorted(by_round.items())],
+        "by_shift": [{"shift": k, **t.wire()} for k, t in sorted(by_shift.items())],
+        "breakdown": _breakdown(db, by_unit, by_cell, by_machine, by_code),
+        "fixed": _fixed(db, scope),
         "me": None,
     }
     if vid:
@@ -371,6 +388,38 @@ def analysis(db: Session, payload: dict, viewer_key: Optional[str], d_from: date
             mine = next(p for p in board_all if p["vid"] == vid)
             out["me"] = {"vid": vid, "place": mine["place"], "of": len(board_all), **allp[vid].wire()}
     return out
+
+
+def _breakdown(db: Session, by_unit: dict, by_cell: dict, by_machine: dict, by_code: dict) -> dict:
+    """Every unit, cell and machine of the scope with how its rounds ended —
+    the page sorts and cuts them («Kim va qayerda»)."""
+    names = dict(db.query(Manager.id, Manager.name)
+                 .filter(Manager.id.in_([u for u in by_unit if u is not None] or [0])))
+    titles = {e.id: (ecd.title(e), e.inv_code or "") for e in
+              db.query(Equipment).filter(Equipment.id.in_(list(by_machine) or [0]))}
+    return {
+        "units": [{"unit": u, "name": names.get(u, "") if u is not None else "", **t.wire()}
+                  for u, t in by_unit.items()],
+        "cells": [{"code": c, "id": (by_code.get(c) or {}).get("id"), **t.wire()} for c, t in by_cell.items()],
+        "machines": [{"id": m, "name": titles.get(m, ("", ""))[0], "inv": titles.get(m, ("", ""))[1], **t.wire()}
+                     for m, t in by_machine.items()],
+    }
+
+
+def _fixed(db: Session, scope: list) -> dict:
+    """The rounds whose first try came back «dirty» or «unclear» (`back`) and
+    how many of them were sent again and judged clean the same round
+    (`cleaned`) — whether a send-back ends in a clean machine."""
+    back = [r for r in scope if r.first_status in ("dirty", "unclear")]
+    if not back:
+        return {"back": 0, "cleaned": 0}
+    days = {r.day for r in back}
+    clean = {(d, e, s or 1, n or 1) for d, e, s, n in
+             db.query(EquipmentCheck.day, EquipmentCheck.equipment_id, EquipmentCheck.shift, EquipmentCheck.round_no)
+             .filter(EquipmentCheck.day >= min(days), EquipmentCheck.day <= max(days),
+                     EquipmentCheck.status == "clean")}
+    return {"back": len(back),
+            "cleaned": sum((r.day, r.equipment_id, r.shift, r.round_no) in clean for r in back)}
 
 
 def _findings(db: Session, scope: list) -> dict:

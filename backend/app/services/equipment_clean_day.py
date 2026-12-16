@@ -554,6 +554,23 @@ def slot_state(cs: list[EquipmentCheck], wins, day: date, now: datetime,
     return {"states": states, "owed": owed, "status": status, "opens": opens, "due": due}
 
 
+def round_live(states: list[str], wins, now: datetime, start: datetime) -> list[str]:
+    """Each round of a slot as it stands at `now` (2026-12-16 — «Nazorat»'s
+    board of the day's rounds): its answer once sent; unsent, «wait» before its
+    window opens (no window: before its shift-day began), «late» once its window
+    — or, with none, its shift-day — has ended, else «todo» (open now). A round
+    the day did not owe stays «skip». Read off the clock alone: a round behind
+    an unfinished one reads as its window says."""
+    out = []
+    for r, st in enumerate(states, start=1):
+        if st != "todo":
+            out.append(st)
+            continue
+        opens, due = (wins[r - 1] if wins and r <= len(wins) else (start, start + timedelta(days=1)))
+        out.append("wait" if now < opens else "late" if now > due else "todo")
+    return out
+
+
 def unit_of(e: Equipment, by_code: dict) -> tuple[dict, Optional[int]]:
     """The machine's live cell link and its first cell's unit."""
     link = equipment_cells.live(e.cell_code, by_code)
@@ -604,7 +621,8 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
             # a past day the register no longer explains (a new person since):
             # its roll says what it owed
             first = min(roll[(e.id, shift, day)])
-        st = slot_state(cs, wins, day, now, day_start(day, shift, starts), first)
+        t0 = day_start(day, shift, starts)
+        st = slot_state(cs, wins, day, now, t0, first)
         out.append({
             "id": e.id, "shift": shift, "key": f"{e.id}:{shift}", "day": day.isoformat(),
             "name": title(e), "inv": e.inv_code or "", "serial": e.serial or "",
@@ -619,6 +637,8 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
             "opens_at": st["opens"].isoformat() if st["opens"] and st["status"] == "wait" else None,
             "due_at": st["due"].isoformat() if st["due"] else None,
             "check": _check_wire(c, photos.get(c.id, []), len(cs)) if c else None,
+            # each round as it stands NOW (2026-12-16, «Nazorat»'s rounds board)
+            "live": round_live(st["states"], wins, now, t0) if first is not None else None,
             "setup": setups.get(e.setup_id, []) if e.setup_id else [],
             "setup_dirty": setups.get(e.setup_dirty_id, []) if e.setup_dirty_id else [],
         })
@@ -719,8 +739,35 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
                  "times": {str(s): sum(1 for e in rows if person_of(e, s)[0]
                                        and "times" in missing(e, s)) for s in SHIFTS}}
         out["board"] = {"day": d.isoformat(), "items": items, "unassigned": unassigned,
-                        "setup": setup, "machines": len(rows)}
+                        "setup": setup, "machines": len(rows),
+                        "coverage": coverage(db, rows, by_code)}
     return out
+
+
+def coverage(db: Session, rows: list[Equipment], by_code: Optional[dict] = None) -> list[dict]:
+    """How far the machines in reach are under control, per unit (2026-12-16,
+    «Nazorat»'s first card): how many machines, how many are set up (both
+    photo sets), and per shift how many have their person, their round times
+    and OWE their rounds. One row per unit — a machine on no platform cell is
+    the row with unit None — so the page sums the rows its filters keep."""
+    by_code = by_code if by_code is not None else equipment_cells.cells(db)
+    factory_of = dict(db.query(Manager.id, Manager.factory_id).all())
+    out: dict = {}
+    for e in rows:
+        link, unit = unit_of(e, by_code)
+        row = out.get(unit)
+        if row is None:
+            row = out[unit] = {"unit": unit, "factory": factory_of.get(unit) if unit else None,
+                               "brigadir": link["cell_brigadir"] if unit else None, "machines": 0, "setup": 0,
+                               **{k: {str(s): 0 for s in SHIFTS} for k in ("person", "times", "ready")}}
+        row["machines"] += 1
+        row["setup"] += bool(e.setup_id and getattr(e, "setup_dirty_id", None))
+        for s in SHIFTS:
+            need = missing(e, s)
+            row["person"][str(s)] += "person" not in need
+            row["times"][str(s)] += "times" not in need
+            row["ready"][str(s)] += ready_at(e, s) is not None
+    return sorted(out.values(), key=lambda r: (r["unit"] is None, r["unit"] or 0))
 
 
 def item_payload(db: Session, e: Equipment, day: date, shift: int = 1) -> dict:

@@ -541,6 +541,97 @@ live last day.
   responsible person with no board reads «Natijalarim» — the same pulse with
   their place, and the findings.
 
+**Rebuilt on 2026-12-16 — read the next section for what «Nazorat» is now.**
+
+### «Nazorat» rebuilt as the control chain (2026-12-16)
+
+The operator, with three screenshots of the page: «Current pages can't fully
+serve its purpose and also the necessary analytics are not displayed. You can
+completely restructure/redesign the page.» What the screenshots showed: 0 %
+everywhere; «Bugun toza 0/1 · Sozlanmagan 1» beside «Hali yubormaganlar 0 —
+Hamma yubordi» (a contradiction — the one machine owed nothing); the real news,
+317 / 320 machines with no person and 3 not set up, buried in a footer
+sentence; a podium of zeros tied «1, 1»; and «what was found on rounds sent
+back dirty» listing MISSED rounds as if the AI had found dirt on them.
+
+**Insight**: the page printed a score while most machines were not yet in the
+programme. A manager opening it has two questions, in this order: *how much of
+the plant is under photo control*, and *where does control break* — which
+shift, which round, which brigadir, which cell, which machine. **Concept: the
+control chain** — the page reads top to bottom as the chain a machine goes
+through: set up → owed → sent on time → clean.
+
+Zones, in order (`Board.jsx`):
+
+1. **«Nazoratda»** (`Coverage.jsx`, fed by `board.coverage`): per shift, how
+   many machines are under control («46 / 319 · 1-smena»), and beside it
+   «Nazoratga olish uchun» — ONLY the requirements still incomplete, in the
+   order the work is done: both photo sets → each shift's person → each shift's
+   round times, each a progress `Meter` («d / n») and the ONE action that
+   closes it («Sozlash» opens the tab for an `equipment.setup` holder,
+   «Biriktirish» goes to /equipment for whoever may edit the register, «Vaqt
+   belgilash» opens «Raund vaqtlari»). The card leaves the page once nothing is
+   left, and is not drawn while a person is picked. Summed on the client under
+   the page's plant and brigadir picks. Below xl the per-shift figures sit
+   above the list (at 1024 the side-by-side layout left the meters 0px wide).
+2. **The pulse** (unchanged in shape) gains, beside its days, **«Raund
+   bo'yicha»** (always) and **«Smena bo'yicha»** (when no shift is picked and
+   both are in scope): each a `SplitBar` of how its rounds ended plus its
+   banded %. «Is the third round the weak one?» is now a glance.
+3. **The day as its rounds** (`DayRounds.jsx` — a departure board): each shift
+   a row, each round a column with its window, clean / owed, a bar of how its
+   slots stand NOW and one status line («Ochiq · 08:20 gacha», «13:00 da
+   ochiladi», «7 ta yuborilmagan», «2 ta qaytarildi», «Hammasi toza»). A round
+   is a button: it narrows the machine list to that shift and round, and the
+   list's status column then shows THAT round's state, its header naming the
+   pick («1-smena · 2-raund»), a chip with ✕ clearing it. Read off each slot's
+   new `live` list — `equipment_clean_day.round_live`: a sent round keeps its
+   answer, an unsent one is «wait» before its window opens, «late» after it
+   ends (no window: the shift-day's own bounds), else «todo». A round not open
+   yet is the EMPTY part of the bar, never a grey fill. Beside it «Hali
+   yubormaganlar» (pressable: filters the list to late + todo, six names).
+   **A slot the day owes nothing (`off`) is counted nowhere** — that was the
+   contradiction in the screenshots.
+4. **«Kim va qayerda»** (`Breakdown` in `Analysis.jsx`, fed by the analysis's
+   new `breakdown`): ONE table with a `SegmentedToggle` — people · units ·
+   cells · machines — each row its rounds, «O'tmagan» (not for people), the
+   «Toza va vaqtida» meter and **«Nima bo'ldi», a split bar of how its rounds
+   ended, so a missed round never reads as a dirty one**. People sort by place
+   and keep the last-14-days squares; the rest sort by how many rounds failed.
+   **The podium is drawn only for people, more than one, and when the first has
+   a score above 0** — a podium of zeros said nothing.
+5. **«AI nimani topdi»** (`AiFound`, fed by the analysis's new `fixed`): the
+   rounds the AI sent back and how many of them ended clean after a re-send
+   («Qaytarilgan raundlar 390 · 262 tasi qayta yuborilib, toza chiqdi · 67 %»), beside the
+   residues it saw on dirty photos. It counts only real «dirty» / «unclear»
+   sendings — never a missed round.
+
+«Natijalarim» (a responsible person with no board) is the pulse, their machines
+in the same table (`dims={["machines"]}`) and the AI card.
+
+**A band bug fixed on the way**: `vypTone` (COMPL_BANDS, ok 95 / warn 70) takes
+a FRACTION; this page passed whole percents, so every score of 1 % or more
+painted green. `Analysis.jsx` now bands through `toneOf(v) = vypTone(v / 100)`.
+
+**The payload** (additive — the old keys stay, so an open tab keeps working):
+
+- `GET /api/equipment-clean` (the day) → `board.coverage`: one row per unit
+  `{unit, factory, brigadir, machines, setup, person{1,2}, times{1,2},
+  ready{1,2}}` (`equipment_clean_day.coverage`); each item gains `live`.
+- `GET /api/equipment-clean/analysis` → `by_round`, `by_shift`,
+  `breakdown {units, cells, machines}` (each row with the usual tally) and
+  `fixed {back, cleaned}`; `machines`, `cells` and `findings` are kept.
+
+Checked in a browser on a scratch copy (46 machines set up, 74 / 38 with a
+person per shift, invented people and eight days of rounds) at 1440, 1024 and
+390 wide, both themes, and in grayscale. What that check changed: the coverage
+card stacks below xl; a round's status line wraps to two lines instead of
+being cut («7 ta yuborilmagan» lost its noun at 1024); on a phone each shift's
+name heads its row of three rounds instead of taking a column; the Russian
+lines lead with the count («25 не отправлено») because «Не отправлено: 25»
+clamped the number away; every incomplete requirement carries its action (the
+second shift's person line had none).
+
 ### In the bot's chat — the inline flow (2026-12-12)
 
 The operator: «we need to make inline feature also just like leaders
