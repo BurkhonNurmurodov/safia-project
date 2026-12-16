@@ -29,6 +29,12 @@ class ShiftOf(unittest.TestCase):
                  11: NS(name="Talipova Mamura", shift=1)}
         db = NS(get=lambda _cls, mid: units.get(mid))
         d = date(2026, 12, 16)
+        self.assertIsNone(sap_shift.unit_shift(db, 3, d))   # taken back: no unit named
+        from unittest import mock
+        with mock.patch.object(sap_shift, "UNITS", ("Abdukarimov Sanjar",)):
+            self._named(db, d)
+
+    def _named(self, db, d):
         self.assertEqual(sap_shift.unit_shift(db, 3, d), 1)
         self.assertEqual(sap_shift.unit_shift(db, 4, d), 2)
         self.assertIsNone(sap_shift.unit_shift(db, 5, d))           # no shift set

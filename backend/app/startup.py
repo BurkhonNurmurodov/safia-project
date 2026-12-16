@@ -17902,6 +17902,53 @@ def sap_k3_talipova_dec15() -> None:
         db.close()
 
 
+# ── Abdukarimov Sanjar: the shift-by-release-time rule taken back (2026-12-16)
+# v4.901.0 cut his unit's «SAP reja» to the orders SAP released for his shift
+# (`services/sap_shift.py`); after a re-upload his plan read 37 where the
+# morning showed 94. The operator: «undo that thing … make it 94». The rule
+# names no unit now; his days from 16.12 are restated ONCE from the stored
+# files through the upload's own path — the SAP columns only.
+SAP_SHIFT_UNDO_FLAG = "oneshot:sap_shift_undo_abdukarimov_dec16"
+
+
+def sap_shift_undo_abdukarimov() -> None:
+    from app.models import Manager
+    from app.routers.production import _backfill_manager
+    from app.services import action_log, sap_k3, sap_shift
+
+    title = "SAP reja: smena qoidasi bekor qilindi (Abdukarimov Sanjar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SHIFT_UNDO_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_SHIFT_UNDO_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all()
+                 if sap_k3.named(db, m.id, ("Abdukarimov Sanjar",))]
+        rows = []
+        for m in units:
+            res = _backfill_manager(db, m.id, since=sap_shift.FROM)
+            rows.append(("📄", m.name, "o'chiq — tegilmadi" if res["skipped"]
+                         else f"{res['days']} kun · {res['rows']} qator"))
+            action_log.record_system(
+                "shopfloor", "production.phase_uploaded", db=db, target_kind="batch",
+                target_id=f"pp:shift-undo:{m.id}", day=sap_shift.FROM,
+                details=[("date", str(sap_shift.FROM)), ("rows", res["rows"])],
+                reason="Smena qoidasi bekor qilindi, SAP reja qayta hisoblandi (one-shot 2026-12-16)")
+            print(f"[startup] sap shift undo {m.name}: {res}")
+        if not units:
+            rows.append(("⚠️", "Abdukarimov Sanjar", "bo'lim topilmadi"))
+        db.add(AppSetting(key=SAP_SHIFT_UNDO_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap shift undo failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── Maksumov Sanjar's team B2881: this morning's labor back (2026-12-16) ────
 # Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by
 # hand (46 lines, 99 edits — action_logs 1360438 … 1362160), and with the

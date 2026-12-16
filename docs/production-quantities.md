@@ -1588,3 +1588,12 @@ the 16th. Asked, the operator chose:
 - ПЛАН is typed, except on a «Manba» «SAP» line of a locked unit (Abdukarimov's
   is) — there ПЛАН is the «SAP reja» and follows.
 - Another unit is one more name in `UNITS`. Tests: `tests/test_sap_shift.py`.
+
+> **TAKEN BACK the same evening (v4.901.1).** After a re-upload his «SAP
+> reja» read 37 where the morning showed 94; the operator: «undo that
+> thing … make it 94». `sap_shift.UNITS` is empty — no unit is cut by release
+> time; the parser still keeps «Время создания» on stored заголовок rows. His
+> days from 16.12 were restated once from the stored files
+> (`startup.sap_shift_undo_abdukarimov`, flag
+> `oneshot:sap_shift_undo_abdukarimov_dec16`, through `_backfill_manager` — the
+> SAP columns only).

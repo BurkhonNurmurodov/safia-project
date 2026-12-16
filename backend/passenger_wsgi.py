@@ -997,6 +997,8 @@ try:
     cell_hours_a1283_ten()
     from app.startup import sap_k3_talipova_dec15
     sap_k3_talipova_dec15()
+    from app.startup import sap_shift_undo_abdukarimov
+    sap_shift_undo_abdukarimov()
     from app.startup import a28910_own_date
     a28910_own_date()                         # 15 Dec: every A28910 step on its own SAP date (once)
     # No readable password copies; every password changes at 15:00 on 7 Dec.

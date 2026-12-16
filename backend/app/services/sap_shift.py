@@ -34,7 +34,11 @@ from sqlalchemy.orm import Session
 
 from app.services.sap_k3 import named
 
-UNITS = ("Abdukarimov Sanjar",)
+# TAKEN BACK the same evening (v4.901.1): after a re-upload his «SAP reja»
+# read 37 where the morning showed 94 — «ok undo that thing … make it 94».
+# No unit is named; the parser still keeps «Время создания» (harmless), and
+# `startup.sap_shift_undo_abdukarimov` restated his days from 16.12 once.
+UNITS: tuple = ()
 FROM = date(2026, 12, 16)
 CUT_HOUR = 15          # released before 15:00 → shift 1, from 15:00 → shift 2
 
