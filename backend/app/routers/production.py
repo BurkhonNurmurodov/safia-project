@@ -900,6 +900,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         sap_qty=sap_qty.on_day(sap_qty.eras(db), manager_id, day),
         # …and the LINES marked «SAP» on «Manba» (2026-12-15) — a label only.
         sap_lines=sap_qty.lines_on_day(sap_qty.line_eras(db), manager_id, day),
+        # …and the marks that LOCK ПЛАН to the file (sap_qty.lock_eras).
+        sap_lock_lines=sap_qty.lines_on_day(sap_qty.lock_eras(db), manager_id, day),
         # The trial «SAP reja from Manba» — one unit, every viewer (sap_mirror).
         sap_mirror_manual=sap_mirror.applies(db, manager_id, payload),
         # The day a step's share of its order is read on (pp_calc.STEP_SHARE).
@@ -1008,6 +1010,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         "sap_qty": sap_qty.on_day(sap_qty.eras(db), manager_id, day),
         # May this viewer switch a line's «Manba» (`/api/production/sap-line`)?
         "can_sap_line": bool(payload) and _may_sap_line(db, payload),
+        # …and whether a «SAP» mark locks ПЛАН here (sap_qty.lock_eras)
+        "sap_line_locks": sap_qty.locks_on(db, manager_id, day),
         "today": cell_archive.today().isoformat(),
     })
     # what the «Odamlar soni» tab needs to show and reset the efficiency box
@@ -2417,8 +2421,12 @@ def _apply_override(body: "OverrideBody", manager_id, payload: dict, db: Session
     # «ПЛАН из SAP» (services/sap_qty): on such a unit-day a SAP-coded line's
     # ПЛАН is the file's number — a typed one would be stored and read by
     # nobody, so it is refused. ФАКТ, and a code-less line, are typed as ever.
+    # …and on a unit whose «Manba» mark locks (sap_qty.lock_eras), a line
+    # marked «SAP».
     if (body.field == "plan" and not is_local_key(body.sap_code)
-            and sap_qty.on_day(sap_qty.eras(db), mid, day)):
+            and (sap_qty.on_day(sap_qty.eras(db), mid, day)
+                 or (line and (body.sap_code, body.work_center or "", line)
+                     in sap_qty.lines_on_day(sap_qty.lock_eras(db), mid, day)))):
         raise HTTPException(status_code=409, detail="sap_qty_locked")
 
     col = OVERRIDE_COLS[body.field]

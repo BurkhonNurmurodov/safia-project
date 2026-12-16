@@ -1103,6 +1103,7 @@ def compute_dashboard(
     sap_qty: bool = False,
     day=None,
     sap_lines=frozenset(),
+    sap_lock_lines=frozenset(),
     sap_mirror_manual: bool = False,
 ) -> dict:
     """
@@ -1249,6 +1250,10 @@ def compute_dashboard(
         # operator, 2026-12-15: «just column for now … should not effect plan
         # and actual»): it moves no quantity and locks no cell.
         line_on = (key, wc, line_key) in sap_lines
+        # …except where the mark LOCKS (`sap_lock_lines` — sap_qty.lock_eras,
+        # Abdukarimov Sanjar's unit from 2026-12-16): ПЛАН = its «SAP reja».
+        if (key, wc, line_key) in sap_lock_lines and not is_local_key(key):
+            sap_line = True
         mirror = sap_mirror_manual and not (line_on or sap_line)
         plan_typed = (not sap_line) and (plan_own is not None or bool(q.get("plan_overridden")))
         # …and step 3, the SAP snapshot, answers only while the line TAKES it: a

@@ -172,6 +172,65 @@ class DashboardLine(unittest.TestCase):
         self.assertTrue(rows[2]["plan_overridden"])
         del local
 
+    def test_a_locking_mark_reads_sap_plan(self):
+        """2026-12-16, Abdukarimov Sanjar: a line marked «SAP» on a unit whose
+        mark locks reads ПЛАН = its «SAP reja», read-only; ФАКТ stays typed."""
+        products = [
+            {"id": 1, "sap_code": "F1", "name": "Торт", "work_center": WC, "labor_time": 60,
+             "sort_order": 0, "auto_fill": True, "line_key": "a"},
+            {"id": 2, "sap_code": "F2", "name": "Пирог", "work_center": WC, "labor_time": 60,
+             "sort_order": 1, "auto_fill": True, "line_key": "b"},
+        ]
+        quantities = {
+            ("F1", WC): {"plan_qty": 999, "actual_qty": 0, "plan_overridden": True,
+                         "actual_overridden": False, "sap_plan": 240, "sap_actual": 30},
+            ("F2", WC): {"plan_qty": 80, "actual_qty": 0, "plan_overridden": True,
+                         "actual_overridden": False, "sap_plan": 60, "sap_actual": 0},
+        }
+        rows = {r["id"]: r for r in compute_dashboard(
+            products=products, quantities=quantities,
+            work_centers=[{"code": WC, "shtatka": 4, "capacity": None, "sort_order": 0}],
+            line_overrides={("F1", WC, "a"): {"plan": 7, "actual": 3}},
+            typed_only=True, sap_lines={("F1", WC, "a")},
+            sap_lock_lines={("F1", WC, "a")})["rows"]}
+        self.assertEqual((rows[1]["plan_qty"], rows[1]["actual_qty"]), (240.0, 3.0))
+        self.assertTrue(rows[1]["sap_locked"])
+        self.assertFalse(rows[1]["plan_overridden"])
+        # the «Qo'lda» line is typed as before
+        self.assertEqual(rows[2]["plan_qty"], 80.0)
+        self.assertFalse(rows[2]["sap_locked"])
+
+
+class LockEras(unittest.TestCase):
+    """2026-12-16: the «SAP» mark locks ПЛАН on Abdukarimov Sanjar's unit only,
+    from 16 Dec (`sap_qty.lock_eras`)."""
+
+    def _db(self):
+        from app.models import AppSetting
+        raw = ('{"3": {"A1\\tF1\\tx#0": [["2026-12-15", null]],'
+               ' "A1\\tF2\\ty#0": [["2026-12-15", "2026-12-15"]]},'
+               ' "1": {"A1\\tF1\\tx#0": [["2026-12-15", null]]}}')
+        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура"}
+
+        def get(cls, k):
+            if cls is AppSetting:
+                return NS(value=raw) if k == sap_qty.LINES_KEY else None
+            return NS(name=names[k]) if k in names else None
+        return NS(info={}, get=get)
+
+    def test_his_unit_from_the_day(self):
+        le = sap_qty.lock_eras(self._db())
+        self.assertEqual(set(le), {3})
+        self.assertEqual(le[3], {("A1", "F1", "x#0"): [(date(2026, 12, 16), None)]})
+        self.assertEqual(sap_qty.lines_on_day(le, 3, date(2026, 12, 15)), set())
+        self.assertEqual(sap_qty.lines_on_day(le, 3, date(2026, 12, 16)), {("F1", "A1", "x#0")})
+
+    def test_locks_on(self):
+        db = self._db()
+        self.assertTrue(sap_qty.locks_on(db, 3, date(2026, 12, 16)))
+        self.assertFalse(sap_qty.locks_on(db, 3, date(2026, 12, 15)))
+        self.assertFalse(sap_qty.locks_on(db, 1, date(2026, 12, 16)))
+
 
 class MirrorTrial(unittest.TestCase):
     """`sap_mirror_manual` (services/sap_mirror, 2026-12-15): a line not marked

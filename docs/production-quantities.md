@@ -1454,6 +1454,27 @@ The operator: «how can I change it … make it editable». Asked, they chose:
   puts the mark on the row (`sap_line`), `planSource` draws «SAP» for it.
   Tests: `tests/test_sap_qty.py`.
 
+## «Manba» «SAP» LOCKS ПЛАН — Abdukarimov Sanjar's unit (2026-12-16)
+
+The operator: «for Abdukarimov Sanjar, which in manba choosed SAP close the plan
+but dont touch actual … the supervisor should not touch the plan except the
+manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
+
+- **The rule** (`services/sap_qty.py`, `LOCK_UNITS` / `LOCK_FROM` = 2026-12-16):
+  on a named unit, a line marked «SAP» on «Manba» reads its ПЛАН from the file —
+  its own «SAP reja» (`pp_calc.line_sap`; after the «К3» rule, which is in the
+  stored snapshot), 0 where the file has no row — read-only on the page
+  (`sap_locked`) and refused on write (`sap_qty_locked`). ФАКТ stays typed. A
+  «Qo'lda» line, and a code-less one, are typed as before.
+- **The загрузка counts it**: `sap_qty.lock_eras` (the marks cut to these units
+  and to `LOCK_FROM`) runs through `sap_qty.apply_lines` in every reader —
+  `zagruzka_source._labor_inputs`, `/live`, `/zagruzka-cell` — and
+  `compute_dashboard(sap_lock_lines=…)` on the table: the v4.874.0 code, taken
+  back by v4.875.0 everywhere and brought back for this unit only.
+- Every other unit's mark is still a LABEL. The page words the switch and the
+  column's hint by `sap_line_locks` on the payload (`sap_qty.locks_on`).
+- Another unit is one more name in `LOCK_UNITS`.
+
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
 The operator: «don't touch the SAP plans for which we know from Manba, and the

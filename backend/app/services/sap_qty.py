@@ -223,8 +223,100 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
     else:
         row.value = value
     db.info.pop(_LMEMO, None)
+    db.info.pop(_KMEMO, None)
     forget_caches()
     return True
+
+
+# ── …and on ONE unit the mark LOCKS ПЛАН to the file (2026-12-16) ──────────
+# The operator, for Abdukarimov Sanjar's unit: «which in manba choosed SAP close
+# the plan but dont touch actual — the supervisor should not touch the plan
+# except the manual ones». Asked, they chose ПЛАН = the line's own «SAP reja»
+# (after the «К3» rule — it is the stored snapshot), from TODAY. So on a unit
+# named in `LOCK_UNITS`, from `LOCK_FROM`, a line marked «SAP» reads its ПЛАН
+# from the file, read-only, and the загрузка counts it; ФАКТ stays typed; a
+# «Qo'lda» line is typed as before. Every other unit's mark is still a label.
+# `lock_eras` is the marks that lock; `apply_lines` is what every загрузка
+# reader runs them through (the v4.874.0 code, gated to these units).
+LOCK_UNITS = ("Abdukarimov Sanjar",)
+LOCK_FROM = date(2026, 12, 16)
+_KMEMO = "sap_qty_lock_eras"
+
+
+def lock_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
+    """`line_eras` cut to the units of `LOCK_UNITS`, each span from `LOCK_FROM`."""
+    if _KMEMO in db.info:
+        return db.info[_KMEMO]
+    from app.services import sap_k3
+    out: dict[int, dict] = {}
+    for mid, lines in line_eras(db).items():
+        if not sap_k3.named(db, mid, LOCK_UNITS):
+            continue
+        got = {}
+        for k, spans in lines.items():
+            cut = [(max(lo, LOCK_FROM), hi) for lo, hi in spans
+                   if hi is None or hi >= LOCK_FROM]
+            if cut:
+                got[k] = cut
+        if got:
+            out[mid] = got
+    db.info[_KMEMO] = out
+    return out
+
+
+def locks_on(db: Session, mid, day) -> bool:
+    """Does a «SAP» mark lock ПЛАН on this unit-day (the page words its switch
+    by it)?"""
+    if mid is None or day is None or day < LOCK_FROM:
+        return False
+    from app.services import sap_k3
+    return sap_k3.named(db, mid, LOCK_UNITS)
+
+
+def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
+                lo: Optional[date] = None, hi: Optional[date] = None) -> dict:
+    """`per_line` with every LOCKING line's ПЛАН set to ITS SAP number on the
+    days it is marked — the line's own «SAP reja» (`pp_calc.line_sap`: its
+    step, share, pieces, batches), 0 where the file has no row; its ФАКТ
+    untouched. `unit_lines` = one unit's `lock_eras`; `snap` = {(work centre,
+    qty_key, date): (plan_qty, sap_by_op)} from `pp_daily`; `products` the
+    catalog lines in force over [lo, hi]. A per-line value is the narrowest
+    level `pp_calc._line_minutes` reads, so the line's typed ПЛАН is passed
+    over and kept stored. Returns a NEW dict when it changes anything; the
+    caller's is never written."""
+    if not unit_lines:
+        return per_line
+    from app.services.pp_calc import daily_key, line_keys, line_sap
+    keys = line_keys(products)
+    ops = {}
+    for p in products:
+        k = keys.get(p.id)
+        if k:
+            ops[(p.work_center, daily_key(p.sap_code, p.name), k)] = p.op
+    dates: dict = {}
+    for (wc, key, d) in snap:
+        dates.setdefault((wc, key), set()).add(d)
+    have: dict = {}
+    for (wc, key, d, lk) in per_line:
+        have.setdefault((wc, key, lk), set()).add(d)
+    out = None
+    for (wc, key, lk), spans in unit_lines.items():
+        if (wc, key, lk) not in ops or _local(key):
+            continue
+        for d in dates.get((wc, key), set()) | have.get((wc, key, lk), set()):
+            if (lo is not None and d < lo) or (hi is not None and d > hi) or not _in(spans, d):
+                continue
+            s = snap.get((wc, key, d))
+            plan = 0.0
+            if s is not None:
+                q = line_sap({"sap_plan": float(s[0] or 0), "sap_actual": 0.0, "by_op": s[1]},
+                             ops[(wc, key, lk)], key, wc, d)
+                plan = float(q.get("sap_plan") or 0)
+            if out is None:
+                out = dict(per_line)
+            _p, a = per_line.get((wc, key, d, lk), (None, None))
+            out[(wc, key, d, lk)] = (plan, a)
+    return out if out is not None else per_line
 
 
 def forget_caches() -> None:

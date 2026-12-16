@@ -4564,7 +4564,7 @@ export default function Production() {
                 )}
                 {visibleCols.map((c) => (
                   <Th key={c.key} label={t(c.labelKey)} k={c.key} sort={sort} onSort={toggleSort}
-                    align={c.align} hint={c.hintKey ? t(c.hintKey) : undefined} />
+                    align={c.align} hint={c.hintKey ? t(c.key === "autofill" && data?.sap_line_locks ? "production.col.sourceHintLock" : c.hintKey) : undefined} />
                 ))}
               </tr>
             </thead>
@@ -5158,7 +5158,9 @@ export default function Production() {
         }}
         title={t(sapAsk?.on ? "production.autofill.toSapTitle" : "production.autofill.toManualTitle")}
         message={sapAsk
-          ? `${sapAsk.row.sap_code} — ${tx(sapAsk.row.name)}. ${t(sapAsk.on ? "production.autofill.toSapConfirm" : "production.autofill.toManualConfirm")}`
+          ? `${sapAsk.row.sap_code} — ${tx(sapAsk.row.name)}. ${t(data?.sap_line_locks
+              ? (sapAsk.on ? "production.autofill.toSapConfirmLock" : "production.autofill.toManualConfirmLock")
+              : (sapAsk.on ? "production.autofill.toSapConfirm" : "production.autofill.toManualConfirm"))}`
           : ""}
         confirmLabel={t(sapAsk?.on ? "production.autofill.toSapGo" : "production.autofill.toManualGo")}
         cancelLabel={t("production.cancelEdit")}
