@@ -18269,3 +18269,71 @@ def abdukarimov_a1871_lines() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 16 Dec 2026: B2881's lines switched to «SAP» on «Manba» ──────────────────
+# The operator, after B2881's «SAP reja» was brought to the brigadir's units
+# (pp_calc.STEP_DIV / STEP_GRAMS, v4.896.x): «for this team change the source
+# to the SAP from manual». Every SAP-coded line of Maksumov Sanjar's B2881 is
+# marked «SAP» from today — what pressing «SAP» on each row does — and with
+# `sap_qty.LOCK_WCS` back its ПЛАН reads the line's «SAP reja», read-only.
+# Code-less lines stay «Qo'lda»; his other teams are untouched.
+MAKSUMOV_B2881_SAP_FLAG = "oneshot:maksumov_b2881_source_sap_dec16"
+
+
+def maksumov_b2881_source_sap() -> None:
+    import json
+    from app.services import action_log, cell_archive, pp_catalog, sap_qty
+    from app.services.pp_calc import daily_key, is_local_key, line_keys
+    from app.services.people import fold_name
+
+    title = "«Manba» → SAP · Maksumov Sanjar — B2881"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=MAKSUMOV_B2881_SAP_FLAG).first():
+            return
+        w = fold_name("Maksumov Sanjar")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1:
+            why = f"brigadir — {len(units)} ta mos"
+            db.add(AppSetting(key=MAKSUMOV_B2881_SAP_FLAG, value=f"refused: {why}"))
+            db.commit()
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        today = cell_archive.today()
+        prods = pp_catalog.at(db, m.id, today).lines
+        keys = line_keys(prods)
+        pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+        marked, already = [], 0
+        for p in prods:
+            if (p.work_center or "") != "B2881":
+                continue
+            k = daily_key(p.sap_code, p.name)
+            if is_local_key(k) or not keys.get(p.id):
+                continue
+            if sap_qty.set_line(db, m.id, "B2881", k, keys[p.id], True, today):
+                marked.append(f"{k} · {keys[p.id]}")
+            else:
+                already += 1
+        db.add(AppSetting(key=MAKSUMOV_B2881_SAP_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "from": today.isoformat(),
+             "marked": len(marked), "already": already}, ensure_ascii=False)))
+        action_log.record_system(
+            "shopfloor", "production.sap_line_set", target_kind="sap_line",
+            target_id=f"{m.id}:B2881", target_name=m.name, unit_id=m.id, day=today,
+            changes=[("source", "manual", "SAP")],
+            details=[("work_center", "B2881"), ("from", str(today)),
+                     ("lines", len(marked)), ("already", already)],
+            reason="B2881: «Manba» SAP ga o'tkazildi (one-shot 2026-12-16)")
+        db.commit()
+        print(f"[startup] Maksumov B2881 source SAP: {len(marked)} marked, {already} already")
+        _dm_report("ok", title, status=f"{len(marked)} ta pozitsiya SAP ga o'tkazildi",
+                   notes=[("ℹ️", f"{today:%d.%m} dan; ПЛАН «SAP reja» dan o'qiladi, ФАКТ qo'lda.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Maksumov B2881 source SAP failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

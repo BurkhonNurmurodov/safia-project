@@ -1485,6 +1485,13 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   grams → kg; all reverted in v4.895.1 on the operator's word: «give back all
   change for Maksumov Sanjar for that team B2881 … in the morning these teams
   load was 112%»). His unit is not locked and no SAP figure is converted.
+- **…and LOCKED AGAIN the same evening, B2881 only** (v4.897.0): once B2881's
+  «SAP reja» read in the brigadir's units (`pp_calc.STEP_DIV` / `STEP_GRAMS`,
+  v4.896.x), the operator: «for this team change the source to the SAP from
+  manual». `LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}` is back (a unit named
+  there locks on those work centres only; the page's confirm says so per row),
+  and `startup.maksumov_b2881_source_sap` marked every SAP-coded B2881 line
+  «SAP» from 16 Dec. Code-less lines stay typed; his other teams are untouched.
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
