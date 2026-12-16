@@ -4,7 +4,7 @@
  * temperature and place fields, the reading form's fields, a record's files,
  * the camera standard dialog. Plain helpers live in `techUtil.js`.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Building2, Film, Layers, Paperclip, Rows3, Snowflake, Thermometer } from "lucide-react";
 import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
@@ -22,7 +22,7 @@ import { saveBlob } from "../../utils/exportXlsx";
 import api from "../../utils/api";
 import {
   API, BLOCKS, DEPTS, FLOORS, HUE, KIND_HUE, MAX_BYTES, MAX_FILES, SLOTS, STATE_HUE, STATUS_HUE, asNum,
-  errorText, fill, fmtDate, fmtTemp, inputCls, inputStyle, redInk, usePlace, useT, useTechRefresh,
+  errorText, fill, fmtDate, fmtStd, inputCls, inputStyle, redInk, useBlobUrl, usePlace, useT, useTechRefresh,
 } from "./techUtil";
 
 export function Chip({ hue, children, title }) {
@@ -228,20 +228,6 @@ export function AttachPicker({ files, setFiles, disabled }) {
   );
 }
 
-function useBlobUrl(id, enabled) {
-  const [url, setUrl] = useState(null);
-  useEffect(() => {
-    if (!enabled || !id) return undefined;
-    let live = true;
-    let made = null;
-    api.get(`${API}/files/${id}`, { responseType: "blob" })
-      .then((r) => { if (live) { made = URL.createObjectURL(r.data); setUrl(made); } })
-      .catch(() => {});
-    return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [id, enabled]);
-  return url;
-}
-
 function Thumb({ file, onOpen }) {
   const url = useBlobUrl(file.id, file.image);
   return (
@@ -408,8 +394,8 @@ export function ReadingFields({ f, known, onSetStandard, sections = true }) {
         <div className="flex flex-wrap items-center gap-2 text-xs rounded-xl px-3 py-2"
           style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
           <Thermometer size={14} style={{ color: "var(--text-3)" }} />
-          {f.standard != null ? <span>{fill(T.stdIs, { v: fmtTemp(f.standard) })}</span> : <span>{T.stdNone}</span>}
-          {f.standard == null && f.place.department && f.place.camera && onSetStandard && (
+          {f.bounds != null ? <span>{fill(T.stdIs, { v: fmtStd(f.std) })}</span> : <span>{T.stdNone}</span>}
+          {f.bounds == null && f.place.department && f.place.camera && onSetStandard && (
             <Button size="sm" variant="secondary" className="ml-auto" onClick={() => onSetStandard({ ...f.place })}>{T.stdSet}</Button>
           )}
         </div>

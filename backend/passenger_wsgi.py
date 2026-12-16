@@ -275,6 +275,8 @@ try:
     add_cell_kpi_column()
     from app.startup import add_cell_bolim_column
     add_cell_bolim_column()
+    from app.startup import add_tech_room_columns
+    add_tech_room_columns()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
     from app.startup import add_equipment_check_round_column
@@ -400,6 +402,8 @@ try:
     seed_bolims()
     from app.startup import seed_technologist_cells
     seed_technologist_cells()
+    from app.startup import seed_tech_rooms
+    seed_tech_rooms()
     from app.startup import seed_owners
     seed_owners()
     from app.startup import link_equipment_cells

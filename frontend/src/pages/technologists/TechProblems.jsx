@@ -25,8 +25,8 @@ import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { AttachPicker, Card, KindChip, LoadFailed, StatusChip, StoredFiles, usePlaceSections } from "./techShared";
 import {
-  API, errorText, fill, fmtDate, fmtStamp, fmtTemp, HUE, inputCls, inputStyle, monthLabel, monthOf,
-  NO_FILTERS, placeParams, redInk, usePlace, useStandards, useT, useTechMeta, useTechRefresh,
+  API, errorText, fill, fmtDate, fmtStamp, fmtStd, fmtTemp, HUE, inputCls, inputStyle, monthLabel, monthOf,
+  NO_FILTERS, offStd, placeParams, redInk, usePlace, useStandards, useT, useTechMeta, useTechRefresh,
 } from "./techUtil";
 
 function ActionModal({ problem, toast, onClose }) {
@@ -114,11 +114,11 @@ function ReviewModal({ problem, operation, toast, onClose }) {
   );
 }
 
-function Fig({ label, value, off }) {
+function Fig({ label, value, text, off }) {
   return (
     <div className="rounded-xl px-3 py-2 min-w-0" style={{ background: "var(--bg-inner)" }}>
       <div className="text-[11px] uppercase font-semibold truncate" style={{ color: "var(--text-3)" }}>{label}</div>
-      <div className="text-lg font-bold tabular-nums" style={{ color: off ? redInk : "var(--text-1)" }}>{fmtTemp(value)}</div>
+      <div className="text-lg font-bold tabular-nums" style={{ color: off ? redInk : "var(--text-1)" }}>{text ?? fmtTemp(value)}</div>
     </div>
   );
 }
@@ -135,9 +135,9 @@ function ProblemCard({ p, toast, onAct, onReview }) {
         right={<span className="inline-flex items-center gap-1.5"><KindChip kind={p.kind} /><StatusChip status={p.status} /></span>} />
       <div className="p-4 space-y-4">
         <div className="grid grid-cols-3 gap-2">
-          <Fig label={T.standard} value={s.standard} />
-          <Fig label={T.sensor} value={s.sensor} off={s.standard != null && s.sensor !== s.standard} />
-          <Fig label={T.actual} value={s.actual} off={s.standard != null && s.actual !== s.standard} />
+          <Fig label={T.standard} text={fmtStd(s)} />
+          <Fig label={T.sensor} value={s.sensor} off={offStd(s.sensor, s)} />
+          <Fig label={T.actual} value={s.actual} off={offStd(s.actual, s)} />
         </div>
         <div className="space-y-2">
           <h3 className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-3)" }}>{T.actions}</h3>

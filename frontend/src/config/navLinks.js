@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
+  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -221,6 +221,10 @@ export const ALL_LINKS = [
   { to: "/technologists/problems", page: "technologists", key: "nav.techProblems", icon: Siren, group: "technologists" },
   { to: "/technologists/analytics", page: "technologists", key: "nav.techAnalytics", icon: ChartColumn, group: "technologists" },
   { to: "/technologists/standards", page: "technologists", key: "nav.techStandards", icon: Snowflake, group: "technologists" },
+  // «Sovutish kameralari» (2026-12-16): the cooling rooms' register — each
+  // room's number, place, cell, range and photo (pages/technologists/
+  // TechRooms.jsx, routers/tech_rooms.py). Same page key.
+  { to: "/technologists/rooms", page: "technologists", key: "nav.techRooms", icon: Refrigerator, group: "technologists" },
   // «Texnologlar biriktiruvi» (2026-12-04): which technologist answers for
   // which cell — the same page key, an eighth screen (pages/technologists/
   // TechCells.jsx, routers/tech_cells.py).

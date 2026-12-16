@@ -31,6 +31,7 @@ page key `technologists`.
 | `/technologists/problems` | «Tuzatuvchi choralar» | the readings off their standard as cards; corrective actions with photos; the manager closes or reopens; `?id=` shows one |
 | `/technologists/analytics` | «Tahlil va statistika» | a manager's month: readings, problems, problem share, closed share vs the month before; warmer / colder / mixed; status split; six months; cameras ranked |
 | `/technologists/standards` | «Kamera standartlari» | each camera's standard; the cameras the journal holds without one |
+| `/technologists/rooms` | «Sovutish kameralari» | the cooling rooms' register: door number, place, the range a room must hold, the cell that works it, its last reading, its photos (2026-12-16, below) |
 
 ## The rules (carried over from the source app)
 
@@ -41,7 +42,8 @@ page key `technologists`.
 - **Departments, blocks, floors are fixed lists**, stored as codes and printed
   in the reader's language: `dkk · biscuit · hot · cold · cake · warehouse`
   (ДКК, Бисквитный, Горячий, Холодный, Тортовый цех, Склад — the source app's
-  list), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
+  list) and, from 16 Dec, `filling` («Начинка и хамирхона», the operator's new
+  department for the first cooling room), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
   it), floors `0 · 1 · 2`. A camera is free text (≤ 80), picked from the
   cameras known at that place or typed new.
 - **A temperature** is −100…100 with at most one decimal; a comma is a point.
@@ -60,7 +62,9 @@ page key `technologists`.
 - **A reading is OFF when either figure differs from its standard at all** —
   colder counts as much as warmer (the source app's rule); the analysis then
   tells them apart (`warmer` / `colder` / `mixed`, one figure each way). A
-  reading with no standard is not judged («Standart yo'q»).
+  reading with no standard is not judged («Standart yo'q»). **At a cooling
+  room's place the standard is a RANGE** (16 Dec, below): off only OUTSIDE
+  `low … high`, the edges inside (`technologists.bounds` / `differs`).
 - **Every saved version that is off opens its own problem**
   (`uq_tech_problems_version`), carrying a snapshot of the reading as it was.
   A correction keeps the old version as a revision (`tech_measurement_revisions`,
@@ -222,3 +226,76 @@ itself stays behind `technologists`.
 
 Tests: `tests/test_tech_cells.py` (the sheet whole, the seed once, both reads,
 what is refused, a plant-bound writer, a face only where Verifix holds one).
+
+## «Sovutish kameralari» — the cooling rooms' register (`/technologists/rooms`, 2026-12-16)
+
+The operator sent the «Yangi o'lchov» screen, a photo of a cold room's door —
+the yellow sign «0.11 Холодильная камера», «8011» on the door, a sticker
+«+2 +4» — and: «add a new screen in there, which is gonna be the table list of
+cooling rooms … B blok padval Xalodelnik nachinka va xamirxona». The ninth
+screen of the app, same page key (`technologists`, admin-only for now), menu
+row «Sovutish kameralari» (icon `Refrigerator`, after «Kamera standartlari»).
+
+**The operator's rulings, 16 Dec** (asked before building):
+
+- **The list stands ALONE.** «Yangi o'lchov»'s camera field is NOT fed from it
+  — still free text, its suggestions still the cameras the journal and the
+  standards hold. So a reading belongs to a room only when its department ·
+  block · floor · camera are the room's EXACTLY (the camera name as typed).
+- **A room's range judges its readings.** A room carries `low` … `high` (the
+  sticker's «+2 +4»); a reading at its place is fine inside it, the edges
+  counted inside, and opens a problem outside it. The range WINS over a single
+  standard kept for the same place. It is copied onto the reading at save
+  (`tech_measurements.standard_low` / `standard_high`, beside `standard`) like
+  the single standard — changing or deleting a room never re-judges the past;
+  a correction that keeps the place keeps the reading's own range, one that
+  moves it takes the new place's. The kind of a problem reads the range:
+  `warmer` = above `high`, `colder` = below `low`.
+- **A new department** `filling` — «Начинка и хамирхона» (uz «Nachinka va
+  xamirxona», en «Fillings & dough room»).
+- **«0.11» is the room's number, «8011» the cell that works it** — printed as
+  a `CellLink` to `/cells/:id` when the code names an ACTIVE cell, as plain
+  text otherwise.
+
+**The data** — `tech_rooms` (department, block, floor, camera, `number`,
+`cell_code`, `low`, `high`, `version`, who changed it last; one room per place,
+`uq_tech_rooms_place`); a room's photos are `tech_files` rows with `room_id`
+(`ON DELETE CASCADE`). Columns added by `startup.add_tech_room_columns` (`run`).
+Code: `services/tech_rooms.py` (checks, reads, the seed), `routers/tech_rooms.py`
+(`/api/technologists/rooms`: `GET` the list, `POST` / `PUT /{id}` multipart
+with photos, `DELETE /{id}`), the page `pages/technologists/TechRooms.jsx`,
+its words `techRoomsText.js` (merged into `TXT` by `techText.js`).
+
+**The seed** (`startup.seed_tech_rooms`, `later`): the room from the photo —
+`filling` · B · floor `0` (the basement, the sign's «0.») · «Холодильная
+камера», number 0.11, cell 8011, +2 … +4 — once (`oneshot:tech_rooms_seed_dec16`).
+The door photo (`app/data/tech_room_0_11.webp`) is relayed to the archive
+channel by its own flag (`oneshot:tech_rooms_photo_dec16`), set only after the
+relay succeeds — a server with no Telegram retries at the next boot. After it
+the PAGE owns the data.
+
+**Who writes**: any holder of the page reads the register; a MANAGER
+(`page.admin.technologists`) adds, edits and deletes a room and its photos
+(`manager_only` for anybody else; a room's photo is taken off by a manager
+only). Refusals carry a `code`: `bad_temp` (`field` low / high), `bad_range`
+(low above high), `duplicate_room` (the place has a room), `stale` (the
+version read is not the live one). Every write is in the action register
+(`technologists.room.created / changed / deleted`).
+
+**The page**: a `TableCard` — filters department / block / floor, search
+(number, camera, cell); columns «№» · camera · department · block · floor ·
+range · cell · last reading (date, control time, «sensor / actual», its state
+— the newest reading the VIEWER may see: a non-manager sees their own) · photo
+· ⋮ (open / edit / delete). A row opens the room's card (the door photo large,
+the facts, the last reading, the other photos, who changed it). The form:
+place (the camera picked from the known ones or typed), number, cell code,
+«from» / «to» with the sign toggle, photos. «Yangi o'lchov», «Jurnal»,
+«Oylik hisobot» and «Tuzatuvchi choralar» print a ranged standard as
+«+2.0 … +4.0»; the entry form warns before saving a figure outside it.
+`/standards` answers the rooms' `ranges` beside `places` (the ranges are NOT
+added to the camera suggestions — the list stands alone).
+
+Tests: `tests/test_technologists.py` — `test_a_rooms_range_is_off_only_outside_it`,
+`test_cooling_rooms_register_and_their_range` (who writes, the refusals, the
+edges, `warmer`, the last reading per viewer, `stale`, the past keeps its
+range, the report, deletion), `test_the_first_room_is_seeded_once_with_its_photo`.

@@ -15359,6 +15359,58 @@ def seed_technologist_cells() -> None:
         db.close()
 
 
+def add_tech_room_columns() -> None:
+    """2026-12-16: «Sovutish kameralari» — ``tech_measurements.standard_low`` /
+    ``standard_high`` (a cooling room's range, copied onto a reading at save)
+    and ``tech_files.room_id`` (a room's photo). The ``tech_rooms`` table itself
+    comes from ``create_all``, which runs first. Pure DDL, idempotent; on the
+    ORM models, so it runs before any request reads them."""
+    db = SessionLocal()
+    try:
+        for sql in (
+            "ALTER TABLE tech_measurements ADD COLUMN IF NOT EXISTS standard_low NUMERIC(6, 1)",
+            "ALTER TABLE tech_measurements ADD COLUMN IF NOT EXISTS standard_high NUMERIC(6, 1)",
+            "ALTER TABLE tech_files ADD COLUMN IF NOT EXISTS room_id INTEGER "
+            "REFERENCES tech_rooms(id) ON DELETE CASCADE",
+            "CREATE INDEX IF NOT EXISTS ix_tech_files_room_id ON tech_files (room_id)",
+        ):
+            db.execute(text(sql))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] tech room columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
+def seed_tech_rooms() -> None:
+    """2026-12-16, once: the first cooling room the operator sent (B block,
+    basement, «0.11 Холодильная камера», cell 8011, +2 … +4 °C —
+    `services/tech_rooms.SEED`), then its door photo, relayed to the archive
+    channel like an upload. The room is flagged once made; the photo has its
+    own flag, set only when Telegram stored it, so a refused relay is tried
+    again at the next boot. After it the register is kept on
+    /technologists/rooms and never overwritten."""
+    from app.services import tech_rooms
+    db = SessionLocal()
+    try:
+        if not tech_rooms.flagged(db, tech_rooms.SEED_FLAG):
+            made = tech_rooms.seed(db)
+            db.add(AppSetting(key=tech_rooms.SEED_FLAG, value=str(made)))
+            db.commit()
+            print(f"[startup] cooling rooms seeded: {made}")
+        if not tech_rooms.flagged(db, tech_rooms.PHOTO_FLAG):
+            stored = tech_rooms.seed_photos(db)
+            db.add(AppSetting(key=tech_rooms.PHOTO_FLAG, value=str(stored)))
+            db.commit()
+            print(f"[startup] cooling room photos stored: {stored}")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] cooling rooms seed skipped: {exc}")
+    finally:
+        db.close()
+
+
 # 2026-11-24, the operator: «delete all not connected guests except PwC». The
 # 29 guest profiles with no pending or approved request on production that day,
 # confirmed one by one: 26 job seekers refused before 9 Nov (when a refusal

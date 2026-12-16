@@ -5,7 +5,7 @@
  * (`useReadingForm` — the entry page and the journal's edit dialog are ONE
  * form). docs/technologists.md.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -15,7 +15,8 @@ import { TXT, fill } from "./techText";
 export { fill };
 
 export const API = "/api/technologists";
-export const DEPTS = ["dkk", "biscuit", "hot", "cold", "cake", "warehouse"];
+// "filling" — «Начинка и хамирхона», added with the first cooling room (2026-12-16).
+export const DEPTS = ["dkk", "biscuit", "hot", "cold", "cake", "warehouse", "filling"];
 export const BLOCKS = ["A", "B"];
 export const FLOORS = ["0", "1", "2"];
 export const SLOTS = ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"];
@@ -48,6 +49,30 @@ export function fmtTemp(v) {
   if (!Number.isFinite(n)) return "—";
   const s = Math.abs(n).toFixed(1);
   return n < 0 ? `−${s}` : n > 0 ? `+${s}` : s;
+}
+
+/** A cooling room's range «+2.0 … +4.0» (no unit). */
+export const fmtRange = (low, high) => `${fmtTemp(low)} … ${fmtTemp(high)}`;
+
+/** The [low, high] a record is judged by: a room's range (`standard_low` /
+ * `standard_high`, 2026-12-16) or its single standard as [v, v]; null = none. */
+export function stdBounds(r) {
+  if (!r) return null;
+  if (r.standard_low != null && r.standard_high != null) return [Number(r.standard_low), Number(r.standard_high)];
+  if (r.standard != null) return [Number(r.standard), Number(r.standard)];
+  return null;
+}
+
+/** The standard a record carries, printed: «+2.0 … +4.0» or «−18.0» or «—». */
+export function fmtStd(r) {
+  if (r?.standard_low != null && r?.standard_high != null) return fmtRange(r.standard_low, r.standard_high);
+  return fmtTemp(r?.standard);
+}
+
+/** Is a figure outside what `r` is judged by? False when it carries no standard. */
+export function offStd(v, r) {
+  const b = stdBounds(r);
+  return b != null && v != null && (Number(v) < b[0] || Number(v) > b[1]);
 }
 
 export const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "—");
@@ -111,6 +136,22 @@ export function useTechRefresh() {
   return useCallback(() => qc.invalidateQueries({ queryKey: ["tech"] }), [qc]);
 }
 
+/** A stored file's bytes as an object URL (a photo's thumbnail) — fetched with
+ * the session, revoked when the caller unmounts. */
+export function useBlobUrl(id, enabled) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!enabled || !id) return undefined;
+    let live = true;
+    let made = null;
+    api.get(`${API}/files/${id}`, { responseType: "blob" })
+      .then((r) => { if (live) { made = URL.createObjectURL(r.data); setUrl(made); } })
+      .catch(() => {});
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [id, enabled]);
+  return url;
+}
+
 export const asNum = (s) => (s === "" || s == null || s === "-" ? null : Number(s));
 
 // ── the reading form's state ──────────────────────────────────────────────────
@@ -147,11 +188,19 @@ export function useReadingForm({ meta, standards, reading, lastPlace, setLastPla
 
   const sameAsReading = reading && placeKey(reading) === placeKey(place);
   const current = findStandard(standards?.standards, place);
-  const standard = sameAsReading ? reading.standard : current?.value ?? null;
+  // A cooling room kept at this place judges by its RANGE (2026-12-16), over
+  // a single standard — the server's rule (`_standard_of`), previewed.
+  const room = findStandard(standards?.ranges, place);
+  const std = sameAsReading
+    ? { standard: reading.standard, standard_low: reading.standard_low, standard_high: reading.standard_high }
+    : room ? { standard: null, standard_low: room.low, standard_high: room.high }
+      : { standard: current?.value ?? null, standard_low: null, standard_high: null };
+  const standard = std.standard;
+  const bounds = stdBounds(std);
   const s = asNum(sensor);
   const a = asNum(actual);
-  const willOpen = standard != null && s != null && a != null && (s !== standard || a !== standard);
-  const autoSign = standard != null && standard < 0 ? "-" : null;
+  const willOpen = bounds != null && s != null && a != null && (offStd(s, std) || offStd(a, std));
+  const autoSign = bounds != null && bounds[1] < 0 ? "-" : null;
 
   const submit = async () => {
     const errs = {};
@@ -190,6 +239,6 @@ export function useReadingForm({ meta, standards, reading, lastPlace, setLastPla
     place, setPlace, date, setDate: touched(setPickedDate), slot, setSlot: touched(setPickedSlot),
     sensor, setSensor: touched(setSensor), actual, setActual: touched(setActual),
     files, setFiles: touched(setFiles), errors, busy, dirty, submit,
-    standard, current, willOpen, autoSign, manager, now,
+    standard, std, bounds, current, willOpen, autoSign, manager, now,
   };
 }

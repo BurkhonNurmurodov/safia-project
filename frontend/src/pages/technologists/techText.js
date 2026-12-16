@@ -2,6 +2,7 @@
 // languages, beside its pages (the defects page's pattern). docs/technologists.md.
 import { fill } from "../turnoverText";
 import { CELLS_TXT } from "./techCellsText";
+import { ROOMS_TXT } from "./techRoomsText";
 
 export { fill };
 
@@ -9,7 +10,7 @@ const uz = {
   // places
   dept: "Bo'lim", block: "Blok", floor: "Qavat", camera: "Kamera", floorN: "{n}-qavat",
   d_dkk: "DKK", d_biscuit: "Biskvit sexi", d_hot: "Issiq sex", d_cold: "Sovuq sex",
-  d_cake: "Tort sexi", d_warehouse: "Ombor",
+  d_cake: "Tort sexi", d_warehouse: "Ombor", d_filling: "Nachinka va xamirxona",
   allDepts: "Barcha bo'limlar", allBlocks: "Barcha bloklar", allFloors: "Barcha qavatlar", allCameras: "Barcha kameralar",
   cameraPh: "Masalan, 3-kamera", knownCameras: "Shu joyning kameralari",
   // a reading
@@ -87,7 +88,7 @@ const uz = {
 const uz_cyrl = {
   dept: "Бўлим", block: "Блок", floor: "Қават", camera: "Камера", floorN: "{n}-қават",
   d_dkk: "ДКК", d_biscuit: "Бисквит цехи", d_hot: "Иссиқ цех", d_cold: "Совуқ цех",
-  d_cake: "Торт цехи", d_warehouse: "Омбор",
+  d_cake: "Торт цехи", d_warehouse: "Омбор", d_filling: "Начинка ва хамирхона",
   allDepts: "Барча бўлимлар", allBlocks: "Барча блоклар", allFloors: "Барча қаватлар", allCameras: "Барча камералар",
   cameraPh: "Масалан, 3-камера", knownCameras: "Шу жойнинг камералари",
   date: "Сана", slot: "Назорат вақти", standard: "Стандарт, °C", sensor: "Датчик бўйича", actual: "Ҳақиқатда",
@@ -156,7 +157,7 @@ const uz_cyrl = {
 const ru = {
   dept: "Отдел", block: "Блок", floor: "Этаж", camera: "Камера", floorN: "{n} этаж",
   d_dkk: "ДКК", d_biscuit: "Бисквитный цех", d_hot: "Горячий цех", d_cold: "Холодный цех",
-  d_cake: "Тортовый цех", d_warehouse: "Склад",
+  d_cake: "Тортовый цех", d_warehouse: "Склад", d_filling: "Начинка и хамирхона",
   allDepts: "Все отделы", allBlocks: "Все блоки", allFloors: "Все этажи", allCameras: "Все камеры",
   cameraPh: "Например, Камера 3", knownCameras: "Камеры этого места",
   date: "Дата", slot: "Время контроля", standard: "Стандарт, °C", sensor: "По датчику", actual: "По факту",
@@ -225,7 +226,7 @@ const ru = {
 const en = {
   dept: "Department", block: "Block", floor: "Floor", camera: "Chamber", floorN: "Floor {n}",
   d_dkk: "DKK", d_biscuit: "Biscuit shop", d_hot: "Hot shop", d_cold: "Cold shop",
-  d_cake: "Cake shop", d_warehouse: "Warehouse",
+  d_cake: "Cake shop", d_warehouse: "Warehouse", d_filling: "Fillings & dough room",
   allDepts: "All departments", allBlocks: "All blocks", allFloors: "All floors", allCameras: "All chambers",
   cameraPh: "E.g. Chamber 3", knownCameras: "Chambers at this place",
   date: "Date", slot: "Control time", standard: "Standard, °C", sensor: "Sensor", actual: "Actual",
@@ -294,6 +295,6 @@ const en = {
 // The assignments screen's words (`techCellsText.js`) ride in the same object,
 // so one `useT()` serves every screen of the app.
 export const TXT = {
-  uz: { ...uz, ...CELLS_TXT.uz }, uz_cyrl: { ...uz_cyrl, ...CELLS_TXT.uz_cyrl },
-  ru: { ...ru, ...CELLS_TXT.ru }, en: { ...en, ...CELLS_TXT.en },
+  uz: { ...uz, ...CELLS_TXT.uz, ...ROOMS_TXT.uz }, uz_cyrl: { ...uz_cyrl, ...CELLS_TXT.uz_cyrl, ...ROOMS_TXT.uz_cyrl },
+  ru: { ...ru, ...CELLS_TXT.ru, ...ROOMS_TXT.ru }, en: { ...en, ...CELLS_TXT.en, ...ROOMS_TXT.en },
 };

@@ -1,0 +1,63 @@
+// «Sovutish kameralari» (/technologists/rooms, 2026-12-16) — the cooling
+// rooms' register: its words in the four platform languages, merged into
+// `TXT` by `techText.js` (the «Texnologlar biriktiruvi» pattern).
+// docs/technologists.md.
+
+export const ROOMS_TXT = {
+  uz: {
+    rmTitle: "Sovutish kameralari", rmHint: "Kamera oralig'i shu joydagi o'lchovlarni baholaydi",
+    rmNumber: "Raqami", rmRange: "Harorat, °C", rmCell: "Yacheyka", rmLast: "Oxirgi o'lchov", rmPhoto: "Foto",
+    rmAdd: "Kamera qo'shish", rmEdit: "Kamerani tahrirlash", rmOpen: "Ochish", rmNone: "Ro'yxat hali bo'sh",
+    rmNoMatch: "Bu filtrlarda kamera yo'q", rmSearch: "Raqam, kamera yoki yacheyka",
+    rmLow: "Eng past", rmHigh: "Eng yuqori", rmNumberPh: "Masalan, 0.11", rmCellPh: "Masalan, 8011",
+    rmRangeHint: "Saqlangandan keyingi o'lchovlar shu oraliq bilan baholanadi; oldingilari o'z standartini saqlaydi",
+    rmCellHint: "Kamerada ishlaydigan yacheykaning Verifix kodi",
+    rmSaved: "Kamera saqlandi", rmDelTitle: "Kamera ro'yxatdan o'chirilsinmi?",
+    rmDelMsg: "{room} — uning o'lchovlari jurnalda qoladi; keyingilari bu oraliq bilan baholanmaydi.",
+    rmNoReading: "O'lchov yo'q", rmNoPhoto: "Foto yo'q", rmPhotos: "Fotosuratlar", rmUpdated: "O'zgartirdi",
+    e_bad_range: "Eng past harorat eng yuqoridan katta bo'lmasin",
+    e_duplicate_room: "Bu joyda shu nomli kamera allaqachon bor",
+  },
+  uz_cyrl: {
+    rmTitle: "Совутиш камералари", rmHint: "Камера оралиғи шу жойдаги ўлчовларни баҳолайди",
+    rmNumber: "Рақами", rmRange: "Ҳарорат, °C", rmCell: "Ячейка", rmLast: "Охирги ўлчов", rmPhoto: "Фото",
+    rmAdd: "Камера қўшиш", rmEdit: "Камерани таҳрирлаш", rmOpen: "Очиш", rmNone: "Рўйхат ҳали бўш",
+    rmNoMatch: "Бу филтрларда камера йўқ", rmSearch: "Рақам, камера ёки ячейка",
+    rmLow: "Энг паст", rmHigh: "Энг юқори", rmNumberPh: "Масалан, 0.11", rmCellPh: "Масалан, 8011",
+    rmRangeHint: "Сақлангандан кейинги ўлчовлар шу оралиқ билан баҳоланади; олдингилари ўз стандартини сақлайди",
+    rmCellHint: "Камерада ишлайдиган ячейканинг Verifix коди",
+    rmSaved: "Камера сақланди", rmDelTitle: "Камера рўйхатдан ўчирилсинми?",
+    rmDelMsg: "{room} — унинг ўлчовлари журналда қолади; кейингилари бу оралиқ билан баҳоланмайди.",
+    rmNoReading: "Ўлчов йўқ", rmNoPhoto: "Фото йўқ", rmPhotos: "Фотосуратлар", rmUpdated: "Ўзгартирди",
+    e_bad_range: "Энг паст ҳарорат энг юқоридан катта бўлмасин",
+    e_duplicate_room: "Бу жойда шу номли камера аллақачон бор",
+  },
+  ru: {
+    rmTitle: "Холодильные камеры", rmHint: "Диапазон камеры оценивает показания в этом месте",
+    rmNumber: "Номер", rmRange: "Температура, °C", rmCell: "Ячейка", rmLast: "Последний замер", rmPhoto: "Фото",
+    rmAdd: "Добавить камеру", rmEdit: "Изменить камеру", rmOpen: "Открыть", rmNone: "Список пока пуст",
+    rmNoMatch: "По этим фильтрам камер нет", rmSearch: "Номер, камера или ячейка",
+    rmLow: "Минимум", rmHigh: "Максимум", rmNumberPh: "Например, 0.11", rmCellPh: "Например, 8011",
+    rmRangeHint: "Замеры после сохранения оцениваются по этому диапазону; прежние сохраняют свой стандарт",
+    rmCellHint: "Код Verifix ячейки, которая работает с камерой",
+    rmSaved: "Камера сохранена", rmDelTitle: "Убрать камеру из списка?",
+    rmDelMsg: "{room} — её замеры останутся в журнале; следующие не будут оцениваться по этому диапазону.",
+    rmNoReading: "Замеров нет", rmNoPhoto: "Фото нет", rmPhotos: "Фотографии", rmUpdated: "Изменил(а)",
+    e_bad_range: "Минимум не может быть больше максимума",
+    e_duplicate_room: "В этом месте камера с таким названием уже есть",
+  },
+  en: {
+    rmTitle: "Cooling rooms", rmHint: "A room's range judges the readings taken there",
+    rmNumber: "No.", rmRange: "Temperature, °C", rmCell: "Cell", rmLast: "Last reading", rmPhoto: "Photo",
+    rmAdd: "Add a room", rmEdit: "Edit the room", rmOpen: "Open", rmNone: "The list is empty",
+    rmNoMatch: "No rooms match these filters", rmSearch: "Number, room or cell",
+    rmLow: "Lowest", rmHigh: "Highest", rmNumberPh: "E.g. 0.11", rmCellPh: "E.g. 8011",
+    rmRangeHint: "Readings saved from now on are judged by this range; earlier ones keep their standard",
+    rmCellHint: "The Verifix code of the cell that works this room",
+    rmSaved: "Room saved", rmDelTitle: "Remove the room from the list?",
+    rmDelMsg: "{room} — its readings stay in the journal; the next ones are not judged by this range.",
+    rmNoReading: "No readings", rmNoPhoto: "No photo", rmPhotos: "Photos", rmUpdated: "Changed by",
+    e_bad_range: "The lowest temperature can't be above the highest",
+    e_duplicate_room: "A room of this name is already kept at this place",
+  },
+};

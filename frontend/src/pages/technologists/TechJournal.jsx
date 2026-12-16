@@ -28,7 +28,7 @@ import {
   usePlaceSections,
 } from "./techShared";
 import {
-  API, errorText, fill, fmtDate, fmtStamp, fmtTemp, monthOf, NO_FILTERS, placeParams, usePlace, useReadingForm,
+  API, errorText, fill, fmtDate, fmtStamp, fmtStd, fmtTemp, monthOf, NO_FILTERS, placeParams, usePlace, useReadingForm,
   useStandards, useT, useTechMeta, useTechRefresh,
 } from "./techUtil";
 
@@ -56,7 +56,7 @@ function SnapLine({ s }) {
   const P = usePlace();
   return (
     <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-      <span><span style={{ color: "var(--text-3)" }}>{T.standard}: </span>{fmtTemp(s.standard)}</span>
+      <span><span style={{ color: "var(--text-3)" }}>{T.standard}: </span>{fmtStd(s)}</span>
       <span><span style={{ color: "var(--text-3)" }}>{T.sensor}: </span>{fmtTemp(s.sensor)}</span>
       <span><span style={{ color: "var(--text-3)" }}>{T.actual}: </span>{fmtTemp(s.actual)}</span>
       <span className="col-span-3 truncate" style={{ color: "var(--text-2)" }}>{P.label(s)} · {fmtDate(s.date)} {s.slot}</span>
@@ -224,7 +224,7 @@ export default function TechJournal() {
         <td className="px-3 py-2 text-center">{P.block(r.block)}</td>
         <td className="px-3 py-2 text-center">{r.floor}</td>
         <td className="px-3 py-2 max-w-[180px] truncate" title={P.camera(r.camera)}>{P.camera(r.camera)}</td>
-        <td className="px-3 py-2 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{fmtTemp(r.standard)}</td>
+        <td className="px-3 py-2 text-right tabular-nums" style={{ color: "var(--text-2)" }}>{fmtStd(r)}</td>
         <td className="px-3 py-2 text-right tabular-nums font-semibold">{fmtTemp(r.sensor)}</td>
         <td className="px-3 py-2 text-right tabular-nums font-semibold">{fmtTemp(r.actual)}</td>
         <td className="px-3 py-2">
@@ -253,7 +253,7 @@ export default function TechJournal() {
             <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
               <span>{T.sensor}: <b style={{ color: "var(--text-1)" }}>{fmtTemp(r.sensor)}</b></span>
               <span>{T.actual}: <b style={{ color: "var(--text-1)" }}>{fmtTemp(r.actual)}</b></span>
-              <span>{T.standard}: {fmtTemp(r.standard)}</span>
+              <span>{T.standard}: {fmtStd(r)}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <StateChip state={r.state} />{r.problem_status && <StatusChip status={r.problem_status} />}

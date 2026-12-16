@@ -38,11 +38,12 @@ from app import identity
 from app.capabilities import page_admin
 from app.database import get_db
 from app.models import (TechAction, TechCameraStandard, TechFile, TechMeasurement,
-                        TechMeasurementRevision, TechProblem, TechProblemEvent)
+                        TechMeasurementRevision, TechProblem, TechProblemEvent, TechRoom)
 from app.permissions import require_page
 from app.routers.leaders import appeal_body
 from app.services import action_log, live_overview
 from app.services import technologists as tech
+from app.services import tech_rooms
 
 router = APIRouter(prefix="/api/technologists", tags=["technologists"])
 
@@ -144,10 +145,10 @@ def _store_files(uploads: list) -> list[dict]:
 
 
 def _add_files(db: Session, stored: list[dict], me: dict, *, measurement_id=None,
-               record_version=None, action_id=None) -> None:
+               record_version=None, action_id=None, room_id=None) -> None:
     for f in stored:
         db.add(TechFile(measurement_id=measurement_id, record_version=record_version,
-                        action_id=action_id, name=f["name"], mime=f["mime"], size=f["size"],
+                        action_id=action_id, room_id=room_id, name=f["name"], mime=f["mime"], size=f["size"],
                         file_id=f["file_id"], tg_message_id=f.get("message_id"),
                         author_key=me["key"]))
 
@@ -172,23 +173,34 @@ def _reading_fields(parsed: dict) -> dict:
     return out
 
 
-def _standard_of(db: Session, place: dict) -> Optional[Decimal]:
+def _standard_of(db: Session, place: dict) -> tuple[Optional[Decimal], Optional[Decimal], Optional[Decimal]]:
+    """(standard, low, high) in force at a place: a cooling room's RANGE when
+    «Sovutish kameralari» keeps one there (2026-12-16 — it wins over a single
+    standard), else the camera's single standard, else nothing."""
+    rng = tech_rooms.room_range(db, place)
+    if rng is not None:
+        return None, rng[0], rng[1]
     row = (db.query(TechCameraStandard.value)
            .filter_by(department=place["department"], block=place["block"],
                       floor=place["floor"], camera=place["camera"]).first())
-    return row[0] if row else None
+    return (row[0] if row else None), None, None
+
+
+def _off(m) -> bool:
+    return tech.differs(m.standard, m.sensor, m.actual, m.standard_low, m.standard_high)
 
 
 def _snapshot(m: TechMeasurement) -> dict:
     return {"id": m.id, "version": m.version, "department": m.department, "block": m.block,
             "floor": m.floor, "camera": m.camera, "date": m.date.isoformat(), "slot": m.slot,
-            "standard": _num(m.standard), "sensor": _num(m.sensor), "actual": _num(m.actual),
+            "standard": _num(m.standard), "standard_low": _num(m.standard_low),
+            "standard_high": _num(m.standard_high), "sensor": _num(m.sensor), "actual": _num(m.actual),
             "person": m.person, "created_at": _iso(m.created_at), "saved_at": _iso(m.saved_at)}
 
 
 def _judge(db: Session, m: TechMeasurement) -> None:
     """Open a problem for this version of the reading when it is off."""
-    if tech.differs(m.standard, m.sensor, m.actual):
+    if _off(m):
         db.add(TechProblem(measurement_id=m.id, record_version=m.version, owner_key=m.owner_key,
                            snapshot=_snapshot(m), status="open", version=1,
                            opened_at=m.saved_at))
@@ -232,16 +244,17 @@ def _readings_out(db: Session, rows: list, me: dict) -> list[dict]:
     out = []
     for m in rows:
         ps = probs.get(m.id, [])
-        if m.standard is None:
+        if not tech.judged(m.standard, m.standard_low, m.standard_high):
             state = "none"
-        elif tech.differs(m.standard, m.sensor, m.actual):
+        elif _off(m):
             state = "off"
         else:
             state = "ok"
         out.append({
             "id": m.id, "department": m.department, "block": m.block, "floor": m.floor,
             "camera": m.camera, "date": m.date.isoformat(), "slot": m.slot,
-            "standard": _num(m.standard), "sensor": _num(m.sensor), "actual": _num(m.actual),
+            "standard": _num(m.standard), "standard_low": _num(m.standard_low),
+            "standard_high": _num(m.standard_high), "sensor": _num(m.sensor), "actual": _num(m.actual),
             "person": m.person, "version": m.version,
             "created_at": _iso(m.created_at), "saved_at": _iso(m.saved_at),
             "state": state,
@@ -309,7 +322,9 @@ def create_measurement(parsed: dict = Depends(appeal_body), db: Session = Depend
     _check_time(f, me, today, slot)
     _duplicate(db, f)
     stored = _store_files(list(parsed.get("files") or []))
-    m = TechMeasurement(owner_key=me["key"], person=me["name"], standard=_standard_of(db, f),
+    standard, low, high = _standard_of(db, f)
+    m = TechMeasurement(owner_key=me["key"], person=me["name"], standard=standard,
+                        standard_low=low, standard_high=high,
                         version=1, created_at=now, saved_at=now, **f)
     db.add(m)
     try:
@@ -349,10 +364,10 @@ def update_measurement(mid: int, parsed: dict = Depends(appeal_body), db: Sessio
     same_place = all(getattr(m, k) == f[k] for k in ("department", "block", "floor", "camera"))
     db.add(TechMeasurementRevision(measurement_id=m.id, actor_key=me["key"], actor_name=me["name"],
                                    changed_at=now, previous=_snapshot(m)))
-    standard = m.standard if same_place else _standard_of(db, f)
+    standard = (m.standard, m.standard_low, m.standard_high) if same_place else _standard_of(db, f)
     for k, v in f.items():
         setattr(m, k, v)
-    m.standard = standard
+    m.standard, m.standard_low, m.standard_high = standard
     m.version += 1
     m.saved_at = now
     try:
@@ -406,6 +421,8 @@ def _visible_file(db: Session, fid: int, me: dict) -> TechFile:
         _refuse(404, "not_found")
     if me["manager"]:
         return f
+    if f.room_id is not None:
+        return f                      # a cooling room's photo: every holder of the page sees it
     owner = None
     if f.measurement_id is not None:
         owner = db.query(TechMeasurement.owner_key).filter(TechMeasurement.id == f.measurement_id).scalar()
@@ -441,6 +458,13 @@ def delete_file(fid: int, db: Session = Depends(get_db), payload: dict = Depends
     action's files are evidence and stay."""
     me = _me(db, payload)
     f = _visible_file(db, fid, me)
+    if f.room_id is not None:
+        # A cooling room's photo is the register's — a manager's to take off.
+        if not me["manager"]:
+            _refuse(403, "manager_only")
+        db.delete(f)
+        db.commit()
+        return {"ok": True}
     if f.measurement_id is None:
         _refuse(403, "action_file")
     m = db.query(TechMeasurement).filter(TechMeasurement.id == f.measurement_id).first()
@@ -505,7 +529,8 @@ def report(month: Optional[str] = None, department: str = "", block: str = "", f
     readings = _readings_out(db, rows, me)
     out["days"] = tech.report_grid(month, readings)
     out["place"] = place
-    out["standard"] = _num(_standard_of(db, place))
+    std, low, high = _standard_of(db, place)
+    out["standard"], out["standard_low"], out["standard_high"] = _num(std), _num(low), _num(high)
     # A control time still ahead is not missing: the current month counts up
     # to the control time it is now.
     today, slot, _ = _now()
@@ -544,7 +569,14 @@ def list_standards(db: Session = Depends(get_db), payload: dict = Depends(requir
     seen = _owned(db.query(TechMeasurement.department, TechMeasurement.block, TechMeasurement.floor,
                            TechMeasurement.camera), me, TechMeasurement.owner_key).distinct().all()
     places = sorted({tuple(r) for r in seen} | {(s.department, s.block, s.floor, s.camera) for s in rows})
-    return {"standards": [_standard_out(s) for s in rows], "manager": me["manager"],
+    # The cooling rooms' ranges (2026-12-16): the entry form shows the range a
+    # typed place is judged by. NOT added to `places` — the operator kept the
+    # camera field's suggestions as they were.
+    ranges = [{"department": r.department, "block": r.block, "floor": r.floor, "camera": r.camera,
+               "low": _num(r.low), "high": _num(r.high)}
+              for r in db.query(TechRoom.department, TechRoom.block, TechRoom.floor, TechRoom.camera,
+                                TechRoom.low, TechRoom.high).all()]
+    return {"standards": [_standard_out(s) for s in rows], "manager": me["manager"], "ranges": ranges,
             "places": [{"department": p[0], "block": p[1], "floor": p[2], "camera": p[3]} for p in places]}
 
 
@@ -761,7 +793,8 @@ def analytics(month: Optional[str] = None, department: Optional[str] = None,
     _, end = tech.month_bounds(month)
     rows = (db.query(TechMeasurement.id, TechMeasurement.date, TechMeasurement.department,
                      TechMeasurement.block, TechMeasurement.floor, TechMeasurement.camera,
-                     TechMeasurement.standard)
+                     TechMeasurement.standard, TechMeasurement.standard_low,
+                     TechMeasurement.standard_high)
             .filter(TechMeasurement.date >= start, TechMeasurement.date < end).all())
     probs: dict = defaultdict(list)
     ids = [r.id for r in rows]
@@ -772,7 +805,8 @@ def analytics(month: Optional[str] = None, department: Optional[str] = None,
                   .order_by(TechProblem.record_version).all()):
             probs[p.measurement_id].append({"status": p.status, "snapshot": p.snapshot})
     incidents = [tech.incident({"date": r.date.isoformat(), "department": r.department, "block": r.block,
-                                "floor": r.floor, "camera": r.camera, "standard": r.standard},
+                                "floor": r.floor, "camera": r.camera, "standard": r.standard,
+                                "standard_low": r.standard_low, "standard_high": r.standard_high},
                                probs.get(r.id, []))
                  for r in rows]
     out = tech.analyse(incidents, month, filters, page=page - 1)

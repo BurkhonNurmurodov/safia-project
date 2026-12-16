@@ -7003,12 +7003,46 @@ class TechMeasurement(Base):
     date = Column(Date, nullable=False)
     slot = Column(String(5), nullable=False)
     standard = Column(Numeric(6, 1), nullable=True)
+    # 2026-12-16: a camera kept on «Sovutish kameralari» (`TechRoom`) is judged
+    # by its RANGE, copied here at save like `standard` (which then stays
+    # NULL). Both NULL = the single standard, or none.
+    standard_low = Column(Numeric(6, 1), nullable=True)
+    standard_high = Column(Numeric(6, 1), nullable=True)
     sensor = Column(Numeric(6, 1), nullable=False)
     actual = Column(Numeric(6, 1), nullable=False)
     person = Column(String(200), nullable=False)
     version = Column(Integer, nullable=False, default=1)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     saved_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechRoom(Base):
+    """2026-12-16: a cooling room — «Sovutish kameralari», the register of the
+    plant's cold rooms: its place (department · block · floor · `camera`, the
+    name a reading types), the number on its door sign («0.11»), the cell that
+    works it (`cell_code`, a Verifix code — «8011»), and the RANGE it must hold
+    (`low` … `high`, °C — the door sticker's «+2 +4»). A reading at the same
+    place is judged by this range instead of `TechCameraStandard`; the range is
+    copied onto the reading at save, so a later change never re-judges the
+    past. Its photos are `TechFile.room_id`."""
+    __tablename__ = "tech_rooms"
+    __table_args__ = (UniqueConstraint("department", "block", "floor", "camera",
+                                       name="uq_tech_rooms_place"),)
+
+    id = Column(Integer, primary_key=True)
+    department = Column(String(32), nullable=False)
+    block = Column(String(2), nullable=False)
+    floor = Column(String(2), nullable=False)
+    camera = Column(String(80), nullable=False)
+    number = Column(String(16), nullable=True)
+    cell_code = Column(String(16), nullable=True)
+    low = Column(Numeric(6, 1), nullable=False)
+    high = Column(Numeric(6, 1), nullable=False)
+    version = Column(Integer, nullable=False, default=1)
+    updated_by_key = Column(String(64), nullable=True)
+    updated_by_name = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class TechMeasurementRevision(Base):
@@ -7079,7 +7113,8 @@ class TechProblemEvent(Base):
 
 class TechFile(Base):
     """A photo or video on a reading (`measurement_id`, with the reading's
-    version it was added at) or on a corrective action (`action_id`). The
+    version it was added at), on a corrective action (`action_id`) or of a
+    cooling room (`room_id`). The
     archive-channel copy, like a chat attachment (`LeaderTaskCommentFile`):
     the bytes never live in this database."""
     __tablename__ = "tech_files"
@@ -7090,6 +7125,9 @@ class TechFile(Base):
     record_version = Column(Integer, nullable=True)
     action_id = Column(Integer, ForeignKey("tech_actions.id", ondelete="CASCADE"),
                        nullable=True, index=True)
+    # 2026-12-16: a cooling room's photo («Sovutish kameralari»).
+    room_id = Column(Integer, ForeignKey("tech_rooms.id", ondelete="CASCADE"),
+                     nullable=True, index=True)
     name = Column(String(255), nullable=False)
     mime = Column(String(160), nullable=True)
     size = Column(Integer, nullable=True)

@@ -12,6 +12,10 @@ The rules, as the source app kept them:
   * a reading is OFF its standard when EITHER figure differs from it at all
     (`differs`) — colder counts as much as warmer: the source app's rule, and
     the analysis then tells the two apart (`kind`);
+  * a camera kept on «Sovutish kameralari» (`TechRoom`, 2026-12-16) holds a
+    RANGE instead — +2 … +4 °C, its door sticker — and a reading is off only
+    OUTSIDE it (`bounds`: a single standard is the range [v, v], so one rule
+    judges both);
   * an off reading opens a problem, one per version of the reading.
 """
 from __future__ import annotations
@@ -22,7 +26,10 @@ from typing import Iterable, Optional
 
 # The departments that keep a journal — the source app's list, as codes (the
 # words are the browser's, in four languages).
-DEPARTMENTS = ("dkk", "biscuit", "hot", "cold", "cake", "warehouse")
+DEPARTMENTS = ("dkk", "biscuit", "hot", "cold", "cake", "warehouse",
+               # 2026-12-16, with the first cooling room: «Начинка и хамирхона»
+               # (fillings and the dough room), B block's basement.
+               "filling")
 BLOCKS = ("A", "B")
 FLOORS = ("0", "1", "2")
 SLOTS = ("00:00", "04:00", "08:00", "12:00", "16:00", "20:00")
@@ -56,24 +63,42 @@ def temp(value) -> Optional[Decimal]:
     return d.quantize(Decimal("0.1"))
 
 
-def differs(standard, sensor, actual) -> bool:
-    """Is a reading off its standard? Only a reading WITH a standard can be."""
+def bounds(standard, low=None, high=None) -> Optional[tuple[Decimal, Decimal]]:
+    """The temperatures a reading must stay within: a room's range when it has
+    one (`low` … `high`), else its single standard as [v, v]; None = no
+    standard, the reading is not judged."""
+    if low is not None and high is not None:
+        return Decimal(str(low)), Decimal(str(high))
     if standard is None:
-        return False
+        return None
     s = Decimal(str(standard))
-    return Decimal(str(sensor)) != s or Decimal(str(actual)) != s
+    return s, s
+
+
+def differs(standard, sensor, actual, low=None, high=None) -> bool:
+    """Is a reading off its standard? Only a reading WITH a standard can be.
+    With a range, a figure on its edge (+2 or +4 of +2 … +4) is within it."""
+    b = bounds(standard, low, high)
+    if b is None:
+        return False
+    lo, hi = b
+    return any(not (lo <= Decimal(str(f)) <= hi) for f in (sensor, actual))
+
+
+def judged(standard, low=None, high=None) -> bool:
+    return bounds(standard, low, high) is not None
 
 
 def kind(snapshot: dict) -> Optional[str]:
     """How an off reading was off: "warmer", "colder" or "mixed" (one figure
     each way) — a type of deviation, never its cause."""
-    std = snapshot.get("standard")
-    if std is None:
+    b = bounds(snapshot.get("standard"), snapshot.get("standard_low"), snapshot.get("standard_high"))
+    if b is None:
         return None
-    s = float(std)
+    lo, hi = float(b[0]), float(b[1])
     figs = [float(snapshot[k]) for k in ("sensor", "actual") if snapshot.get(k) is not None]
-    warm = any(f > s for f in figs)
-    cold = any(f < s for f in figs)
+    warm = any(f > hi for f in figs)
+    cold = any(f < lo for f in figs)
     if warm and cold:
         return "mixed"
     return "warmer" if warm else "colder" if cold else None
@@ -138,7 +163,8 @@ def incident(m: dict, problems: list[dict]) -> dict:
         "block": src.get("block") or m["block"],
         "floor": src.get("floor") or m["floor"],
         "camera": src.get("camera") or m["camera"],
-        "assessed": m.get("standard") is not None or bool(problems),
+        "assessed": judged(m.get("standard"), m.get("standard_low"), m.get("standard_high"))
+        or bool(problems),
         "issue": bool(problems),
         "status": status,
         "kind": kind(first) if first else None,

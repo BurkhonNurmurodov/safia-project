@@ -20,7 +20,7 @@ import { isWebSession } from "../../utils/session";
 import api from "../../utils/api";
 import { Card, LoadFailed } from "./techShared";
 import {
-  API, fill, fmtDate, fmtTemp, HUE, monthLabel, monthOf, placeKey, STATE_HUE, usePlace, useT, useTechMeta,
+  API, fill, fmtDate, fmtStd, fmtTemp, HUE, monthLabel, monthOf, placeKey, STATE_HUE, stdBounds, usePlace, useT, useTechMeta,
 } from "./techUtil";
 
 export default function TechReport() {
@@ -62,7 +62,7 @@ export default function TechReport() {
     body = (
       <TableCard icon={FileSpreadsheet} headSize="lg"
         title={place ? P.label(place) : T.reportPick}
-        subtitle={`${monthLabel(t, month)}${q.data?.standard != null ? ` · ${fill(T.stdIs, { v: fmtTemp(q.data.standard) })}` : ""}`}
+        subtitle={`${monthLabel(t, month)}${stdBounds(q.data) ? ` · ${fill(T.stdIs, { v: fmtStd(q.data) })}` : ""}`}
         right={counts && (
           <span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
             {T.filled}: <b style={{ color: "var(--text-1)" }}>{counts.readings}</b> / {counts.expected}

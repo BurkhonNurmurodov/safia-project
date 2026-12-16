@@ -48,6 +48,24 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(T.kind(snap(-16, -20)), "mixed")
         self.assertIsNone(T.kind({"standard": None, "sensor": 1, "actual": 1}))
 
+    def test_a_rooms_range_is_off_only_outside_it(self):
+        # «Sovutish kameralari» (2026-12-16): +2 … +4 °C, its edges inside.
+        self.assertFalse(T.differs(None, 2, 4, low=2, high=4))
+        self.assertFalse(T.differs(None, Decimal("3.5"), 3, low=Decimal("2.0"), high=Decimal("4.0")))
+        self.assertTrue(T.differs(None, 4.1, 3, low=2, high=4))
+        self.assertTrue(T.differs(None, 3, 1.9, low=2, high=4))
+        # the range wins over a single standard; a single standard is [v, v]
+        self.assertFalse(T.differs(-18, 3, 3, low=2, high=4))
+        self.assertEqual(T.bounds(-18), (Decimal("-18"), Decimal("-18")))
+        self.assertIsNone(T.bounds(None))
+        self.assertTrue(T.judged(None, 2, 4))
+        self.assertFalse(T.judged(None))
+        snap = lambda s, a: {"standard": None, "standard_low": 2, "standard_high": 4, "sensor": s, "actual": a}
+        self.assertEqual(T.kind(snap(5, 3)), "warmer")
+        self.assertEqual(T.kind(snap(1, 3)), "colder")
+        self.assertEqual(T.kind(snap(1, 5)), "mixed")
+        self.assertIn("filling", T.DEPARTMENTS)
+
     def test_least_finished_status_wins(self):
         self.assertEqual(T.worst_status(["closed", "submitted"]), "submitted")
         self.assertEqual(T.worst_status(["closed", "open"]), "open")
@@ -130,7 +148,8 @@ class JournalTest(unittest.TestCase):
         self.db.rollback()
         self.db.execute(__import__("sqlalchemy").text(
             "TRUNCATE tech_files, tech_problem_events, tech_actions, tech_problems, "
-            "tech_measurement_revisions, tech_measurements, tech_camera_standards RESTART IDENTITY CASCADE"))
+            "tech_measurement_revisions, tech_measurements, tech_camera_standards, tech_rooms "
+            "RESTART IDENTITY CASCADE"))
         self.db.commit()
         self.db.close()
 
@@ -233,6 +252,80 @@ class JournalTest(unittest.TestCase):
         periods = R.periods(db=self.db, payload=ADMIN)["periods"]
         self.assertEqual((periods[0]["month"], periods[0]["count"], periods[0]["off"], periods[0]["open"]),
                          ("2026-12", 1, 1, 0))
+
+    def room(self, who, **over):
+        from app.routers import tech_rooms as RR
+        f = {"department": "filling", "block": "B", "floor": "0", "camera": "Холодильная камера",
+             "number": "0.11", "cell_code": "8011", "low": "+2", "high": "4", **over}
+        return RR.create_room({"fields": f, "files": []}, db=self.db, payload=who)
+
+    def test_cooling_rooms_register_and_their_range(self):
+        from app.routers import tech_rooms as RR
+        R = self.R
+        place = {"department": "filling", "block": "B", "floor": "0", "camera": "Холодильная камера"}
+        # a manager keeps the register
+        self.refused("manager_only", RR.create_room,
+                     {"fields": {**place, "low": "2", "high": "4"}, "files": []}, payload=TECH)
+        self.refused("bad_range", RR.create_room,
+                     {"fields": {**place, "low": "5", "high": "4"}, "files": []}, payload=ADMIN)
+        room = self.room(ADMIN)
+        self.assertEqual((room["number"], room["cell_code"], room["low"], room["high"], room["last"]),
+                         ("0.11", "8011", 2.0, 4.0, None))
+        self.refused("duplicate_room", RR.create_room,
+                     {"fields": {**place, "low": "0", "high": "1"}, "files": []}, payload=ADMIN)
+        # the entry form learns the range; the camera suggestions stay as they were
+        std = R.list_standards(db=self.db, payload=TECH)
+        self.assertEqual(std["ranges"], [{**place, "low": 2.0, "high": 4.0}])
+        self.assertEqual(std["places"], [])
+        # a reading at the room is judged by its range, the edges inside
+        reading = lambda **o: {"fields": {**place, "date": "2026-12-04", "slot": "08:00",
+                                          "sensor": "2", "actual": "4", **o}, "files": []}
+        ok = R.create_measurement(reading(), db=self.db, payload=TECH)
+        self.assertEqual((ok["state"], ok["standard"], ok["standard_low"], ok["standard_high"]),
+                         ("ok", None, 2.0, 4.0))
+        off = R.create_measurement(reading(slot="04:00", sensor="5.5"), db=self.db, payload=ADMIN)
+        self.assertEqual(off["state"], "off")
+        p = R.list_problems(status="active", page=1, db=self.db, payload=ADMIN)["problems"][0]
+        self.assertEqual((p["kind"], p["snapshot"]["standard_low"]), ("warmer", 2.0))
+        # the register shows the newest reading the viewer may see
+        rows = {r["id"]: r for r in RR.list_rooms(db=self.db, payload=ADMIN)["rooms"]}
+        self.assertEqual((rows[room["id"]]["last"]["slot"], rows[room["id"]]["last"]["state"]), ("08:00", "ok"))
+        self.assertIsNone(RR.list_rooms(db=self.db, payload=OTHER)["rooms"][0]["last"])
+        # a changed range never re-judges the past
+        self.refused("stale", RR.update_room, room["id"],
+                     {"fields": {**place, "low": "0", "high": "1", "version": "7"}, "files": []}, payload=ADMIN)
+        moved = RR.update_room(room["id"], {"fields": {**place, "number": "0.11", "low": "0", "high": "1",
+                                                       "version": "1"}, "files": []},
+                               db=self.db, payload=ADMIN)
+        self.assertEqual((moved["low"], moved["high"], moved["version"]), (0.0, 1.0, 2))
+        kept = R.list_measurements(month="2026-12", page=1, db=self.db, payload=ADMIN)["rows"]
+        self.assertEqual({(r["standard_low"], r["standard_high"]) for r in kept}, {(2.0, 4.0)})
+        # the report names the range in force
+        rep = R.report(month="2026-12", db=self.db, payload=ADMIN, **place)
+        self.assertEqual((rep["standard"], rep["standard_low"], rep["standard_high"]), (None, 0.0, 1.0))
+        # removed: its readings stay, the place has no standard again
+        self.refused("manager_only", RR.delete_room, room["id"], payload=TECH)
+        RR.delete_room(room["id"], db=self.db, payload=ADMIN)
+        self.assertEqual(RR.list_rooms(db=self.db, payload=ADMIN)["rooms"], [])
+        self.assertEqual(R.list_measurements(month="2026-12", page=1, db=self.db, payload=ADMIN)["total"], 2)
+        late = R.create_measurement(reading(slot="00:00"), db=self.db, payload=ADMIN)
+        self.assertEqual(late["state"], "none")
+
+    def test_the_first_room_is_seeded_once_with_its_photo(self):
+        from app.routers import tech_rooms as RR
+        from app.services import tech_rooms as TR
+        self.assertEqual(TR.seed(self.db), 1)
+        self.assertEqual(TR.seed(self.db), 0)
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)) as relay:
+            self.assertEqual(TR.seed_photos(self.db), 1)
+            self.assertEqual(TR.seed_photos(self.db), 0)      # a room with a photo gets no second
+        self.assertEqual(relay.call_count, 1)
+        self.db.commit()
+        room = RR.list_rooms(db=self.db, payload=TECH)["rooms"][0]
+        self.assertEqual((room["department"], room["block"], room["floor"], room["camera"], room["number"],
+                          room["cell_code"], room["low"], room["high"]),
+                         ("filling", "B", "0", "Холодильная камера", "0.11", "8011", 2.0, 4.0))
+        self.assertEqual((room["files"][0]["mime"], room["files"][0]["image"]), ("image/webp", True))
 
     def test_report_is_one_camera_month(self):
         R = self.R

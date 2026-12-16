@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, brak, equipment_clean
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, tech_rooms, brak, equipment_clean
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -300,6 +300,9 @@ async def lifespan(app: FastAPI):
     # cells.bolim_id is on the ORM model too (2026-11-23, the bo'lims).
     from app.startup import add_cell_bolim_column
     run(add_cell_bolim_column)
+    # 16 Dec: «Sovutish kameralari» — a reading's copied range and a room's photo.
+    from app.startup import add_tech_room_columns
+    run(add_tech_room_columns)
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)
@@ -364,6 +367,10 @@ async def lifespan(app: FastAPI):
     # (services/tech_cells.SEED) — once; the page owns the register after.
     from app.startup import seed_technologist_cells
     later(seed_technologist_cells)
+    # 16 Dec: the first cooling room and its door photo (services/tech_rooms.SEED)
+    # — once; the page owns the register after.
+    from app.startup import seed_tech_rooms
+    later(seed_tech_rooms)
     from app.startup import nuriddin_container_logistics
     later(nuriddin_container_logistics)
     from app.startup import nuriddin_cat_e
@@ -1826,6 +1833,8 @@ app.include_router(tasker_results.router)
 app.include_router(technologists.router)
 # «Texnologlar biriktiruvi» (/technologists/cells): which technologist answers for which cell.
 app.include_router(tech_cells.router)
+# «Sovutish kameralari» (/technologists/rooms, 16 Dec): the cooling rooms' register.
+app.include_router(tech_rooms.router)
 # «Pechlar» (/ovens): the Revent ovens — the page (page-gated), the register
 # (/api/admin/ovens, admin-only) and the collector's door (its own key).
 app.include_router(ovens.collector_router)
