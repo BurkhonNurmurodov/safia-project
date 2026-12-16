@@ -88,6 +88,7 @@ export const PAGES = [
   { key: "trello", route: "/trello", labelKey: "nav.trello" },
   { key: "audit", route: "/audit", labelKey: "nav.audit" },
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
+  { key: "kru-audits", route: "/kru-audits", labelKey: "nav.kruAudits" },
   { key: "defects", route: "/defects", labelKey: "nav.defects" },
   { key: "brak", route: "/brak", labelKey: "nav.brak" },
   { key: "hub-tasks", route: "/hub-tasks", labelKey: "nav.hubTasks" },

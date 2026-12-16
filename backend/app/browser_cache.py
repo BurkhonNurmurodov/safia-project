@@ -31,7 +31,7 @@ from typing import Optional
 # reuses (it serves them with a one-year max-age) — routers/audits.py.
 # An «Uskunalar tozaligi» photo is one row's bytes, written once
 # (routers/equipment_clean.py) — a machine's setup photo too (2026-12-16).
-PATHS = ("/api/profiles/photo/", "/api/audits/photo/", "/api/equipment-clean/photo/",
+PATHS = ("/api/profiles/photo/", "/api/audits/photo/", "/api/kru-audits/photo/", "/api/equipment-clean/photo/",
          "/api/equipment-clean/setup-photo/")
 
 # What the no-store rule adds and a kept answer must not carry.

@@ -8,7 +8,7 @@ import {
   Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
-  MessageSquareWarning, MonitorDot, Network, Package, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
+  MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
   ScrollText, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
@@ -112,6 +112,9 @@ export const ALL_LINKS = [
   // «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz
   // (services/panel_audits.py). Page key `audits`: admins, and anybody granted it.
   { to: "/audits", page: "audits", key: "nav.audits", icon: ClipboardCheck, group: "quality" },
+  // «KRU auditlari» — the KRU department's audits on a page of their own (2026-12-16,
+  // pages/KruAudits.jsx, routers/kru_audits.py). Page key `kru-audits`: admins, and anybody granted it.
+  { to: "/kru-audits", page: "kru-audits", key: "nav.kruAudits", icon: ScanSearch, group: "quality" },
   // «Nuqsonlar» — a cell's brak per SKU per day, the paper «Контрольный лист»
   // (pages/Defects.jsx). Page key `defects`: leaders, brigadirs, managers.
   { to: "/defects", page: "defects", key: "nav.defects", icon: PackageX, group: "quality" },

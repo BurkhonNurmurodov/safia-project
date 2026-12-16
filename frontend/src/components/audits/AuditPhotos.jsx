@@ -14,15 +14,17 @@ import { fill } from "../../pages/auditsText";
  */
 
 const TILE = 480;
-const photoApi = (path) => `/api/audits/photo${path}`;
-const blob = (path, s) => api.get(photoApi(path), {
+// `base` is the photo door of the page showing them: «Auditlar»' by default,
+// «KRU auditlari»' (`/api/kru-audits/photo`) there — each under its own page key.
+const BASE = "/api/audits/photo";
+const blob = (path, s, base = BASE) => api.get(`${base}${path}`, {
   responseType: "blob", params: s ? { s } : undefined, _browserKept: true,
 });
 
-function useFullPhoto(path) {
+function useFullPhoto(path, base) {
   const { data } = useQuery({
     queryKey: ["audit-photo", path],
-    queryFn: () => blob(path).then((r) => r.data),
+    queryFn: () => blob(path, undefined, base).then((r) => r.data),
     enabled: Boolean(path),
     staleTime: Infinity,
     retry: 0,
@@ -32,10 +34,10 @@ function useFullPhoto(path) {
   return url;
 }
 
-export default function AuditPhotos({ photos, T }) {
+export default function AuditPhotos({ photos, T, base = BASE }) {
   const [zoom, setZoom] = useState(null);   // index of the photo shown full screen
   const [tiles, setTiles] = useState({});   // index → the tile's object URL, shown while the zoom loads
-  const full = useFullPhoto(zoom != null ? photos[zoom] : null);
+  const full = useFullPhoto(zoom != null ? photos[zoom] : null, base);
   const n = photos.length;
   const cols = n >= 3 ? "grid-cols-3" : "grid-cols-2";
 
@@ -45,7 +47,7 @@ export default function AuditPhotos({ photos, T }) {
         {photos.map((p, i) => (
           <div key={p} className="aspect-square">
             <ProxyPhoto thumb failCaption T={T} className="" deps={[p]}
-              load={() => blob(p, TILE)}
+              load={() => blob(p, TILE, base)}
               onReady={(url) => setTiles((t) => ({ ...t, [i]: url }))}
               zoomLabel={fill(T.photoOf, { i: i + 1, n })}
               onClick={() => setZoom(i)} />

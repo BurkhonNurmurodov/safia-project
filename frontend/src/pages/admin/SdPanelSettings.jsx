@@ -160,7 +160,7 @@ export default function SdPanelSettings() {
               : x.read_at ? fill(T.rowRead, { at: fmtAt(x.read_at) }) : T.rowNever;
             return (
               <li key={k} style={{ borderTop: "1px solid var(--border)" }}>
-                <Link to={`/audits?k=${k}&v=analysis`}
+                <Link to={k === "kru" ? "/kru-audits?v=analysis" : `/audits?k=${k}&v=analysis`}
                   className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[180px_minmax(0,1fr)_auto_auto] items-center gap-x-6 gap-y-1 px-4 sm:px-5 py-3.5 hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] outline-none">
                   <span className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>{T.kinds[k]}</span>
                   <span className="sm:order-none order-3 col-span-2 sm:col-span-1 flex items-center gap-2 min-w-0 text-[13px]" style={{ color: "var(--text-2)" }}>

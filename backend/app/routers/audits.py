@@ -1,5 +1,6 @@
-"""«Auditlar» (/audits) — the KRU and technical audits read from
-panel.safiabakery.uz (services/panel_audits.py, docs/audits.md).
+"""«Auditlar» (/audits) — the technical audits read from panel.safiabakery.uz
+(services/panel_audits.py, docs/audits.md). KRU's audits moved to a page of
+their own on 2026-12-16 — «KRU auditlari», routers/kru_audits.py.
 
 Page key `audits`: admins always, anybody else by a role tick or a personal
 grant on the Permissions tab. «Yangilash» reads the panel with the login stored
@@ -41,7 +42,9 @@ def _rights(db: Session, who: dict) -> dict:
     «Jarimalar» (the operator, 2026-11-30)."""
     admin = page_admin(db, who, "audits")
     write = admin or has_cap(db, who, CAP_AUDIT_FINES)
-    return {"write": write, "admin": admin, "kinds": list(pa.KINDS) if admin or not write else ["tech"]}
+    # KRU left this page for its own, «KRU auditlari» (/kru-audits, 2026-12-16):
+    # the technical audit is the one kind served here.
+    return {"write": write, "admin": admin, "kinds": ["tech"]}
 
 
 def _kind(kind: str, rights: dict) -> str:

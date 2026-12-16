@@ -365,6 +365,8 @@ try:
     leaders_kpi_open()
     from app.startup import tasker_results_open
     tasker_results_open()
+    from app.startup import kru_audits_grants
+    kru_audits_grants()
     from app.startup import guest_xasanov_tech_audit
     guest_xasanov_tech_audit()
     from app.startup import guest_erkinov_cells

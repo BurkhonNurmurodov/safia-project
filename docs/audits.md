@@ -2,6 +2,10 @@
 
 ## «Auditlar» — the KRU and technical audits from panel.safiabakery.uz (`/audits`, 2026-11-21)
 
+**KRU left this page on 2026-12-16** for «KRU auditlari» `/kru-audits` (its section
+below); «Auditlar» now shows the technical audit only and `?k=kru` redirects.
+What follows is the page as built, both kinds.
+
 The operator: «make one page for audits, take them from the panel I shared … show
 both audits KRU / tech on separate tabs, and inside these tabs open new tabs:
 register / analysis. On analysis show different types of charts, the right type
@@ -232,3 +236,77 @@ door is now on the platform. Ten rulings, asked one by one on 2026-11-30:
   read («Qayta hisoblash»).
 - Words: uz Jarimalar · uz_cyrl Жарималар · ru Штрафы · en Penalties (not
   «fines» — points, not money). The typed reason is never translated.
+
+## «KRU auditlari» — every KRU minus on a page of its own (`/kru-audits`, 2026-12-16)
+
+The operator: «Build one specific page for KRU audits. Show every single
+minus.» And the model of the data, stated with it: **KRU walks into a cell,
+finds every minus there and gives the cell ONE score for that day** — so the
+three minuses of one audit all read 97, and that 97 is the AUDIT's score, never
+a minus's. «On the register include all the minuses with full details; on the
+analytics, different types of chart, the right type for the data; the filters
+above the tab switcher.» His example of a cell's month: audits of 97, 92 and 70
+→ (97 + 92 + 70) ÷ 3 = 86.3. Four questions were asked and answered the same
+day: a new page, KRU taken off «Auditlar» · 100 % audits COUNT · AXO shown, as
+a unit of its own · above a cell, the average of the cells' averages.
+
+- **An audit is (place, day, score).** A place is a cell (`tech_audit.division_keys`,
+  as everywhere) or a panel area on no cell. KRU's «По дням» grid
+  (`panel_audit_days`, kind `kru`, read since 2026-12-02) holds every audit, 100 %
+  ones included; «Минусы» (`panel_audit_rows`) holds the minuses, each joined to
+  its audit by place, day and score within `SAME` = 0.11 — the «Brigadirlar KPI»
+  rule. A month whose «По дням» was never read counts only the audits that lost
+  points, and the muted line under the tabs names it (`days_missing`).
+- **A place's average** = the sum of its audits' scores ÷ their number.
+  **A brigadir, a shift, the plant** = the plain average of their places'
+  averages, each place weighing the same; a place nobody audited is not in it,
+  never a 0. Averages are kept unrounded until printed; bands include their
+  lower bound (≥ 90 green · ≥ 80 yellow · ≥ 70 orange · red), 80 being
+  «Brigadirlar KPI»' KRU line.
+- **AXO is a unit of its own**: an area whose panel name says «Ахо»
+  (`tasker_results.AXO_WORKSHOP`) is AXO's even when it carries a cell's code,
+  and is in no cell's score. Every other area on no cell is the brigadir's
+  whose name it carries (`panel_audits._room_brig` — a «room») or «Boshqa
+  joylar». The headline average is over the PRODUCTION places in scope (cells
+  and rooms); AXO and the other places stand in it only when the filters leave
+  nothing else. Every minus is on the page, AXO's included.
+- **A filter on WHAT was found** (section, question, TOP, photo, inspector, day)
+  keeps the minuses it names and the audits holding at least one of them — so a
+  100 % audit drops out under it.
+- **Backend**: `services/kru_audits.py` (THE rules, its docstring the model),
+  `routers/kru_audits.py` — `/api/kru-audits/meta · rows · analysis · photo/… ·
+  refresh` (refresh reads only the `kru` kind). Tests: `tests/test_kru_audits.py`
+  (the 97/92/70 example, 100 % audits, AXO apart, filters, the register).
+- **Page key `kru-audits`** («Sifat», after «Auditlar», icon `ScanSearch`). The
+  KRU tab left «Auditlar» (`KINDS = ["tech"]`; `/audits?k=kru` redirects here,
+  `?v=analysis` kept), and the one-shot `startup.kru_audits_grants`
+  (`oneshot:kru_audits_grants_dec16`) gave the new key to whoever opened the old
+  one — the matrix roles, personal grants, special roles — except a
+  technologist (`audits.fines` without `page.admin.audits`), who never saw KRU.
+  «Audit paneli»'s KRU row links here.
+- **The page** (`pages/KruAudits.jsx` + `kruText.js`, `components/kru/`): the
+  period, `FilterPanel` («Kim va qayerda»: smena → bo'linma → joy, each narrowing
+  the next; «Nima topildi»: bo'lim · savol · kun · TOP · foto · inspektor) and
+  «Yangilash» (icon-only on a phone) on the FIRST row; «Ro'yxat · Tahlil»
+  (`?v=`) under them, beside the freshness line and «Qanday hisoblanadi?» — the
+  rules above in four languages.
+- **Ro'yxat**: one row per minus — sana · joy · bo'linma · smena · AUDIT bali ·
+  savol bali · bo'lim · savol · izoh · foto · TOP · inspektor; 50 a page, sorted
+  on the server; a phone card below md (question, where, the audit's score). A
+  row opens the record with its photos and «Shu auditda n ta minus →
+  Hammasini ko'rish».
+- **Tahlil**, each chart for one question: four tiles (the average on a meter
+  against 80 with the previous period of the same length · audits, places and
+  the clean ones · minuses per audit and TOP · places at or above 80 as one
+  split bar) → **the audit map** (`KruAuditMap`: a row per place, weakest first,
+  production above AXO and the other places; a column per day — per week past
+  62 days, per month past two years; each audit a dot in its band, a ring when a
+  day held several; a dot with minuses opens them; the place pinned left and its
+  average right on a phone) → **units** (`KruUnits`: a strip per brigadir, its
+  places' averages as dots and its own as a bar, the KPI line dashed; AXO and
+  the other places under a divider, never cut by «show all»; a name narrows the
+  page) beside **the reasons** (a Pareto of questions with the running share) →
+  **the average over time** (a LINE of band-coloured points on an axis starting
+  below its lowest point — a column from zero drew 85 and 95 alike; a day with
+  no audit is a gap) beside **the sections** (a treemap; tile labels cut, not
+  shrunk, and inked white or near-black by contrast, `kruUtil.inkOn`).

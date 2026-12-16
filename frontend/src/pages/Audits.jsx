@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Factory, UserRound, ListTree, MessageSquareText, Flag, Camera, KeyRound, CloudDownload, Layers, UserCog, LayoutGrid, Plus } from "lucide-react";
@@ -24,8 +24,8 @@ import { useTranslit } from "../utils/transliterate";
 import { useAuT, fill } from "./auditsText";
 
 /**
- * «Auditlar» — the KRU and technical audits read from panel.safiabakery.uz
- * (docs/audits.md). Insight: whoever runs quality needs to see which
+ * «Auditlar» — the technical audits read from panel.safiabakery.uz
+ * (docs/audits.md); KRU's are on «KRU auditlari» (/kru-audits) since 2026-12-16. Insight: whoever runs quality needs to see which
  * workshops keep losing points on which questions, to fix the recurring
  * causes — not to scroll a list of minuses. Concept: «Tahlil» opens on what
  * keeps failing (the weakest workshops, the most repeated questions), and every
@@ -41,7 +41,9 @@ import { useAuT, fill } from "./auditsText";
  * there; its bar holds «+ Jarima» where the others hold «Yangilash».
  */
 
-const KINDS = ["tech", "kru"];
+// KRU moved to a page of its own on 2026-12-16 («KRU auditlari», /kru-audits):
+// a link still naming it lands there.
+const KINDS = ["tech"];
 const VIEWS = ["list", "analysis", "fines"];
 const NO_FINE_FILTERS = { cell: [], author: [] };
 const NO_FILTERS = { workshop: [], inspector: [], task: [], question: null, top: false, photo: null,
@@ -63,6 +65,10 @@ export default function Audits() {
   const [kindParam, viewParam] = [params.get("k"), params.get("v")];
   const setParam = (key, val) => setParams((p) => { const n = new URLSearchParams(p); n.set(key, val); return n; },
     { replace: true });
+
+  useEffect(() => {
+    if (kindParam === "kru") navigate(`/kru-audits${viewParam === "analysis" ? "?v=analysis" : ""}`, { replace: true });
+  }, [kindParam, viewParam, navigate]);
 
   const today = localISO(new Date());
   const [dateFrom, setDateFrom] = useState(monthStart);

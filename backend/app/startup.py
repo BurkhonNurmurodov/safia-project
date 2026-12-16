@@ -18389,3 +18389,70 @@ def maksumov_b2881_source_sap() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 16 Dec: «KRU auditlari» — whoever opened «Auditlar»' KRU tab opens the new page
+# The operator, 2026-12-16: «Build one specific page for KRU audits» — and,
+# asked, «new page, take KRU off /audits». KRU's tab could be opened by the
+# page key `audits` (a role tick, a personal or account grant, a special
+# role), except by a fines writer who is no admin of the page (a
+# technologist: the technical kind only). Each of those is copied onto
+# `kru-audits` once — a copy, so «Auditlar» keeps them all. Under a flag.
+KRU_AUDITS_GRANTS_FLAG = "oneshot:kru_audits_grants_dec16"
+
+
+def kru_audits_grants() -> None:
+    from app.models import ProfilePermission, SpecialRoleCap, UserCapability
+    from app.permissions import get_page_access, set_page_access
+
+    OLD, NEW = "page.view.audits", "page.view.kru-audits"
+    FINES, ADMIN = "audits.fines", "page.admin.audits"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=KRU_AUDITS_GRANTS_FLAG).first():
+            return
+        matrix = get_page_access(db)
+        roles = list(matrix.get("kru-audits", []))
+        added_roles = [r for r in matrix.get("audits", []) if r not in roles]
+        matrix["kru-audits"] = roles + added_roles
+
+        copied = {}
+        for model, holder_col in ((ProfilePermission, "profile_key"), (UserCapability, "telegram_id")):
+            col = getattr(model, holder_col)
+            caps: dict = {}
+            for h, cap, mode in (db.query(col, model.capability, model.mode)
+                                 .filter(model.capability.in_([OLD, NEW, FINES, ADMIN]))):
+                caps.setdefault(h, {})[cap] = mode
+            n = 0
+            for h, c in caps.items():
+                if c.get(OLD) != "grant" or NEW in c:
+                    continue
+                if c.get(FINES) == "grant" and c.get(ADMIN) != "grant":
+                    continue                  # a technologist never saw KRU
+                scope = (db.query(model.scope).filter(col == h, model.capability == OLD).scalar()) or "all"
+                db.add(model(**{holder_col: h}, capability=NEW, mode="grant", scope=scope,
+                             granted_by="KRU auditlari (16.12)"))
+                n += 1
+            copied[model.__tablename__] = n
+        n_roles = 0
+        for rid, scope in (db.query(SpecialRoleCap.role_id, SpecialRoleCap.scope)
+                           .filter(SpecialRoleCap.capability == OLD).all()):
+            if not db.query(SpecialRoleCap).filter_by(role_id=rid, capability=NEW).first():
+                db.add(SpecialRoleCap(role_id=rid, capability=NEW, scope=scope or "all"))
+                n_roles += 1
+        copied["special_roles"] = n_roles
+        db.add(AppSetting(key=KRU_AUDITS_GRANTS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        set_page_access(db, matrix)          # commits the grants and the flag with the matrix
+        print(f"[startup] kru-audits grants: roles + {added_roles or 'none'}, copied {copied}")
+        from app.telegram_bot import _ROLE_LABELS
+        _dm_report("ok", "«KRU auditlari» — alohida sahifa ochildi",
+                   status="KRU auditlari «Auditlar»dan o'z sahifasiga ko'chdi; KRU yorlig'ini ochganlarga yangi sahifa ham ochildi",
+                   rows=[("➕", "Rollar", [_ROLE_LABELS["uz"].get(r, r) for r in added_roles] or "faqat adminlar"),
+                         ("👤", "Shaxsiy ruxsatlar", str(copied.get("profile_permissions", 0) + copied.get("user_capabilities", 0))),
+                         ("🧩", "Maxsus rollar", str(n_roles))])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] kru-audits grants failed: {exc}")
+        _dm_report("fail", "«KRU auditlari» ruxsatlari ko'chirilmadi", error=exc)
+    finally:
+        db.close()
