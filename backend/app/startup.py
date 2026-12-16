@@ -17904,19 +17904,24 @@ def sap_k3_talipova_dec15() -> None:
 
 # ── Abdukarimov Sanjar: the shift-by-release-time rule taken back (2026-12-16)
 # v4.901.0 cut his unit's «SAP reja» to the orders SAP released for his shift
-# (`services/sap_shift.py`); after a re-upload his plan read 37 where the
-# morning showed 94. The operator: «undo that thing … make it 94». The rule
-# names no unit now; his days from 16.12 are restated ONCE from the stored
-# files through the upload's own path — the SAP columns only.
-SAP_SHIFT_UNDO_FLAG = "oneshot:sap_shift_undo_abdukarimov_dec16"
+# (`services/sap_shift.py`). The 16.12 files were uploaded again at 22:41 while
+# it was live, and his products for 16.12 were all released the evening before
+# (after 15:00), so every one of his 118 SAP rows was written 0. The rule
+# names no unit now (v4.901.1). The first restate (`_backfill_manager`) did
+# nothing: it skips a unit off auto-fill, and his is filled by named uploads.
+# v2 (v4.901.3) re-joins every (SAP code, work centre) pair any of his
+# catalogs held from 16.12 on, through `_rejoin_lines(force=True)` — the SAP
+# columns only; no typed ПЛАН/ФАКТ moves.
+SAP_SHIFT_UNDO_FLAG = "oneshot:sap_shift_undo_abdukarimov_dec16_v2"
 
 
 def sap_shift_undo_abdukarimov() -> None:
+    from datetime import date as _date, timedelta as _td
     from app.models import Manager
-    from app.routers.production import _backfill_manager
-    from app.services import action_log, sap_k3, sap_shift
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog, sap_k3, sap_shift
 
-    title = "SAP reja: smena qoidasi bekor qilindi (Abdukarimov Sanjar)"
+    title = "SAP reja tiklandi: smena qoidasi bekor qilindi (Abdukarimov Sanjar)"
     db = SessionLocal()
     try:
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SHIFT_UNDO_FLAG})
@@ -17925,17 +17930,17 @@ def sap_shift_undo_abdukarimov() -> None:
             return
         units = [m for m in db.query(Manager).all()
                  if sap_k3.named(db, m.id, ("Abdukarimov Sanjar",))]
+        today = datetime.now(timezone.utc).date() + _td(days=1)
         rows = []
         for m in units:
-            res = _backfill_manager(db, m.id, since=sap_shift.FROM)
-            rows.append(("📄", m.name, "o'chiq — tegilmadi" if res["skipped"]
-                         else f"{res['days']} kun · {res['rows']} qator"))
-            action_log.record_system(
-                "shopfloor", "production.phase_uploaded", db=db, target_kind="batch",
-                target_id=f"pp:shift-undo:{m.id}", day=sap_shift.FROM,
-                details=[("date", str(sap_shift.FROM)), ("rows", res["rows"])],
-                reason="Smena qoidasi bekor qilindi, SAP reja qayta hisoblandi (one-shot 2026-12-16)")
-            print(f"[startup] sap shift undo {m.name}: {res}")
+            pairs: set = set()
+            d = sap_shift.FROM
+            while d <= today:
+                pairs |= _sap_pairs(pp_catalog.at(db, m.id, d).lines)
+                d += _td(days=1)
+            res = _rejoin_lines(db, m.id, pairs, since=sap_shift.FROM, commit=False, force=True)
+            rows.append(("📄", m.name, f"{len(pairs)} SKU · {res['days']} kun · {res['rows']} qator"))
+            print(f"[startup] sap shift undo v2 {m.name}: {len(pairs)} pairs {res}")
         if not units:
             rows.append(("⚠️", "Abdukarimov Sanjar", "bo'lim topilmadi"))
         db.add(AppSetting(key=SAP_SHIFT_UNDO_FLAG, value=datetime.now(timezone.utc).isoformat()))
@@ -17943,7 +17948,7 @@ def sap_shift_undo_abdukarimov() -> None:
         _dm_report("ok", title, status="Faqat SAP ustunlari; qo'lda kiritilganlar o'zgarmadi", rows=rows)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] sap shift undo failed: {exc}")
+        print(f"[startup] sap shift undo v2 failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()

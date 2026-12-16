@@ -1487,6 +1487,17 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   (10:53) those lines read a ПЛАН of ~0. The operator: «just give that 94%».
   His marks are a label again — every line's ПЛАН is typed; nothing stored
   moved.
+- **…and PUT BACK an hour later (v4.901.3).** The real fault was his «SAP
+  reja»: every one of his 118 SAP rows for 16.12 read 0. The 16.12 files were
+  uploaded again at 22:41 while the release-time shift rule (v4.901.0,
+  `sap_shift`) was live, and his products for 16.12 had all been released the
+  evening before, so the rule left none. The v4.901.1 restate did nothing —
+  `_backfill_manager` skips a unit off auto-fill, and his is filled by named
+  uploads. `startup.sap_shift_undo_abdukarimov` (flag `…_dec16_v2`) re-joined
+  every pair his catalogs held from 16.12 through `_rejoin_lines(force=True)`.
+  The operator: «Abdukarimov Sanjar should work only with SAP, but just dont
+  touch to the manual ones» — he is in `LOCK_UNITS` again: a «SAP» line reads
+  its «SAP reja», a «Qo'lda» line its typed ПЛАН.
 - **Maksumov Sanjar's team B2881 — added and TAKEN BACK the same day**
   (v4.891.0 the lock, v4.892–4.894 F00000133 · S00000272 · S00000267 read
   grams → kg; all reverted in v4.895.1 on the operator's word: «give back all

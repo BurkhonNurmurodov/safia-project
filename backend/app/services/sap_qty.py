@@ -243,11 +243,11 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
 # Maksumov Sanjar's unit joined the same day for ONE team only («reflect the
 # sap plan … to plan only for B2881 team now»): `LOCK_WCS` names the work
 # centres a unit locks on; a unit not named there locks on all of its lines.
-# Abdukarimov Sanjar's unit TAKEN OUT the same evening (v4.901.2): 43 of his
-# A1871 lines were marked «SAP» on 15.12 while their plan is typed (SAP has
-# almost none there), so his load fell from the morning's 94 % to 37 %. The
-# operator: «just give that 94%». His marks are a label again.
-LOCK_UNITS = ("Erkanboyev Zafarjon", "Maksumov Sanjar")
+# Abdukarimov Sanjar's unit was taken out for an hour (v4.901.2) while his
+# «SAP reja» read 0 — the v4.901.0 shift rule had zeroed it at a 22:41 upload —
+# and put BACK in v4.901.3 once it was restated: «Abdukarimov Sanjar should
+# work only with SAP, but just dont touch to the manual ones».
+LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon", "Maksumov Sanjar")
 LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}
 LOCK_FROM = date(2026, 12, 16)
 _KMEMO = "sap_qty_lock_eras"
