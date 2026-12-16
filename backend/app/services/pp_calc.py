@@ -495,8 +495,16 @@ def step_day(due, sku, wc):
 # `STEP_SHARE_FROM` on — nothing stored changes. Another step is one more entry.
 STEP_SHARE: dict[tuple[str, str, str], float] = {
     ("F00000437", "A2733", "0020"): 3,
+    # 2026-12-16, Artikova Masuda: Шоколадный эклер весовой S00001197 — its
+    # 0020 line read «SAP reja» 400 (+200) beside a ПЛАН of 200; the operator:
+    # «divide to 2 the plan … for this product». From its own first day.
+    ("S00001197", "A2733", "0020"): 2,
 }
 STEP_SHARE_FROM = date(2026, 12, 9)
+# An entry counting from a later day than `STEP_SHARE_FROM` — earlier days read whole.
+STEP_SHARE_SINCE: dict[tuple[str, str, str], date] = {
+    ("S00001197", "A2733", "0020"): date(2026, 12, 16),
+}
 
 # …and a share ROUNDED UP to a whole number (2026-12-16, the operator, on
 # Artikova Masuda's unit): мини эклэры цветные п/ф S00001103 · S00001104 ·
@@ -611,7 +619,11 @@ def step_share(day, sku, wc, op) -> float:
     o = norm_op(op)
     if d is None or d < STEP_SHARE_FROM or not o:
         return 1
-    return STEP_SHARE.get((_key(sku), _key(wc), o)) or 1
+    k = (_key(sku), _key(wc), o)
+    since = STEP_SHARE_SINCE.get(k)
+    if since is not None and d < since:
+        return 1
+    return STEP_SHARE.get(k) or 1
 
 
 def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:

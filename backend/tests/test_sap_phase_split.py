@@ -147,7 +147,9 @@ class StepShareUp(unittest.TestCase):
     def test_other_steps_products_and_days_read_whole(self):
         self.assertEqual(line_sap(self.Q, "0040", "S00001104", "A2733", self.D16)["sap_plan"], 100)
         self.assertEqual(line_sap(self.Q, None, "S00001104", "A2733", self.D16)["sap_plan"], 100)
-        self.assertEqual(line_sap(self.Q, "0020", "S00001197", "A2733", self.D16)["sap_plan"], 100)
+        self.assertEqual(line_sap(self.Q, "0020", "S00001197", "A2733", self.D16)["sap_plan"], 50)
+        self.assertEqual(line_sap(self.Q, "0020", "S00001197", "A2733", date(2026, 12, 15))["sap_plan"], 100)
+        self.assertEqual(line_sap(self.Q, "0040", "S00001197", "A2733", self.D16)["sap_plan"], 100)
         self.assertEqual(line_sap(self.Q, "0020", "S00001104", "A2733", date(2026, 12, 15))["sap_plan"], 100)
 
 
