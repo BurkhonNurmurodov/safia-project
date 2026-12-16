@@ -503,12 +503,15 @@ STEP_SHARE: dict[tuple[str, str, str], float] = {
     # read «SAP reja» 1992 (+1957) beside a ПЛАН of 35; the operator: «always
     # divide this sap plan to 60». From its own first day.
     ("S00000317", "B2881", "0020"): 60,
+    # …and S00000291 at B2881 the same: «given sap plan should divide to 60».
+    ("S00000291", "B2881", "0020"): 60,
 }
 STEP_SHARE_FROM = date(2026, 12, 9)
 # An entry counting from a later day than `STEP_SHARE_FROM` — earlier days read whole.
 STEP_SHARE_SINCE: dict[tuple[str, str, str], date] = {
     ("S00001197", "A2733", "0020"): date(2026, 12, 16),
     ("S00000317", "B2881", "0020"): date(2026, 12, 16),
+    ("S00000291", "B2881", "0020"): date(2026, 12, 16),
 }
 
 # …and a share ROUNDED UP to a whole number (2026-12-16, the operator, on
