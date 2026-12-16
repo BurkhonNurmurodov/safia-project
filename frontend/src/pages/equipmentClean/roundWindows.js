@@ -1,6 +1,7 @@
 // «Uskunalar tozaligi» — one shift's three round windows (2026-12-09), stored
 // as ONE string per shift on the machine: «08:00-10:00, 12:00-14:00,
-// 16:00-18:00», "" = no hours (every round open all day). The server's
+// 16:00-18:00», "" = none of its own (the machine follows the default windows,
+// `equipment_clean_day.DEFAULT_TIMES`, 2026-12-16). The server's
 // `equipment_clean_day.check_times` is the judge of what is valid; these only
 // move the string to six fields and back.
 export const ROUNDS = 3;

@@ -1,6 +1,7 @@
 // «Uskunalar tozaligi» · «Raund vaqtlari» — the page's admins set when each
 // round is taken (2026-12-09). A machine has three windows PER SHIFT; a shift
-// without hours keeps every round open all day and never late. Tick machines
+// without hours of its own follows the DEFAULT windows (`defaults` on the
+// answer — `equipment_clean_day.DEFAULT_TIMES`, 2026-12-16). Tick machines
 // and «Vaqt belgilash» sets one shift's windows on all of them at once; a tap
 // on one machine's shift opens it alone. The server judges a window
 // (`PUT /api/equipment-clean/times`, `check_times`): inside its shift, in
@@ -46,6 +47,7 @@ export default function Times({ T, lead, toast }) {
     queryFn: () => api.get("/api/equipment-clean/machines").then((r) => r.data),
   });
   const all = useMemo(() => data?.rows || [], [data]);
+  const defaults = data?.defaults || {};
 
   const inPlant = useMemo(() => all.filter((r) => r.factory == null || inFactory(factory, r.factory)), [all, factory]);
   const unitOpts = useMemo(() => {
@@ -92,16 +94,19 @@ export default function Times({ T, lead, toast }) {
     },
   ];
 
+  // a machine's own windows in full ink; none of its own → the defaults, muted
   const shiftCell = (r, s) => {
     const text = r.times?.[s] || "";
+    const std = defaults[s] || "";
+    const shown = text ? timesLine(text) : std ? `${T.tm.std} · ${timesLine(std)}` : T.tm.allDay;
     const who = r.people?.[s];
     return (
       <button type="button" onClick={(e) => { e.stopPropagation(); setEdit({ ids: [r.id], shift: Number(s) }); }}
-        title={[who ? tl(who) : null, timesLine(text) || T.tm.allDay].filter(Boolean).join(" · ")}
+        title={[who ? tl(who) : null, text || !std ? shown : fill(T.tm.stdOf, { t: timesLine(std) })].filter(Boolean).join(" · ")}
         className="w-full flex items-center gap-1.5 min-w-0 text-left rounded-md px-1.5 py-1 -mx-1.5 hover:bg-[var(--bg-inner)]">
         <Clock size={12} className="flex-shrink-0" style={{ color: text ? "var(--brand-text)" : "var(--text-4)" }} aria-hidden />
         <span className="truncate text-[12px] tabular-nums" style={{ color: text ? "var(--text-1)" : "var(--text-3)" }}>
-          {timesLine(text) || T.tm.allDay}
+          {shown}
         </span>
       </button>
     );
@@ -202,7 +207,7 @@ export default function Times({ T, lead, toast }) {
         </>
       )}
       {edit && (
-        <TimesDialog T={T} edit={edit} rows={all} toast={toast}
+        <TimesDialog T={T} edit={edit} rows={all} defaults={defaults} toast={toast}
           onClose={() => setEdit(null)}
           onSaved={() => {
             setEdit(null);
@@ -218,8 +223,9 @@ export default function Times({ T, lead, toast }) {
 // The windows for one or many machines, both shifts in one dialog: opened on
 // what the machines share (blank where they differ). Only a shift somebody
 // EDITED is sent — a blank the dialog opened with never clears anything;
-// clearing is «Vaqtni olib tashlash», an edit like any other.
-function TimesDialog({ T, edit, rows, toast, onClose, onSaved }) {
+// clearing is «Standart vaqtga qaytarish» (the machines follow the defaults
+// again), an edit like any other.
+function TimesDialog({ T, edit, rows, defaults, toast, onClose, onSaved }) {
   const { tx } = useTranslit();
   const [shift, setShift] = useState(edit.shift);
   const picked = rows.filter((r) => edit.ids.includes(r.id));
@@ -272,7 +278,8 @@ function TimesDialog({ T, edit, rows, toast, onClose, onSaved }) {
       </>}>
       <SegmentedToggle fill value={shift} onChange={setShift}
         options={[[1, T.tm.s1], [2, T.tm.s2]]} />
-      <RoundTimesFields T={T} idPrefix={`rt-${shift}`} value={pairs[shift]} onChange={put} />
+      <RoundTimesFields T={T} idPrefix={`rt-${shift}`} value={pairs[shift]} onChange={put}
+        inherit={defaults?.[shift] || ""} />
       {err && (
         <p className="text-xs" role="alert" style={{ color: "var(--status-bad)" }}>
           {fill(T.shiftN, { s: err.shift })}: {T.tm.err[err.code] || T.tm.err.other}

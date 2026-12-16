@@ -220,7 +220,9 @@ scored»): «Mas'ul shaxs» is now the **1-smena** person and `responsible2` /
 `responsible2_id` the **2-smena** one, picked from Verifix the same way
 (`ResponsibleField` with `keys`); `times1` / `times2` hold each shift's three
 round windows, validated by `equipment_clean_day.check_times` on save (422
-`times_<why>` with the shift). The form edits both; the table has a
+`times_<why>` with the shift) — blank = the machine follows the default
+windows (`DEFAULT_TIMES`, from 2026-12-17; the form states them under the
+fields — `docs/equipment-clean.md`, «Default round times»). The form edits both; the table has a
 «Mas'ul shaxs · 2-smena» column. A body that leaves the four fields out (a tab
 from before) keeps what is stored. The external `/equipment` endpoint and its
 manual carry the four fields (they follow the form).

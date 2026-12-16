@@ -108,7 +108,9 @@ def analysis(date_from: str = Query(...), date_to: str = Query(...),
 @router.get("/machines")
 def machines(db: Session = Depends(get_db), caller: dict = Depends(require_page_admin(ecd.PAGE))):
     """«Raund vaqtlari»: every machine in reach with both shifts' people and
-    round windows — what the times editor lists."""
+    its OWN round windows ("" = it follows `defaults`, the windows every
+    machine without its own keeps — `ecd.DEFAULT_TIMES`) — what the times
+    editor lists."""
     units = ecd.reach_units(db, caller)
     by_code = equipment_cells.cells(db)
     from app.models import Manager
@@ -122,8 +124,9 @@ def machines(db: Session = Depends(get_db), caller: dict = Depends(require_page_
                     "unit": unit, "brigadir": link["cell_brigadir"],
                     "factory": factory_of.get(unit) if unit else None,
                     "people": {str(s): ecd.person_of(e, s)[1] or None for s in ecd.SHIFTS},
-                    "times": {str(s): ecd.times_of(e, s) for s in ecd.SHIFTS}})
-    return {"rows": out, "starts": {str(k): v for k, v in ecd.shift_starts(db).items()}}
+                    "times": {str(s): ecd.own_times(e, s) for s in ecd.SHIFTS}})
+    return {"rows": out, "starts": {str(k): v for k, v in ecd.shift_starts(db).items()},
+            "defaults": {str(s): ecd.DEFAULT_TIMES.get(s, "") for s in ecd.SHIFTS}}
 
 
 class TimesIn(BaseModel):
@@ -136,8 +139,9 @@ class TimesIn(BaseModel):
 def set_times(body: TimesIn, db: Session = Depends(get_db),
               caller: dict = Depends(require_page_admin(ecd.PAGE))):
     """One shift's three round windows set on many machines at once ("" clears
-    them: those rounds open all day again). Today's rounds not yet answered
-    follow at once; a day already over keeps what it had."""
+    them: those machines follow the default windows again — `ecd.DEFAULT_TIMES`).
+    Today's rounds not yet answered follow at once; a day already over keeps
+    what it had."""
     try:
         value = ecd.check_times(body.times, ecd.shift_starts(db).get(body.shift, 480))
     except ValueError as exc:

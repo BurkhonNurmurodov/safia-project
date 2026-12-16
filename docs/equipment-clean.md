@@ -615,6 +615,67 @@ send from** (`services/equipment_clean_chat.py`).
   was sent). Handlers `_eq_cmd` / `_eq_callback` in `telegram_bot.py`, beside
   `/tasks`. Tests: `tests/test_equipment_clean_chat.py`.
 
+### Default round times — and the rounds' own shift clock (2026-12-16)
+
+The operator: «Smena 1: 1. Soat 8:10-8:20gacha 2. Soat 13:00-13:10gacha
+3. Soat 16:50-17:00gacha. Smena 2: 1. Soat 17:10dan 17:20gacha 2. Soat 21:00
+dan 21:10gacha 3. Soat 00:50dan 01:00gacha. These are default times to check
+the cleaness of the equipments.»
+
+| Shift | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| 1-smena | 08:10–08:20 | 13:00–13:10 | 16:50–17:00 |
+| 2-smena | 17:10–17:20 | 21:00–21:10 | 00:50–01:00 (the next morning, same shift-day) |
+
+- **A default, not a fill.** `equipment_clean_day.DEFAULT_TIMES` is ONE pair
+  of strings; a machine whose `times1` / `times2` is blank FOLLOWS them
+  (`times_of(e, shift, day)` — the machine's own windows, else the defaults),
+  so a machine added tomorrow has them too, and nothing was written into the
+  register. A machine's own windows still win, set as before on «Raund
+  vaqtlari» or the /equipment form; clearing them («Standart vaqtga
+  qaytarish», it was «Vaqtni olib tashlash») puts the machine back on the
+  defaults. The 9 Dec ruling «no windows set → open all day, never late»
+  holds only for shift-days before `DEFAULT_FROM`.
+- **From the shift-day 17 Dec (`DEFAULT_FROM`), both shifts.** They were named
+  at 11:00 on the 16th: 1-smena's 08:10 round of that day had already passed,
+  and applying the defaults to a day under way would have turned rounds sent
+  that morning (and the night before) late or missed after the fact — the
+  roll re-reads an unanswered row's window until it is frozen. A day before
+  `DEFAULT_FROM` keeps its rules.
+- **The rounds keep their OWN shift clock — `SHIFT_START` = 08:00 / 17:00.**
+  Until now `shift_starts` read the cells' «Smena vaqtlari» (`cell_hours.
+  defaults`, 08:00 / 20:00 on production). 2-smena's first default round is
+  at 17:10 — three hours before the cells' night shift starts — and a window
+  may never cross its shift's start (`check_times`), so in the cells' frame
+  the defaults are refused (17:10 read as 21 h after 20:00, then out of
+  order). The equipment shifts hand over at 17:00: 1-smena's day is
+  08:00 → 08:00, 2-smena's 17:00 → 17:00, so 00:50–01:00 is the evening's
+  day, as a night round always was. `shift_starts(db)` still answers every
+  caller (it reads nothing now); `sender_shift` — a tab from before naming no
+  shift, a person holding both — picks the shift whose day began last on this
+  clock (it read the cells' `shift_frame`). What moved with it: 2-smena's
+  day turns at 17:00, not 20:00 (its «today» on the page, a late round's last
+  chance, a slot with no windows «waiting» until its start); windows typed
+  between 17:00 and 20:00 for 2-smena are now its earliest, not its latest.
+  1-smena's frame is unchanged.
+- **Where it shows.** «Raund vaqtlari» prints a machine's own windows in full
+  ink and the defaults muted, «Standart · 08:10–08:20 · …» (`defaults` on
+  `GET /machines`); the six-field editor states the shift's defaults under
+  its fields on both surfaces (`RoundTimesFields inherit`, always drawn, so
+  the dialog never changes height; `round_defaults` on `GET
+  /api/admin/equipment` feeds the /equipment form). The cards, reminders and
+  roll read the windows in force as before.
+- **The external `/equipment` endpoint** still serves the register's own
+  columns — `times1` / `times2` null now means «follows the default windows»,
+  and its manual says so in all four languages.
+- **Not editable in the app**: the defaults are code. Changing them is one
+  edit of `DEFAULT_TIMES` (keep them valid for `SHIFT_START` — the test
+  `test_the_default_windows_fit_the_rounds_clock` checks).
+- Tests: `test_equipment_clean_day.Windows` (the defaults fit the clock, a
+  blank machine follows them from their day, own windows win). The `Day`
+  database tests pin the defaults off (`mock.patch.dict(DEFAULT_TIMES, …)`):
+  they set every window themselves and read a blank one as «open all day».
+
 ### Not built — the operator's next rulings
 
 1. ~~The time~~ — ruled 2026-12-09 (above).

@@ -38,7 +38,12 @@ card; the managers' day opens on the machines that are NOT fine yet.
   window's start — and only once the round before is clean (the rounds keep
   their order) — and a sending after the window's end is accepted but LATE
   (`due_at` on the sending). With no windows set a round is open all day and
-  never late.
+  never late — until :data:`DEFAULT_FROM`.
+- **Default windows (2026-12-16)**: a machine with no windows of its own for a
+  shift follows :data:`DEFAULT_TIMES` (the operator's) on every shift-day from
+  :data:`DEFAULT_FROM`; its own windows still win (:func:`times_of`). The
+  rounds keep their own shift clock, :data:`SHIFT_START` — 08:00 / 17:00, not
+  the cells' «Smena vaqtlari»: shift 2's first default round is at 17:10.
 - A photo the item was sent with before is refused (`sha`), and so is one whose
   camera clock is more than :data:`OLD_AFTER` behind the sending.
 """
@@ -81,6 +86,20 @@ LEASE = timedelta(minutes=5)                # a worker's hold on one sending
 SWEEP_DAYS = 2                              # how far back a waiting sending is retried
 THUMB_SIDE = 360                            # a list tile, when it is cut here
 
+# The round windows every machine follows unless it has its own (the operator,
+# 2026-12-16: «These are default times to check the cleanness of the
+# equipments»), from the shift-day DEFAULT_FROM — a day already under way when
+# they were named keeps its rules, so nothing sent that day turns late.
+DEFAULT_TIMES = {1: "08:10-08:20, 13:00-13:10, 16:50-17:00",
+                 2: "17:10-17:20, 21:00-21:10, 00:50-01:00"}
+DEFAULT_FROM = date(2026, 12, 17)
+# Each shift's day starts here (minutes of the day) — the rounds' own clock,
+# NOT «Smena vaqtlari» (the cells' 08:00 / 20:00): shift 2's first default
+# round is at 17:10, three hours before the cells' night shift, and a window
+# may never cross its shift's start (:func:`check_times`). So the equipment
+# shifts hand over at 17:00 (2026-12-16; until then the cells' clock).
+SHIFT_START = {1: 8 * 60, 2: 17 * 60}
+
 
 def today() -> date:
     """Tashkent's calendar day — a fallback with no database at hand; the page
@@ -88,14 +107,10 @@ def today() -> date:
     return datetime.now(TZ).date()
 
 
-def shift_starts(db: Session) -> dict[int, int]:
-    """{shift: its start, minutes of the day} — the platform's shift hours
-    («Smena vaqtlari», `cell_hours.defaults`)."""
-    from app.services import cell_hours
-    out = {}
-    for s, (start, _end) in cell_hours.defaults(db).items():
-        out[s] = cell_hours._to_min(start) or 0
-    return out
+def shift_starts(db: Optional[Session] = None) -> dict[int, int]:
+    """{shift: its start, minutes of the day} — the rounds' own shift clock
+    (:data:`SHIFT_START`; `db` is kept for the callers, nothing is read)."""
+    return dict(SHIFT_START)
 
 
 def shift_day(db: Session, shift: int, now: Optional[datetime] = None,
@@ -127,8 +142,18 @@ def person_of(e: Equipment, shift: int) -> tuple[str, str]:
     return e.responsible_id or "", e.responsible or ""
 
 
-def times_of(e: Equipment, shift: int) -> str:
+def own_times(e: Equipment, shift: int) -> str:
+    """The windows typed on the machine for `shift` ("" = none of its own)."""
     return (e.times2 if shift == 2 else e.times1) or ""
+
+
+def times_of(e: Equipment, shift: int, day: Optional[date] = None) -> str:
+    """The windows in force for `shift` on its shift-day `day` (None = from now
+    on): the machine's own, else :data:`DEFAULT_TIMES` from :data:`DEFAULT_FROM`."""
+    own = own_times(e, shift)
+    if own or (day is not None and day < DEFAULT_FROM):
+        return own
+    return DEFAULT_TIMES.get(shift, "")
 
 
 # ── the round windows ────────────────────────────────────────────────────────
@@ -179,9 +204,10 @@ def check_times(text: Optional[str], start: int) -> str:
 
 def windows(e: Equipment, shift: int, day: date, starts: dict) -> Optional[list[tuple[datetime, datetime]]]:
     """Each round's (opens, due) on `shift`'s day `day` — None when the
-    machine has no windows for that shift (open all day, never late)."""
+    machine has no windows for that shift that day, its own or the defaults
+    (open all day, never late)."""
     try:
-        pairs = parse_times(times_of(e, shift))
+        pairs = parse_times(times_of(e, shift, day))
     except ValueError:
         return None
     if not pairs:
@@ -591,11 +617,8 @@ def sender_shift(db: Session, e: Equipment, vid: Optional[str], shift: Optional[
         return shift if shift in mine else None
     if len(mine) < 2:
         return mine[0] if mine else None
-    from app.services.live_overview import shift_frame
-    from app.services import cell_hours
-    wins = cell_hours.defaults(db)
-    running = [s for s in mine if shift_frame(now, s, wins.get(s) or ("08:00", "20:00"))["state"] == "running"]
-    return (running or mine)[0]
+    # of two, the shift whose day began last on the rounds' clock
+    return max(mine, key=lambda s: day_start(shift_day(db, s, now, starts), s, starts))
 
 
 def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,

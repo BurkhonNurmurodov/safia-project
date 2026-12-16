@@ -486,6 +486,7 @@ export default function Equipment() {
                   options={[[1, ET.tm.s1], [2, ET.tm.s2]]} />
                 <div className="mt-2.5">
                   <RoundTimesFields T={ET} idPrefix={`eq-t${timesShift}`}
+                    inherit={listQ.data?.round_defaults?.[timesShift] || ""}
                     value={form[`_t${timesShift}`] || splitTimes(form[`times${timesShift}`])}
                     onChange={(v) => { setTimesErr(null); setForm((f) => ({ ...f, [`_t${timesShift}`]: v })); }} />
                 </div>

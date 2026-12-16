@@ -141,7 +141,10 @@ def list_equipment(db: Session = Depends(get_db), _: dict = Depends(require_page
     # The form's «Mas'ul yacheyka» picker: every active cell's code.
     cells = sorted(c for (c,) in db.query(Cell.verifix_code)
                    .filter(Cell.archived_at.is_(None), Cell.verifix_code.isnot(None)) if c)
-    return {"rows": [_out(e, by_code) for e in rows], "cells": cells}
+    return {"rows": [_out(e, by_code) for e in rows], "cells": cells,
+            # the round windows a machine with none of its own follows (2026-12-16)
+            "round_defaults": {str(s): equipment_clean_day.DEFAULT_TIMES.get(s, "")
+                               for s in equipment_clean_day.SHIFTS}}
 
 
 @router.get("/people")

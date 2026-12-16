@@ -71,10 +71,11 @@ const uz = {
   // the round times editor
   tm: {
     s1: "1-smena", s2: "2-smena", allDay: "Kun bo'yi",
+    std: "Standart", stdOf: "Standart vaqt: {t}", stdHint: "Bo'sh qoldirilsa, standart vaqt amal qiladi: {t}",
     set: "Vaqt belgilash", setN: "{n} ta uskunaga vaqt belgilash",
     pickAll: "Hammasini tanlash", pickNone: "Tanlovni bekor qilish", pickRow: "{name}ni tanlash",
     modalSub: "{n} ta uskuna", from: "Boshlanishi", to: "Tugashi",
-    clear: "Vaqtni olib tashlash", save: "Saqlash", cancel: "Bekor qilish",
+    clear: "Standart vaqtga qaytarish", save: "Saqlash", cancel: "Bekor qilish",
     saved: "{n} ta uskunada saqlandi", same: "O'zgarish yo'q",
     err: {
       times_format: "Vaqt noto'g'ri yozilgan",
@@ -158,10 +159,11 @@ const uz_cyrl = {
   tabResults: "Натижаларим", tabTimes: "Раунд вақтлари",
   tm: {
     s1: "1-смена", s2: "2-смена", allDay: "Кун бўйи",
+    std: "Стандарт", stdOf: "Стандарт вақт: {t}", stdHint: "Бўш қолдирилса, стандарт вақт амал қилади: {t}",
     set: "Вақт белгилаш", setN: "{n} та ускунага вақт белгилаш",
     pickAll: "Ҳаммасини танлаш", pickNone: "Танловни бекор қилиш", pickRow: "{name}ни танлаш",
     modalSub: "{n} та ускуна", from: "Бошланиши", to: "Тугаши",
-    clear: "Вақтни олиб ташлаш", save: "Сақлаш", cancel: "Бекор қилиш",
+    clear: "Стандарт вақтга қайтариш", save: "Сақлаш", cancel: "Бекор қилиш",
     saved: "{n} та ускунада сақланди", same: "Ўзгариш йўқ",
     err: {
       times_format: "Вақт нотўғри ёзилган",
@@ -244,10 +246,11 @@ const ru = {
   tabResults: "Мои результаты", tabTimes: "Время раундов",
   tm: {
     s1: "1-я смена", s2: "2-я смена", allDay: "Весь день",
+    std: "Стандарт", stdOf: "Стандартное время: {t}", stdHint: "Если оставить пустым, действует стандартное время: {t}",
     set: "Задать время", setN: "Задать время для {n} ед.",
     pickAll: "Выбрать все", pickNone: "Снять выбор", pickRow: "Выбрать {name}",
     modalSub: "{n} ед. оборудования", from: "Начало", to: "Конец",
-    clear: "Убрать время", save: "Сохранить", cancel: "Отмена",
+    clear: "Вернуть стандартное время", save: "Сохранить", cancel: "Отмена",
     saved: "Сохранено для {n} ед.", same: "Изменений нет",
     err: {
       times_format: "Время записано неверно",
@@ -330,10 +333,11 @@ const en = {
   tabResults: "My results", tabTimes: "Round times",
   tm: {
     s1: "Shift 1", s2: "Shift 2", allDay: "All day",
+    std: "Default", stdOf: "Default times: {t}", stdHint: "Left blank, the default times apply: {t}",
     set: "Set times", setN: "Set times for {n} machines",
     pickAll: "Select all", pickNone: "Clear selection", pickRow: "Select {name}",
     modalSub: "{n} machines", from: "Starts", to: "Ends",
-    clear: "Remove the times", save: "Save", cancel: "Cancel",
+    clear: "Back to default times", save: "Save", cancel: "Cancel",
     saved: "Saved on {n} machines", same: "Nothing changed",
     err: {
       times_format: "A time is written wrong",

@@ -51,6 +51,33 @@ class Windows(unittest.TestCase):
         self.assertEqual([a.strftime("%d %H:%M") for a, _ in w], ["09 22:00", "10 01:00", "10 05:00"])
         self.assertIsNone(windows(e, 1, date(2026, 12, 9), {1: 480, 2: 1200}))
 
+    def test_the_default_windows_fit_the_rounds_clock(self):
+        # 2026-12-16: the operator's defaults are valid windows of their shifts
+        from app.services.equipment_clean_day import DEFAULT_TIMES, SHIFT_START, check_times, shift_starts
+        self.assertEqual(shift_starts(), {1: 480, 2: 1020})
+        for s in (1, 2):
+            self.assertEqual(check_times(DEFAULT_TIMES[s], SHIFT_START[s]), DEFAULT_TIMES[s])
+
+    def test_a_machine_without_windows_follows_the_defaults_from_their_day(self):
+        from datetime import date
+        from types import SimpleNamespace
+        from app.services.equipment_clean_day import DEFAULT_FROM, SHIFT_START, own_times, times_of, windows
+        e = SimpleNamespace(times1="", times2="")
+        before = DEFAULT_FROM - timedelta(days=1)
+        self.assertIsNone(windows(e, 1, before, SHIFT_START))           # a day before: open all day
+        w = windows(e, 1, DEFAULT_FROM, SHIFT_START)
+        self.assertEqual([(a.strftime("%H:%M"), b.strftime("%H:%M")) for a, b in w],
+                         [("08:10", "08:20"), ("13:00", "13:10"), ("16:50", "17:00")])
+        night = windows(e, 2, DEFAULT_FROM, SHIFT_START)
+        self.assertEqual([a.strftime("%d %H:%M") for a, _ in night], ["17 17:10", "17 21:00", "18 00:50"])
+        self.assertEqual(night[-1][1].strftime("%d %H:%M"), "18 01:00")
+        # a machine's own windows win; the editor reads its own only
+        e.times1 = "09:00-10:00, 12:00-14:00, 15:00-16:00"
+        self.assertEqual(times_of(e, 1, DEFAULT_FROM), e.times1)
+        self.assertEqual(times_of(e, 1, date(2026, 12, 1)), e.times1)
+        self.assertEqual(own_times(e, 2), "")
+        self.assertEqual(times_of(e, 2), "17:10-17:20, 21:00-21:10, 00:50-01:00")
+
     def test_a_round_passes_only_clean_on_first_try_and_on_time(self):
         from types import SimpleNamespace as C
         from app.services.equipment_clean_rounds import first_try, result_of
@@ -151,9 +178,14 @@ class Day(unittest.TestCase):
         cls.shift = {"role": "shift-manager", "role_id": shift.id, "sub": "2"}
         cls.leader = {"role": "leader", "role_id": u1.id, "sub": "3"}
         ecd.forget()
+        # these tests set each machine's windows themselves; a blank one is
+        # open all day here, whatever the day's defaults (2026-12-16)
+        cls._no_defaults = mock.patch.dict(ecd.DEFAULT_TIMES, {1: "", 2: ""})
+        cls._no_defaults.start()
 
     @classmethod
     def tearDownClass(cls):
+        cls._no_defaults.stop()
         cls.db.close()
         cls.pg.drop()
 

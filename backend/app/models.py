@@ -6697,8 +6697,9 @@ class Equipment(Base):
     responsible_id = Column(String(64), nullable=False, default="")  # …its Verifix employee_id (2026-11-20); "" = typed by hand / nobody
     # 2026-12-09: «Mas'ul shaxs» is PER SHIFT — the two above are 1-smena's,
     # these 2-smena's; and each shift's three round windows of «Uskunalar
-    # tozaligi» as text, «08:00-10:00, 12:00-14:00, 16:00-18:00» ("" = none set:
-    # the rounds open all day and are never late — equipment_clean_day.parse_times)
+    # tozaligi» as text, «08:00-10:00, 12:00-14:00, 16:00-18:00» ("" = none of
+    # its own: the machine follows equipment_clean_day.DEFAULT_TIMES from
+    # 2026-12-17; before that day its rounds opened all day, never late)
     responsible2 = Column(String(120), nullable=False, default="", server_default="")
     responsible2_id = Column(String(64), nullable=False, default="", server_default="")
     times1 = Column(String(64), nullable=False, default="", server_default="")
