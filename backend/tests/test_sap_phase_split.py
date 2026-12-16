@@ -160,6 +160,8 @@ class StepGrams(unittest.TestCase):
         self.assertEqual((got["sap_plan"], got["sap_actual"]), (179.0, 5.0))
         self.assertEqual(line_sap(q, None, "F00000133", "B2881", date(2026, 12, 15))["sap_plan"],
                          179000.0)
+        self.assertEqual(line_sap({"sap_plan": 260000.0, "sap_actual": 0.0}, None, "S00000272",
+                                  "B2881", date(2026, 12, 16))["sap_plan"], 260.0)
         self.assertEqual(line_sap(q, None, "F00000134", "B2881", date(2026, 12, 16))["sap_plan"],
                          179000.0)
 

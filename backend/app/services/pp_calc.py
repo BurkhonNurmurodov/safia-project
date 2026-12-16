@@ -599,8 +599,9 @@ def step_mult(day, sku, wc) -> float:
 # (2026-12-16, the operator): F00000133 — «this plan comes from the sap in
 # gramms convert it to kilograms … it should 179 kg». Every line of the SKU, at
 # any team, reads its SAP plan and SAP fakt ÷ 1000, from `STEP_GRAMS_FROM`, at
-# the page — nothing stored changes. Another product is one more code.
-STEP_GRAMS: frozenset = frozenset({"F00000133"})
+# the page — nothing stored changes. Another product is one more code —
+# S00000272 joined the same day («should be 260 kilograms too»).
+STEP_GRAMS: frozenset = frozenset({"F00000133", "S00000272"})
 STEP_GRAMS_FROM = date(2026, 12, 16)
 
 
