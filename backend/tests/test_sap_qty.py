@@ -210,7 +210,7 @@ class LockEras(unittest.TestCase):
         raw = ('{"3": {"A1\\tF1\\tx#0": [["2026-12-15", null]],'
                ' "A1\\tF2\\ty#0": [["2026-12-15", "2026-12-15"]]},'
                ' "1": {"A1\\tF1\\tx#0": [["2026-12-15", null]]}}')
-        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура"}
+        names = {3: "Абдукаримов Санжар", 1: "Арипова Манзура", 6: "Erkanboyev Zafarjon"}
 
         def get(cls, k):
             if cls is AppSetting:
@@ -230,6 +230,8 @@ class LockEras(unittest.TestCase):
         self.assertTrue(sap_qty.locks_on(db, 3, date(2026, 12, 16)))
         self.assertFalse(sap_qty.locks_on(db, 3, date(2026, 12, 15)))
         self.assertFalse(sap_qty.locks_on(db, 1, date(2026, 12, 16)))
+        self.assertTrue(sap_qty.locks_on(db, 6, date(2026, 12, 16)))
+        self.assertFalse(sap_qty.locks_on(db, 6, date(2026, 12, 15)))
 
 
 class MirrorTrial(unittest.TestCase):

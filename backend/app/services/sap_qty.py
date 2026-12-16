@@ -238,7 +238,9 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
 # «Qo'lda» line is typed as before. Every other unit's mark is still a label.
 # `lock_eras` is the marks that lock; `apply_lines` is what every загрузка
 # reader runs them through (the v4.874.0 code, gated to these units).
-LOCK_UNITS = ("Abdukarimov Sanjar",)
+# Erkanboyev Zafarjon's unit joined the same day («do the same for Erkanboyev
+# Zafar»), from the same `LOCK_FROM`.
+LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon")
 LOCK_FROM = date(2026, 12, 16)
 _KMEMO = "sap_qty_lock_eras"
 

@@ -1454,7 +1454,7 @@ The operator: «how can I change it … make it editable». Asked, they chose:
   puts the mark on the row (`sap_line`), `planSource` draws «SAP» for it.
   Tests: `tests/test_sap_qty.py`.
 
-## «Manba» «SAP» LOCKS ПЛАН — Abdukarimov Sanjar's unit (2026-12-16)
+## «Manba» «SAP» LOCKS ПЛАН — Abdukarimov Sanjar's and Erkanboyev Zafarjon's units (2026-12-16)
 
 The operator: «for Abdukarimov Sanjar, which in manba choosed SAP close the plan
 but dont touch actual … the supervisor should not touch the plan except the
@@ -1473,6 +1473,8 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   back by v4.875.0 everywhere and brought back for this unit only.
 - Every other unit's mark is still a LABEL. The page words the switch and the
   column's hint by `sap_line_locks` on the payload (`sap_qty.locks_on`).
+- **Erkanboyev Zafarjon's unit too** (v4.887.0, the same day — «do the same for
+  Erkanboyev Zafar»): one more name in `LOCK_UNITS`, the same `LOCK_FROM`.
 - Another unit is one more name in `LOCK_UNITS`.
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
