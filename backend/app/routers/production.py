@@ -64,6 +64,7 @@ from app.services import forecast_autocall
 from app.services import idle_lock
 from app.services import sap_mirror
 from app.services import sap_k3
+from app.services import sap_shift
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -3306,7 +3307,8 @@ def _sap_scope_of(cat) -> tuple:
 
 def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
                  products, own_wcs: set, catalog_skus: set,
-                 exclude: set = frozenset(), drop_k3: bool = False) -> list[tuple]:
+                 exclude: set = frozenset(), drop_k3: bool = False,
+                 shift: Optional[int] = None) -> list[tuple]:
     """Фаза operations cut to one unit and joined to their SKU, ready for
     `pp_calc.faza_quantities`.
 
@@ -3328,7 +3330,12 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     `drop_k3` leaves out a «К3» operation where the same (SKU, work centre)
     also has one without «К3» — that one is taken instead; a pair with «К3»
     orders alone keeps them (`services/sap_k3.py` — a unit and day it names;
-    2026-12-15, Talipova Mamura's)."""
+    2026-12-15, Talipova Mamura's).
+
+    `shift` (1 or 2) leaves out an operation whose order SAP released for the
+    other shift — its `made` clock time, before 15:00 = shift 1
+    (`services/sap_shift.py`, 2026-12-16, Abdukarimov Sanjar's). An order with
+    no known release time is kept."""
     if not products:
         return []
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
@@ -3345,6 +3352,10 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
         if (drop_k3 and sap_k3.is_k3(op.get("name"))      # a «К3» order beside
                 and (sku, op["wc"]) in plain):              # a plain one (sap_k3)
             continue
+        if shift is not None:                       # released for the other
+            s = sap_shift.shift_of(op.get("made"))  # shift (sap_shift)
+            if s is not None and s != shift:
+                continue
         # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
         # handed no step (`pp_calc.LONE_STEP_FROM`)
         out.append((sku, op["wc"], op["order"], op["plan"],
@@ -3437,7 +3448,8 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
     # stored days reads the same function.
     faza_agg = faza_quantities(_scoped_faza(faza_ops, order_sku, order_deliv,
                                            products, own_wcs, catalog_skus, exclude,
-                                           sap_k3.applies(db, manager_id, day)), day)
+                                           sap_k3.applies(db, manager_id, day),
+                                           sap_shift.unit_shift(db, manager_id, day)), day)
 
     updated = 0
     if faza_agg and not pp_sap_counts(day):
@@ -3703,7 +3715,7 @@ def _load_slices(db, lo: date, hi: date) -> dict:
             for up in faza_ups for r in (up.rows or [])
             if len(r) >= 6 and r[0]
         ]
-        o = orders.setdefault(d, {"sku": {}, "deliv": {}, "due": {}})
+        o = orders.setdefault(d, {"sku": {}, "deliv": {}, "due": {}, "made": {}})
         for up in sorted((u for u in ups_d if u.file_type == "zaga"),
                          key=lambda u: u.manager_id is not None):   # global first
             for r in (up.rows or []):  # [order, sku, plant, ordqty, deliv, conf, date, …]
@@ -3713,6 +3725,8 @@ def _load_slices(db, lo: date, hi: date) -> dict:
                         o["deliv"].setdefault(str(r[0]), _num(r[4]))
                     if len(r) > 6:
                         o["due"].setdefault(str(r[0]), r[6])
+                    if len(r) > 9 and r[9]:          # «Время создания» (sap_shift)
+                        o["made"].setdefault(str(r[0]), str(r[9]))
     return {"ops": ops, "orders": orders}
 
 
@@ -3753,11 +3767,13 @@ def _stored_slices(db, day: date, data: dict | None = None) -> tuple[list[dict],
     own = data["orders"].get(day) or {"sku": {}, "deliv": {}, "due": {}}
     if not by_due_day(day):
         ops, _other = ops_for_day(data["ops"].get(day) or [], own["due"], day)
-        return ops, dict(own["sku"]), dict(own["deliv"])
+        return (sap_shift.stamp(ops, own.get("made") or {}),
+                dict(own["sku"]), dict(own["deliv"]))
 
     order_sku: dict = {}
     order_deliv: dict = {}
     order_due: dict = {}
+    order_made: dict = {}
     pool: list = []
     for d in sorted(k for k in data["ops"] if lo <= k <= hi):
         pool += data["ops"][d]
@@ -3766,8 +3782,9 @@ def _stored_slices(db, day: date, data: dict | None = None) -> tuple[list[dict],
         order_sku.update(o["sku"])
         order_deliv.update(o["deliv"])
         order_due.update(o["due"])
+        order_made.update(o.get("made") or {})
     ops, _other = ops_for_day(pool, order_due, day, order_sku)
-    return ops, order_sku, order_deliv
+    return sap_shift.stamp(ops, order_made), order_sku, order_deliv
 
 
 def _backfill_manager(db, manager_id: int, since: Optional[date] = None) -> dict:
@@ -3877,7 +3894,8 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         agg = faza_quantities(_scoped_faza(
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
             _moved_out_exclude(db, manager_id, day, products),
-            sap_k3.applies(db, manager_id, day)), day)
+            sap_k3.applies(db, manager_id, day),
+            sap_shift.unit_shift(db, manager_id, day)), day)
         n = 0
         for (sap, wc), a in agg.items():
             if (sap, wc) not in pairs:
@@ -3990,6 +4008,7 @@ def upload_phase(
     order_sku: dict[str, str] = {}     # order → SKU, from заголовок (global)
     order_deliv: dict[str, float] = {} # order → «Поставлено» (= Excel «План пост»), drives «Факт»
     order_due: dict[str, object] = {}  # order → «БазисСрокКонца», the day that «Поставлено» counts on
+    order_made: dict[str, str] = {}    # order → «Время создания» «HH:MM» (sap_shift)
     zaga_rows_all: list[list] = []
     zaga_cols = None
     faza_present = zaga_present = False
@@ -4025,6 +4044,7 @@ def upload_phase(
             order_sku.update(zg["order_sku"])
             order_deliv.update(zg.get("order_deliv", {}))
             order_due.update(zg.get("order_due", {}))
+            order_made.update(zg.get("order_made", {}))
             zaga_rows_all += zg["rows"]
             zaga_cols = zg["columns"]
             zaga_file = name
@@ -4053,6 +4073,8 @@ def upload_phase(
                         order_deliv.setdefault(str(r[0]), float(r[4] or 0))
                     if len(r) > 6:
                         order_due.setdefault(str(r[0]), r[6])
+                    if len(r) > 9 and r[9]:
+                        order_made.setdefault(str(r[0]), str(r[9]))
 
     # A product whose piece steps read in kg (`pp_parser.PIECES_AS_KG`) — its
     # order's SKU is known only now, so the steps are converted here, on every
@@ -4130,7 +4152,7 @@ def upload_phase(
                 [op for op in faza_later
                  if (str(op["order"]), str(op["op"])) not in known], order_due, day, order_sku,
                 starts)
-            faza_own = list(faza_own) + extra
+            faza_own = list(faza_own) + sap_shift.stamp(extra, order_made)
     taken_in = max(0, len(faza_own) - len(_kept_here))
     # A target whose catalog that day holds no line is handed nothing
     # (`_scoped_faza`) — named, so a unit that lost its last position with a cell

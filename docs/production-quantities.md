@@ -1560,3 +1560,31 @@ products, only for Talipova Mamura».
   `FROM`; the flag became `oneshot:sap_k3_talipova_dec15_v3`, so his days from
   15 Dec were restated (hers again, which changes nothing).
 - Another unit is one more name in `UNITS`.
+
+## An order counts for the shift SAP released it for — Abdukarimov Sanjar's unit (2026-12-16, `services/sap_shift.py`)
+
+The operator: brigadirs of the two shifts make the same products under the
+same SAP code (S… sub-codes most of all), so one shift's order landed in the
+other shift's «SAP reja» too. Which shift an order is for is the clock time SAP
+RELEASED it — the заголовок's «Время создания». On the 16.12 file the
+S-codes due that day came at 17:xx and 21:xx on the 15th and 03:00–05:59 on
+the 16th. Asked, the operator chose:
+
+- **released 00:00 … 14:59 → shift 1, 15:00 … 23:59 → shift 2**
+  (`CUT_HOUR` = 15; the clock alone, not the date), both shifts separated,
+  S- and F-codes alike, **only Abdukarimov Sanjar's unit for now** (`UNITS`),
+  from `FROM` = 16.12.
+- The parser reads «Время создания» by its header (`pp_parser._ZG_MADE_HEADS`)
+  as «HH:MM» and keeps it as the 10th field of every stored заголовок row
+  («Создан» on the raw view); `_load_slices` / `_stored_slices` hand it to the
+  фаза operations as `made` (`sap_shift.stamp`), and `_scoped_faza(shift=…)`
+  leaves out every operation whose order is for the OTHER shift than the unit's
+  own `managers.shift` — its plan and its order's «Поставлено», so «SAP reja»
+  and «SAP fakt» lose the same order. Called by the upload and the re-join.
+- An order with no known time (a заголовок stored before 16.12's release, a
+  file without the column) is KEPT; a unit with no shift set is untouched.
+  So **16.12 reads as before until its фаза AND заголовок are uploaded again**
+  (a заголовок-only upload restates nothing).
+- ПЛАН is typed, except on a «Manba» «SAP» line of a locked unit (Abdukarimov's
+  is) — there ПЛАН is the «SAP reja» and follows.
+- Another unit is one more name in `UNITS`. Tests: `tests/test_sap_shift.py`.

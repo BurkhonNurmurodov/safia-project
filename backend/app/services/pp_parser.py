@@ -23,7 +23,7 @@ Real column layout (1-based) — заголовок:
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 from io import BytesIO
 
 from app.services.latin_code import latin_code
@@ -132,7 +132,12 @@ OP_DAY_SKUS = frozenset({"F00000548"})
 
 # render-ready headers for the view switcher (faza shows the resolved SKU)
 FAZA_COLUMNS = ["Заказ", "Опер.", "Команда", "SKU", "Наименование", "План", "Статус", "Дата", "Подтв.", "Ед."]
-ZAGA_COLUMNS = ["Заказ", "SKU", "Завод", "Кол-во заказа", "Поставлено", "Подтв.", "Дата", "Наименование", "Статус"]
+ZAGA_COLUMNS = ["Заказ", "SKU", "Завод", "Кол-во заказа", "Поставлено", "Подтв.", "Дата", "Наименование", "Статус", "Создан"]
+
+# «Время создания» — the clock time SAP released the order (2026-12-16,
+# `services/sap_shift.py`). Found by its HEADER; stored as «HH:MM» at index 9
+# of a заголовок row, "" where the file has no such column.
+_ZG_MADE_HEADS = ("время создания",)
 
 _SAP_RE = re.compile(r"^[A-Za-z]\d{5,}$")    # material / SKU: F00002310, S00000101
 
@@ -183,6 +188,22 @@ def _to_date(v) -> date | None:
             except ValueError:
                 continue
     return None
+
+
+def _clock(v) -> str:
+    """A cell's clock time as «HH:MM», "" when it holds none."""
+    if isinstance(v, datetime):
+        return v.strftime("%H:%M")
+    if isinstance(v, time):
+        return v.strftime("%H:%M")
+    if isinstance(v, float) and 0 <= v < 1:          # an Excel day fraction
+        m = int(round(v * 24 * 60)) % (24 * 60)
+        return f"{m // 60:02d}:{m % 60:02d}"
+    if isinstance(v, str):
+        m = re.match(r"^\s*(\d{1,2}):(\d{2})", v)
+        if m and int(m.group(1)) < 24:
+            return f"{int(m.group(1)):02d}:{m.group(2)}"
+    return ""
 
 
 def _num(v) -> float:
@@ -287,17 +308,20 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
     order_due: dict[str, object] = {}
     rows: list[list] = []
     seen = 0
+    order_made: dict[str, str] = {}
     due_col = ZG_DATE
     due_found = False
+    made_col = None
     for row in ws.iter_rows(values_only=True):
         sku = _str(_get(row, ZG_SKU))
         if not _SAP_RE.match(sku):          # skips header + blank rows
-            if not due_found and seen == 0:
+            if seen == 0:
                 for i, cell in enumerate(row or (), start=1):
                     h = _str(cell).lower()
-                    if "срок" in h and any(k in h for k in _ZG_DUE_HEADS):
+                    if not due_found and "срок" in h and any(k in h for k in _ZG_DUE_HEADS):
                         due_col, due_found = i, True
-                        break
+                    if made_col is None and any(k in h for k in _ZG_MADE_HEADS):
+                        made_col = i
             continue
         due = None if sku in OP_DAY_SKUS else _to_date(_get(row, due_col))
         order = _str(_get(row, ZG_ORDER))
@@ -307,6 +331,9 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
             order_deliv[order] = _num(_get(row, ZG_DELIV))
             # «БазисСрокКонца» (col J) — the day that delivery belongs to.
             order_due[order] = due
+            made = _clock(_get(row, made_col)) if made_col else ""
+            if made:
+                order_made[order] = made
         seen += 1
         if catalog_skus and sku not in catalog_skus:
             continue
@@ -315,9 +342,11 @@ def _extract_zaga(ws, catalog_skus: set[str]) -> dict:
             _num(_get(row, ZG_DELIV)), _num(_get(row, ZG_CONF)),
             (due.isoformat() if due else ""),
             _str(_get(row, ZG_NAME)), _str(_get(row, ZG_STATUS)),
+            order_made.get(order, ""),
         ])
     return {"order_sku": order_sku, "order_deliv": order_deliv,
-            "order_due": order_due, "columns": ZAGA_COLUMNS, "rows": rows,
+            "order_due": order_due, "order_made": order_made,
+            "columns": ZAGA_COLUMNS, "rows": rows,
             "seen": seen}
 
 
