@@ -312,6 +312,9 @@ async def lifespan(app: FastAPI):
     # equipment / equipment_checks per shift (2026-12-09, «Uskunalar tozaligi»).
     from app.startup import add_equipment_shift_columns
     run(add_equipment_shift_columns)
+    # equipment.setup_id / ready*_at (2026-12-16, «Sozlash» — setup photos per machine).
+    from app.startup import add_equipment_setup_columns
+    run(add_equipment_setup_columns)
     from app.startup import add_api_token_scope_columns
     run(add_api_token_scope_columns)
     from app.startup import add_api_access_endpoints
@@ -436,6 +439,8 @@ async def lifespan(app: FastAPI):
     later(orb_on_voice_key)
     from app.startup import equipment_on_review_key
     later(equipment_on_review_key)        # 5 Dec: the equipment judge on the reviewer's key
+    from app.startup import equipment_setup_role
+    later(equipment_setup_role)           # 16 Dec: «equipment.setup» on «Automation Specialist»
     from app.startup import safety_guide_link
     later(safety_guide_link)              # 9 Dec: «Mehnat muhofazasi…» material → the in-app guide
     from app.startup import cell_guide_link

@@ -29,7 +29,9 @@
 // one neutral ramp, never a traffic light — what A · B · C mean is not stated.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX } from "lucide-react";
+import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { CAP, useCapabilities } from "../hooks/useCapabilities";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
@@ -118,6 +120,9 @@ const GRADE_COLOR = { a: "#4338ca", b: "#6366f1", c: "#a5b4fc", [NO_GRADE]: FOLD
 export default function Equipment() {
   const T = useET();
   const ET = useEcT();   // «Uskunalar tozaligi»'s words for the round times
+  const navigate = useNavigate();
+  // a machine's setup photos are taken on «Uskunalar tozaligi» · «Sozlash» (2026-12-16)
+  const canSetup = useCapabilities().can(CAP.EQUIPMENT_SETUP);
   const { tl, tx } = useTranslit();
   const { t, lang } = useLang();
   const toast = useToast();
@@ -374,6 +379,7 @@ export default function Equipment() {
         <td className="px-1 py-1 w-12">
           <ActionMenu label={fill(T.actions, { name: nameOf(r) })} items={[
             { key: "edit", label: T.edit, icon: Pencil, onSelect: () => openEdit(r) },
+            canSetup && { key: "setup", label: ET.st.photos, icon: Camera, onSelect: () => navigate(`/equipment-clean?tab=setup&m=${r.id}`) },
             { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: () => { drop.reset(); setGone(r); } },
           ]} />
         </td>

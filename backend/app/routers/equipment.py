@@ -192,6 +192,9 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
         if old != v:
             changes.append((k, old, v))
             setattr(e, k, v)
+    # «Uskunalar tozaligi» (2026-12-16): which slots owe — a new person starts afresh
+    moved = {"responsible_id": 1, "responsible2_id": 2}
+    equipment_clean_day.sync_ready(e, reset=[moved[k] for k, _, _ in changes if k in moved])
     db.commit()
     db.refresh(e)
     if any(k in ("responsible_id", "responsible2_id") for k, _, _ in changes):

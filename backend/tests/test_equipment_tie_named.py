@@ -86,7 +86,10 @@ class TieNamedDB(unittest.TestCase):
         db.add(p)
         db.flush()
         db.add(Admin(telegram_id=990001, profile_id=p.id))
-        db.add(Equipment(name_real="Mikser", responsible_id="601", responsible="ZOKIROV ANVAR"))
+        # set up (2026-12-16: a machine owes, and is listed, only once it is)
+        from datetime import datetime, timedelta
+        db.add(Equipment(name_real="Mikser", responsible_id="601", responsible="ZOKIROV ANVAR",
+                         ready1_at=datetime.now(ecd.TZ) - timedelta(days=1)))
         db.commit()
         org = {"divs": {}, "jobs": {}, "emps": {"601": {"id": "601", "name": "ZOKIROV ANVAR", "status": "W"}}}
         caller = {"role": "admin", "sub": "990001"}

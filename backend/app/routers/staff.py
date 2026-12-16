@@ -310,6 +310,49 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Unclear: {machine}",
                "🔁 Round {round} — shoot again closer, in good light\n«{reason}»"),
     },
+    # 2026-12-16: the photos show ANOTHER machine than its setup photos.
+    "equipment_other": {
+        "uz": ("Boshqa uskuna: {machine}",
+               "🔁 {round}-raund — aynan shu uskunani suratga oling, {n} ta yangi rasm\n«{reason}»"),
+        "uz_cyrl": ("Бошқа ускуна: {machine}",
+                    "🔁 {round}-раунд — айнан шу ускунани суратга олинг, {n} та янги расм\n«{reason}»"),
+        "ru": ("Другое оборудование: {machine}",
+               "🔁 Раунд {round} — снимите именно это оборудование, {n} новых фото\n«{reason}»"),
+        "en": ("Another machine: {machine}",
+               "🔁 Round {round} — photograph this very machine, {n} new photos\n«{reason}»"),
+    },
+    # «Sozlash» (2026-12-16): the AI's answer on a machine's setup photos, to
+    # the Automation Specialist who shot them (equipment_setup._tell).
+    "equipment_setup_ok": {
+        "uz": ("Uskuna sozlandi: {machine}",
+               "✅ Namuna rasmlari qabul qilindi — mas'ul shaxslar endi rasm yuboradi"),
+        "uz_cyrl": ("Ускуна созланди: {machine}",
+                    "✅ Намуна расмлари қабул қилинди — масъул шахслар энди расм юборади"),
+        "ru": ("Оборудование настроено: {machine}",
+               "✅ Фото-образцы приняты — теперь ответственные отправляют фото"),
+        "en": ("Machine set up: {machine}",
+               "✅ The setup photos are accepted — its responsible people now send photos"),
+    },
+    "equipment_setup_rejected": {
+        "uz": ("Namuna rasmlari qaytarildi: {machine}",
+               "🔁 Toza uskunaning 3 ta rasmini qayta oling\n«{reason}»"),
+        "uz_cyrl": ("Намуна расмлари қайтарилди: {machine}",
+                    "🔁 Тоза ускунанинг 3 та расмини қайта олинг\n«{reason}»"),
+        "ru": ("Фото-образцы не приняты: {machine}",
+               "🔁 Снимите 3 фото чистого оборудования заново\n«{reason}»"),
+        "en": ("Setup photos sent back: {machine}",
+               "🔁 Take 3 photos of the clean machine again\n«{reason}»"),
+    },
+    "equipment_setup_failed": {
+        "uz": ("AI tekshira olmadi: {machine}",
+               "🔁 Namuna rasmlarini qayta yuboring"),
+        "uz_cyrl": ("AI текшира олмади: {machine}",
+                    "🔁 Намуна расмларини қайта юборинг"),
+        "ru": ("ИИ не смог проверить: {machine}",
+               "🔁 Отправьте фото-образцы ещё раз"),
+        "en": ("The AI could not check: {machine}",
+               "🔁 Send the setup photos again"),
+    },
     "equipment_ai_failed": {
         "uz": ("AI tekshira olmadi: {machine}",
                "🔁 {round}-raund — rasmlarni qayta yuboring"),
@@ -1697,7 +1740,7 @@ def _notif_values(params: dict, lang: str, *, escape: bool = False) -> dict:
         values["creator_role_label"] = by_lang.get(lang) or by_lang.get("en") or ""
     if isinstance(params.get("reasons"), dict):
         # The equipment AI writes its reason in all four languages
-        # (equipment_dirty / equipment_unclear): the reader gets their own.
+        # (equipment_dirty / _unclear / _other / _setup_rejected): the reader gets their own.
         by_lang = params["reasons"]
         values["reason"] = by_lang.get(lang) or by_lang.get("ru") or ""
     if "days_late" in params:
@@ -1746,6 +1789,10 @@ _NOTIF_TG_ICON = {
     "equipment_dirty": "🔴",
     "equipment_unclear": "🟡",
     "equipment_ai_failed": "⚠️",
+    "equipment_other": "🟠",
+    "equipment_setup_ok": "✅",
+    "equipment_setup_rejected": "🔁",
+    "equipment_setup_failed": "⚠️",
     "equipment_round_clean": "✅",
     "concern_created": "🔔",
     "concern_assigned": "📌",

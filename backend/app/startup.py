@@ -14829,6 +14829,29 @@ def add_equipment_shift_columns() -> None:
         db.close()
 
 
+def add_equipment_setup_columns() -> None:
+    """2026-12-16: «Uskunalar tozaligi» «Sozlash» — ``equipment.setup_id``
+    (the accepted setup photos in force) and ``ready1_at`` / ``ready2_at``
+    (when each shift's slot started owing its rounds; NULL = owes nothing, so
+    every machine pauses until it is set up). The tables ``equipment_setups``
+    / ``equipment_setup_photos`` are new and come from ``create_all``. Pure
+    DDL, idempotent."""
+    db = SessionLocal()
+    try:
+        for sql in (
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS setup_id INTEGER",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS ready1_at TIMESTAMPTZ",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS ready2_at TIMESTAMPTZ",
+        ):
+            db.execute(text(sql))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] equipment setup columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_cell_kpi_column() -> None:
     """2026-11-16: ``cells.kpi`` — «KPI hisoblanadi». TRUE for every existing
     cell; HR's list is switched off once by `kpi_off_cells_nov16`. Pure DDL,
@@ -17542,6 +17565,42 @@ def equipment_on_review_key() -> None:
         db.rollback()
         print(f"[startup] equipment judge on the review key failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
+EQUIPMENT_SETUP_ROLE_FLAG = "oneshot:equipment_setup_role_dec16"
+EQUIPMENT_SETUP_ROLE = "automation specialist"
+
+
+def equipment_setup_role() -> None:
+    """2026-12-16: the operator made the special role «Automation Specialist»
+    (0 permissions) for the people who register machines with their setup
+    photos — «These people. It's a special role.» Its one power,
+    ``equipment.setup``, is ticked on it ONCE. A role not there yet leaves the
+    flag unset, so the boot after it is made ticks it; an admin's later
+    untick sticks."""
+    from app.capabilities import CAP_EQUIPMENT_SETUP
+    from app.models import SpecialRole, SpecialRoleCap
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=EQUIPMENT_SETUP_ROLE_FLAG).first():
+            return
+        role = next((r for r in db.query(SpecialRole).order_by(SpecialRole.id)
+                     if " ".join((r.name or "").split()).lower() == EQUIPMENT_SETUP_ROLE), None)
+        if role is None:
+            print("[startup] equipment setup role: no «Automation Specialist» role yet")
+            return
+        have = db.query(SpecialRoleCap).filter_by(role_id=role.id, capability=CAP_EQUIPMENT_SETUP).first()
+        if have is None:
+            db.add(SpecialRoleCap(role_id=role.id, capability=CAP_EQUIPMENT_SETUP, scope="all"))
+        db.add(AppSetting(key=EQUIPMENT_SETUP_ROLE_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] equipment setup role: {CAP_EQUIPMENT_SETUP} "
+              f"{'already on' if have else 'ticked on'} «{role.name}» (#{role.id})")
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] equipment setup role failed: {exc}")
     finally:
         db.close()
 

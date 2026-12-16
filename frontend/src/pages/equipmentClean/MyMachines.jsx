@@ -12,7 +12,7 @@
 // that it never reorders under a thumb — a card keeps its place while the AI
 // reads it, and only a finished machine leaves.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClock, Camera, ChevronRight, Clock, Loader2, Send, X } from "lucide-react";
+import { AlarmClock, Camera, ChevronRight, CirclePause, Clock, Loader2, Send, X } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { Meter } from "../../components/ui/Meter";
 import Button from "../../components/ui/Button";
@@ -42,6 +42,9 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast, foc
   // a card that appears later must never open a camera by itself.
   useEffect(() => { onFocused?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
   const items = mine.items;
+  // named to it, but nothing is owed yet — the machine or the shift is not set
+  // up, or it was set up after the day's last window (2026-12-16)
+  const waiting = mine.waiting || [];
   const done = items.filter(isDone);
   const openNow = useMemo(() => items.filter((i) => !isDone(i)), [items]);
   // The order is fixed the first time a machine is seen on this page: a new
@@ -59,16 +62,17 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast, foc
   const open = ids.map((id) => byId.get(id)).filter(Boolean);
   const n = items.length;
   const all = done.length === n;
-  // the meter counts ROUNDS — a machine two rounds in is not where it started
+  // the meter counts ROUNDS — a machine two rounds in is not where it started;
+  // a round the day did not owe (set up after its window) is not counted
   const perDay = items[0]?.rounds?.length || 1;
-  const total = items.reduce((a, i) => a + (i.rounds?.length || 1), 0);
+  const total = items.reduce((a, i) => a + ((i.rounds || []).filter((s) => s !== "skip").length || 1), 0);
   const roundsDone = items.reduce((a, i) => a + (i.rounds || []).filter((s) => s === "clean" || s === "broken").length, 0);
   const pct = total ? Math.round((roundsDone * 100) / total) : 0;
   const roundsLine = fill(T.roundsDone, { d: roundsDone, n: total });
 
   return (
     <div className="space-y-5">
-      <KPICard
+      {n > 0 && <KPICard
         label={T.readyToday}
         value={done.length}
         unit={fill(T.kOf, { n })}
@@ -77,7 +81,7 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast, foc
         sub={all ? T.allDone : roundsDone ? roundsLine : fill(T.perDay, { r: perDay, n: photos })}
       >
         <Meter value={pct} color={STATUS.clean.fill} height={8} label={roundsLine} />
-      </KPICard>
+      </KPICard>}
 
       {open.length > 0 && (
         <section aria-labelledby="ec-to-shoot">
@@ -114,6 +118,35 @@ export default function MyMachines({ mine, photos, T, onSent, onOpen, toast, foc
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {waiting.length > 0 && (
+        <section aria-labelledby="ec-waiting">
+          <h2 id="ec-waiting" className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>
+            {T.waitTitle} <span className="tabular-nums" style={{ color: "var(--text-2)" }}>· {waiting.length}</span>
+          </h2>
+          <ul className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+            {waiting.map((w, i) => (
+              <li key={w.key} className="flex items-start gap-3 px-4 py-3 min-h-[52px]"
+                style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
+                <CirclePause size={16} className="flex-shrink-0 mt-0.5" style={{ color: "var(--text-3)" }} aria-hidden />
+                <span className="flex-1 min-w-0">
+                  <span className="flex items-baseline gap-2 min-w-0">
+                    <span className="truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>{tx(w.name)}</span>
+                    {w.inv && <span className="flex-shrink-0 font-mono text-xs" style={{ color: "var(--text-3)" }}>INV {w.inv}</span>}
+                    {new Set(waiting.map((x) => x.shift)).size > 1 && (
+                      <span className="flex-shrink-0 text-xs" style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { s: w.shift })}</span>
+                    )}
+                  </span>
+                  <span className="block mt-0.5 text-xs" style={{ color: "var(--text-3)" }}>
+                    {w.tomorrow ? T.tomorrow : w.needs.map((k) => T.needs[k] || k).join(" · ")}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs" style={{ color: "var(--text-3)" }}>{T.waitHint}</p>
         </section>
       )}
     </div>
@@ -160,7 +193,7 @@ function MachineCard({ item, photos, T, onSent, toast, twoShifts, focus }) {
         </div>
       ) : (
         <>
-          {again && check && <Verdict check={check} photos={photos} T={T} />}
+          {again && check && <Verdict check={check} photos={photos} T={T} name={tx(item.name)} />}
           <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} autoCam={autoCam} />
         </>
       )}
@@ -187,11 +220,14 @@ function When({ item, T, twoShifts }) {
 }
 
 // What the AI said about the last photos — why the machine is back on the list.
-function Verdict({ check, photos, T }) {
+function Verdict({ check, photos, T, name }) {
   const { lang } = useLang();
   const { reason, findings, failed } = verdictWords(check, T, lang);
   const s = STATUS[check.status] || STATUS.unclear;
-  const hint = failed ? T.aiFailed : check.status === "dirty" ? fill(T.dirtyHint, { n: photos }) : T.unclearHint;
+  // another machine than the one registered (2026-12-16): shoot THIS one
+  const other = (check.verdict?.flags || []).includes("other_machine");
+  const hint = failed ? T.aiFailed : other ? fill(T.otherHint, { name })
+    : check.status === "dirty" ? fill(T.dirtyHint, { n: photos }) : T.unclearHint;
   return (
     <div className="mt-3 rounded-xl p-3" style={{ background: `color-mix(in srgb, ${s.fill} 9%, transparent)`, border: `1px solid color-mix(in srgb, ${s.fill} 28%, transparent)` }}>
       <div className="flex items-start justify-between gap-3">
@@ -219,8 +255,9 @@ function Verdict({ check, photos, T }) {
 // tapped, then each empty one in turn, and closes when none is left. There is
 // no file input and no «choose a file»: a camera that cannot open says why and
 // offers «try again», as the leaders' proof camera does. A shot is kept here,
-// shrunk, until it is sent.
-function ShotForm({ item, name, photos, T, onSent, toast, autoCam }) {
+// shrunk, until it is sent. «Sozlash» files a machine's setup photos through
+// the same form (`url`, `fields` — the daily sending's shift by default).
+export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, fields, sentText }) {
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -261,10 +298,10 @@ function ShotForm({ item, name, photos, T, onSent, toast, autoCam }) {
       fd.append("photos", s.file, `photo-${i + 1}.jpg`);
       fd.append("taken", s.taken || "");
     });
-    fd.append("shift", String(item.shift));
+    Object.entries(fields ?? { shift: String(item.shift) }).forEach(([k, v]) => fd.append(k, v));
     try {
-      const { data } = await api.post(`/api/equipment-clean/${item.id}/send`, fd);
-      toast(T.sent, "success");
+      const { data } = await api.post(url || `/api/equipment-clean/${item.id}/send`, fd);
+      toast(sentText || T.sent, "success");
       onSent(data);
     } catch (err) {
       const raw = err?.response?.data?.detail_raw;
@@ -275,7 +312,7 @@ function ShotForm({ item, name, photos, T, onSent, toast, autoCam }) {
         put(slot, null);
         setBad(slot);
       }
-      if (code === "pending" || code === "done" || code === "not_open") onSent(null);
+      if (code === "pending" || code === "done" || code === "not_open" || code === "not_ready") onSent(null);
     } finally {
       setBusy(false);
     }

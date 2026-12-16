@@ -20,7 +20,7 @@
 import { useMemo, useState } from "react";
 import { inFactory } from "../../context/FactoryContext";
 import { useNavigate } from "react-router-dom";
-import { Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
+import { CirclePause, Clock3, ShieldCheck, UserRound, UserX } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { SplitBar, SplitLegend, FigureList } from "../../components/ui/Meter";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
@@ -51,7 +51,7 @@ const unitOf = (i) => (i.unit == null ? NONE : String(i.unit));
 // The bar reads like a progress bar: clean grows from the left.
 const BAR = [...ORDER].reverse();
 
-export default function Board({ board, today, asked, photos, rounds, onDay, T, onOpen, lead }) {
+export default function Board({ board, today, asked, photos, rounds, onDay, T, onOpen, lead, onSetup, onTimes }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const navigate = useNavigate();
@@ -187,15 +187,31 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
     if (factorySection && !factorySection.static) factorySection.onClear?.();
   };
 
+  // what keeps named machines from owing photos (2026-12-16): no setup
+  // photos, a shift with no round times
+  const su = board.setup || {};
+  const waitSetup = (su.photos || 0) + (su.times?.["1"] || 0) + (su.times?.["2"] || 0);
   if (!board.items.length) {
+    const named = waitSetup > 0;
     return (
       <div className="space-y-4">
         {lead && <div className="flex flex-wrap items-center gap-2">{lead}</div>}
         <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          <EmptyState icon={UserX} height="h-72" showUploadLink={false}
-            title={T.emptyTitle}
-            message={canRegister ? fill(T.emptyMsg, { n: photos, r: rounds }) : T.emptyAsk}
-            action={canRegister && <Button variant="primary" onClick={() => navigate("/equipment")}>{T.emptyAction}</Button>} />
+          {named ? (
+            <EmptyState icon={CirclePause} height="h-72" showUploadLink={false}
+              title={T.emptySetupTitle} message={T.emptySetupMsg}
+              action={(onSetup || onTimes) && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {onSetup && su.photos > 0 && <Button variant="primary" onClick={onSetup}>{T.tabSetup}</Button>}
+                  {onTimes && <Button variant="secondary" onClick={onTimes}>{T.tabTimes}</Button>}
+                </div>
+              )} />
+          ) : (
+            <EmptyState icon={UserX} height="h-72" showUploadLink={false}
+              title={T.emptyTitle}
+              message={canRegister ? fill(T.emptyMsg, { n: photos, r: rounds }) : T.emptyAsk}
+              action={canRegister && <Button variant="primary" onClick={() => navigate("/equipment")}>{T.emptyAction}</Button>} />
+          )}
         </div>
       </div>
     );
@@ -242,12 +258,25 @@ export default function Board({ board, today, asked, photos, rounds, onDay, T, o
   const un = typeof board.unassigned === "number" ? { 1: board.unassigned } : board.unassigned || {};
   const unLines = [1, 2].filter((s) => (un[s] || 0) > 0 && (!shiftSel || String(s) === shiftSel))
     .map((s) => fill(T.unassignedShift, { s, n: un[s] }));
-  const notice = unLines.length > 0 && (
+  // named machines that owe nothing yet — not set up (2026-12-16)
+  const setupLines = [
+    su.photos > 0 && fill(T.setupPhotosN, { n: su.photos }),
+    ...[1, 2].filter((s) => (su.times?.[s] || 0) > 0 && (!shiftSel || String(s) === shiftSel))
+      .map((s) => fill(T.timesMissing, { s, n: su.times[s] })),
+  ].filter(Boolean);
+  const lines = [...unLines, ...setupLines];
+  const notice = lines.length > 0 && (
     <>
-      <span className="text-xs" style={{ color: "var(--text-3)" }}>{unLines.join(" · ")}</span>
-      {canRegister && (
-        <Button variant="secondary" className="ml-auto" onClick={() => navigate("/equipment")}>{T.assign}</Button>
-      )}
+      <span className="text-xs" style={{ color: "var(--text-3)" }}>{lines.join(" · ")}</span>
+      <span className="ml-auto flex flex-wrap gap-2">
+        {canRegister && unLines.length > 0 && (
+          <Button variant="secondary" onClick={() => navigate("/equipment")}>{T.assign}</Button>
+        )}
+        {onSetup && su.photos > 0 && <Button variant="secondary" onClick={onSetup}>{T.tabSetup}</Button>}
+        {onTimes && setupLines.length > (su.photos > 0 ? 1 : 0) && (
+          <Button variant="secondary" onClick={onTimes}>{T.tabTimes}</Button>
+        )}
+      </span>
     </>
   );
 

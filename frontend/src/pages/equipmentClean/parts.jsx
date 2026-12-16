@@ -30,9 +30,11 @@ export function RoundDots({ rounds, T, size = 9 }) {
     <span className="inline-flex items-center gap-1 flex-shrink-0" role="img" aria-label={label} title={label}>
       {rounds.map((s, i) => {
         const c = (STATUS[s] || STATUS.todo).fill;
+        // a round the day did not owe: a dashed ring, never a hole to fill
+        const hollow = s === "todo" || s === "skip";
         return (
           <span key={i} className="rounded-full flex-shrink-0"
-            style={{ width: size, height: size, background: s === "todo" ? "transparent" : c, border: `1.5px solid ${c}` }} />
+            style={{ width: size, height: size, background: hollow ? "transparent" : c, border: `1.5px ${s === "skip" ? "dashed" : "solid"} ${c}` }} />
         );
       })}
     </span>
@@ -40,15 +42,16 @@ export function RoundDots({ rounds, T, size = 9 }) {
 }
 
 // ── photos from the server ───────────────────────────────────────────────────
-const photoUrl = (id) => `/api/equipment-clean/photo/${id}`;
-const blob = (id, thumb) => api.get(photoUrl(id), {
+// a daily sending's photo, or (`setup`) one a machine was registered with
+const photoUrl = (id, setup) => `/api/equipment-clean/${setup ? "setup-photo" : "photo"}/${id}`;
+const blob = (id, thumb, setup) => api.get(photoUrl(id, setup), {
   responseType: "blob", params: thumb ? { s: "thumb" } : undefined, _browserKept: true,
 });
 
-function useFullPhoto(id) {
+function useFullPhoto(id, setup) {
   const { data } = useQuery({
-    queryKey: ["equipment-clean-photo", id],
-    queryFn: () => blob(id, false).then((r) => r.data),
+    queryKey: ["equipment-clean-photo", setup ? "setup" : "day", id],
+    queryFn: () => blob(id, false, setup).then((r) => r.data),
     enabled: id != null,
     staleTime: Infinity,
     retry: 0,
@@ -60,19 +63,19 @@ function useFullPhoto(id) {
 
 // A sending's photos as square tiles; a tap opens the full photo. `small`
 // tiles (a thumb beside the AI's words) drop the failure's caption, which
-// would not fit them.
-export function ServerPhotos({ ids, T, small = false }) {
+// would not fit them. `setup`: the photos a machine was registered with.
+export function ServerPhotos({ ids, T, small = false, setup = false }) {
   const [zoom, setZoom] = useState(null);
   const [tiles, setTiles] = useState({});
-  const full = useFullPhoto(zoom != null ? ids[zoom] : null);
+  const full = useFullPhoto(zoom != null ? ids[zoom] : null, setup);
   const n = ids.length;
   return (
     <>
       <div className={`grid grid-cols-3 ${small ? "gap-1.5" : "gap-2"}`}>
         {ids.map((id, i) => (
           <div key={id} className="aspect-square w-full">
-            <ProxyPhoto thumb failCaption={!small} T={T} className="" deps={[id]}
-              load={() => blob(id, true)}
+            <ProxyPhoto thumb failCaption={!small} T={T} className="" deps={[id, setup]}
+              load={() => blob(id, true, setup)}
               onReady={(url) => setTiles((t) => ({ ...t, [i]: url }))}
               zoomLabel={fill(T.photoOf, { i: i + 1, n })}
               onClick={() => setZoom(i)} />

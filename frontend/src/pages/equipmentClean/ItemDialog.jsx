@@ -59,18 +59,26 @@ export default function ItemDialog({ item, day, T, onClose }) {
                 {multi ? fill(T.roundN, { i: c.round }) : T.earlier}
               </div>
             )}
-            <Sending check={c} T={T} />
+            <Sending check={c} T={T} name={tx(shown.name)} />
           </div>
         );
       })}
+      {shown.setup?.length > 0 && (
+        // what the AI compares every sending with (2026-12-16)
+        <div className="pt-2" style={{ borderTop: history.length ? "1px solid var(--border)" : undefined }}>
+          <div className="pb-3 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{T.machinePhotos}</div>
+          <ServerPhotos ids={shown.setup} T={T} setup />
+        </div>
+      )}
     </Modal>
   );
 }
 
-function Sending({ check, T }) {
+function Sending({ check, T, name }) {
   const { lang } = useLang();
   const { tl } = useTranslit();
   const { reason, findings, failed } = verdictWords(check, T, lang);
+  const other = (check.verdict?.flags || []).includes("other_machine");
   return (
     <div className="space-y-2.5 pb-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -82,6 +90,7 @@ function Sending({ check, T }) {
       </div>
       {check.photos?.length > 0 && <ServerPhotos ids={check.photos} T={T} />}
       {failed && <p className="text-[13px]" style={{ color: "var(--status-warn)" }}>{T.aiFailed}</p>}
+      {other && <p className="text-[13px] font-medium" style={{ color: "var(--status-warn)" }}>{fill(T.otherHint, { name })}</p>}
       {reason && <p className="text-[13px] leading-snug" style={{ color: "var(--text-1)" }}>{reason}</p>}
       {findings.length > 0 && (
         <ul className="space-y-0.5 text-xs" style={{ color: "var(--text-2)" }}>

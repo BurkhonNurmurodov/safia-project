@@ -27,6 +27,13 @@ class TheList(unittest.TestCase):
         text, kb = chat.render([], "en")
         self.assertIn("No equipment is assigned to you", text)
         self.assertIsNone(kb)
+        # named, but not set up yet (2026-12-16): said, not «nothing assigned»
+        text, kb = chat.render([], "en", waiting=2)
+        self.assertIn("2 of your machines are not set up yet", text)
+        self.assertNotIn("No equipment", text)
+        self.assertIsNone(kb)
+        text, _kb = chat.render([_item(1, "todo")], "ru", waiting=1)
+        self.assertIn("Ещё не настроено оборудования за вами: 1", text)
 
     def test_a_row_is_a_camera_a_disabled_note_or_only_counted(self):
         items = [

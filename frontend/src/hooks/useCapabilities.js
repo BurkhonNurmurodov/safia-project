@@ -102,6 +102,9 @@ export const CAP = {
   // «SAP fayllarini yuklash»: the admin «Ishlab chiqarish» page's upload card
   // alone (backend CAP_PROD_UPLOAD).
   PROD_UPLOAD:       "production.sap.upload",
+  // «Uskunalar tozaligi — Sozlash»: a machine's three setup photos (backend
+  // CAP_EQUIPMENT_SETUP) — the Automation Specialists' special role.
+  EQUIPMENT_SETUP:   "equipment.setup",
 };
 
 // Page-view grants are generated per page rather than listed, exactly as on the

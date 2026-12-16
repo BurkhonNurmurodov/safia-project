@@ -16,7 +16,9 @@
 // day column opening that day below — then the day, then the people ranked
 // and what the AI found (Board.jsx). A responsible person alone reads their
 // own period as «Natijalarim»; the page's admins also set «Raund vaqtlari»,
-// each machine's round windows per shift.
+// each machine's round windows per shift. «Sozlash» (2026-12-16) is where an
+// Automation Specialist registers each machine with its three photos — a slot
+// owes nothing until its machine has them, its person and its windows.
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -36,6 +38,7 @@ import Board from "./equipmentClean/Board";
 import ItemDialog from "./equipmentClean/ItemDialog";
 import MyResults from "./equipmentClean/Analysis";
 import Times from "./equipmentClean/Times";
+import Setup from "./equipmentClean/Setup";
 
 const KEY = "equipment-clean";
 const anyPending = (d) => !!d && [d.mine?.items, d.board?.items].some((l) => l?.some((i) => i.status === "pending"));
@@ -51,9 +54,11 @@ export default function EquipmentClean() {
   // to open its camera whatever its state (equipment_clean_chat.slot_url). Read
   // once: the card is brought into view and then the page is its usual self.
   const [params] = useSearchParams();
-  const [focus, setFocus] = useState(() => (params.get("m")
+  // `?tab=setup&m=<machine>` (a setup's DM) opens «Sozlash» on that machine
+  const toSetup = params.get("tab") === "setup";
+  const [focus, setFocus] = useState(() => (params.get("m") && !toSetup
     ? { key: `${params.get("m")}:${params.get("s") || 1}`, cam: params.get("c") === "1" } : null));
-  const [tab, setTab] = useState(focus ? "mine" : null);   // null = the view the day calls for
+  const [tab, setTab] = useState(toSetup ? "setup" : focus ? "mine" : null);   // null = the view the day calls for
   const [opened, setOpened] = useState(null); // { item, day }
   const { tx } = useTranslit();
   const phone = useIsMobile(768);
@@ -116,8 +121,9 @@ export default function EquipmentClean() {
     hasBoard && ["board", T.tabBoard],
     hasMine && !hasBoard && ["results", T.tabResults],
     hasBoard && data?.admin && ["times", T.tabTimes],
+    data?.can_setup && ["setup", T.tabSetup],
   ].filter(Boolean);
-  const auto = hasMine && (!hasBoard || owes(data)) ? "mine" : "board";
+  const auto = hasMine && (!hasBoard || owes(data)) ? "mine" : hasBoard || !data?.can_setup ? "board" : "setup";
   const view = views.some(([v]) => v === tab) ? tab : auto;
   const lead = views.length > 1 ? (
     <SegmentedToggle asTabs fill={phone} value={view} onChange={setTab} options={views} />
@@ -153,9 +159,12 @@ export default function EquipmentClean() {
     body = <MyResults T={T} lead={lead} today={data.today} />;
   } else if (view === "times") {
     body = <Times T={T} lead={lead} toast={toast.show} />;
+  } else if (view === "setup") {
+    body = <Setup T={T} lead={lead} toast={toast.show} />;
   } else if (hasBoard) {
     body = (
       <Board board={data.board} today={data.today} asked={day ?? data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
+        onSetup={data.can_setup ? () => setTab("setup") : null} onTimes={data.admin ? () => setTab("times") : null}
         onDay={(d) => setDay(d >= data.today ? null : d)}
         onOpen={(item) => setOpened({ item, day: item.day })} />
     );

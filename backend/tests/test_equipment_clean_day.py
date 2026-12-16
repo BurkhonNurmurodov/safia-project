@@ -108,6 +108,78 @@ class Windows(unittest.TestCase):
         self.assertEqual(slot_state([], None, d, start + timedelta(minutes=5), start)["status"], "todo")
 
 
+class Readiness(unittest.TestCase):
+    """A slot owes only once its machine is SET UP (2026-12-16) — no database."""
+
+    @staticmethod
+    def _e(**kw):
+        from types import SimpleNamespace
+        base = dict(setup_id=7, responsible_id="V1", responsible="Bir", responsible2_id="", responsible2="",
+                    times1="08:00-10:00, 12:00-14:00, 16:00-18:00", times2="", ready1_at=None, ready2_at=None)
+        base.update(kw)
+        return SimpleNamespace(**base)
+
+    def test_what_a_slot_lacks_is_named_in_order(self):
+        from app.services.equipment_clean_day import missing
+        self.assertEqual(missing(self._e(), 1), [])
+        self.assertEqual(missing(self._e(), 2), ["person"])        # no windows: the defaults stand in
+        self.assertEqual(missing(self._e(setup_id=None, times1="08:00-10:00"), 1), ["photos", "times"])
+        self.assertEqual(missing(self._e(setup_id=None, responsible_id="", times1=""), 1), ["photos", "person"])
+        with mock.patch.dict("app.services.equipment_clean_day.DEFAULT_TIMES", {1: "", 2: ""}):
+            self.assertEqual(missing(self._e(times1=""), 1), ["times"])
+
+    def test_the_register_decides_when_a_slot_starts_owing(self):
+        from app.services.equipment_clean_day import TZ, sync_ready
+        t1, t2 = datetime(2026, 12, 16, 9, 0, tzinfo=TZ), datetime(2026, 12, 16, 11, 0, tzinfo=TZ)
+        e = self._e(setup_id=None)
+        self.assertFalse(sync_ready(e, t1))
+        self.assertIsNone(e.ready1_at)
+        e.setup_id = 7                                    # the photos accepted: it owes from now
+        self.assertTrue(sync_ready(e, t1))
+        self.assertEqual((e.ready1_at, e.ready2_at), (t1, None))
+        self.assertFalse(sync_ready(e, t2))               # a later pass keeps the moment
+        self.assertEqual(e.ready1_at, t1)
+        self.assertTrue(sync_ready(e, t2, reset=[1]))     # the person changed: afresh
+        self.assertEqual(e.ready1_at, t2)
+        e.times1 = ""                                     # its own windows taken away: the defaults
+        self.assertFalse(sync_ready(e, t2))
+        self.assertEqual(e.ready1_at, t2)
+        e.responsible_id = ""                             # nobody named: owes nothing
+        self.assertTrue(sync_ready(e, t2))
+        self.assertIsNone(e.ready1_at)
+
+    def test_a_slot_owes_from_the_round_open_when_it_was_set_up(self):
+        from app.services.equipment_clean_day import SETUP_FROM, TZ, first_round, windows
+        starts = {1: 480, 2: 1200}
+        d = SETUP_FROM
+        at = lambda h, m=0, k=0: datetime(d.year, d.month, d.day, h, m, tzinfo=TZ) + timedelta(days=k)  # noqa: E731
+        e = self._e()
+        wins = windows(e, 1, d, starts)
+        self.assertIsNone(first_round(e, 1, d, starts, wins))            # not set up: nothing
+        self.assertEqual(first_round(e, 1, d - timedelta(days=1), starts, wins), 1)   # a day from before
+        for ready, first in ((at(7), 1), (at(8), 1), (at(9, 59), 1), (at(11), 2), (at(13, 59), 2),
+                             (at(15), 3), (at(18, 1), None), (at(9, k=1), None)):
+            e.ready1_at = ready
+            self.assertEqual(first_round(e, 1, d, starts, wins), first, ready)
+        e.ready1_at = at(11)
+        self.assertEqual(first_round(e, 1, d, starts, None), 1)           # no windows: the day
+
+    def test_a_round_before_the_first_owed_is_skipped(self):
+        from types import SimpleNamespace as C
+        from app.services.equipment_clean_day import round_state
+        self.assertEqual(round_state([], 3, 2), (["skip", "todo", "todo"], 2))
+        self.assertEqual(round_state([], 3, None), (["skip"] * 3, None))
+        # something sent for a round not owed still reads as what it was
+        self.assertEqual(round_state([C(round_no=1, status="clean")], 3, 3), (["clean", "skip", "todo"], 3))
+
+    def test_a_slot_the_day_owes_nothing_is_off(self):
+        from datetime import date
+        from app.services.equipment_clean_day import TZ, slot_state
+        d = date(2026, 12, 16)
+        st = slot_state([], None, d, datetime(2026, 12, 16, 10, 0, tzinfo=TZ), None, first=None)
+        self.assertEqual((st["status"], st["owed"], st["states"]), ("off", None, ["skip"] * 3))
+
+
 class Rules(unittest.TestCase):
     def test_the_page_is_the_managers_by_role(self):
         from app.permissions import DEFAULT_PAGE_ACCESS, PAGE_KEYS
@@ -171,6 +243,9 @@ class Day(unittest.TestCase):
         cls.e2 = Equipment(name_real="Pech", inv_code="INV-2", cell_code="7001",
                            responsible="Profilsiz", responsible_id="V2")
         cls.e3 = Equipment(name_real="Mikser", inv_code="INV-3", cell_code="9412")
+        # 2026-12-16: a slot owes only once set up — these two are, from three
+        # days back, so the cases below read the day as they always did
+        cls.e1.ready1_at = cls.e2.ready1_at = datetime.now(ecd.TZ) - timedelta(days=3)
         db.add_all([cls.e1, cls.e2, cls.e3])
         db.commit()
         cls.lead_key = f"leader:{lead.id}"
@@ -190,11 +265,16 @@ class Day(unittest.TestCase):
         cls.pg.drop()
 
     def tearDown(self):
-        from app.models import EquipmentCheck, EquipmentRound
+        from app.models import EquipmentCheck, EquipmentRound, EquipmentSetup, Notification
         self.db.rollback()
         self.db.query(EquipmentRound).delete()
         self.db.query(EquipmentCheck).delete()
+        self.db.query(Notification).delete()
         self.e1.times1 = ""
+        self.e1.setup_id = self.e3.setup_id = None
+        self.e3.responsible_id, self.e3.times1, self.e3.ready1_at = "", "", None
+        self.db.flush()
+        self.db.query(EquipmentSetup).delete()
         self.db.commit()
 
     def send(self, e, files, key=None, broken=False, note=""):
@@ -349,7 +429,7 @@ class Day(unittest.TestCase):
         self.assertEqual(dm.call_args.args[1], "ИИ не смог проверить: Testomes · INV-1")
 
         # clean: nothing per machine, one message once the round's last machine is clean
-        last = self.send(self.e1, [_jpeg((33, 20, 20)), _jpeg((20, 33, 20)), _jpeg((20, 20, 33))])
+        last = self.send(self.e1, [_jpeg((61, 20, 20)), _jpeg((20, 61, 20)), _jpeg((20, 20, 61))])
         with mock.patch("app.telegram_bot.send_tg_notification", return_value=True) as dm:
             self._process(last.id, self._verdict("clean"))
         self.assertEqual(dm.call_args.args[1], "Раунд 1 готов: чисто — 1 ед. оборудования")
@@ -471,6 +551,108 @@ class Day(unittest.TestCase):
         self.db.commit()
         old = ecd.item_payload(self.db, self.e1, before)
         self.assertEqual((old["status"], old["round"], old["rounds"]), ("broken", None, ["broken"]))
+
+    def test_a_machine_owes_nothing_until_it_is_set_up(self):
+        """«Pause until set up» (2026-12-16): named but not set up, a machine is
+        no round of its person's, nobody is reminded and a sending is refused;
+        its photos accepted, it owes from the round then open."""
+        from app.models import EquipmentSetup
+        from app.services import equipment_setup
+        ecd = self.ecd
+        starts = ecd.shift_starts(self.db)
+        self.e3.responsible_id, self.e3.responsible = "V1", "Lider Uch"
+        self.db.commit()
+        out = ecd.day_payload(self.db, self.leader, self.lead_key, None)
+        self.assertEqual([i["name"] for i in out["mine"]["items"]], ["Testomes"])
+        self.assertEqual([(w["name"], w["needs"], w["tomorrow"]) for w in out["mine"]["waiting"]],
+                         [("Mikser", ["photos", "times"], False)])
+        self.assertEqual(self.refused("not_ready", self.e3,
+                                      [_jpeg((7, 7, 9)), _jpeg((7, 9, 7)), _jpeg((9, 7, 7))]).status, 409)
+        shift = ecd.day_payload(self.db, self.shift, None, None)["board"]
+        self.assertNotIn("Mikser", [i["name"] for i in shift["items"]])
+        self.assertEqual((shift["setup"]["photos"], shift["setup"]["times"]["1"]), (3, 3))
+
+        # the specialist's photos accepted, the windows set: it owes from now
+        s = EquipmentSetup(equipment_id=self.e3.id, status="ok")
+        self.db.add(s)
+        self.db.commit()
+        day = ecd.shift_day(self.db, 1, starts=starts)
+        t0 = ecd.day_start(day, 1, starts)
+        ahead = int((datetime.now(ecd.TZ) - t0).total_seconds() // 60)
+        if not 2 < ahead < 1300:
+            self.skipTest("the shift-day is too young or too old for this clock")
+        f = lambda m: (t0 + timedelta(minutes=m)).strftime("%H:%M")   # noqa: E731
+        # round 1's window has passed already, round 2 is open now
+        self.e3.times1 = ecd.check_times(f"{f(0)}-{f(1)}, {f(ahead - 1)}-{f(ahead + 30)}, "
+                                         f"{f(ahead + 40)}-{f(ahead + 50)}", starts[1])
+        equipment_setup.accept(self.db, s)
+        self.assertIsNotNone(self.e3.ready1_at)
+        out = ecd.day_payload(self.db, self.leader, self.lead_key, None)
+        mik = next(i for i in out["mine"]["items"] if i["name"] == "Mikser")
+        self.assertEqual((mik["status"], mik["round"], mik["rounds"]), ("todo", 2, ["skip", "todo", "todo"]))
+        self.assertEqual(out["mine"]["waiting"], [])
+        check = self.send(self.e3, [_jpeg((7, 7, 9)), _jpeg((7, 9, 7)), _jpeg((9, 7, 7))])
+        self.assertEqual(check.round_no, 2)
+        # the roll owes rounds 2 and 3 only — round 1 is nobody's miss
+        from app.models import EquipmentRound
+        from app.services import equipment_clean_rounds as ecr
+        ecr.settle(self.db)
+        got = sorted(x.round_no for x in self.db.query(EquipmentRound).filter_by(equipment_id=self.e3.id, day=day))
+        self.assertEqual(got, [2, 3])
+
+    def test_the_setup_photos_are_judged_and_become_the_machine_s(self):
+        from app.models import EquipmentSetup
+        from app.services import equipment_clean, equipment_setup
+        from app.services.equipment_clean import Verdict
+        a, b, c = _jpeg((90, 9, 9)), _jpeg((9, 90, 9)), _jpeg((9, 9, 90))
+        with self.assertRaises(self.ecd.Refused) as r:
+            equipment_setup.send(self.db, self.e3, "admin:1", "Avto", [a, b, a])
+        self.assertEqual((r.exception.code, r.exception.slot), ("same_photo", 2))
+        s = equipment_setup.send(self.db, self.e3, "admin:1", "Avto", [a, b, c])
+        with self.assertRaises(self.ecd.Refused) as r:
+            equipment_setup.send(self.db, self.e3, "admin:1", "Avto", [a, b, c])
+        self.assertEqual(r.exception.code, "pending")
+
+        def judge(v):
+            with mock.patch("app.database.SessionLocal", self.pg.Session), \
+                    mock.patch.object(self.ecd, "_relay", return_value=("F", "T", 7)), \
+                    mock.patch.object(equipment_clean, "available", return_value=True), \
+                    mock.patch.object(equipment_clean, "judge_setup", return_value=v) as call, \
+                    mock.patch("app.routers.staff.notify_profile", return_value=set()) as dm:
+                equipment_setup.process(s.id)
+            self.db.expire_all()
+            return call, dm
+
+        # three photos of two machines: refused, the old state stands
+        call, dm = judge(Verdict(status="unclear", flags=["mixed"], alike="different"))
+        self.assertEqual(call.call_args.kwargs, {"name": "Mikser"})
+        self.assertEqual(len(call.call_args.args[0]), 3)
+        self.assertEqual(self.db.get(EquipmentSetup, s.id).status, "rejected")
+        self.assertIsNone(self.e3.setup_id)
+        self.assertEqual(dm.call_args.args[2], "equipment_setup_rejected")
+        # sent again, clean and one machine: it is the machine's now
+        s = equipment_setup.send(self.db, self.e3, "admin:1", "Avto",
+                                 [_jpeg((91, 9, 9)), _jpeg((9, 91, 9)), _jpeg((9, 9, 91))])
+        call, dm = judge(Verdict(status="clean", level="clean", alike="same"))
+        self.assertEqual(self.db.get(EquipmentSetup, s.id).status, "ok")
+        self.assertEqual(self.e3.setup_id, s.id)
+        self.assertEqual(dm.call_args.args[2], "equipment_setup_ok")
+        rows = equipment_setup.machines(self.db, {"role": "admin", "sub": "1"})["rows"]
+        mik = next(x for x in rows if x["name"] == "Mikser")
+        self.assertEqual((mik["setup"]["status"], len(mik["setup"]["photos"])), ("ok", 3))
+
+        # a daily sending of it is judged BESIDE those photos
+        self.e3.responsible_id, self.e3.responsible = "V1", "Lider Uch"
+        self.e3.ready1_at = datetime.now(self.ecd.TZ) - timedelta(days=1)
+        self.db.commit()
+        check = self.send(self.e3, [_jpeg((5, 5, 8)), _jpeg((5, 8, 5)), _jpeg((8, 5, 5))])
+        with mock.patch.object(equipment_setup, "photo_bytes_of", return_value=[(b"m", "image/jpeg")] * 3), \
+                mock.patch("app.telegram_bot.send_tg_notification", return_value=True):
+            got = self._process(check.id, Verdict(status="unclear", flags=["other_machine"], alike="different"))
+        self.assertEqual(got.call_args.kwargs["machine"], [(b"m", "image/jpeg")] * 3)
+        from app import models as m
+        self.assertEqual([n.nkey for n in self.db.query(m.Notification).filter_by(recipient_profile=self.lead_key)],
+                         ["equipment_other"])
 
     def test_a_reader_out_of_reach_is_refused(self):
         self.assertTrue(self.ecd.may_read_item(self.db, self.leader, self.lead_key, self.e1))

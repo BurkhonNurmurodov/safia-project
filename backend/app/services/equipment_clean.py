@@ -44,6 +44,10 @@ LANGS = ("uz", "uz_cyrl", "ru", "en")
 MAX_IMAGES = 4
 # Reference photos (the same kind of equipment, clean or dirty) ahead of them.
 MAX_REFERENCES = 2
+# The machine's OWN setup photos (2026-12-16 — «Sozlash»: an Automation
+# Specialist registers each machine with three photos of it, clean). Ahead of
+# the photos judged, they say WHICH machine the photos must show.
+MAX_MACHINE = 3
 
 LEVELS = ("clean", "traces", "dirty", "unknown")
 PLACE_LEVELS = ("clean", "traces", "dirty", "unseen")
@@ -57,7 +61,16 @@ SIZES = ("specks", "patch", "heavy")
 # every stored answer.
 PLACE_COUNTS = False
 
-FLAGS = ("off_topic", "unreadable", "dirty", "dirty_place")
+FLAGS = ("off_topic", "other_machine", "mixed", "unreadable", "dirty", "dirty_place")
+
+# How a call reads its photos (2026-12-16):
+#   check  — the photos alone (the bench, a machine with no setup photos);
+#   match  — the machine's own setup photos ahead of them: «is this THAT
+#            machine?» (`alike`) is asked before anything about dirt;
+#   setup  — the three photos an Automation Specialist registers a machine
+#            with: «are all three ONE machine?», and is it clean.
+MODES = ("check", "match", "setup")
+ALIKE = ("same", "different", "unsure")
 
 # The model answers in THIS order — what it is looking at, whether it can be
 # judged, what it sees, and only then the grade — and the keys are named so
@@ -93,36 +106,75 @@ SCHEMA = {
                  "reason_en", "reason_ru", "reason_uz", "reason_uz_cyrl"],
 }
 
+# The same answer with `alike` — asked right after `about`, and named so that
+# it still sorts there (about → alike → checkable …).
+MATCH_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"about": SCHEMA["properties"]["about"],
+                   "alike": {"type": "STRING", "enum": list(ALIKE)},
+                   **{k: v for k, v in SCHEMA["properties"].items() if k != "about"}},
+    "required": ["about", "alike", *SCHEMA["required"][1:]],
+}
+
+
+def schema(mode: str = "check") -> dict:
+    return SCHEMA if mode == "check" else MATCH_SCHEMA
+
 
 # ── what the model is asked ──────────────────────────────────────────────────
 def _span(word: str, n: int) -> str:
     return f"«{word} 1/1»" if n <= 1 else f"«{word} 1/{n}» … «{word} {n}/{n}»"
 
 
-def image_labels(references: list[str], n_images: int) -> list[str]:
+def image_labels(references: list[str], n_images: int, machine: int = 0) -> list[str]:
     """The line sent right BEFORE each image (`gemini.labelled`), references
     first — the order `judge` sends them in and `prompt` describes. A model
     told only the ORDER counts a reference as a photo to judge (the proof
-    reviewer's lesson of 2026-10-19)."""
-    k = len(references)
-    return ([f"REFERENCE {i}/{k} — this kind of equipment when it is "
-             f"{'DIRTY' if state == 'dirty' else 'CLEAN'}. Not judged."
-             for i, state in enumerate(references, 1)]
-            + [f"PHOTO TO JUDGE {i}/{n_images}" for i in range(1, n_images + 1)])
+    reviewer's lesson of 2026-10-19). `machine` photos (the machine's own
+    setup photos) take the references' place."""
+    if machine:
+        head = [f"MACHINE {i}/{machine} — THE machine these photos must show, photographed clean "
+                f"when it was registered. Not judged." for i in range(1, machine + 1)]
+    else:
+        k = len(references)
+        head = [f"REFERENCE {i}/{k} — this kind of equipment when it is "
+                f"{'DIRTY' if state == 'dirty' else 'CLEAN'}. Not judged."
+                for i, state in enumerate(references, 1)]
+    return head + [f"PHOTO TO JUDGE {i}/{n_images}" for i in range(1, n_images + 1)]
 
 
 def prompt(*, n_images: int, name: str = "", note: str = "",
-           references: list[str] | tuple = (), omitted: int = 0) -> str:
+           references: list[str] | tuple = (), omitted: int = 0,
+           machine: int = 0, mode: str = "check") -> str:
     """The whole question. The model is told the equipment's NAME when the
     register has one — it says which machine in the frame is meant — and never
     its inventory number: a number it expects is a number it will «read». For
-    the same reason the text shows no example number at all."""
+    the same reason the text shows no example number at all.
+
+    `mode` (:data:`MODES`): «match» puts the machine's `machine` setup photos
+    ahead and asks first whether the photos show THAT machine; «setup» asks
+    whether the photos are all of ONE machine. «check» is the text as it was."""
     name = " ".join((name or "").split())[:200]
     note = " ".join((note or "").split())[:1000]
     refs = list(references)
     many = n_images > 1
     photos = f"{n_images} photos" if many else "one photo"
-    if refs:
+    if mode == "match" and machine:
+        intro = (
+            f"You are given {machine} MACHINE photo{'s' if machine > 1 else ''} and then {photos} to "
+            f"judge. Each image comes right after its own label: {_span('MACHINE', machine)}, then "
+            f"{_span('PHOTO TO JUDGE', n_images)}. Tell the images apart by these labels only.\n"
+            "The MACHINE photos show the one piece of equipment the photos to judge must be of, "
+            "photographed clean from a few sides when it was registered on the plant. Use them to "
+            "learn this machine — its kind, its shape, its colours, its main parts, its permanent "
+            "marks — and what it looks like clean. A MACHINE photo is NEVER judged: nothing seen in "
+            "it (its residue, its inventory number) goes into your answer. Every question below is "
+            "about the «PHOTO TO JUDGE» images only.")
+    elif mode == "setup":
+        intro = (f"You are given {photos} taken to REGISTER one piece of equipment on the plant: "
+                 "they will become the reference every later photo of this machine is compared "
+                 f"with. Each image comes right after its label: {_span('PHOTO TO JUDGE', n_images)}.")
+    elif refs:
         intro = (
             f"You are given {len(refs)} REFERENCE photo{'s' if len(refs) > 1 else ''} and then "
             f"{photos} to judge. Each image comes right after its own label: "
@@ -159,6 +211,36 @@ def prompt(*, n_images: int, name: str = "", note: str = "",
                   "above. A name in the register may be a brand, a model or a local word you do "
                   "not know: then it says nothing about the kind, and equipment is true"
                   if name else "")
+    if mode == "match" and machine:
+        alike = (
+            "  alike — is the subject of the «PHOTO TO JUDGE» images the machine of the MACHINE "
+            "photos?\n"
+            "    \"same\" — that machine, or one that looks just like it: the same kind, the same "
+            "model, the same shape and colours (two identical machines of one model count as "
+            "\"same\"). A different side, angle, distance or light, an open lid or door, a part "
+            "taken off, the machine now dirty, wet or in use — all still \"same\";\n"
+            "    \"different\" — plainly NOT that machine: another kind of equipment (a mixer "
+            "instead of a dough sheeter, a table instead of an oven) or a clearly different model — "
+            "a different shape, different colours, different main parts;\n"
+            "    \"unsure\" — it cannot be told (too dark, too close, too blurred to compare).\n"
+            "  Only a difference you actually SEE makes it \"different\". When unsure: \"unsure\".\n")
+        other = (" When alike is \"different\", say that the photos show another piece of "
+                 "equipment than the registered one, and what they show.")
+    elif mode == "setup":
+        alike = (
+            "  alike — do ALL the photos show the same single piece of equipment?\n"
+            "    \"same\" — every photo shows the same one machine (from different sides, angles "
+            "and distances — that is expected);\n"
+            "    \"different\" — the photos show two or more different pieces of equipment: another "
+            "kind, or a clearly different machine — a different shape, different colours, different "
+            "main parts;\n"
+            "    \"unsure\" — it cannot be told.\n"
+            "  Only a difference you actually SEE makes it \"different\". When unsure: \"unsure\".\n")
+        other = (" When alike is \"different\", say which photo shows other equipment than the "
+                 "rest.")
+    else:
+        alike = other = ""
+    ref_word = "MACHINE" if mode == "match" and machine else "reference"
     return f"""You inspect photos of production equipment in a bakery and confectionery plant. \
 Your one question: has this equipment been CLEANED — is it free of product residue — or not?
 
@@ -171,7 +253,7 @@ else is BACKGROUND and is never judged, however dirty it is: other machines, oth
 trolleys, trays and crates standing beside it, people, walls, the floor away from it.
   about — name the equipment in a few Uzbek words, Latin script (for example «xamir yoyish \
 apparati», «planetar mikser», «pech», «ish stoli»).
-  equipment — true when {shots_show} a piece of the plant's equipment: a machine, an oven, a \
+{alike}  equipment — true when {shots_show} a piece of the plant's equipment: a machine, an oven, a \
 proofer, a fridge or a freezer, a work table, a conveyor, a tool, a container, a trolley, \
 scales, a printer, a cleaning machine. false ONLY when no equipment is the subject at all — a \
 document, a screen, a person, an empty room, food alone{wrong_kind}. When unsure: true.
@@ -257,8 +339,8 @@ Cyrillic script), reason_ru (Russian), reason_en (English). One or two short pla
 each, no markdown, the same meaning in all four: what residue is seen and where — or that the \
 equipment is clean; for traces, name them. When it cannot be judged, say what is wrong with \
 the photo (too dark, blurred, too far away); when it is not the equipment, say what the photo \
-shows instead.{which} Say nothing about a reference photo, the background or the inventory \
-number."""
+shows instead.{other}{which} Say nothing about a {ref_word} photo, the background or the \
+inventory number."""
 
 
 # ── what the platform makes of the answer ────────────────────────────────────
@@ -278,6 +360,7 @@ class Verdict:
     inv_state: str | None = None
     reasons: dict = field(default_factory=dict)
     photos: int = 0
+    alike: str | None = None        # match / setup: same · different · unsure
     provider: str = ""
     model: str = ""
 
@@ -362,21 +445,31 @@ def inv_state(seen: list[str], expected: str) -> str | None:
 
 
 def verdict(out: dict, *, inv_code: str = "", photos: int = 0,
-            provider: str = "", model: str = "") -> Verdict:
+            provider: str = "", model: str = "", mode: str = "check") -> Verdict:
     """The model's answer → the platform's verdict. Pure: the same answer
     always gives the same verdict, so a stored answer can be judged again
-    under a changed rule without a photo being read twice."""
+    under a changed rule without a photo being read twice.
+
+    In «match» mode a photo of plainly ANOTHER machine (`alike` different) is
+    `other_machine`; in «setup» mode three photos that are not one machine are
+    `mixed`. Either says nothing about dirt — like `off_topic` — and is
+    «unclear»: take the photos again. «unsure» never rejects."""
     out = out if isinstance(out, dict) else {}
     is_equipment = out.get("equipment") is not False
     checkable = out.get("checkable") is not False
     level = _one_of(out.get("level"), LEVELS, "unknown")
     place = _one_of(out.get("place"), PLACE_LEVELS, "unseen")
     findings = clean_findings(out.get("findings"))
+    alike = _one_of(out.get("alike"), ALIKE, "unsure") if mode in ("match", "setup") else None
+    other = alike == "different"
 
     flags: list[str] = []
     if not is_equipment:
         # Whatever was graded was not equipment: nothing about dirt is said.
         flags.append("off_topic")
+    elif other:
+        # Not the registered machine / not one machine: its dirt is not the question.
+        flags.append("other_machine" if mode == "match" else "mixed")
     else:
         if level == "dirty":
             flags.append("dirty")
@@ -393,15 +486,16 @@ def verdict(out: dict, *, inv_code: str = "", photos: int = 0,
     else:
         status = "unclear"
 
+    graded = is_equipment and not other
     seen = clean_inv(out.get("inv")) if is_equipment else []
     return Verdict(
-        status=status, flags=flags, level=level if is_equipment else "unknown",
-        place=place if is_equipment else "unseen",
-        findings=findings if is_equipment else [],
+        status=status, flags=flags, level=level if graded else "unknown",
+        place=place if graded else "unseen",
+        findings=findings if graded else [],
         about=" ".join(str(out.get("about") or "").split())[:120],
         inv=seen, inv_state=inv_state(seen, inv_code),
         reasons={l: (str(out.get(f"reason_{l}") or "").strip()[:1500] or None) for l in LANGS},
-        photos=photos, provider=provider, model=model,
+        photos=photos, provider=provider, model=model, alike=alike,
     )
 
 
@@ -435,7 +529,7 @@ def available() -> bool:
 
 
 def judge(images: list, *, name: str = "", inv_code: str = "", note: str = "",
-          references: list | tuple = (), assign=None) -> Verdict:
+          references: list | tuple = (), machine: list | tuple = (), assign=None) -> Verdict:
     """Judge ONE item from its photos.
 
     `images` — [(bytes, mime), …], the photos filed for it (the first
@@ -443,7 +537,10 @@ def judge(images: list, *, name: str = "", inv_code: str = "", note: str = "",
     its inventory number there, compared with what is read off the photo and
     never shown to the model; `note` — the plant's own rule for this item,
     where one is written; `references` — [(bytes, mime, "clean" | "dirty"), …],
-    photos of this kind of equipment in a known state.
+    photos of this kind of equipment in a known state; `machine` —
+    [(bytes, mime), …], THIS machine's own setup photos («match» mode: a photo
+    of another machine is `other_machine`). Given, they take the references'
+    place.
 
     Raises the AI callers' errors (`gemini.GeminiError`; `GeminiQuotaError`
     means stop and try later) and ValueError when no photo is given."""
@@ -452,16 +549,43 @@ def judge(images: list, *, name: str = "", inv_code: str = "", note: str = "",
         raise ValueError("no photos to judge")
     omitted = max(0, len(images) - MAX_IMAGES)
     images = [_upright(raw, mime) for raw, mime in images[:MAX_IMAGES]]
-    refs = [(*_upright(r[0], r[1]), "dirty" if (r[2] if len(r) > 2 else "") == "dirty" else "clean")
-            for r in references or [] if r and r[0]][:MAX_REFERENCES]
+    own = [_upright(m[0], m[1]) for m in machine or [] if m and m[0]][:MAX_MACHINE]
+    refs = [] if own else [
+        (*_upright(r[0], r[1]), "dirty" if (r[2] if len(r) > 2 else "") == "dirty" else "clean")
+        for r in references or [] if r and r[0]][:MAX_REFERENCES]
+    mode = "match" if own else "check"
     a = assign or active()
-    labels = image_labels([r[2] for r in refs], len(images))
+    labels = image_labels([r[2] for r in refs], len(images), machine=len(own))
     sent = [(raw, mime, label) for (raw, mime), label in
-            zip([(r[0], r[1]) for r in refs] + images, labels)]
+            zip(own + [(r[0], r[1]) for r in refs] + images, labels)]
     out = ai_features.generate_json(
         FEATURE,
         prompt(n_images=len(images), name=name, note=note,
-               references=[r[2] for r in refs], omitted=omitted),
-        sent, SCHEMA, assign=a)
+               references=[r[2] for r in refs], omitted=omitted, machine=len(own), mode=mode),
+        sent, schema(mode), assign=a)
     return verdict(out, inv_code=inv_code, photos=len(images),
-                   provider=a.provider, model=a.model)
+                   provider=a.provider, model=a.model, mode=mode)
+
+
+def judge_setup(images: list, *, name: str = "", assign=None) -> Verdict:
+    """Read the photos an Automation Specialist registers a machine with
+    (2026-12-16): are they ONE machine (`mixed` when not), readable, and
+    CLEAN? The setup is accepted only on a «clean» verdict with no `mixed` —
+    :func:`setup_ok`. Raises as :func:`judge` does."""
+    images = [(i[0], i[1]) for i in images or [] if i and i[0]]
+    if not images:
+        raise ValueError("no photos to judge")
+    images = [_upright(raw, mime) for raw, mime in images[:MAX_MACHINE]]
+    a = assign or active()
+    labels = image_labels([], len(images))
+    out = ai_features.generate_json(
+        FEATURE, prompt(n_images=len(images), name=name, mode="setup"),
+        [(raw, mime, label) for (raw, mime), label in zip(images, labels)],
+        schema("setup"), assign=a)
+    return verdict(out, photos=len(images), provider=a.provider, model=a.model, mode="setup")
+
+
+def setup_ok(v: Verdict | dict) -> bool:
+    """Does a setup verdict register the machine? One machine, judged, clean."""
+    d = v.as_dict() if isinstance(v, Verdict) else (v or {})
+    return d.get("status") == "clean" and not (d.get("flags") or [])

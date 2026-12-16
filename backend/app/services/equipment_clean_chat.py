@@ -47,6 +47,7 @@ _T = {
         "head": "📷 Uskunalar tozaligi",
         "done": "Tayyor: {d} / {n}",
         "none": "Sizga uskuna biriktirilmagan.",
+        "waiting": "{n} ta uskunangiz hali sozlanmagan — sozlangach shu yerda chiqadi.",
         "all_done": "Bugungi barcha raundlar topshirildi.",
         "refresh": "↻ Yangilash",
         "list": "Ro'yxat",
@@ -58,6 +59,7 @@ _T = {
         "head": "📷 Ускуналар тозалиги",
         "done": "Тайёр: {d} / {n}",
         "none": "Сизга ускуна бириктирилмаган.",
+        "waiting": "{n} та ускунангиз ҳали созланмаган — созлангач шу ерда чиқади.",
         "all_done": "Бугунги барча раундлар топширилди.",
         "refresh": "↻ Янгилаш",
         "list": "Рўйхат",
@@ -69,6 +71,7 @@ _T = {
         "head": "📷 Чистота оборудования",
         "done": "Готово: {d} / {n}",
         "none": "За вами не закреплено оборудование.",
+        "waiting": "Ещё не настроено оборудования за вами: {n} — после настройки оно появится здесь.",
         "all_done": "Все раунды на сегодня сданы.",
         "refresh": "↻ Обновить",
         "list": "Список",
@@ -80,6 +83,7 @@ _T = {
         "head": "📷 Equipment cleanliness",
         "done": "Done: {d} / {n}",
         "none": "No equipment is assigned to you.",
+        "waiting": "{n} of your machines are not set up yet — they appear here once they are.",
         "all_done": "Every round of today is sent.",
         "refresh": "↻ Refresh",
         "list": "List",
@@ -145,16 +149,21 @@ def _label(i: dict, lang: str, two_shifts: bool) -> str:
     return f"{mark} {name}{end}"
 
 
-def render(items: list[dict], lang: str, page: int = 0):
-    """The list as (text, keyboard) from the page's own items — no database."""
+def render(items: list[dict], lang: str, page: int = 0, waiting: int = 0):
+    """The list as (text, keyboard) from the page's own items — no database.
+    `waiting` counts the person's slots not set up yet (2026-12-16), said
+    under the list so a machine missing from it is not a mystery."""
+    later = _t(lang, "waiting").format(n=waiting) if waiting else ""
     if not items:
-        return f"{_t(lang, 'head')}\n\n{_t(lang, 'none')}", None
+        return f"{_t(lang, 'head')}\n\n{later or _t(lang, 'none')}", None
     owed = sorted((i for i in items if i["round"] is not None),
                   key=lambda i: (_RANK.get(i["status"], 4), i.get("opens_at") or "",
                                  i["name"].lower(), i["shift"]))
     lines = [_t(lang, "head"), _t(lang, "done").format(d=len(items) - len(owed), n=len(items))]
     if not owed:
         lines.append(_t(lang, "all_done"))
+    if later:
+        lines.append(later)
     two = len({i["shift"] for i in items}) > 1
     pages = max(1, -(-len(owed) // PER_PAGE))
     page = min(max(int(page), 0), pages - 1)
@@ -172,7 +181,8 @@ def render(items: list[dict], lang: str, page: int = 0):
 
 def screen(db, tid: int, lang: str, page: int = 0):
     """The account's list today, as (text, keyboard)."""
-    return render(ecd.mine_items(db, account_vids(db, tid)), lang, page)
+    vids = account_vids(db, tid)
+    return render(ecd.mine_items(db, vids), lang, page, len(ecd.waiting_items(db, vids)))
 
 
 def reminder_kb(slots: list[tuple[str, int, int]], lang: str) -> types.InlineKeyboardMarkup:
@@ -213,8 +223,11 @@ def notify_verdict(db, c: Optional[EquipmentCheck]) -> None:
     if c.status in ecd.AGAIN:
         machine = " · ".join(x for x in (ecd.title(e), e.inv_code or "") if x)
         verdict = c.verdict or {}
-        # a sending the AI could not read at all is said as that, as the page says it
-        nkey = "equipment_ai_failed" if "ai_failed" in (verdict.get("flags") or []) else f"equipment_{c.status}"
+        # a sending the AI could not read at all is said as that, as the page says it;
+        # a photo of another machine than its setup photos, as that (2026-12-16)
+        flags = verdict.get("flags") or []
+        nkey = ("equipment_ai_failed" if "ai_failed" in flags
+                else "equipment_other" if "other_machine" in flags else f"equipment_{c.status}")
         notify_profile(db, c.author_key, nkey,
                        {"machine": machine, "round": rnd, "n": ecd.PHOTOS,
                         "reasons": verdict.get("reasons") or {}},

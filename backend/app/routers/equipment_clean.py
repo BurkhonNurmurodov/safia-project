@@ -4,7 +4,9 @@ docs/equipment-clean.md «The daily page»).
 
 Page key `equipment-clean`: top- and shift-managers by role, admins, personal
 grants — and every profile tied to some machine's «Mas'ul shaxs», who sends
-that machine's photos here (`capability_pages`)."""
+that machine's photos here (`capability_pages`), and the Automation Specialists
+(`equipment.setup`), who register each machine with its setup photos on
+«Sozlash» (services/equipment_setup.py, 2026-12-16)."""
 from __future__ import annotations
 
 import logging
@@ -18,11 +20,12 @@ from sqlalchemy.orm import Session
 from app import identity
 from app.capabilities import require_page_admin
 from app.database import get_db
-from app.models import Equipment, EquipmentCheck, EquipmentCheckPhoto
+from app.models import Equipment, EquipmentCheck, EquipmentCheckPhoto, EquipmentSetup, EquipmentSetupPhoto
 from app.permissions import require_page
 from app.services import action_log, equipment_cells, factory_scope
 from app.services import equipment_clean_day as ecd
 from app.services import equipment_clean_rounds as ecr
+from app.services import equipment_setup
 
 log = logging.getLogger(__name__)
 
@@ -156,6 +159,7 @@ def set_times(body: TimesIn, db: Session = Depends(get_db),
         old = getattr(e, col)
         if old != value:
             setattr(e, col, value)
+            ecd.sync_ready(e)     # windows set or cleared: the slot starts / stops owing
             changed.append((e.id, ecd.title(e), old))
     db.commit()
     for eid, name, old in changed:
@@ -163,6 +167,62 @@ def set_times(body: TimesIn, db: Session = Depends(get_db),
                           target_kind="equipment", target_id=eid, target_name=name,
                           changes=[(col, old, value)])
     return {"changed": len(changed), "times": value}
+
+
+# ── «Sozlash»: the machines' setup photos (2026-12-16) ───────────────────────
+def _setup_guard(db: Session, caller: dict) -> None:
+    if not equipment_setup.can_setup(db, caller):
+        raise HTTPException(status_code=403, detail="Setup access required")
+
+
+@router.get("/setup")
+def setup_list(db: Session = Depends(get_db), caller: dict = Depends(_page)):
+    """«Sozlash»: every machine in reach with its setup photos and, per shift,
+    what it still lacks before its person owes photos."""
+    _setup_guard(db, caller)
+    return equipment_setup.machines(db, caller)
+
+
+@router.post("/{eid}/setup")
+def setup_send(eid: int, photos: list[UploadFile] = File(default=[]), taken: list[str] = Form(default=[]),
+               db: Session = Depends(get_db), caller: dict = Depends(_page)):
+    """Register a machine with exactly three photos of it, clean (`taken` as on
+    a daily sending). The AI reads them off the request; the answer is the
+    row's `last` / `setup` on the next read of the list."""
+    _setup_guard(db, caller)
+    e = _item(db, eid)
+    units = equipment_setup.reach(db, caller)
+    if units is not None and ecd.unit_of(e, equipment_cells.cells(db))[1] not in units:
+        raise HTTPException(status_code=403, detail="Not in your reach")
+    key = identity.viewer_profile_key(db, caller)
+    files = [f.file.read(ecd.MAX_BYTES + 1) for f in photos]
+    try:
+        s = equipment_setup.send(db, e, key, identity.profile_display_name(db, key) or "", files, taken=taken)
+    except ecd.Refused as r:
+        raise HTTPException(status_code=r.status, detail={"code": r.code, "slot": r.slot, "at": r.at})
+    equipment_setup.kick(s.id)
+    return {"id": s.id, "status": s.status}
+
+
+@router.get("/setup-photo/{pid}")
+def setup_photo(pid: int, s: Optional[str] = Query(default=None), db: Session = Depends(get_db),
+                caller: dict = Depends(_page)):
+    """One setup photo — `s=thumb` the tile. Kept by the browser like a
+    sending's (app/browser_cache.py)."""
+    p = db.get(EquipmentSetupPhoto, pid)
+    st = db.get(EquipmentSetup, p.setup_id) if p else None
+    e = db.get(Equipment, st.equipment_id) if st else None
+    if not e or not equipment_setup.may_read(db, caller, identity.viewer_profile_key(db, caller), e):
+        raise HTTPException(status_code=404, detail="No photo")
+    held = (p.file_id, p.thumb_id, p.data)
+    db.rollback()  # hand the connection back for the network wait
+    try:
+        data = ecd.photo_bytes(*held, thumb=s == "thumb")
+    except Exception as exc:  # noqa: BLE001 — Telegram unreachable or the file gone
+        log.info("equipment setup: photo %s not given — %s", pid, exc)
+        raise HTTPException(status_code=502, detail="Photo not available")
+    return Response(content=data, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 @router.get("/photo/{pid}")

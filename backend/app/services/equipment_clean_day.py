@@ -46,6 +46,16 @@ card; the managers' day opens on the machines that are NOT fine yet.
   the cells' «Smena vaqtlari»: shift 2's first default round is at 17:10.
 - A photo the item was sent with before is refused (`sha`), and so is one whose
   camera clock is more than :data:`OLD_AFTER` behind the sending.
+- **A slot owes only once it is SET UP (2026-12-16, «Sozlash»)**: the machine
+  has its setup photos (an Automation Specialist's three photos of it, clean —
+  `services/equipment_setup.py`), the shift has its person AND its three
+  windows (its own or the defaults, :func:`times_of`). The moment that became true is `equipment.ready1_at` / `ready2_at`
+  (:func:`sync_ready`; a new person starts afresh). From that moment the slot
+  owes the round whose window is still running and every later one — a round
+  whose window had already passed is not owed (:func:`first_round`); a day
+  before :data:`SETUP_FROM` is read as it was. Every daily sending of a set-up
+  machine is judged BESIDE its setup photos: a photo of another machine comes
+  back «unclear» (`other_machine`) and the round is sent again.
 """
 from __future__ import annotations
 
@@ -79,6 +89,8 @@ OLD_AFTER = timedelta(hours=12)             # a camera clock further behind = an
 SHIFTS = (1, 2)                             # a machine's two slots, one person each
 STATUSES = ("pending", "clean", "dirty", "unclear", "broken")  # broken: rows before 2026-12-08 only
 ROUND_DONE = ("clean", "broken")            # nothing more is asked of the round
+SETUP_FROM = date(2026, 12, 16)             # the first day a slot owes only once set up
+NEEDS = ("photos", "person", "times")       # what a slot lacks before it owes (:func:`missing`)
 AGAIN = ("dirty", "unclear")                # cleaned / re-shot, the round is sent again
 NOTE_MAX = 300
 MAX_TRIES = 6                               # AI failures before the sending reads «noaniq»
@@ -222,22 +234,109 @@ def rounds_on(day: date) -> int:
     return ROUNDS if day >= ROUNDS_FROM else 1
 
 
-def round_state(checks: list[EquipmentCheck], n: int) -> tuple[list[str], Optional[int]]:
+def round_state(checks: list[EquipmentCheck], n: int,
+                first: Optional[int] = 1) -> tuple[list[str], Optional[int]]:
     """A slot's rounds on one day from its sendings that day (oldest first):
     each round's answer — its latest sending's status, «todo» while it has none
     — and the round owed now: the first not done, None once all `n` are. The
     rounds keep their order; WHEN the owed round opens is its window's
-    (:func:`windows`, read by the caller)."""
+    (:func:`windows`, read by the caller). A round before `first` is not owed
+    (:func:`first_round`) — «skip» where nothing was sent; `first` None owes
+    none of them."""
     last: dict[int, EquipmentCheck] = {}
     for c in checks:
         last[c.round_no or 1] = c
     states = [last[r].status if r in last else "todo" for r in range(1, n + 1)]
-    now = next((r for r, st in enumerate(states, start=1) if st not in ROUND_DONE), None)
+    begin = n + 1 if first is None else first
+    states = [("skip" if st == "todo" and r < begin else st) for r, st in enumerate(states, start=1)]
+    now = next((r for r, st in enumerate(states, start=1) if r >= begin and st not in ROUND_DONE), None)
     return states, now
 
 
 def title(e: Equipment) -> str:
     return e.name_real or e.name_doc or f"#{e.id}"
+
+
+# ── is the slot owed (2026-12-16, «Sozlash») ─────────────────────────────────
+def ready_at(e: Equipment, shift: int) -> Optional[datetime]:
+    """When slot (`e`, `shift`) started owing its rounds — None: it owes nothing."""
+    return e.ready2_at if shift == 2 else e.ready1_at
+
+
+def _set_ready(e: Equipment, shift: int, value: Optional[datetime]) -> None:
+    if shift == 2:
+        e.ready2_at = value
+    else:
+        e.ready1_at = value
+
+
+def missing(e: Equipment, shift: int) -> list[str]:
+    """What slot (`e`, `shift`) lacks before it owes (:data:`NEEDS`, in that
+    order): the machine's setup photos, the shift's person, its three windows."""
+    out = []
+    if not e.setup_id:
+        out.append("photos")
+    if not person_of(e, shift)[0]:
+        out.append("person")
+    try:
+        whole = len(parse_times(times_of(e, shift))) == ROUNDS
+    except ValueError:
+        whole = False
+    if not whole:
+        out.append("times")
+    return out
+
+
+def sync_ready(e: Equipment, now: Optional[datetime] = None, reset: Iterable[int] = ()) -> bool:
+    """Bring `e.ready1_at` / `ready2_at` in step with the register: a slot that
+    has everything starts owing NOW (or keeps the moment it started), one that
+    lost anything owes nothing; a shift in `reset` — its person changed —
+    starts afresh now. Never commits; True when anything changed."""
+    now = now or datetime.now(TZ)
+    reset = set(reset or ())
+    changed = False
+    for shift in SHIFTS:
+        cur = ready_at(e, shift)
+        new = None if missing(e, shift) else (now if cur is None or shift in reset else cur)
+        if new != cur:
+            _set_ready(e, shift, new)
+            changed = True
+    return changed
+
+
+def sync_all(db: Session, now: Optional[datetime] = None) -> int:
+    """Every machine brought in step (the rounds pass, each minute) — a
+    safety net under the writes that call :func:`sync_ready` themselves; it
+    never restarts a slot."""
+    n = 0
+    for e in db.query(Equipment).order_by(Equipment.id):
+        n += sync_ready(e, now)
+    if n:
+        db.commit()
+        forget()
+    return n
+
+
+def first_round(e: Equipment, shift: int, day: date, starts: dict,
+                wins: Optional[list] = None) -> Optional[int]:
+    """The first round slot (`e`, `shift`) owes on its shift-day `day` — None
+    when it owes none that day. Set up before the day began: round 1. Set up
+    during it: the round whose window had not ended yet (the operator,
+    2026-12-16: «Immediately» — a window already passed is not owed). A day
+    before :data:`SETUP_FROM` owes from round 1, as it always did."""
+    if day < SETUP_FROM:
+        return 1
+    at = ready_at(e, shift)
+    if at is None:
+        return None
+    t0 = day_start(day, shift, starts)
+    if at <= t0:
+        return 1
+    if at >= t0 + timedelta(days=1):
+        return None
+    if not wins:
+        return 1
+    return next((r for r, (_a, due) in enumerate(wins, start=1) if due > at), None)
 
 
 # ── who is responsible ───────────────────────────────────────────────────────
@@ -389,7 +488,7 @@ def _check_wire(c: EquipmentCheck, photo_ids: list[int], sent: int) -> dict:
         "by": c.author_name or "", "by_key": c.author_key,
         "photos": photo_ids, "sent": sent,
         "waiting": bool(c.status == "pending" and c.error),
-        "verdict": {k: v.get(k) for k in ("flags", "level", "place", "findings", "reasons", "inv_state")}
+        "verdict": {k: v.get(k) for k in ("flags", "level", "place", "findings", "reasons", "inv_state", "alike")}
         if v else None,
     }
 
@@ -423,20 +522,24 @@ def slot_checks(db: Session, slots: list[tuple[int, int, date]]) -> dict[tuple, 
 
 
 def slot_state(cs: list[EquipmentCheck], wins, day: date, now: datetime,
-               start: Optional[datetime] = None) -> dict:
+               start: Optional[datetime] = None, first: Optional[int] = 1) -> dict:
     """Where a slot stands: each round's answer, the round owed now, and the
     slot's one state — the owed round's answer, «wait» while its window (or,
     with no window, its shift-day — `start`: the night shift on the day's
     board before 20:00) has not opened, «late» while it is unsent past its
-    window, «clean» once all are."""
-    states, owed = round_state(cs, rounds_on(day))
+    window, «clean» once all are, «off» when the day owes none of them
+    (`first` None — the machine is not set up)."""
+    states, owed = round_state(cs, rounds_on(day), first)
     opens = due = None
     if owed and wins and owed <= len(wins):
         opens, due = wins[owed - 1]
     elif owed and start is not None and now < start:
         opens = start
     if owed is None:
-        status = "clean" if states[-1] == "clean" else states[-1]
+        if first is None:
+            status = "off"
+        else:
+            status = "clean" if states[-1] == "clean" else states[-1]
     else:
         status = states[owed - 1]
         if status == "todo" and opens and now < opens:
@@ -453,15 +556,36 @@ def unit_of(e: Equipment, by_code: dict) -> tuple[dict, Optional[int]]:
     return link, (first.get("unit") if first else None)
 
 
+def _roll_rounds(db: Session, slots: list[tuple[int, int, date]]) -> dict[tuple, list[int]]:
+    """{(item, shift, day): the rounds its roll holds} — which rounds a past
+    day OWED, whatever the register says now."""
+    from app.models import EquipmentRound
+    out: dict[tuple, list[int]] = {}
+    if not slots:
+        return out
+    want = set(slots)
+    for eid, shift, day, r in (db.query(EquipmentRound.equipment_id, EquipmentRound.shift,
+                                        EquipmentRound.day, EquipmentRound.round_no)
+                               .filter(EquipmentRound.day.in_(sorted({d for _, _, d in slots})),
+                                       EquipmentRound.equipment_id.in_(sorted({i for i, _, _ in slots})))):
+        if (eid, shift, day) in want:
+            out.setdefault((eid, shift, day), []).append(r)
+    return out
+
+
 def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[datetime] = None) -> list[dict]:
     """Each (machine, shift, day) slot as the page draws it."""
+    from app.services import equipment_setup
     now = now or datetime.now(TZ)
     starts = shift_starts(db)
+    current = {s: shift_day(db, s, now, starts) for s in SHIFTS}
     by_code = equipment_cells.cells(db)
     factory_of = dict(db.query(Manager.id, Manager.factory_id).all())
     people = profiles_by_vid(db, [person_of(e, s)[0] for e, s, _ in slots])
     sent = slot_checks(db, [(e.id, s, d) for e, s, d in slots])
+    roll = _roll_rounds(db, [(e.id, s, d) for e, s, d in slots if d < current[s]])
     photos = _photo_ids(db, [cs[-1].id for cs in sent.values()])
+    setups = equipment_setup.photo_ids(db, {e.setup_id for e, _, _ in slots if e.setup_id})
     f = lambda t: t.astimezone(TZ).strftime("%H:%M")   # noqa: E731
     out = []
     for e, shift, day in slots:
@@ -470,7 +594,12 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
         cs = sent.get((e.id, shift, day), [])
         c = cs[-1] if cs else None
         wins = windows(e, shift, day, starts)
-        st = slot_state(cs, wins, day, now, day_start(day, shift, starts))
+        first = first_round(e, shift, day, starts, wins)
+        if first is None and day < current[shift] and (e.id, shift, day) in roll:
+            # a past day the register no longer explains (a new person since):
+            # its roll says what it owed
+            first = min(roll[(e.id, shift, day)])
+        st = slot_state(cs, wins, day, now, day_start(day, shift, starts), first)
         out.append({
             "id": e.id, "shift": shift, "key": f"{e.id}:{shift}", "day": day.isoformat(),
             "name": title(e), "inv": e.inv_code or "", "serial": e.serial or "",
@@ -485,11 +614,13 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
             "opens_at": st["opens"].isoformat() if st["opens"] and st["status"] == "wait" else None,
             "due_at": st["due"].isoformat() if st["due"] else None,
             "check": _check_wire(c, photos.get(c.id, []), len(cs)) if c else None,
+            "setup": setups.get(e.setup_id, []) if e.setup_id else [],
         })
     return out
 
 
-_ORDER = {"dirty": 0, "unclear": 1, "late": 2, "todo": 3, "pending": 4, "wait": 5, "broken": 6, "clean": 7}
+_ORDER = {"dirty": 0, "unclear": 1, "late": 2, "todo": 3, "pending": 4, "wait": 5, "broken": 6, "clean": 7,
+          "off": 8}
 
 
 def _mine_order(i: dict) -> tuple:
@@ -498,22 +629,47 @@ def _mine_order(i: dict) -> tuple:
             i.get("opens_at") or "", i["name"].lower(), i["shift"])
 
 
+def _named(db: Session, vids: set[str]) -> list[tuple[Equipment, int]]:
+    rows = (db.query(Equipment)
+            .filter(or_(Equipment.responsible_id.in_(vids), Equipment.responsible2_id.in_(vids)))
+            .order_by(Equipment.id).all())
+    return [(e, s) for e in rows for s in SHIFTS if person_of(e, s)[0] in vids]
+
+
 def mine_items(db: Session, vids: Iterable[str], starts: Optional[dict] = None) -> list[dict]:
-    """The slots these people answer for, each on its shift's current day — the
-    page's «Mening uskunalarim» and the bot's list (`equipment_clean_chat`) are
-    this one answer, so the chat never names a machine the page does not."""
+    """The slots these people answer for and OWE, each on its shift's current
+    day — the page's «Mening uskunalarim» and the bot's list
+    (`equipment_clean_chat`) are this one answer, so the chat never names a
+    machine the page does not. A slot not set up yet is :func:`waiting_items`'."""
     vids = {v for v in vids if v}
     if not vids:
         return []
     starts = starts or shift_starts(db)
-    rows = (db.query(Equipment)
-            .filter(or_(Equipment.responsible_id.in_(vids), Equipment.responsible2_id.in_(vids)))
-            .order_by(Equipment.id).all())
-    slots = [(e, s, shift_day(db, s, starts=starts)) for e in rows for s in SHIFTS
-             if person_of(e, s)[0] in vids]
-    items = _items(db, slots) if slots else []
+    slots = [(e, s, shift_day(db, s, starts=starts)) for e, s in _named(db, vids) if ready_at(e, s)]
+    items = [i for i in (_items(db, slots) if slots else []) if i["status"] != "off"]
     items.sort(key=_mine_order)
     return items
+
+
+def waiting_items(db: Session, vids: Iterable[str], starts: Optional[dict] = None) -> list[dict]:
+    """The slots these people are named to that owe nothing TODAY — the machine
+    or the shift is not set up yet (`needs`: :func:`missing`), or it was set up
+    after the day's last window («tomorrow»). Said on the page and in the chat,
+    so a person named to a machine knows why it is not on their list."""
+    vids = {v for v in vids if v}
+    if not vids:
+        return []
+    starts = starts or shift_starts(db)
+    out = []
+    for e, s in _named(db, vids):
+        day = shift_day(db, s, starts=starts)
+        if ready_at(e, s) and first_round(e, s, day, starts, windows(e, s, day, starts)) is not None:
+            continue                       # on :func:`mine_items`' list
+        needs = missing(e, s)
+        out.append({"id": e.id, "shift": s, "key": f"{e.id}:{s}", "name": title(e),
+                    "inv": e.inv_code or "", "needs": needs, "tomorrow": not needs})
+    out.sort(key=lambda i: (i["name"].lower(), i["shift"]))
+    return out
 
 
 def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Optional[date]) -> dict:
@@ -523,15 +679,18 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
     responsible person alone). `unassigned` counts, per shift, the machines in
     reach nobody answers for."""
     from app.capabilities import page_admin
+    from app.services import equipment_setup
     starts = shift_starts(db)
     now_day = board_today(db, starts)
     board_ok = sees_board(db, payload)
     vid = profile_vid(db, viewer_key)
     out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "rounds": rounds_on(now_day),
-                 "admin": page_admin(db, payload, PAGE), "mine": None, "board": None}
+                 "admin": page_admin(db, payload, PAGE), "can_setup": equipment_setup.can_setup(db, payload),
+                 "mine": None, "board": None}
     items = mine_items(db, [vid], starts)
-    if items:
-        out["mine"] = {"day": now_day.isoformat(), "items": items}
+    waiting = waiting_items(db, [vid], starts)
+    if items or waiting:
+        out["mine"] = {"day": now_day.isoformat(), "items": items, "waiting": waiting}
     if board_ok:
         d = min(day or now_day, now_day)
         units = reach_units(db, payload)
@@ -542,10 +701,17 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
                 continue
             rows.append(e)
         items = _items(db, [(e, s, d) for e in rows for s in SHIFTS if person_of(e, s)[0]])
+        # a slot the day owed nothing (not set up) is listed only where it was sent
+        items = [i for i in items if i["status"] != "off" or i["check"]]
         items.sort(key=lambda i: (_ORDER.get(i["status"], 9), i["name"].lower(), i["shift"]))
         unassigned = {str(s): sum(1 for e in rows if not person_of(e, s)[0]) for s in SHIFTS}
+        # what stands between the named slots and their photos (2026-12-16)
+        setup = {"photos": sum(1 for e in rows if not e.setup_id
+                               and any(person_of(e, s)[0] for s in SHIFTS)),
+                 "times": {str(s): sum(1 for e in rows if person_of(e, s)[0]
+                                       and "times" in missing(e, s)) for s in SHIFTS}}
         out["board"] = {"day": d.isoformat(), "items": items, "unassigned": unassigned,
-                        "machines": len(rows)}
+                        "setup": setup, "machines": len(rows)}
     return out
 
 
@@ -643,7 +809,13 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
             .order_by(EquipmentCheck.id).all())
     if sent and sent[-1].status == "pending":
         raise Refused("pending", status=409)
-    st = slot_state(sent, windows(e, shift, day, starts), day, now_tz)
+    wins = windows(e, shift, day, starts)
+    first = first_round(e, shift, day, starts, wins)
+    if first is None:
+        # not set up (2026-12-16): the machine's photos, the shift's person or
+        # its windows are missing — or it was set up after today's last window
+        raise Refused("not_ready", status=409)
+    st = slot_state(sent, wins, day, now_tz, first=first)
     if st["owed"] is None:
         raise Refused("done", status=409)
     if st["status"] == "wait":
@@ -771,6 +943,10 @@ def process(check_id: int) -> None:
                     p.file_id, p.thumb_id, p.tg_message_id = relayed
                     db.commit()
 
+            # the machine's own setup photos: a photo of another machine is sent back
+            from app.services import equipment_setup
+            setup_id = e.setup_id
+            own = equipment_setup.machine_photos(db, setup_id) if setup_id else []
             c = db.get(EquipmentCheck, check_id)
             if c.status == "pending" and not equipment_clean.available():
                 # the AI is switched off on «AI kalitlari»: the page says it has
@@ -783,7 +959,9 @@ def process(check_id: int) -> None:
                            .order_by(EquipmentCheckPhoto.slot)) if raw]
                 db.commit()
                 try:
-                    v = equipment_clean.judge(images, name=name, inv_code=inv)
+                    machine = equipment_setup.photo_bytes_of(own) if own else []
+                    v = equipment_clean.judge(images, name=name, inv_code=inv,
+                                              **({"machine": machine} if machine else {}))
                 except GeminiQuotaError as exc:
                     c = db.get(EquipmentCheck, check_id)
                     c.error = f"quota: {exc}"[:200]
@@ -798,7 +976,7 @@ def process(check_id: int) -> None:
                 else:
                     c = db.get(EquipmentCheck, check_id)
                     c.status = v.status if v.status in STATUSES else "unclear"
-                    c.verdict = v.as_dict()
+                    c.verdict = {**v.as_dict(), "setup_id": setup_id if machine else None}
                     c.error = None
                     c.judged_at = datetime.now(timezone.utc)
                 db.commit()
@@ -846,6 +1024,12 @@ def sweep() -> None:
                             EquipmentCheckPhoto.file_id.is_(None))}
     for cid in sorted(waiting):
         _safely(cid)
+    # the setup photos waiting for the AI or the channel (2026-12-16)
+    try:
+        from app.services import equipment_setup
+        equipment_setup.sweep()
+    except Exception:  # noqa: BLE001
+        log.exception("equipment clean: the setup sweep failed")
 
 
 def register_jobs() -> None:

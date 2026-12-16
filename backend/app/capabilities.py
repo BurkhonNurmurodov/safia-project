@@ -187,6 +187,12 @@ SAP_SLOT_CAPS = tuple(sap_slot_cap(f, s) for f, s in SAP_SLOTS)
 # of the next month. Whoever holds it WITHOUT ``page.admin.audits`` is a
 # technologist there: the technical kind only, landing on «Jarimalar».
 CAP_AUDIT_FINES       = "audits.fines"
+# «Uskunalar tozaligi — Sozlash» (the operator, 2026-12-16): register a machine
+# with three photos of it, clean, that every daily photo is then compared with
+# — the Automation Specialists' power (given through their special role). A
+# machine's responsible people owe nothing until it is set up. Plant-wide: a
+# specialist sets up any machine in their reach.
+CAP_EQUIPMENT_SETUP   = "equipment.setup"
 
 # Page-view grants: one per page key, ids built from the page so the catalog
 # never drifts from permissions.PAGE_KEYS.
@@ -342,6 +348,10 @@ CAPABILITIES = [
     # doors in routers/production.py (the upload and the register's READ).
     {"key": CAP_PROD_UPLOAD,       "group": "production", "pages": [],
      "tab": "production", "scoped": False, "page": None},
+    # Opens «Uskunalar tozaligi» on its «Sozlash» tab alone — the machines and
+    # their setup photos; the board stays the page's own grant.
+    {"key": CAP_EQUIPMENT_SETUP,   "group": "production", "pages": ["equipment-clean"],
+     "tab": None, "scoped": False, "page": None},
 ] + [
     # `sap_slot` [plant, shift] names the row on the Permissions tab
     # (utils/capLabel.js) — no caps.* strings per plant.

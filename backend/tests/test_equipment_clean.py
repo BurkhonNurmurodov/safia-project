@@ -220,8 +220,37 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(len(v.about), 120)
         self.assertEqual(v.reasons, {"uz": "Un bor.", "uz_cyrl": "Тоза.", "ru": None, "en": None})
         self.assertEqual((v.photos, v.provider, v.model), (2, "claude", "m"))
-        self.assertEqual(set(v.as_dict()), {"status", "flags", "level", "place", "findings", "about",
+        self.assertEqual(set(v.as_dict()), {"status", "flags", "level", "place", "findings", "about", "alike",
                                             "inv", "inv_state", "reasons", "photos", "provider", "model"})
+
+    def test_another_machine_is_sent_again_and_its_dirt_is_not_the_question(self):
+        """«Different kind or look» (2026-12-16): against the machine's own setup
+        photos, a plainly different machine is `other_machine` — unclear, the
+        round sent again; «unsure» never rejects; the bench's reading ignores it."""
+        dirty = dict(level="dirty", place="dirty", findings=[_f("working", "flour", "heavy")])
+        v = ec.verdict(_answer(alike="different", **dirty), mode="match")
+        self.assertEqual((v.status, v.flags, v.alike), ("unclear", ["other_machine"], "different"))
+        self.assertEqual((v.level, v.place, v.findings), ("unknown", "unseen", []))
+        self.assertEqual(ec.verdict(_answer(alike="unsure"), mode="match").status, "clean")
+        self.assertEqual(ec.verdict(_answer(alike="bogus"), mode="match").alike, "unsure")
+        self.assertEqual(ec.verdict(_answer(alike="same", **dirty), mode="match").flags, ["dirty"])
+        # not equipment at all stays off_topic, whatever it is compared with
+        self.assertEqual(ec.verdict(_answer(equipment=False, alike="different"), mode="match").flags,
+                         ["off_topic"])
+        v = ec.verdict(_answer(alike="different"))
+        self.assertEqual((v.status, v.alike), ("clean", None))
+
+    def test_a_setup_is_one_clean_readable_machine(self):
+        ok = ec.verdict(_answer(alike="same"), mode="setup")
+        self.assertTrue(ec.setup_ok(ok))
+        self.assertTrue(ec.setup_ok(ok.as_dict()))
+        mixed = ec.verdict(_answer(alike="different"), mode="setup")
+        self.assertEqual((mixed.status, mixed.flags), ("unclear", ["mixed"]))
+        self.assertFalse(ec.setup_ok(mixed))
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same", level="dirty"), mode="setup")))
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same", checkable=False), mode="setup")))
+        self.assertTrue(ec.setup_ok(ec.verdict(_answer(alike="unsure", level="traces"), mode="setup")))
+        self.assertFalse(ec.setup_ok(None))
 
 
 class FindingsTest(unittest.TestCase):
@@ -327,6 +356,44 @@ class JudgeTest(unittest.TestCase):
         # the item's own number is compared afterwards and never shown
         self.assertNotIn("13000853", text)
         self.assertEqual((v.photos, v.provider, v.model), (2, "claude", "claude-sonnet-5-5"))
+
+    def test_the_machine_s_own_photos_go_first_and_ask_if_it_is_that_machine(self):
+        own, photo, ref = _jpeg((30, 30)), _jpeg((40, 20)), _jpeg((20, 20))
+        v, call = self._judge([(photo, "image/jpeg")], _answer(alike="different"), name="Mikser",
+                              references=[(ref, "image/jpeg", "dirty")],
+                              machine=[(own, "image/jpeg")] * 4)
+        _feature, text, sent, schema = call.call_args.args
+        self.assertIs(schema, ec.MATCH_SCHEMA)
+        mark = ("— THE machine these photos must show, photographed clean when it was registered. "
+                "Not judged.")
+        # the machine's own photos take the generic references' place, three at most
+        self.assertEqual([x[2] for x in sent], [f"MACHINE 1/3 {mark}", f"MACHINE 2/3 {mark}",
+                                                f"MACHINE 3/3 {mark}", "PHOTO TO JUDGE 1/1"])
+        self.assertEqual(text, ec.prompt(n_images=1, name="Mikser", machine=3, mode="match"))
+        self.assertIn("alike — is the subject", text)
+        self.assertIn("Say nothing about a MACHINE photo", text)
+        self.assertEqual((v.status, v.flags), ("unclear", ["other_machine"]))
+
+    def test_the_bench_question_is_unchanged_without_the_machine(self):
+        text = ec.prompt(n_images=2, name="Mikser", references=["clean"])
+        self.assertNotIn("alike", text)
+        self.assertEqual(ec.schema("check"), ec.SCHEMA)
+        # the answer keys are asked in their sorted order: alike right after about
+        self.assertEqual(sorted(ec.MATCH_SCHEMA["properties"])[:3], ["about", "alike", "checkable"])
+        self.assertEqual(set(ec.MATCH_SCHEMA["properties"]) - set(ec.SCHEMA["properties"]), {"alike"})
+
+    def test_a_setup_asks_if_the_photos_are_one_machine(self):
+        shots = [(_jpeg((30 + i, 30)), "image/jpeg") for i in range(4)]
+        with mock.patch.object(ai_features, "generate_json", return_value=_answer(alike="same")) as call:
+            v = ec.judge_setup(shots, name="Mikser", assign=_assign())
+        _feature, text, sent, schema = call.call_args.args
+        self.assertIs(schema, ec.MATCH_SCHEMA)
+        self.assertEqual([x[2] for x in sent], ["PHOTO TO JUDGE 1/3", "PHOTO TO JUDGE 2/3", "PHOTO TO JUDGE 3/3"])
+        self.assertEqual(text, ec.prompt(n_images=3, name="Mikser", mode="setup"))
+        self.assertIn("REGISTER one piece of equipment", text)
+        self.assertTrue(ec.setup_ok(v))
+        with self.assertRaises(ValueError):
+            ec.judge_setup([], assign=_assign())
 
     def test_the_number_read_is_set_against_the_registers(self):
         v, _ = self._judge([(_jpeg(), "image/jpeg")], _answer(inv=["ИНВ-13000853"]), inv_code="13000853")

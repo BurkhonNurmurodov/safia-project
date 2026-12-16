@@ -17,6 +17,10 @@ a sending answers it, its window passes, or the day ends.
   window's end, or by the day's end where no window is set. A machine with no
   windows is never late, and is left out of the on-time figure.
 - **Scored from :data:`SCORE_FROM`**, the first day of three rounds.
+- **Only a slot that is SET UP owes** (2026-12-16): no row is written for a
+  machine without its setup photos or a shift without its person and windows,
+  nor for a round whose window had passed when the slot was set up
+  (`equipment_clean_day.first_round`); such a row not yet frozen is dropped.
 - **Reminders** (the operator: «Round opens» + «30 min before end»): to the
   slot's person, one DM per person listing their machines, once per round
   (`open_noticed_at` / `due_noticed_at`, claimed atomically), only for a round
@@ -97,13 +101,15 @@ def settle_day(db: Session, day: date, shift: int, now: datetime, ctx: dict) -> 
             vid, name = ecd.person_of(e, shift)
             link, unit = ctx["unit"][e.id]
             wins = ecd.windows(e, shift, day, starts)
+            # owed only once set up, and from the round still running then (2026-12-16)
+            first = ecd.first_round(e, shift, day, starts, wins)
             for r in range(1, n + 1):
                 row = have.get((e.id, r))
                 frozen = row is not None and (row.first_check_id is not None
                                               or (row.due_at is not None and now > row.due_at))
                 if frozen:
                     continue
-                if not vid:
+                if not vid or first is None or r < first:
                     if row is not None:
                         db.delete(row)
                         del have[(e.id, r)]
@@ -222,6 +228,7 @@ def tick() -> None:
     with SessionLocal() as db:
         try:
             now = datetime.now(ecd.TZ)
+            ecd.sync_all(db, now)      # which slots owe (2026-12-16) — a net under the writes
             settle(db, now)
             remind(db, now)
         except Exception:  # noqa: BLE001

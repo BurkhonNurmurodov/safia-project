@@ -283,6 +283,8 @@ try:
     add_equipment_check_round_column()
     from app.startup import add_equipment_shift_columns
     add_equipment_shift_columns()
+    from app.startup import add_equipment_setup_columns
+    add_equipment_setup_columns()
     from app.startup import add_api_token_scope_columns
     add_api_token_scope_columns()
     from app.startup import add_api_access_endpoints
@@ -375,6 +377,8 @@ try:
     orb_on_voice_key()
     from app.startup import equipment_on_review_key
     equipment_on_review_key()
+    from app.startup import equipment_setup_role
+    equipment_setup_role()
     from app.startup import safety_guide_link
     safety_guide_link()
     from app.startup import cell_guide_link
