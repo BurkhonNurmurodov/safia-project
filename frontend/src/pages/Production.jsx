@@ -76,8 +76,13 @@ const laborHoursText = (labor, people, t, fmt) => {
 const rowVyp = (r) => (r.total_labor ? r.actual_labor / r.total_labor : null);
 // The decimals each numeric column prints with — read by the cell AND the
 // export, so the file shows the very digits the table does.
-const NUM_DEC = { labor: 2, people: 1, plan: 0, fact: 0, cap: 2, cnt: 0,
+// ПЛАН / ФАКТ and the SAP columns keep up to 2 decimals (2026-12-16): a SAP
+// figure divided down (`pp_calc.STEP_DIV`) can be 0.42, and a whole-number cut
+// printed it as a plan of 0. A whole number still prints without decimals.
+const NUM_DEC = { labor: 2, people: 1, plan: 2, fact: 2, cap: 2, cnt: 0,
   actual_labor: 1, labor_total: 1, minutes: 1 };
+// The Excel twin: a whole quantity keeps its «0» format, a fractional one «0.00».
+const qtyDec = (v) => (Number.isInteger(Math.round(Number(v) * 100) / 100) ? 0 : NUM_DEC.plan);
 // The four containers a position is packed into (services/pp_containers, the
 // brigadirs' «Umar oka» form): a CAPACITY per container on the catalog line, in
 // the same unit as the line's ПЛАН — a «kg» line's numbers are grams on both
@@ -3071,7 +3076,7 @@ export default function Production() {
             title={typedOnly ? (r.actual_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.actual_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
-            value={shownQty(r, "actual")} onSave={saveOverride(r, "actual")} />
+            decimals={NUM_DEC.fact} value={shownQty(r, "actual")} onSave={saveOverride(r, "actual")} />
         );
       // «Navbat»: a whole number, the team's order for the day. Two lines of
       // ONE team holding the same number turn red (allowed, but worth a look).
@@ -3090,7 +3095,7 @@ export default function Production() {
               : typedOnly ? (r.plan_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.plan_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
-            value={shownQty(r, "plan")} onSave={saveOverride(r, "plan")} />
+            decimals={NUM_DEC.plan} value={shownQty(r, "plan")} onSave={saveOverride(r, "plan")} />
         );
       // The SAP file's number for this SAP code at this Команда — read-only and
       // muted, so it never reads as one of the typed figures beside it. Where it
@@ -3114,7 +3119,7 @@ export default function Production() {
             <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap"
                 title={t("production.sapCol.mirrored")} style={{ color: "var(--text-2)" }}>
               <Pencil size={10} className="inline mr-1 align-[-1px]" style={{ color: "var(--brand-text)" }} />
-              {fmt(v, 0)}
+              {fmt(v, NUM_DEC.plan)}
             </td>
           );
         }
@@ -3126,7 +3131,7 @@ export default function Production() {
                 .replace("{own}", fmt(own, 2))
                 .replace("{gap}", `${gap > 0 ? "+" : "−"}${fmt(Math.abs(gap), 2)}`)}
               style={{ color: gap == null ? "var(--text-2)" : "var(--status-bad)" }}>
-            <span className={gap == null ? undefined : "font-semibold"}>{fmt(v, 0)}</span>
+            <span className={gap == null ? undefined : "font-semibold"}>{fmt(v, NUM_DEC.plan)}</span>
             {gap != null && (
               <span className="ml-1 text-[11px]">({gap > 0 ? "+" : "−"}{fmt(Math.abs(gap), 2)})</span>
             )}
@@ -3218,11 +3223,12 @@ export default function Production() {
       case "people": return num(r.people, NUM_DEC.people);
       case "vyp": return vyp == null || Number.isNaN(vyp) ? XL_DASH
         : { v: vyp, k: "pct", fg: vypColor(vyp), b: true };
-      case "plan": return num(r.plan_qty, NUM_DEC.plan);
-      case "fact": return num(r.actual_qty, NUM_DEC.fact);
+      case "plan": return num(r.plan_qty, qtyDec(r.plan_qty));
+      case "fact": return num(r.actual_qty, qtyDec(r.actual_qty));
       case "sap_plan":
       case "sap_fact": {
-        const c = num(key === "sap_plan" ? r.sap_plan_qty : r.sap_actual_qty, NUM_DEC.plan);
+        const sv = key === "sap_plan" ? r.sap_plan_qty : r.sap_actual_qty;
+        const c = num(sv, qtyDec(sv));
         return sapGap(r, key) == null ? c : { ...c, fg: XL_BAD, b: true };
       }
       case "autofill": {
@@ -3784,9 +3790,9 @@ export default function Production() {
               {nm}
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 items-end">
-              <QtyField label={F.plan} value={shownQty(r, "plan")} readOnly={!dayOpen || r.sap_locked}
+              <QtyField label={F.plan} decimals={NUM_DEC.plan} value={shownQty(r, "plan")} readOnly={!dayOpen || r.sap_locked}
                 aria={fillF(F.editQty, { what: F.plan, name: nm })} onSave={saveOverride(r, "plan")} />
-              <QtyField label={F.fact} value={shownQty(r, "actual")} readOnly={!dayOpen}
+              <QtyField label={F.fact} decimals={NUM_DEC.fact} value={shownQty(r, "actual")} readOnly={!dayOpen}
                 aria={fillF(F.editQty, { what: F.fact, name: nm })} onSave={saveOverride(r, "actual")} />
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-xs font-medium" style={{ color: "var(--text-3)" }}>{F.vyp}</span>
