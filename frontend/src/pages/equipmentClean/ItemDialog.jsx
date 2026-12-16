@@ -63,11 +63,17 @@ export default function ItemDialog({ item, day, T, onClose }) {
           </div>
         );
       })}
-      {shown.setup?.length > 0 && (
-        // what the AI compares every sending with (2026-12-16)
-        <div className="pt-2" style={{ borderTop: history.length ? "1px solid var(--border)" : undefined }}>
-          <div className="pb-3 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{T.machinePhotos}</div>
-          <ServerPhotos ids={shown.setup} T={T} setup />
+      {(shown.setup?.length > 0 || shown.setup_dirty?.length > 0) && (
+        // what the AI compares every sending with (2026-12-16): the machine
+        // clean, and the machine not clean
+        <div className="pt-2 space-y-3" style={{ borderTop: history.length ? "1px solid var(--border)" : undefined }}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{T.machinePhotos}</div>
+          {[["setup", T.st.kind.clean], ["setup_dirty", T.st.kind.dirty]].map(([k, label]) => shown[k]?.length > 0 && (
+            <div key={k}>
+              <div className="pb-1.5 text-xs" style={{ color: "var(--text-3)" }}>{label}</div>
+              <ServerPhotos ids={shown[k]} T={T} setup />
+            </div>
+          ))}
         </div>
       )}
     </Modal>

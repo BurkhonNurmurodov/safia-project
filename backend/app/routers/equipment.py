@@ -16,6 +16,12 @@ three round windows of «Uskunalar tozaligi» are `times1` / `times2`
 hours by `equipment_clean_day.check_times`). A body from a tab before them
 leaves them as they stand.
 
+The Automation Specialists (`equipment.setup`) open the register too
+(2026-12-16, evening — the operator: «Let Automation Specialists edit round
+times too», on «Raund vaqtlari» AND here): a caller who holds the page ONLY
+through that grant reads every row and changes nothing but a machine's round
+times (`_times_only`) — no add, no delete, no other field, no people search.
+
 A row whose «Mas'ul yacheyka» names a platform cell is LINKED to it
 (2026-12-02, `services/equipment_cells.py`): every answer carries that cell's
 brigadir and leader as the platform names them today (`DERIVED`), and the page
@@ -85,6 +91,22 @@ def _out(e: Equipment, by_code: dict) -> dict:
     return d
 
 
+def _times_only(db: Session, caller: dict) -> bool:
+    """Does the caller open the register only through «Uskunalar tozaligi —
+    Sozlash»? Then they edit a machine's round times and nothing else. The
+    same decision `require_page` makes, with that one grant left out."""
+    from app.capabilities import CAP_EQUIPMENT_SETUP, caller_denied_pages, capability_pages
+    from app.permissions import get_page_access, role_can_access
+    return not role_can_access(caller.get("role"), ["equipment"], get_page_access(db),
+                               capability_pages(db, caller, skip=(CAP_EQUIPMENT_SETUP,)),
+                               caller_denied_pages(db, caller))
+
+
+def _whole(db: Session, caller: dict) -> None:
+    if _times_only(db, caller):
+        raise HTTPException(status_code=403, detail="Round times only")
+
+
 def _need_name(b: EquipmentIn) -> None:
     if not (b.name_real or b.name_doc):
         raise HTTPException(status_code=422, detail="Name is required")
@@ -135,13 +157,15 @@ def _responsible(db: Session, body: EquipmentIn, data: dict, e: Optional[Equipme
 
 
 @router.get("")
-def list_equipment(db: Session = Depends(get_db), _: dict = Depends(require_page("equipment"))):
+def list_equipment(db: Session = Depends(get_db), caller: dict = Depends(require_page("equipment"))):
     rows = db.query(Equipment).order_by(Equipment.id).all()
     by_code = equipment_cells.cells(db)
     # The form's «Mas'ul yacheyka» picker: every active cell's code.
     cells = sorted(c for (c,) in db.query(Cell.verifix_code)
                    .filter(Cell.archived_at.is_(None), Cell.verifix_code.isnot(None)) if c)
     return {"rows": [_out(e, by_code) for e in rows], "cells": cells,
+            # what the caller may change: everything, or a machine's round times only
+            "edit": "times" if _times_only(db, caller) else "all",
             # the round windows a machine with none of its own follows (2026-12-16)
             "round_defaults": {str(s): equipment_clean_day.DEFAULT_TIMES.get(s, "")
                                for s in equipment_clean_day.SHIFTS}}
@@ -149,10 +173,11 @@ def list_equipment(db: Session = Depends(get_db), _: dict = Depends(require_page
 
 @router.get("/people")
 def search_people(q: str = Query(default=""), limit: int = Query(default=30, ge=1, le=60),
-                  db: Session = Depends(get_db), _: dict = Depends(require_page("equipment"))):
+                  db: Session = Depends(get_db), caller: dict = Depends(require_page("equipment"))):
     """The «Mas'ul shaxs» picker: current Verifix workers matching `q` (≥ 2
     letters; fewer answers only the directory's size). Name, job and place —
     what the dropdown prints, nothing more."""
+    _whole(db, caller)
     hits, more = people.search_current(db, q, limit)
     return {
         "rows": [{"employee_id": r["employee_id"], "name": r["name"], "job": r["job"],
@@ -164,6 +189,7 @@ def search_people(q: str = Query(default=""), limit: int = Query(default=30, ge=
 
 @router.post("")
 def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: dict = Depends(require_page("equipment"))):
+    _whole(db, admin)
     _need_name(body)
     data = body.model_dump()
     _responsible(db, body, data)
@@ -180,12 +206,25 @@ def create_equipment(body: EquipmentIn, db: Session = Depends(get_db), admin: di
 
 @router.put("/{eid}")
 def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db), admin: dict = Depends(require_page("equipment"))):
-    _need_name(body)
     e = db.get(Equipment, eid)
     if not e:
         raise HTTPException(status_code=404, detail="Not found")
-    data = body.model_dump()
-    _responsible(db, body, data, e)
+    if _times_only(db, admin):
+        # an Automation Specialist: the round times, every other field as it stands
+        data = {k: getattr(e, k) for k in FIELDS}
+        for k in ("times1", "times2"):
+            if k in body.model_fields_set:
+                data[k] = getattr(body, k)
+        starts = equipment_clean_day.shift_starts(db)
+        for shift, k in ((1, "times1"), (2, "times2")):
+            try:
+                data[k] = equipment_clean_day.check_times(data[k], starts.get(shift, 480))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail={"code": f"times_{exc}", "shift": shift})
+    else:
+        _need_name(body)
+        data = body.model_dump()
+        _responsible(db, body, data, e)
     changes = []
     for k, v in data.items():
         old = getattr(e, k)
@@ -208,6 +247,7 @@ def update_equipment(eid: int, body: EquipmentIn, db: Session = Depends(get_db),
 
 @router.delete("/{eid}")
 def delete_equipment(eid: int, db: Session = Depends(get_db), admin: dict = Depends(require_page("equipment"))):
+    _whole(db, admin)
     e = db.get(Equipment, eid)
     if not e:
         raise HTTPException(status_code=404, detail="Not found")

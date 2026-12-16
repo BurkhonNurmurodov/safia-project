@@ -29,7 +29,7 @@
 // one neutral ramp, never a traffic light — what A · B · C mean is not stated.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera } from "lucide-react";
+import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { CAP, useCapabilities } from "../hooks/useCapabilities";
 import Layout from "../components/layout/Layout";
@@ -134,6 +134,9 @@ export default function Equipment() {
     placeholderData: keepPreviousData,
   });
   const rows = useMemo(() => listQ.data?.rows || [], [listQ.data]);
+  // an Automation Specialist opens the register through «Sozlash» alone and
+  // changes a machine's round times, nothing else (2026-12-16, evening)
+  const timesOnly = listQ.data?.edit === "times";
   // Whose face is on file — asked beside the list, never before it, so the
   // table paints at once with initials and a photo replaces them as it lands.
   const { data: photoVers } = usePhotoVersions();
@@ -378,9 +381,9 @@ export default function Equipment() {
         {visible.map((k) => cell(k, r, i))}
         <td className="px-1 py-1 w-12">
           <ActionMenu label={fill(T.actions, { name: nameOf(r) })} items={[
-            { key: "edit", label: T.edit, icon: Pencil, onSelect: () => openEdit(r) },
+            { key: "edit", label: timesOnly ? T.colTimes : T.edit, icon: timesOnly ? Clock : Pencil, onSelect: () => openEdit(r) },
             canSetup && { key: "setup", label: ET.st.photos, icon: Camera, onSelect: () => navigate(`/equipment-clean?tab=setup&m=${r.id}`) },
-            { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: () => { drop.reset(); setGone(r); } },
+            !timesOnly && { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: () => { drop.reset(); setGone(r); } },
           ]} />
         </td>
       </tr>
@@ -411,8 +414,8 @@ export default function Equipment() {
             toolbar={<>
               <SearchInput value={q} onChange={reset(setQ)} placeholder={T.search} clearLabel={T.clear} className="w-full sm:w-72" />
               <FilterPanel sections={sections} onClearAll={() => { setDept(""); setGrade(""); setGap(""); setPage(1); }} />
-              <Button size="lg" className="ml-auto" onClick={openNew} icon={<Plus size={15} />}>{T.add}</Button>
-              <ColumnsPicker columns={pickerCols} order={colCfg.order} hidden={colCfg.hidden} onChange={onColsChange} />
+              {!timesOnly && <Button size="lg" className="ml-auto" onClick={openNew} icon={<Plus size={15} />}>{T.add}</Button>}
+              <ColumnsPicker className={timesOnly ? "ml-auto" : undefined} columns={pickerCols} order={colCfg.order} hidden={colCfg.hidden} onChange={onColsChange} />
             </>}
           >
             <thead>
@@ -432,8 +435,9 @@ export default function Equipment() {
       {form && (
         <Modal
           onClose={() => setForm(null)}
-          title={form.id ? T.editTitle : T.newTitle}
-          icon={<Hammer size={18} />}
+          title={timesOnly ? T.colTimes : form.id ? T.editTitle : T.newTitle}
+          subtitle={timesOnly ? tx(nameOf(form)) : undefined}
+          icon={timesOnly ? <Clock size={18} /> : <Hammer size={18} />}
           maxWidth="max-w-2xl"
           footer={<>
             <Button variant="secondary" onClick={() => setForm(null)}>{T.cancel}</Button>
@@ -441,6 +445,7 @@ export default function Equipment() {
           </>}
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {!timesOnly && <>
             <FormField label={T.colReal} required error={nameMissing ? T.nameReq : null}>
               <input className={inputCls} style={inputStyle} value={form.name_real} onChange={set("name_real")} maxLength={200} />
             </FormField>
@@ -485,6 +490,7 @@ export default function Equipment() {
             <ResponsibleField T={T} label={T.colResp2} keys={["responsible2_id", "responsible2"]}
               id={form.responsible2_id} name={form.responsible2}
               onPick={(p) => setForm((f) => ({ ...f, ...p }))} />
+            </>}
             <div className="sm:col-span-2">
               <FormField label={T.colTimes}
                 error={timesErr ? fill(T.timesErr, { s: timesErr.shift, e: ET.tm.err[timesErr.code] || ET.tm.err.other }) : null}>

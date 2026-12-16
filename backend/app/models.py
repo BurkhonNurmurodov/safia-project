@@ -6704,14 +6704,16 @@ class Equipment(Base):
     responsible2_id = Column(String(64), nullable=False, default="", server_default="")
     times1 = Column(String(64), nullable=False, default="", server_default="")
     times2 = Column(String(64), nullable=False, default="", server_default="")
-    # 2026-12-16 «Sozlash»: the machine's setup photos in force (an accepted
-    # `equipment_setups` row — an Automation Specialist's three photos of it,
-    # clean, that every daily photo is compared with), and the moment each
-    # shift's slot started OWING its rounds — set once the machine has its
-    # setup photos, that shift's person and that shift's three windows, reset
-    # when the person changes, cleared when any of the three goes
-    # (equipment_setup.sync_ready). NULL = the slot owes nothing.
+    # 2026-12-16 «Sozlash»: the machine's setup photos in force — two
+    # accepted `equipment_setups` rows, an Automation Specialist's three photos
+    # of it CLEAN (`setup_id`) and three of it NOT clean (`setup_dirty_id`, the
+    # second set asked the same evening), that every daily photo is judged
+    # beside — and the moment each shift's slot started OWING its rounds: set
+    # once the machine has BOTH sets, that shift's person and that shift's
+    # three windows, reset when the person changes, cleared when any of them
+    # goes (equipment_clean_day.sync_ready). NULL = the slot owes nothing.
     setup_id = Column(Integer, nullable=True)
+    setup_dirty_id = Column(Integer, nullable=True)
     ready1_at = Column(DateTime(timezone=True), nullable=True)
     ready2_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -6785,17 +6787,23 @@ class EquipmentCheck(Base):
 
 
 class EquipmentSetup(Base):
-    """One SETUP of a machine — the three photos an Automation Specialist
+    """One SETUP set of a machine — three photos an Automation Specialist
     registers it with (2026-12-16, «Sozlash» on /equipment-clean,
-    services/equipment_setup.py). The AI reads them once: ONE machine, readable
-    and clean → `ok`, and the machine's `equipment.setup_id` points here — its
-    daily photos are then compared with these (a photo of another machine is
-    sent back). Anything else → `rejected`, and the specialist shoots again.
-    A newer setup replaces the one in force only once it is `ok`."""
+    services/equipment_setup.py), of one `kind`: the machine clean, or the same
+    machine not clean. The AI reads them once: ONE machine (the machine of the
+    other set, when it has one), readable, and clean / showing residue → `ok`,
+    and the machine's `setup_id` / `setup_dirty_id` points here — its daily
+    photos are then judged beside both sets (a photo of another machine is sent
+    back). Anything else → `rejected`, and the specialist shoots again. A newer
+    set replaces the one of its kind in force only once it is `ok`."""
     __tablename__ = "equipment_setups"
 
     id = Column(Integer, primary_key=True)
     equipment_id = Column(Integer, ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
+    # which of the machine's two sets (2026-12-16, evening): «clean» — the
+    # machine cleaned, `equipment.setup_id` once ok; «dirty» — the same machine
+    # NOT clean, before its cleaning, `equipment.setup_dirty_id` once ok
+    kind = Column(String(8), nullable=False, default="clean", server_default="clean")
     status = Column(String(12), nullable=False, default="pending")   # pending · ok · rejected
     verdict = Column(JSONB, nullable=True)             # equipment_clean.Verdict.as_dict() («setup» mode)
     tries = Column(Integer, nullable=False, default=0)

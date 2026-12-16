@@ -5,6 +5,12 @@
 one person the page): page key `equipment`, no role holds it by default, so
 admins plus whoever is granted it on the org chart's «Ilovalar»; `RequirePage` on the route,
 `require_page("equipment")` on every `/api/admin/equipment` route.
+**From 2026-12-16 the «Automation Specialists» open it too** — capability
+`equipment.setup` lists page `equipment` — but one who opens it ONLY through
+that grant edits a machine's round times and nothing else (`_times_only`:
+the list says `edit: "times"`, the form shows the two time fields, adding,
+deleting and the people picker answer 403); see `docs/equipment-clean.md`
+«Two sets, and round times for the specialists».
 
 - **What it is**: the operator's workbook «Uskunalar ro'yxati SAFIA.xlsx» as a
   table the admin keeps by hand — add, edit, delete (`models.Equipment`,

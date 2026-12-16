@@ -252,6 +252,32 @@ class VerdictTest(unittest.TestCase):
         self.assertTrue(ec.setup_ok(ec.verdict(_answer(alike="unsure", level="traces"), mode="setup")))
         self.assertFalse(ec.setup_ok(None))
 
+    def test_the_unclean_set_must_show_residue_on_the_same_machine(self):
+        """3 clean + 3 unclean (2026-12-16): the unclean set registers when it is
+        the machine of the clean set and residue is SEEN — traces are enough;
+        one that looks clean is `not_dirty`, and neither set passes for the other."""
+        dirty = dict(level="dirty", findings=[_f("working", "flour", "heavy")])
+        v = ec.verdict(_answer(alike="same", **dirty), mode="setup", kind="dirty")
+        self.assertEqual(v.flags, ["dirty"])
+        self.assertTrue(ec.setup_ok(v, "dirty"))
+        self.assertTrue(ec.setup_ok(v.as_dict(), "dirty"))
+        self.assertFalse(ec.setup_ok(v, "clean"))
+        traces = ec.verdict(_answer(alike="unsure", level="traces"), mode="setup", kind="dirty")
+        self.assertTrue(ec.setup_ok(traces, "dirty"))
+        looks_clean = ec.verdict(_answer(alike="same"), mode="setup", kind="dirty")
+        self.assertEqual((looks_clean.status, looks_clean.flags), ("unclear", ["not_dirty"]))
+        self.assertFalse(ec.setup_ok(looks_clean, "dirty"))
+        other = ec.verdict(_answer(alike="different", **dirty), mode="setup", kind="dirty")
+        self.assertEqual(other.flags, ["mixed"])
+        self.assertFalse(ec.setup_ok(other, "dirty"))
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same", checkable=False, level="unknown"),
+                                                mode="setup", kind="dirty"), "dirty"))
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(equipment=False), mode="setup", kind="dirty"), "dirty"))
+        # the clean set is unchanged, and «not dirty» belongs to the unclean set alone
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same"), mode="setup"), "dirty"))
+        self.assertEqual(ec.verdict(_answer(alike="same"), mode="setup").flags, [])
+        self.assertEqual(ec.verdict(_answer(alike="same"), mode="match").flags, [])
+
 
 class FindingsTest(unittest.TestCase):
     def test_one_entry_per_part_and_residue_the_worst_first(self):
@@ -394,6 +420,49 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(ec.setup_ok(v))
         with self.assertRaises(ValueError):
             ec.judge_setup([], assign=_assign())
+
+    def test_an_unclean_set_is_judged_beside_the_clean_one(self):
+        own = [(_jpeg((50 + i, 30)), "image/jpeg") for i in range(3)]
+        shots = [(_jpeg((30 + i, 30)), "image/jpeg") for i in range(3)]
+        answer = _answer(alike="same", level="dirty", findings=[_f("working", "flour", "heavy")])
+        with mock.patch.object(ai_features, "generate_json", return_value=answer) as call:
+            v = ec.judge_setup(shots, name="Mikser", kind="dirty", machine=own, assign=_assign())
+        _feature, text, sent, schema = call.call_args.args
+        self.assertIs(schema, ec.MATCH_SCHEMA)
+        self.assertEqual([x[0] for x in sent], [o[0] for o in own] + [x[0] for x in shots])
+        self.assertEqual([x[2].split(" —")[0] for x in sent],
+                         ["MACHINE 1/3", "MACHINE 2/3", "MACHINE 3/3",
+                          "PHOTO TO JUDGE 1/3", "PHOTO TO JUDGE 2/3", "PHOTO TO JUDGE 3/3"])
+        self.assertEqual(text, ec.prompt(n_images=3, name="Mikser", mode="setup", kind="dirty", machine=3))
+        self.assertIn("NOT CLEAN — before its cleaning", text)
+        self.assertIn("MEANT to show the machine not clean", text)
+        self.assertTrue(ec.setup_ok(v, "dirty"))
+        # the clean set sent after the unclean one: judged beside THAT set
+        with mock.patch.object(ai_features, "generate_json", return_value=_answer(alike="same")) as call:
+            v = ec.judge_setup(shots, name="Mikser", kind="clean", dirty=own, assign=_assign())
+        _feature, text, sent, _schema = call.call_args.args
+        self.assertEqual(sent[0][2], "MACHINE DIRTY 1/3 — THE machine these photos must show, NOT clean, "
+                                     "photographed before its cleaning when it was registered. Not judged.")
+        self.assertNotIn("MEANT to show the machine not clean", text)
+        self.assertIn("CLEAN — cleaned, ready for work", text)
+        self.assertTrue(ec.setup_ok(v))
+
+    def test_a_daily_photo_is_judged_beside_both_sets(self):
+        clean = [(_jpeg((50 + i, 30)), "image/jpeg") for i in range(3)]
+        dirty = [(_jpeg((60 + i, 30)), "image/jpeg") for i in range(3)]
+        photo = _jpeg((40, 20))
+        v, call = self._judge([(photo, "image/jpeg")], _answer(alike="same"), name="Mikser",
+                              machine=clean, dirty=dirty)
+        _feature, text, sent, schema = call.call_args.args
+        self.assertIs(schema, ec.MATCH_SCHEMA)
+        self.assertEqual([x[2].split(" —")[0] for x in sent],
+                         ["MACHINE 1/3", "MACHINE 2/3", "MACHINE 3/3",
+                          "MACHINE DIRTY 1/3", "MACHINE DIRTY 2/3", "MACHINE DIRTY 3/3", "PHOTO TO JUDGE 1/1"])
+        self.assertEqual(sent[3][2], "MACHINE DIRTY 1/3 — the same machine NOT clean, photographed before "
+                                     "its cleaning when it was registered. Not judged.")
+        self.assertEqual(text, ec.prompt(n_images=1, name="Mikser", machine=3, dirty=3, mode="match"))
+        self.assertIn("belongs to the machine and is never residue", text)
+        self.assertEqual(v.status, "clean")
 
     def test_the_number_read_is_set_against_the_registers(self):
         v, _ = self._judge([(_jpeg(), "image/jpeg")], _answer(inv=["ИНВ-13000853"]), inv_code="13000853")

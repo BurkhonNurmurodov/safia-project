@@ -14834,14 +14834,19 @@ def add_equipment_setup_columns() -> None:
     (the accepted setup photos in force) and ``ready1_at`` / ``ready2_at``
     (when each shift's slot started owing its rounds; NULL = owes nothing, so
     every machine pauses until it is set up). The tables ``equipment_setups``
-    / ``equipment_setup_photos`` are new and come from ``create_all``. Pure
-    DDL, idempotent."""
+    / ``equipment_setup_photos`` are new and come from ``create_all``. The
+    same evening the setup became TWO sets — ``equipment.setup_dirty_id`` and
+    ``equipment_setups.kind`` (every row before it a «clean» set). Pure DDL,
+    idempotent."""
     db = SessionLocal()
     try:
         for sql in (
             "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS setup_id INTEGER",
             "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS ready1_at TIMESTAMPTZ",
             "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS ready2_at TIMESTAMPTZ",
+            # the same evening: a second set, the machine NOT clean
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS setup_dirty_id INTEGER",
+            "ALTER TABLE equipment_setups ADD COLUMN IF NOT EXISTS kind VARCHAR(8) NOT NULL DEFAULT 'clean'",
         ):
             db.execute(text(sql))
         db.commit()

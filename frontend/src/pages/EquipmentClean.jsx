@@ -120,7 +120,7 @@ export default function EquipmentClean() {
     hasMine && ["mine", T.tabMine],
     hasBoard && ["board", T.tabBoard],
     hasMine && !hasBoard && ["results", T.tabResults],
-    hasBoard && data?.admin && ["times", T.tabTimes],
+    (data?.can_times ?? (hasBoard && data?.admin)) && ["times", T.tabTimes],
     data?.can_setup && ["setup", T.tabSetup],
   ].filter(Boolean);
   const auto = hasMine && (!hasBoard || owes(data)) ? "mine" : hasBoard || !data?.can_setup ? "board" : "setup";
@@ -164,7 +164,7 @@ export default function EquipmentClean() {
   } else if (hasBoard) {
     body = (
       <Board board={data.board} today={data.today} asked={day ?? data.today} photos={data.photos} rounds={data.rounds} T={T} lead={lead}
-        onSetup={data.can_setup ? () => setTab("setup") : null} onTimes={data.admin ? () => setTab("times") : null}
+        onSetup={data.can_setup ? () => setTab("setup") : null} onTimes={(data.can_times ?? data.admin) ? () => setTab("times") : null}
         onDay={(d) => setDay(d >= data.today ? null : d)}
         onOpen={(item) => setOpened({ item, day: item.day })} />
     );

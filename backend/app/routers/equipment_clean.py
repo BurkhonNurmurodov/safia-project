@@ -6,7 +6,8 @@ Page key `equipment-clean`: top- and shift-managers by role, admins, personal
 grants — and every profile tied to some machine's «Mas'ul shaxs», who sends
 that machine's photos here (`capability_pages`), and the Automation Specialists
 (`equipment.setup`), who register each machine with its setup photos on
-«Sozlash» (services/equipment_setup.py, 2026-12-16)."""
+«Sozlash» (services/equipment_setup.py, 2026-12-16) and — the same evening —
+set the machines' round times on «Raund vaqtlari» beside the page's admins."""
 from __future__ import annotations
 
 import logging
@@ -18,7 +19,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import identity
-from app.capabilities import require_page_admin
 from app.database import get_db
 from app.models import Equipment, EquipmentCheck, EquipmentCheckPhoto, EquipmentSetup, EquipmentSetupPhoto
 from app.permissions import require_page
@@ -108,13 +108,26 @@ def analysis(date_from: str = Query(...), date_to: str = Query(...),
                         plants=factory, shift=shift, unit=unit or None, person=person or None)
 
 
+def _times_reach(db: Session, caller: dict) -> Optional[set]:
+    """«Raund vaqtlari» is the page's admins' and — from 2026-12-16, evening —
+    the Automation Specialists' (the operator: «Let Automation Specialists edit
+    round times too»). The machines it lists: an admin's reach on the page, a
+    specialist's the machines they set up (`equipment_setup.reach`)."""
+    from app.capabilities import page_admin
+    if page_admin(db, caller, ecd.PAGE):
+        return ecd.reach_units(db, caller)
+    if equipment_setup.can_setup(db, caller):
+        return equipment_setup.reach(db, caller)
+    raise HTTPException(status_code=403, detail="Page admin access required")
+
+
 @router.get("/machines")
-def machines(db: Session = Depends(get_db), caller: dict = Depends(require_page_admin(ecd.PAGE))):
+def machines(db: Session = Depends(get_db), caller: dict = Depends(_page)):
     """«Raund vaqtlari»: every machine in reach with both shifts' people and
     its OWN round windows ("" = it follows `defaults`, the windows every
     machine without its own keeps — `ecd.DEFAULT_TIMES`) — what the times
     editor lists."""
-    units = ecd.reach_units(db, caller)
+    units = _times_reach(db, caller)
     by_code = equipment_cells.cells(db)
     from app.models import Manager
     factory_of = dict(db.query(Manager.id, Manager.factory_id).all())
@@ -139,17 +152,16 @@ class TimesIn(BaseModel):
 
 
 @router.put("/times")
-def set_times(body: TimesIn, db: Session = Depends(get_db),
-              caller: dict = Depends(require_page_admin(ecd.PAGE))):
+def set_times(body: TimesIn, db: Session = Depends(get_db), caller: dict = Depends(_page)):
     """One shift's three round windows set on many machines at once ("" clears
     them: those machines follow the default windows again — `ecd.DEFAULT_TIMES`).
     Today's rounds not yet answered follow at once; a day already over keeps
     what it had."""
+    units = _times_reach(db, caller)
     try:
         value = ecd.check_times(body.times, ecd.shift_starts(db).get(body.shift, 480))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"code": f"times_{exc}"})
-    units = ecd.reach_units(db, caller)
     by_code = equipment_cells.cells(db)
     col = "times2" if body.shift == 2 else "times1"
     changed = []
@@ -185,10 +197,12 @@ def setup_list(db: Session = Depends(get_db), caller: dict = Depends(_page)):
 
 @router.post("/{eid}/setup")
 def setup_send(eid: int, photos: list[UploadFile] = File(default=[]), taken: list[str] = Form(default=[]),
+               kind: str = Form(default="clean"),
                db: Session = Depends(get_db), caller: dict = Depends(_page)):
-    """Register a machine with exactly three photos of it, clean (`taken` as on
-    a daily sending). The AI reads them off the request; the answer is the
-    row's `last` / `setup` on the next read of the list."""
+    """Register one of a machine's two sets — exactly three photos of it clean
+    (`kind` «clean», what a tab from before sends) or NOT clean («dirty»);
+    `taken` as on a daily sending. The AI reads them off the request; the
+    answer is the row's `sets[kind]` on the next read of the list."""
     _setup_guard(db, caller)
     e = _item(db, eid)
     units = equipment_setup.reach(db, caller)
@@ -197,7 +211,8 @@ def setup_send(eid: int, photos: list[UploadFile] = File(default=[]), taken: lis
     key = identity.viewer_profile_key(db, caller)
     files = [f.file.read(ecd.MAX_BYTES + 1) for f in photos]
     try:
-        s = equipment_setup.send(db, e, key, identity.profile_display_name(db, key) or "", files, taken=taken)
+        s = equipment_setup.send(db, e, key, identity.profile_display_name(db, key) or "", files,
+                                 taken=taken, kind=kind)
     except ecd.Refused as r:
         raise HTTPException(status_code=r.status, detail={"code": r.code, "slot": r.slot, "at": r.at})
     equipment_setup.kick(s.id)

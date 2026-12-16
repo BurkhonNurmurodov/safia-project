@@ -114,7 +114,7 @@ class Readiness(unittest.TestCase):
     @staticmethod
     def _e(**kw):
         from types import SimpleNamespace
-        base = dict(setup_id=7, responsible_id="V1", responsible="Bir", responsible2_id="", responsible2="",
+        base = dict(setup_id=7, setup_dirty_id=8, responsible_id="V1", responsible="Bir", responsible2_id="", responsible2="",
                     times1="08:00-10:00, 12:00-14:00, 16:00-18:00", times2="", ready1_at=None, ready2_at=None)
         base.update(kw)
         return SimpleNamespace(**base)
@@ -125,16 +125,22 @@ class Readiness(unittest.TestCase):
         self.assertEqual(missing(self._e(), 2), ["person"])        # no windows: the defaults stand in
         self.assertEqual(missing(self._e(setup_id=None, times1="08:00-10:00"), 1), ["photos", "times"])
         self.assertEqual(missing(self._e(setup_id=None, responsible_id="", times1=""), 1), ["photos", "person"])
+        # set up = BOTH sets accepted: the clean one alone owes nothing yet
+        self.assertEqual(missing(self._e(setup_dirty_id=None), 1), ["dirty"])
+        self.assertEqual(missing(self._e(setup_id=None, setup_dirty_id=None), 1), ["photos", "dirty"])
         with mock.patch.dict("app.services.equipment_clean_day.DEFAULT_TIMES", {1: "", 2: ""}):
             self.assertEqual(missing(self._e(times1=""), 1), ["times"])
 
     def test_the_register_decides_when_a_slot_starts_owing(self):
         from app.services.equipment_clean_day import TZ, sync_ready
         t1, t2 = datetime(2026, 12, 16, 9, 0, tzinfo=TZ), datetime(2026, 12, 16, 11, 0, tzinfo=TZ)
-        e = self._e(setup_id=None)
+        e = self._e(setup_id=None, setup_dirty_id=None)
         self.assertFalse(sync_ready(e, t1))
         self.assertIsNone(e.ready1_at)
-        e.setup_id = 7                                    # the photos accepted: it owes from now
+        e.setup_id = 7                                    # the clean set alone: still nothing
+        self.assertFalse(sync_ready(e, t1))
+        self.assertIsNone(e.ready1_at)
+        e.setup_dirty_id = 8                              # both sets accepted: it owes from now
         self.assertTrue(sync_ready(e, t1))
         self.assertEqual((e.ready1_at, e.ready2_at), (t1, None))
         self.assertFalse(sync_ready(e, t2))               # a later pass keeps the moment
@@ -272,6 +278,7 @@ class Day(unittest.TestCase):
         self.db.query(Notification).delete()
         self.e1.times1 = ""
         self.e1.setup_id = self.e3.setup_id = None
+        self.e1.setup_dirty_id = self.e3.setup_dirty_id = None
         self.e3.responsible_id, self.e3.times1, self.e3.ready1_at = "", "", None
         self.db.flush()
         self.db.query(EquipmentSetup).delete()
@@ -565,16 +572,17 @@ class Day(unittest.TestCase):
         out = ecd.day_payload(self.db, self.leader, self.lead_key, None)
         self.assertEqual([i["name"] for i in out["mine"]["items"]], ["Testomes"])
         self.assertEqual([(w["name"], w["needs"], w["tomorrow"]) for w in out["mine"]["waiting"]],
-                         [("Mikser", ["photos", "times"], False)])
+                         [("Mikser", ["photos", "dirty", "times"], False)])
         self.assertEqual(self.refused("not_ready", self.e3,
                                       [_jpeg((7, 7, 9)), _jpeg((7, 9, 7)), _jpeg((9, 7, 7))]).status, 409)
         shift = ecd.day_payload(self.db, self.shift, None, None)["board"]
         self.assertNotIn("Mikser", [i["name"] for i in shift["items"]])
         self.assertEqual((shift["setup"]["photos"], shift["setup"]["times"]["1"]), (3, 3))
 
-        # the specialist's photos accepted, the windows set: it owes from now
-        s = EquipmentSetup(equipment_id=self.e3.id, status="ok")
-        self.db.add(s)
+        # the specialist's two sets accepted, the windows set: it owes from now
+        s = EquipmentSetup(equipment_id=self.e3.id, status="ok", kind="clean")
+        s2 = EquipmentSetup(equipment_id=self.e3.id, status="ok", kind="dirty")
+        self.db.add_all([s, s2])
         self.db.commit()
         day = ecd.shift_day(self.db, 1, starts=starts)
         t0 = ecd.day_start(day, 1, starts)
@@ -586,6 +594,8 @@ class Day(unittest.TestCase):
         self.e3.times1 = ecd.check_times(f"{f(0)}-{f(1)}, {f(ahead - 1)}-{f(ahead + 30)}, "
                                          f"{f(ahead + 40)}-{f(ahead + 50)}", starts[1])
         equipment_setup.accept(self.db, s)
+        self.assertIsNone(self.e3.ready1_at)                 # the clean set alone owes nothing
+        equipment_setup.accept(self.db, s2)
         self.assertIsNotNone(self.e3.ready1_at)
         out = ecd.day_payload(self.db, self.leader, self.lead_key, None)
         mik = next(i for i in out["mine"]["items"] if i["name"] == "Mikser")
@@ -613,33 +623,68 @@ class Day(unittest.TestCase):
             equipment_setup.send(self.db, self.e3, "admin:1", "Avto", [a, b, c])
         self.assertEqual(r.exception.code, "pending")
 
-        def judge(v):
+        def judge(v, sid=None, twin=None):
             with mock.patch("app.database.SessionLocal", self.pg.Session), \
                     mock.patch.object(self.ecd, "_relay", return_value=("F", "T", 7)), \
                     mock.patch.object(equipment_clean, "available", return_value=True), \
+                    mock.patch.object(equipment_setup, "photo_bytes_of", return_value=twin or []), \
                     mock.patch.object(equipment_clean, "judge_setup", return_value=v) as call, \
                     mock.patch("app.routers.staff.notify_profile", return_value=set()) as dm:
-                equipment_setup.process(s.id)
+                equipment_setup.process(sid or s.id)
             self.db.expire_all()
             return call, dm
 
         # three photos of two machines: refused, the old state stands
         call, dm = judge(Verdict(status="unclear", flags=["mixed"], alike="different"))
-        self.assertEqual(call.call_args.kwargs, {"name": "Mikser"})
+        kw = call.call_args.kwargs
+        self.assertEqual((kw["name"], kw["kind"], list(kw["machine"]), list(kw["dirty"])), ("Mikser", "clean", [], []))
         self.assertEqual(len(call.call_args.args[0]), 3)
         self.assertEqual(self.db.get(EquipmentSetup, s.id).status, "rejected")
         self.assertIsNone(self.e3.setup_id)
         self.assertEqual(dm.call_args.args[2], "equipment_setup_rejected")
-        # sent again, clean and one machine: it is the machine's now
-        s = equipment_setup.send(self.db, self.e3, "admin:1", "Avto",
-                                 [_jpeg((91, 9, 9)), _jpeg((9, 91, 9)), _jpeg((9, 9, 91))])
+        # sent again, clean and one machine: the clean set is the machine's now
+        clean = [_jpeg((91, 9, 9)), _jpeg((9, 91, 9)), _jpeg((9, 9, 91))]
+        s = equipment_setup.send(self.db, self.e3, "admin:1", "Avto", clean)
         call, dm = judge(Verdict(status="clean", level="clean", alike="same"))
         self.assertEqual(self.db.get(EquipmentSetup, s.id).status, "ok")
-        self.assertEqual(self.e3.setup_id, s.id)
+        self.assertEqual((self.e3.setup_id, self.e3.setup_dirty_id), (s.id, None))
+        self.assertEqual(dm.call_args.args[2], "equipment_setup_clean_ok")     # the unclean set still owed
+        self.assertEqual(self.ecd.missing(self.e3, 1), ["dirty", "person", "times"])
+
+        # the unclean set: one of the clean photos again is refused, an unknown kind too
+        with self.assertRaises(self.ecd.Refused) as r:
+            equipment_setup.send(self.db, self.e3, "admin:1", "Avto", [clean[0], _jpeg((40, 40, 9)), _jpeg((9, 40, 40))],
+                                 kind="dirty")
+        self.assertEqual((r.exception.code, r.exception.slot), ("same_photo", 0))
+        with self.assertRaises(self.ecd.Refused) as r:
+            equipment_setup.send(self.db, self.e3, "admin:1", "Avto", clean, kind="greasy")
+        self.assertEqual(r.exception.code, "kind")
+        d = equipment_setup.send(self.db, self.e3, "admin:1", "Avto",
+                                 [_jpeg((40, 40, 9)), _jpeg((9, 40, 40)), _jpeg((40, 9, 40))], kind="dirty")
+        self.assertEqual(d.kind, "dirty")
+        # it looks clean: not what the set is for
+        call, dm = judge(Verdict(status="unclear", flags=["not_dirty"], level="clean", alike="same"),
+                         sid=d.id, twin=[(b"c", "image/jpeg")] * 3)
+        kw = call.call_args.kwargs
+        self.assertEqual((kw["kind"], list(kw["machine"]), list(kw["dirty"])), ("dirty", [(b"c", "image/jpeg")] * 3, []))
+        self.assertEqual(self.db.get(EquipmentSetup, d.id).status, "rejected")
+        self.assertIsNone(self.e3.setup_dirty_id)
+        self.assertEqual(dm.call_args.args[2], "equipment_setup_dirty_rejected")
+        # residue seen on the same machine: both sets in force, the machine is set up
+        d = equipment_setup.send(self.db, self.e3, "admin:1", "Avto",
+                                 [_jpeg((41, 41, 9)), _jpeg((9, 41, 41)), _jpeg((41, 9, 41))], kind="dirty")
+        call, dm = judge(Verdict(status="dirty", flags=["dirty"], level="dirty", alike="same"),
+                         sid=d.id, twin=[(b"c", "image/jpeg")] * 3)
+        self.assertEqual(self.db.get(EquipmentSetup, d.id).status, "ok")
+        self.assertEqual((self.e3.setup_id, self.e3.setup_dirty_id), (s.id, d.id))
         self.assertEqual(dm.call_args.args[2], "equipment_setup_ok")
+        self.assertEqual(self.ecd.missing(self.e3, 1), ["person", "times"])
         rows = equipment_setup.machines(self.db, {"role": "admin", "sub": "1"})["rows"]
         mik = next(x for x in rows if x["name"] == "Mikser")
-        self.assertEqual((mik["setup"]["status"], len(mik["setup"]["photos"])), ("ok", 3))
+        self.assertEqual([(mik["sets"][k]["now"]["status"], mik["sets"][k]["now"]["kind"], len(mik["sets"][k]["now"]["photos"]))
+                          for k in ("clean", "dirty")], [("ok", "clean", 3), ("ok", "dirty", 3)])
+        self.assertIsNone(mik["sets"]["clean"]["last"])
+        self.assertIsNone(mik["sets"]["dirty"]["last"])
 
         # a daily sending of it is judged BESIDE those photos
         self.e3.responsible_id, self.e3.responsible = "V1", "Lider Uch"
@@ -650,9 +695,35 @@ class Day(unittest.TestCase):
                 mock.patch("app.telegram_bot.send_tg_notification", return_value=True):
             got = self._process(check.id, Verdict(status="unclear", flags=["other_machine"], alike="different"))
         self.assertEqual(got.call_args.kwargs["machine"], [(b"m", "image/jpeg")] * 3)
+        self.assertEqual(got.call_args.kwargs["dirty"], [(b"m", "image/jpeg")] * 3)
         from app import models as m
         self.assertEqual([n.nkey for n in self.db.query(m.Notification).filter_by(recipient_profile=self.lead_key)],
                          ["equipment_other"])
+
+    def test_a_specialist_edits_the_round_times_and_nothing_else(self):
+        """«Let Automation Specialists edit round times too» (2026-12-16): one who
+        opens /equipment only through the setup grant saves a machine's windows,
+        every other field as it stands; adding and deleting are refused."""
+        from fastapi import HTTPException
+        from app.routers import equipment as reg
+        caller = {"role": "leader", "sub": "1"}
+        starts = self.ecd.shift_starts(self.db)
+        wins = "08:10-08:20, 13:00-13:10, 16:50-17:00"
+        with mock.patch.object(reg, "_times_only", return_value=True), \
+                mock.patch.object(reg.action_log, "record"):
+            out = reg.update_equipment(self.e3.id, reg.EquipmentIn(name_real="Boshqa", cell_code="1111",
+                                                                   responsible_id="V9", times1=wins),
+                                       db=self.db, admin=caller)
+            self.assertEqual((out["name_real"], out["cell_code"], out["responsible_id"]), ("Mikser", "9412", ""))
+            self.assertEqual(out["times1"], self.ecd.check_times(wins, starts[1]))
+            with self.assertRaises(HTTPException) as r:
+                reg.update_equipment(self.e3.id, reg.EquipmentIn(times1="08:10-08:20"), db=self.db, admin=caller)
+            self.assertEqual((r.exception.status_code, r.exception.detail), (422, {"code": "times_count", "shift": 1}))
+            with self.assertRaises(HTTPException) as r:
+                reg._whole(self.db, caller)
+            self.assertEqual(r.exception.status_code, 403)
+        self.db.refresh(self.e3)
+        self.assertEqual(self.e3.times1, self.ecd.check_times(wins, starts[1]))
 
     def test_a_reader_out_of_reach_is_refused(self):
         self.assertTrue(self.ecd.may_read_item(self.db, self.leader, self.lead_key, self.e1))

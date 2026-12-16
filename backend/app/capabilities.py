@@ -350,7 +350,10 @@ CAPABILITIES = [
      "tab": "production", "scoped": False, "page": None},
     # Opens «Uskunalar tozaligi» on its «Sozlash» tab alone — the machines and
     # their setup photos; the board stays the page's own grant.
-    {"key": CAP_EQUIPMENT_SETUP,   "group": "production", "pages": ["equipment-clean"],
+    # «Sozlash» and — 2026-12-16, evening — the round times, on «Uskunalar
+    # tozaligi» AND on the /equipment register, where this grant alone edits
+    # nothing but a machine's round times (routers/equipment.py `_times_only`)
+    {"key": CAP_EQUIPMENT_SETUP,   "group": "production", "pages": ["equipment-clean", "equipment"],
      "tab": None, "scoped": False, "page": None},
 ] + [
     # `sap_slot` [plant, shift] names the row on the Permissions tab
@@ -670,17 +673,19 @@ def page_scopes(db: Session, payload: dict) -> dict[str, str]:
     return out
 
 
-def capability_pages(db: Session, payload: dict) -> list[str]:
+def capability_pages(db: Session, payload: dict, skip: tuple = ()) -> list[str]:
     """Page keys unlocked purely by the caller's capabilities.
 
     Rule 'a capability implies page access': granting
     ``staff.documents.approve`` opens /staff for that profile even when the
     role × page matrix says no, so a grant is never silently dead and opening
-    the page for one person never opens it for every peer of their role."""
+    the page for one person never opens it for every peer of their role.
+    `skip` leaves some capabilities' pages out — «would the caller open the
+    page WITHOUT this grant?» (/equipment's round-times-only editors)."""
     held = caller_caps(db, payload)
     pages: list[str] = []
     for c in CAPABILITIES:
-        if c["key"] in held:
+        if c["key"] in held and c["key"] not in skip:
             pages += [p for p in c["pages"] if p not in pages]
     if "api" not in pages and payload and payload.get("role") != "admin":
         # a profile «Profillar» gives a tab opens the «API» page (api_tokens)

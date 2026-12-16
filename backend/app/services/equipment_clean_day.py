@@ -47,15 +47,17 @@ card; the managers' day opens on the machines that are NOT fine yet.
 - A photo the item was sent with before is refused (`sha`), and so is one whose
   camera clock is more than :data:`OLD_AFTER` behind the sending.
 - **A slot owes only once it is SET UP (2026-12-16, «Sozlash»)**: the machine
-  has its setup photos (an Automation Specialist's three photos of it, clean —
-  `services/equipment_setup.py`), the shift has its person AND its three
-  windows (its own or the defaults, :func:`times_of`). The moment that became true is `equipment.ready1_at` / `ready2_at`
+  has BOTH its setup sets (an Automation Specialist's three photos of it clean
+  and, from that evening, three of it NOT clean — `services/equipment_setup.py`),
+  the shift has its person AND its three windows (its own or the defaults,
+  :func:`times_of`). The moment that became true is `equipment.ready1_at` / `ready2_at`
   (:func:`sync_ready`; a new person starts afresh). From that moment the slot
   owes the round whose window is still running and every later one — a round
   whose window had already passed is not owed (:func:`first_round`); a day
   before :data:`SETUP_FROM` is read as it was. Every daily sending of a set-up
-  machine is judged BESIDE its setup photos: a photo of another machine comes
-  back «unclear» (`other_machine`) and the round is sent again.
+  machine is judged BESIDE both its sets — which machine, and what it looks
+  like clean and dirty: a photo of another machine comes back «unclear»
+  (`other_machine`) and the round is sent again.
 """
 from __future__ import annotations
 
@@ -90,7 +92,7 @@ SHIFTS = (1, 2)                             # a machine's two slots, one person 
 STATUSES = ("pending", "clean", "dirty", "unclear", "broken")  # broken: rows before 2026-12-08 only
 ROUND_DONE = ("clean", "broken")            # nothing more is asked of the round
 SETUP_FROM = date(2026, 12, 16)             # the first day a slot owes only once set up
-NEEDS = ("photos", "person", "times")       # what a slot lacks before it owes (:func:`missing`)
+NEEDS = ("photos", "dirty", "person", "times")   # what a slot lacks before it owes (:func:`missing`)
 AGAIN = ("dirty", "unclear")                # cleaned / re-shot, the round is sent again
 NOTE_MAX = 300
 MAX_TRIES = 6                               # AI failures before the sending reads «noaniq»
@@ -272,10 +274,13 @@ def _set_ready(e: Equipment, shift: int, value: Optional[datetime]) -> None:
 
 def missing(e: Equipment, shift: int) -> list[str]:
     """What slot (`e`, `shift`) lacks before it owes (:data:`NEEDS`, in that
-    order): the machine's setup photos, the shift's person, its three windows."""
+    order): the machine's setup photos — of it clean («photos») and of it not
+    clean («dirty») — the shift's person, its three windows."""
     out = []
     if not e.setup_id:
         out.append("photos")
+    if not getattr(e, "setup_dirty_id", None):
+        out.append("dirty")
     if not person_of(e, shift)[0]:
         out.append("person")
     try:
@@ -585,7 +590,7 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
     sent = slot_checks(db, [(e.id, s, d) for e, s, d in slots])
     roll = _roll_rounds(db, [(e.id, s, d) for e, s, d in slots if d < current[s]])
     photos = _photo_ids(db, [cs[-1].id for cs in sent.values()])
-    setups = equipment_setup.photo_ids(db, {e.setup_id for e, _, _ in slots if e.setup_id})
+    setups = equipment_setup.photo_ids(db, {i for e, _, _ in slots for i in (e.setup_id, e.setup_dirty_id) if i})
     f = lambda t: t.astimezone(TZ).strftime("%H:%M")   # noqa: E731
     out = []
     for e, shift, day in slots:
@@ -615,6 +620,7 @@ def _items(db: Session, slots: list[tuple[Equipment, int, date]], now: Optional[
             "due_at": st["due"].isoformat() if st["due"] else None,
             "check": _check_wire(c, photos.get(c.id, []), len(cs)) if c else None,
             "setup": setups.get(e.setup_id, []) if e.setup_id else [],
+            "setup_dirty": setups.get(e.setup_dirty_id, []) if e.setup_dirty_id else [],
         })
     return out
 
@@ -686,6 +692,8 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
     vid = profile_vid(db, viewer_key)
     out: dict = {"today": now_day.isoformat(), "photos": PHOTOS, "rounds": rounds_on(now_day),
                  "admin": page_admin(db, payload, PAGE), "can_setup": equipment_setup.can_setup(db, payload),
+                 # «Raund vaqtlari»: the page's admins and the Automation Specialists
+                 "can_times": page_admin(db, payload, PAGE) or equipment_setup.can_setup(db, payload),
                  "mine": None, "board": None}
     items = mine_items(db, [vid], starts)
     waiting = waiting_items(db, [vid], starts)
@@ -706,7 +714,7 @@ def day_payload(db: Session, payload: dict, viewer_key: Optional[str], day: Opti
         items.sort(key=lambda i: (_ORDER.get(i["status"], 9), i["name"].lower(), i["shift"]))
         unassigned = {str(s): sum(1 for e in rows if not person_of(e, s)[0]) for s in SHIFTS}
         # what stands between the named slots and their photos (2026-12-16)
-        setup = {"photos": sum(1 for e in rows if not e.setup_id
+        setup = {"photos": sum(1 for e in rows if not (e.setup_id and e.setup_dirty_id)
                                and any(person_of(e, s)[0] for s in SHIFTS)),
                  "times": {str(s): sum(1 for e in rows if person_of(e, s)[0]
                                        and "times" in missing(e, s)) for s in SHIFTS}}
@@ -943,10 +951,12 @@ def process(check_id: int) -> None:
                     p.file_id, p.thumb_id, p.tg_message_id = relayed
                     db.commit()
 
-            # the machine's own setup photos: a photo of another machine is sent back
+            # the machine's own setup photos, clean and not clean: a photo of
+            # another machine is sent back, its dirt is read against its own
             from app.services import equipment_setup
-            setup_id = e.setup_id
+            setup_id, dirty_id = e.setup_id, e.setup_dirty_id
             own = equipment_setup.machine_photos(db, setup_id) if setup_id else []
+            own_dirty = equipment_setup.machine_photos(db, dirty_id) if dirty_id else []
             c = db.get(EquipmentCheck, check_id)
             if c.status == "pending" and not equipment_clean.available():
                 # the AI is switched off on «AI kalitlari»: the page says it has
@@ -960,8 +970,10 @@ def process(check_id: int) -> None:
                 db.commit()
                 try:
                     machine = equipment_setup.photo_bytes_of(own) if own else []
+                    dirty = equipment_setup.photo_bytes_of(own_dirty) if own_dirty else []
                     v = equipment_clean.judge(images, name=name, inv_code=inv,
-                                              **({"machine": machine} if machine else {}))
+                                              **({"machine": machine} if machine else {}),
+                                              **({"dirty": dirty} if dirty else {}))
                 except GeminiQuotaError as exc:
                     c = db.get(EquipmentCheck, check_id)
                     c.error = f"quota: {exc}"[:200]
@@ -976,7 +988,8 @@ def process(check_id: int) -> None:
                 else:
                     c = db.get(EquipmentCheck, check_id)
                     c.status = v.status if v.status in STATUSES else "unclear"
-                    c.verdict = {**v.as_dict(), "setup_id": setup_id if machine else None}
+                    c.verdict = {**v.as_dict(), "setup_id": setup_id if machine else None,
+                                 "setup_dirty_id": dirty_id if dirty else None}
                     c.error = None
                     c.judged_at = datetime.now(timezone.utc)
                 db.commit()

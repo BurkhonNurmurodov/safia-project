@@ -684,7 +684,7 @@ the cleaness of the equipments.»
 4. **Cost**: every sending is one AI call with three photos — three a machine
    a shift from 2026-12-09 (a sent-back round, one more each time).
 
-## «Sozlash» — every machine registered with three photos; a slot owes only once set up (2026-12-16)
+## «Sozlash» — every machine registered with 3 clean + 3 unclean photos; a slot owes only once set up (2026-12-16)
 
 The operator: «To set up every equipment, first Automation Specialists must
 upload 3 images of the equipment for AI to understand how the equipment looks
@@ -694,18 +694,35 @@ responsible people are assigned, the person starts to owe images to upload on
 time.» The «Automation Specialist» is a special role on Profiles → «Maxsus
 rollar» («These people. It's a special role.»).
 
+**Revised the same evening (v4.895.0)**: «Let Automation Specialists edit
+round times too. Also plans changed. To set up equipments they upload 3 clean
+and 3 unclean images per equipment.» — see «Two sets, and round times for the
+specialists» below; the table that follows is the first ruling, its rows
+amended where the evening changed them.
+
 ### The rulings (asked and answered that day)
 
 | Question | Ruling |
 |---|---|
 | Who sets a machine up | Capability **`equipment.setup`** (`CAP_EQUIPMENT_SETUP`, «Uskunalar tozaligi — Sozlash», opens page `equipment-clean`), ticked once on the «Automation Specialist» special role by `startup.equipment_setup_role` (flag `oneshot:equipment_setup_role_dec16`; it waits, flag unset, while no role of that name exists). Admins always (`equipment_setup.can_setup`). |
-| How the photos are taken | Exactly **3**, in the in-page camera (`CameraSheet`, the daily sending's own `ShotForm`), no file input, the machine **clean**. The AI checks they are ONE machine, readable and clean (`equipment_clean.judge_setup`, `setup_ok`): `mixed` (two machines), `off_topic`, `unreadable`, `dirty` refuse it and the specialist shoots again. |
-| Once per what | **Once per machine** — never per shift («Set up is required per equipment once not per shift»). New photos replace the old only once ACCEPTED; until then the old ones stay in force. |
-| When a slot (machine, shift) owes | **Setup photos + that shift's person + that shift's three round windows** (`equipment_clean_day.missing` → `NEEDS` = photos · person · times). The windows are the machine's own OR the default windows (`times_of`, the section above — deployed the same day, an hour earlier), so from 17 Dec a shift always has them and in practice a slot waits on its photos and its person; «times» is missing only where a typed value is not three windows. |
-| The machines already on the floor | **«Pause until set up»**: from `SETUP_FROM` = 2026-12-16 a machine with no setup photos owes nothing — off its person's list, no reminder, no roll row, no score. Days before it read as they always did. |
+| How the photos are taken | **Two sets of 3** (the evening's ruling) — the machine **clean**, and the machine **not clean** — each in the in-page camera (`CameraSheet`, the daily sending's own `ShotForm`), no file input. The clean set: ONE machine, readable and clean (`equipment_clean.judge_setup`, `setup_ok`) — `mixed` (two machines, or not the machine of its other set), `off_topic`, `unreadable`, `dirty` refuse it. The unclean set: below. Refused → the specialist shoots that set again. |
+| Once per what | **Once per machine** — never per shift («Set up is required per equipment once not per shift»). A new set replaces the old one OF ITS KIND only once ACCEPTED; until then the old one stays in force. |
+| When a slot (machine, shift) owes | **Both setup sets + that shift's person + that shift's three round windows** (`equipment_clean_day.missing` → `NEEDS` = photos · dirty · person · times; the operator, that evening: «shift 1 starts owing after responsible person and round times are set for shift 1 and shift 2 starts to owe only after round times and responsible person is assigned for shift 2»). The windows are the machine's own OR the default windows (`times_of`, the section above — deployed the same day, an hour earlier), so from 17 Dec a shift always has them and in practice a slot waits on its photos and its person; «times» is missing only where a typed value is not three windows. |
+| The machines already on the floor | **«Pause until set up»**: from `SETUP_FROM` = 2026-12-16 a machine without BOTH sets owes nothing — a machine registered that afternoon with its clean set alone is paused again until its unclean set is accepted («They start owing only after the equipments is fully set up for them»; the every-minute `sync_all` clears its `ready*_at`) — off its person's list, no reminder, no roll row, no score. Days before it read as they always did. |
 | From when it owes | **«Immediately»** — from the round whose window had not ENDED at the moment the slot became complete (`first_round`); rounds already past that day are «Talab qilinmagan» (`skip`), nobody's miss. Set up after the day's last window: from tomorrow. |
 | How strict a «wrong machine» is | **«Different kind or look»**: another kind of equipment, or a clearly different model (shape, colours, main parts). Two identical machines of one model pass; «unsure» never refuses. |
 | A wrong machine on a daily round | Refused — «Noaniq» with flag **`other_machine`**, the round shot again, and it counts as a failed first try (exactly like «unclear»). Its own DM `equipment_other` («Boshqa uskuna: … — aynan shu uskunani suratga oling»). |
+
+### Two sets, and round times for the specialists (the same evening)
+
+| Question | Ruling |
+|---|---|
+| How the two sets are sent | **«Two separate sets»** — each sent on its own, in EITHER order, and checked on its own (`POST …/{id}/setup` with `kind` = `clean` · `dirty`; an older tab that sends no `kind` sends the clean set). The machine is set up once both are accepted. |
+| What the AI checks on the unclean set | Asked; the operator answered with the plan itself («3 clean and 3 unclean versions are for set-up. Since then only responsible people uploads 3 images of the equipment and based on set up images AI detects if the machine is clean or not») and did not pick an option, so the recommended default stands: **the same machine as its other set, and residue SEEN — traces are enough** (`setup_ok(v, "dirty")`: flags only `dirty` / `dirty_place`, level `traces` or `dirty`). An unclean set that looks clean is refused with the flag **`not_dirty`** («Rasmlarda iflos joy ko'rinmayapti — uskunani tozalashdan oldin, qoldiqlar ko'rinib turganda oling»); `mixed`, `off_topic`, `unreadable` refuse it as they do the clean one. |
+| The daily photos | Unchanged in shape — the responsible person sends 3 photos a round; the AI now sees BOTH sets beside them («MACHINE i/3» clean, then «MACHINE DIRTY i/3», then the photos to judge) and is told that a mark found in both sets belongs to the machine, never residue (`equipment_clean.prompt`, `_learn`). Clean · traces pass, dirty fails, another machine is `other_machine` — as before. |
+| The machines set up with the clean set only | Paused until the unclean set is accepted (the row above). |
+| Round times | **«Tab + /equipment form»** — a specialist gets the «Raund vaqtlari» tab of «Uskunalar tozaligi» (`can_times` in the day's payload = the page's admins or `equipment_setup.can_setup`; `GET /machines` and `PUT /times` answer them over `equipment_setup.reach`, `routers/equipment_clean._times_reach`) AND /equipment — capability `equipment.setup` now opens page `equipment` too, but a caller who opens it ONLY through that grant (`routers/equipment._times_only`: `require_page`'s own question with that one capability left out) edits a machine's `times1` / `times2` and nothing else: the list says `edit: "times"`, the row ⋮ reads «Raund vaqtlari» and opens the form with the time fields alone, a save keeps every other stored field whatever the body says, and adding / deleting / the people picker answer 403 «Round times only» (`_whole`). |
+| «Round times set» | The shift's OWN windows **or the default windows** (`DEFAULT_TIMES`, from shift-day 17 Dec) — so from 17 Dec a shift has its times unless someone typed something that is not three windows. Unchanged from the afternoon; named again because the evening's ruling repeats «round times are set». |
 
 ### How it works
 
@@ -713,7 +730,9 @@ rollar» («These people. It's a special role.»).
   pending · ok · rejected, the AI's `verdict`, `tries`, `error`, a worker
   `claimed_at`, who sent it) and `equipment_setup_photos` (three per attempt,
   relayed to the archive channel like a daily sending's, the bytes dropped once
-  judged). On `equipment`: **`setup_id`** (the accepted attempt in force) and
+  judged; **`kind`** `clean` · `dirty` — which set it is, from the evening). On
+  `equipment`: **`setup_id`** (the accepted CLEAN set in force),
+  **`setup_dirty_id`** (the accepted UNCLEAN set in force) and
   **`ready1_at` / `ready2_at`** — the moment each shift's slot STARTED owing
   (None = owes nothing). Additive columns: `startup.add_equipment_setup_columns`
   (`run`, both boot paths).
@@ -736,50 +755,70 @@ rollar» («These people. It's a special role.»).
   after a person change takes its owed rounds from the roll (`_roll_rounds`).
 - **The daily judge compares with the machine** (`equipment_clean.judge`,
   «match» mode): the machine's own setup photos go first, labelled «MACHINE
-  i/3 — THE machine these photos must show … Not judged», in place of the
-  generic references, and the answer gains `alike` (same · different · unsure,
-  asked right after `about` — `MATCH_SCHEMA`). The worker fetches them once
-  per machine (`equipment_setup.photo_bytes_of`, a small LRU) and stores the
-  `setup_id` it judged against on the verdict. A machine with no setup photos
+  i/3 — THE machine these photos must show … Not judged», then its unclean set
+  «MACHINE DIRTY i/3 — the same machine NOT clean … Not judged», in place of
+  the generic references, and the answer gains `alike` (same · different ·
+  unsure, asked right after `about` — `MATCH_SCHEMA`). The worker fetches them
+  once per machine (`equipment_setup.photo_bytes_of`, a small LRU, 48 photos)
+  and stores the `setup_id` and `setup_dirty_id` it judged against on the
+  verdict.
+- **A set is judged beside its twin** (`equipment_setup.process` →
+  `judge_setup(kind=…, machine=…, dirty=…)`): the set being registered goes
+  out after the machine's OTHER set when it has one, so `alike` asks «is it
+  the machine of those photos?» — a different one is `mixed`. A photo already
+  in one of the machine's sets is refused as `same_photo` on sending. A machine with no setup photos
   (a day before `SETUP_FROM`, the bench) is judged exactly as before — the
   «check» text is byte-identical.
 - **The page**: tab **«Sozlash»** (`pages/equipmentClean/Setup.jsx`) for
   `can_setup` — every machine in reach (all, or a plant-bound viewer's plant:
   `equipment_setup.reach`, NOT the day's reach, so a leader given the role sets
-  up the plant's machines), refused → not set up (named ones first) → being
-  read → set up; per shift its person, its windows (own or default) and either
-  «owes since …», «vaqt yo'q» or «waits for setup photos». A row opens the machine: its photos, the refused
-  attempt with the AI's reason and what to do, the camera. A DM opens it on
+  up the plant's machines), ordered by its worse set: refused → not taken
+  (named ones first) → being read → accepted; a column per set («Toza holati»,
+  «Iflos holati»: olinmagan · tekshirilmoqda · rad etildi · qabul qilindi);
+  «Sozlangan» = both accepted; per shift its person, its windows (own or
+  default) and either «owes since …», «vaqt yo'q» or «waits for setup photos».
+  A row opens the machine: a toggle between its two sets (opening on the one
+  still to do), each with its photos in force, the refused attempt with the
+  AI's reason and what to do, its own rule, the camera — both sets stay
+  mounted, so frames taken in one survive a look at the other. A DM opens it on
   that machine (`?tab=setup&m=<id>`); the /equipment row ⋮ «Namuna rasmlari»
   does too. «Nazorat» lists only owing slots and says under the list how many
   machines lack setup photos / round times, with «Sozlash» and «Raund
   vaqtlari»; with nothing owing at all it says «Uskunalar sozlanishini
-  kutmoqda». The detail dialog shows the machine's setup photos under its
+  kutmoqda». The detail dialog shows the machine's two sets under its
   sendings; a refused round names «another machine».
 - **Endpoints**: `GET /api/equipment-clean/setup`, `POST
-  /api/equipment-clean/{id}/setup` (photos + `taken`, the daily sending's
-  refusals: `photos`, `same_photo`, `old_photo`, `too_big`, `invalid_image`,
-  `pending`), `GET /api/equipment-clean/setup-photo/{id}` (kept by the browser,
+  /api/equipment-clean/{id}/setup` (photos + `taken` + `kind`, the daily
+  sending's refusals: `photos`, `same_photo`, `old_photo`, `too_big`,
+  `invalid_image`, `pending` — per set — and `kind`), `GET /api/equipment-clean/setup-photo/{id}` (kept by the browser,
   `browser_cache.PATHS`). On «Jurnal»: `equipment_clean.setup_sent`, and the
-  system's `setup_ok` / `setup_rejected`.
-- **DMs to the specialist who sent it**: `equipment_setup_ok`,
-  `equipment_setup_rejected` (with the AI's reason), `equipment_setup_failed`
-  (the AI could not read it after `MAX_TRIES`), each opening the machine.
+  system's `setup_ok` / `setup_rejected`, each naming its `set`.
+- **DMs to the specialist who sent it**: `equipment_setup_clean_ok` /
+  `equipment_setup_dirty_ok` (one set accepted, the other still owed),
+  `equipment_setup_ok` (both sets in force — the machine is set up),
+  `equipment_setup_rejected` / `equipment_setup_dirty_rejected` (with the AI's
+  reason), `equipment_setup_failed` (the AI could not read it after
+  `MAX_TRIES`), each opening the machine.
 - Tests: `tests/test_equipment_clean.py` (`alike`, `other_machine`, `mixed`,
-  `setup_ok`, the MACHINE labels, the setup question),
+  `setup_ok` per set, `not_dirty`, the MACHINE / MACHINE DIRTY labels, the
+  setup question of each set, a daily photo beside both sets),
   `tests/test_equipment_clean_day.py` (`Readiness`: `missing`, `sync_ready`,
-  `first_round`, `skip`, `off`; `Day`: a machine owing nothing until set up,
-  then from the round open; a setup refused then accepted; a daily round
-  judged beside the machine's photos), `tests/test_equipment_clean_chat.py`.
+  `first_round`, `skip`, `off`, the clean set alone owing nothing; `Day`: a
+  machine owing nothing until set up, then from the round open; a clean set
+  refused then accepted, an unclean set that looks clean refused then
+  accepted; a daily round judged beside both sets; a specialist editing the
+  round times and nothing else on /equipment),
+  `tests/test_equipment_clean_chat.py`.
 
 ### Not built
 
 - No DM to the responsible person saying «you now owe photos for X» — the
   machine simply appears on their list and the round reminders start.
-- No way to REMOVE a machine's setup (only to replace it).
+- No way to REMOVE a machine's setup set (only to replace it).
+- The unclean set's findings are not shown to the specialist (the residue IS
+  the point there); only a refusal's reason is.
 - On 16 Dec itself (before `DEFAULT_FROM`) a machine set up with no windows
   of its own owes round 1, open all day — the rule of every day before the
   defaults.
-- The «Automation Specialist» role holds `equipment.setup` only; whether they
-  should also set round times («Raund vaqtlari» is `page.admin.equipment-clean`)
-  was not asked.
+- A specialist's round-time edit on /equipment is not limited to their
+  plant (the register has no reach); the «Raund vaqtlari» tab is.

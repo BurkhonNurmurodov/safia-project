@@ -11,21 +11,32 @@ time.» The rulings, asked the same day:
 
 - **Who** — the special role «Automation Specialist», through its one power
   `equipment.setup` (`capabilities.CAP_EQUIPMENT_SETUP`); admins always.
-- **The photos** — exactly :data:`PHOTOS`, shot with the in-app camera like the
-  daily ones, of the machine CLEAN. The AI reads them once
-  (`equipment_clean.judge_setup`): ONE machine (`mixed` when not), readable,
-  clean → `ok`; anything else → `rejected` with its reason, shot again.
-- **Once per machine, for both shifts.** An accepted setup is the machine's
-  (`equipment.setup_id`); a newer one replaces it only once accepted, so a
-  machine never drops out of owing while its new photos are read.
-- **Fully set** — per shift: the setup photos, the shift's person, its three
-  windows (`equipment_clean_day.missing`). The slot then owes from the round
+- **The photos** — TWO sets of :data:`PHOTOS` (the operator, the same evening:
+  «To set up equipments they upload 3 clean and 3 unclean images per
+  equipment»), each shot with the in-app camera like the daily ones and sent
+  on its own, in either order — the machine is dirty before its cleaning and
+  clean after, hours apart: «clean» (:data:`KINDS`) and «dirty» (the machine
+  NOT clean). The AI reads each once (`equipment_clean.judge_setup`): ONE
+  machine — the machine of the other set when that one is in force (`mixed`
+  when not) — readable, and clean / showing residue (`not_dirty` when the
+  unclean set shows none; traces are enough) → `ok`; anything else →
+  `rejected` with its reason, shot again.
+- **Once per machine, for both shifts.** An accepted set is the machine's
+  (`equipment.setup_id` / `setup_dirty_id`); a newer one replaces its kind
+  only once accepted, so a machine never drops out of owing while its new
+  photos are read.
+- **Fully set** — per shift: BOTH sets, the shift's person, its three windows
+  (its own or the defaults — `equipment_clean_day.missing`). A machine set up
+  with the clean set alone that afternoon paused again until its unclean set
+  came. The slot then owes from the round
   still running («Immediately»; `first_round`). Every machine without setup
   photos stopped owing on the day this shipped («Pause until set up»).
 - **A daily photo of another machine** (another kind, or a clearly different
   model — two identical machines of one model cannot be told apart and pass)
   is «unclear» with `other_machine`, sent again, and fails the round's first
-  try like any unclear one.
+  try like any unclear one. The daily photos are judged beside BOTH sets: the
+  clean one says which machine and how it looks clean, the unclean one what
+  dirt on it looks like — and that a mark in both is the machine's own.
 """
 from __future__ import annotations
 
@@ -47,6 +58,7 @@ from app.services import equipment_clean_day as ecd
 log = logging.getLogger(__name__)
 
 PHOTOS = 3
+KINDS = ("clean", "dirty")          # the machine cleaned · the machine NOT clean
 STATUSES = ("pending", "ok", "rejected")
 SWEEP_DAYS = 7                       # how far back a waiting setup is retried
 LEASE = timedelta(minutes=5)
@@ -56,6 +68,22 @@ def can_setup(db: Session, payload: Optional[dict]) -> bool:
     """May the caller register machines? Admins and `equipment.setup`."""
     from app.capabilities import CAP_EQUIPMENT_SETUP, is_admin_or
     return bool(payload) and is_admin_or(db, payload, CAP_EQUIPMENT_SETUP)
+
+
+def in_force(e: Equipment, kind: str) -> Optional[int]:
+    """The accepted set of `kind` the machine has — its setup id, or None."""
+    return e.setup_dirty_id if kind == "dirty" else e.setup_id
+
+
+def _put_in_force(e: Equipment, kind: str, setup_id: int) -> None:
+    if kind == "dirty":
+        e.setup_dirty_id = setup_id
+    else:
+        e.setup_id = setup_id
+
+
+def other(kind: str) -> str:
+    return "clean" if kind == "dirty" else "dirty"
 
 
 # ── the photos of a setup ────────────────────────────────────────────────────
@@ -83,7 +111,7 @@ def machine_photos(db: Session, setup_id: Optional[int]) -> list[tuple]:
 
 # The machine's photos go to the AI with every sending of it (nine a shift):
 # kept here, a few machines' worth, so Telegram is asked once per machine.
-_KEEP = 24
+_KEEP = 48
 _kept: "OrderedDict[int, bytes]" = OrderedDict()
 _kept_lock = threading.Lock()
 
@@ -119,7 +147,7 @@ def _setup_wire(s: Optional[EquipmentSetup], photos: list[int]) -> Optional[dict
     if s is None:
         return None
     v = s.verdict or {}
-    return {"id": s.id, "status": s.status, "photos": photos,
+    return {"id": s.id, "kind": s.kind or "clean", "status": s.status, "photos": photos,
             "at": s.created_at.isoformat() if s.created_at else None,
             "judged_at": s.judged_at.isoformat() if s.judged_at else None,
             "by": s.author_name or "", "waiting": bool(s.status == "pending" and s.error),
@@ -137,8 +165,9 @@ def reach(db: Session, payload: dict) -> Optional[set[int]]:
 
 def machines(db: Session, payload: dict) -> dict:
     """THE answer of `GET /api/equipment-clean/setup`: every machine in the
-    caller's reach with its setup (the one in force and the latest, when that is
-    newer), and per shift its person, windows, and what it still lacks."""
+    caller's reach with its two sets (`sets[kind]` — the one in force `now`,
+    and the latest attempt `last` when that is newer), and per shift its
+    person, windows, and what it still lacks."""
     units = reach(db, payload)
     by_code = equipment_cells.cells(db)
     from app.models import Manager
@@ -150,31 +179,37 @@ def machines(db: Session, payload: dict) -> dict:
             continue
         rows.append((e, link, unit))
     ids = [e.id for e, _, _ in rows]
-    latest: dict[int, EquipmentSetup] = {}
+    latest: dict[tuple[int, str], EquipmentSetup] = {}
     if ids:
         for s in (db.query(EquipmentSetup).filter(EquipmentSetup.equipment_id.in_(ids))
                   .order_by(EquipmentSetup.equipment_id, EquipmentSetup.id)):
-            latest[s.equipment_id] = s
-    current = {s.id: s for s in db.query(EquipmentSetup).filter(
-        EquipmentSetup.id.in_([e.setup_id for e, _, _ in rows if e.setup_id] or [0]))}
+            latest[(s.equipment_id, s.kind or "clean")] = s
+    held = [i for e, _, _ in rows for i in (e.setup_id, e.setup_dirty_id) if i]
+    current = {s.id: s for s in db.query(EquipmentSetup).filter(EquipmentSetup.id.in_(held or [0]))}
     pics = photo_ids(db, set(current) | {s.id for s in latest.values()})
+
+    def one_set(e: Equipment, kind: str) -> dict:
+        sid = in_force(e, kind)
+        now_s = current.get(sid) if sid else None
+        last = latest.get((e.id, kind))
+        return {"now": _setup_wire(now_s, pics.get(now_s.id, [])) if now_s else None,
+                "last": (_setup_wire(last, pics.get(last.id, []))
+                         if last and (not now_s or last.id != now_s.id) else None)}
+
     out = []
     for e, link, unit in rows:
-        now_s = current.get(e.setup_id) if e.setup_id else None
-        last = latest.get(e.id)
         out.append({
             "id": e.id, "name": ecd.title(e), "inv": e.inv_code or "", "serial": e.serial or "",
             "cells": link["cells"], "bolims": link["cell_bolims"], "unit": unit,
             "brigadir": link["cell_brigadir"], "factory": factory_of.get(unit) if unit else None,
-            "setup": _setup_wire(now_s, pics.get(now_s.id, [])) if now_s else None,
-            "last": _setup_wire(last, pics.get(last.id, [])) if last and (not now_s or last.id != now_s.id) else None,
+            "sets": {k: one_set(e, k) for k in KINDS},
             "shifts": {str(sh): {"person": ecd.person_of(e, sh)[1] or None,
                                  "times": ecd.times_of(e, sh) or "",
                                  "needs": ecd.missing(e, sh),
                                  "since": ecd.ready_at(e, sh).isoformat() if ecd.ready_at(e, sh) else None}
                        for sh in ecd.SHIFTS},
         })
-    return {"rows": out, "photos": PHOTOS}
+    return {"rows": out, "photos": PHOTOS, "kinds": list(KINDS)}
 
 
 def may_read(db: Session, payload: dict, viewer_key: Optional[str], e: Equipment) -> bool:
@@ -185,14 +220,20 @@ def may_read(db: Session, payload: dict, viewer_key: Optional[str], e: Equipment
 
 # ── a setup sent ─────────────────────────────────────────────────────────────
 def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
-         files: list[bytes], taken: Optional[list[Optional[str]]] = None) -> EquipmentSetup:
-    """File the three photos a machine is registered with. Raises
-    `equipment_clean_day.Refused` (the daily sending's codes: `photos`,
-    `same_photo`, `old_photo`, `too_big`, `invalid_image`, and `pending` while
-    the last setup of the machine is still being read)."""
+         files: list[bytes], taken: Optional[list[Optional[str]]] = None,
+         kind: str = "clean") -> EquipmentSetup:
+    """File one set of three photos a machine is registered with — the machine
+    clean or NOT clean (`kind`). Raises `equipment_clean_day.Refused` (the
+    daily sending's codes: `photos`, `same_photo` — also a photo already in one
+    of the machine's sets — `old_photo`, `too_big`, `invalid_image`; `kind`
+    for an unknown set, and `pending` while the last set of that kind is still
+    being read)."""
     from app.services.leader_checklist import normalize_image
     Refused = ecd.Refused
+    if kind not in KINDS:
+        raise Refused("kind")
     if (db.query(EquipmentSetup.id).filter(EquipmentSetup.equipment_id == e.id,
+                                           EquipmentSetup.kind == kind,
                                            EquipmentSetup.status == "pending").first()):
         raise Refused("pending", status=409)
     if len(files) != PHOTOS:
@@ -205,6 +246,13 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
         if sha in shas:
             raise Refused("same_photo", i)
         shas.append(sha)
+    kept = [i for i in (e.setup_id, e.setup_dirty_id) if i]
+    if kept:
+        used = {sha for (sha,) in db.query(EquipmentSetupPhoto.sha)
+                .filter(EquipmentSetupPhoto.setup_id.in_(kept))}
+        for i, sha in enumerate(shas):
+            if sha in used:              # a photo of the other set sent as this one
+                raise Refused("same_photo", i)
     now_local = datetime.now(ecd.TZ).replace(tzinfo=None)
     said = list(taken or [])
     shots = []
@@ -217,7 +265,7 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
         except ValueError:
             raise Refused("invalid_image", i)
         shots.append((data, shas[i], when))
-    s = EquipmentSetup(equipment_id=e.id, status="pending", author_key=viewer_key,
+    s = EquipmentSetup(equipment_id=e.id, kind=kind, status="pending", author_key=viewer_key,
                        author_name=(viewer_name or "")[:200])
     db.add(s)
     db.flush()
@@ -244,12 +292,12 @@ def _safely(setup_id: int) -> None:
 
 
 def accept(db: Session, s: EquipmentSetup, now: Optional[datetime] = None) -> Optional[Equipment]:
-    """Make an `ok` setup the machine's own and let its slots start owing.
-    Commits."""
+    """Make an `ok` set the machine's own set of its kind and let its slots
+    start owing once it has both. Commits."""
     e = db.get(Equipment, s.equipment_id)
     if e is None:
         return None
-    e.setup_id = s.id
+    _put_in_force(e, s.kind or "clean", s.id)
     ecd.sync_ready(e, now)
     db.commit()
     return e
@@ -276,13 +324,18 @@ def process(setup_id: int) -> None:
             if s is None or e is None:
                 return
             name, inv, who = ecd.title(e), e.inv_code or "", s.author_name or ""
+            kind = s.kind or "clean"
+            # the machine's other set in force: the new one must be that machine
+            twin_id = in_force(e, other(kind))
+            twin = machine_photos(db, twin_id)
             held = [(p.id, p.data) for p in (db.query(EquipmentSetupPhoto).filter_by(setup_id=setup_id)
                                             .order_by(EquipmentSetupPhoto.slot))
                     if p.data and not p.file_id]
             db.commit()   # hand the connection back for the network waits
 
             for n, (pid, data) in enumerate(held, start=1):
-                caption = " · ".join(x for x in ("Uskuna namunasi", inv, name, who, f"{n}/{len(held)}") if x)
+                head = "Uskuna namunasi (iflos)" if kind == "dirty" else "Uskuna namunasi (toza)"
+                caption = " · ".join(x for x in (head, inv, name, who, f"{n}/{len(held)}") if x)
                 relayed = ecd._relay(data, caption)
                 if relayed:
                     p = db.get(EquipmentSetupPhoto, pid)
@@ -299,8 +352,11 @@ def process(setup_id: int) -> None:
                           (ecd._photo_bytes(p) for p in db.query(EquipmentSetupPhoto).filter_by(setup_id=setup_id)
                            .order_by(EquipmentSetupPhoto.slot)) if raw]
                 db.commit()
+                ref = photo_bytes_of(twin) if twin else []
                 try:
-                    v = equipment_clean.judge_setup(images, name=name)
+                    v = equipment_clean.judge_setup(
+                        images, name=name, kind=kind,
+                        machine=ref if kind == "dirty" else (), dirty=ref if kind == "clean" else ())
                 except GeminiQuotaError as exc:
                     s = db.get(EquipmentSetup, setup_id)
                     s.error = f"quota: {exc}"[:200]
@@ -315,8 +371,8 @@ def process(setup_id: int) -> None:
                         judged = True
                 else:
                     s = db.get(EquipmentSetup, setup_id)
-                    s.status = "ok" if equipment_clean.setup_ok(v) else "rejected"
-                    s.verdict = v.as_dict()
+                    s.status = "ok" if equipment_clean.setup_ok(v, kind) else "rejected"
+                    s.verdict = {**v.as_dict(), "twin": twin_id if ref else None}
                     s.error = None
                     s.judged_at = datetime.now(timezone.utc)
                     judged = True
@@ -347,7 +403,7 @@ def _record(db: Session, setup_id: int) -> None:
         e = db.get(Equipment, s.equipment_id)
         action_log.record_system("config", f"equipment_clean.setup_{'ok' if s.status == 'ok' else 'rejected'}",
                                  db=db, target_kind="equipment", target_id=e.id, target_name=ecd.title(e),
-                                 details=[("by", s.author_name or ""),
+                                 details=[("set", s.kind or "clean"), ("by", s.author_name or ""),
                                           ("flags", ", ".join((s.verdict or {}).get("flags") or []))])
     except Exception:  # noqa: BLE001
         db.rollback()
@@ -367,8 +423,15 @@ def _tell(db: Session, setup_id: int) -> None:
             return
         machine = " · ".join(x for x in (ecd.title(e), e.inv_code or "") if x)
         flags = (s.verdict or {}).get("flags") or []
-        nkey = ("equipment_setup_ok" if s.status == "ok"
-                else "equipment_setup_failed" if "ai_failed" in flags else "equipment_setup_rejected")
+        kind = s.kind or "clean"
+        if s.status == "ok":
+            # both sets in: set up; one still missing: which to shoot next
+            nkey = ("equipment_setup_ok" if e.setup_id and e.setup_dirty_id
+                    else f"equipment_setup_{kind}_ok")
+        elif "ai_failed" in flags:
+            nkey = "equipment_setup_failed"
+        else:
+            nkey = "equipment_setup_dirty_rejected" if kind == "dirty" else "equipment_setup_rejected"
         url = f"{settings.webapp_url.rstrip('/')}/equipment-clean?tab=setup&m={e.id}"
         label = {"uz": "Sozlash", "uz_cyrl": "Созлаш", "ru": "Настройка", "en": "Setup"}
         notify_profile(db, s.author_key, nkey,
