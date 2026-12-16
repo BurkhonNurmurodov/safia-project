@@ -678,6 +678,7 @@ STEP_GRAMS: frozenset[tuple[str, str]] = frozenset({
     ("F00000133", "B2881"),     # BISKONTE
     ("S00000272", "B2881"),     # BAKINSKIY PAHLAVA
     ("S00000267", "B2881"),     # NYU SOMSA
+    ("S00000272", "B2882"),     # BAKINSKIY PAHLAVA on B2882 too («for another team B2882»)
 })
 STEP_GRAMS_FROM = date(2026, 12, 16)
 
