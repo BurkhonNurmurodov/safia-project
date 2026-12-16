@@ -131,6 +131,26 @@ class A2731OwnDate(unittest.TestCase):
         self.assertEqual([o["order"] for o in kept], ["1855784"])
 
 
+class StepShareUp(unittest.TestCase):
+    """2026-12-16, Artikova Masuda: мини эклэры цветные п/ф S00001103/4/5 —
+    their 0020 lines at A2733 read the SAP figures divided by 3, rounded UP
+    (`pp_calc.STEP_SHARE_UP`): 100 → 34. The 0040 lines read them whole."""
+    D16 = date(2026, 12, 16)
+    Q = {"sap_plan": 100.0, "sap_actual": 0.0}
+
+    def test_the_0020_line_reads_a_third_rounded_up(self):
+        for sku in ("S00001103", "S00001104", "S00001105"):
+            got = line_sap(self.Q, "0020", sku, "A2733", self.D16)
+            self.assertEqual((got["sap_plan"], got["sap_actual"]), (34, 0))
+        self.assertEqual(line_sap({"sap_plan": 99.0}, "0020", "S00001104", "A2733", self.D16)["sap_plan"], 33)
+
+    def test_other_steps_products_and_days_read_whole(self):
+        self.assertEqual(line_sap(self.Q, "0040", "S00001104", "A2733", self.D16)["sap_plan"], 100)
+        self.assertEqual(line_sap(self.Q, None, "S00001104", "A2733", self.D16)["sap_plan"], 100)
+        self.assertEqual(line_sap(self.Q, "0020", "S00001197", "A2733", self.D16)["sap_plan"], 100)
+        self.assertEqual(line_sap(self.Q, "0020", "S00001104", "A2733", date(2026, 12, 15))["sap_plan"], 100)
+
+
 class StepShare(unittest.TestCase):
     """2026-12-09: F00000437's 0020 at A2733 reads a third of its order
     (`pp_calc.STEP_SHARE`) — order 1861532, 600 КГ, 0020 and 0040 at A2733."""

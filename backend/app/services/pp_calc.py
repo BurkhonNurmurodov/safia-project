@@ -498,6 +498,32 @@ STEP_SHARE: dict[tuple[str, str, str], float] = {
 }
 STEP_SHARE_FROM = date(2026, 12, 9)
 
+# …and a share ROUNDED UP to a whole number (2026-12-16, the operator, on
+# Artikova Masuda's unit): мини эклэры цветные п/ф S00001103 · S00001104 ·
+# S00001105, their 0020 lines at A2733, read «SAP reja» 100 (+66) beside a ПЛАН
+# of 34 — «divide the sap plan to 3, and round up … if it's 100 round up to 34
+# … only these three products». A line pinned to the step named here reads its
+# pair's SAP plan and SAP fakt divided by the number and rounded UP (`as_batches`),
+# from `STEP_SHARE_UP_FROM`, at the page — nothing stored changes; the 0040
+# lines of the same products read them whole.
+STEP_SHARE_UP: dict[tuple[str, str, str], float] = {
+    ("S00001103", "A2733", "0020"): 3,
+    ("S00001104", "A2733", "0020"): 3,
+    ("S00001105", "A2733", "0020"): 3,
+}
+STEP_SHARE_UP_FROM = date(2026, 12, 16)
+
+
+def step_share_up(day, sku, wc, op) -> float | None:
+    """What a line of (`sku`, `wc`) pinned to step `op` divides its pair's SAP
+    figures by, ROUNDED UP, on `day` — None for every line `STEP_SHARE_UP`
+    does not name."""
+    d = _as_day(day)
+    o = norm_op(op)
+    if d is None or d < STEP_SHARE_UP_FROM or not o:
+        return None
+    return STEP_SHARE_UP.get((_key(sku), _key(wc), o))
+
 
 # A product SAP counts in KILOGRAMS whose line is counted in PIECES (2026-12-09,
 # the operator): Экзотик Чизкейк п/ф S00000368 at A2731 — order 1861873, its
@@ -605,6 +631,10 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
+    up = step_share_up(day, sku, wc, op)
+    if up and q:
+        q = {**q, "sap_plan": as_batches(q.get("sap_plan"), up),
+             "sap_actual": as_batches(q.get("sap_actual"), up)}
     per = step_batch(day, sku, wc)
     if per and q:
         q = {**q, "sap_plan": as_batches(q.get("sap_plan"), per),
