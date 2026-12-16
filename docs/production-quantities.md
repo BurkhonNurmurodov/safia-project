@@ -1454,7 +1454,7 @@ The operator: «how can I change it … make it editable». Asked, they chose:
   puts the mark on the row (`sap_line`), `planSource` draws «SAP» for it.
   Tests: `tests/test_sap_qty.py`.
 
-## «Manba» «SAP» LOCKS ПЛАН — Abdukarimov Sanjar's and Erkanboyev Zafarjon's units (2026-12-16)
+## «Manba» «SAP» LOCKS ПЛАН — Abdukarimov Sanjar's, Erkanboyev Zafarjon's and Maksumov Sanjar's (B2881) units (2026-12-16)
 
 The operator: «for Abdukarimov Sanjar, which in manba choosed SAP close the plan
 but dont touch actual … the supervisor should not touch the plan except the
@@ -1476,6 +1476,12 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
 - **Erkanboyev Zafarjon's unit too** (v4.887.0, the same day — «do the same for
   Erkanboyev Zafar»): one more name in `LOCK_UNITS`, the same `LOCK_FROM`.
 - Another unit is one more name in `LOCK_UNITS`.
+- **Maksumov Sanjar's unit — team B2881 ONLY** (v4.891.0, the same day —
+  «reflect the sap plan … to plan only for B2881 team now»): his name in
+  `LOCK_UNITS` and `LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}`; `lock_eras`
+  drops his marks at any other work centre, so those lines stay typed even when
+  marked «SAP». The page's «Manba» confirm words the lock only for a B2881 line
+  (`sap_line_lock_wcs`). Another team is one more code in his tuple.
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 

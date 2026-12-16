@@ -240,9 +240,22 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
 # reader runs them through (the v4.874.0 code, gated to these units).
 # Erkanboyev Zafarjon's unit joined the same day («do the same for Erkanboyev
 # Zafar»), from the same `LOCK_FROM`.
-LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon")
+# Maksumov Sanjar's unit joined the same day for ONE team only («reflect the
+# sap plan … to plan only for B2881 team now»): `LOCK_WCS` names the work
+# centres a unit locks on; a unit not named there locks on all of its lines.
+LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon", "Maksumov Sanjar")
+LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}
 LOCK_FROM = date(2026, 12, 16)
 _KMEMO = "sap_qty_lock_eras"
+
+
+def lock_wcs(db: Session, mid) -> Optional[tuple]:
+    """The work centres unit `mid`'s marks lock on — None = every one."""
+    from app.services import sap_k3
+    for unit, wcs in LOCK_WCS.items():
+        if sap_k3.named(db, mid, (unit,)):
+            return wcs
+    return None
 
 
 def lock_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
@@ -254,8 +267,11 @@ def lock_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
     for mid, lines in line_eras(db).items():
         if not sap_k3.named(db, mid, LOCK_UNITS):
             continue
+        wcs = lock_wcs(db, mid)
         got = {}
         for k, spans in lines.items():
+            if wcs is not None and k[0] not in wcs:
+                continue
             cut = [(max(lo, LOCK_FROM), hi) for lo, hi in spans
                    if hi is None or hi >= LOCK_FROM]
             if cut:

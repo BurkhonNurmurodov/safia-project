@@ -5158,7 +5158,8 @@ export default function Production() {
         }}
         title={t(sapAsk?.on ? "production.autofill.toSapTitle" : "production.autofill.toManualTitle")}
         message={sapAsk
-          ? `${sapAsk.row.sap_code} — ${tx(sapAsk.row.name)}. ${t(data?.sap_line_locks
+          ? `${sapAsk.row.sap_code} — ${tx(sapAsk.row.name)}. ${t(data?.sap_line_locks && (!data?.sap_line_lock_wcs
+                || data.sap_line_lock_wcs.includes(sapAsk.row.work_center))
               ? (sapAsk.on ? "production.autofill.toSapConfirmLock" : "production.autofill.toManualConfirmLock")
               : (sapAsk.on ? "production.autofill.toSapConfirm" : "production.autofill.toManualConfirm"))}`
           : ""}
