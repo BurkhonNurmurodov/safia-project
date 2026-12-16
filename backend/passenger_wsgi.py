@@ -520,6 +520,8 @@ try:
     sap_start_here_suvonov()                  # 8 Dec: …the start read at his teams only (once)
     from app.startup import maksumov_b2881_labor_back
     maksumov_b2881_labor_back()               # 16 Dec: B2881's morning labor back (once)
+    from app.startup import maksumov_b2881_plan_back
+    maksumov_b2881_plan_back()                # 16 Dec: …and the typed ПЛАН follows the lines back (once)
     from app.startup import own_day_refill_nov27_28
     own_day_refill_nov27_28()
     from app.services import zaga_k_nov27_28

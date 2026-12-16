@@ -18023,3 +18023,69 @@ def maksumov_b2881_labor_back() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# …and the ПЛАН typed by hand follows the lines back (2026-12-16). A line's
+# typed quantities are keyed by its name AND labor (`pp_calc.line_keys` —
+# «napalyon|338#0»): each labor edit of the day carried them onto the new key
+# («napalyon|5.63#0»), and `maksumov_b2881_labor_back` set the labor back
+# WITHOUT carrying, so the restored lines read no typed ПЛАН — the operator:
+# «give them back the plan which they wrote manual». This carries them, with
+# the catalog edit's own `_carry_manual_quantities`, from the keys the edits
+# left onto the morning's, from 16 Dec, for exactly the lines that one-shot
+# put back (its flag's `done`). Runs only once that one has.
+MAKSUMOV_B2881_PLAN_FLAG = "oneshot:maksumov_b2881_plan_back_dec16"
+
+
+def maksumov_b2881_plan_back() -> None:
+    import json
+    from datetime import date as _date
+    from app.routers.production import _carry_manual_quantities, _catalog_snapshot
+    from app.services import action_log
+    from app.services.people import fold_name
+
+    title = "Qo'lda yozilgan reja qaytarildi · Maksumov Sanjar — B2881"
+    day = _date(2026, 12, 16)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=MAKSUMOV_B2881_PLAN_FLAG).first():
+            return
+        first = db.query(AppSetting).filter_by(key=MAKSUMOV_B2881_LABOR_FLAG).first()
+        if first is None or not (first.value or "").startswith("{"):
+            print("[startup] Maksumov B2881 plan: the labor one-shot has not run — waiting")
+            return
+        done = {int(r[0]): float(r[2]) for r in json.loads(first.value).get("done") or []}
+        w = fold_name("Maksumov Sanjar")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name) == w or fold_name(m.name).startswith(w + " ")]
+        if len(units) != 1 or not done:
+            why = f"brigadir — {len(units)} ta mos, {len(done)} ta qator"
+            db.add(AppSetting(key=MAKSUMOV_B2881_PLAN_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Maksumov B2881 plan: nothing done — {why}")
+            _dm_report("fail", title, rows=[("⚠️", "Topilmadi", [why])])
+            return
+        m = units[0]
+        after = _catalog_snapshot(db, m.id)
+        before = [({**d, "labor_time": done[d["id"]]} if d["id"] in done else d)
+                  for d in after]
+        carried = _carry_manual_quantities(db, m.id, before, after, since=day)
+        db.add(AppSetting(key=MAKSUMOV_B2881_PLAN_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "lines": len(done),
+             "carried": carried})))
+        action_log.record_system(
+            "shopfloor", "production.override_set", target_kind="override",
+            target_id=f"{m.id}:{day}", target_name=m.name, unit_id=m.id, day=day,
+            details=[("work_center", "B2881"), ("lines", len(done)),
+                     ("carried_values", carried)],
+            reason="B2881: qo'lda yozilgan reja ertalabki qatorlarga qaytarildi (one-shot 2026-12-16)")
+        db.commit()
+        print(f"[startup] Maksumov B2881 plan: {carried} typed values carried back")
+        _dm_report("ok", title, status=f"{carried} ta qo'lda yozilgan qiymat qaytarildi",
+                   notes=[("ℹ️", f"{len(done)} ta pozitsiya, 16.12 dan.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Maksumov B2881 plan failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

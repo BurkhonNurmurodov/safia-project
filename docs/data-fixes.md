@@ -1456,3 +1456,15 @@ had before its first edit of the day — `MAKSUMOV_B2881_LABOR`, product id →
 whose labor is no longer what the last logged edit left. It counts from 16 Dec
 (the edits had already drawn that day's catalog boundary); earlier days are
 untouched. The «O'lchov birligi» kg set on S00000317 the same morning stays.
+
+**…and the ПЛАН typed by hand followed them back** (v4.895.3, the operator:
+«give them back the plan which that write manual»). A line's typed quantities
+are keyed by its name AND labor (`pp_calc.line_keys` — «napalyon|338#0»); every
+labor edit of the day had carried them onto the new key, and the labor
+one-shot set labor back WITHOUT carrying, so the restored lines read no typed
+ПЛАН. `startup.maksumov_b2881_plan_back` (flag
+`oneshot:maksumov_b2881_plan_back_dec16`, run after the labor one and only once
+its flag holds a `done` list) carries them with the catalog edit's own
+`_carry_manual_quantities`, from 16 Dec. **A one-shot that edits labor, name,
+code or work centre must carry like the edit handler does.** The «Manba» marks
+set that day sit on the edited keys, so the restored lines read «Qo'lda».
