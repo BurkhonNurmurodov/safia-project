@@ -668,6 +668,28 @@ def step_div(day, sku, wc) -> float:
     return STEP_DIV.get((_key(sku), _key(wc))) or 1
 
 
+# …and a pair whose SAP figures arrive in GRAMS without SAP saying so (2026-12-16,
+# the operator, on the same team B2881): BISKONTE F00000133, BAKINSKIY PAHLAVA
+# S00000272 and NYU SOMSA S00000267 — «convert this to kg, right now they are in
+# the grams». Their SAP plan and SAP fakt read ÷ 1000 (on top of `STEP_DIV`),
+# from `STEP_GRAMS_FROM`, at the page — nothing stored changes. A step SAP marks
+# «Г» is already kg from the upload (`pp_parser.GRAM_TO_KG`); these were not.
+STEP_GRAMS: frozenset[tuple[str, str]] = frozenset({
+    ("F00000133", "B2881"),     # BISKONTE
+    ("S00000272", "B2881"),     # BAKINSKIY PAHLAVA
+    ("S00000267", "B2881"),     # NYU SOMSA
+})
+STEP_GRAMS_FROM = date(2026, 12, 16)
+
+
+def step_grams(day, sku, wc) -> float:
+    """1000 for a pair `STEP_GRAMS` names on `day` (grams → kg), else 1."""
+    d = _as_day(day)
+    if d is None or d < STEP_GRAMS_FROM:
+        return 1
+    return 1000 if (_key(sku), _key(wc)) in STEP_GRAMS else 1
+
+
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -704,7 +726,7 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if by_op and o and o in by_op:
         v = by_op.get(o) or {}
         q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
-    n = (step_share(day, sku, wc, op) * step_div(day, sku, wc)
+    n = (step_share(day, sku, wc, op) * step_div(day, sku, wc) * step_grams(day, sku, wc)
          / (step_pieces(day, sku, wc) * step_mult(day, sku, wc)))
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
