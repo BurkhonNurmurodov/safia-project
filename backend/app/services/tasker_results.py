@@ -13,7 +13,8 @@ KRU's OWN audits ride beside it (2026-12-02, the operator: «that chart was mean
 to compare their own scores with KRU's actual scores»): the panel's «По дням»
 for the KRU type (every audit, 100 % ones too — `panel_audit_days` kind 'kru'),
 each audit placed on its cell by the audit KPI's rule
-(`tech_audit.division_keys`), a day = the mean over the shifts asked of each
+(`tech_audit.division_keys`) — AXO's areas on none (`AXO_WORKSHOP`,
+2026-12-16) — a day = the mean over the shifts asked of each
 shift's audits that day — Tasker's own arithmetic. KRU audits a department 1–5
 times a month, so its line joins few dots. The page sets the two averages side
 by side with their difference.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from calendar import monthrange
@@ -272,15 +274,27 @@ def _kru_behind(first: date) -> bool:
     return True
 
 
+# AXO's own areas on the panel («1 - Ахо бисконти 8911 (кру)», ids 347–418 in
+# December 2026) carry the code of the cell they stand at, so the placement rule
+# put AXO's audit on that cell's department. The operator, 2026-12-16, after
+# Maksumov Sanjar's 15 Dec dot (54.05, «not ours»): «leave «Ахо» audits out of
+# KRU scoring in by_cell». The WORD «Ахо» in the panel's name, any case — the
+# «Auditlar» register still places them (`division_keys` is unchanged).
+AXO_WORKSHOP = re.compile(r"\bахо\b", re.IGNORECASE)
+
+
 def by_cell(audits: list[dict], cmap: dict) -> dict:
     """{cell id: [audits placed on it]} — every «По дням» row {id, day, workshop,
     workshop_id, rating} placed by the audit KPI's rule
-    (`tech_audit.division_keys`) against `cmap`. Placed once, read per
-    department (`kru_scores`, «Brigadirlar reytingi»' `unit_dots`)."""
+    (`tech_audit.division_keys`) against `cmap`, AXO's areas (`AXO_WORKSHOP`)
+    on no cell. Placed once, read per department (`kru_scores`, «Hisobotlar»'
+    `averages`, «Brigadirlar reytingi»' `unit_dots`)."""
     from app.services.tech_audit import division_keys
 
     out: dict = {}
     for a in audits:
+        if AXO_WORKSHOP.search(a.get("workshop") or ""):
+            continue
         for k in division_keys({"division": a.get("workshop") or "", "workshop_id": a.get("workshop_id")}, cmap):
             out.setdefault(cmap[k].get("id"), []).append(a)
     return out

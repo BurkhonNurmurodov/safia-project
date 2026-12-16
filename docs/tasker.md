@@ -514,6 +514,26 @@ viewer may see.
     cells (in the viewer's reach) on a shift asked. A day = the mean over the
     shifts asked of each shift's audits that day — Tasker's own arithmetic
     (`tasker_results.kru_scores`). A room on no cell counts for no department.
+  - **AXO's areas are not a department's KRU score** (2026-12-16). Maksumov
+    Sanjar (Uchtepa, 1-smena) said the 15 Dec dot of «Бисконти Отдел» (54.1 %)
+    was not his. It was the panel's workshop #401 «1 - Ахо бисконти 8911
+    (кру)», AXO's area at his cell: its name carries 8911, so the placement rule
+    put it on 8911, the department's only cell. His team on the panel is #227
+    «1 - 8911 бисконти, 7411 - Цех Пирог и печенье (кру) Максумов Санжар,
+    Абдукаримов Санжарбек». Two of his five December dots were AXO's (7 Dec
+    81.08, 15 Dec 54.05): 83.4 % over 5 audits, 94.0 % over 3 without them.
+    Plant-wide, December (read through the report door): 112 of the 623 KRU
+    rows came from 53 «Ахо …» workshops (panel ids 347–418, from 1 Dec), and 98
+    of them landed on 32 mapped departments. The operator: «leave «Ахо» audits
+    out of KRU scoring in by_cell». **`tasker_results.AXO_WORKSHOP`**: the WORD
+    «Ахо» in the panel's name, in any case (it matched exactly those 53 and no
+    other December workshop). `by_cell` places such a row on no cell, so it
+    counts nowhere on this page, in «Hisobotlar»' KRU average (`averages`) or
+    in «Brigadirlar reytingi»' KRU (`unit_dots`). The «Auditlar» register
+    still places it by its code: `tech_audit.division_keys` is unchanged,
+    because the operator chose that over leaving it out of the register too.
+    Reading «Ахо» as the АХО department is mine; the panel names no person on
+    those rows.
   - **KRU rates the DEPARTMENT, not the cell** (2026-12-05, the operator:
     «everyone is confirming KRU rates the departments not cells … group the
     cells with same date of inspection and the same scores»): the panel writes

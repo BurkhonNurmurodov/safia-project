@@ -81,6 +81,23 @@ class KruScoresTest(unittest.TestCase):
         scores, n = kru_scores(audits, self.CMAP, self.CELLS, {1}, FIRST, LAST)
         self.assertEqual((scores, n), ({"2026-12-03": 70.0}, 2))
 
+    def test_axo_areas_count_for_no_department(self):
+        # Maksumov Sanjar, 15 Dec 2026: «1 - Ахо бисконти 8911 (кру)» names his
+        # cell but is AXO's area (54.05) — left out, any case; his team's own
+        # workshop counts, and a name merely containing the letters is no AXO.
+        audits = [
+            {"id": 21, "day": date(2026, 12, 15), "workshop": "1 - Ахо бисконти 2811 (кру)", "workshop_id": 401,
+             "rating": 54.05},
+            {"id": 22, "day": date(2026, 12, 15), "workshop": "2- АХО фасовка 2811 (кру)", "workshop_id": 402,
+             "rating": 10.0},
+            {"id": 23, "day": date(2026, 12, 14), "workshop": "1 - 2811 бисконти (кру) Максумов Санжар",
+             "workshop_id": 227, "rating": 98.99},
+            {"id": 24, "day": date(2026, 12, 16), "workshop": "1 - 9122 Сахоба (кру)", "workshop_id": 12,
+             "rating": 90.0},
+        ]
+        scores, n = kru_scores(audits, self.CMAP, self.CELLS, {1}, FIRST, LAST)
+        self.assertEqual((scores, n), ({"2026-12-14": 98.99, "2026-12-16": 90.0}, 2))
+
 
 if __name__ == "__main__":
     unittest.main()
