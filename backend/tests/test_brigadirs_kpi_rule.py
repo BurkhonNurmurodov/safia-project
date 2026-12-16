@@ -89,5 +89,20 @@ class Kru(unittest.TestCase):
         self.assertIsNone(x["pass"])
 
 
+class Places(unittest.TestCase):
+    """A brigadir's place: best result first, equal results share a place,
+    and places never skip a number (1, 1, 2)."""
+
+    def test_places_never_skip(self):
+        rows = [{"passed": n} for n in (3, 1, 3, 2, 0, 2)]
+        bk._place(rows)
+        self.assertEqual([x["rank"] for x in rows], [1, 3, 1, 2, 4, 2])
+
+    def test_everybody_level_is_first(self):
+        rows = [{"passed": 0}, {"passed": 0}]
+        bk._place(rows)
+        self.assertEqual([x["rank"] for x in rows], [1, 1])
+
+
 if __name__ == "__main__":
     unittest.main()

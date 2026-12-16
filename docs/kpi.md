@@ -1489,6 +1489,54 @@ so a value saved under the July rule cannot bend this one.
   unaudited cell red at 0 %). The workbook's KRU column carries the figure.
   Tested by `tests/test_brigadirs_kpi_rule.py`.
 
+## «Brigadirlar KPI» looks like «Liderlar KPI» (`/brigadirs-kpi`, 2026-12-16)
+
+The operator, the same day as the rule above: «Now we rebuild the page making
+it look like Leaders' KPI.» The page keeps its tabs, filters, Excel and the
+brigadir's dialog; what each tab shows is now laid out the way «Liderlar KPI»
+is.
+
+- **«Umumiy» (the board)**, top to bottom: one muted line (the month not over;
+  which criteria are not counted yet and the most anyone can reach meanwhile —
+  «Murabbiylik samaradorligi hali hisoblanmaydi — hozircha eng ko'pi 75%») with
+  «Qanday hisoblanadi?» beside it · **the podium** of the three best places ·
+  **four equal tiles** · **the ranking**.
+- **The podium is the leaders' own component** (`kpi/BoardHero.jsx`
+  `BoardPodium`), given a `view` (`brigadirkpi/bkpiView.jsx` `brigadirView`):
+  the brigadir's face, their shift (or «Verifix»), the result in %, a verdict
+  per counted criterion. A place several brigadirs share is one card with their
+  faces stacked; pressed, the ranking shows only them. As on the leaders'
+  board it shows only with more than three brigadirs and three places above
+  0 %: yes / no criteria tie a lot, so early in a month, or in a month KRU was
+  never read (results 0 / 25 / 50 % only), it may not stand at all.
+- **Places are the server's** (`brigadirs_kpi._place`): by result, places that
+  never skip (1, 1, 2, the leaders' rule of 2026-11-30), counted among EVERY
+  brigadir of the month whatever the filters keep, so a filtered row keeps its
+  place. `totals` carries `ranked`, `avg_pct` and `best`.
+- **The tiles** (`BkpiHero.jsx` `BkpiTiles`): the average result with its bar
+  and the change on the month before (or the count and the best result) ·
+  «Hammasidan o'tdi» and «O'tmadi» (every counted criterion passed / none) as
+  the leaders' zone tiles, each a toggle narrowing the ranking · per criterion
+  how many passed out of how many, with the change on the month before.
+- **The ranking**: the place badge (medal inks) and its move since the month
+  before, the face and name («Verifix» where the brigadir is not a unit), the
+  shift, a verdict per counted criterion (icon + figure), the result as a bar of
+  100 %. A row opens IN PLACE onto the criteria's gauges (`BkpiPanel`,
+  unchanged). Default order: the place.
+- **Each KPI tab** is the leaders' «summary, then one card whose header is the
+  view switch» (`KpiBits.ViewHead`): Qo'nimsizlik — Brigadirlar · Yacheykalar ·
+  Ketganlar; DKK — Brigadirlar · Yozuvlar; KRU — Brigadirlar · Yacheykalar.
+  The registers are the payload's own (`turnover.cells` / `leavers`,
+  `okk.records`, `kru.cells`), sorted on their own, and any row opens its
+  brigadir's dialog. The page's search keeps a register row when it finds its
+  brigadir OR the row itself (a cell code, a person, a product). The notes
+  under the brigadirs view are unchanged.
+- **The workbook's board sheet opens with an «O'rin» column** — the same place.
+- **The shared podium on a phone** (Leaders' too): a shared place shows two
+  faces and «+N» below the place number, and the three columns can no longer
+  grow past their share — three faces and «+N» had pushed the third card off a
+  375 px screen.
+
 ## «Brigadirlar reytingi» on real data (`/leaderboard`, 2026-10-23)
 
 The Laboratory's brigadir board was a deterministic mock until 2026-10-23

@@ -4,8 +4,12 @@
 // «OKK» (DKK: the quality register's records resolved) and «KRU» (the KRU
 // department's audits, a cell with none at 0%) — and the two it has no source
 // for yet — «Murabbiylik samaradorligi» and the payout — are places.
-// Brigadirs who are not units on the platform (washing, kitchen, supply,
-// logistics…) come from Verifix, marked so. One request serves every tab
+// It reads like «Liderlar KPI» (2026-12-16): the board is the podium of the
+// first three places, four tiles and the ranking (places across ALL
+// brigadirs, `_place` on the server); each KPI tab is its summary and one
+// card whose header switches between the brigadirs and the register behind
+// them. Brigadirs who are not units on the platform (washing, kitchen,
+// supply, logistics…) come from Verifix, marked so. One request serves every tab
 // (`GET /api/brigadirs-kpi`); `services/brigadirs_kpi.py` computes, this page
 // only filters and orders what it shows.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +55,7 @@ export default function BrigadirsKpi() {
   const [open, setOpen] = useState(null);           // {key, part}
   const [rulesOpen, setRulesOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [sortB, onSortB] = useSort("bkpi.sortB", { key: "passed", dir: "desc" });
+  const [sortB, onSortB] = useSort("bkpi.sortB2", { key: "rank", dir: "asc" });
   const [sortT, onSortT] = useSort("bkpi.sortT", { key: "rate", dir: "desc" });
   const [sortO, onSortO] = useSort("bkpi.sortO", { key: "pct", dir: "asc" });
   const [sortK, onSortK] = useSort("bkpi.sortK", { key: "pct", dir: "asc" });
@@ -142,7 +146,7 @@ export default function BrigadirsKpi() {
     ? allRows.filter((x) => [x.name, x.name ? tl(x.name) : null].some((v) => v && String(v).toLowerCase().includes(needle)))
     : allRows), [allRows, needle, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const boardRows = useMemo(() => sortRows(found, sortB, (x, k) => ({
-    name: tl(x.name || ""), shift: x.shift, passed: x.passed,
+    rank: x.rank, name: tl(x.name || ""), shift: x.shift, passed: x.passed, pct: x.pct,
     turnover: x.turnover?.value, okk: x.okk?.pct, kru: x.kru?.value,
   })[k]), [found, sortB, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -214,13 +218,13 @@ export default function BrigadirsKpi() {
       body = <EmptyState icon={Trophy} title={state === "before" ? T.beforeTitle : mLabel}
         message={state === "before" ? T.before : T.future} showUploadLink={false} />;
     } else if (tabKey === "turnover") {
-      body = <TurnoverTab T={T} tl={tl} data={data} rows={found} sort={sortT} onSort={onSortT}
+      body = <TurnoverTab T={T} tl={tl} tx={tx} data={data} rows={found} all={allRows} needle={needle} sort={sortT} onSort={onSortT}
         onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
     } else if (tabKey === "okk") {
-      body = <OkkTab T={T} tl={tl} data={data} rows={found} sort={sortO} onSort={onSortO}
+      body = <OkkTab T={T} tl={tl} tx={tx} data={data} rows={found} all={allRows} needle={needle} sort={sortO} onSort={onSortO}
         onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
     } else if (tabKey === "kru") {
-      body = <KruTab T={T} tl={tl} data={data} rows={found} sort={sortK} onSort={onSortK}
+      body = <KruTab T={T} tl={tl} tx={tx} data={data} rows={found} all={allRows} needle={needle} sort={sortK} onSort={onSortK}
         onOpen={onOpen} onRules={() => setRulesOpen(true)} />;
     } else {
       body = <BkpiBoard T={T} tl={tl} data={data} rows={boardRows} prev={prevQ.data} sort={sortB} onSort={onSortB}

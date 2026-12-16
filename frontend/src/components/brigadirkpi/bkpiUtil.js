@@ -29,10 +29,9 @@ export function gateOf(row, key, live) {
 
 export const GATE_INK = { pass: GREEN, fail: RED, nodata: SLATE };
 
-// The four result groups the board filters by: every counted gate passed ·
-// some · none (and at least one failed) · no figure on any counted gate.
-export const GROUPS = ["all", "some", "none", "nodata"];
-export const GROUP_INK = { all: GREEN, some: "#eab308", none: RED, nodata: SLATE };
+// A brigadir's result group: every counted gate passed · some · none (and at
+// least one failed) · no figure on any counted gate. The board's tiles press
+// «all» and «none».
 
 export function groupOf(row, live) {
   const states = live.map((k) => gateOf(row, k, live));
@@ -115,3 +114,11 @@ export function notesOf(data, T) {
   if ((data?.rows || []).some((x) => x.kind === "verifix")) out.push(T.nVerifixRows);
   return out;
 }
+
+// A quality record's status in its colour: resolved green, open or repeated
+// red, waiting amber, anything else muted — the register's own reading.
+export const statusInk = (s) => (s === "done" ? "var(--status-ok)" : s === "open" || s === "repeat" ? "var(--status-bad)"
+  : s === "waiting" ? "var(--status-warn)" : "var(--text-3)");
+
+// How a cell was tied to its brigadir, in the page's words.
+export const howOf = (how, T) => ({ register: T.howRegister, verifix: T.howVerifix, verifix_unit: T.howVerifixUnit })[how] || how;

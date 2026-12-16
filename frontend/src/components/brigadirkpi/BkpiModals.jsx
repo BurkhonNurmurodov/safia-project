@@ -10,7 +10,7 @@ import SegmentedToggle from "../ui/SegmentedToggle";
 import { fill } from "../../pages/brigadirsKpiText";
 import { dmy, n0, pct1 } from "../kpi/kpiUtil";
 import { Verdict } from "./BkpiTabs";
-import { ruleTextOf } from "./bkpiUtil";
+import { howOf, ruleTextOf, statusInk } from "./bkpiUtil";
 
 function Section({ icon: Icon, title, count, children }) {
   return (
@@ -63,7 +63,6 @@ function TurnoverPart({ T, tl, tx, row, data }) {
   const cells = (data?.turnover?.cells || []).filter((c) => c.brigadir === row.key)
     .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
   const leavers = (data?.turnover?.leavers || {})[row.key] || [];
-  const how = { register: T.howRegister, verifix: T.howVerifix, verifix_unit: T.howVerifixUnit };
   if (!t) return <p className="text-sm" style={{ color: "var(--text-3)" }}>{T.tvPastMsg}</p>;
   return (
     <div className="space-y-5">
@@ -85,7 +84,7 @@ function TurnoverPart({ T, tl, tx, row, data }) {
                 <td className="px-3 py-1.5 text-right tabular-nums">{n0(c.working)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{n0(c.left)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums font-semibold">{pct1(c.rate)}</td>
-                <td className="px-3 py-1.5" style={{ color: "var(--text-2)" }} title={T.hHow}>{how[c.how] || c.how}</td>
+                <td className="px-3 py-1.5" style={{ color: "var(--text-2)" }} title={T.hHow}>{howOf(c.how, T)}</td>
               </tr>
             ))}
           </Table>
@@ -114,7 +113,6 @@ function OkkPart({ T, tx, row, data }) {
   const o = row.okk || {};
   const recs = (data?.okk?.records || {})[row.key] || [];
   const spelled = Object.keys((data?.okk?.spellings || {})[row.key] || {});
-  const stColor = (s) => (s === "done" ? "var(--status-ok)" : s === "open" || s === "repeat" ? "var(--status-bad)" : s === "waiting" ? "var(--status-warn)" : "var(--text-3)");
   return (
     <div className="space-y-5">
       <Headline value={o.pct} x={o} T={T} lines={[
@@ -131,7 +129,7 @@ function OkkPart({ T, tx, row, data }) {
               <tr key={q.id}>
                 <td className="px-3 py-1.5 tabular-nums">{dmy(q.date)}</td>
                 <td className="px-3 py-1.5 tabular-nums">{q.ref || "—"}</td>
-                <td className="px-3 py-1.5 font-medium" style={{ color: stColor(q.status) }}>{T.statuses[q.status] || q.status || "—"}</td>
+                <td className="px-3 py-1.5 font-medium" style={{ color: statusInk(q.status) }}>{T.statuses[q.status] || q.status || "—"}</td>
                 <td className="px-3 py-1.5 max-w-[160px] truncate" title={q.product || ""}>{q.product ? tx(q.product) : "—"}</td>
                 <td className="px-3 py-1.5 max-w-[320px] truncate" style={{ color: "var(--text-2)" }}
                   title={[q.description, q.action].filter(Boolean).join(" · ")}>

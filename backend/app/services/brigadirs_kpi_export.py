@@ -28,7 +28,7 @@ from app.translit import transliterate
 LABELS_UZ = {
     "sheetBoard": "Reyting", "sheetTurnover": "Qo'nimsizlik", "sheetCells": "Yacheykalar",
     "sheetLeavers": "Ketganlar", "sheetOkk": "DKK", "sheetRecords": "DKK yozuvlari",
-    "colBrigadir": "Brigadir", "colShift": "Smena", "colSource": "Manba",
+    "colRank": "O'rin", "colBrigadir": "Brigadir", "colShift": "Smena", "colSource": "Manba",
     "kTurnover": "Qo'nimsizlik", "kOkk": "DKK: shikoyatlar", "kMentoring": "Murabbiylik",
     "kKru": "KRU", "colPassed": "O'tgan mezonlar", "colPct": "Natija, %", "colPayout": "To'lov",
     "colCells": "Yacheykalar", "colWorking": "Ishlayotganlar", "colLeft": "Ketganlar",
@@ -83,16 +83,16 @@ def _ordered(p: dict) -> list[dict]:
 def _board(wb: Workbook, p: dict) -> None:
     pay = p["payload"]
     rows = _ordered(p)
-    ws = _sheet(wb, _l(p, "sheetBoard"), {2: 34, 3: 10, 4: 10, 5: 15, 6: 15, 7: 15, 8: 15, 9: 12, 10: 11, 11: 12},
-                landscape=True)
-    row = _banner(ws, 2, 2, 11, p.get("title") or "", p.get("subtitle") or "")
+    ws = _sheet(wb, _l(p, "sheetBoard"), {2: 8, 3: 34, 4: 10, 5: 10, 6: 15, 7: 15, 8: 15, 9: 15, 10: 12, 11: 11,
+                                         12: 12}, landscape=True)
+    row = _banner(ws, 2, 2, 12, p.get("title") or "", p.get("subtitle") or "")
     t = pay.get("totals") or {}
     row = _kpi_cards(ws, row, 2, [
         {"value": t.get("brigadirs", 0), "label": _l(p, "cardBrigadirs"), "color": BRAND},
         {"value": (t.get("turnover") or {}).get("passed", 0), "label": _l(p, "cardTurnover"), "color": GREEN},
         {"value": (t.get("okk") or {}).get("passed", 0), "label": _l(p, "cardOkk"), "color": AMBER},
     ])
-    labels = [_l(p, k) for k in ("colBrigadir", "colShift", "colSource", "kTurnover", "kOkk", "kMentoring",
+    labels = [_l(p, k) for k in ("colRank", "colBrigadir", "colShift", "colSource", "kTurnover", "kOkk", "kMentoring",
                                   "kKru", "colPassed", "colPct", "colPayout")]
     body = []
     for x in rows:
@@ -104,13 +104,13 @@ def _board(wb: Workbook, p: dict) -> None:
         okv = (x.get("okk") or {}).get("pct")
         krv = (x.get("kru") or {}).get("value")
         body.append(([
-            _name(x.get("name")), _shift(p, x.get("shift")),
+            x.get("rank"), _name(x.get("name")), _shift(p, x.get("shift")),
             _l(p, "srcVerifix") if x.get("kind") == "verifix" else _l(p, "srcUnit"),
             f"{tvv:g}% · {tv}" if tvv is not None else tv,
             f"{okv:g}% · {ok}" if okv is not None else ok,
             mn, f"{krv:g}% · {kr}" if krv is not None else kr, f"{x['passed']} / {x['of']}", x.get("pct"),
             _l(p, "notYet"),
-        ], {"tints": {3: tv_tone, 4: ok_tone, 6: kr_tone}, "centers": (1, 2, 5, 6, 7, 9)}))
+        ], {"tints": {4: tv_tone, 5: ok_tone, 7: kr_tone}, "centers": (0, 2, 3, 6, 7, 8, 10)}))
     _table(ws, row, 2, labels, body)
 
 

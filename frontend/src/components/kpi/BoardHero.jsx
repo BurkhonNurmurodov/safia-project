@@ -16,13 +16,13 @@ import { Delta, ScorePips } from "./KpiBits";
 import { MAX_POINTS, avgTone, hexA, maxScore, medalOf, scoreOf } from "./kpiUtil";
 
 // ── the podium ──────────────────────────────────────────────────────────────
-function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick, bare = false }) {
+function PodiumCard({ x, first, view, T, move, phone, theme, onPick, bare = false }) {
   const medal = medalOf(x.rank, theme) || medalOf(3, theme);
-  const owner = x.owner ? tl(x.owner) : "—";
+  const owner = view.name(x);
   const size = phone ? (first ? 56 : 46) : (first ? 92 : 74);
   return (
     <button type="button" onClick={() => onPick(x)}
-      aria-label={`${fill(T.bdRank, { r: x.rank })}: ${owner}, ${x.code} — ${Number(x.total).toFixed(2)} / ${MAX_POINTS}`}
+      aria-label={`${fill(T.bdRank, { r: x.rank })}: ${owner}, ${view.ariaSub(x)} — ${view.ariaTotal(x)}`}
       className="group relative w-full rounded-2xl overflow-hidden text-center outline-none transition-transform duration-200 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[var(--brand-ring)]"
       style={{
         background: "var(--bg-card)",
@@ -48,7 +48,7 @@ function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick, 
 
         <span className="relative rounded-full" style={{ padding: 3, background: `linear-gradient(160deg, ${hexA(medal, 1)}, ${hexA(medal, 0.35)})` }}>
           <span className="block rounded-full" style={{ padding: 2, background: "var(--bg-card)" }}>
-            <ProfileAvatar name={owner} colorKey={x.owner || ""} profileKey={x.owner_key} photoVer={x.photo_ver} size={size} />
+            {view.avatar(x, size)}
           </span>
         </span>
 
@@ -57,22 +57,18 @@ function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick, 
         <div className={`mt-2.5 font-semibold max-w-full ${phone ? "text-[12.5px] leading-tight min-h-[2.5em] flex items-center justify-center" : "text-[15px] truncate"}`}
           style={{ color: "var(--text-1)" }}><span className={phone ? "line-clamp-2" : undefined}>{owner}</span></div>
         <div className={`mt-0.5 max-w-full truncate ${phone ? "text-[11px]" : "text-xs"}`} style={{ color: "var(--text-3)" }}>
-          {phone ? x.code : [x.code, x.brigadir ? tl(x.brigadir) : null].filter(Boolean).join(" · ")}
+          {view.sub(x, phone)}
         </div>
 
-        <div className={`flex items-baseline gap-1 ${phone ? "mt-1.5" : "mt-3"}`}>
-          <span className="font-bold leading-none" style={{ color: "var(--text-1)", letterSpacing: "-0.02em",
-            fontSize: phone ? (first ? 22 : 19) : (first ? 36 : 30) }}>{Number(x.total).toFixed(2)}</span>
-          <span className={phone ? "text-[11px]" : "text-sm"} style={{ color: "var(--text-3)" }}>/ {MAX_POINTS}</span>
-        </div>
+        <Figure view={view} x={x} first={first} phone={phone} />
 
         {!phone && !bare && (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-5 gap-y-1.5 w-full mt-4 pt-3 text-left"
             style={{ borderTop: `1px solid ${hexA(medal, 0.18)}` }}>
-            {keys.map((k) => (
-              <div key={k} className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-[11px] truncate" style={{ color: "var(--text-3)" }}>{T.tabs[k]}</span>
-                <ScorePips score={scoreOf(x, k)} max={maxScore(rules, k)} size="sm" label={`${T.kpi[k]}: ${scoreOf(x, k) ?? "—"}`} />
+            {view.lines(x).map((l) => (
+              <div key={l.key} className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-[11px] truncate" style={{ color: "var(--text-3)" }}>{l.label}</span>
+                {l.node}
               </div>
             ))}
           </div>
@@ -85,15 +81,16 @@ function PodiumCard({ x, first, keys, rules, T, tl, move, phone, theme, onPick, 
 // A podium step SEVERAL cells share (places never skip a number, so early in
 // a month many may stand on one): their owners' photos stacked, how many, the
 // total they share. Pressed, the ranking below shows only them.
-function PodiumGroup({ step, first, T, tl, phone, theme, pressed, onPress }) {
+function PodiumGroup({ step, first, view, T, phone, theme, pressed, onPress }) {
   const medal = medalOf(step.rank, theme) || medalOf(3, theme);
-  const shown = step.cells.slice(0, phone ? 3 : 4);
+  // A phone's third of the screen holds two faces and «+N»; the stack sits
+  // below the place number, which a wide stack would otherwise run under.
+  const shown = step.cells.slice(0, phone ? 2 : 4);
   const more = step.cells.length - shown.length;
-  const size = phone ? (first ? 40 : 34) : (first ? 60 : 50);
-  const total = Number(step.cells[0].total).toFixed(2);
+  const size = phone ? (first ? 32 : 28) : (first ? 60 : 50);
   return (
     <button type="button" onClick={onPress} aria-pressed={pressed}
-      aria-label={`${fill(T.bdRank, { r: step.rank })}: ${fill(T.podCells, { n: step.cells.length })} — ${total} / ${MAX_POINTS}`}
+      aria-label={`${fill(T.bdRank, { r: step.rank })}: ${fill(T.podCells, { n: step.cells.length })} — ${view.ariaTotal(step.cells[0])}`}
       className="group relative w-full rounded-2xl overflow-hidden text-center outline-none transition-transform duration-200 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[var(--brand-ring)]"
       style={{
         background: pressed ? hexA(medal, 0.1) : "var(--bg-card)",
@@ -104,13 +101,13 @@ function PodiumGroup({ step, first, T, tl, phone, theme, pressed, onPress }) {
         style={{ background: `radial-gradient(130% 75% at 50% -12%, ${hexA(medal, first ? 0.3 : 0.17)} 0%, transparent 70%)` }} />
       <span aria-hidden className="absolute top-0 h-px pointer-events-none"
         style={{ left: 28, right: 28, background: `linear-gradient(90deg, transparent, ${hexA(medal, 0.95)}, transparent)` }} />
-      <div className="relative flex flex-col items-center" style={{ padding: phone ? (first ? "22px 6px 12px" : "16px 6px 10px") : (first ? "30px 18px 18px" : "22px 16px 16px") }}>
+      <div className="relative flex flex-col items-center" style={{ padding: phone ? (first ? "32px 6px 12px" : "30px 6px 10px") : (first ? "30px 18px 18px" : "22px 16px 16px") }}>
         <span className="absolute font-black leading-none tabular-nums" style={{ top: phone ? 6 : 12, left: phone ? 9 : 16, color: medal, fontSize: phone ? 20 : (first ? 34 : 28) }}>{step.rank}</span>
         {pressed && !phone && <X size={14} className="absolute" style={{ top: 14, right: 14, color: "var(--text-3)" }} aria-hidden />}
         <span className="flex items-center justify-center" style={{ paddingLeft: size * 0.3 }}>
           {shown.map((x, i) => (
             <span key={x.key} className="rounded-full" style={{ marginLeft: -size * 0.3, padding: 2, background: "var(--bg-card)", zIndex: shown.length - i }}>
-              <ProfileAvatar name={x.owner ? tl(x.owner) : "—"} colorKey={x.owner || ""} profileKey={x.owner_key} photoVer={x.photo_ver} size={size} />
+              {view.avatar(x, size)}
             </span>
           ))}
           {more > 0 && (
@@ -124,25 +121,54 @@ function PodiumGroup({ step, first, T, tl, phone, theme, pressed, onPress }) {
         <div className={`mt-0.5 ${phone ? "text-[11px]" : "text-xs"}`} style={{ color: pressed ? "var(--text-2)" : "var(--text-3)" }}>
           {pressed ? T.bdFilterOn : "\u00a0"}
         </div>
-        <div className={`flex items-baseline gap-1 ${phone ? "mt-1.5" : "mt-3"}`}>
-          <span className="font-bold leading-none" style={{ color: "var(--text-1)", letterSpacing: "-0.02em",
-            fontSize: phone ? (first ? 22 : 19) : (first ? 36 : 30) }}>{total}</span>
-          <span className={phone ? "text-[11px]" : "text-sm"} style={{ color: "var(--text-3)" }}>/ {MAX_POINTS}</span>
-        </div>
+        <Figure view={view} x={step.cells[0]} first={first} phone={phone} />
       </div>
     </button>
   );
+}
+
+// A step's total: the figure big, its unit («/ 5», «%») small beside it.
+function Figure({ view, x, first, phone }) {
+  return (
+    <div className={`flex items-baseline gap-1 ${phone ? "mt-1.5" : "mt-3"}`}>
+      <span className="font-bold leading-none" style={{ color: "var(--text-1)", letterSpacing: "-0.02em",
+        fontSize: phone ? (first ? 22 : 19) : (first ? 36 : 30) }}>{view.totalText(x)}</span>
+      <span className={phone ? "text-[11px]" : "text-sm"} style={{ color: "var(--text-3)" }}>{view.unit}</span>
+    </div>
+  );
+}
+
+// What a podium shows of a LEADERS' board row — the cell's owner, the cell and
+// its brigadir, the total out of 5, a score meter per KPI. Another board
+// («Brigadirlar KPI») passes its own `view` with the same members.
+function leaderView({ keys, rules, T, tl }) {
+  const name = (x) => (x.owner ? tl(x.owner) : "—");
+  return {
+    name,
+    avatar: (x, size) => <ProfileAvatar name={name(x)} colorKey={x.owner || ""} profileKey={x.owner_key} photoVer={x.photo_ver} size={size} />,
+    sub: (x, phone) => (phone ? x.code : [x.code, x.brigadir ? tl(x.brigadir) : null].filter(Boolean).join(" · ")),
+    ariaSub: (x) => x.code,
+    total: (x) => x.total,
+    totalText: (x) => Number(x.total).toFixed(2),
+    unit: `/ ${MAX_POINTS}`,
+    ariaTotal: (x) => `${Number(x.total).toFixed(2)} / ${MAX_POINTS}`,
+    lines: (x) => keys.map((k) => ({
+      key: k, label: T.tabs[k],
+      node: <ScorePips score={scoreOf(x, k)} max={maxScore(rules, k)} size="sm" label={`${T.kpi[k]}: ${scoreOf(x, k) ?? "—"}`} />,
+    })),
+  };
 }
 
 // One step per PLACE (2026-11-30, the operator — places never skip, so a
 // step may hold several cells): 1st · 2nd · 3rd, the three best places on the
 // list. A step one cell holds is that cell's card, as before; a shared step
 // stacks its cells and narrows the ranking to them when pressed.
-export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, onPlace }) {
+export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, onPlace, view: given }) {
   const { theme } = useTheme();
   const phone = useIsMobile();
+  const view = given || leaderView({ keys, rules, T, tl });
   const steps = [];
-  for (const x of rows.filter((r) => r.total > 0).slice().sort((a, b) => a.rank - b.rank)) {
+  for (const x of rows.filter((r) => view.total(r) > 0).slice().sort((a, b) => a.rank - b.rank)) {
     const last = steps[steps.length - 1];
     if (last && last.rank === x.rank) last.cells.push(x);
     else if (steps.length < 3) steps.push({ rank: x.rank, cells: [x] });
@@ -156,14 +182,14 @@ export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, on
   // keep one height and 1st stays the tallest.
   const bare = steps.some((st) => st.cells.length > 1);
   return (
-    <div className="grid items-end gap-2 sm:gap-4 pt-2 mb-4" style={{ gridTemplateColumns: "1fr 1.14fr 1fr" }}>
+    <div className="grid items-end gap-2 sm:gap-4 pt-2 mb-4" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.14fr) minmax(0, 1fr)" }}>
       {order.map((st, i) => (
         <div key={st.rank} style={{ transform: i === 1 ? `translateY(-${phone ? 6 : 10}px)` : undefined }}>
           {st.cells.length === 1 ? (
-            <PodiumCard x={st.cells[0]} first={i === 1} keys={keys} rules={rules} T={T} tl={tl} move={moves?.get(st.cells[0].key) ?? null}
+            <PodiumCard x={st.cells[0]} first={i === 1} view={view} T={T} move={moves?.get(st.cells[0].key) ?? null}
               phone={phone} theme={theme} onPick={onPick} bare={bare} />
           ) : (
-            <PodiumGroup step={st} first={i === 1} T={T} tl={tl} phone={phone} theme={theme}
+            <PodiumGroup step={st} first={i === 1} view={view} T={T} phone={phone} theme={theme}
               pressed={place === st.rank} onPress={() => onPlace?.(st.rank)} />
           )}
         </div>
@@ -173,7 +199,7 @@ export function BoardPodium({ rows, keys, rules, T, tl, moves, onPick, place, on
 }
 
 // ── the four tiles ──────────────────────────────────────────────────────────
-function Label({ children, dot }) {
+export function Label({ children, dot }) {
   return (
     <div className="flex items-center gap-1.5 text-xs sm:text-[11px] font-semibold sm:uppercase sm:tracking-[0.07em]" style={{ color: "var(--text-3)" }}>
       {dot}
@@ -182,7 +208,7 @@ function Label({ children, dot }) {
   );
 }
 
-function Bar({ value, color }) {
+export function Bar({ value, color }) {
   return (
     <span className="block h-1.5 w-full rounded-full overflow-hidden" style={{ background: "var(--border-md)" }} aria-hidden>
       <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
@@ -190,7 +216,7 @@ function Bar({ value, color }) {
   );
 }
 
-function Hero({ value, unit, extra }) {
+export function Hero({ value, unit, extra }) {
   return (
     <div className="flex items-baseline gap-1.5 mt-2.5">
       <span className="text-[26px] sm:text-[30px] font-semibold leading-none" style={{ color: "var(--text-1)", letterSpacing: "-0.02em" }}>{value}</span>
@@ -202,7 +228,16 @@ function Hero({ value, unit, extra }) {
 
 const tileBox = "relative flex flex-col rounded-2xl p-4 min-w-0 text-left";
 
-function ZoneTile({ label, Icon, tone, count, total, def, pressed, onToggle, T }) {
+// A still tile — the same box a zone tile is, holding what it is given.
+export function Tile({ className = "", children }) {
+  return (
+    <div className={`${tileBox} ${className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+      {children}
+    </div>
+  );
+}
+
+export function ZoneTile({ label, Icon, tone, count, total, def, pressed, onToggle, T }) {
   const hex = TONE_HEX[tone];
   return (
     <button type="button" onClick={onToggle} aria-pressed={pressed}

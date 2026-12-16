@@ -280,6 +280,16 @@ def _kru_of(cells: list[dict], r: dict) -> dict:
             "pass": None if value is None else value >= r["min"]}
 
 
+def _place(rows: list[dict]) -> None:
+    """Each row's place by its result, best first. Places never skip a
+    number (1, 1, 2 — the leaders' rule, 2026-11-30): brigadirs on the same
+    result share one."""
+    levels = sorted({x["passed"] for x in rows}, reverse=True)
+    at = {v: i + 1 for i, v in enumerate(levels)}
+    for x in rows:
+        x["rank"] = at[x["passed"]]
+
+
 def _quality_rows(db: Session, m: date) -> list:
     return (db.query(QualityComplaint.id, QualityComplaint.date, QualityComplaint.ref_no,
                      QualityComplaint.brigadir, QualityComplaint.place, QualityComplaint.status,
@@ -483,10 +493,14 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
             return False
         return True
 
+    # Every brigadir of the month is scored and PLACED (`_place`), then the
+    # scope cuts the list: the place a row prints is its place among all of
+    # them, as on «Liderlar KPI» («Umumiy reytingda»), whatever is picked.
     rows = []
     for bkey in keys:
-        if not in_scope(bkey):
+        if bkey.startswith("m:") and int(bkey[2:]) not in unit_by_id:
             continue
+        seen = in_scope(bkey)
         if bkey.startswith("v:"):
             b = vfx.brigadirs.get(bkey[2:]) or {"id": bkey[2:], "name": bkey}
             ident = {"kind": "verifix", "id": None, "vfx_id": b["id"],
@@ -506,9 +520,12 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
             "cell_count": live_cells.get(bkey, 0),
             "turnover": tvr, "okk": okr, "mentoring": None, "kru": krr,
             "passed": passed, "of": CRITERIA, "pct": round(passed / CRITERIA * 100),
-            "payout": None,
+            "payout": None, "_seen": seen,
         })
-    rows.sort(key=lambda x: (-x["passed"], (x["name"] or "").casefold()))
+    _place(rows)
+    ranked = len(rows)
+    rows = [x for x in rows if x.pop("_seen")]
+    rows.sort(key=lambda x: (x["rank"], (x["name"] or "").casefold()))
     shown = {x["key"] for x in rows}
 
     def by_score(key: str) -> dict:
@@ -521,7 +538,10 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         **base,
         "rows": rows,
         "kpis": kpis,
-        "totals": {"brigadirs": len(rows), "turnover": by_score("turnover"), "okk": by_score("okk"),
+        "totals": {"brigadirs": len(rows), "ranked": ranked,
+                   "avg_pct": round1(sum(x["pct"] for x in rows) / len(rows)) if rows else None,
+                   "best": max((x["pct"] for x in rows), default=None),
+                   "turnover": by_score("turnover"), "okk": by_score("okk"),
                    "kru": by_score("kru"),
                    "by_passed": {str(n): sum(1 for x in rows if x["passed"] == n)
                                  for n in range(0, len(live_keys) + 1)}},
