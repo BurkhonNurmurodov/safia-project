@@ -499,27 +499,11 @@ STEP_SHARE: dict[tuple[str, str, str], float] = {
     # 0020 line read «SAP reja» 400 (+200) beside a ПЛАН of 200; the operator:
     # «divide to 2 the plan … for this product». From its own first day.
     ("S00001197", "A2733", "0020"): 2,
-    # 2026-12-16, Maksumov Sanjar: NAPALYON S00000317 — its 0020 line at B2881
-    # read «SAP reja» 1992 (+1957) beside a ПЛАН of 35; the operator: «always
-    # divide this sap plan to 60». From its own first day.
-    ("S00000317", "B2881", "0020"): 60,
-    # …and S00000291 at B2881 the same: «given sap plan should divide to 60».
-    ("S00000291", "B2881", "0020"): 60,
-    ("S00000328", "B2881", "0020"): 60,
-    # …and S00000379 at B2881 by 14 («should divide to 14»).
-    ("S00000379", "B2881", "0020"): 14,
-    # …and S00000315 at B2881 by 33.
-    ("S00000315", "B2881", "0020"): 33,
 }
 STEP_SHARE_FROM = date(2026, 12, 9)
 # An entry counting from a later day than `STEP_SHARE_FROM` — earlier days read whole.
 STEP_SHARE_SINCE: dict[tuple[str, str, str], date] = {
     ("S00001197", "A2733", "0020"): date(2026, 12, 16),
-    ("S00000317", "B2881", "0020"): date(2026, 12, 16),
-    ("S00000291", "B2881", "0020"): date(2026, 12, 16),
-    ("S00000328", "B2881", "0020"): date(2026, 12, 16),
-    ("S00000379", "B2881", "0020"): date(2026, 12, 16),
-    ("S00000315", "B2881", "0020"): date(2026, 12, 16),
 }
 
 # …and a share ROUNDED UP to a whole number (2026-12-16, the operator, on
@@ -619,6 +603,71 @@ def step_mult(day, sku, wc) -> float:
     return STEP_MULT.get((_key(sku), _key(wc))) or 1
 
 
+# A PAIR'S SAP FIGURES DIVIDED, whatever its step (2026-12-16, the operator, on
+# Maksumov Sanjar's team B2881): «Sanjar Trudoyom kost kg.xlsx» gives each of
+# the team's products a number in its column I — «divide the sap plan to the
+# number which is located in the file in the I column». (SKU, team) → divisor:
+# every line of the pair reads its SAP plan and SAP fakt divided by it
+# (`line_sap`, exact, not rounded), from `STEP_DIV_FROM`, at the page — nothing
+# stored changes. Matched to the codes through the team's catalog order and
+# morning labor (`startup.MAKSUMOV_B2881_LABOR`); a column I of 1 or empty, and
+# the code-less BANACHIK, have no entry. Another product is one more entry.
+STEP_DIV: dict[tuple[str, str], float] = {
+    ("S00000317", "B2881"): 60,    # NAPALYON
+    ("S00000291", "B2881"): 60,    # ZAKRITIY
+    ("S00000328", "B2881"): 60,    # YABLICHNIY
+    ("S00000379", "B2881"): 28,    # NYU YORK
+    ("S00000315", "B2881"): 33,    # MURAVENIK
+    ("S00000355", "B2881"): 23,    # CHAK CHAK
+    ("S00000329", "B2881"): 60,    # MAZAYKA
+    ("S00000347", "B2881"): 19,    # TARTALETKA
+    ("S00000306", "B2881"): 20,    # LUNA
+    ("S00000275", "B2881"): 17,    # SHREK
+    ("S00000364", "B2881"): 30,    # VOLTER SHOK
+    ("S00000286", "B2881"): 30,    # VOLTER OQ
+    ("F00000156", "B2881"): 12.1,  # KUKES
+    ("S00000301", "B2881"): 22.5,  # KURABE
+    ("S00000323", "B2881"): 21,    # TURK PAHLAVA
+    ("S00000289", "B2881"): 1.5,   # CHUCHVARA
+    ("S00000322", "B2881"): 11,    # SMETANI
+    ("S00001820", "B2881"): 8,     # Яблочный перок кусковой
+    ("S00001818", "B2881"): 8,     # Шок для тварожный кусок
+    ("S00000287", "B2881"): 4.8,   # Орех Тарт
+    ("S00001751", "B2881"): 29.3,  # Шок Напалеон
+    ("S00001194", "B2881"): 15,    # VANILIN
+    ("S00000050", "B2881"): 12.2,  # AVGANKA
+    ("F00000514", "B2881"): 15,    # RAGALIK
+    ("S00000292", "B2881"): 50,    # PITSA
+    ("F00000133", "B2881"): 9.8,   # BISKONTE
+    ("S00000270", "B2881"): 18.9,  # VISHENKA
+    ("S00000370", "B2881"): 13.8,  # YUPKA
+    ("S00000332", "B2881"): 20,    # RAKUSHKA
+    ("S00000272", "B2881"): 10.4,  # BAKINSKIY PAHLAVA
+    ("F00000129", "B2881"): 26.4,  # BAUNTI
+    ("S00000293", "B2881"): 33.6,  # ZVEZDA
+    ("S00000297", "B2881"): 24.6,  # KETA
+    ("S00000320", "B2881"): 24.6,  # ORESHKI
+    ("S00000336", "B2881"): 24.6,  # OREH RAGALIK
+    ("S00000313", "B2881"): 21.6,  # MISHKA
+    ("F00000180", "B2881"): 23.2,  # OVSYANKA
+    ("S00000345", "B2881"): 10,    # SOCHNIK
+    ("S00000354", "B2881"): 23.6,  # TRUBOCHKA
+    ("F00001231", "B2881"): 10.3,  # Palochka
+    ("S00001847", "B2881"): 3.7,   # florentin
+    ("S00000267", "B2881"): 60,    # NYU SOMSA
+    ("S00001764", "B2881"): 13.5,  # Kish
+}
+STEP_DIV_FROM = date(2026, 12, 16)
+
+
+def step_div(day, sku, wc) -> float:
+    """What a line of (`sku`, `wc`) divides its SAP figures by on `day`."""
+    d = _as_day(day)
+    if d is None or d < STEP_DIV_FROM:
+        return 1
+    return STEP_DIV.get((_key(sku), _key(wc))) or 1
+
+
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -655,7 +704,8 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if by_op and o and o in by_op:
         v = by_op.get(o) or {}
         q = {**q, "sap_plan": _f(v.get("plan_qty")), "sap_actual": _f(v.get("actual_qty"))}
-    n = step_share(day, sku, wc, op) / (step_pieces(day, sku, wc) * step_mult(day, sku, wc))
+    n = (step_share(day, sku, wc, op) * step_div(day, sku, wc)
+         / (step_pieces(day, sku, wc) * step_mult(day, sku, wc)))
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
