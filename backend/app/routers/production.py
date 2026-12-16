@@ -65,6 +65,7 @@ from app.services import idle_lock
 from app.services import sap_mirror
 from app.services import sap_k3
 from app.services import sap_shift
+from app.services import sap_freeze
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -3421,7 +3422,11 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
     brigadir (services/catalog_follow) moves these very rows and takes that
     lock exclusively, so the two never interleave — the follow waits for the
     upload's commit, or the upload for the follow's. A position that has left
-    with its cell is not handed to this unit again (`_moved_out_exclude`)."""
+    with its cell is not handed to this unit again (`_moved_out_exclude`).
+
+    A unit-day `services/sap_freeze.py` names is written nothing."""
+    if sap_freeze.frozen(db, manager_id, day):
+        return 0
     pp_catalog.lock(db, [manager_id], ns=pp_catalog.NS_QTY, shared=True)
     # Scope to this brigadir: own work centers (config ∪ catalog) and catalog SKUs.
     products, own_wcs, catalog_skus = _unit_sap_scope(db, manager_id, day)
@@ -3888,7 +3893,7 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         if not faza_ops:
             continue
         cat = pp_catalog.catalog_for(cats, day)
-        if cat is None:
+        if cat is None or sap_freeze.frozen(db, manager_id, day):
             continue
         products, own_wcs, catalog_skus = _sap_scope_of(cat)
         agg = faza_quantities(_scoped_faza(

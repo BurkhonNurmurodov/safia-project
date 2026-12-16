@@ -1498,6 +1498,17 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   The operator: «Abdukarimov Sanjar should work only with SAP, but just dont
   touch to the manual ones» — he is in `LOCK_UNITS` again: a «SAP» line reads
   its «SAP reja», a «Qo'lda» line its typed ПЛАН.
+- **The plan stayed 0 for another reason** — the 16.12 фаза re-uploaded at
+  22:41 (`faza_2026-12-16_faza.xlsx`) carries an extra column at D, so
+  `_extract_faza`'s fixed col E read the name: every one of its 2,735 stored
+  operations has plan 0, for the WHOLE plant (2 of 19 units with any «SAP
+  reja» on 16.12). Not fixed in code; a standard-layout file restores it.
+- **…and his 16.12 is FROZEN as it stands (v4.901.4, `services/sap_freeze.py`).**
+  The operator: «lock it, today's work is finished — even if a new SAP plan is
+  added, don't touch it»; asked which state, «the current one». No upload
+  (`_ingest_for_manager`, the catalog backfill too) and no re-join
+  (`_rejoin_lines`) writes his 16.12 `pp_daily` rows. Another unit-day is one
+  entry in `FROZEN`.
 - **Maksumov Sanjar's team B2881 — added and TAKEN BACK the same day**
   (v4.891.0 the lock, v4.892–4.894 F00000133 · S00000272 · S00000267 read
   grams → kg; all reverted in v4.895.1 on the operator's word: «give back all
