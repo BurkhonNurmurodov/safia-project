@@ -676,6 +676,58 @@ def branch_of_cells(db: Session) -> dict[int, tuple[str, str]]:
             for bid, d in cells_map(db).items() for i in d.get("cells") or []}
 
 
+def card_lists(db: Session) -> list[dict]:
+    """Tasker's `/checklists/cards` (2026-12-17): every department's obxod
+    cards, inspected or not, each with `is_active`, `type_is_active`,
+    `is_removed` and `removed_at` — a removed card stays listed with its date."""
+    cfg = config(db)
+    if not cfg["token_set"] or cfg["token"] is None:
+        raise TaskerError("no_token", "no readable Tasker token is stored")
+    with client(cfg) as c:
+        return _items(call(c, "/checklists/cards", timeout=CATALOG_TIMEOUT_S))
+
+
+def card_overview(db: Session) -> dict:
+    """What `/checklists/cards` answers, read live: the fields it carries,
+    every checklist type with its counts, and each department-shift's КРУ
+    cards as task 4 reads them (`kru_card`)."""
+    bkeys: set[str] = set()
+    ckeys: set[str] = set()
+    types: dict[str, Counter] = {}
+    kru = []
+    raw = card_lists(db)
+    for b in raw:
+        bkeys |= set(b)
+        per: dict[int, list[dict]] = {}
+        for cl in _items(b.get("checklists") or []):
+            ckeys |= set(cl)
+            tname = clean(cl.get("type_name")) or "—"
+            t = types.setdefault(tname, Counter())
+            t["cards"] += 1
+            t["active"] += cl.get("is_active") is True
+            t["type_off"] += cl.get("type_is_active") is False
+            t["removed"] += cl.get("is_removed") is True
+            shift = KRU_TYPES.get(tname.casefold())
+            if shift:
+                key = kru_card(clean(cl.get("checklist_name")))
+                per.setdefault(shift, []).append({
+                    "name": clean(cl.get("checklist_name")),
+                    "card": f"{key[0]}. {key[1]}" if key else None,
+                    "is_active": cl.get("is_active"), "type_is_active": cl.get("type_is_active"),
+                    "is_removed": cl.get("is_removed"), "removed_at": cl.get("removed_at")})
+        for shift, cards in sorted(per.items()):
+            kru.append({"branch_id": str(b.get("branch_id") or ""),
+                        "department": clean(b.get("branch_name")), "shift": shift,
+                        "cards": sorted(cards, key=lambda c: c["name"].casefold())})
+    kru.sort(key=lambda r: (r["department"].casefold(), r["shift"]))
+    return {"at": datetime.now(TZ).isoformat(timespec="seconds"), "departments": len(raw),
+            "keys": {"department": sorted(bkeys), "card": sorted(ckeys)},
+            "types": [{"name": k, **v} for k, v in sorted(types.items(), key=lambda kv: kv[0].casefold())],
+            "no_kru": sorted(clean(b.get("branch_name")) for b in raw
+                             if not any(r["branch_id"] == str(b.get("branch_id") or "") for r in kru)),
+            "kru": kru}
+
+
 def kru_cards(db: Session, day=None) -> dict:
     """Every КРУ card of ONE day (default: yesterday, Tashkent)."""
     day = day or (datetime.now(TZ).date() - timedelta(days=1))

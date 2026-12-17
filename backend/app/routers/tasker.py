@@ -163,6 +163,16 @@ def tasker_kru_cards(day: Optional[date] = None, db: Session = Depends(get_db),
                             detail={"code": e.code, "message": e.message})
 
 
+@router.get("/cards")
+def tasker_cards(db: Session = Depends(get_db), _: dict = Depends(require_tab("tasker"))):
+    """Every department's obxod cards (Tasker's `/checklists/cards`), read live."""
+    try:
+        return tasker.card_overview(db)
+    except tasker.TaskerError as e:
+        raise HTTPException(status_code=400 if e.code == "no_token" else 502,
+                            detail={"code": e.code, "message": e.message})
+
+
 @router.get("/kru-history")
 def tasker_kru_history(date_from: date, date_to: date, db: Session = Depends(get_db),
                        _: dict = Depends(require_tab("tasker"))):
