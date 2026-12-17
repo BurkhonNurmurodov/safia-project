@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft, CalendarDays, User, Users, Sparkles, Clock, CalendarCheck,
+  CalendarDays, User, Users, Sparkles, Clock, CalendarCheck,
   MessageSquareWarning, MessagesSquare, Camera, ChevronDown, ShieldX,
 } from "lucide-react";
+import BackButton from "../ui/BackButton";
+import { useGoBack } from "../../hooks/useGoBack";
 import Button from "../ui/Button";
 import Lightbox from "../ui/Lightbox";
 import ErrorScreen from "../ui/ErrorScreen";
@@ -667,6 +669,7 @@ function TaskCard({ t, T, lang, uid, open, onToggle, onPhoto, canDispute, onDisp
 
 export default function DayReportView({ uid, embedded = false }) {
   const nav = useNavigate();
+  const goBack = useGoBack("/");
   const { lang } = useLang();
   const T = T_ALL[lang] || T_ALL.ru;
   // A leader reading their OWN day on a phone (2026-11-20): the card does not
@@ -728,7 +731,7 @@ export default function DayReportView({ uid, embedded = false }) {
     ) : (
       <ErrorScreen inline tone="neutral" code="404" title={T.nf} message={T.nfBody}
         action={{ label: T.toLeaders, onClick: () => nav("/leaders") }}
-        secondary={{ label: T.back, onClick: () => nav(-1) }} />
+        secondary={{ label: T.back, onClick: goBack }} />
     );
   }
 
@@ -749,11 +752,7 @@ export default function DayReportView({ uid, embedded = false }) {
         {!embedded && ownPhone && (
           <div className="rounded-2xl px-4 pt-1.5 pb-3.5"
             style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-            <button type="button" onClick={() => nav(-1)}
-              className="-ml-2 inline-flex items-center gap-1 min-h-[44px] pl-1 pr-3 rounded-lg text-[14px] font-semibold transition-colors hover:bg-[var(--hover-bg)]"
-              style={{ color: "var(--text-2)" }}>
-              <ArrowLeft size={16} /> {T.back}
-            </button>
+            <BackButton label={T.back} />
             <h1 className="text-xl font-bold leading-tight flex items-center gap-2 flex-wrap"
               style={{ color: "var(--text-1)" }}>
               <CalendarDays size={18} style={{ color: "var(--text-3)" }} />
@@ -771,11 +770,7 @@ export default function DayReportView({ uid, embedded = false }) {
         {!embedded && !ownPhone && (
           <div className="rounded-2xl px-4 py-3.5"
             style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-            <button type="button" onClick={() => nav(-1)}
-              className="inline-flex items-center gap-1 text-[11px] max-md:text-[12px] font-semibold mb-2"
-              style={{ color: "var(--text-4)" }}>
-              <ArrowLeft size={13} /> {T.back}
-            </button>
+            <BackButton label={T.back} className="mb-1" />
             <h1 className="text-lg font-bold leading-tight flex items-center gap-2"
               style={{ color: "var(--text-1)" }}>
               <User size={18} style={{ color: "var(--brand)" }} />{data.leader || "—"}

@@ -495,3 +495,41 @@ on any screen, several colours with none of them taking the page over.
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — a leader's phone menu named for the job («Bugun · Havotirlar · Ish grafigi · Kutish · Natijam»), the «Bugun» landing, the app bar and the profile popover on a phone. md+ is unchanged.
+
+## The way back from a drilled-in page — `BackButton` (2026-12-17)
+
+The operator: «Add back buttons everywhere where it's needed». A page opened by
+DRILLING IN — a cell, a person, an SKU, a brigadir, a task, a report, an appeal,
+a lesson, a broadcast record — is on no menu, so without a way back the reader
+(on a phone in Telegram, whose top-left corner says «Close») either closes the
+whole app or digs the parent out of ☰ and loses its filters and scroll.
+
+- **ONE template, `components/ui/BackButton.jsx`** — «← Orqaga» at the top of
+  the content (38px, 44px on a phone, `--text-2`). It goes back to the page the
+  reader came from (`navigate(-1)` while React Router's `history.state.idx` > 0)
+  and, on a page opened cold (a bot button, a shared link, a reload), to `to` —
+  its parent list, or «/» where the route is open to every role (a cell, a
+  leader's report). `useGoBack(to)` (`hooks/useGoBack.js`) is the same action
+  for an error screen's button. `label` names the place where the page always
+  goes to one; `onClick` replaces the action for a back that is not «the page
+  before» (a lesson → «Darslar», a brigadir's day → the shift's board on that
+  day, the KPI preview → «Liderlar KPI»).
+- **Telegram's own Back button follows it** (`hooks/useTelegramBack.js`): shown
+  while a `BackButton` is mounted, hidden when none is, running the same action.
+  ONE dispatcher is attached to Telegram (it fires every handler it was given),
+  the newest mounted caller answers. **With a dialog open it closes the TOP
+  dialog** — an Escape sent to it, so a draft still asks first — and the page
+  stays. The full-screen guide (`EducationGuide`) uses the hook directly.
+- **Where it stands** — added: the person card `/people/:id` and a name pressed
+  elsewhere (`/people?find=`), the own profile `/profile`, `/notifications` (the
+  bell's page). Moved onto the template from hand-rolled copies: `/cells/:id`,
+  `/skus/view`, `/brigadir/:id` (now in its loading and not-found states too),
+  `/tg-user/:tid`, `/targets/:id`, `/hub-tasks/:id`, `/assessment/:id`,
+  `/education/:id`, `/broadcast/:id`, `/profile/:ptype/:pid` (it always went to
+  «Profillar»; now to the org chart or a person's card when opened from there),
+  the day report and unit report (a bare `navigate(-1)` that did NOTHING on a
+  report opened from a bot message), the appeal chat, `/daily?manager_id=`, the
+  KPI preview. The 404's «Ortga» shows only where a page stands behind it.
+- **A menu page gets none** — the sidebar is the way out; `/panel/<id>` pages
+  are menu pages (`ADMIN_NAV`). The camera (`/proof/camera`) and
+  `/broadcast-receivers` keep their own full-screen chrome.

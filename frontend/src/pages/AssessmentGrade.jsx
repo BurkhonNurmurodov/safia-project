@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Lock, LockOpen, Shuffle, Trash2, Info, FlaskConical, ChevronDown } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
 import ActionMenu from "../components/ui/ActionMenu";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -191,9 +192,7 @@ export default function AssessmentGrade() {
   return (
     <Layout title={T.title} subtitle={candName || undefined}>
       <div className="space-y-3">
-        <Link to="/assessment" className="inline-flex items-center gap-1.5 text-xs font-medium min-h-[32px]" style={{ color: "var(--text-2)" }}>
-          <ArrowLeft size={14} aria-hidden="true" />{T.back}
-        </Link>
+        <BackButton to="/assessment" label={T.back} />
 
         {/* The candidate — and, folded into the foot of the card, the panel. */}
         <section className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>

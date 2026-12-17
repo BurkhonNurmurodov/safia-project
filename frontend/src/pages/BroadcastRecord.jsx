@@ -2,11 +2,12 @@ import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Users, CheckCircle, XCircle, Ban, RotateCcw, Copy,
+  Users, CheckCircle, XCircle, Ban, RotateCcw, Copy,
   CalendarClock, Loader2, Paperclip, SearchX, AlertTriangle, MessageSquare,
   Sparkles, Clock, ListChecks, Pin, PinOff,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
@@ -160,16 +161,7 @@ export default function BroadcastRecord() {
     return list;
   }, [people, only, q, tl]);
 
-  const back = (
-    <button
-      type="button"
-      onClick={() => navigate("/panel/broadcast")}
-      className="inline-flex items-center gap-1.5 mb-3 text-sm rounded-lg px-2 py-1 -ml-2 transition-colors hover:bg-[var(--bg-inner)]"
-      style={{ color: "var(--text-3)" }}
-    >
-      <ArrowLeft size={15} /> {t("admin.broadcast.recBack")}
-    </button>
-  );
+  const back = <BackButton to="/panel/broadcast" label={t("admin.broadcast.recBack")} className="mb-2" />;
 
   if (isLoading) {
     return (

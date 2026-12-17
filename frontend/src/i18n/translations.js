@@ -4037,6 +4037,7 @@ const t = {
     "admin.processing":      "Qayta ishlanmoqda...",
     "admin.upload.rejected": "Bu fayl turi qabul qilinmaydi",
     "common.cancel":         "Bekor qilish",
+    "common.back":           "Orqaga",
     // ── Factories (plants) ────────────────────────────────────────────────
     "common.saved": "Saqlandi",
     "common.error": "Xatolik",
@@ -14005,6 +14006,7 @@ const t = {
     "admin.processing":      "Қайта ишланмоқда...",
     "admin.upload.rejected": "Бу файл тури қабул қилинмайди",
     "common.cancel":         "Бекор қилиш",
+    "common.back":           "Орқага",
     // ── Factories (plants) ────────────────────────────────────────────────
     "common.saved": "Сақланди",
     "common.error": "Хатолик",
@@ -23973,6 +23975,7 @@ const t = {
     "admin.processing":      "Обработка...",
     "admin.upload.rejected": "Этот тип файла не принимается",
     "common.cancel":         "Отмена",
+    "common.back":           "Назад",
     // ── Factories (plants) ────────────────────────────────────────────────
     "common.saved": "Сохранено",
     "common.error": "Ошибка",
@@ -33941,6 +33944,7 @@ const t = {
     "admin.processing":      "Processing...",
     "admin.upload.rejected": "This file type is not accepted",
     "common.cancel":         "Cancel",
+    "common.back":           "Back",
     // ── Factories (plants) ────────────────────────────────────────────────
     "common.saved": "Saved",
     "common.error": "Error",

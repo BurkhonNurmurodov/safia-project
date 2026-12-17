@@ -5,8 +5,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, Pencil, Trash2, RefreshCw, SearchX, Target as TargetIcon, Rocket, ChartLine, ChartBarStacked,
+  Pencil, Trash2, RefreshCw, SearchX, Target as TargetIcon, Rocket, ChartLine, ChartBarStacked,
 } from "lucide-react";
+import BackButton from "../components/ui/BackButton";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
@@ -62,16 +63,7 @@ export default function TargetGoal() {
 
   // Back to wherever the reader came from — the board, with its scroll kept —
   // or, for a link opened cold, to the board itself.
-  const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate("/targets", { replace: true }));
-  const backLink = (
-    <button
-      type="button" onClick={back}
-      className="inline-flex items-center gap-1.5 text-sm font-medium rounded-lg -ml-1 px-1 py-1 transition-colors hover:text-[var(--text-1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-ring)]"
-      style={{ color: "var(--text-2)" }}
-    >
-      <ArrowLeft size={16} aria-hidden /> {t("targets.backToList")}
-    </button>
-  );
+  const backLink = <BackButton to="/targets" label={t("targets.backToList")} />;
 
   if (goals === null) {
     return (

@@ -1,8 +1,9 @@
 import { useState, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronUp, AlertTriangle, Calendar, Gauge } from "lucide-react";
+import { ChevronDown, ChevronUp, AlertTriangle, Calendar, Gauge } from "lucide-react";
 import EmptyState from "../components/ui/EmptyState";
+import BackButton from "../components/ui/BackButton";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import TripleSpeedometer from "../components/charts/TripleSpeedometer";
@@ -190,7 +191,6 @@ function WorkloadBar({ label, value, color, bold, maxVal, isFirst, onValueClick 
 
 export default function BrigadirProfile() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { params, unit, dateFrom, dateTo } = useFilters();
   const { t } = useLang();
   const { tl } = useTranslit();
@@ -228,11 +228,15 @@ export default function BrigadirProfile() {
     retry: false,
   });
 
+  // Opened from a brigadir's name on a board — back to it; a link opened cold
+  // goes to «Umumiy ko'rinish», the page this one belongs to.
+  const back = <BackButton to="/overview" className="mb-2" />;
+
   if (isLoading) {
     return (
       <Layout title={t("profile.title")}>
+        {back}
         <div className="space-y-4 animate-pulse">
-          <SkeletonBlock className="h-5 w-24 mb-5" />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
             <div className="lg:col-span-2 space-y-4">
               <SkeletonBlock className="h-64 rounded-xl" />
@@ -247,14 +251,12 @@ export default function BrigadirProfile() {
       </Layout>
     );
   }
-  if (!data) return <Layout title={t("profile.title")}><div className="text-[var(--text-2)] text-sm">{t("profile.notFound")}</div></Layout>;
+  if (!data) return <Layout title={t("profile.title")}>{back}<div className="text-[var(--text-2)] text-sm">{t("profile.notFound")}</div></Layout>;
   // The unit's загрузка is switched off on its profile page (managers.zagruzka_on).
   if (data.zagruzka_on === false) {
     return (
       <Layout title={tl(data.name)}>
-        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-[var(--text-2)] hover:text-[var(--text-1)] text-sm mb-5 transition-colors">
-          <ArrowLeft size={15} /> {t("profile.back")}
-        </button>
+        {back}
         <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl p-5">
           <EmptyState icon={Gauge} title={t("profile.zagruzka.offChip")}
                       message={t("brigadir.zagruzkaOff")} showUploadLink={false} />
@@ -350,9 +352,7 @@ export default function BrigadirProfile() {
 
   return (
     <Layout title={tl(name)}>
-      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-[var(--text-2)] hover:text-[var(--text-1)] text-sm mb-5 transition-colors">
-        <ArrowLeft size={15} /> {t("profile.back")}
-      </button>
+      {back}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
         {/* Left column */}

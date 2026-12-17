@@ -4,10 +4,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import ReactApexChart from "react-apexcharts";
 import {
-  AlertTriangle, ArrowLeft,
+  AlertTriangle,
   Clock, Lock, FileText, Trash2, BarChart2, Unlock, Eye, Loader2, Info,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { SkeletonBlock, SkeletonChart } from "../components/ui/Skeleton";
 import ShiftDaily from "./ShiftDaily";
@@ -310,13 +311,9 @@ function SupervisorDaily() {
       {/* Header: supervisor picker (admin/shift-manager) + day picker + approval status */}
       <div className="flex flex-wrap items-center gap-3 mb-5">
         {isDrill ? (
-          <button
-            onClick={() => navigate(`/daily?date=${date}`)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium"
-            style={{ background: "var(--bg-card)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}
-          >
-            <ArrowLeft size={15} /> {t("shiftDaily.back")}
-          </button>
+          // To the shift's board on the same day — not «the page before»,
+          // which may be another brigadir's day.
+          <BackButton onClick={() => navigate(`/daily?date=${date}`)} label={t("shiftDaily.back")} />
         ) : pickerShown ? (
           <SupervisorSelect
             value={selectedManagerId}

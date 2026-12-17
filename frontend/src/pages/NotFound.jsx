@@ -41,7 +41,10 @@ export default function NotFound() {
         title={t("notFound.title")}
         message={t("notFound.message")}
         action={{ label: t("notFound.home"), onClick: () => navigate(home, { replace: true }) }}
-        secondary={{ label: t("notFound.back"), onClick: () => navigate(-1) }}
+        // «Ortga» only where a page of ours stands behind this one: on a link
+        // opened cold there is nothing to go back to, and the button did nothing.
+        secondary={(window.history.state?.idx ?? 0) > 0
+          ? { label: t("notFound.back"), onClick: () => navigate(-1) } : undefined}
         // The URL they actually asked for. Muted, at the bottom, because it
         // matters only when someone reports the broken link to an admin.
         footnote={pathname}

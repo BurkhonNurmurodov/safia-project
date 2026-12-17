@@ -2,9 +2,11 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Clock, Factory as FactoryIcon, Settings2, Activity, Pencil, SearchX,
+  Clock, Factory as FactoryIcon, Settings2, Activity, Pencil, SearchX,
   AlertTriangle, Archive, Target, Link2, History, CalendarClock, Flag, Package, Phone,
 } from "lucide-react";
+import BackButton from "../components/ui/BackButton";
+import { useGoBack } from "../hooks/useGoBack";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
@@ -377,6 +379,7 @@ const ACT_COLS = { 1: "", 2: "@md:grid-cols-2", 3: "@xl:grid-cols-3", 4: "@md:gr
 export default function CellDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack("/");
   const canSku = useCanOpen("skus");   // a line opens its SKU page (/skus/view)
   // A technologist's face is their Verifix photo, served by «Texnologlar
   // biriktiruvi»'s own door — so it is drawn for a viewer who may open that
@@ -431,12 +434,10 @@ export default function CellDetails() {
     onError: (e) => toast.error(e?.response?.data?.detail || t("admin.profiles.error")),
   });
 
-  const back = (
-    <button onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-[var(--text-2)] hover:text-[var(--text-1)] text-sm mb-5 transition-colors">
-      <ArrowLeft size={15} /> {t("profile.back")}
-    </button>
-  );
+  // Opened from a cell anywhere — back to that page; a link opened cold (a
+  // leader's bot message) has none behind it and goes home: the route is
+  // open to every role, «Yacheykalar» is not.
+  const back = <BackButton className="mb-2" />;
 
   if (isLoading) {
     // The page's own shape: the hero with its three person tiles, then the
@@ -474,7 +475,7 @@ export default function CellDetails() {
           title={gone ? t("cellPage.notFound") : t("error.title")}
           message={gone ? t("cellPage.notFoundMsg") : (error?.response?.data?.detail || t("error.reload"))}
           action={gone
-            ? { label: t("profile.back"), onClick: () => navigate(-1) }
+            ? { label: t("profile.back"), onClick: goBack }
             : { label: t("error.reload"), onClick: () => refetch() }}
         />
       </Layout>
