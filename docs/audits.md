@@ -308,5 +308,11 @@ a unit of its own · above a cell, the average of the cells' averages.
   page) beside **the reasons** (a Pareto of questions with the running share) →
   **the average over time** (a LINE of band-coloured points on an axis starting
   below its lowest point — a column from zero drew 85 and 95 alike; a day with
-  no audit is a gap) beside **the sections** (a treemap; tile labels cut, not
+  no audit has no point, never a zero, and **the line is BRIDGED across it**
+  (the operator, 2026-12-17: a Sunday between two scored days broke the trend
+  in two) — a dotted second series between the two scored neighbours, its
+  markers see-through (Apex draws a 1px one where a series resumes, and its
+  stroke hollowed the real dot), hovering an empty day shows the nearest scored
+  one; empty days before the first or after the last audit stay empty) beside
+  **the sections** (a treemap; tile labels cut, not
   shrunk, and inked white or near-black by contrast, `kruUtil.inkOn`).

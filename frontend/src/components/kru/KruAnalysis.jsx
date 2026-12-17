@@ -100,8 +100,27 @@ export default function KruAnalysis({ period, f, T, onOpen, onNarrow, onClearAll
   const trendTitle = trend.grain === "month" ? T.trendMonth : trend.grain === "week" ? T.trendWeek : T.trendDay;
   // A score is read against 80, not against 0: a column from zero drew 85 and
   // 95 as the same bar. So the average is a LINE on an axis starting below the
-  // lowest point, each point in its band's colour; a day with no audit is a gap,
-  // never a zero.
+  // lowest point, each point in its band's colour; a day with no audit has no
+  // point, never a zero.
+  //
+  // …but the line carries on across it (the operator, 2026-12-17: a Sunday
+  // between two scored days broke the trend in two). ApexCharts has no «connect
+  // nulls», so a second series holds only those stretches — the straight line
+  // between the two scored neighbours, read at each empty day — dotted and with
+  // no markers, so nothing reads as a score that day. Empty days before the
+  // first or after the last audit stay empty: there is nothing to bridge to.
+  const bridge = pts.map(() => null);
+  let lastScored = -1;
+  pts.forEach((p, i) => {
+    if (p.avg == null) return;
+    if (lastScored >= 0 && i - lastScored > 1) {
+      const a = pts[lastScored].avg;
+      const step = (p.avg - a) / (i - lastScored);
+      for (let k = lastScored; k <= i; k++) bridge[k] = a + step * (k - lastScored);
+    }
+    lastScored = i;
+  });
+  const bridged = bridge.some((v) => v != null);
   const vals = pts.map((p) => p.avg).filter((v) => v != null);
   const yMin = Math.max(0, Math.min(TARGET - 10, Math.floor((Math.min(...vals, TARGET) - 3) / 10) * 10));
   const onDay = (i) => {
@@ -112,10 +131,14 @@ export default function KruAnalysis({ period, f, T, onOpen, onNarrow, onClearAll
     chart: { ...base, type: "line",
       events: { markerClick: (_e, _c, { dataPointIndex }) => onDay(dataPointIndex) } },
     theme: chartTheme,
-    colors: [legendColor],
-    stroke: { width: 2, curve: "straight" },
+    colors: [legendColor, legendColor],
+    stroke: { width: 2, curve: "straight", dashArray: [0, 3] },
     markers: {
-      size: pts.length > 60 ? 3 : 5, strokeWidth: 2, strokeColors: cardBg, hover: { sizeOffset: 2 },
+      // The bridge's markers are see-through: Apex still draws a 1px one where a
+      // series resumes after a null, and its card-coloured stroke hollowed out
+      // the real dot under it.
+      size: [pts.length > 60 ? 3 : 5, 0], strokeWidth: 2, strokeColors: cardBg, hover: { sizeOffset: 2 },
+      fillOpacity: [1, 0], strokeOpacity: [0.9, 0],
       discrete: pts.flatMap((p, i) => (p.avg == null ? [] : [{ seriesIndex: 0, dataPointIndex: i,
         fillColor: bandColor(p.avg), strokeColor: cardBg, size: pts.length > 60 ? 3 : 5 }])),
     },
@@ -224,7 +247,8 @@ export default function KruAnalysis({ period, f, T, onOpen, onNarrow, onClearAll
             subtitle={trend.grain === "day" ? `${T.trendSub}. ${T.trendClick}` : T.trendSub} />
           <div ref={trendRef} className="px-2 pb-2 apx-bare-tip">
             <ReactApexChart type="line" height={300} options={trendOpts}
-              series={[{ name: T.kAvg, data: pts.map((p) => p.avg) }]} />
+              series={[{ name: T.kAvg, data: pts.map((p) => p.avg) },
+                ...(bridged ? [{ name: T.kAvg, data: bridge }] : [])]} />
           </div>
         </div>
         <div className={`${card} lg:col-span-5`} style={cardStyle}>
