@@ -391,16 +391,22 @@ the list. The endpoint asked for on 12 Dec, above.
 - **Re-judged on the stored ledger, 3–16 Dec** (1,415 leader-day rows, against
   Tasker's inspections read for 3–17 Dec): 37 failed days pass under the list,
   22 passed days fail. Of the 37, **31 failed only for cards their department
-  does not have and are given back** (`startup.task4_card_list_dec17`, flag
-  `oneshot:task4_card_list_dec17` — 8 Dec's mechanism, now
+  does not have** and were sent to the give-back (`startup.task4_card_list_dec17`,
+  flag `oneshot:task4_card_list_dec17` — 8 Dec's mechanism, now
   `_task4_give_back`): Hamidov O'tkirjon · Бисквит Смазка отдел · 3–8, 10, 11,
   14–16 Dec (11); Tursunboyev Abduqodir · Цех Фасовка 2.21 · 8–16 Dec (9);
   Amirova Elnora · Бисконти Отдел · 8–16 Dec (9); Omonova Zilola · Келес -
-  Холодный цех · 4–5 Dec (2). Not given back: Tursunboyev's 3–7 Dec (given on
-  8 Dec), and Yaxshilikov Diyorbek's 16 Dec night (his 03:30 round was
-  inspected after his 04:00 check — the cards exist). The five 8 Dec «also
-  passes» (Karimjonova, Normanov, Sarimsoqova, Tapilova) still fail under the
-  list.
+  Холодный цех · 4–5 Dec (2). **What it did (17 Dec, 05:07 UTC, read back
+  through the report door):** 2 given back by the one-shot — Omonova's two;
+  **22 already stood «done» by Shahzoda Maxmurova**, ruled on the leaders'
+  objections between 7 and 17 Dec (Amirova 9, Hamidov 3–7 Dec 5, Tursunboyev
+  8–15 Dec 8) — a person's ruling is never written over; **7 left to their
+  open objections** — Hamidov 8, 10, 11, 14–16 Dec and Tursunboyev 16 Dec,
+  no ruling yet (the one-shot leaves a day with an objection in review to its
+  judge). Not sent: Tursunboyev's 3–7 Dec (given on 8 Dec), and Yaxshilikov
+  Diyorbek's 16 Dec night (his 03:30 round was inspected after his 04:00
+  check — the cards exist). The five 8 Dec «also passes» (Karimjonova,
+  Normanov, Sarimsoqova, Tapilova) still fail under the list.
 - **Stricter from now on.** Past verdicts are never re-judged stricter, but
   these 22 passed days would have failed: Saidova Xosiyatxon · Нарезка Бисквит
   отдел day — the department HAS a Сырье card in every round and none is ever
