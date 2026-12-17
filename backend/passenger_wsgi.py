@@ -343,6 +343,8 @@ try:
     artikova_a1280_from_a1281()         # 17 Dec: her 2nd-shift team A1280 = A1281's lines
     from app.startup import artikova_shift2_unit
     artikova_shift2_unit()              # 17 Dec: her shift-2 unit takes A1280
+    from app.startup import guest_soy_quality
+    guest_soy_quality()                 # 17 Dec: Soy Tatyana, guest, the Quality app read-only
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24

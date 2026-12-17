@@ -1488,3 +1488,39 @@ opened in Abdukarimov Sanjar's catalog. One-shot `startup.abdukarimov_a1871_line
 create core `_create_catalog_line`: counted from the shift in progress, the
 faza pinned as `op` («0020»…), re-joined to the фаза rows already stored. A line
 already live at the same code on A1871 is skipped; the result is DM'd.
+
+## Soy Tatyana — a guest who reads the Quality app only (`startup.guest_soy_quality`, 2026-12-17)
+
+The operator: «Create a profile for SOY TATYANA VILGELMOVNA, connect her to her
+verifix profile and open quality app for her with view only permission. Hide
+anything outside of it. Create a guest profile but first turn off all
+permissions which guests get by default.» — then «Hide concerns from her
+also». Read off production first through the report door: no profile of that
+name; ONE working Verifix person, id 4067, «Директор департамента по контролю
+качества»; the guest role opened «Ojidaniya» (`downtime`) alone; the launcher's
+Quality app is /quality /concerns /audits /defects /brak, plus /kru-audits and
+/hub-tasks, which the stored layout does not place, so they sit in their coded
+home.
+
+Once, under `oneshot:guest_soy_tatyana_quality_dec17` (a live guest of that
+name is reused, two of them change nothing and say so):
+
+- the guest profile «Soy Tatyana Vilgelmovna» with a login made with it;
+- on the POSITION, `page.view` at «all» on the five Quality screens whose
+  reader changes nothing: «Sifat» (export and a re-read of the sheet only),
+  «Auditlar» (fines need `audits.fines`), «KRU auditlari» (a re-read only),
+  «Nuqsonlar» (a guest at «all» reads and never edits — `routers/defects._viewer`),
+  «Brak hisoboti» (its re-read is the page admin's);
+- «turn off the guest defaults» was read as Hasan's «block all permissions»
+  (above): a DENY on HER profile for every page the guest ROLE opens at that
+  moment — not a change to the role, which 29 other guests hold. A page ticked
+  for guests on the org chart LATER opens for her too;
+- left closed: «Murojaatlar» (concerns, the operator's word) and «Hub
+  vazifalari» — whoever opens that page creates and edits Hub tasks, so it has
+  no view-only form to give;
+- tied to Verifix 4067 by hand (`verifix_sync.tie_by_hand`) only while that
+  record still reads as her and is working, in its own transaction; anything
+  else is left for the profile page and said so in the admins' DM.
+
+She claims it by name at the bot's /login, or an admin gives her the browser
+login with «Yangi parol yaratish» on her profile page.

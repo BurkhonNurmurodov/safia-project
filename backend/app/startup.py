@@ -18838,3 +18838,129 @@ def artikova_shift2_unit() -> None:
         _dm_report("fail", title + " — berilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── 17 Dec: a guest profile for Soy Tatyana — the Quality app, read-only ────
+# The operator, 2026-12-17: «Create a profile for SOY TATYANA VILGELMOVNA,
+# connect her to her verifix profile and open quality app for her with view
+# only permission. Hide anything outside of it. Create a guest profile but
+# first turn off all permissions which guests get by default.» and, a minute
+# later, «Hide concerns from her also».
+#
+# Read off production first (the report door, 17 Dec): no profile of that name
+# existed; Verifix holds ONE working person of it — id 4067, «Директор
+# департамента по контролю качества»; the guest role opened «downtime» alone;
+# the Quality app on the launcher is /quality /concerns /audits /defects /brak,
+# plus /kru-audits and /hub-tasks, which the stored layout does not place and
+# so sit in their coded home (utils/navLayout.js).
+#
+# On the POSITION (Hasan's shape — «block all permissions» meant on him, not on
+# the 29 other guests): `page.view` at «all» on the five Quality screens whose
+# reader can change nothing there — «Sifat» (export and a re-read of the sheet
+# only), «Auditlar» (fines need `audits.fines`), «KRU auditlari» (a re-read
+# only), «Nuqsonlar» (a guest at «all» reads, never edits — routers/defects
+# `_viewer`), «Brak hisoboti» (its re-read is the page admin's); a DENY on every
+# page the guest role opens now; every other entry cleared. Left closed:
+# «Murojaatlar» (concerns — the operator's word) and «Hub vazifalari», where
+# whoever opens the page creates and edits Hub tasks — no view-only form there.
+# Tied to Verifix 4067 by hand (`tie_by_hand`), only while that record still
+# reads as her and is working; its own transaction, so a refusal never loses
+# the profile. Once, under its flag; a live guest of that name is reused.
+SOY_FLAG = "oneshot:guest_soy_tatyana_quality_dec17"
+SOY_NAME = "Soy Tatyana Vilgelmovna"
+SOY_VFX_ID = "4067"
+SOY_PAGES = ("quality", "audits", "kru-audits", "defects", "brak")
+SOY_CLOSED = ("concerns", "hub-tasks")
+
+
+def guest_soy_quality() -> None:
+    from app import capabilities, web_auth
+    from app.identity import profile_key
+    from app.permissions import get_page_access
+    from app.services import org_chart, verifix_org, verifix_sync
+    from app.services.people import fold_name
+
+    title = "Soy Tatyana · mehmon, «Sifat» faqat ko'rish"
+    by = "system (one-shot 2026-12-17)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SOY_FLAG})
+        if db.query(AppSetting).filter_by(key=SOY_FLAG).first():
+            db.rollback()
+            return
+        want = fold_name(SOY_NAME)
+        same = [p for p in db.query(RoleProfile).filter(
+                    RoleProfile.role == "guest", RoleProfile.ended_on.is_(None)).order_by(RoleProfile.id).all()
+                if fold_name(p.name) == want]
+        if len(same) > 1:
+            db.rollback()
+            print(f"[startup] Soy guest: {len(same)} guests of that name — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "Shu nomdagi mehmon profillari", [f"{p.name} · guest:{p.id}" for p in same])],
+                       notes=[("👉", "Ortiqchasini o'chiring — keyingi ishga tushishda qayta uriniladi.")],
+                       open=_REPORT_PERMS)
+            return
+        made = not same
+        prof = same[0] if same else RoleProfile(role="guest", name=SOY_NAME)
+        if made:
+            db.add(prof)
+            db.flush()
+        key = profile_key("guest", prof.id)
+        web_auth.ensure_login(db, key)            # a no-op where the profile has one
+        grants = {capabilities.page_cap(p): "all" for p in SOY_PAGES}
+        baseline = sorted(org_chart.page_baseline("guest", get_page_access(db)))
+        denies = sorted({capabilities.page_cap(p) for p in baseline if p not in SOY_PAGES}
+                        | {capabilities.page_cap(p) for p in SOY_CLOSED if p in baseline})
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - set(grants) - set(denies))
+        capabilities.apply_profile_perms(db, [key], grants=grants, denies=denies, revokes=extra,
+                                         actor_name=by, commit=False)
+        db.add(AppSetting(key=SOY_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] Soy guest: {key} ({'created' if made else 'existing'}), "
+              f"granted {sorted(grants)}, denied {denies or '—'}, cleared {extra or '—'}")
+
+        # Verifix — its own transaction, so a refusal there never loses the profile.
+        try:
+            org, _at = verifix_org.stored(db)
+            e = ((org or {}).get("emps") or {}).get(SOY_VFX_ID)
+            if prof.vfx_employee_id:
+                vfx = ("avvaldan bog'langan" if prof.vfx_employee_id == SOY_VFX_ID
+                       else f"boshqa Verifix yozuviga bog'langan ({prof.vfx_employee_id}) — tekshiring")
+            elif not org:
+                vfx = "Verifix hali o'qilmagan — profil sahifasida bog'lang"
+            elif not e:
+                vfx = f"Verifix'da {SOY_VFX_ID} topilmadi — profil sahifasida bog'lang"
+            elif fold_name(e.get("name")) != want or e.get("status") != "W":
+                vfx = (f"{SOY_VFX_ID} endi «{e.get('name')}» ({e.get('status')}) — bog'lanmadi, "
+                       f"profil sahifasida bog'lang")
+            else:
+                verifix_sync.tie_by_hand(db, "profile", prof.id, SOY_VFX_ID, by=by)
+                db.commit()
+                vfx = f"✅ {e.get('name')} · {SOY_VFX_ID}"
+        except verifix_sync.Refused as r:
+            db.rollback()
+            vfx = f"bog'lanmadi: {r.message}"
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            print(f"[startup] Soy guest verifix tie failed: {exc}")
+            vfx = "xato — profil sahifasida bog'lang"
+        print(f"[startup] Soy guest verifix: {vfx}")
+
+        _dm_report("ok", title,
+                   status="Profil yaratildi" if made else "Mavjud profil sozlandi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("👁", "Faqat ko'rish", ["Sifat", "Auditlar", "KRU auditlari",
+                                                  "Nuqsonlar", "Brak hisoboti"]),
+                         ("🙈", "Yopiq qoldi", ["Murojaatlar", "Hub vazifalari (faqat ko'rish rejimi yo'q)"]),
+                         ("🚫", "Mehmonga standart ochiq, unga yopildi", denies or ["—"]),
+                         ("🧹", "Olib tashlangan", extra or ["—"]),
+                         ("🔗", "Verifix", [vfx])],
+                   notes=[("👉", "U botdagi /login orqali ismini topib profilni oladi yoki admin profil "
+                                "sahifasida «Yangi parol yaratish» bilan brauzer loginini beradi.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Soy guest failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
