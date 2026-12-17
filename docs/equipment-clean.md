@@ -965,8 +965,16 @@ this. It is a right device.»
   (the machine of its other set, when there is one — `mixed`), readable,
   clean / showing residue; a set of photos that shows no equipment at all is
   still `off_topic`.
-- **The daily texts are unchanged** — «match» and «check» still carry the
-  name.
+- **The daily rounds dropped it too, the same day** (the operator: «Turn off
+  daily too»): a round of a machine that is set up is judged against its own
+  MACHINE / MACHINE DIRTY photos, never its register name — `mode` «match»
+  with photos of its own drops the name, and its subject is «the machine of
+  the MACHINE photos — where several stand in the frame, that one» (the job
+  the name did). A round showing another machine than those photos is still
+  `other_machine` («unclear», shot again); one showing no equipment at all
+  is still `off_topic`. **Only «check» keeps the name** — a judge with no
+  photos of the machine, i.e. the bench «Uskuna tozaligi — sinov» (machines
+  not set up are paused, so no daily round is judged that way).
 - The refused set stands as refused; the specialist sends it again (or
   uploads the same photos — a rejected attempt is no set in force, so they
   are not `same_photo`).

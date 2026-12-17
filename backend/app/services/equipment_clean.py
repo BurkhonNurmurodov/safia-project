@@ -214,9 +214,14 @@ def prompt(*, n_images: int, name: str = "", note: str = "",
     the register's name, decided the photos showed «a conveyor forming machine
     instead of the Revent proofer» and refused the set as `off_topic`. The
     specialist standing at the machine says which machine it is; the setup
-    asks only one machine, readable, clean / not clean. The daily «match» and
-    «check» texts still carry the name."""
-    if mode == "setup":
+    asks only one machine, readable, clean / not clean.
+
+    The DAILY «match» text drops it too (the same day, «Turn off daily
+    too»): a machine that is set up is known by its own MACHINE photos, so
+    a round is never sent back for not looking like the register's name —
+    only for showing another machine than those photos. Only «check» (no
+    photos of its own — the bench) still carries the name."""
+    if mode == "setup" or (mode == "match" and machine + dirty):
         name = ""
     name = " ".join((name or "").split())[:200]
     note = " ".join((note or "").split())[:1000]
@@ -287,6 +292,8 @@ def prompt(*, n_images: int, name: str = "", note: str = "",
     rule = (f"\nTHE PLANT'S OWN RULE FOR THIS EQUIPMENT — it outranks the general rules below: {note}"
             if note else "")
     subject = ("the equipment named above" if name
+               else "the machine of the MACHINE photos — where several stand in the frame, that "
+                    "one" if mode == "match" and own
                else "the machine or item that fills the frame or sits at its centre")
     shots_are, shots_show = (("the photos are", "the photos show") if many
                              else ("the photo is", "the photo shows"))
@@ -637,8 +644,9 @@ def judge(images: list, *, name: str = "", inv_code: str = "", note: str = "",
     """Judge ONE item from its photos.
 
     `images` — [(bytes, mime), …], the photos filed for it (the first
-    `MAX_IMAGES` are read). `name` — what the register calls it; `inv_code` —
-    its inventory number there, compared with what is read off the photo and
+    `MAX_IMAGES` are read). `name` — what the register calls it,
+    sent only with no `machine` / `dirty` photos (2026-12-17 —
+    :func:`prompt`); `inv_code` — its inventory number there, compared with what is read off the photo and
     never shown to the model; `note` — the plant's own rule for this item,
     where one is written; `references` — [(bytes, mime, "clean" | "dirty"), …],
     photos of this kind of equipment in a known state; `machine` —
