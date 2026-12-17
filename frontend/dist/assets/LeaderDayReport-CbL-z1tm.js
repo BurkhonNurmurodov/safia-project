@@ -1,1 +1,0 @@
-import{C as o,n as s}from"./LangContext-DNL0e7rg.js";import{t as i}from"./Layout-DjqJH9WQ.js";import{Jn as n}from"./index-DFaXz8l_.js";import{n as m,t as r}from"./DayReportView-DzLTe7UZ.js";var t=o();function l(){const{uid:a}=n(),{lang:e}=s();return(0,t.jsx)(i,{title:(r[e]||r.ru).title,children:(0,t.jsx)(m,{uid:a})})}export{l as default};

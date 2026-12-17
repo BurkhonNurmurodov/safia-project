@@ -3624,6 +3624,26 @@ export default function Production() {
     ),
   }] : [];
 
+  // A brigadir with a unit on EACH shift (`shift_units`, services/unit_twins —
+  // Artikova Masuda, 2026-12-17): «Smena» picks which of her units the page
+  // reads; the pick rides as manager_id, like the leader's unit switch above.
+  const shiftUnits = !canPickManager ? (data?.shift_units ?? []) : [];
+  const shiftUnitNow = shiftUnits.find((u) => u.id === data?.manager_id);
+  const shiftSections = shiftUnits.length > 1 ? [{
+    key: "unitShift", icon: Layers, label: t("filter.shift"),
+    active: true,
+    pinned: true,
+    display: shiftUnitNow ? `${t("filter.shift")} ${shiftUnitNow.shift ?? "—"}` : "",
+    render: () => (
+      <SegmentedToggle
+        fill
+        value={data?.manager_id}
+        onChange={(v) => setLeaderUnit(v)}
+        options={shiftUnits.map((u) => [u.id, `${t("filter.shift")} ${u.shift ?? "—"}`])}
+      />
+    ),
+  }] : [];
+
   // The «Yacheyka» pick — the chain's last level, after the brigadir. Each cell
   // by its CODE and leader, then the work centre (+ letter) its team card on
   // this page prints, which is how a reader finds it there. Always on the bar
@@ -3666,7 +3686,7 @@ export default function Production() {
   const leaderCellToggle = leaderPhone && cellPinned && unitCells.length > 1;
   const leaderOneCell = leaderPhone && cellPinned && unitCells.length === 1 ? unitCells[0] : null;
 
-  const pageSections = !canPickManager ? [...leaderSections, ...(cellSection ? [cellSection] : [])] : [
+  const pageSections = !canPickManager ? [...shiftSections, ...leaderSections, ...(cellSection ? [cellSection] : [])] : [
     ...(factorySection ? [factorySection] : []),
     {
       key: "shift", icon: Layers, label: t("filter.shift"),

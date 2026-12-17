@@ -338,6 +338,12 @@ def _resolve_manager_id(payload: dict, requested: Optional[int], db: Session,
                 mid = int(requested)
             elif units:
                 mid = units[0]
+        elif requested and int(requested) != int(mid or 0):
+            # A brigadir with a unit on EACH shift (services/unit_twins) picks
+            # the other one by shift; any other id falls back to their own.
+            from app.services import unit_twins
+            if int(requested) in unit_twins.twin_ids(db, mid):
+                mid = int(requested)
         if not mid:
             raise HTTPException(status_code=403, detail="No unit assigned to this profile")
         return int(mid)
@@ -1465,6 +1471,13 @@ def get_dashboard(
     units = _leader_units(db, payload, day)
     if units:
         dash["leader_units"] = units
+    # A brigadir with a unit on each shift (services/unit_twins): the page's
+    # «Smena» pick. `manager_id` above is the one being read.
+    if payload.get("role") == "supervisor" and not page_scope_is_all(db, payload, PAGE):
+        from app.services import unit_twins
+        tw = unit_twins.twins(db, payload.get("role_id"))
+        if len(tw) > 1:
+            dash["shift_units"] = [{"id": m.id, "shift": m.shift, "name": m.name} for m in tw]
     # The «SAP» columns, and the two KPI cards worked out from them («Вып % ·
     # SAP», «Ср. загруженность · SAP»), reach admins, shift managers and
     # brigadirs and leaders only (the operator: admins 2026-11-04, shift

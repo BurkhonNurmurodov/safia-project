@@ -796,3 +796,15 @@ emptied: A1280 is the shift-2 unit's whole загрузка, and a name entry wo
 reach that unit too. Two live units now carry her name — every one-shot that
 matches «Artikova Masuda» by name must also match the SHIFT. For her to open
 the shift-2 unit herself, her profile has to be linked to it (Profiles).
+
+**She picks the shift on her own page (2026-12-17, `services/unit_twins.py`).**
+The operator: «the workload file she has to be able to choose the shift then
+see her workload file». A brigadir's TWINS are the live units carrying her
+name (folded) on her plant; `_resolve_manager_id` lets a supervisor's login
+read and write any twin (`?manager_id=`, any other id falls back to her own),
+and the dashboard sends `shift_units` `[{id, shift, name}]` when she has two or
+more — «Zagruzka fayli» draws them as a pinned «Smena» toggle (1 / 2) on the
+bar, the pick riding as `manager_id` like a leader's unit switch. Every
+request the page makes goes through `_resolve_manager_id`, so typing, the
+«Odamlar soni» save and the Excel follow the pick. Her shift-1 login is enough;
+no second profile is needed.
