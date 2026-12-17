@@ -140,5 +140,136 @@ class KruAuditsTest(unittest.TestCase):
         self.assertEqual({u["key"] for u in F["units"]}, {"m:7", "m:9", "axo", "other"})
 
 
+
+# The Verifix org the next class stores: 9422 under Axmedova (tied to unit 7),
+# 2811 — unit 7's on the cells register — under Karimov Bobur, whom no unit
+# here holds, and 7331 — unit 9's here — under AXO's subdivision.
+def _org():
+    def div(i, name, parent=None, code=None):
+        return {"id": i, "name": name, "parent": parent, "code": code, "raw_code": code, "state": "A",
+                "opened": None, "closed": None}
+
+    def emp(i, name, job, unit):
+        return {"id": i, "name": name, "status": "W", "hired": None, "dismissed": None, "job": job,
+                "div": unit, "unit": unit, "photo": None}
+
+    divs = [div("P", "Производство"), div("A", "Цех A", "P"), div("B", "Цех B", "P"), div("X", "АХО", "P"),
+            div("C1", "9422 Фасовка", "A", "9422"), div("C2", "2811 Тесто", "B", "2811"),
+            div("C3", "7331 Крем", "X", "7331"), div("D", "Цех D", "P"), div("C4", "9123 Сдоба", "D", "9123")]
+    emps = [emp("E7", "AXMEDOVA MUNISA", "JB", "A"), emp("E20", "KARIMOV BOBUR", "JB", "B"),
+            emp("E30", "TOSHEV ANVAR", "JA", "X"),
+            # 9123: an AXO brigadir alone over a production subdivision — AXO's too
+            emp("E40", "RAHIMOV OLIM", "JA", "D")]
+    jobs = {"JB": {"id": "JB", "name": "Бригадир"}, "JA": {"id": "JA", "name": "Бригадир АХО 9 час"}}
+    return {"divs": {d["id"]: d for d in divs}, "emps": {e["id"]: e for e in emps}, "jobs": jobs}
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class KruVerifixUnitsTest(unittest.TestCase):
+    """The units are Verifix's (the operator, 2026-12-17: «work with verifix
+    data, not our platform's … unit them by verifix ownership. Exclude AXO
+    under one AXO unit»)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = ScratchDB()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pg.drop()
+
+    def setUp(self):
+        from datetime import datetime, timezone
+        from sqlalchemy import text
+        from app.models import Manager
+        from app.services import verifix_org
+        self.db = self.pg.Session()
+        for t in ("panel_audit_rows", "panel_audit_days"):
+            self.db.execute(text(f"DELETE FROM {t}"))
+        self.db.query(Manager).delete()
+        self.db.add_all([Manager(id=7, name="Axmedova Munisa", shift=1, vfx_employee_id="E7"),
+                         Manager(id=9, name="O'razov Asqar", shift=2)])
+        m = date(2026, 12, 1)
+
+        def minus(w, d, total, q="Q1"):
+            return PanelAuditRow(kind="kru", month=m, day=date(2026, 12, d), workshop=w, inspector="I",
+                                 total=total, rating=0, task="Sanitariya", question=q)
+
+        def day(w, d, rating):
+            return PanelAuditDay(kind="kru", month=m, day=date(2026, 12, d), workshop=w, rating=rating)
+
+        self.db.add_all([
+            minus("1 - 9422 - Фасовка (кру)", 3, 90), day("1 - 9422 - Фасовка (кру)", 3, 90.0),
+            day("2 - 2811 - Тесто (кру)", 5, 100.0),
+            minus("7331 - Крем (кру)", 6, 70), day("7331 - Крем (кру)", 6, 70.0),
+            minus("9123 - Сдоба (кру)", 7, 60), day("9123 - Сдоба (кру)", 7, 60.0),
+            minus("1 - Ахо бисконти 9422 (кру)", 3, 50, "Q9"),
+            # A room naming a brigadir only Verifix holds.
+            minus("Морозильник Каримов Бобур (кру)", 8, 80, "Q8"),
+        ])
+        self.db.commit()
+        cmap = {**CMAP, "9123": {"id": 4, "code": "9123", "manager_id": 9, "brigadir": "O'razov Asqar", "shift": 2,
+                                 "leader": "Ozod", "owner": None}}
+        cmap["9422"] = {**cmap["9422"], "owner": "Egasi Ali"}
+        at = datetime(2026, 12, 17, 6, 0, tzinfo=timezone.utc)
+        org = _org()
+        self.p = [mock.patch.object(pa, "_cmap", return_value=cmap), mock.patch.object(pa, "_brigs", return_value=[]),
+                  mock.patch.object(verifix_org, "stored", return_value=(org, at)),
+                  mock.patch.object(verifix_org, "guard", return_value=None)]
+        for p in self.p:
+            p.start()
+
+    def tearDown(self):
+        for p in self.p:
+            p.stop()
+        self.db.close()
+
+    def test_a_cell_is_the_unit_of_the_brigadir_verifix_stands_over_it(self):
+        A = kru.analysis(self.db, D1, D2, _f())
+        self.assertEqual(A["units_by"], "verifix")
+        where = {r["key"]: r["unit"] for r in A["map"]}
+        self.assertEqual(where["c:9422"], "m:7")         # Verifix's brigadir IS unit 7's
+        self.assertEqual(where["c:2811"], "v:E20")       # unit 7's here, Karimov's on Verifix
+        units = {u["key"]: u for u in A["units"]}
+        self.assertEqual(units["v:E20"]["name"], "Karimov Bobur")
+        self.assertEqual(units["v:E20"]["shift"], 1)     # the shift its one place stands in here
+        self.assertEqual(units["m:7"]["avg"], 90.0)
+        self.assertEqual(units["m:7"]["places"], 1)
+        # The room naming Karimov is his.
+        room = next(r for r in A["map"] if r["kind"] == "room")
+        self.assertEqual(room["unit"], "v:E20")
+
+    def test_axo_on_verifix_is_the_one_axo_unit_out_of_the_headline(self):
+        A = kru.analysis(self.db, D1, D2, _f())
+        where = {r["key"]: (r["unit"], r["kind"]) for r in A["map"]}
+        self.assertEqual(where["c:7331"], ("axo", "axo"))   # under «АХО»
+        self.assertEqual(where["c:9123"], ("axo", "axo"))   # only an AXO brigadir over it
+        units = {u["key"]: u for u in A["units"]}
+        self.assertEqual(units["axo"]["places"], 3)        # 7331, 9123 and the panel's «Ахо» area
+        self.assertNotIn("m:9", units)
+        # The headline: production's places only — 9422, 2811 and Karimov's room.
+        self.assertEqual(A["places"], 3)
+        self.assertEqual(A["avg"], 90.0)
+
+    def test_the_filters_list_verifix_units_and_the_cells_owner(self):
+        F = kru.facets(self.db, D1, D2)
+        self.assertEqual({u["key"] for u in F["units"]}, {"m:7", "v:E20", "axo"})
+        p = next(p for p in F["places"] if p["key"] == "c:9422")
+        self.assertEqual(p["cell"]["owner"], "Egasi Ali")
+        R = kru.rows(self.db, D1, D2, _f(unit=["v:E20"]))
+        self.assertEqual(R["total"], 1)                    # the room's minus; 2811's audit was clean
+        R = kru.rows(self.db, D1, D2, _f(unit=["axo"]))
+        self.assertEqual(R["total"], 3)
+
+    def test_no_verifix_read_falls_back_to_the_cells_register(self):
+        from app.services import verifix_org
+        with mock.patch.object(verifix_org, "stored", return_value=(None, None)), \
+                mock.patch.object(verifix_org, "guard", return_value="no_read"):
+            A = kru.analysis(self.db, D1, D2, _f())
+        self.assertEqual(A["units_by"], "platform")
+        where = {r["key"]: r["unit"] for r in A["map"]}
+        self.assertEqual((where["c:9422"], where["c:2811"], where["c:7331"]), ("m:7", "m:7", "m:9"))
+
+
 if __name__ == "__main__":
     unittest.main()

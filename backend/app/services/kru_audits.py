@@ -18,11 +18,15 @@ audit all read 97 — so a score is never counted per minus. Hence:
 - **A brigadir, a shift, the plant** = the plain average of their places'
   averages: each place weighs the same, however often it was audited. A
   place nobody audited is not in it.
-- **AXO is a unit of its own** (the operator, 2026-12-16): an area whose panel
-  name says «Ахо» (`tasker_results.AXO_WORKSHOP`) is AXO's even when it
-  carries a cell's code, and never part of a cell's score. Every other area
-  on no cell is the brigadir's whose name it carries (`panel_audits._room_brig`)
-  or «Boshqa joylar».
+- **The units are VERIFIX's** (the operator, 2026-12-17: «On this page work
+  with verifix data, not our platform's … Unit them by verifix ownership.
+  Exclude AXO under one AXO unit»): a cell's unit is the working brigadir
+  Verifix stands nearest above it, never the cells register's (`Org`).
+- **AXO is ONE unit of its own** (the operator, 2026-12-16 and 2026-12-17): an
+  area whose panel name says «Ахо» (`tasker_results.AXO_WORKSHOP`) is AXO's
+  even when it carries a cell's code, and so is a cell Verifix puts under AXO
+  (`Org`); neither is ever part of production's score. Every other area on no
+  cell is the brigadir's whose name it carries (a «room») or «Boshqa joylar».
 - The page's headline average is over the production places in scope (cells
   and the brigadirs' rooms) — AXO and the other places have their own bars on
   the units chart, and stand alone only when the filters keep nothing else.
@@ -33,6 +37,7 @@ keeps the minuses it names and the audits holding at least one of them.
 from __future__ import annotations
 
 import re
+import threading
 from collections import defaultdict
 from datetime import date, timedelta
 from statistics import mean
@@ -41,8 +46,8 @@ from typing import Optional
 from sqlalchemy import exists, false, or_
 from sqlalchemy.orm import Session
 
-from app.models import PanelAuditDay, PanelAuditPhoto, PanelAuditRow, PanelAuditSection
-from app.services import panel_audits as pa
+from app.models import Manager, PanelAuditDay, PanelAuditPhoto, PanelAuditRow, PanelAuditSection
+from app.services import panel_audits as pa, verifix_org
 
 KIND = "kru"
 SAME = 0.11                 # a minus's «total» and the grid's score are one audit within this
@@ -67,18 +72,175 @@ def _avg(xs) -> Optional[float]:
     return round(mean(xs), 1) if xs else None
 
 
+# ── whose unit: Verifix's ─────────────────────────────────────────────────────
+
+# AXO on Verifix: a subdivision named «АХО» on the walk up from a cell, or a
+# brigadir's job naming it («Бригадир АХО 9 час» — HR's grid in
+# `category_compliance`). The panel's own «Ахо» areas are `AXO_WORKSHOP`'s.
+AXO_VFX = re.compile(r"\b(?:ахо|axo)\b", re.IGNORECASE)
+NONE = {"unit": "none", "manager_id": None, "brigadir": None, "shift": None}
+AXO = {"unit": "axo", "manager_id": None, "brigadir": None, "shift": None}
+
+# The stored org's cells and brigadirs, worked out once per Verifix read.
+_org_lock = threading.Lock()
+_org_memo: dict = {"at": None, "org": None, "val": None}
+
+
+def _org_reads(org: dict, at) -> tuple[dict, dict]:
+    with _org_lock:
+        if _org_memo["at"] == at and _org_memo["org"] is org:
+            return _org_memo["val"]
+    divs, emps, jobs = org.get("divs") or {}, org.get("emps") or {}, org.get("jobs") or {}
+    val = (verifix_org.cell_nodes(divs, emps, jobs)["nodes"], verifix_org.brigadir_holders(emps, jobs))
+    with _org_lock:
+        _org_memo.update(at=at, org=org, val=val)
+    return val
+
+
+class Org:
+    """The page's units as VERIFIX draws them (the operator, 2026-12-17).
+
+    Read off the STORED org (`verifix_org.stored`, re-read by the sync job
+    every 10 minutes) — the page never waits on Verifix. A cell's unit is the
+    WORKING brigadir standing nearest above its Verifix subdivision (itself and
+    up to `BRIGADIR_DEPTH` ancestors — the walk of «Brigadirlar KPI» and the
+    reports' scope): the unit here tied to that person (`m:<id>`, named and
+    shifted as that unit — one person heading two units is read in the cell's
+    own), else the person as Verifix spells them (`v:<Verifix id>`, the cell's
+    shift here). It is AXO's when a subdivision on that walk is named «АХО» or
+    every brigadir it reaches holds an AXO job. Two production brigadirs on one
+    level: the one heading the cell's unit here, if Verifix lists them there,
+    else nobody's. A cell Verifix does not carry, or with no brigadir over it,
+    is «Brigadirsiz».
+
+    `ok` False — no usable read stored: the cells register decides, which the
+    live sync keeps to Verifix, and the page says so (`units_by`).
+    """
+
+    def __init__(self, db: Session):
+        org, at = verifix_org.stored(db)
+        self.ok = bool(org) and verifix_org.guard(org) is None
+        self.at = at
+        self.units = {m.id: m for m in db.query(Manager).filter(Manager.archived.is_(False))}
+        self._memo: dict = {}
+        if not self.ok:
+            return
+        self.divs = org.get("divs") or {}
+        self.emps = org.get("emps") or {}
+        self.jobs = org.get("jobs") or {}
+        self.nodes, self.holders = _org_reads(org, at)
+        self.by_vfx: dict[str, list[int]] = defaultdict(list)
+        for m in sorted(self.units.values(), key=lambda m: m.id):
+            if m.vfx_employee_id:
+                self.by_vfx[m.vfx_employee_id].append(m.id)
+
+    def _job(self, vfx_id: Optional[str]) -> str:
+        e = self.emps.get(vfx_id or "") or {}
+        return verifix_org.job_name({"jobs": self.jobs}, e.get("job")) if e else ""
+
+    def _walk(self, nid: str) -> tuple[bool, list]:
+        """(AXO?, the brigadirs) — the nearest level from the cell upward that
+        holds any; a level named «АХО» on the way makes it AXO's."""
+        cur = nid
+        for _ in range(verifix_org.BRIGADIR_DEPTH + 1):
+            if not cur:
+                break
+            d = self.divs.get(cur) or {}
+            if AXO_VFX.search(d.get("name") or ""):
+                return True, []
+            if self.holders.get(cur):
+                return False, self.holders[cur]
+            cur = d.get("parent")
+        return False, []
+
+    def _unit(self, b: dict, here: Optional[int]) -> dict:
+        """A Verifix brigadir as this page's unit: the unit here tied to them
+        (or, untied, the ONE untied unit named as them), else themselves."""
+        k = (b["id"], here)
+        if k not in self._memo:
+            ids = self.by_vfx.get(b["id"]) or [
+                m.id for m in self.units.values()
+                if not m.vfx_employee_id and verifix_org.same_person(m.name or "", b["name"])]
+            mid = here if here in ids else (ids[0] if len(ids) == 1 else None)
+            if mid is not None:
+                m = self.units[mid]
+                self._memo[k] = {"unit": f"m:{mid}", "manager_id": mid, "brigadir": m.name, "shift": m.shift}
+            else:
+                self._memo[k] = {"unit": f"v:{b['id']}", "manager_id": None,
+                                 "brigadir": verifix_org.profile_name(b["name"]) or b["name"], "shift": None}
+        return self._memo[k]
+
+    def of_cell(self, key: str, c: dict) -> dict:
+        """{unit, manager_id, brigadir, shift} of a cell of ours (its `cmap` row)."""
+        here = c.get("manager_id")
+        if not self.ok:
+            return ({"unit": f"m:{here}", "manager_id": here, "brigadir": c.get("brigadir"), "shift": c.get("shift")}
+                    if here else NONE)
+        node = self.nodes.get(key)
+        if not node:
+            return NONE
+        axo, bs = self._walk(node["id"])
+        if axo:
+            return AXO
+        if not bs:
+            return NONE
+        prod = [b for b in bs if not AXO_VFX.search(b.get("job") or "")]
+        if not prod:
+            return AXO
+        if len(prod) > 1:
+            prod = [b for b in prod if here is not None and here in (self.by_vfx.get(b["id"]) or ())]
+            if len(prod) != 1:
+                return NONE
+        return self._unit(prod[0], here)
+
+    def rooms(self, brigs: list) -> list[tuple[dict, str, str]]:
+        """(unit, surname skeleton, first-name skeleton) of everybody an area's
+        name may carry: the units here (`panel_audits._brigs`) and the working
+        Verifix brigadirs tied to none of them; an AXO brigadir's is AXO."""
+        out = []
+        for info, sur, first in brigs:
+            m = self.units.get(info["manager_id"])
+            if self.ok and m is not None and AXO_VFX.search(self._job(m.vfx_employee_id)):
+                out.append((AXO, sur, first))
+            else:
+                out.append(({"unit": f"m:{info['manager_id']}", "manager_id": info["manager_id"],
+                             "brigadir": info.get("brigadir"), "shift": info.get("shift")}, sur, first))
+        if not self.ok:
+            return out
+        named = [m.name or "" for m in self.units.values()]
+        for hs in self.holders.values():
+            for b in hs:
+                if b["id"] in self.by_vfx or any(verifix_org.same_person(n, b["name"]) for n in named):
+                    continue
+                w = [pa._skel(x) for x in pa._words(verifix_org.profile_name(b["name"]) or b["name"])][:2]
+                if len(w) == 2 and len(w[0]) >= 3 and w[1]:
+                    u = AXO if AXO_VFX.search(b.get("job") or "") else self._unit(b, None)
+                    out.append((u, w[0], w[1]))
+        return out
+
+
+def _room(workshop: Optional[str], rooms: list) -> Optional[dict]:
+    """The ONE person an area's name carries — surname AND first name, either
+    order, on the consonants (`panel_audits._room_brig`'s rule)."""
+    words = {pa._skel(x) for x in pa._words(workshop)}
+    hit = {u["unit"]: u for u, sur, first in rooms if sur in words and first in words}
+    return next(iter(hit.values())) if len(hit) == 1 else None
+
+
 # ── places ────────────────────────────────────────────────────────────────────
 
 class Places:
     """Where each panel workshop stands — ONE cell map (as on the period's
-    last day) and ONE brigadir list for the call, every workshop placed once."""
+    last day), ONE Verifix read and ONE list of brigadirs for the call, every
+    workshop placed once."""
 
     def __init__(self, db: Session, d2: date):
         from app.services.tasker_results import AXO_WORKSHOP
 
         self.axo = AXO_WORKSHOP
         self.cmap = pa._cmap(db, d2)
-        self.brigs = pa._brigs(db)
+        self.org = Org(db)
+        self.rooms = self.org.rooms(pa._brigs(db))
         self._memo: dict[tuple, list[dict]] = {}
 
     def of(self, workshop: Optional[str], workshop_id: Optional[int]) -> list[dict]:
@@ -98,15 +260,21 @@ class Places:
             out = []
             for k in ks:
                 c = self.cmap[k]
-                mid = c.get("manager_id")
-                out.append({"key": f"c:{k}", "kind": "cell", "unit": f"m:{mid}" if mid else "none",
-                            "cell": {"key": k, "id": c.get("id"), "code": c.get("code"), "leader": c.get("leader")},
-                            "name": None, "shift": c.get("shift"), "manager_id": mid, "brigadir": c.get("brigadir")})
+                u = self.org.of_cell(k, c)
+                axo = u["unit"] == "axo"
+                out.append({"key": f"c:{k}", "kind": "axo" if axo else "cell", "unit": u["unit"],
+                            # «Egasi» — the leader Verifix seats in the cell — names it.
+                            "cell": {"key": k, "id": c.get("id"), "code": c.get("code"), "owner": c.get("owner"),
+                                     "leader": c.get("leader")},
+                            "name": None, "shift": None if axo else (u["shift"] or c.get("shift")),
+                            "manager_id": u["manager_id"], "brigadir": u["brigadir"]})
             return out
-        room = pa._room_brig(w, self.brigs)
+        room = _room(w, self.rooms)
+        if room and room["unit"] == "axo":
+            return [{**area, "kind": "axo", "unit": "axo"}]
         if room:
-            return [{**area, "kind": "room", "unit": f"m:{room['manager_id']}", "shift": room.get("shift"),
-                     "manager_id": room["manager_id"], "brigadir": room.get("brigadir")}]
+            return [{**area, "kind": "room", "unit": room["unit"], "shift": room["shift"],
+                     "manager_id": room["manager_id"], "brigadir": room["brigadir"]}]
         return [{**area, "kind": "other", "unit": "other"}]
 
 
@@ -238,10 +406,27 @@ def _headline(places: dict) -> tuple[list[dict], bool]:
 
 
 def _unit_of(p: dict) -> dict:
+    """A unit: a brigadir (`m:` a unit here, `v:` one only Verifix holds),
+    AXO, the other places, nobody's. A Verifix-only brigadir's shift is the
+    one their places share (`_shifts`)."""
     u = p["unit"]
-    if u.startswith("m:"):
+    if u.startswith(("m:", "v:")):
         return {"key": u, "kind": "brig", "id": p["manager_id"], "name": p["brigadir"], "shift": p["shift"]}
     return {"key": u, "kind": u, "id": None, "name": None, "shift": None}
+
+
+def _shifts(units: dict, shifts: dict) -> None:
+    """A `v:` unit's shift = the ONE shift its places stand in here (a room
+    has none), else none."""
+    for k, u in units.items():
+        if k.startswith("v:"):
+            s = (shifts.get(k) or set()) - {None}
+            u["shift"] = next(iter(s)) if len(s) == 1 else None
+
+
+def _units_by(P: "Places") -> dict:
+    return {"units_by": "verifix" if P.org.ok else "platform",
+            "org_at": P.org.at.isoformat() if P.org.at else None}
 
 
 def _place_out(p: dict) -> dict:
@@ -271,14 +456,17 @@ def analysis(db: Session, d1: date, d2: date, f: dict) -> dict:
 
     # Units: a brigadir, AXO, the other places — the average of their places' averages.
     units: dict[str, dict] = {}
+    shifts: dict[str, set] = defaultdict(set)
     for r, s in ((r, places[r["key"]]) for r in rows):
         u = units.setdefault(r["unit"], {**_unit_of(s["place"]), "dots": [], "audits": 0, "minuses": 0})
+        shifts[r["unit"]].add(r["shift"])
         u["audits"] += r["audits"]
         u["minuses"] += r["minuses"]
         if r["raw"] is not None:
             u["dots"].append({"key": r["key"], "avg": r["avg"], "raw": r.pop("raw")})
         else:
             r.pop("raw")
+    _shifts(units, shifts)
     unit_list = []
     for u in units.values():
         u["avg"] = _avg(d.pop("raw") for d in u["dots"])
@@ -316,7 +504,7 @@ def analysis(db: Session, d1: date, d2: date, f: dict) -> dict:
         "bands": bands, "map": rows, "units": unit_list, "trend": trend,
         "questions": [{"name": k, "minuses": v["minuses"], "top": v["top"], "places": len(v["places"])}
                       for k, v in q_sorted[:QUESTIONS_TOP]],
-        "questions_n": len(q_sorted), "sections": sec,
+        "questions_n": len(q_sorted), "sections": sec, **_units_by(P),
     }
 
 
@@ -380,6 +568,7 @@ def facets(db: Session, d1: date, d2: date) -> dict:
     P = Places(db, d2)
     places: dict[str, dict] = {}
     units: dict[str, dict] = {}
+    shifts: dict[str, set] = defaultdict(set)
 
     def add(w, wid, n):
         for p in P.of(w, wid):
@@ -387,6 +576,7 @@ def facets(db: Session, d1: date, d2: date) -> dict:
             x["minuses"] += n
             u = units.setdefault(p["unit"], {**_unit_of(p), "minuses": 0})
             u["minuses"] += n
+            shifts[p["unit"]].add(p["shift"])
 
     for w, wid, n in (db.query(W.workshop, W.workshop_id, func.count())
                       .filter(W.kind == KIND, W.day >= d1, W.day <= d2).group_by(W.workshop, W.workshop_id)):
@@ -400,8 +590,10 @@ def facets(db: Session, d1: date, d2: date) -> dict:
                 db.query(col, func.count()).filter(W.kind == KIND, W.day >= d1, W.day <= d2, col.isnot(None))
                 .group_by(col).order_by(func.count().desc()).all()]
 
+    _shifts(units, shifts)
     return {"places": sorted(places.values(), key=lambda p: ((p["cell"] or {}).get("code") or "~" + p["name"])),
-            "units": list(units.values()), "task": counts(W.task), "inspector": counts(W.inspector)}
+            "units": list(units.values()), "task": counts(W.task), "inspector": counts(W.inspector),
+            **_units_by(P)}
 
 
 def coverage(db: Session, d1: date, d2: date) -> dict:

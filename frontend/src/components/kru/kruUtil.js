@@ -39,15 +39,23 @@ export function fmtDay(iso) {
   return `${d}.${m}.${y.slice(2)}`;
 }
 
-// A place: a cell is its code · leader (never the workshop name), an area on
-// no cell the panel's own name.
-export const placeLabel = (p, tl, tx) => (p?.cell ? cellLabel(p.cell.code, tl(p.cell.leader || ""))
+// A place: a cell is its code · «Egasi» — the leader Verifix seats in it
+// (never the workshop name; `leader`, the «Boshqaruvchi», only from a server
+// older than the owner) — an area on no cell the panel's own name.
+export const placeLabel = (p, tl, tx) => (p?.cell
+  ? cellLabel(p.cell.code, tl(("owner" in p.cell ? p.cell.owner : p.cell.leader) || ""))
   : tx(p?.name || "—"));
 
+// A unit key that is a brigadir: `m:` a unit here, `v:` one only Verifix holds.
+export const isBrigKey = (k) => /^[mv]:/.test(String(k || ""));
+
 // A unit: a brigadir as «Munisa A.», AXO, the other places, a cell with nobody.
-export const unitLabel = (u, T, tl) => (u?.kind === "brig" || String(u?.key || "").startsWith("m:")
+export const unitLabel = (u, T, tl) => (u?.kind === "brig" || isBrigKey(u?.key)
   ? givenInitial(tl(u.name || u.brigadir || "")) || "—"
   : T.unit[u?.kind || u?.key] || "—");
+
+// A place's unit, as `unitLabel` reads it.
+export const placeUnit = (p) => ({ key: p.unit, kind: isBrigKey(p.unit) ? "brig" : p.unit, name: p.brigadir });
 
 const DAY = 86400000;
 const iso = (d) => d.toISOString().slice(0, 10);

@@ -571,16 +571,24 @@ def seats(rows: list[dict]) -> dict:
     return out
 
 
-def brigadirs_over(divs: dict, emps: dict, jobs: dict, units_by_vfx: dict):
-    """over(division id) → the Verifix brigadir(s) standing nearest above it
-    (itself and up to BRIGADIR_DEPTH ancestors), each with `unit` = the units
-    here tied to that person (a tuple of ids)."""
+def brigadir_holders(emps: dict, jobs: dict, units_by_vfx: Optional[dict] = None) -> dict:
+    """division id → the WORKING people with a brigadir's job whose org unit
+    it is, each with `unit` = the units here tied to that person (a tuple of
+    ids) and `job` = their Verifix job's name («Бригадир АХО 9 час» says AXO —
+    `kru_audits`). The holders `brigadirs_over` walks to."""
     by_unit: dict = defaultdict(list)
     for e in emps.values():
-        if ((e.get("status") or "W") == "W" and e.get("unit")
-                and is_supervisor_job((jobs.get(e.get("job") or "") or {}).get("name"))):
-            by_unit[e["unit"]].append({"id": e["id"], "name": e.get("name") or "",
-                                       "unit": tuple(units_by_vfx.get(e["id"]) or ())})
+        job = (jobs.get(e.get("job") or "") or {}).get("name")
+        if (e.get("status") or "W") == "W" and e.get("unit") and is_supervisor_job(job):
+            by_unit[e["unit"]].append({"id": e["id"], "name": e.get("name") or "", "job": job or "",
+                                       "unit": tuple((units_by_vfx or {}).get(e["id"]) or ())})
+    return by_unit
+
+
+def brigadirs_over(divs: dict, emps: dict, jobs: dict, units_by_vfx: dict):
+    """over(division id) → the Verifix brigadir(s) standing nearest above it
+    (itself and up to BRIGADIR_DEPTH ancestors) — `brigadir_holders`' entries."""
+    by_unit = brigadir_holders(emps, jobs, units_by_vfx)
     cache: dict = {}
 
     def over(nid: Optional[str]) -> list:

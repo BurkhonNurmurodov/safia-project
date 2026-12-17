@@ -4,7 +4,7 @@ import { SectionHead } from "../ui/DataTable";
 import Button from "../ui/Button";
 import { useTranslit } from "../../utils/transliterate";
 import { fill } from "../../pages/kruText";
-import { bandColor, fmtDay, fmtPct, keyOf, mondayOf, placeLabel, unitLabel } from "./kruUtil";
+import { bandColor, fmtDay, fmtPct, keyOf, mondayOf, placeLabel, placeUnit, unitLabel } from "./kruUtil";
 
 /**
  * «Auditlar xaritasi» — the page's concept: the audit is the unit. Each place
@@ -73,7 +73,7 @@ export default function KruAuditMap({ rows, from, to, T, onOpen }) {
       (cells.get(i) || cells.set(i, []).get(i)).push(v);
     }
     const name = placeLabel(r, tl, tx);
-    const unit = unitLabel({ key: r.unit, kind: r.unit.startsWith("m:") ? "brig" : r.unit, name: r.brigadir }, T, tl);
+    const unit = unitLabel(placeUnit(r), T, tl);
     return (
       <div key={r.key} role="row" className="contents">
         <div role="rowheader" className="sticky left-0 z-[1] flex items-center min-w-0 pl-4 pr-2 h-8"

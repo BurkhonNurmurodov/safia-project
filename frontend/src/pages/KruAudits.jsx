@@ -194,8 +194,12 @@ export default function KruAudits() {
 
   const cov = M?.coverage;
   const anyRead = cov && cov.months.length > cov.missing.length;
-  const fresh = cov?.read_at ? fill(T.fresh, { at: fmtAt(cov.read_at) }) : "";
+  // The units are Verifix's — read off its stored org; without one, the cells register's (said so).
+  const fac = M?.facets;
+  const fresh = [cov?.read_at && fill(T.fresh, { at: fmtAt(cov.read_at) }),
+    fac?.units_by === "verifix" && fac.org_at && fill(T.vfxAt, { at: fmtAt(fac.org_at) })].filter(Boolean).join(" · ");
   const warn = [
+    fac?.units_by === "platform" && T.vfxNone,
     cov?.missing?.length > 0 && anyRead && fill(T.notRead, { months: cov.missing.join(", ") }),
     cov?.days_missing?.length > 0 && anyRead && fill(T.daysMissing, {
       months: cov.days_missing.filter((m) => !cov.missing.includes(m)).join(", ") }),

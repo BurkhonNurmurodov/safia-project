@@ -267,7 +267,8 @@ a unit of its own · above a cell, the average of the cells' averages.
   (`tasker_results.AXO_WORKSHOP`) is AXO's even when it carries a cell's code,
   and is in no cell's score. Every other area on no cell is the brigadir's
   whose name it carries (`panel_audits._room_brig` — a «room») or «Boshqa
-  joylar». The headline average is over the PRODUCTION places in scope (cells
+  joylar». (From 2026-12-17 a unit is VERIFIX's brigadir and AXO takes
+  Verifix's AXO cells too — see «KRU auditlari' units are Verifix's» below.) The headline average is over the PRODUCTION places in scope (cells
   and rooms); AXO and the other places stand in it only when the filters leave
   nothing else. Every minus is on the page, AXO's included.
 - **A filter on WHAT was found** (section, question, TOP, photo, inspector, day)
@@ -316,3 +317,45 @@ a unit of its own · above a cell, the average of the cells' averages.
   one; empty days before the first or after the last audit stay empty) beside
   **the sections** (a treemap; tile labels cut, not
   shrunk, and inked white or near-black by contrast, `kruUtil.inkOn`).
+
+## «KRU auditlari»' units are Verifix's (`kru_audits.Org`, 2026-12-17)
+
+The operator, on «Tahlil»'s «Bo'linmalar» (Aripova Manzura's three cells):
+«On this page work with verifix data, not our platform's. Look, the cells are
+owned by whom? Unit them by verifix ownership. Exclude AXO under one AXO
+unit.»
+
+- **A cell's unit is the brigadir VERIFIX stands over it**, never the cells
+  register's `manager_id`: the WORKING brigadir (a brigadir's job,
+  `verifix_org.brigadir_holders`) nearest above the cell's Verifix
+  subdivision — itself and up to `BRIGADIR_DEPTH` ancestors, the walk of
+  «Brigadirlar KPI» and the reports' scope. Read off the STORED org
+  (`verifix_org.stored`, re-read by the sync job every 10 minutes), worked out
+  once per read (`_org_reads`), so the page never waits on Verifix.
+  - The unit here tied to that person (`managers.vfx_employee_id`; untied, the
+    ONE untied unit `same_person` as them) → `m:<id>`, named and shifted as
+    that unit; one person heading two units is read in the cell's own.
+  - A brigadir no unit here holds → `v:<Verifix id>`, named as Verifix spells
+    them (`profile_name`); the unit's shift is the one its places share here.
+  - Two production brigadirs on the nearest level → the one heading the
+    cell's unit here if Verifix lists them there, else «Brigadirsiz»; so is a
+    cell Verifix does not carry or with no brigadir over it.
+- **AXO is ONE unit**: the panel's «Ахо» areas (as before) AND every cell
+  whose walk passes a subdivision named «АХО», or reaches only brigadirs with
+  an AXO job («Бригадир АХО 9 час» — `AXO_VFX`). Its places are kind `axo`:
+  out of the production headline, under «AXO va boshqa joylar» on the map,
+  with no shift. A room (an area naming a brigadir) is matched against the
+  units here AND the Verifix brigadirs no unit holds; an AXO brigadir's room
+  is AXO's.
+- **A cell is named by its «Egasi»** — the leader Verifix seats in it
+  (`cell.owner`, `turnover.cell_map`) — not its «Boshqaruvchi»; a cell with
+  no seat prints its code alone. `cell.leader` is still sent for a bundle
+  from before.
+- **No usable Verifix read** (`verifix_org.guard`) → the cells register
+  decides, as before, and the payloads say so: `units_by` «verifix» |
+  «platform» and `org_at` on `facets` and `analysis`. The freshness line adds
+  «bo'linmalar Verifixdan: …», or warns «Verifix o'qilmagan …».
+- `verifix_org.brigadirs_over`' entries carry `job` now (`brigadir_holders`
+  is the shared half). Unit keys `v:` pass the router's filter. Tests:
+  `tests/test_kru_audits.py` `KruVerifixUnitsTest`.
+

@@ -44,7 +44,7 @@ def _filters(shift: Optional[int], unit: list[str], place: list[str], task: list
     except ValueError:
         raise HTTPException(status_code=400, detail="day is YYYY-MM-DD")
     return {"shift": shift if shift in (1, 2) else None,
-            "unit": [u for u in unit if u and (u.startswith("m:") or u in kru.UNIT_KINDS)],
+            "unit": [u for u in unit if u and (u.startswith(("m:", "v:")) or u in kru.UNIT_KINDS)],
             "place": [p for p in place if p], "task": [t for t in task if t],
             "inspector": [i for i in inspector if i], "question": question or None, "top": top,
             "photo": photo if photo in ("yes", "no") else None, "day": d}

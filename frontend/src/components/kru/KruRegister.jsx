@@ -11,12 +11,12 @@ import AuditPhotos from "../audits/AuditPhotos";
 import api from "../../utils/api";
 import { useTranslit } from "../../utils/transliterate";
 import { fill } from "../../pages/kruText";
-import { bandColor, filterParams, fmtDay, fmtPct, isFiltered, placeLabel, unitLabel } from "./kruUtil";
+import { bandColor, filterParams, fmtDay, fmtPct, isFiltered, placeLabel, placeUnit, unitLabel } from "./kruUtil";
 
 /**
  * «Ro'yxat» — every minus KRU wrote, one row each, newest first, 50 a page
  * (the register rule). A row carries the whole record on one line: when,
- * where (the cell as code · leader, an area by its panel name), whose, the
+ * where (the cell as code · «Egasi», an area by its panel name), whose, the
  * AUDIT's score — the same on every minus of that audit, printed as the
  * audit's — the question's own score, section, question, comment, photos,
  * TOP and inspector. A row opens the record with its photos and the way to
@@ -50,8 +50,7 @@ export default function KruRegister({ period, f, q, setQ, T, onClearAll, onOpen 
     : { key: k, dir: k === "day" || k === "top" ? "desc" : "asc" }));
   const rows = data?.rows || [];
   const where = (r) => r.places.map((p) => placeLabel(p, tl, tx)).join(", ") || "—";
-  const whose = (r) => [...new Set(r.places.map((p) => unitLabel({ key: p.unit, kind: p.unit.startsWith("m:") ? "brig" : p.unit,
-    name: p.brigadir }, T, tl)))].join(", ");
+  const whose = (r) => [...new Set(r.places.map((p) => unitLabel(placeUnit(p), T, tl)))].join(", ");
   const shiftOf = (r) => [...new Set(r.places.map((p) => p.shift).filter(Boolean))].join(", ");
   const filtered = isFiltered(f) || qDeb;
   const COLS = 12;
