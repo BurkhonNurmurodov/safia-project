@@ -665,6 +665,23 @@ class Day(unittest.TestCase):
         got = sorted(x.round_no for x in self.db.query(EquipmentRound).filter_by(equipment_id=self.e3.id, day=day))
         self.assertEqual(got, [2, 3])
 
+    def test_a_setup_set_may_be_photos_the_specialist_already_has(self):
+        # 2026-12-17: setup photos may be uploaded from the device, so a photo
+        # days old is no `old_photo` there — its clock is still kept; a daily
+        # round keeps refusing the same photo
+        from app.models import EquipmentSetupPhoto
+        from app.services import equipment_setup
+        then = datetime.now() - timedelta(days=30)
+        old = [_jpeg((120, 9, 9), then), _jpeg((9, 120, 9), then), _jpeg((9, 9, 120))]
+        said = ["", "", (datetime.now() - timedelta(days=5)).strftime("%Y:%m:%d %H:%M:%S")]
+        s = equipment_setup.send(self.db, self.e3, "admin:1", "Avto", old, taken=said)
+        self.assertEqual(s.status, "pending")
+        kept = [p.taken_at for p in self.db.query(EquipmentSetupPhoto)
+                .filter_by(setup_id=s.id).order_by(EquipmentSetupPhoto.slot)]
+        self.assertEqual(kept[0].replace(microsecond=0), then.replace(microsecond=0))
+        self.assertEqual(kept[2].date(), (datetime.now() - timedelta(days=5)).date())
+        self.assertEqual(self.refused("old_photo", self.e1, old).slot, 0)
+
     def test_the_setup_photos_are_judged_and_become_the_machine_s(self):
         from app.models import EquipmentSetup
         from app.services import equipment_clean, equipment_setup

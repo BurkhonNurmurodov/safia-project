@@ -225,9 +225,14 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
     """File one set of three photos a machine is registered with — the machine
     clean or NOT clean (`kind`). Raises `equipment_clean_day.Refused` (the
     daily sending's codes: `photos`, `same_photo` — also a photo already in one
-    of the machine's sets — `old_photo`, `too_big`, `invalid_image`; `kind`
-    for an unknown set, and `pending` while the last set of that kind is still
-    being read)."""
+    of the machine's sets — `too_big`, `invalid_image`; `kind` for an unknown
+    set, and `pending` while the last set of that kind is still being read).
+
+    NO `old_photo` here (2026-12-17): a set may be photos the specialist
+    already has, uploaded from the device («it should be also possible to
+    upload existing images»), and those are older than the daily rounds'
+    12 hours by nature. A set shows what the machine LOOKS like, which an old
+    photo shows as well; the clock it carries is still kept (`taken_at`)."""
     from app.services.leader_checklist import normalize_image
     Refused = ecd.Refused
     if kind not in KINDS:
@@ -253,13 +258,10 @@ def send(db: Session, e: Equipment, viewer_key: Optional[str], viewer_name: str,
         for i, sha in enumerate(shas):
             if sha in used:              # a photo of the other set sent as this one
                 raise Refused("same_photo", i)
-    now_local = datetime.now(ecd.TZ).replace(tzinfo=None)
     said = list(taken or [])
     shots = []
     for i, raw in enumerate(files):
         when = ecd.taken_at(raw) or ecd.parse_taken(said[i] if i < len(said) else None)
-        if when is not None and now_local - when > ecd.OLD_AFTER:
-            raise Refused("old_photo", i)
         try:
             data = normalize_image(raw)
         except ValueError:

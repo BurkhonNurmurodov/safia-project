@@ -12,7 +12,7 @@
 // that it never reorders under a thumb — a card keeps its place while the AI
 // reads it, and only a finished machine leaves.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClock, Camera, ChevronRight, CirclePause, Clock, Loader2, Send, X } from "lucide-react";
+import { AlarmClock, Camera, ChevronRight, CirclePause, Clock, ImageUp, Loader2, Send, X } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { Meter } from "../../components/ui/Meter";
 import Button from "../../components/ui/Button";
@@ -257,12 +257,19 @@ function Verdict({ check, photos, T, name }) {
 // offers «try again», as the leaders' proof camera does. A shot is kept here,
 // shrunk, until it is sent. «Sozlash» files a machine's setup photos through
 // the same form (`url`, `fields` — the daily sending's shift by default).
-export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, fields, sentText }) {
+// `upload` (the setup sets on «Sozlash» only, 2026-12-17) also takes photos
+// the person already has: «Qurilmadan yuklash», a drop on the frames, and the
+// camera's own «Fayldan tanlash» when it cannot open. A daily round never
+// passes it — those stay camera-only (2026-12-08).
+export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, fields, sentText, upload }) {
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
   // the frame the in-page camera is filling, or null while it is closed
   const [camAt, setCamAt] = useState(autoCam ? 0 : null);
+  // files dragged over the frames
+  const [over, setOver] = useState(false);
+  const fileRef = useRef(null);
   const live = useRef(shots);
   useEffect(() => { live.current = shots; }, [shots]);
   // every preview made here is let go when the card leaves
@@ -291,6 +298,32 @@ export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, f
     const after = shots.findIndex((s, j) => j !== i && !s);
     setCamAt(after >= 0 ? after : null);
   };
+  // Photos picked or dropped: each fills the next empty frame — the one the
+  // camera was opened on first — and its clock is whatever the file carries
+  // (the server reads it); a set may be older than a round's 12 hours.
+  const fromFiles = async (list) => {
+    const files = [...(list || [])];
+    if (!files.length) return;
+    const imgs = files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|hei[cf])$/i.test(f.name));
+    // the camera may have been opened on a filled frame, to take it again
+    const at = camAt;
+    const empty = [...(at != null ? [at] : []),
+      ...live.current.map((s, i) => (s || i === at ? -1 : i)).filter((i) => i >= 0)];
+    const ready = await Promise.all(imgs.slice(0, empty.length).map(shrinkPhoto));
+    ready.forEach((f, k) => put(empty[k], { file: f, url: URL.createObjectURL(f), taken: "" }));
+    if (bad != null && empty.slice(0, ready.length).includes(bad)) setBad(null);
+    setCamAt(null);
+    if (imgs.length < files.length) toast(T.notImage, "warning");
+    else if (imgs.length > empty.length) toast(fill(T.tooMany, { n: photos }), "warning");
+  };
+  const pick = () => fileRef.current?.click();
+  const hasFiles = (e) => upload && left > 0 && Array.from(e.dataTransfer?.types || []).includes("Files");
+  const drop = upload ? {
+    onDragOver: (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); },
+    onDrop: (e) => { if (!hasFiles(e)) return; e.preventDefault(); setOver(false); fromFiles(e.dataTransfer.files); },
+  } : {};
+
   const send = async () => {
     setBusy(true);
     const fd = new FormData();
@@ -319,23 +352,39 @@ export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, f
   };
 
   const ready = have === photos;
+  const both = upload && !ready && !wait;
   return (
     <div className="mt-3 space-y-3">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 rounded-xl" {...drop}
+        style={over ? { outline: "2px dashed var(--brand)", outlineOffset: 4 } : undefined}>
         {shots.map((s, i) => (
           <Frame key={i} i={i} shot={s} bad={bad === i} T={T} disabled={wait}
             onTake={() => take(i)} onRemove={() => put(i, null)} />
         ))}
       </div>
 
-      <Button size="lg" className="w-full" loading={busy} disabled={busy || wait}
-        variant={ready && !wait ? "primary" : "secondary"}
-        icon={wait ? Clock : ready ? Send : Camera}
-        onClick={ready ? send : () => take(next)}>
-        {wait ? fill(T.opensAt, { t: opens }) : ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
-      </Button>
+      <div className={both ? "grid grid-cols-1 sm:grid-cols-2 gap-2" : undefined}>
+        <Button size="lg" className="w-full" loading={busy} disabled={busy || wait}
+          variant={ready && !wait ? "primary" : "secondary"}
+          icon={wait ? Clock : ready ? Send : Camera}
+          onClick={ready ? send : () => take(next)}>
+          {wait ? fill(T.opensAt, { t: opens }) : ready ? T.send : left === 1 ? T.moreOne : fill(T.moreN, { n: left })}
+        </Button>
+        {both && (
+          <Button size="lg" className="w-full" variant="secondary" icon={ImageUp} disabled={busy} onClick={pick}>
+            {T.upload}
+          </Button>
+        )}
+      </div>
+      {upload && (
+        // data-no-draft: a picked photo is a frame's like a camera shot, which
+        // never asks before the dialog closes either
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden data-no-draft
+          onChange={(e) => { fromFiles(e.target.files); e.target.value = ""; }} />
+      )}
 
       <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot}
+        onFile={upload ? pick : undefined}
         title={name} step={camAt != null ? fill(T.camStep, { i: camAt + 1, n: photos }) : ""} />
     </div>
   );

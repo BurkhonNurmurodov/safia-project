@@ -376,7 +376,7 @@ function SetPanel({ row, kind, name, photos, T, toast, onSent }) {
           <p className="text-[13px] leading-snug" style={{ color: "var(--text-2)" }}>{S.rule[kind]}</p>
           {now && <p className="mt-1 text-xs" style={{ color: "var(--text-3)" }}>{S.replaceNote}</p>}
           <ShotForm item={{ ...row, status: "todo", key: `setup:${row.id}:${kind}` }} name={name} photos={photos} T={T}
-            url={`/api/equipment-clean/${row.id}/setup`} fields={{ kind }}
+            url={`/api/equipment-clean/${row.id}/setup`} fields={{ kind }} upload
             toast={toast} onSent={() => { setAgain(false); onSent(); }} />
         </section>
       ) : now && state !== "pending" && (

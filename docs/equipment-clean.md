@@ -380,6 +380,8 @@ relies on), a browser, the Android app — and the page has NO file input: no
 «Выбрать файл», no gallery, no drop. The server's rules are unchanged (the
 12-hour check reads the shot's clock). The page's EXIF reader (`cameraClock`)
 went with the file input: a canvas shot carries no EXIF of its own.
+**The setup sets on «Sozlash» are the one exception from 2026-12-17** — they
+take photos the specialist already has (see «Existing photos for a set»).
 
 ### Three rounds a day — and a broken machine is judged too (2026-12-08)
 
@@ -796,7 +798,7 @@ amended where the evening changed them.
 | Question | Ruling |
 |---|---|
 | Who sets a machine up | Capability **`equipment.setup`** (`CAP_EQUIPMENT_SETUP`, «Uskunalar tozaligi — Sozlash», opens page `equipment-clean`), ticked once on the «Automation Specialist» special role by `startup.equipment_setup_role` (flag `oneshot:equipment_setup_role_dec16`; it waits, flag unset, while no role of that name exists). Admins always (`equipment_setup.can_setup`). |
-| How the photos are taken | **Two sets of 3** (the evening's ruling) — the machine **clean**, and the machine **not clean** — each in the in-page camera (`CameraSheet`, the daily sending's own `ShotForm`), no file input. The clean set: ONE machine, readable and clean (`equipment_clean.judge_setup`, `setup_ok`) — `mixed` (two machines, or not the machine of its other set), `off_topic`, `unreadable`, `dirty` refuse it. The unclean set: below. Refused → the specialist shoots that set again. |
+| How the photos are taken | **Two sets of 3** (the evening's ruling) — the machine **clean**, and the machine **not clean** — each in the in-page camera (`CameraSheet`, the daily sending's own `ShotForm`), no file input — **amended 2026-12-17: photos the specialist already has are taken too** (see «Existing photos for a set» below). The clean set: ONE machine, readable and clean (`equipment_clean.judge_setup`, `setup_ok`) — `mixed` (two machines, or not the machine of its other set), `off_topic`, `unreadable`, `dirty` refuse it. The unclean set: below. Refused → the specialist shoots that set again. |
 | Once per what | **Once per machine** — never per shift («Set up is required per equipment once not per shift»). A new set replaces the old one OF ITS KIND only once ACCEPTED; until then the old one stays in force. |
 | When a slot (machine, shift) owes | **Both setup sets + that shift's person + that shift's three round windows** (`equipment_clean_day.missing` → `NEEDS` = photos · dirty · person · times; the operator, that evening: «shift 1 starts owing after responsible person and round times are set for shift 1 and shift 2 starts to owe only after round times and responsible person is assigned for shift 2»). The windows are the machine's own OR the default windows (`times_of`, the section above — deployed the same day, an hour earlier), so from 17 Dec a shift always has them and in practice a slot waits on its photos and its person; «times» is missing only where a typed value is not three windows. |
 | The machines already on the floor | **«Pause until set up»**: from `SETUP_FROM` = 2026-12-16 a machine without BOTH sets owes nothing — a machine registered that afternoon with its clean set alone is paused again until its unclean set is accepted («They start owing only after the equipments is fully set up for them»; the every-minute `sync_all` clears its `ready*_at`) — off its person's list, no reminder, no roll row, no score. Days before it read as they always did. |
@@ -913,3 +915,38 @@ amended where the evening changed them.
   defaults.
 - A specialist's round-time edit on /equipment is not limited to their
   plant (the register has no reach); the «Raund vaqtlari» tab is.
+
+### Existing photos for a set — uploaded from the device (2026-12-17)
+
+The operator, on the setup dialog: «To setup the equipment, its should be
+also possible to upload existing images.» So a SETUP set is no longer
+camera-only; a daily round still is (the 2026-12-08 ruling stands for it).
+
+- **The form** — `ShotForm`'s `upload` prop, passed by `Setup.jsx` alone.
+  Beside the camera button sits **«Qurilmadan yuklash»** (`ImageUp`, a
+  hidden `<input type="file" accept="image/*" multiple>`); the two share a
+  row from `sm`, stack below it, and both give way to «Yuborish» once the
+  three frames are full. Files may also be **dropped on the frames** (a
+  dashed brand outline while dragging). The camera's own «Fayldan tanlash»
+  (`CameraSheet` `onFile`) opens the same picker when the camera cannot open
+  — a computer without one.
+- **Where a file lands**: each fills the next empty frame, in order — the
+  frame the camera was opened on first (a filled one, opened to be taken
+  again, is replaced). A file that is not an image is left out with
+  «Faqat rasm fayllari olinadi»; more files than empty frames, the first
+  ones are taken and the toast says «Faqat 3 ta rasm olinadi — ortiqchalari
+  olinmadi». A picked file is shrunk like a camera shot (`shrinkPhoto`) and
+  sent with an empty `taken`; the server reads the clock off the file's EXIF
+  where it survived.
+- **No `old_photo` on a set** (`equipment_setup.send`): an existing photo is
+  older than a round's 12 hours by nature, and a set shows what the machine
+  LOOKS like, which an old photo shows as well. The clock is still stored on
+  the photo (`taken_at`). Every other refusal stands — `same_photo` (also
+  against the machine's other set), `too_big`, `invalid_image`, `pending` —
+  and the AI judges an uploaded set exactly as a shot one.
+- `data-no-draft` on the input: a picked photo is a frame's like a camera
+  shot, which never made the dialog ask «close without saving?» either.
+- Test: `tests/test_equipment_clean_day.py`
+  `test_a_setup_set_may_be_photos_the_specialist_already_has` (a set dated a
+  month back is accepted with its clocks kept; the same photos on a daily
+  round are still `old_photo`).
