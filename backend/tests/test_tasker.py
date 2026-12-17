@@ -140,78 +140,88 @@ class TaskerTest(unittest.TestCase):
         done = (tasker.kru_done(day, "b", 2, range(12, 24))
                 | tasker.kru_done(nxt, "b", 2, range(0, 12)))
         self.assertEqual(done, {(1, "Сырье"), (3, "Мойка")})
-        req = tasker.kru_required(day + nxt, [], "b", 2)
+        req = tasker.kru_required(day + nxt, "b", 2, "2026-12-17")
         self.assertEqual(req, [(1, "Сырье"), (3, "Сырье"), (3, "Мойка")])
         self.assertEqual(tasker.kru_missing(done, req), ["3. Сырье"])
-        self.assertEqual(len(tasker.kru_missing(set(), tasker.kru_required([], [], "b", 2))), 12)
         self.assertTrue(tasker.any_kru(day, 2))
         self.assertFalse(tasker.any_kru(day, 1))
 
-    def test_task4_owes_only_the_cards_it_has(self):
-        """2026-12-08: the rule demanded rounds 1–3 × every section, and three
-        departments were failed every day for cards Tasker does not have."""
-        def br(*names, shift=2):
-            t = f"КРУ чек лист ({shift}-смена)"
-            return [{"branch_id": "b", "checklists": [
-                {"type_name": t, "checklist_name": n, "total_revisions": 1,
-                 "daily": [{"day": "d", "value": "100.0"}]} for n in names]}]
+    def test_task4_owes_exactly_the_cards_the_department_has(self):
+        """2026-12-17: Tasker's `/checklists/cards` lists every department's
+        cards, inspected or not — task 4 owes exactly those («The leaders don't
+        owe the obxods which their department doesn't have»)."""
+        def card(name, shift=1, **kw):
+            return {"type_name": f"КРУ чек лист ({shift}-смена) ", "checklist_name": name,
+                    "is_active": True, "type_is_active": True, "is_removed": False,
+                    "removed_at": None, **kw}
+
+        def dept(*cards, bid="b"):
+            return [{"branch_id": bid, "branch_name": "B ", "checklists": list(cards)}]
         sec = ("Сырье (Бозорлик)", "Цехни текшируви", "Логистика", "Мойка")
-        rnd = lambda r, t, skip=(): [f"{r}.{i + 2} {s} {t}" for i, s in enumerate(sec) if s not in skip]  # noqa: E731
+        rnd = lambda r, t, skip=(), **kw: [card(f"{r}.{i + 2} {s} {t}", **kw)  # noqa: E731
+                                           for i, s in enumerate(sec) if s not in skip]
+        day = "2026-12-10"
 
-        # «Хлеб отдель А2761», night: round 3 has no Мойка — 11 cards, all done.
-        night = rnd(1, "18:30 - 19:30") + rnd(2, "21:30 - 22:30") + rnd(3, "00:30 - 01:30", ("Мойка",))
-        req = tasker.kru_required(br(*night), [], "b", 2)
-        self.assertEqual(len(req), 11)
-        self.assertNotIn((3, "Мойка"), req)
-        self.assertEqual(tasker.kru_missing(tasker.kru_done(br(*night), "b", 2), req), [])
+        # «Бисквит Смазка отдел», day: no Сырье card at all — 9 owed, never 12.
+        smazka = dept(card("1.1 Холодильник 09:30 - 10:30"),
+                      *rnd(1, "09:30 - 10:30", ("Сырье (Бозорлик)",)),
+                      *rnd(2, "11:30 - 12:30", ("Сырье (Бозорлик)",)),
+                      *rnd(3, "14:30 - 15:30", ("Сырье (Бозорлик)",)))
+        req = tasker.kru_required(smazka, "b", 1, day)
+        self.assertEqual(len(req), 9)
+        self.assertNotIn((3, "Сырье"), req)
+        # The other shift's list, and another department's, owe nothing here.
+        self.assertEqual(tasker.kru_required(smazka, "b", 2, day), [])
+        self.assertEqual(tasker.kru_required(smazka, "x", 1, day), [])
 
-        # «Цех Фасовка 2.21», day: rounds 2 and 3 numbered, the third
-        # unnumbered at 16:30 — round 1 is never owed.
-        fas = rnd(2, "11:30 - 12:30") + rnd(3, "14:30 - 15:30") + [f"{s} 16:30 - 17:30" for s in sec]
-        req = tasker.kru_required(br(*fas, shift=1), [], "b", 1)
-        self.assertEqual({r for r, _ in req}, {2, 3})
-        self.assertEqual(len(req), 8)
+        # «Цех Фасовка 2.21», day: rounds 2 and 3, no Мойка; the unnumbered
+        # extras are never owed.
+        fas = dept(*rnd(2, "11:30 - 12:30", ("Мойка",)), *rnd(3, "14:30 - 15:30", ("Мойка",)),
+                   card("Мойка 16:30 - 17:30"))
+        self.assertEqual(tasker.kru_required(fas, "b", 1, day),
+                         [(2, "Сырье"), (2, "Цехни текшируви"), (2, "Логистика"),
+                          (3, "Сырье"), (3, "Цехни текшируви"), (3, "Логистика")])
 
-        # A card the department HAS stays owed while it is skipped: recorded
-        # 45 days ago, its section inspected this month.
-        req = tasker.kru_required(br(*rnd(2, "21:30 - 22:30")), br(*rnd(1, "18:30 - 19:30")), "b", 2)
-        self.assertIn((1, "Сырье"), req)
-        self.assertEqual(tasker.kru_missing(tasker.kru_done(br(*rnd(2, "21:30 - 22:30")), "b", 2), req),
-                         ["1. Сырье", "1. Цехни текшируви", "1. Логистика", "1. Мойка"])
+        # A card the department HAS is owed though nobody ever inspected it.
+        req = tasker.kru_required(dept(*rnd(1, "03:30 - 04:30", shift=2)), "b", 2, day)
+        self.assertEqual(len(req), 4)
+        self.assertEqual(tasker.kru_missing(set(), req)[0], "1. Сырье")
 
-        # …but not a card whose section nobody has inspected for 30 days
-        # («Нарезка Бисквит отдел»: one «1.2 Сырье» in October, never since).
-        req = tasker.kru_required(br(*rnd(2, "11:30 - 12:30", ("Сырье (Бозорлик)",)), shift=1),
-                                  br("1.2 Сырье (Бозорлик) 09:30 - 10:30", shift=1), "b", 1)
-        self.assertNotIn((1, "Сырье"), req)
-        self.assertEqual(len(req), 3)
+        # A department with no КРУ card («Келес - Холодный цех») owes nothing.
+        self.assertEqual(tasker.kru_required(dept(), "b", 1, day), [])
+        self.assertFalse(tasker.any_kru(dept(), 1))
 
-        # Nothing recorded this month = all twelve (the operator's ruling).
-        self.assertEqual(len(tasker.kru_required([], br(*night), "b", 2)), 12)
-        self.assertEqual(len(tasker.kru_required(br(*night, shift=1), [], "b", 2)), 12)
+    def test_task4_removed_and_switched_off_cards(self):
+        """A removed card is owed on the days BEFORE the one it went (Tasker's
+        `removed_at`, UTC, read on Tashkent's clock); a card or a type switched
+        off is owed on no day."""
+        t1 = "КРУ чек лист (1-смена)"
+        gone = {"type_name": t1, "checklist_name": "2.5 Логистика 11:30 - 12:30", "is_active": True,
+                "type_is_active": True, "is_removed": True, "removed_at": "2026-12-09T20:30:00+00:00"}
+        self.assertEqual(tasker.removed_day(gone), "2026-12-10")   # 01:30 in Tashkent
+        b = [{"branch_id": "b", "checklists": [gone]}]
+        self.assertEqual(tasker.kru_required(b, "b", 1, "2026-12-09"), [(2, "Логистика")])
+        self.assertEqual(tasker.kru_required(b, "b", 1, "2026-12-10"), [])
+        # Removed with no readable date: removed on every day.
+        self.assertEqual(tasker.kru_required(
+            [{"branch_id": "b", "checklists": [dict(gone, removed_at=None)]}], "b", 1, "2026-12-01"), [])
+        self.assertIsNone(tasker.removed_day(dict(gone, is_removed=False)))
+        off = [{"branch_id": "b", "checklists": [dict(gone, is_removed=False, is_active=False)]}]
+        self.assertEqual(tasker.kru_required(off, "b", 1, "2026-12-01"), [])
+        off = [{"branch_id": "b", "checklists": [dict(gone, is_removed=False, type_is_active=False)]}]
+        self.assertEqual(tasker.kru_required(off, "b", 1, "2026-12-01"), [])
+        on = [{"branch_id": "b", "checklists": [dict(gone, is_removed=False, removed_at=None)]}]
+        self.assertEqual(tasker.kru_required(on, "b", 1, "2026-12-01"), [(2, "Логистика")])
 
-    def test_task4_skips_removed_cards(self):
-        """2026-12-12: Tasker's admin removed cards from departments and task 4
-        kept owing them — a removed card is owed up to the day before its «from»."""
-        t2 = "КРУ чек лист (2-смена)"
-        hist = [{"branch_id": "b", "checklists": [
-            {"type_name": t2, "checklist_name": f"{r}.4 Логистика 18:30 - 19:30", "total_revisions": 1,
-             "daily": [{"day": "d", "value": "100.0"}]} for r in (1, 2)]}]
-        stored = {"b": {"name": "B", "cards": tasker.clean_removed(
-            [{"shift": 2, "round": 2, "section": "Логистика", "from": "2026-12-05"},
-             {"shift": 1, "round": 1, "section": "Логистика", "from": "2026-12-01"}])}}
-        before = tasker.removed_on(stored, "b", 2, "2026-12-04")
-        on = tasker.removed_on(stored, "b", 2, "2026-12-05")
-        self.assertEqual(before, set())
-        self.assertEqual(on, {(2, "Логистика")})
-        self.assertEqual(tasker.kru_required(hist, [], "b", 2, before), [(1, "Логистика"), (2, "Логистика")])
-        self.assertEqual(tasker.kru_required(hist, [], "b", 2, on), [(1, "Логистика")])
-        # Nothing seen: the twelve, minus what was removed.
-        self.assertEqual(len(tasker.kru_required([], [], "b", 2, on)), 11)
-        with self.assertRaises(ValueError):
-            tasker.clean_removed([{"shift": 2, "round": 4, "section": "Логистика", "from": "2026-12-05"}])
-        with self.assertRaises(ValueError):
-            tasker.clean_removed([{"shift": 2, "round": 1, "section": "Холодильник", "from": "2026-12-05"}])
+    def test_the_card_list_is_asked_per_department(self):
+        seen = []
+
+        def handler(req):
+            seen.append(str(req.url))
+            return httpx.Response(200, json=[])
+        with _client(handler) as c:
+            tasker.call(c, "/checklists/cards", {"branch_ids": ["b1", "b2"]})
+        self.assertTrue(seen[0].endswith("/checklists/cards?branch_ids=b1&branch_ids=b2"), seen)
 
 
 if __name__ == "__main__":

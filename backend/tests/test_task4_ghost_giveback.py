@@ -91,6 +91,20 @@ class Task4GhostGiveback(unittest.TestCase):
         self.assertEqual(self._overrides(), want)
         self.assertEqual(len(self.dms), 1)
 
+    def test_the_card_list_giveback_runs_its_own_list_once(self):
+        """17 Dec: the same give-back, its own list and its own flag — the
+        8 Dec flag does not stop it, and it stops itself."""
+        from app import startup
+        from app.services import leader_bot
+        startup.task4_ghost_cards_dec08()
+        with mock.patch.object(startup, "T4_CARDS_ENTRIES", (555555, 174530)):
+            startup.task4_card_list_dec17()
+            startup.task4_card_list_dec17()
+        got = self._overrides()
+        self.assertTrue(got[(leader_bot.day_uid(555555 + D), 4)])            # on its list: granted
+        self.assertNotIn((leader_bot.day_uid(174530 + D), 4), got)            # passed: left
+        self.assertEqual(len(self.dms), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

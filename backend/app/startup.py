@@ -16044,21 +16044,62 @@ T4_GHOST_ENTRIES = (150163, 154712, 160984, 165691, 172213,   # Tursunboyev · �
 
 
 def task4_ghost_cards_dec08() -> None:
+    _task4_give_back(
+        T4_GHOST_FLAG, T4_GHOST_ENTRIES,
+        title="4-vazifa (Tasker KRU): bo'limda yo'q kartochkalar uchun olingan ballar qaytarildi",
+        by="Tizim · 4-vazifa qoidasi tuzatildi (08.12)",
+        reason="4-vazifa: bo'limda yo'q Tasker kartochkalari uchun olingan ballar (one-shot 2026-12-08)",
+        note="Qoida tuzatildi: bo'lim endi faqat Tasker'da BOR kartochkalar uchun "
+             "javob beradi. Ball oddiy admin «Bajarildi» bahosi bilan qaytarildi — "
+             "kunning hisobotida bekor qilsa bo'ladi.")
+
+
+# 17 Dec — Tasker now LISTS each department's cards (`/checklists/cards`), and
+# task 4 owes exactly those (`tasker.kru_required`; the operator: «The leaders
+# don't owe the obxods which their department doesn't have»). Re-judged on the
+# stored ledger, 3–16 Dec: these leader-days failed ONLY for cards their
+# department does not have in that list — every missing card absent from it, and
+# every card it does list inspected (docs/tasker.md «The cards a department
+# HAS»). Given back like 8 Dec's, through the same overlay. Not here: Tursunboyev
+# 3–7 Dec (given back on 8 Dec), Yaxshilikov's 16 Dec night (its 03:30 round
+# was inspected after his check — the cards exist).
+T4_CARDS_FLAG = "oneshot:task4_card_list_dec17"
+T4_CARDS_ENTRIES = (
+    150191, 154743, 161014, 165667, 172242, 182599,   # Hamidov · Бисквит Смазка отдел (day, no Сырье) · 3–8 Dec
+    192781, 196020, 208059, 211481, 221499,           #   … 10, 11, 14, 15, 16 Dec
+    182571, 185697, 192754, 195992, 199261,           # Tursunboyev · Цех Фасовка 2.21 (day, no Мойка) · 8–12 Dec
+    202565, 208031, 211453, 221473,                   #   … 13–16 Dec
+    182623, 185749, 192805, 196044, 199309,           # Amirova · Бисконти Отдел (day, no 3. Сырье) · 8–12 Dec
+    202619, 208083, 211505, 221523,                   #   … 13–16 Dec
+    154726, 161000,                                   # Omonova · Келес - Холодный цех (no КРУ card) · 4–5 Dec
+)
+
+
+def task4_card_list_dec17() -> None:
+    _task4_give_back(
+        T4_CARDS_FLAG, T4_CARDS_ENTRIES,
+        title="4-vazifa (Tasker KRU): bo'limda yo'q kartochkalar uchun olingan ballar qaytarildi (Tasker ro'yxati)",
+        by="Tizim · 4-vazifa Tasker kartochkalar ro'yxati (17.12)",
+        reason="4-vazifa: Tasker ro'yxatida yo'q kartochkalar uchun olingan ballar (one-shot 2026-12-17)",
+        note="Qoida: bo'lim endi faqat Tasker kartochkalar ro'yxatida BOR kartochkalar uchun "
+             "javob beradi (/checklists/cards). Ball oddiy admin «Bajarildi» bahosi bilan "
+             "qaytarildi — kunning hisobotida bekor qilsa bo'ladi.")
+
+
+def _task4_give_back(flag: str, entries: tuple, *, title: str, by: str, reason: str, note: str) -> None:
     import json
 
     from app.models import LeaderAiDispute, LeaderAutoCheck, LeaderTaskDay, LeaderTaskEntry
     from app.services import action_log, leader_ai, leader_auto, leader_dispute
 
-    title = "4-vazifa (Tasker KRU): bo'limda yo'q kartochkalar uchun olingan ballar qaytarildi"
-    by = "Tizim · 4-vazifa qoidasi tuzatildi (08.12)"
     db = SessionLocal()
     try:
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": T4_GHOST_FLAG})
-        if db.query(AppSetting).filter_by(key=T4_GHOST_FLAG).first():
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+        if db.query(AppSetting).filter_by(key=flag).first():
             db.rollback()
             return
         keys = {(s.leader_id, s.date, s.task_id) for s in db.query(LeaderAutoCheck).filter(
-            LeaderAutoCheck.entry_id.in_(T4_GHOST_ENTRIES), LeaderAutoCheck.check == "tasker_kru")}
+            LeaderAutoCheck.entry_id.in_(entries), LeaderAutoCheck.check == "tasker_kru")}
         rows, granted = [], []
         for leader_id, day_s, tid in sorted(keys, key=lambda k: (k[1], k[0])):
             prof = db.query(RoleProfile).filter_by(id=leader_id).first()
@@ -16085,7 +16126,7 @@ def task4_ghost_cards_dec08() -> None:
                     continue
                 granted.append([uid, tid, day_s, name])
                 rows.append(("✅", name, f"{day_s}: ball qaytarildi"))
-        db.add(AppSetting(key=T4_GHOST_FLAG, value=json.dumps(
+        db.add(AppSetting(key=flag, value=json.dumps(
             {"at": datetime.now(timezone.utc).isoformat(), "granted": granted}, ensure_ascii=False)))
         db.commit()
         action_log.record_system(
@@ -16093,15 +16134,13 @@ def task4_ghost_cards_dec08() -> None:
             target_kind="task", target_id=f"batch:{len(granted)}",
             details=[("task", "#4 Tasker KRU"), ("count", len(granted)),
                      ("left", (len(rows) - len(granted)) or None)],
-            reason="4-vazifa: bo'limda yo'q Tasker kartochkalari uchun olingan ballar (one-shot 2026-12-08)")
-        print(f"[startup] task 4 ghost cards: {len(granted)} granted, {len(rows) - len(granted)} left")
+            reason=reason)
+        print(f"[startup] {flag}: {len(granted)} granted, {len(rows) - len(granted)} left")
         _dm_report("ok", title, rows=rows or [("➖", "Hech narsa", "ro'yxatdagi kunlar topilmadi")],
-                   notes=[("ℹ️", "Qoida tuzatildi: bo'lim endi faqat Tasker'da BOR kartochkalar uchun "
-                                "javob beradi. Ball oddiy admin «Bajarildi» bahosi bilan qaytarildi — "
-                                "kunning hisobotida bekor qilsa bo'ladi.")])
+                   notes=[("ℹ️", note)])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] task 4 ghost cards failed: {exc}")
+        print(f"[startup] {flag} failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()

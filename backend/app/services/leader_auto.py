@@ -755,10 +755,10 @@ def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
 
     The leader's cells name their Tasker departments (the stored map,
     `tasker_cells`). For the leader's shift, every numbered card of rounds 1–3
-    the department HAS (`tasker.kru_required` — recorded over the last 90
-    days, its section over the last 30, minus the cards listed as removed on
-    /panel/tasker) — Холодильник and Инвентарь excepted — must carry at least
-    ONE inspection;
+    the department HAS (`tasker.kru_required` — Tasker's own card list,
+    `/checklists/cards`, switched on and not removed by that day; a department
+    with none owes nothing, 2026-12-17) — Холодильник and Инвентарь excepted —
+    must carry at least ONE inspection;
     none is the fail, two are fine, the score is never judged. One department
     passing is enough (ONE CELL IS ENOUGH). A night is its day's evening
     rounds and the next day's 00:30 round. A day with no КРУ card of the shift
@@ -780,15 +780,19 @@ def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
         parts = [(day, None)]
     if not any(tasker.any_kru(b, shift) for b, _ in parts):
         raise tasker.TaskerError("empty", f"no КРУ card of shift {shift} in Tasker")
-    hist = tasker.cached_daily(db, d - timedelta(days=30), d - timedelta(days=1), 6 * 3600)
-    older = (tasker.cached_daily(db, d - timedelta(days=60), d - timedelta(days=31), 6 * 3600)
-             + tasker.cached_daily(db, d - timedelta(days=90), d - timedelta(days=61), 6 * 3600))
-    ok, removed = False, tasker.removed_cards(db)
+    # The cards each department HAS (Tasker's own list, 2026-12-17). A list
+    # with no КРУ card of the shift anywhere is Tasker not answering, never
+    # every department owing nothing at once.
+    cards = tasker.cached_cards(db)
+    if not tasker.any_kru(cards, shift):
+        raise tasker.TaskerError("empty", f"no КРУ card of shift {shift} in Tasker's card list")
+    ok = False
     for bid, name in sorted(depts.items(), key=lambda kv: kv[1]):
         done = set().union(*(tasker.kru_done(b, bid, shift, h) for b, h in parts))
-        gone = tasker.removed_on(removed, bid, shift, d.isoformat())
-        missing = tasker.kru_missing(done, tasker.kru_required(hist, older, bid, shift, gone))
-        facts["kru"].append({"department": name, "missing": missing, "done": len(done)})
+        owed = tasker.kru_required(cards, bid, shift, d.isoformat())
+        missing = tasker.kru_missing(done, owed)
+        facts["kru"].append({"department": name, "missing": missing, "done": len(done),
+                             "owed": len(owed)})
         ok = ok or not missing
     return Verdict(PASSED if ok else FAILED, "ok" if ok else "kru_missing", facts)
 

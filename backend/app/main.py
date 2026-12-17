@@ -562,6 +562,8 @@ async def lifespan(app: FastAPI):
     later(suvonov_sap_plan_dec07_to_dec08)      # 8 Dec: and his 7 Dec SAP ПЛАН onto 8 Dec until the file comes (once)
     from app.startup import task4_ghost_cards_dec08
     later(task4_ghost_cards_dec08)              # 8 Dec: task 4 points given back for Tasker cards a department lacks (once)
+    from app.startup import task4_card_list_dec17
+    later(task4_card_list_dec17)                # 17 Dec: the same, re-judged on Tasker's own card list (once)
     from app.startup import sap_qty_suvonov_off
     later(sap_qty_suvonov_off)                  # 8 Dec: Suvonov's ПЛАН typed by hand again, from 8 Dec (once)
     from app.startup import sap_qty_suvonov_dec09

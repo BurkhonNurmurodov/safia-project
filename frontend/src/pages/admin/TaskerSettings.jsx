@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ScanSearch, PlugZap, CheckCircle2, XCircle, AlertTriangle, Info, Loader2, Pencil, Ban, X } from "lucide-react";
+import { ScanSearch, PlugZap, CheckCircle2, XCircle, AlertTriangle, Info, Loader2, Pencil, ListChecks } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -13,7 +13,6 @@ import ActionMenu from "../../components/ui/ActionMenu";
 import Modal from "../../components/ui/Modal";
 import StyledSelect from "../../components/ui/StyledSelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
-import DateRangePicker from "../../components/ui/DateRangePicker";
 import { cellLabel } from "../../utils/cellName";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
@@ -23,8 +22,8 @@ import { fill, fmtAt } from "./VerifixParity";
  * «Tasker» — the connection to the Service Desk «Задачник (фабрика)» API
  * (docs/tasker.md). Phase 1: the token, a connection TEST that counts what
  * the API returns for yesterday, and each department's CELLS — stored, edited
- * per row (a department holds several cells, a cell sits in one). Nothing here
- * scores anything — task 4 stays a screenshot.
+ * per row (a department holds several cells, a cell sits in one), and each
+ * department's cards as Tasker lists them — the ones task 4 owes marked.
  *
  * The token is stored sealed and SHOWN here in plain text — the operator's call
  * (2026-11-12): a masked token can't be checked against the one Tasker issued.
@@ -134,73 +133,60 @@ function CellsDialog({ dept, data, t, tl, tx, onClose, onSaved, toast }) {
   );
 }
 
-// The four КРУ sections task 4 judges — `tasker.SECTIONS`, spelled as stored.
-const SECTIONS = ["Сырье", "Цехни текшируви", "Логистика", "Мойка"];
-const tashkentToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tashkent" });
 const dmy = (iso) => (iso || "").split("-").reverse().join(".");
 
-function RemovedDialog({ dept, data, t, tx, onClose, onSaved, toast }) {
-  const [cards, setCards] = useState(() => data.removed?.[dept.id]?.cards || []);
-  const [add, setAdd] = useState({ shift: 1, round: 1, section: SECTIONS[0], from: tashkentToday() });
-  const key = (c) => `${c.shift}-${c.round}-${c.section}`;
-  const save = useMutation({
-    mutationFn: () => api.put("/api/admin/tasker/removed", {
-      branch_id: dept.id, name: dept.name, cards,
-    }).then((r) => r.data),
-    onSuccess: onSaved,
-    onError: (e) => toast(e?.response?.data?.detail || String(e?.message || e), "error"),
+/**
+ * A department's cards as Tasker lists them (`GET /api/admin/tasker/cards`,
+ * Tasker's `/checklists/cards`, 2026-12-17) — read-only. Task 4 owes exactly
+ * the cards marked here: the numbered КРУ cards of the shift, switched on and
+ * not removed (Холодильник, Инвентарь and the unnumbered extras never). Its
+ * admin changes them in Tasker; nothing is kept here.
+ */
+function CardsDialog({ dept, t, tx, onClose }) {
+  const [shift, setShift] = useState(1);
+  const q = useQuery({
+    queryKey: ["admin-tasker-cards", dept.id],
+    queryFn: () => api.get("/api/admin/tasker/cards", { params: { branch_id: dept.id } }).then((r) => r.data),
   });
-  const push = () => setCards((cs) => [...cs.filter((c) => key(c) !== key(add)), { ...add }]
-    .sort((a, b) => a.shift - b.shift || a.round - b.round
-      || SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section)));
+  const row = (q.data?.kru || []).find((r) => r.shift === shift);
+  const cards = row?.cards || [];
+  const failed = q.error?.response?.data?.detail?.message || q.error?.message;
+  const chip = (c) => {
+    if (c.removed_on != null) {
+      return [fill(t("tasker.cardRemoved"), { d: c.removed_on ? dmy(c.removed_on) : "" }).trim(), "var(--status-bad)"];
+    }
+    if (c.is_active === false || c.type_is_active === false) return [t("tasker.cardOff"), "var(--text-3)"];
+    if (c.owed) return [t("tasker.cardOwed"), "var(--status-ok)"];
+    return [t("tasker.cardNotJudged"), "var(--text-3)"];
+  };
   return (
-    <Modal open onClose={onClose} title={tx(dept.name)} subtitle={t("tasker.removedSub")} icon={Ban}
-      dirty={JSON.stringify(cards) !== JSON.stringify(data.removed?.[dept.id]?.cards || [])}
-      footer={(
+    <Modal open onClose={onClose} title={tx(dept.name)} subtitle={t("tasker.cardsSub")} icon={ListChecks}>
+      <SegmentedToggle fill value={shift} onChange={setShift}
+        options={[1, 2].map((n) => [n, fill(t("tasker.shiftN"), { n })])} />
+      {q.isLoading ? <SkeletonBlock className="h-48 rounded-xl" /> : failed ? (
+        <p className="text-sm" style={{ color: "var(--status-bad)" }}>{fill(t("tasker.cardsFailed"), { m: failed })}</p>
+      ) : !row?.owed?.length && !cards.length ? (
+        <p className="text-sm" style={{ color: "var(--text-3)" }}>{t("tasker.cardsNone")}</p>
+      ) : (
         <>
-          <Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t("common.save")}</Button>
+          <p className="text-sm" style={{ color: "var(--text-2)" }}>
+            {row.owed.length ? fill(t("tasker.cardsOwed"), { n: row.owed.length }) : t("tasker.cardsNone")}
+          </p>
+          <ul className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
+            {cards.map((c, i) => {
+              const [label, ink] = chip(c);
+              return (
+                <li key={`${c.name}-${i}`} className="flex items-center gap-3 px-3 py-1.5 text-sm"
+                  style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
+                  <span className="min-w-0 flex-1 truncate" title={tx(c.name)}
+                    style={{ color: c.owed ? "var(--text-1)" : "var(--text-3)" }}>{tx(c.name)}</span>
+                  <span className="shrink-0 text-xs whitespace-nowrap" style={{ color: ink }}>{label}</span>
+                </li>
+              );
+            })}
+          </ul>
         </>
-      )}>
-      <ul className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
-        {cards.length ? cards.map((c, i) => (
-          <li key={key(c)} className="flex items-center gap-3 px-3 py-1.5 text-sm"
-            style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
-            <span className="min-w-0 flex-1 truncate" style={{ color: "var(--text-1)" }}>
-              {fill(t("tasker.shiftN"), { n: c.shift })} · {c.round}. {tx(c.section)}
-            </span>
-            <span className="tabular-nums text-xs" style={{ color: "var(--text-3)" }}>
-              {fill(t("tasker.since"), { d: dmy(c.from) })}
-            </span>
-            <Button size="sm" variant="ghost" aria-label={t("common.delete")} title={t("common.delete")}
-              onClick={() => setCards((cs) => cs.filter((x) => key(x) !== key(c)))}><X size={14} /></Button>
-          </li>
-        )) : (
-          <li className="px-3 py-2.5 text-sm" style={{ color: "var(--text-3)" }}>{t("tasker.removedNone")}</li>
-        )}
-      </ul>
-      <div className="grid sm:grid-cols-2 gap-3">
-        <FormField label={t("tasker.shift")}>
-          <SegmentedToggle fill value={add.shift} onChange={(v) => setAdd((a) => ({ ...a, shift: v }))}
-            options={[1, 2].map((n) => [n, fill(t("tasker.shiftN"), { n })])} />
-        </FormField>
-        <FormField label={t("tasker.round")}>
-          <SegmentedToggle fill value={add.round} onChange={(v) => setAdd((a) => ({ ...a, round: v }))}
-            options={[1, 2, 3].map((n) => [n, String(n)])} />
-        </FormField>
-        <FormField label={t("tasker.card")}>
-          <StyledSelect value={add.section} onChange={(v) => setAdd((a) => ({ ...a, section: v }))}
-            options={SECTIONS.map((x) => ({ value: x, label: tx(x) }))} />
-        </FormField>
-        <FormField label={t("tasker.fromDay")}>
-          <DateRangePicker single dateFrom={add.from} dateTo={add.from}
-            setDateFrom={(v) => setAdd((a) => ({ ...a, from: v || tashkentToday() }))}
-            setDateTo={() => {}} triggerClassName="px-3 py-2 text-sm" />
-        </FormField>
-      </div>
-      <div className="flex justify-end">
-        <Button variant="secondary" onClick={push}>{t("tasker.addCard")}</Button>
-      </div>
+      )}
     </Modal>
   );
 }
@@ -223,7 +209,7 @@ export default function TaskerSettings() {
   const token = tokenDraft ?? (data?.token || "");
   const [result, setResult] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [removing, setRemoving] = useState(null);
+  const [viewing, setViewing] = useState(null);
 
   const tokenEdited = !!data && token.trim() !== (data.token || "");
   const dirty = !!data && ((base.trim() || data.default_base) !== (data.base || data.default_base) || tokenEdited);
@@ -381,9 +367,7 @@ export default function TaskerSettings() {
                 <td className="px-1 py-1 w-10">
                   <ActionMenu label={tx(d.name)} items={[
                     { key: "cells", label: t("tasker.editCells"), icon: Pencil, onSelect: () => setEditing(d) },
-                    { key: "removed", icon: Ban, onSelect: () => setRemoving(d),
-                      label: data.removed?.[d.id]?.cards?.length
-                        ? `${t("tasker.editRemoved")} (${data.removed[d.id].cards.length})` : t("tasker.editRemoved") },
+                    { key: "cards", icon: ListChecks, label: t("tasker.cards"), onSelect: () => setViewing(d) },
                   ]} />
                 </td>
               </tr>
@@ -398,11 +382,7 @@ export default function TaskerSettings() {
           onSaved={(res) => { qc.setQueryData(QK, res); setEditing(null); toast(t("tasker.cellsSaved"), "success"); }} />
       )}
 
-      {removing && (
-        <RemovedDialog dept={removing} data={data} t={t} tx={tx} toast={toast}
-          onClose={() => setRemoving(null)}
-          onSaved={(res) => { qc.setQueryData(QK, res); setRemoving(null); toast(t("tasker.removedSaved"), "success"); }} />
-      )}
+      {viewing && <CardsDialog dept={viewing} t={t} tx={tx} onClose={() => setViewing(null)} />}
 
       {toastNode}
     </div>

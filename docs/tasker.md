@@ -130,11 +130,11 @@ Diyorbek 04:00); the task screen shows the same hour (`check_hour`). On a
 scratch night the other four checks wrote identical ledger rows with and
 without this. The leader's
 cells name their departments (the stored map); for the leader's shift every
-card the department HAS — a (round, section) card Tasker recorded over the 90
-days before, in a section inspected over the 30 days before
-(`tasker.kru_required`, from 8 Dec — «Cards a department does not have» below;
-nothing in 30 days = all twelve; until 8 Dec it was rounds 1–3 × every section
-seen, `kru_sections`) — needs **at least ONE inspection** — none fails, two are fine (the operator: «I
+card the department HAS — **from 17 Dec exactly the cards Tasker's own card
+list gives it** («The cards a department HAS» below; 8–17 Dec a (round, section)
+card Tasker recorded over the 90 days before, in a section inspected over the
+30 days before — «Cards a department does not have»; until 8 Dec rounds 1–3 ×
+every section seen, `kru_sections`) — needs **at least ONE inspection** — none fails, two are fine (the operator: «I
 don't know if it is even possible to upload more than 1»), the score is never
 judged, one department passing is enough. A night is its day's cards starting
 12:00–23:59 plus the next day's starting 00:00–11:59: Tasker dates an
@@ -340,6 +340,78 @@ skipping it.
   and the failed days since each card's removal are re-judged and given back
   like 8 Dec's. Until then task 4 keeps owing a removed card for up to 90
   days. Built only once the endpoint answers — its real shape decides the code.
+
+## The cards a department HAS — Tasker's own list (`/checklists/cards`, 2026-12-17)
+
+The operator, 17 Dec: «We have asked the IT team to add cards per department
+also. Check them out. The leaders don't owe the obxods which their department
+doesn't have.» Tasker's integration doc of 15 Dec adds `GET /checklists/cards`
+(`branch_ids` optional, no dates): every department's obxod cards, inspected
+or not, each with `is_active` (the card's own switch), `type_is_active`,
+`is_removed` and `removed_at` (ISO, UTC) — a removed card stays listed with its
+date. There is no date a card was ADDED, and a card taken off a department only
+by changing its branch is not kept (Tasker's stated limit): it simply leaves
+the list. The endpoint asked for on 12 Dec, above.
+
+- **What it answered** (17 Dec 09:49, `GET /api/admin/tasker/cards` through the
+  report door): 57 departments; «КРУ чек лист (1-смена)» 801 cards, none
+  removed; «(2-смена)» 1,615, of them 748 removed — night cards re-made on
+  15 Oct (735) and 27 Aug (13). `is_active` stays true on a removed card. Most
+  department-shifts carry 18 cards (3 rounds × 6 sections) = 12 owed. Fewer:
+  Бисквит Смазка отдел day — no Сырье (9); Бисконти Отдел day — no 3. Сырье
+  (11); Цех Фасовка 2.21 day — rounds 2–3, no Мойка (6). Several nights number
+  their FIRST round at 03:30 («1.x … 3:30 - 4:30» — Кекс отдел А2751, Цех
+  приготовления кремов 1.22, Заготовка Пирожных 1.24, Бисквит Смазка), read on
+  the night's next day like the 00:30 round. No КРУ card at all: Келес -
+  Холодный цех, Учтепа, Учтепа Офис C Блок, ФАБРИКА КЗ, the four «Ichki
+  logistika» departments; Фабрика "Кухня" one unnumbered card a shift. Безе
+  отдел 2.25, Мелкоштучка отдел 1.03 and Наполеон отдел 2.22 have night cards
+  only.
+- **The rule** (`tasker.kru_required(cards, branch, shift, day)`): exactly the
+  numbered КРУ cards (`kru_card` — Холодильник, Инвентарь and the unnumbered
+  extras never) Tasker lists for the department under the shift's type,
+  switched on (card and type) and not removed by that day — `card_owed`: owed
+  on the days BEFORE `removed_at`'s Tashkent day (`removed_day`; removed with no
+  readable date = owed on no day). **A department-shift with no such card owes
+  nothing — its leaders pass**: the operator's sentence, which replaces the
+  2 Dec ruling «a department with no КРУ card is judged like any other». The
+  list is read once per 10 minutes for the whole pass (`tasker.cached_cards`);
+  a list with no КРУ card of the shift anywhere is Tasker not answering
+  (`no_data`, retried), never every leader passing at once. A verdict's `kru`
+  facts carry `owed` per department.
+- **Gone**: the 90-day memory (three history reads per check) and the
+  hand-kept removed-cards list (`tasker_removed_cards` — its setting row is
+  left in the database, read by nothing; `PUT /api/admin/tasker/removed` and
+  its dialog). On `/panel/tasker` a department row's ⋮ → «Kartochkalar
+  (Tasker)» SHOWS the department's list per shift, read live (`GET
+  /api/admin/tasker/cards?branch_id=`, `tasker.card_overview`): each card
+  «4-vazifa» (owed today), «so'ralmaydi», «o'chirilgan» or «olib tashlangan
+  dd.mm.yyyy». Nothing there is editable — Tasker's admin changes the cards in
+  Tasker, and task 4 follows within 10 minutes.
+- **Re-judged on the stored ledger, 3–16 Dec** (1,415 leader-day rows, against
+  Tasker's inspections read for 3–17 Dec): 37 failed days pass under the list,
+  22 passed days fail. Of the 37, **31 failed only for cards their department
+  does not have and are given back** (`startup.task4_card_list_dec17`, flag
+  `oneshot:task4_card_list_dec17` — 8 Dec's mechanism, now
+  `_task4_give_back`): Hamidov O'tkirjon · Бисквит Смазка отдел · 3–8, 10, 11,
+  14–16 Dec (11); Tursunboyev Abduqodir · Цех Фасовка 2.21 · 8–16 Dec (9);
+  Amirova Elnora · Бисконти Отдел · 8–16 Dec (9); Omonova Zilola · Келес -
+  Холодный цех · 4–5 Dec (2). Not given back: Tursunboyev's 3–7 Dec (given on
+  8 Dec), and Yaxshilikov Diyorbek's 16 Dec night (his 03:30 round was
+  inspected after his 04:00 check — the cards exist). The five 8 Dec «also
+  passes» (Karimjonova, Normanov, Sarimsoqova, Tapilova) still fail under the
+  list.
+- **Stricter from now on.** Past verdicts are never re-judged stricter, but
+  these 22 passed days would have failed: Saidova Xosiyatxon · Нарезка Бисквит
+  отдел day — the department HAS a Сырье card in every round and none is ever
+  inspected (the 90-day rule dropped a section nobody inspected for 30 days) —
+  12 days; Слойка Отдел night (Abdirafikov, Eshonkulova, Haydarov, Xoldarova)
+  on 10 Dec and Слойка Отдел А2721 night (Donabayev, Murodov) on 14–16 Dec —
+  round 3 (00:30) not inspected. Either those inspections start, or Tasker's
+  admin removes the cards.
+- Tests: `tests/test_tasker.py` `test_task4_owes_exactly_the_cards_the_department_has`,
+  `test_task4_removed_and_switched_off_cards`, `test_the_card_list_is_asked_per_department`;
+  `tests/test_task4_ghost_giveback.py` `test_the_card_list_giveback_runs_its_own_list_once`.
 
 ## Task 4 taken back where Tasker shows no obxod — 1 Sep → 2 Dec (`t4_history`, 2026-12-03)
 

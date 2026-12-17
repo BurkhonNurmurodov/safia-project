@@ -48,10 +48,6 @@ K_LAST_TEST = "tasker_last_test"    # JSON: counts and department names only
 # as a person set them (2026-11-27). Kept apart from the test: a token change
 # clears the test, never this.
 K_CELLS = "tasker_cells"
-# JSON {branch_id: {"name": …, "cards": [{"shift", "round", "section", "from"}]}}
-# — КРУ cards Tasker's admin REMOVED from a department (2026-12-12): never owed
-# by task 4 from their «from» day on (`removed_on`, `kru_required`).
-K_REMOVED = "tasker_removed_cards"
 # JSON {"at", "body"} — the connection test's raw /departments answer, kept to
 # see whether Tasker sends a department's card list (2026-12-12). Never shown.
 K_DEPTS_RAW = "tasker_departments_raw"
@@ -266,68 +262,6 @@ def set_cells(db: Session, branch_id: str, name: str, ids: list[int]) -> tuple[l
     _put(db, K_CELLS, json.dumps(cur, ensure_ascii=False))
     db.commit()
     return old, ids
-
-
-# ── cards a department no longer has (stored, 2026-12-12) ────────────────────
-# Tasker's API lists only cards that were INSPECTED, so a card its admin
-# removed looks exactly like a card skipped — task 4 kept owing it for up to 90
-# days. A person names the removed card here, from the day it went.
-
-def removed_cards(db: Session) -> dict[str, dict]:
-    raw = _get(db, K_REMOVED)
-    try:
-        data = json.loads(raw) if raw else {}
-    except ValueError:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def removed_on(removed: dict, branch_id: str, shift: int, day: str) -> set[tuple[int, str]]:
-    """The (round, section) cards of one department-shift removed by `day`."""
-    return {(c["round"], c["section"]) for c in (removed.get(branch_id) or {}).get("cards") or []
-            if c.get("shift") == shift and str(c.get("from") or "") <= day}
-
-
-def clean_removed(cards: list[dict]) -> list[dict]:
-    """Validate and sort one department's removed cards; ValueError says why."""
-    labels = {label for _, label in SECTIONS}
-    out: dict[tuple[int, int, str], dict] = {}
-    for c in cards:
-        shift, rnd, sec, frm = c.get("shift"), c.get("round"), clean(c.get("section")), str(c.get("from") or "")
-        if shift not in (1, 2) or rnd not in (1, 2, 3) or sec not in labels:
-            raise ValueError(f"not a КРУ card: {shift}-smena {rnd}. {sec}")
-        try:
-            datetime.strptime(frm, "%Y-%m-%d")
-        except ValueError:
-            raise ValueError(f"bad date: {frm!r}") from None
-        out[(shift, rnd, sec)] = {"shift": shift, "round": rnd, "section": sec, "from": frm}
-    order = {label: i for i, (_, label) in enumerate(SECTIONS)}
-    return [out[k] for k in sorted(out, key=lambda k: (k[0], k[1], order[k[2]]))]
-
-
-def set_removed(db: Session, branch_id: str, name: str, cards: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Replace one department's removed cards; an empty list clears it.
-    Returns (old, new) for the action register. ValueError says why not."""
-    from app.models import AppSetting
-
-    branch_id, name = clean(branch_id), clean(name)
-    if not branch_id:
-        raise ValueError("no department")
-    new = clean_removed(cards)
-    db.query(AppSetting).filter_by(key=K_REMOVED).with_for_update().first()
-    cur = removed_cards(db)
-    old = (cur.get(branch_id) or {}).get("cards") or []
-    if new:
-        cur[branch_id] = {"name": name or (cur.get(branch_id) or {}).get("name") or branch_id, "cards": new}
-    else:
-        cur.pop(branch_id, None)
-    _put(db, K_REMOVED, json.dumps(cur, ensure_ascii=False))
-    db.commit()
-    return old, new
-
-
-def removed_label(c: dict) -> str:
-    return f"{c['shift']}-smena {c['round']}. {c['section']} ({c['from']})"
 
 
 # ── the HTTP client ───────────────────────────────────────────────────────────
@@ -560,33 +494,49 @@ def kru_done(branches: list[dict], branch_id: str, shift: int,
     return out
 
 
-def kru_required(recent: list[dict], older: list[dict], branch_id: str,
-                 shift: int, removed: set[tuple[int, str]] = frozenset()) -> list[tuple[int, str]]:
-    """The numbered cards a department-shift OWES: each (round, section) card
-    Tasker has recorded over the 90 days read (`recent` = the last 30, `older`
-    = the 60 before), in a section inspected over the last 30. Nothing
-    recorded in the last 30 days (a new department, one with no КРУ card) =
-    all twelve, as the operator ruled.
+def removed_day(card: dict) -> Optional[str]:
+    """The Tashkent day a REMOVED card went («» when Tasker gives no readable
+    date — removed since ever); None for a card still in the catalogue."""
+    if card.get("is_removed") is not True:
+        return None
+    raw = str(card.get("removed_at") or "")
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(TZ).date().isoformat()
+    except ValueError:
+        return raw[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw[:10]) else ""
 
-    A department owes the cards it HAS, never rounds × sections (2026-12-08):
-    «Хлеб отдель А2761»'s night has no «3.6 Мойка», «Цех Фасовка 2.21»
-    numbers only rounds 2 and 3 (its third round is unnumbered, at 16:30) and
-    «Кекс отдел А2751»'s night has only round 2 — each was failed every day
-    for cards that do not exist.
 
-    `removed` (`removed_on`) are cards Tasker's admin took away from the
-    department: never owed, whatever the history says (2026-12-12)."""
-    # shortcut: Tasker's API lists only cards that were inspected, so a card
-    # never recorded in 90 days is not owed, and a retired card stays owed for
-    # up to 90 days unless a person lists it as removed on /panel/tasker;
-    # upgrade when Tasker sends each department's card list.
-    seen = kru_done(recent, branch_id, shift)
-    if not seen:
-        return [(r, label) for r in (1, 2, 3) for _, label in SECTIONS if (r, label) not in removed]
-    secs = {sec for _, sec in seen}
-    have = seen | kru_done(older, branch_id, shift)
-    return [(r, label) for r in (1, 2, 3) for _, label in SECTIONS
-            if label in secs and (r, label) in have and (r, label) not in removed]
+def card_owed(card: dict, day: str) -> bool:
+    """Does a department owe this card on `day`: the card and its type switched
+    on, and not removed by that day (a card removed ON the day is not owed)."""
+    if card.get("is_active") is False or card.get("type_is_active") is False:
+        return False
+    gone = removed_day(card)
+    return gone is None or gone > day
+
+
+def kru_required(cards: list[dict], branch_id: str, shift: int, day: str) -> list[tuple[int, str]]:
+    """The numbered cards a department-shift OWES on `day`: exactly the ones
+    Tasker's card list (`/checklists/cards`) gives the department for that
+    shift's КРУ type, switched on and not removed by then — Холодильник,
+    Инвентарь and the unnumbered extras never (`kru_card`).
+
+    The operator, 2026-12-17: «The leaders don't owe the obxods which their
+    department doesn't have». A department whose list has no such card owes
+    nothing. Until that endpoint existed (8–17 Dec) the owed cards were GUESSED
+    from 90 days of inspections plus a hand-kept list of removed cards —
+    a card never inspected looked absent and a dropped one stayed owed."""
+    have = set()
+    for b in cards:
+        if str(b.get("branch_id") or "") != branch_id:
+            continue
+        for cl in _items(b.get("checklists") or []):
+            if KRU_TYPES.get(clean(cl.get("type_name")).casefold()) != shift:
+                continue
+            key = kru_card(clean(cl.get("checklist_name")))
+            if key and card_owed(cl, day):
+                have.add(key)
+    return [(r, label) for r in (1, 2, 3) for _, label in SECTIONS if (r, label) in have]
 
 
 def kru_missing(done: set[tuple[int, str]], required: list[tuple[int, str]]) -> list[str]:
@@ -607,8 +557,7 @@ _CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
 FAIL_TTL_S = 120.0
 
 
-def cached_daily(db: Session, frm, to, ttl_s: float) -> list[dict]:
-    key = (frm.isoformat(), to.isoformat())
+def _cached(key: tuple[str, str], ttl_s: float, read) -> Any:
     hit = _CACHE.get(key)
     if hit is not None:
         age, val = time.monotonic() - hit[0], hit[1]
@@ -619,12 +568,25 @@ def cached_daily(db: Session, frm, to, ttl_s: float) -> list[dict]:
     if len(_CACHE) > 32:
         _CACHE.clear()
     try:
-        val = _checklists_daily(db, frm, to)
+        val = read()
     except TaskerError as e:
         _CACHE[key] = (time.monotonic(), e)
         raise
     _CACHE[key] = (time.monotonic(), val)
     return val
+
+
+def cached_daily(db: Session, frm, to, ttl_s: float) -> list[dict]:
+    return _cached((frm.isoformat(), to.isoformat()), ttl_s,
+                   lambda: _checklists_daily(db, frm, to))
+
+
+CARDS_TTL_S = 600.0
+
+
+def cached_cards(db: Session) -> list[dict]:
+    """Every department's card list, read once per 10 minutes for every check."""
+    return _cached(("cards", ""), CARDS_TTL_S, lambda: card_lists(db))
 
 
 HISTORY_PIECE_DAYS = 31     # one Tasker read per piece, well inside the 93-day limit
@@ -676,26 +638,31 @@ def branch_of_cells(db: Session) -> dict[int, tuple[str, str]]:
             for bid, d in cells_map(db).items() for i in d.get("cells") or []}
 
 
-def card_lists(db: Session) -> list[dict]:
+def card_lists(db: Session, branch_ids: Optional[list[str]] = None) -> list[dict]:
     """Tasker's `/checklists/cards` (2026-12-17): every department's obxod
     cards, inspected or not, each with `is_active`, `type_is_active`,
-    `is_removed` and `removed_at` — a removed card stays listed with its date."""
+    `is_removed` and `removed_at` — a removed card stays listed with its date.
+    A card taken off a department only by changing its branch is NOT kept
+    (Tasker's own limit): it simply leaves the list."""
     cfg = config(db)
     if not cfg["token_set"] or cfg["token"] is None:
         raise TaskerError("no_token", "no readable Tasker token is stored")
     with client(cfg) as c:
-        return _items(call(c, "/checklists/cards", timeout=CATALOG_TIMEOUT_S))
+        return _items(call(c, "/checklists/cards", {"branch_ids": branch_ids} if branch_ids else None,
+                           timeout=CATALOG_TIMEOUT_S))
 
 
-def card_overview(db: Session) -> dict:
+def card_overview(db: Session, branch_id: Optional[str] = None) -> dict:
     """What `/checklists/cards` answers, read live: the fields it carries,
     every checklist type with its counts, and each department-shift's КРУ
-    cards as task 4 reads them (`kru_card`)."""
+    cards as task 4 reads them TODAY (`kru_card`, `card_owed`) — one
+    department's when `branch_id` is given."""
     bkeys: set[str] = set()
     ckeys: set[str] = set()
     types: dict[str, Counter] = {}
     kru = []
-    raw = card_lists(db)
+    today = datetime.now(TZ).date().isoformat()
+    raw = card_lists(db, [branch_id] if branch_id else None)
     for b in raw:
         bkeys |= set(b)
         per: dict[int, list[dict]] = {}
@@ -713,19 +680,29 @@ def card_overview(db: Session) -> dict:
                 per.setdefault(shift, []).append({
                     "name": clean(cl.get("checklist_name")),
                     "card": f"{key[0]}. {key[1]}" if key else None,
+                    "owed": bool(key) and card_owed(cl, today),
                     "is_active": cl.get("is_active"), "type_is_active": cl.get("type_is_active"),
-                    "is_removed": cl.get("is_removed"), "removed_at": cl.get("removed_at")})
+                    "is_removed": cl.get("is_removed"), "removed_at": cl.get("removed_at"),
+                    "removed_on": removed_day(cl)})
         for shift, cards in sorted(per.items()):
             kru.append({"branch_id": str(b.get("branch_id") or ""),
                         "department": clean(b.get("branch_name")), "shift": shift,
-                        "cards": sorted(cards, key=lambda c: c["name"].casefold())})
+                        "owed": [f"{r}. {sec}" for r, sec in
+                                 kru_required([b], str(b.get("branch_id") or ""), shift, today)],
+                        "cards": sorted(cards, key=lambda c: (c["is_removed"] is True, _card_order(c["name"])))})
     kru.sort(key=lambda r: (r["department"].casefold(), r["shift"]))
-    return {"at": datetime.now(TZ).isoformat(timespec="seconds"), "departments": len(raw),
+    return {"at": datetime.now(TZ).isoformat(timespec="seconds"), "day": today, "departments": len(raw),
             "keys": {"department": sorted(bkeys), "card": sorted(ckeys)},
             "types": [{"name": k, **v} for k, v in sorted(types.items(), key=lambda kv: kv[0].casefold())],
             "no_kru": sorted(clean(b.get("branch_name")) for b in raw
                              if not any(r["branch_id"] == str(b.get("branch_id") or "") for r in kru)),
             "kru": kru}
+
+
+def _card_order(name: str) -> tuple:
+    """«1.2 Сырье 09:30» before «1.10 …» before an unnumbered extra."""
+    m = re.match(r"\s*(\d+)\.(\d+)", name or "")
+    return (0, int(m.group(1)), int(m.group(2)), "") if m else (1, 0, 0, (name or "").casefold())
 
 
 def kru_cards(db: Session, day=None) -> dict:

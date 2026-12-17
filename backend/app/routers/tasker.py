@@ -13,7 +13,7 @@ import logging
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -30,8 +30,7 @@ log = logging.getLogger(__name__)
 def _state(db: Session) -> dict:
     cfg = tasker.config(db)
     return {**cfg, "default_base": tasker.PROD_BASE, "last_test": tasker.last_test(db),
-            "dept_cells": tasker.cells_view(db), "cells": tasker.cell_options(db),
-            "removed": tasker.removed_cards(db)}
+            "dept_cells": tasker.cells_view(db), "cells": tasker.cell_options(db)}
 
 
 @router.get("")
@@ -96,38 +95,6 @@ def save_cells(body: CellsIn, db: Session = Depends(get_db),
     return _state(db)
 
 
-class RemovedCard(BaseModel):
-    shift: int
-    round: int
-    section: str = Field(max_length=40)
-    from_: str = Field(alias="from", max_length=10)
-
-
-class RemovedIn(BaseModel):
-    branch_id: str = Field(min_length=1, max_length=64)
-    name: str = Field(default="", max_length=200)
-    cards: list[RemovedCard] = Field(default_factory=list, max_length=24)
-
-
-@router.put("/removed")
-def save_removed(body: RemovedIn, db: Session = Depends(get_db),
-                 admin: dict = Depends(require_tab("tasker"))):
-    """One department's КРУ cards Tasker removed, replaced whole — task 4 stops
-    owing each from its day (`tasker.set_removed`, docs/tasker.md)."""
-    try:
-        old, new = tasker.set_removed(db, body.branch_id, body.name,
-                                      [c.model_dump(by_alias=True) for c in body.cards])
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail=str(exc))
-    fmt = lambda cs: "; ".join(map(tasker.removed_label, cs)) or "—"  # noqa: E731
-    action_log.enrich(target_kind="setting", target_id=f"tasker:{body.branch_id}",
-                      target_name=body.name or body.branch_id,
-                      changes=[("removed_cards", fmt(old), fmt(new))])
-    log.info("tasker: %s set %s's removed cards: %s → %s", _who(admin), body.branch_id, fmt(old), fmt(new))
-    return _state(db)
-
-
 @router.post("/test")
 def test_tasker(db: Session = Depends(get_db), admin: dict = Depends(require_tab("tasker"))):
     result = tasker.run_test(db, actor=_who(admin))
@@ -164,10 +131,13 @@ def tasker_kru_cards(day: Optional[date] = None, db: Session = Depends(get_db),
 
 
 @router.get("/cards")
-def tasker_cards(db: Session = Depends(get_db), _: dict = Depends(require_tab("tasker"))):
-    """Every department's obxod cards (Tasker's `/checklists/cards`), read live."""
+def tasker_cards(branch_id: Optional[str] = Query(default=None, max_length=64),
+                 db: Session = Depends(get_db), _: dict = Depends(require_tab("tasker"))):
+    """Every department's obxod cards (Tasker's `/checklists/cards`), read
+    live — one department's with `branch_id`. The cards task 4 owes today are
+    marked `owed` (docs/tasker.md «The cards a department HAS»)."""
     try:
-        return tasker.card_overview(db)
+        return tasker.card_overview(db, branch_id)
     except tasker.TaskerError as e:
         raise HTTPException(status_code=400 if e.code == "no_token" else 502,
                             detail={"code": e.code, "message": e.message})
