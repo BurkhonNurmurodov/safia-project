@@ -200,6 +200,7 @@ async def lifespan(app: FastAPI):
         fix_kaizen_case_spelling,
         replace_tb_questions,
         seed_hr_attestation_questions,
+        translate_hr_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
         add_assistant_run_lease,
@@ -734,6 +735,11 @@ async def lifespan(app: FastAPI):
     # startup.seed_hr_attestation_questions and services/assessment_seed_hr_dec17.py
     # (and its test) once its flag reads «done».
     later(seed_hr_attestation_questions)
+    # ⚠ TEMPORARY one-shot (2026-12-17): HR's 14 questions of 2026-11-09 get
+    # their uz · ru · en translations. Remove with startup.translate_hr_questions
+    # and services/assessment_tr_hr_dec17.py (and its test) once its flag reads
+    # «done».
+    later(translate_hr_questions)
     run(add_pp_product_containers)
     run(add_forecast_answer_columns)
     run(add_assistant_run_lease)

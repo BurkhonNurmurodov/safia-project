@@ -593,10 +593,31 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   ignored — is skipped, an empty answer or translation filled in) over
   `services/assessment_seed_hr_dec17.py`, `created_by` «Import: HR бўйича
   аттестация (docx)», Jurnal `assessment.questions_imported`; its test
-  `tests/test_assessment_seed_hr_dec17.py`. HR's 14 of 2026-11-09 still carry
-  no translation. The same six are the HR guide's self-check «O'zingizni
-  tekshiring» (`docs/education.md`). Delete the module, its test, the function
-  and both calls once the flag reads «done».
+  `tests/test_assessment_seed_hr_dec17.py`. The same six are the HR guide's
+  self-check «O'zingizni tekshiring» (`docs/education.md`). Delete the module,
+  its test, the function and both calls once the flag reads «done».
+- **…and HR's 14 of 2026-11-09 were translated the same day** (asked whether
+  they should be, like the six: «Translate the 14»): uz (Latin) · ru · en in
+  `text_tr` / `answer_tr` for every question and its answer (the original,
+  Cyrillic Uzbek, is untouched; the letters stay its Latin A–D). Written by
+  the assistant in the HR guide's own wording, so the bank and the guide name
+  things alike («Guest» / «Гость», «Growth» / «Развитие», «Shared result» /
+  «Общий результат», the mission sentence); Latin Uzbek with ʻ / ʼ and «x»
+  (checked word for word against the platform's transliterator, which writes
+  «kh» for х — its display convention, not written Uzbek). **Production's ids
+  were not read**, so each translation is keyed by the FINGERPRINT of the text
+  — and of the answer — it was made from (sha256 of the seed's text, whitespace
+  folded, case ignored — `fingerprint`) and found among the HR questions by
+  it: a question edited since is LEFT untranslated (the startup line and the
+  Jurnal name its number under «not_found»), an existing translation is never
+  overwritten, a sitting's copy gets them only where it IS that text.
+  TEMPORARY `startup.translate_hr_questions` (`later`, both entrypoints, after
+  `seed_hr_attestation_questions`; flag `assessment_tr_hr_2026_12_17_v1` in the
+  same transaction) over `services/assessment_tr_hr_dec17.py`, Jurnal
+  `assessment.questions_translated`; its test
+  `tests/test_assessment_tr_hr_dec17.py` (the data's shape, and on Postgres
+  the step's rules). Delete the module, its test, the function and both calls
+  once the flag reads «done».
 - **SAMPLE questions for trying the page out** (the operator, 2026-10-31: «for
   now, later we delete and put actual questions»): 40 written by the
   assistant, in Russian, with expected answers — Kaizen 5 theory + 7

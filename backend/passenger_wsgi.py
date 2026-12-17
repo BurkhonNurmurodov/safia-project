@@ -174,6 +174,7 @@ try:
         fix_kaizen_case_spelling,
         replace_tb_questions,
         seed_hr_attestation_questions,
+        translate_hr_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
         add_assistant_run_lease,
@@ -653,6 +654,7 @@ try:
     fix_kaizen_case_spelling()
     replace_tb_questions()
     seed_hr_attestation_questions()
+    translate_hr_questions()
     add_pp_product_containers()
     add_forecast_answer_columns()
     add_assistant_run_lease()

@@ -11120,6 +11120,71 @@ def seed_hr_attestation_questions() -> None:
                                       ("answered", answered), ("skipped", skipped),
                                       ("source", seed.SOURCE)])
 
+
+def translate_hr_questions() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-17), `services/assessment_tr_hr_dec17.py`:
+    the 14 HR questions of 2026-11-09 — Cyrillic Uzbek only — get their uz ·
+    ru · en translations (the operator: «Translate the 14»). Found among the HR
+    questions by the FINGERPRINT of the text they were translated from
+    (whitespace folded, case ignored), since production's ids were not read: a
+    question edited since is left as it is, an existing translation is never
+    overwritten, the answer likewise. A sitting already drawn gets them where
+    its copy IS that text (`assessment_items`, by `question_id`), so a judge
+    reading in Russian grades in Russian. The rows and the flag ride ONE
+    transaction. Delete this function, the module, its test and both calls
+    once the flag reads «done»."""
+    from app.models import AppSetting, AssessmentItem, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_tr_hr_dec17 as tr
+    by_fp = {text_fp: (n, text_tr, answer_fp, answer_tr)
+             for n, text_fp, text_tr, answer_fp, answer_tr in tr.TRANSLATIONS}
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == tr.FLAG).first():
+            return
+        texts = answers = items = 0
+        found = set()
+        for q in db.query(AssessmentQuestion).filter(
+                AssessmentQuestion.department == tr.DEPARTMENT).all():
+            entry = by_fp.get(tr.fingerprint(q.text))
+            if entry is None:
+                continue
+            n, text_tr, answer_fp, answer_tr = entry
+            found.add(n)
+            if not q.text_tr:
+                q.text_tr = dict(text_tr)
+                texts += 1
+            if q.answer and tr.fingerprint(q.answer) == answer_fp and not q.answer_tr:
+                q.answer_tr = dict(answer_tr)
+                answers += 1
+            for it in db.query(AssessmentItem).filter(AssessmentItem.question_id == q.id).all():
+                touched = False
+                if tr.fold(it.text) == tr.fold(q.text) and not it.text_tr:
+                    it.text_tr = dict(q.text_tr or {}) or None
+                    touched = True
+                if q.answer_tr and it.answer and tr.fold(it.answer) == tr.fold(q.answer) \
+                        and not it.answer_tr:
+                    it.answer_tr = dict(q.answer_tr)
+                    touched = True
+                items += touched
+        missing = sorted({e[0] for e in tr.TRANSLATIONS} - found)
+        db.add(AppSetting(key=tr.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] HR questions translation skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] assessment bank: HR translated — {texts} questions, {answers} answers, "
+          f"{items} drawn copies; not found as written (edited since?): {missing}")
+    action_log.record_system("training", "assessment.questions_translated",
+                             target_kind="assessment_question",
+                             details=[("department", tr.DEPARTMENT), ("questions", texts),
+                                      ("answers", answers), ("drawn_copies", items),
+                                      ("not_found", ", ".join(map(str, missing)) or "—"),
+                                      ("languages", ", ".join(tr.LANGS))])
+
 def seed_assessment_translations() -> None:
     """⚠ TEMPORARY one-shot (2026-12-08), `services/assessment_tr_kaizen_production_dec08.py`:
     the Kaizen and Production questions of the «Nomzodlarni baholash» bank —
