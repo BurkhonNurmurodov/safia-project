@@ -1453,12 +1453,14 @@ def compute_dashboard(
             # no SAP code (the join reaches a line through its code). Read by
             # no figure: from the floor ПЛАН/ФАКТ above are the typed numbers.
             "sap_plan_qty": (
-                # the trial on one unit, for admins (`services/sap_mirror`): a
-                # line not marked «SAP» on «Manba» shows its typed ПЛАН here
-                (plan_qty if plan_typed else None) if mirror
+                # the trial (`services/sap_mirror`): a line not marked «SAP» on
+                # «Manba» shows its typed ПЛАН here — and the file's own number
+                # where nobody typed one (2026-12-17: Aripova Manzura's
+                # F00000563 at A0081 read «—» beside SAP's 30)
+                plan_qty if (mirror and plan_typed)
                 else (_f(q["sap_plan"]) if str(p.get("sap_code") or "").strip()
                       and q.get("sap_plan") is not None else None)),
-            "sap_mirrored": mirror,
+            "sap_mirrored": mirror and plan_typed,
             "sap_actual_qty": (_f(q["sap_actual"]) if str(p.get("sap_code") or "").strip()
                                and q.get("sap_actual") is not None else None),
             # what the client echoes back when it overrides this line's quantity

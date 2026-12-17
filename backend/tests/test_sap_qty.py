@@ -279,10 +279,11 @@ class MirrorTrial(unittest.TestCase):
         self.assertEqual(rows[1]["plan_qty"], 100.0)          # ПЛАН untouched
         self.assertEqual(rows[2]["sap_plan_qty"], 50.0)       # Qo'lda: its typed ПЛАН
         self.assertEqual(rows[3]["sap_plan_qty"], 30.0)       # code-less too
-        self.assertIsNone(rows[4]["sap_plan_qty"])            # nothing typed: «—»
+        self.assertEqual(rows[4]["sap_plan_qty"], 70.0)       # nothing typed: the file's
         self.assertFalse(rows[1]["sap_mirrored"])
         self.assertTrue(rows[2]["sap_mirrored"])
-        self.assertEqual(totals["sap_plan_labor"], 200.0)     # 120 + 50 + 30 minutes
+        self.assertFalse(rows[4]["sap_mirrored"])
+        self.assertEqual(totals["sap_plan_labor"], 270.0)     # 120 + 50 + 30 + 70 minutes
 
     def test_off_unchanged(self):
         rows, _ = self._rows(False)

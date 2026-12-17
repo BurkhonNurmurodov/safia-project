@@ -5,8 +5,9 @@ which we know from Manba, and the products which [are] written manual copy the
 plan to [SAP] plan — only for Talipova Mamura, I want to test it … show it only
 to admins». Asked, they chose: a line marked «SAP» on «Manba» keeps its «SAP
 reja»; every other line («Qo'lda», a code-less one included) shows its typed
-ПЛАН in the «SAP reja» column — «—» where nobody typed one. ПЛАН and ФАКТ never
-change. Shown to admins alone at first; the same evening the operator, having
+ПЛАН in the «SAP reja» column — the file's own number where nobody typed one
+(2026-12-17; it was «—», and Aripova Manzura's F00000563 at A0081 hid SAP's 30).
+ПЛАН and ФАКТ never change. Shown to admins alone at first; the same evening the operator, having
 looked: «ok I like it, now others can also see that» — so every viewer of the
 unit (the brigadir, her leaders, the shift managers — whoever is served the
 «SAP» columns at all, `production.SAP_ROLES`) reads it.

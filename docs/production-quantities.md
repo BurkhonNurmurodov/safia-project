@@ -1533,7 +1533,7 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
 - **The rule** (`pp_calc.compute_dashboard(sap_mirror_manual=True)`): a line
   marked «SAP» on «Manba» (or under the unit's «ПЛАН из SAP») keeps the file's
   «SAP reja»; every other line — «Qo'lda», a code-less one included — shows its
-  typed ПЛАН there, «—» where nobody typed one. Row flag `sap_mirrored`; the
+  typed ПЛАН there, the file's «SAP reja» where nobody typed one (2026-12-17 — it was «—»). Row flag `sap_mirrored`; the
   page draws such a number with a gold pencil and a tooltip
   (`production.sapCol.mirrored`). ПЛАН and ФАКТ never move.
 - **Who and where** (`services/sap_mirror.applies`): the unit whose name folds
@@ -1548,6 +1548,11 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   — the third name in `UNITS`.
 - **…and Aripova Manzura's unit** (v4.879.0, «next is Aripova Manzura») — the
   fourth name in `UNITS`.
+- **A line nobody typed a ПЛАН for keeps the file's «SAP reja»** (2026-12-17 —
+  it read «—»): Aripova Manzura's «Яблочный джем» F00000563 at A0081, «Qo'lda»
+  and untyped, showed «—» while the фаза file has order 1869305 for 30 on
+  17.12 («why … SAP plan not visible for today»). Only a TYPED ПЛАН replaces
+  the file's number now; such a row is not `sap_mirrored` (no gold pencil).
 - **A VIEW, nothing stored**: it rewrites the rows of that one read, so the
   column, its red gap (0 on a mirrored line) and the two «· SAP» cards agree
   on every screen, and the Excel the page builds carries the same. No
