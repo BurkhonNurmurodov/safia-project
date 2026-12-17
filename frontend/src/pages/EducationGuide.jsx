@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, WifiOff } from "lucide-react";
+import { useTelegramBack } from "../hooks/useTelegramBack";
 import Layout from "../components/layout/Layout";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -10,7 +11,6 @@ import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
 import { GUIDES } from "../guides";
 import { openExternal } from "../utils/openLink";
-import { inTelegram } from "../utils/session";
 
 const LANGS = ["uz", "uz_cyrl", "ru", "en"];
 
@@ -104,16 +104,9 @@ export default function EducationGuide() {
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
 
-  // Telegram's own Back button, at the top of a full-screen mini app.
-  useEffect(() => {
-    const tg = window.Telegram?.WebApp;
-    if (!inTelegram() || !tg?.BackButton || !tg.isVersionAtLeast?.("6.1")) return undefined;
-    const back = () => now.current.close();
-    try { tg.BackButton.onClick(back); tg.BackButton.show(); } catch { return undefined; }
-    return () => {
-      try { tg.BackButton.offClick(back); tg.BackButton.hide(); } catch { /* the bridge is gone */ }
-    };
-  }, []);
+  // Telegram's own Back button, at the top of a full-screen mini app — through
+  // the one dispatcher every page shares (hooks/useTelegramBack.js).
+  useTelegramBack(close);
 
   if (!guide) {
     return (

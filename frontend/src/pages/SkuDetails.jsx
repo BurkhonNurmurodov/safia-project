@@ -1,6 +1,7 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Package, SearchX, AlertTriangle } from "lucide-react";
+import { Package, SearchX, AlertTriangle } from "lucide-react";
+import BackButton from "../components/ui/BackButton";
 import Layout from "../components/layout/Layout";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import CellLink from "../components/ui/CellLink";
@@ -111,12 +112,7 @@ export default function SkuDetails() {
     retry: (n, e) => e?.response?.status !== 404 && n < 2,
   });
 
-  const back = (
-    <button onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-[var(--text-2)] hover:text-[var(--text-1)] text-sm mb-5 transition-colors">
-      <ArrowLeft size={15} /> {t("profile.back")}
-    </button>
-  );
+  const back = <BackButton to="/skus" className="mb-2" />;
 
   if (!key || isError) {
     const gone = !key || error?.response?.status === 404;

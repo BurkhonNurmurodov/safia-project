@@ -2,10 +2,12 @@ import { useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft, CalendarDays, UsersRound, ChevronDown, Ban, PencilLine,
+  CalendarDays, UsersRound, ChevronDown, Ban, PencilLine,
   CircleSlash, MinusCircle, ClipboardList,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
+import { useGoBack } from "../hooks/useGoBack";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -216,6 +218,7 @@ function LeaderRow({ r, T, open, onToggle }) {
 export default function LeaderUnitReport() {
   const { mid, date } = useParams();
   const nav = useNavigate();
+  const goBack = useGoBack("/");
   const { lang } = useLang();
   const T = T_ALL[lang] || T_ALL.ru;
   // null = "use the default" (failures open), held until the reader touches a
@@ -269,7 +272,7 @@ export default function LeaderUnitReport() {
       <Layout title={T.title}>
         <ErrorScreen inline tone="neutral" code="404" title={T.nf} message={T.nfBody}
           action={{ label: T.toLeaders, onClick: () => nav("/leaders") }}
-          secondary={{ label: T.back, onClick: () => nav(-1) }} />
+          secondary={{ label: T.back, onClick: goBack }} />
       </Layout>
     );
   }
@@ -283,11 +286,7 @@ export default function LeaderUnitReport() {
         {/* ── whose unit, which day ─────────────────────────────────────── */}
         <div className="rounded-2xl px-4 py-3.5"
           style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          <button type="button" onClick={() => nav(-1)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold mb-2"
-            style={{ color: "var(--text-4)" }}>
-            <ArrowLeft size={13} /> {T.back}
-          </button>
+          <BackButton label={T.back} className="mb-1" />
           <h1 className="text-lg font-bold leading-tight flex items-center gap-2"
             style={{ color: "var(--text-1)" }}>
             <UsersRound size={18} style={{ color: "var(--brand)" }} />{data.supervisor || "—"}

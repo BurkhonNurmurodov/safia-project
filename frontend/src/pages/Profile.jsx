@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Archive, ArchiveRestore, ArrowLeft, Award, Ban, BellOff, Camera, Check, Clock, Copy,
+  AlertTriangle, Archive, ArchiveRestore, Award, Ban, BellOff, Camera, Check, Clock, Copy,
   Flag, Globe, IdCard, KeyRound, Languages, Loader2,
   LogIn, LogOut, Plus, RotateCcw, Send, Shield, Star, Trash2,
   UserCog, UserRound, Users, X, ShieldQuestion, ShieldPlus,
 } from "lucide-react";
+import BackButton from "../components/ui/BackButton";
 import Layout from "../components/layout/Layout";
 import api from "../utils/api";
 import Modal from "../components/ui/Modal";
@@ -1988,7 +1989,6 @@ function bindState(item) {
 }
 
 function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
-  const navigate = useNavigate();
   const { auth } = useAuth();
   const { t, reloadTranslations } = useLang();
   const { tl } = useTranslit();
@@ -2045,20 +2045,12 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
     ? (ptype === "leader" ? unitById[String(item.manager_id)]?.shift : item.shift) ?? null
     : null;
 
-  const back = fromRegister ? (
-    <Button size="sm" variant="ghost" icon={<ArrowLeft size={13} />}
-            onClick={() => navigate("/panel/profiles")}>
-      {t("profile.backToList")}
-    </Button>
-  ) : null;
-
   // Capability grantees may run the Profiles tab but never touch ADMIN
   // identities; a typed URL must hit the same wall as the hidden section.
   if (fromRegister && (!TYPE_META[routePtype] || (routePtype === "admin" && auth?.role !== "admin"))) {
     return (
       <div className="rounded-2xl py-10" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
         <EmptyState title={t("profile.notFound")} message="" showUploadLink={false} />
-        <div className="flex justify-center">{back}</div>
       </div>
     );
   }
@@ -2072,7 +2064,6 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
     return (
       <div className="rounded-2xl py-10" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
         <EmptyState title={t("profile.notFound")} message="" showUploadLink={false} />
-        <div className="flex justify-center">{back}</div>
       </div>
     );
   }
@@ -2086,7 +2077,7 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
   return (
     <SaveBusCtx.Provider value={bus}>
       <AdminProfileBody
-        ptype={ptype} item={item} data={data} own={own} back={back} context={context}
+        ptype={ptype} item={item} data={data} own={own} context={context}
         dirty={dirty} busy={busy} onSave={bus.run} notify={notify} onDone={onDone}
         onChangePassword={() => setPwOpen(true)} pwEpoch={pwEpoch}
       />
@@ -2109,7 +2100,7 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
 // The resolved profile at manage access. Its own component because the photo
 // hook needs the profile to exist, and hooks cannot follow an early return.
 function AdminProfileBody({
-  ptype, item, data, own, back, context, dirty, busy, onSave, notify, onDone, onChangePassword, pwEpoch,
+  ptype, item, data, own, context, dirty, busy, onSave, notify, onDone, onChangePassword, pwEpoch,
 }) {
   const { t } = useLang();
   const { tl } = useTranslit();
@@ -2122,8 +2113,6 @@ function AdminProfileBody({
 
   return (
     <div className="space-y-4">
-      {back && <div>{back}</div>}
-
       <ProfileHero
         name={tl(item.name)}
         role={ptype}
@@ -2192,6 +2181,10 @@ export default function Profile() {
           never the viewport's — the sidebar takes 256px of a tablet, and a
           viewport breakpoint would split a 460px column in two. */}
       <div className="@container mx-auto w-full max-w-4xl">
+        {/* Opened from the avatar menu, a register row, the org chart or a
+            person's card — never from the menu — so the way back is here: to
+            that page, or (a link opened cold) to the register / the home page. */}
+        <BackButton to={fromRegister ? "/panel/profiles" : "/"} className="mb-2" />
         {fromRegister
           ? <AdminProfile ptype={ptype} pid={pid} fromRegister />
           : canManage ? <AdminProfile /> : <MyProfile />}

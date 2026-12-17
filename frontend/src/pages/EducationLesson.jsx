@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Users, Eye, ExternalLink, ChevronDown, GraduationCap, AlertTriangle } from "lucide-react";
+import { Users, Eye, ExternalLink, ChevronDown, GraduationCap, AlertTriangle } from "lucide-react";
 import api from "../utils/api";
 import { useLang } from "../context/LangContext";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -105,13 +106,9 @@ export default function EducationLesson() {
   return (
     <Layout title={t("nav.education")}>
       <div className="space-y-4">
-        <Link
-          to="/education"
-          className="inline-flex items-center gap-1.5 text-sm font-medium"
-          style={{ color: "var(--text-3)" }}
-        >
-          <ArrowLeft size={15} aria-hidden /> {t("education.backToList")}
-        </Link>
+        {/* Always the list: the lessons beside this one link to each other, so
+            «the page before» is often another lesson. */}
+        <BackButton onClick={() => navigate("/education")} label={t("education.backToList")} />
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-4">

@@ -11,6 +11,7 @@ import {
   MessageSquare, Paperclip, Pencil, RefreshCw, RotateCw, ShieldAlert, Trash2,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import { SectionHead } from "../components/ui/DataTable";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
@@ -190,7 +191,7 @@ export default function HubTaskDetail() {
   return (
     <Layout title={T.title} subtitle={task ? `${task.number} · ${task.title}` : undefined}>
       <div className="max-w-5xl space-y-4">
-        <Button variant="ghost" onClick={() => nav("/hub-tasks")} icon={<ArrowLeft size={15} />}>{T.back}</Button>
+        <BackButton to="/hub-tasks" label={T.back} />
 
         {/* head */}
         <div className={card} style={cardStyle}>

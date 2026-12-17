@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Copy, Gift, Loader2, Pause, Play, SearchX, Shield, Star } from "lucide-react";
+import { AlertTriangle, Copy, Gift, Loader2, Pause, Play, SearchX, Shield, Star } from "lucide-react";
+import BackButton from "../components/ui/BackButton";
+import { useGoBack } from "../hooks/useGoBack";
 import Layout from "../components/layout/Layout";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import Lightbox from "../components/ui/Lightbox";
@@ -315,7 +317,7 @@ function Zoom({ zoom, onClose }) {
 
 export default function TgProfile() {
   const { tid } = useParams();
-  const navigate = useNavigate();
+  const goBack = useGoBack("/panel/users");
   const { lang, t } = useLang();
   const T = TXT[lang] || TXT.uz;
   const { theme } = useTheme();
@@ -337,7 +339,7 @@ export default function TgProfile() {
           code={gone ? "404" : undefined}
           title={gone ? T.notFound : t("error.title")}
           message={gone ? T.notFoundMsg : (error?.response?.data?.detail || t("error.reload"))}
-          action={gone ? { label: T.back, onClick: () => navigate(-1) }
+          action={gone ? { label: T.back, onClick: goBack }
             : { label: t("error.reload"), onClick: () => refetch() }} />
       </Layout>
     );
@@ -372,12 +374,7 @@ export default function TgProfile() {
       <div className="mx-auto w-full max-w-2xl space-y-4 pb-6">
         {/* Back to wherever it was opened from; a tab opened straight on this
             URL (the bot's «Profilni ko'rish» button) has no page behind it. */}
-        <button
-          onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate("/panel/users", { replace: true }))}
-          className="flex items-center gap-2 text-[var(--text-2)] hover:text-[var(--text-1)] text-sm transition-colors min-h-[38px]"
-        >
-          <ArrowLeft size={16} /> {t("profile.back")}
-        </button>
+        <BackButton to="/panel/users" />
         {isLoading || !data ? (
           <>
             <SkeletonBlock className="h-[260px] w-full rounded-3xl" />

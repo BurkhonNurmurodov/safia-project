@@ -12,8 +12,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, ChevronRight, Trophy } from "lucide-react";
+import { AlertTriangle, ChevronRight, Trophy } from "lucide-react";
 import Layout from "../layout/Layout";
+import BackButton from "../ui/BackButton";
 import Button from "../ui/Button";
 import DayStepper from "../ui/DayStepper";
 import EmptyState from "../ui/EmptyState";
@@ -239,9 +240,7 @@ export default function MyKpi({ preview = null }) {
   const toolbar = (
     <div className="flex items-center gap-2 mb-4 flex-wrap">
       {preview && (
-        <Button size="lg" variant="secondary" icon={<ArrowLeft size={15} />} onClick={() => navigate("/leaders-kpi")}>
-          <span className="max-sm:hidden">{T.myBack}</span>
-        </Button>
+        <BackButton onClick={() => navigate("/leaders-kpi")} label={T.myBack} />
       )}
       <DayStepper month value={`${ym}-01`} onChange={(iso) => setMonth(String(iso).slice(0, 7))}
         min={`${KPI_FROM}-01`} max={todayISO()} />

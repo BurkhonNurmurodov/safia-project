@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Ban, ArrowUpCircle, ShieldCheck, RotateCcw, ChevronLeft, ChevronRight, ChevronDown,
+  Ban, ArrowUpCircle, ShieldCheck, RotateCcw, ChevronRight, ChevronDown,
   MessageSquareWarning, MessageCircle, Clock, Hourglass, UserCheck, CircleSlash,
   Camera, ImageUp, Timer, Images, Gavel, FileText, Maximize2, UserPlus,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
 import FormField from "../components/ui/FormField";
@@ -456,11 +457,7 @@ function Header({ T, item, late, onBack, lang, tl, idRef, turn, onToRuling, repo
   return (
     <Card>
       <div className="px-3 sm:px-6 pt-2 pb-4">
-        <button type="button" onClick={onBack}
-          className={`-ml-1.5 mb-1 inline-flex items-center gap-0.5 h-9 max-md:h-11 pl-0.5 pr-2.5 rounded-lg text-[13px] font-semibold transition-colors hover:bg-[var(--hover-bg)] ${focus}`}
-          style={{ color: "var(--text-2)" }}>
-          <ChevronLeft size={18} />{T.back}
-        </button>
+        <BackButton onClick={onBack} label={T.back} className="mb-1" />
         {/* The leader's own case on their phone (2026-11-20): the TASK is the
             title — they know whose appeal it is, it is theirs — and the day
             under it; no brigadir, no shift, no second task box. */}
