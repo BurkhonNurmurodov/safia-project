@@ -21,17 +21,23 @@ import useLeaveRef from "../../hooks/useLeaveRef";
  * chevron on each side, ← / → and a sideways swipe step through it; a
  * missing handler hides its chevron, so the ends show themselves.
  *
+ * `caption` is a line under the photo saying WHICH one it is («Toza holati ·
+ * 2 / 3» — a set whose photos are of two kinds). `zIndex` lifts it over a
+ * surface higher than a Modal: opened from inside `CameraSheet` (210) it
+ * passes 220, or it would open behind the camera.
+ *
  * It opens and closes like a dialog (motion system, index.css): the dark
  * ground fades, the picture settles in from 96% and eases back out.
  */
 const Z = 120;
 
-export default function Lightbox({ src, onClose, alt = "", onPrev, onNext, prevLabel = "Previous", nextLabel = "Next" }) {
+export default function Lightbox({ src, onClose, alt = "", onPrev, onNext, prevLabel = "Previous", nextLabel = "Next",
+  caption = "", zIndex = Z }) {
   const touchX = useRef(null);
   const rootRef = useRef(null);
   const setRoot = useLeaveRef(rootRef);
   const closeRef = useRef(null);
-  const layer = useDialogLayer(Boolean(src), Z, rootRef);
+  const layer = useDialogLayer(Boolean(src), zIndex, rootRef);
   const onKey = useEffectEvent((e) => {
     if (e.defaultPrevented || !isTopLayer(layer)) return;
     if (e.key === "Escape") { e.preventDefault(); onClose?.(); return; }
@@ -66,8 +72,8 @@ export default function Lightbox({ src, onClose, alt = "", onPrev, onNext, prevL
         if (dx > 50) onPrev?.();
         else if (dx < -50) onNext?.();
       }}
-      className="modal-backdrop fixed inset-0 z-[120] flex items-center justify-center p-4"
-      style={{ background: "rgba(0,0,0,0.92)",
+      className={`modal-backdrop fixed inset-0 flex ${caption ? "flex-col gap-3" : ""} items-center justify-center p-4`}
+      style={{ zIndex, background: "rgba(0,0,0,0.92)",
                paddingTop: "calc(var(--tg-safe-top, 0px) + 1rem)",
                paddingBottom: "calc(var(--tg-safe-bottom, 0px) + 1rem)" }}>
       <button ref={closeRef} type="button" onClick={onClose} aria-label="Close"
@@ -85,7 +91,13 @@ export default function Lightbox({ src, onClose, alt = "", onPrev, onNext, prevL
         </button>
       ))}
       <img src={src} alt={alt} onClick={(e) => e.stopPropagation()}
-        className="modal-card max-w-full max-h-full rounded-lg" style={{ objectFit: "contain" }} />
+        className={`modal-card max-w-full ${caption ? "min-h-0 max-h-[calc(100%-2.5rem)]" : "max-h-full"} rounded-lg`}
+        style={{ objectFit: "contain" }} />
+      {caption && (
+        <div className="flex-shrink-0 text-sm font-medium text-center" style={{ color: "#fff" }} aria-live="polite">
+          {caption}
+        </div>
+      )}
     </div>,
     document.body,
   );

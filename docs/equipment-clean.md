@@ -980,3 +980,30 @@ this. It is a right device.»
   are not `same_photo`).
 - Test: `tests/test_equipment_clean.py`
   `test_a_setup_asks_if_the_photos_are_one_machine`.
+
+### The examples — both sets seen before a round is shot (2026-12-17)
+
+The operator: «the responsible person should see both versions clean/unclean
+before taking the picture. They need to see the examples.» A daily round was
+judged against the machine's two sets, but the person shooting it never saw
+them — only the board's machine dialog showed them.
+
+- **On the card** («Mening uskunalarim», every machine still owing a round,
+  not while the AI reads one): under «Namuna» / «Эталон», the clean set and
+  the unclean set side by side — «Toza holati» in green, «Iflos holati» in
+  red, three tiles each, like «do / don't» — above the frames and the shoot
+  button. Shown before the window opens too (`wait`), which is when the
+  machine is cleaned. Sent back (`dirty` / `unclear`), the AI's words come
+  first and the examples under them.
+- **In the camera** — the same two rows over the live view (`CameraSheet`
+  `guide`, capped at `max-w-md` so a wide screen keeps its view): the bot's
+  machine buttons and reminders open the camera straight away (2026-12-12),
+  so the card is not seen first on that path. The flow itself is unchanged.
+- A tile opens the photo full size; ‹ › walk all six, clean first, each named
+  under it («Toza holati · 2 / 3» — `Lightbox` `caption`); opened from the
+  camera it stands above it (`Lightbox` `zIndex` 220) and Escape closes the
+  photo, not the camera.
+- Nothing new on the server: the daily item already carries both sets' photo
+  ids (`setup`, `setup_dirty` — `equipment_clean_day._items`), and the person
+  may read them (`equipment_setup.may_read` — whoever may read the machine's
+  day). `pages/equipmentClean/parts.jsx` `Examples`.

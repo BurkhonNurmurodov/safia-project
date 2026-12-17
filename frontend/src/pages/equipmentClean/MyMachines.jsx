@@ -21,7 +21,7 @@ import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { fill } from "./ecText";
-import { RoundDots, StatusTag, ServerPhotos } from "./parts";
+import { Examples, RoundDots, StatusTag, ServerPhotos } from "./parts";
 import { STATUS, hhmm, shrinkPhoto, useWhere, verdictWords } from "./ecUtil";
 
 // every round of the day answered — nothing more is asked of the machine
@@ -194,7 +194,11 @@ function MachineCard({ item, photos, T, onSent, toast, twoShifts, focus }) {
       ) : (
         <>
           {again && check && <Verdict check={check} photos={photos} T={T} name={tx(item.name)} />}
-          <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} autoCam={autoCam} />
+          {/* the machine clean and not clean, seen before the camera opens —
+              and in it, where the bot's button lands (2026-12-17) */}
+          <div className="mt-3"><Examples clean={item.setup} dirty={item.setup_dirty} T={T} /></div>
+          <ShotForm item={item} name={tx(item.name)} photos={photos} T={T} onSent={onSent} toast={toast} autoCam={autoCam}
+            guide={<Examples clean={item.setup} dirty={item.setup_dirty} T={T} dark />} />
         </>
       )}
     </article>
@@ -260,8 +264,9 @@ function Verdict({ check, photos, T, name }) {
 // `upload` (the setup sets on «Sozlash» only, 2026-12-17) also takes photos
 // the person already has: «Qurilmadan yuklash», a drop on the frames, and the
 // camera's own «Fayldan tanlash» when it cannot open. A daily round never
-// passes it — those stay camera-only (2026-12-08).
-export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, fields, sentText, upload }) {
+// passes it — those stay camera-only (2026-12-08). `guide` is drawn in the
+// camera above the live view — a daily round's examples (2026-12-17).
+export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, fields, sentText, upload, guide }) {
   const [shots, setShots] = useState(() => Array(photos).fill(null));
   const [bad, setBad] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -384,7 +389,7 @@ export function ShotForm({ item, name, photos, T, onSent, toast, autoCam, url, f
       )}
 
       <CameraSheet open={camAt != null} onClose={() => setCamAt(null)} onShot={onCamShot}
-        onFile={upload ? pick : undefined}
+        onFile={upload ? pick : undefined} guide={guide}
         title={name} step={camAt != null ? fill(T.camStep, { i: camAt + 1, n: photos }) : ""} />
     </div>
   );

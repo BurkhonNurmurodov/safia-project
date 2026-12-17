@@ -29,6 +29,12 @@ import {
  * none on the device, no answer), so the way out is there exactly when it is
  * needed. Its handler runs inside the tap, so it may click a file input.
  *
+ * `guide` is a node drawn under the title, above the live view — what the
+ * person should look at WHILE shooting: «Uskunalar tozaligi» puts the
+ * machine's clean and unclean setup photos there (2026-12-17), because the
+ * bot opens this camera straight away and the card they stand on is never
+ * seen first. It sits on the black: give it light ink.
+ *
  * The camera is held only while the sheet is open AND on screen: closing,
  * unmounting or the app going to the background stops every track, and coming
  * back opens it again — a camera left held is the next camera's black frame.
@@ -104,7 +110,7 @@ async function acquire() {
   return stream;
 }
 
-export default function CameraSheet({ open, onClose, onShot, onFile, title, step }) {
+export default function CameraSheet({ open, onClose, onShot, onFile, title, step, guide }) {
   const { t } = useLang();
   const rootRef = useRef(null);
   const setRoot = useLeaveRef(rootRef);
@@ -257,6 +263,8 @@ export default function CameraSheet({ open, onClose, onShot, onFile, title, step
           {step && <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.78)" }} aria-live="polite">{step}</div>}
         </div>
       </div>
+      {/* capped: on a wide screen a full-width guide would take the live view's room */}
+      {guide && <div className="flex-shrink-0 px-3 pb-3 w-full max-w-md">{guide}</div>}
 
       <div className="relative flex-1 min-h-0 overflow-hidden">
         <video ref={videoRef} autoPlay playsInline muted poster={NO_POSTER} aria-hidden

@@ -83,6 +83,7 @@ const uz = {
   emptySetupTitle: "Uskunalar sozlanishini kutmoqda",
   emptySetupMsg: "Mas'ul shaxslar rasm yuborishi uchun har bir uskunaning 3 ta toza va 3 ta iflos namuna rasmi, smenasining mas'uli va raund vaqtlari kerak.",
   machinePhotos: "Uskunaning namuna rasmlari",
+  example: "Namuna",
   st: {
     setState: { none: "Olinmagan", pending: "Tekshirilmoqda", rejected: "Rad etildi", ok: "Qabul qilindi" },
     kind: { clean: "Toza holati", dirty: "Iflos holati" },
@@ -231,6 +232,7 @@ const uz_cyrl = {
   emptySetupTitle: "Ускуналар созланишини кутмоқда",
   emptySetupMsg: "Масъул шахслар расм юбориши учун ҳар бир ускунанинг 3 та тоза ва 3 та ифлос намуна расми, сменасининг масъули ва раунд вақтлари керак.",
   machinePhotos: "Ускунанинг намуна расмлари",
+  example: "Намуна",
   st: {
     setState: { none: "Олинмаган", pending: "Текширилмоқда", rejected: "Рад этилди", ok: "Қабул қилинди" },
     kind: { clean: "Тоза ҳолати", dirty: "Ифлос ҳолати" },
@@ -375,6 +377,7 @@ const ru = {
   emptySetupTitle: "Оборудование ждёт настройки",
   emptySetupMsg: "Чтобы ответственные начали отправлять фото, у каждого оборудования должны быть 3 эталонных фото в чистом виде и 3 в грязном, ответственный смены и время её раундов.",
   machinePhotos: "Эталонные фото оборудования",
+  example: "Эталон",
   st: {
     setState: { none: "Не снято", pending: "Проверяется", rejected: "Отклонено", ok: "Принято" },
     kind: { clean: "Чистое", dirty: "Грязное" },
@@ -519,6 +522,7 @@ const en = {
   emptySetupTitle: "The machines are waiting to be set up",
   emptySetupMsg: "Before its people owe photos, each machine needs its 3 clean and 3 unclean setup photos, its shift's person and its round times.",
   machinePhotos: "The machine's setup photos",
+  example: "Example",
   st: {
     setState: { none: "Not taken", pending: "Checking", rejected: "Rejected", ok: "Accepted" },
     kind: { clean: "Clean", dirty: "Unclean" },
