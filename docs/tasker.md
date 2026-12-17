@@ -632,6 +632,49 @@ viewer may see.
     failed read is tried again only after 15 minutes. `no_login` / `error` are
     said under the KRU figure. A KRU failure never takes Tasker's line down.
 
+- **The rounds, owed against inspected, under the chart** (2026-12-17, the
+  operator: «Show missed rounds»). Мясной Отдел's 16 Dec read 100 % on the
+  chart and «17 / 17» inspected days while its whole first round (09:30) had no
+  inspection, so every leader of it lost task 4 — read through the report door
+  (`GET /api/admin/tasker/kru-history`, 10–17 Dec): rounds 2–3 complete, round 1
+  done every other day. The score averages the inspections that WERE made, and
+  a day counts as inspected with one, so neither could show it.
+  - **Kept with the month**: `shift_cards` stores, per department × shift ×
+    day, which of task 4's twelve numbered cards (rounds 1–3 × Сырье · Цехни
+    текшируви · Логистика · Мойка, `kru_card`) carry an inspection — one bit
+    each, read exactly as task 4 reads a day (a night = its day's cards from
+    12:00 plus the next day's before 12:00; a night card with no start hour is
+    not read). The kept month carries `format` 2; one kept before it is read
+    again the first time the page (or the month warm-up) opens it.
+  - **Owed = task 4's rule today**: `tasker.kru_required` over Tasker's card
+    list (`cached_cards`, 10 min) for each day — a removed card owed on the
+    days before its removal. The list has no date a card was ADDED, so a card
+    added mid-month is owed on the month's earlier days too, and days before
+    17 Dec were judged by the leaders' task 4 under the older 90-day rule — the
+    strip can differ from those verdicts there.
+  - **`/month` answers `rounds`** (`tasker_results.obxod` → `rounds_of`):
+    `{status, days: {iso: {shift: {owed, missing, open}}}, times: {shift:
+    {round: "HH:MM"}}, full, judged}`. A shift owing nothing that day is left
+    out; `open` = the shift-day is not over (a day shift until its day has
+    passed, a night until 09:00 of the next day, `_closed_day`) and is never
+    counted missed; `full` / `judged` count days whose every shift is over.
+    `times` is each round's start read off the card names (the most common).
+    `status` `old` (the month is kept without cards — a re-read failed) or
+    `error` (the card list did not answer) — never the score's line down.
+  - **On the page**: «Obxod raundlari» under the chart — one row per round
+    named by its hour (09:30 · 11:30 · 14:30; a shift caption per shift when
+    both are read), one square per day standing under that day of the chart
+    (`RoundsStrip`, placed at the plot Apex reports, `events.mounted/updated`):
+    green = every card of the round, yellow = some, red = none, dashed = the
+    shift still running; «To'liq: n / m kun» red while any day fell short. Under
+    it «O'tkazib yuborilgan raundlar» lists every short day newest first in
+    words («16.12 · 09:30 raund o'tkazilmagan», «07.12 · 14:30 Сырье, Мойка»,
+    «Hech qanday tekshiruv yo'q»), five, then «Yana n kun»; «Barcha raundlar
+    o'tkazilgan» when none. The chart's tooltip adds «Obxod done / owed». The
+    days figure («Tekshiruv bo'lgan kunlar») is unchanged.
+  - Test: `tests/test_tasker_results.py` `MissedRoundsTest` (Мясной Отдел's
+    16 Dec at 100 % with round 1 named missing; a night judged at 09:00; a
+    department owing nothing not judged).
 - **«Hisobotlar» reads both averages over a whole scope** (2026-12-03,
   `tasker_results.averages` — every department's dots pooled; docs/reports-and-ontime.md
   «Tasker, KRU and technical audit averages»), and its rows open this page

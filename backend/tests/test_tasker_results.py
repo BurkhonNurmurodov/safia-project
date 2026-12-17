@@ -4,7 +4,10 @@ shift's day, a day with no inspection absent."""
 import unittest
 from datetime import date
 
-from app.services.tasker_results import day_scores, kru_scores
+from datetime import datetime
+
+from app.services.tasker_results import day_scores, kru_scores, rounds_of, shift_cards
+from app.services.verifix import TZ
 from app.services.turnover import code_key
 
 KRU1, KRU2 = "КРУ чек лист (1-смена) ", "КРУ чек лист (2-смена)"
@@ -40,6 +43,75 @@ class DayScoresTest(unittest.TestCase):
     def test_both_shifts_are_the_mean_of_each_shifts_day(self):
         self.assertEqual(day_scores(BRANCHES, "7", {1, 2}, FIRST, LAST),
                          {"2026-12-01": 70.0, "2026-12-02": 90.0})
+
+
+
+class MissedRoundsTest(unittest.TestCase):
+    """2026-12-17, the operator: «Show missed rounds». Мясной Отдел's 16 Dec
+    read 100 % on the chart while its whole first round had no inspection, so
+    every leader of it lost task 4. Each day sets the cards Tasker's list says
+    the department owes against the ones it inspected — task 4's own reading."""
+    SEC = ("Сырье (Бозорлик)", "Цехни текшируви", "Логистика", "Мойка")
+    TIMES = {1: "09:30 - 10:30", 2: "11:30 - 12:30", 3: "14:30 - 15:30"}
+
+    def _list(self):
+        """Мясной Отдел's card list: three rounds × six cards, day shift."""
+        cl = [{"type_name": KRU1, "checklist_name": f"{r}.{i} {s} {t}", "is_active": True,
+               "type_is_active": True, "is_removed": False, "removed_at": None}
+              for r, t in self.TIMES.items()
+              for i, s in enumerate(("Холодильник", *self.SEC, "Инвентарь"), start=1)]
+        return [{"branch_id": "m", "branch_name": "Мясной Отдел", "checklists": cl}]
+
+    def _inspected(self, plan):
+        """{day: rounds inspected} → one month read of `/checklists/daily`."""
+        cl = []
+        for r, t in self.TIMES.items():
+            for i, s in enumerate(("Холодильник", *self.SEC), start=1):
+                days = [(d, "100") for d, rounds in plan.items() if r in rounds]
+                if days:
+                    cl.append(_cl(KRU1, f"{r}.{i} {s} {t}", *days))
+        return [{"branch_id": "m", "checklists": cl}]
+
+    def test_a_missed_first_round_is_named_though_the_score_is_100(self):
+        plan = {"2026-12-15": (1, 2, 3), "2026-12-16": (2, 3), "2026-12-17": (1,)}
+        branches = self._inspected(plan)
+        self.assertEqual(day_scores(branches, "m", {1}, FIRST, LAST)["2026-12-16"], 100.0)
+        kept = shift_cards(branches, FIRST, LAST)["m"]
+        now = datetime(2026, 12, 17, 12, 30, tzinfo=TZ)
+        out = rounds_of(self._list(), kept, "m", {1}, FIRST, LAST, now)
+        d16 = out["days"]["2026-12-16"]["1"]
+        self.assertEqual(len(d16["owed"]), 12)          # Холодильник, Инвентарь never
+        self.assertEqual(d16["missing"], ["1. Сырье", "1. Цехни текшируви", "1. Логистика", "1. Мойка"])
+        self.assertFalse(d16["open"])
+        self.assertEqual(out["days"]["2026-12-15"]["1"]["missing"], [])
+        # Today is still running: rounds 2–3 not yet in, never counted as missed.
+        self.assertTrue(out["days"]["2026-12-17"]["1"]["open"])
+        # Every past day of the month is judged: 1–14 Dec had nothing at all.
+        self.assertEqual((out["full"], out["judged"]), (1, 16))
+        self.assertEqual(out["times"], {"1": {"1": "09:30", "2": "11:30", "3": "14:30"}})
+        self.assertNotIn("2026-12-18", out["days"])
+
+    def test_a_night_is_judged_with_its_next_morning(self):
+        night = [{"branch_id": "n", "checklists": [
+            _cl(KRU2, "1.2 Сырье 18:30 - 19:30", ("2026-12-16", "90")),
+            _cl(KRU2, "3.2 Сырье 00:30 - 01:30", ("2026-12-17", "90")),
+            _cl(KRU2, "Сырье 02:30 - 03:30", ("2026-12-16", "90")),   # unnumbered: never read
+        ]}]
+        kept = shift_cards(night, FIRST, LAST)["n"]["2"]
+        self.assertEqual(set(kept), {"2026-12-16"})
+        cards = [{"branch_id": "n", "checklists": [
+            {"type_name": KRU2, "checklist_name": n, "is_active": True, "type_is_active": True}
+            for n in ("1.2 Сырье 18:30 - 19:30", "3.2 Сырье 00:30 - 01:30")]}]
+        # At 08:00 the 16 Dec night is not over yet; at 09:00 it is.
+        early = rounds_of(cards, {"2": kept}, "n", {2}, FIRST, LAST, datetime(2026, 12, 17, 8, 0, tzinfo=TZ))
+        self.assertTrue(early["days"]["2026-12-16"]["2"]["open"])
+        late = rounds_of(cards, {"2": kept}, "n", {2}, FIRST, LAST, datetime(2026, 12, 17, 9, 0, tzinfo=TZ))
+        self.assertEqual(late["days"]["2026-12-16"]["2"], {"owed": ["1. Сырье", "3. Сырье"], "missing": [],
+                                                           "open": False})
+
+    def test_a_department_owing_nothing_is_not_judged(self):
+        out = rounds_of([], {}, "x", {1}, FIRST, LAST, datetime(2026, 12, 17, 12, tzinfo=TZ))
+        self.assertEqual((out["days"], out["full"], out["judged"], out["times"]), ({}, 0, 0, {}))
 
 
 class KruScoresTest(unittest.TestCase):

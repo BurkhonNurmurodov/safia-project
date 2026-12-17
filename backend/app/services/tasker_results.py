@@ -18,6 +18,13 @@ each audit placed on its cell by the audit KPI's rule
 shift's audits that day — Tasker's own arithmetic. KRU audits a department 1–5
 times a month, so its line joins few dots. The page sets the two averages side
 by side with their difference.
+
+Which numbered КРУ cards each shift-day inspected is kept beside the scores
+(2026-12-17, the operator: «Show missed rounds» — Мясной Отдел's 16 Dec read
+100 % with its whole first round missing, and every leader of it lost task 4):
+the page sets them against the cards Tasker's own list says the department
+owes (task 4's rule, `tasker.kru_required`) and names each round left out
+(`obxod`).
 """
 from __future__ import annotations
 
@@ -49,6 +56,9 @@ K_MONTH = "tasker_month:"
 CLOSED_AFTER = 2          # days
 LIVE_TTL_S = 600.0        # the month in progress: as fresh as task 4's day cache
 STALE_S = 2 * 3600.0      # older than this, a request waits for the re-read
+# A kept month carries `cards` from FORMAT 2 (2026-12-17); one kept before it
+# is read again the first time the page opens it.
+FORMAT = 2
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.Lock()
@@ -118,6 +128,43 @@ def shift_scores(branches: list[dict], first: date, last: date) -> dict[str, dic
     return out
 
 
+# Task 4's twelve cards — rounds 1–3 × the four judged sections — one bit each:
+# a shift-day's inspected cards are kept as one number (`shift_cards`).
+CARD_KEYS = [(r, label) for r in (1, 2, 3) for _key, label in tasker.SECTIONS]
+_BIT = {k: i for i, k in enumerate(CARD_KEYS)}
+
+
+def shift_cards(branches: list[dict], first: date, last: date) -> dict[str, dict[str, dict[str, int]]]:
+    """{branch_id: {"1" | "2": {iso day: bits of the numbered cards inspected}}}
+    for `first`…`last`, read as task 4 reads a day (`tasker.kru_done`): the
+    numbered cards of the four judged sections only (`kru_card`), a night its
+    day's cards starting 12–23 plus the next day's starting 0–11 — a night
+    card with no start hour is not read."""
+    out: dict[str, dict[str, dict[str, int]]] = {}
+    for b in branches:
+        bid = str(b.get("branch_id") or "")
+        for cl in tasker._items(b.get("checklists") or []):
+            shift = tasker.KRU_TYPES.get(tasker.clean(cl.get("type_name")).casefold())
+            if not shift:
+                continue
+            name = tasker.clean(cl.get("checklist_name"))
+            key = tasker.kru_card(name)
+            hour = tasker._start_hour(name)
+            if key is None or (shift == 2 and hour is None):
+                continue
+            for x in tasker._items(cl.get("daily") or []):
+                try:
+                    d = date.fromisoformat(str(x.get("day"))[:10])
+                except ValueError:
+                    continue
+                if shift == 2 and hour < 12:
+                    d -= timedelta(days=1)   # the 00:30 round of the night before
+                if first <= d <= last:
+                    per = out.setdefault(bid, {}).setdefault(str(shift), {})
+                    per[d.isoformat()] = per.get(d.isoformat(), 0) | (1 << _BIT[key])
+    return out
+
+
 def combine(by_shift: dict, shifts: set[int]) -> dict[str, float]:
     """A department-day = the mean over the shifts asked of each shift-day."""
     by_day: dict[str, list[float]] = {}
@@ -155,6 +202,11 @@ def _load(db: Session, first: date) -> Optional[dict]:
         return None
 
 
+def _current(rec: Optional[dict]) -> bool:
+    """A kept month of this FORMAT — one kept before it has no `cards`."""
+    return rec is not None and rec.get("format") == FORMAT
+
+
 def _closed(first: date, at: datetime) -> bool:
     return at.date() > _last(first) + timedelta(days=CLOSED_AFTER)
 
@@ -172,15 +224,18 @@ def read(db: Session, first: date) -> dict:
     with lock:
         now = datetime.now(TZ)
         rec = _load(db, first)
-        if rec and (_closed(first, rec["at"]) or _age(rec, now) < LIVE_TTL_S):
+        if _current(rec) and (_closed(first, rec["at"]) or _age(rec, now) < LIVE_TTL_S):
             return rec
         last = _last(first)
         to = min(last + timedelta(days=1), now.date())   # the last night's 00:30 round
-        scores = shift_scores(tasker._checklists_daily(db, first, to), first, last)
+        branches = tasker._checklists_daily(db, first, to)
+        scores = shift_scores(branches, first, last)
+        cards = shift_cards(branches, first, last)
         stamp = now.isoformat(timespec="seconds")
-        _put(db, key, json.dumps({"read_at": stamp, "scores": scores}, ensure_ascii=False, separators=(",", ":")))
+        _put(db, key, json.dumps({"read_at": stamp, "format": FORMAT, "scores": scores, "cards": cards},
+                                 ensure_ascii=False, separators=(",", ":")))
         db.commit()
-        return {"read_at": stamp, "at": now, "scores": scores}
+        return {"read_at": stamp, "at": now, "format": FORMAT, "scores": scores, "cards": cards}
 
 
 def _behind(first: date) -> None:
@@ -213,7 +268,7 @@ def kept(db: Session, first: date) -> Optional[dict]:
     served and re-read behind. Opening a month warms the month before it."""
     now = datetime.now(TZ)
     rec = _load(db, first)
-    if rec is None or (not _closed(first, rec["at"]) and _age(rec, now) >= STALE_S):
+    if not _current(rec) or (not _closed(first, rec["at"]) and _age(rec, now) >= STALE_S):
         try:
             rec = read(db, first)
         except tasker.TaskerError:
@@ -224,8 +279,8 @@ def kept(db: Session, first: date) -> Optional[dict]:
         _behind(first)
     prev = (first - timedelta(days=1)).replace(day=1)
     before = _load(db, prev)
-    if before is None or not _closed(prev, before["at"]):
-        if before is None or _age(before, now) >= LIVE_TTL_S:
+    if not _current(before) or not _closed(prev, before["at"]):
+        if not _current(before) or _age(before, now) >= LIVE_TTL_S:
             _behind(prev)
     return rec
 
@@ -597,19 +652,108 @@ def warm(tasker_months: Iterable[date], panel: dict[str, Iterable[date]]) -> Non
     threading.Thread(target=run, daemon=True, name="leaderboard-warm").start()
 
 
+# ── the rounds: owed against inspected, day by day (2026-12-17) ─────────────
+_HHMM = re.compile(r"(\d{1,2}):(\d{2})\s*-")
+NIGHT_DONE_HOUR = 9   # a night is over once its checklist closes, 09:00 the next day
+
+
+def _closed_day(shift: int, d: date, now: datetime) -> bool:
+    """Is the shift-day over, so a card it left out is missed — a day shift
+    once its day has passed, a night once 09:00 of the next day."""
+    if shift == 2:
+        nxt = d + timedelta(days=1)
+        return nxt < now.date() or (nxt == now.date() and now.hour >= NIGHT_DONE_HOUR)
+    return d < now.date()
+
+
+def round_times(cards: list[dict], shift: int) -> dict[str, str]:
+    """{round: "HH:MM"} — when each round starts, read off the card names of
+    one department's list («1.2 Сырье 09:30 - 10:30»), the most common start."""
+    seen: dict[int, dict[str, int]] = {}
+    for b in cards:
+        for cl in tasker._items(b.get("checklists") or []):
+            if tasker.KRU_TYPES.get(tasker.clean(cl.get("type_name")).casefold()) != shift:
+                continue
+            name = tasker.clean(cl.get("checklist_name"))
+            key, m = tasker.kru_card(name), _HHMM.search(name)
+            if key and m and tasker.card_owed(cl, date.max.isoformat()):   # still on the list
+                hhmm = f"{int(m.group(1)):02d}:{m.group(2)}"
+                per = seen.setdefault(key[0], {})
+                per[hhmm] = per.get(hhmm, 0) + 1
+    return {str(r): max(per, key=per.get) for r, per in sorted(seen.items())}
+
+
+def rounds_of(cards: list[dict], kept_cards: dict, branch_id: str, shifts: set[int],
+              first: date, last: date, now: datetime) -> dict:
+    """Task 4's question asked of every day of the month: the numbered cards
+    the department owed on each shift (`tasker.kru_required` over Tasker's
+    card list — `cards`, the department's own entry is enough) and which of
+    them carry no inspection (`kept_cards`, `shift_cards`' answer for the
+    department). {days: {iso: {"1" | "2": {owed, missing, open}}}, times:
+    {shift: {round: "HH:MM"}}, full, judged} — a shift owing nothing that day
+    is left out; `open` = the shift-day is not over yet (`_closed_day`), and
+    only days whose every shift is over are judged."""
+    days: dict[str, dict] = {}
+    full = judged = 0
+    d = first
+    while d <= min(last, now.date()):
+        iso, entry = d.isoformat(), {}
+        for s in sorted(shifts):
+            owed = tasker.kru_required(cards, branch_id, s, iso)
+            if not owed:
+                continue
+            bits = (kept_cards.get(str(s)) or {}).get(iso, 0)
+            entry[str(s)] = {"owed": [f"{r}. {sec}" for r, sec in owed],
+                             "missing": [f"{r}. {sec}" for r, sec in owed if not bits & (1 << _BIT[(r, sec)])],
+                             "open": not _closed_day(s, d, now)}
+        if entry:
+            days[iso] = entry
+            if not any(v["open"] for v in entry.values()):
+                judged += 1
+                full += not any(v["missing"] for v in entry.values())
+        d += timedelta(days=1)
+    times = {str(s): round_times(cards, s) for s in sorted(shifts)}
+    return {"days": days, "times": {s: t for s, t in times.items() if t}, "full": full, "judged": judged}
+
+
+def obxod(db: Session, branch_id: str, rec: Optional[dict], first: date, shifts: set[int]) -> dict:
+    """The month's rounds for the page (`rounds_of`). `status`: ok · old (the
+    month is kept without its cards — Tasker failed to read it again) · error
+    (Tasker's card list did not answer). Never raises: the score's line never
+    goes down with it."""
+    out = {"status": "ok", "days": {}, "times": {}, "full": 0, "judged": 0}
+    if rec is None or "cards" not in rec:
+        return {**out, "status": "old"}
+    try:
+        cards = tasker.cached_cards(db)
+        if not any(tasker.any_kru(cards, s) for s in shifts):
+            return {**out, "status": "error", "error": "empty"}
+        mine = [b for b in cards if str(b.get("branch_id") or "") == branch_id]
+        return {**out, **rounds_of(mine, (rec.get("cards") or {}).get(branch_id) or {}, branch_id,
+                                   shifts, first, _last(first), datetime.now(TZ))}
+    except tasker.TaskerError as e:
+        return {**out, "status": "error", "error": e.code}
+    except Exception as exc:  # noqa: BLE001 — the rounds must never take the scores down
+        log.warning("tasker results: the rounds of %s failed", first, exc_info=True)
+        return {**out, "status": "error", "error": type(exc).__name__}
+
+
 def month(db: Session, branch_id: str, first: date, shifts: set[int],
           cells: Optional[list[dict]] = None) -> dict:
     """The month's day scores and their mean, KRU's beside them (`cells` = the
-    department's, each with its `shift`). TaskerError when Tasker fails."""
+    department's, each with its `shift`), and each day's owed cards against the
+    inspected ones (`rounds`, `obxod`). TaskerError when Tasker fails."""
     today = datetime.now(TZ).date()
     last = _last(first)
     days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
     scores: dict[str, float] = {}
     k = {"status": "ok", "scores": {}, "average": None, "audits": 0, "read_at": None}
+    rounds = {"status": "ok", "days": {}, "times": {}, "full": 0, "judged": 0}
     if first <= today:
         rec = kept(db, first)
         scores = combine((rec.get("scores") or {}).get(branch_id, {}), shifts)
         k = kru(db, cells or [], first, shifts)
+        rounds = obxod(db, branch_id, rec, first, shifts)
     vals = list(scores.values())
     avg = round(sum(vals) / len(vals), 2) if vals else None
     # Today counts once it has a score — its cards may still be coming.
@@ -617,4 +761,4 @@ def month(db: Session, branch_id: str, first: date, shifts: set[int],
     return {"month": first.isoformat(), "today": today.isoformat(), "days": days,
             "scores": scores, "average": avg,
             "scored": len(vals), "elapsed": elapsed, "shifts": sorted(shifts),
-            "kru": k}
+            "kru": k, "rounds": rounds}

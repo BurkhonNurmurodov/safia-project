@@ -22,11 +22,17 @@
  * the chart and in the figures above it, and «Farq» is the one subtracted from
  * the other — computed from the two averages AS SHOWN, so the three numbers
  * add up by eye.
+ *
+ * The rounds run under the chart (2026-12-17, the operator: «Show missed
+ * rounds» — Мясной Отдел's 16 Dec read 100 % with its whole first round
+ * missing): one row per round, one square per day under that day's dot, set
+ * by task 4's own rule — every card Tasker's list gives the department needs
+ * an inspection — and the days a round was left out listed under it in words.
  */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactApexChart from "react-apexcharts";
-import { ArrowDownUp, Building2, ChartSpline, Layers, Loader2, UserCog } from "lucide-react";
+import { ArrowDownUp, Building2, ChartSpline, CircleCheck, Layers, Loader2, UserCog } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import CellLink from "../components/ui/CellLink";
@@ -62,6 +68,18 @@ const MISS_HUE = "#ef4444";   // a day with no inspection — task 4's fail
 const MISS_FILL = "rgba(239,68,68,0.14)";
 // The plot inside the 300px chart: clear of the % labels and the day numbers.
 const SCAN_BOX = { left: 48, right: 12, top: 31, bottom: 51 };
+// A round's square under its day — task 4's verdict on it, the status palette:
+// done is quieter than a miss, so the misses are what the eye finds.
+const ROUND_FILL = {
+  done: "rgba(34,197,94,0.5)", // every card of the round inspected
+  part: "#eab308",             // some cards of it
+  miss: "#ef4444",             // none of it
+  open: "transparent",         // the shift is still running
+};
+const OPEN_EDGE = "#94a3b8";
+const ROW_H = 12;              // a round's row in the strip
+const ROW_GAP = 4;
+const SHOWN_DAYS = 5;          // missed days listed before «more»
 
 const pad = (n) => String(n).padStart(2, "0");
 const localIso = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
@@ -252,6 +270,14 @@ function Failed({ title, T, onRetry }) {
 // ── the month: the department, its answer, its days ─────────────────────────
 function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
   const [ref, width] = useElementWidth();
+  // Where Apex drew the plot — the rounds' squares stand under its days.
+  const [plot, setPlot] = useState(null);
+  const onDraw = useCallback((ctx) => {
+    const g = ctx?.w?.globals;
+    if (!g || !(g.gridWidth > 0)) return;
+    const next = { left: g.translateX, width: g.gridWidth };
+    setPlot((p) => (p && Math.abs(p.left - next.left) < 0.5 && Math.abs(p.width - next.width) < 0.5 ? p : next));
+  }, []);
   const { chartTheme, gridColor, labelColor, cardBg } = useChartTheme();
   const data = q.data;
   const loading = q.isPending && !q.isError;
@@ -273,6 +299,15 @@ function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
   const reason = q.error?.response?.data?.detail_raw?.reason;
   // Past days with no inspection: a faint red stripe where the dot is missing.
   const misses = days.flatMap((d, i) => (data && d < data.today && scores[d] == null ? [i + 1] : []));
+  // Each day's owed cards against the inspected ones (task 4's rule).
+  const rounds = data?.rounds || null;
+  const owedOn = (d) => {
+    const e = rounds?.days?.[d];
+    if (!e) return null;
+    const v = Object.values(e);
+    const owed = v.reduce((a, x) => a + x.owed.length, 0);
+    return { owed, done: owed - v.reduce((a, x) => a + x.missing.length, 0), open: v.some((x) => x.open) };
+  };
 
   // Every day is a tick; when they do not fit, every s-th one is named.
   const fit = ticksForWidth(width, n, 28, 31);
@@ -290,7 +325,8 @@ function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
 
   const options = {
     chart: { type: "line", toolbar: { show: false }, background: "transparent", zoom: { enabled: false },
-      animations: { enabled: !still(), speed: 450, animateGradually: { enabled: false } }, fontFamily: "inherit" },
+      animations: { enabled: !still(), speed: 450, animateGradually: { enabled: false } }, fontFamily: "inherit",
+      events: { mounted: onDraw, updated: onDraw } },
     theme: chartTheme,
     colors: [TASKER_HUE, KRU_HUE],
     stroke: { width: [2.5, 2.5], curve: "straight" },
@@ -317,9 +353,12 @@ function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
         const x = w.globals.seriesX?.[seriesIndex]?.[dataPointIndex];
         const d = x != null ? days[Math.round(x) - 1] : null;
         if (!d) return "";
+        const ob = owedOn(d);
         return tipBox(`${d.slice(8)}.${d.slice(5, 7)}`, [
           ["Tasker", pct(scores[d]), TASKER_HUE],
           [T.kName, pct(kScores[d]), KRU_HUE],
+          ob && [T.rTip, `${ob.done} / ${ob.owed}`,
+            ob.done === ob.owed ? ROUND_FILL.done : ob.open ? OPEN_EDGE : ROUND_FILL.miss],
         ]);
       },
     },
@@ -397,6 +436,7 @@ function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
             title={reason === "no_token" ? T.noToken : reason ? T.taskerFail : T.loadFail}
             action={<Button variant="secondary" size="sm" onClick={() => q.refetch()}>{T.retry}</Button>} />
         ) : loading || points.length || kPoints.length ? (
+          <>
           <div className="relative" aria-busy={loading || undefined}>
             {/* A new key per month and per landing: the frame mounts at once, the lines rise in fresh. */}
             <ReactApexChart key={`${dept.id}|${month}|${shifts.join()}|${loading ? "frame" : "days"}`}
@@ -411,11 +451,207 @@ function MonthCard({ T, tx, pct, num, dept, shifts, q, month }) {
               </div>
             )}
           </div>
+          <RoundsStrip T={T} tx={tx} rounds={rounds} days={days} today={data?.today}
+            shifts={data?.shifts || shifts} loading={loading}
+            plot={plot || { left: SCAN_BOX.left, width: Math.max(0, width - 16 - SCAN_BOX.left - SCAN_BOX.right) }} />
+          </>
         ) : (
           <EmptyState icon={ChartSpline} title={T.noScores} message="" showUploadLink={false} height="h-[300px]" />
         )}
       </div>
+      {!q.isError && !loading && (points.length > 0 || kPoints.length > 0) && rounds?.status === "ok" && (
+        <MissedRounds key={`${dept.id}|${month}`} T={T} tx={tx} rounds={rounds} shifts={data?.shifts || shifts} />
+      )}
     </Card>
+  );
+}
+
+// One shift-day's round: `done` · `part` · `miss` · `open` (the shift still
+// running and the round not yet complete), or null when nothing of it is owed.
+function roundState(entry, r) {
+  if (!entry) return null;
+  const pre = `${r}.`;
+  const owed = entry.owed.filter((c) => c.startsWith(pre));
+  if (!owed.length) return null;
+  const miss = entry.missing.filter((c) => c.startsWith(pre));
+  const kind = !miss.length ? "done" : entry.open ? "open" : miss.length === owed.length ? "miss" : "part";
+  return { kind, owed, miss };
+}
+
+// The rounds each shift owes in the month, in order, named by the hour they
+// start («09:30») — the card names' own — else «1-raund».
+function roundRows(T, rounds, shifts) {
+  const rows = [];
+  shifts.map(String).forEach((s) => {
+    const seen = new Set();
+    Object.values(rounds?.days || {}).forEach((e) => (e[s]?.owed || []).forEach((c) => seen.add(Number(c[0]))));
+    [...seen].sort().forEach((r) => rows.push({ s, r, label: rounds?.times?.[s]?.[r] || fill(T.rRound, { r }) }));
+  });
+  return rows;
+}
+
+const section = (card) => card.replace(/^\d+\.\s*/, "");
+
+// One row per round, one square per day under the chart's own day — the
+// strip is drawn in the chart's box, at the plot Apex measured (`plot`).
+function RoundsStrip({ T, tx, rounds, days, today, shifts, loading, plot }) {
+  if (loading) {
+    return <div className="px-2 sm:px-3 pt-1"><SkeletonBlock className="h-[62px] w-full rounded-lg" /></div>;
+  }
+  if (!rounds) return null;
+  const say = (text) => (
+    <p className="px-2 sm:px-3 pt-1 text-xs" style={{ color: "var(--text-3)" }}>{text}</p>
+  );
+  if (rounds.status === "error") return say(T.rFail);
+  if (rounds.status !== "ok") return say(T.rOld);
+  const rows = roundRows(T, rounds, shifts);
+  if (!rows.length) return say(T.rNone);
+
+  const n = days.length;
+  const span = Math.max(1, n - 1);
+  const cellW = Math.max(4, Math.min(18, plot.width / span - 3));
+  const xOf = (i) => plot.left + (i / span) * plot.width - cellW / 2;
+  const groups = new Set(rows.map((x) => x.s)).size > 1;
+  const capH = groups ? 14 : 0;
+  // Each row's top: a shift's caption above its first round when two are read.
+  const placed = [];
+  for (let k = 0, y = 0; k < rows.length; k += 1) {
+    const caption = groups && (k === 0 || rows[k - 1].s !== rows[k].s);
+    if (caption) y += capH + (k ? ROW_GAP : 0);
+    placed.push({ ...rows[k], top: y, caption });
+    y += ROW_H + ROW_GAP;
+  }
+  const height = placed.length ? placed[placed.length - 1].top + ROW_H : 0;
+  const bad = rounds.judged > 0 && rounds.full < rounds.judged;
+  const legend = [["done", T.rDone], ["part", T.rPart], ["miss", T.rMiss], ["open", T.rOpen]];
+
+  return (
+    <div className="pt-1">
+      <div className="px-2 sm:px-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <div className="text-xs font-medium" style={{ color: "var(--text-2)" }}>{T.rTitle}</div>
+          <div className="text-[11px]" style={{ color: "var(--text-3)" }}>{T.rHint}</div>
+        </div>
+        <div className="text-xs font-semibold tabular-nums"
+          style={{ color: bad ? "var(--status-bad)" : "var(--text-2)" }}>
+          {fill(T.rFull, { n: rounds.full, m: rounds.judged })}
+        </div>
+      </div>
+      <div className="px-2 sm:px-3 mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px]" style={{ color: "var(--text-3)" }}>
+        {legend.map(([k, label]) => (
+          <span key={k} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="w-2.5 h-2.5 rounded-sm"
+              style={{ background: ROUND_FILL[k], border: k === "open" ? `1.5px dashed ${OPEN_EDGE}` : undefined }} />
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="relative mt-2" style={{ height }} role="img"
+        aria-label={`${T.rTitle}: ${fill(T.rFull, { n: rounds.full, m: rounds.judged })}`}>
+        {placed.map((row) => (
+          <div key={`${row.s}.${row.r}`}>
+            {row.caption && (
+              <div className="absolute text-[10px] font-medium whitespace-nowrap"
+                style={{ top: row.top - capH, left: plot.left, color: "var(--text-3)" }}>
+                {fill(T.shiftN, { n: row.s })}
+              </div>
+            )}
+            <div className="absolute text-[10px] leading-none tabular-nums text-right truncate"
+              style={{ top: row.top + 1, left: 0, width: Math.max(0, plot.left - cellW / 2 - 5), color: "var(--text-3)" }}>
+              {row.label}
+            </div>
+            {days.map((d, i) => {
+              if (today && d > today) return null;
+              const st = roundState(rounds.days?.[d]?.[row.s], row.r);
+              const tip = st ? `${d.slice(8)}.${d.slice(5, 7)} · ${row.label} — ${st.owed.length - st.miss.length} / ${st.owed.length}`
+                + (st.miss.length && st.kind !== "open" ? `: ${st.miss.map((c) => tx(section(c))).join(", ")}` : "") : undefined;
+              return (
+                <span key={d} title={tip} className="absolute rounded-[3px]"
+                  style={{
+                    top: row.top, left: xOf(i), width: cellW, height: ROW_H,
+                    background: st ? ROUND_FILL[st.kind] : "var(--bg-inner)",
+                    border: st?.kind === "open" ? `1.5px dashed ${OPEN_EDGE}` : undefined,
+                  }} />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The days a round was left out, newest first, in words — what the strip
+// shows, readable on a phone where a square has no hover.
+function MissedRounds({ T, tx, rounds, shifts }) {
+  const [all, setAll] = useState(false);
+  const two = shifts.length > 1;
+  const times = rounds.times || {};
+  const rows = Object.entries(rounds.days || {})
+    .map(([d, e]) => [d, Object.entries(e).filter(([, v]) => !v.open && v.missing.length)])
+    .filter(([, bad]) => bad.length)
+    .sort(([a], [b]) => (a < b ? 1 : -1));
+  if (!rounds.judged) return null;
+  const shown = all ? rows : rows.slice(0, SHOWN_DAYS);
+
+  const parts = (s, v) => {
+    if (v.missing.length === v.owed.length) return [{ key: "all", kind: "miss", text: T.rNothing }];
+    const out = [];
+    [1, 2, 3].forEach((r) => {
+      const st = roundState(v, r);
+      if (!st || !st.miss.length) return;
+      out.push({
+        key: r, kind: st.kind, time: times[s]?.[r] || fill(T.rRound, { r }),
+        text: st.kind === "miss" ? T.rWhole : st.miss.map((c) => tx(section(c))).join(", "),
+      });
+    });
+    return out;
+  };
+
+  return (
+    <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+      <div className="pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+        {!rows.length ? (
+          <p className="text-sm flex items-center gap-2" style={{ color: "var(--text-2)" }}>
+            <CircleCheck aria-hidden size={16} style={{ color: "#22c55e" }} />{T.rAllDone}
+          </p>
+        ) : (
+          <>
+            <div className="text-xs font-medium mb-1.5" style={{ color: "var(--text-3)" }}>{T.rMissed}</div>
+            <ul>
+              {shown.map(([d, bad]) => (
+                <li key={d} className="flex gap-3 py-1.5 text-sm" style={{ borderTop: "1px solid var(--border)" }}>
+                  <span className="w-11 shrink-0 font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>
+                    {`${d.slice(8)}.${d.slice(5, 7)}`}
+                  </span>
+                  <span className="min-w-0 flex flex-col gap-0.5">
+                    {bad.map(([s, v]) => (
+                      <span key={s} className="min-w-0" style={{ color: "var(--text-2)" }}>
+                        {two && <span className="text-xs mr-1.5" style={{ color: "var(--text-3)" }}>{fill(T.shiftN, { n: s })}</span>}
+                        {parts(s, v).map((x, k) => (
+                          <span key={x.key}>
+                            {k > 0 && <span aria-hidden style={{ color: "var(--text-4)" }}> · </span>}
+                            <span aria-hidden className="inline-block w-2 h-2 rounded-sm mr-1.5 align-middle"
+                              style={{ background: ROUND_FILL[x.kind] }} />
+                            {x.time && <b className="font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{x.time} </b>}
+                            {x.text}
+                          </span>
+                        ))}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {rows.length > SHOWN_DAYS && (
+              <Button variant="ghost" size="sm" className="mt-1" onClick={() => setAll((v) => !v)}>
+                {all ? T.rLess : fill(T.rMore, { n: rows.length - SHOWN_DAYS })}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
