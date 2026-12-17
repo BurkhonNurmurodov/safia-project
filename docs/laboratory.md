@@ -575,6 +575,28 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   until somebody adds 3 Production practical questions** — the page's red
   «Bankda savol yetmaydi» card says so (Production · amaliy). Delete the
   module, the function and both calls once the flag reads «done».
+- **On 2026-12-17 HR got six more** (the operator, sending «HR бўйича
+  аттестация» — «Кондитер лидерлари ва бригадирлар учун корпоратив маданият
+  бўйича аттестация»: «HR Savollariga manashu 6ta savolni ham qo'sh»): six
+  multiple-choice THEORY questions ADDED beside HR's 14 (nothing archived) —
+  Safia Coins, an employee's criticism, inclusion employees, a struggling
+  employee nobody helps, «Устоз-шогирд», the pay-rise attestation through
+  Safia Learn. In the HR form: the А) Б) В) options are part of the question,
+  the expected answer is «Тўғри жавоб: А) …» — the document marks its key
+  with ✅ (dropped from the text), and every key is А. Text word for word,
+  checked against the document by script. **With translations** — uz · ru ·
+  en in `text_tr` / `answer_tr` (the original is uz_cyrl), the options A/B/C
+  in Latin, А/Б/В in Cyrillic. TEMPORARY `startup.seed_hr_attestation_questions`
+  (`later`, both entrypoints, after `replace_tb_questions`; flag
+  `assessment_hr_attestation_2026_12_17_v1` in the same transaction as the
+  rows; a question HR already holds — compared with spaces folded and case
+  ignored — is skipped, an empty answer or translation filled in) over
+  `services/assessment_seed_hr_dec17.py`, `created_by` «Import: HR бўйича
+  аттестация (docx)», Jurnal `assessment.questions_imported`; its test
+  `tests/test_assessment_seed_hr_dec17.py`. HR's 14 of 2026-11-09 still carry
+  no translation. The same six are the HR guide's self-check «O'zingizni
+  tekshiring» (`docs/education.md`). Delete the module, its test, the function
+  and both calls once the flag reads «done».
 - **SAMPLE questions for trying the page out** (the operator, 2026-10-31: «for
   now, later we delete and put actual questions»): 40 written by the
   assistant, in Russian, with expected answers — Kaizen 5 theory + 7

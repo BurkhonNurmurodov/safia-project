@@ -291,6 +291,25 @@ handbook INSIDE the app, in the IMS's language and theme.
   «HR (jamoa va kommunikatsiya)» and similar spellings) at it, `at_most=1`, and
   when none exists ADDS one — «HR: jamoa va kommunikatsiya» in the HR
   department, no author (`_point_material_at_guide`'s new `create`).
+  **Enriched on 2026-12-17 around HR's attestation** (the operator, with the
+  document «HR бўйича аттестация»: «HR qo'llanmasini ham shu savollar bo'yicha
+  yanada boyit»): each of its six questions has a block of the guide that
+  teaches its answer, in all four languages — «Safia Coins — geymifikatsiya»
+  (`#coins`, section 2: its three aims, what it is not), «Ustoz-shogird»
+  (`#ustoz`, section 3: who a mentor is — the school's certificate — and four
+  duties), «Attestatsiya va ish haqini oshirish» (`#att`, section 3: who is
+  sent — officially hired, medically checked — and a timeline 1 oy · 6 oy ·
+  1–4 yil through Safia Learn), and in section 4 «Xodim sizni tanqid
+  qilganda» (`#tanqid`, three steps), «Inklyuziya xodimlari bilan muloqot»
+  (`#inkl`) and «Xodim qiynalayotganda» (`#yordam`); every block ends with the
+  wrong answers as «what we do not do». A fifth section **«O'zingizni
+  tekshiring»** (`#s5`, nav «Test») asks the six in the document's words:
+  the options are SHOWN shuffled (the document keys every question «А», so
+  the right one would always be first); a pick locks the question, marks
+  right / wrong, shows why and links «Batafsil» to its block; a score
+  «To'g'ri javoblar: n / 6» and «Qaytadan». Nothing is stored. The source of
+  the texts is the same as the bank's (`docs/laboratory.md`, «On 2026-12-17
+  HR got six more»). The thumbnails were re-shot (the nav grew «Test»).
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs

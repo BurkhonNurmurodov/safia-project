@@ -10997,6 +10997,66 @@ def replace_tb_questions() -> None:
                                       ("source", seed.SOURCE)])
 
 
+def seed_hr_attestation_questions() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-17), `services/assessment_seed_hr_dec17.py`:
+    the operator's document «HR бўйича аттестация» — 6 multiple-choice THEORY
+    questions with their answer keys and their uz · ru · en translations —
+    joins the HR bank; the HR questions already there stay. A question HR
+    already holds (folded text, archived or not) is not added again: its
+    expected answer and translations are filled in only where it has none.
+    Sittings already drawn keep their own copies. The rows and the flag ride
+    ONE transaction. Delete this function, the module, its test and both
+    calls once the flag reads «done»."""
+    import re as _re
+    from app.models import AppSetting, AssessmentQuestion
+    from app.services import action_log
+    from app.services import assessment_seed_hr_dec17 as seed
+    fold = lambda t: _re.sub(r"\s+", " ", (t or "").strip().lower())
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == seed.FLAG).first():
+            return
+        have = {fold(q.text): q for q in db.query(AssessmentQuestion).filter(
+            AssessmentQuestion.department == seed.DEPARTMENT).all()}
+        added = answered = skipped = 0
+        for text_, answer, text_tr, answer_tr in seed.QUESTIONS:
+            q = have.get(fold(text_))
+            if q is not None:
+                touched = False
+                if not (q.answer or "").strip():
+                    q.answer, touched = answer, True
+                if not q.text_tr:
+                    q.text_tr, touched = dict(text_tr), True
+                if not q.answer_tr:
+                    q.answer_tr, touched = dict(answer_tr), True
+                if touched:
+                    answered += 1
+                else:
+                    skipped += 1
+                continue
+            row = AssessmentQuestion(department=seed.DEPARTMENT, qtype=seed.QTYPE,
+                                     text=text_, answer=answer,
+                                     text_tr=dict(text_tr), answer_tr=dict(answer_tr),
+                                     created_by=seed.SOURCE)
+            db.add(row)
+            have[fold(text_)] = row
+            added += 1
+        db.add(AppSetting(key=seed.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] HR attestation questions import skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] assessment bank: HR attestation {added} added, "
+          f"{answered} filled in, {skipped} already there")
+    action_log.record_system("training", "assessment.questions_imported",
+                             target_kind="assessment_question",
+                             details=[("department", seed.DEPARTMENT), ("added", added),
+                                      ("answered", answered), ("skipped", skipped),
+                                      ("source", seed.SOURCE)])
+
 def seed_assessment_translations() -> None:
     """⚠ TEMPORARY one-shot (2026-12-08), `services/assessment_tr_kaizen_production_dec08.py`:
     the Kaizen and Production questions of the «Nomzodlarni baholash» bank —
