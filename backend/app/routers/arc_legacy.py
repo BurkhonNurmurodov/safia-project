@@ -379,6 +379,10 @@ def _apply_filters(query, f: dict, D: dict, db: Session):
             R.client_name.ilike(like),
             R.master_name.ilike(like),
             R.warehouse_name.ilike(like),
+            # The machine: an INV code typed into the box finds its tickets.
+            R.equipment_code.ilike(like),
+            R.equipment_name.ilike(like),
+            R.inventory_number.ilike(like),
         ))
     return query
 
@@ -404,6 +408,9 @@ def _sort_expr(sort: Optional[str], D: dict):
         "hours_to_close": D["hours_to_close"],
         "cell_code": D["cell_code"],
         "warehouse_name": R.warehouse_name,
+        "equipment_name": R.equipment_name,
+        "equipment_code": R.equipment_code,
+        "inventory_number": R.inventory_number,
     }
     col = cols.get(key)
     if col is None:
@@ -431,7 +438,8 @@ _ROW_COLS = (
     "created_at", "cancelled_at", "finished_at", "completed_at", "extra_phone",
     "latitude", "longitude", "deny_reason", "sended_to_sap", "photo_report",
     "comment_report", "document_url", "has_other_active", "other_active_count",
-    "client_name", "warehouse_id", "warehouse_name", "first_seen_at",
+    "client_name", "warehouse_id", "warehouse_name", "equipment_code",
+    "equipment_name", "inventory_number", "first_seen_at",
     "synced_at", "missing_since",
 )
 

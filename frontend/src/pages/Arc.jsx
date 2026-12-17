@@ -21,6 +21,7 @@ import {
   CircleDot, Layers, Siren, AlertTriangle, PackageCheck, Camera, FileText, ExternalLink,
   MapPin, Phone, Check, Timer, CheckCircle2, ShieldCheck, Hourglass, Hash, UserRound,
   PlugZap, Zap, ListChecks, Radar, Boxes, Wrench, Clock, Link2Off, Building2, BarChart3,
+  Cog, ScanBarcode, Barcode,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import DateRangePicker from "../components/ui/DateRangePicker";
@@ -76,6 +77,12 @@ const COLS = [
   // side, because the cell is read OUT of that name.
   { key: "warehouse",   labelKey: "arcl.colWarehouse",   icon: Building2,     sortKey: "warehouse_name" },
   { key: "cell",        labelKey: "arcl.colCell",        icon: Boxes,         sortKey: "cell_code" },
+  // The machine the ticket is about, as IT's app names it (2026-12-17, on few
+  // tickets so far): its name, the INV code in the «Uskunalar» register's
+  // format («13000551»), and IT's own inventory number — another numbering.
+  { key: "equipment",   labelKey: "arcl.colEquipment",   icon: Cog,           sortKey: "equipment_name" },
+  { key: "inv_code",    labelKey: "arcl.colInvCode",     icon: ScanBarcode,   sortKey: "equipment_code" },
+  { key: "inventory",   labelKey: "arcl.colInventory",   icon: Barcode,       sortKey: "inventory_number" },
   { key: "category",    labelKey: "arcl.colCategory",    icon: Tag,           sortKey: "category_name" },
   { key: "description", labelKey: "arcl.colDescription", icon: FileText },
   { key: "master",      labelKey: "arcl.colMaster",      icon: UserCog,       sortKey: "master_name" },
@@ -826,6 +833,14 @@ export default function Arc() {
     return <span style={{ color: "var(--text-4)" }} title={why}>—</span>;
   };
 
+  // The machine on one line — name · INV code · inventory number, whichever the
+  // ticket carries; "" when it names none (most tickets, every old-app one).
+  const equipLine = (r) => [
+    r.equipment_name,
+    r.equipment_code && `${t("arcl.colInvCode")} ${r.equipment_code}`,
+    r.inventory_number && `${t("arcl.colInventory")} ${r.inventory_number}`,
+  ].filter(Boolean).join(" · ");
+
   // Which app — a NAME, not a status: plain text, the old app dimmed and
   // dashed because its tickets no longer change.
   const sourceChip = (src) => (
@@ -847,6 +862,16 @@ export default function Arc() {
         return <td key={key} className="px-3 py-2" style={{ color: "var(--text-2)" }}>{r.warehouse_name || "—"}</td>;
       case "cell":
         return <td key={key} className="px-3 py-2 whitespace-nowrap">{cellCell(r)}</td>;
+      case "equipment":
+        return (
+          <td key={key} className="px-3 py-2 whitespace-nowrap" style={{ color: "var(--text-2)" }} title={r.equipment_name || ""}>
+            {truncate(r.equipment_name, 32) || "—"}
+          </td>
+        );
+      case "inv_code":
+        return <td key={key} className="px-3 py-2 tabular-nums whitespace-nowrap" style={{ color: "var(--text-2)" }}>{r.equipment_code || "—"}</td>;
+      case "inventory":
+        return <td key={key} className="px-3 py-2 tabular-nums whitespace-nowrap" style={{ color: "var(--text-2)" }}>{r.inventory_number || "—"}</td>;
       case "num":
         return <td key={key} className="px-3 py-2 font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{r.request_num ?? "—"}</td>;
       case "created":
@@ -945,6 +970,11 @@ export default function Arc() {
             </div>
             <div className="text-xs font-medium" style={{ color: "var(--text-1)" }}>{r.branch_name || "—"}</div>
             <div className="text-[11px]" style={{ color: "var(--text-3)" }}>{cellCell(r)}</div>
+            {equipLine(r) && (
+              <div className="text-[11px] flex items-center gap-1 min-w-0" style={{ color: "var(--text-3)" }}>
+                <Cog size={11} className="shrink-0" /><span className="truncate">{equipLine(r)}</span>
+              </div>
+            )}
             {/* The card answers the tab's own question: on «Yacheykalar
                 bo'yicha» whose cell it is, on the register what kind of job and
                 who is working it. */}
@@ -1439,6 +1469,9 @@ export default function Arc() {
                     </span>
                   )}
                 </Fact>
+                {/* The machine — one full row, only on a ticket that names one,
+                    so the brigadir / leader pair below stays side by side. */}
+                {equipLine(d) && <Fact label={t("arcl.colEquipment")} full>{equipLine(d)}</Fact>}
                 <Fact label={t("arcl.colSup")}>{ownerFact("sup")}</Fact>
                 <Fact label={t("arcl.colLeader")}>{ownerFact("leader")}</Fact>
                 <Fact label={t("arcl.dMaster")}>{d.master_name || "—"}</Fact>

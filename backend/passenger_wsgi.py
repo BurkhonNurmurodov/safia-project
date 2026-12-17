@@ -79,6 +79,7 @@ try:
         untick_cells_in_load,
         add_attendance_upload_source,
         add_arc_legacy_warehouse_columns,
+        add_arc_legacy_equipment_columns,
         add_leader_kind_columns,
         add_education_thumb_url,
         add_idle_interval_client_key,
@@ -583,6 +584,7 @@ try:
     untick_cells_in_load()
     add_attendance_upload_source()
     add_arc_legacy_warehouse_columns()
+    add_arc_legacy_equipment_columns()
     add_cell_shift_times()
     add_cell_archive()
     seed_verifix_sync()

@@ -432,6 +432,37 @@ untouched.
   group, exactly four either way — which `arc_cells` passes into the same
   `register_codes` / `org_codes` / `assigned_codes` walk /arc uses (they take
   a `code` expression now; /arc's default is unchanged).
+- **The new app names the MACHINE a ticket is about — three columns on the
+  register (2026-12-17, the operator: «Add equipment columns»).** Asked
+  whether the ARC API shares the equipment's INV codes, production's stored
+  payloads answered (the report door, that morning): the OLD app's API carries
+  no equipment field at all (33,810 tickets, none with an INV-shaped number);
+  the NEW app's list sends `equipment_code` — the INV code in the «Uskunalar»
+  register's format («13000551») — `inventory_number` (IT's own numbering,
+  «00000828», not the register's), `equipment_name` («Печь REVENT»), plus
+  `cell_equipment_id` (IT's uuid) and `category.requires_equipment`. Few
+  tickets fill them so far — 8 · 239 · 18 of the newest 3,000 — and 112 of
+  4,153 carried a `1300xxxx` number, 82 of them a code the register holds (only
+  one typed into a description). Stored as three columns
+  (`equipment_code` / `equipment_name` / `inventory_number`,
+  `startup.add_arc_legacy_equipment_columns`, `run` in both entrypoints, filled
+  once from `raw`), mapped by `normalize_item`, rewritten by every upsert and
+  known to the attribute census; the old app's rows project NULL. On the page:
+  «Uskuna» · «INV-kod» · «Inventar raqami» after «Yacheyka» in the column
+  catalog (sortable, «—» where none; a reader with a saved arrangement finds
+  them at the END, the picker's rule for new columns), one line under the cell
+  on a phone card, one full row in the ticket window (only when the ticket
+  names a machine — three separate facts broke the brigadir / leader pair), the
+  search box finds a ticket by any of the three, and the Excel takes them as
+  `equipment` · `inv_code` · `inventory` (text — the leading zeros survive).
+  Two names on purpose: «INV-kod» is the register's number, «Inventar raqami»
+  IT's — never merged into one column. `cell_equipment_id`, and matching a code
+  to its «Uskunalar» row, are not built.
+- **Seen the same day, not acted on:** the list stopped filling
+  `warehouse_name` after 21 Nov 2026 (newest filled ticket that day) and sends
+  `cell_id` / `cell_name` instead (1,754 of the newest 3,000). The cell is read
+  off `warehouse_name` alone (`arc_cells.warehouse_code_expr`), so tickets filed
+  since then probably reach no cell on «Yacheykalar bo'yicha» — unchecked.
 - **Two tabs, as on /arc** (2026-10-05, the operator: «just like the other ARC
   page») — «Barcha so'rovlar» (the register, now with «Bo'linma» and
   «Yacheyka» columns) and «Yacheykalar bo'yicha» (fixed columns № · brigadir

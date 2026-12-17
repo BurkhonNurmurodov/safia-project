@@ -4099,6 +4099,14 @@ class ArcLegacyRequest(Base):
     # NULL on every ticket filed before IT added it.
     warehouse_id            = Column(String, nullable=True)
     warehouse_name          = Column(String, nullable=True)
+    # The machine the ticket is about, as IT's app names it (seen 2026-12-17,
+    # on few tickets so far): `equipment_code` is the INV code in the format of
+    # the «Uskunalar» register («13000551»), `inventory_number` IT's own
+    # inventory number («00000828» — another numbering), `equipment_name` its
+    # name («Печь REVENT»). NULL on the old app's rows and on most new ones.
+    equipment_code          = Column(String, nullable=True)
+    equipment_name          = Column(String, nullable=True)
+    inventory_number        = Column(String, nullable=True)
     raw                     = Column(JSONB, nullable=True)         # the full API item
     first_seen_at           = Column(DateTime(timezone=True), server_default=func.now())
     synced_at               = Column(DateTime(timezone=True), nullable=True)   # every upsert

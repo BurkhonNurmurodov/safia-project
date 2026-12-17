@@ -105,6 +105,7 @@ async def lifespan(app: FastAPI):
         untick_cells_in_load,
         add_attendance_upload_source,
         add_arc_legacy_warehouse_columns,
+        add_arc_legacy_equipment_columns,
         add_leader_kind_columns,
         add_education_thumb_url,
         add_idle_interval_client_key,
@@ -632,6 +633,7 @@ async def lifespan(app: FastAPI):
     later(untick_cells_in_load)
     run(add_attendance_upload_source)
     run(add_arc_legacy_warehouse_columns)
+    run(add_arc_legacy_equipment_columns)
     run(add_cell_shift_times)
     run(add_cell_archive)
     later(seed_verifix_sync)
