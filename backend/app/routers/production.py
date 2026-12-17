@@ -66,6 +66,7 @@ from app.services import sap_mirror
 from app.services import sap_k3
 from app.services import sap_shift
 from app.services import sap_freeze
+from app.services import wc_off_total
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -915,6 +916,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # its pin counted nowhere and a new number was refused (400 wc_no_plan).
         planned_wcs=(None if wc_scope is None
                      else (_planned_at(db, manager_id, day) or frozenset())),
+        # A second-shift team kept out of the unit's totals (wc_off_total).
+        off_total_wcs=wc_off_total.codes(db, manager_id),
     )
     # True ⇒ on the panel ONLY as a cell of the unit: not registered, no plan
     # minutes, no typed pin — the list the page showed before 2026-12-02 is

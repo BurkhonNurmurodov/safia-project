@@ -753,3 +753,31 @@ supervisors: the list is plant-wide and is not narrowed to a unit.
   open `skus` (the payload's line carries `key`).
 - Not built: an Excel export, the SKU's quantities, defects or history on its
   page, editing — none was asked.
+
+## A team OUT of its unit's totals — Artikova Masuda's A1280 (2026-12-17, `services/wc_off_total.py`)
+
+The operator, 2026-12-17: «open new team for Artikova Masuda for her workload
+file, and copy all her products from A1281 team … the new team should be A1280
+… same SAP code, phase, names, labor time, everything», and «it should not add
+to her avg load because it's her 2 shift». Asked how far «not in avg load»
+reaches, the operator chose **out of ALL the unit's totals**.
+
+- **The copy** — `startup.artikova_a1280_from_a1281` (once, flag
+  `oneshot:artikova_a1280_from_a1281_dec17`): every ACTIVE A1281 line of her
+  unit (38 on 17 Dec, all Опер. 0020, no letter) is copied field for field to
+  Команда A1280 — code, name, Faza, Трудоемкость, the SAP switch, letter,
+  «O'lchov birligi», container capacities — placed after her last line in
+  A1281's order, plus A1281's register row (штатка, capacity) if it has one.
+  The catalog is frozen first (`pp_catalog.freeze`), so the team stands from
+  the shift in progress and no past day changes. It refuses if A1280 already
+  holds a line. No cell stands at A1280; the lines make the team.
+- **Out of the totals** — `wc_off_total.OFF` is THE list (a unit's name →
+  work centres). Such a team keeps its rows and its own load on «Zagruzka
+  fayli» (`off_total: true` on its work-centre row), and counts in none of the
+  unit's figures: «Общ.трудаёмкост» (I1), ФАКТ minutes (F1), completion, ΣN,
+  штатка total, the average load and its SAP twin (`pp_calc.compute_dashboard`
+  `off_total_wcs`), its lines' Парето (0), and the fleet загрузка
+  (`zagruzka_source.unit_labor` / `unit_people`). A new such team is one more
+  entry in `OFF`.
+- **Not covered**: the «ABC форма» Excel is a live-formula workbook over every
+  row on the page, so its I1 / bandlik still include A1280's rows.

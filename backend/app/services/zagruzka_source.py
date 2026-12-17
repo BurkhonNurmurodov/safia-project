@@ -275,8 +275,12 @@ def unit_people(pins: dict[tuple[int, str, str], float]) -> dict[tuple[int, str]
     whole-centre one."""
     if pins and len(next(iter(pins))) == 4:
         pins = fold_pins(pins)
+    from app.services import wc_off_total
+    off = wc_off_total.off_ids()
     out: dict[tuple[int, str], float] = defaultdict(float)
-    for (mid, day, _wc), n in pins.items():
+    for (mid, day, wc), n in pins.items():
+        if str(wc or "").strip().upper() in off.get(mid, ()):
+            continue                     # a team out of the unit's totals
         out[(mid, day)] += n
     return dict(out)
 
@@ -730,9 +734,14 @@ def unit_labor(db: Session, manager_ids: Iterable[int],
     the quantities cannot answer is ABSENT, never (0, 0): the загрузка has no
     numerator then, and a zero would render as a genuinely idle unit.
     """
+    from app.services import wc_off_total
+    manager_ids = list(manager_ids)
+    off = wc_off_total.off_ids(db)
     acc: dict[tuple[int, str], list] = {}
-    for (mid, day, _wc), (plan, actual) in wc_labor(
+    for (mid, day, wc), (plan, actual) in wc_labor(
             db, manager_ids, date_from, date_to).items():
+        if str(wc or "").strip().upper() in off.get(mid, ()):
+            continue                     # a team out of the unit's totals
         row = acc.get((mid, day))
         if row is None:
             row = acc[(mid, day)] = [0.0, 0.0]

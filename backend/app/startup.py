@@ -18516,3 +18516,106 @@ def kru_audits_grants() -> None:
         _dm_report("fail", "«KRU auditlari» ruxsatlari ko'chirilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── 17 Dec: Artikova Masuda's second-shift team A1280 = a copy of A1281 ─────
+# The operator, 2026-12-17: «open new team for Artikova Masuda for her workload
+# file, and copy all her products from A1281 team … the new team should be
+# A1280 … same SAP code, phase, names, labor time, everything», and «it should
+# not add to her avg load because it's her 2 shift». Every ACTIVE A1281 line of
+# her unit (38 on 17 Dec, all Опер. 0020) is copied field for field to Команда
+# A1280 — code, name, Faza, Трудоемкость, SAP switch, letter, unit, container
+# capacities — placed after her last line in A1281's order; A1281's register
+# row (штатка, capacity) too, if it has one. The catalog is frozen first, so
+# the team stands from the shift in progress and no past day changes. A1280 is
+# kept OUT of her unit's totals by `services/wc_off_total.py` (`OFF`).
+ARTIKOVA_A1280_FLAG = "oneshot:artikova_a1280_from_a1281_dec17"
+ARTIKOVA_A1280_SRC = "A1281"
+ARTIKOVA_A1280_DST = "A1280"
+
+
+def artikova_a1280_from_a1281() -> None:
+    from sqlalchemy import func
+    from app.models import PPProduct, PPWorkCenter
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · yangi jamoa A1280 (A1281 nusxasi, 2-smena)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_A1280_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_A1280_FLAG).first():
+            db.rollback()
+            return
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        if len(units) != 1:
+            print(f"[startup] Artikova A1280: {len(units)} units match — nothing changed")
+            _dm_report("warn", title + " — berilmadi",
+                       rows=[("🔎", "«Artikova Masuda» bo'limlari", [m.name for m in units] or "topilmadi")],
+                       open=_REPORT_PRODUCTION)
+            return
+        mid = units[0].id
+        pp_catalog.lock(db, [mid])
+        src = (db.query(PPProduct)
+               .filter(PPProduct.manager_id == mid, PPProduct.active.is_(True),
+                       func.upper(func.trim(PPProduct.work_center)) == ARTIKOVA_A1280_SRC)
+               .order_by(PPProduct.sort_order, PPProduct.id).all())
+        have = (db.query(PPProduct.id)
+                .filter(PPProduct.manager_id == mid,
+                        func.upper(func.trim(PPProduct.work_center)) == ARTIKOVA_A1280_DST)
+                .count())
+        if not src or have:
+            why = ("A1281 da faol pozitsiya yo'q" if not src
+                   else f"A1280 da allaqachon {have} ta pozitsiya bor")
+            db.add(AppSetting(key=ARTIKOVA_A1280_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Artikova A1280: nothing done — {why}")
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+            return
+        eff = pp_catalog.freeze(db, mid, "A1280 = A1281 copy (one-shot)")
+        top = (db.query(func.max(PPProduct.sort_order))
+               .filter(PPProduct.manager_id == mid).scalar()) or 0
+        fields = ("sap_code", "name", "op", "labor_time", "auto_fill", "wc_group", "uom",
+                  "cap_yellow", "cap_round", "cap_grey", "cap_bucket", "cap_box")
+        for i, p in enumerate(src, start=1):
+            db.add(PPProduct(manager_id=mid, work_center=ARTIKOVA_A1280_DST,
+                             sort_order=top + i, active=True,
+                             **{f: getattr(p, f) for f in fields}))
+        wc_note = "yo'q"
+        w_src = (db.query(PPWorkCenter)
+                 .filter(PPWorkCenter.manager_id == mid,
+                         func.upper(func.trim(PPWorkCenter.code)) == ARTIKOVA_A1280_SRC).first())
+        w_dst = (db.query(PPWorkCenter)
+                 .filter(PPWorkCenter.manager_id == mid,
+                         func.upper(func.trim(PPWorkCenter.code)) == ARTIKOVA_A1280_DST).first())
+        if w_src is not None and w_dst is None:
+            db.add(PPWorkCenter(manager_id=mid, code=ARTIKOVA_A1280_DST, shtatka=w_src.shtatka,
+                                capacity=w_src.capacity, sort_order=w_src.sort_order,
+                                active=w_src.active))
+            wc_note = f"shtatka {w_src.shtatka}"
+        db.add(AppSetting(key=ARTIKOVA_A1280_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        action_log.record_system(
+            "catalog", "catalog.copy_team",
+            target_kind="catalog", target_id=f"{mid}:{ARTIKOVA_A1280_DST}:{len(src)}",
+            target_name=f"{len(src)} × {ARTIKOVA_A1280_SRC} → {ARTIKOVA_A1280_DST}", unit_id=mid,
+            details=[("rows", len(src)), ("from", eff.isoformat())],
+            reason="Operator, 2026-12-17: Artikova Masuda's 2nd-shift team A1280 = A1281's lines")
+        print(f"[startup] Artikova A1280: unit {mid}, {len(src)} lines copied from "
+              f"{ARTIKOVA_A1280_SRC}, from {eff}; register row: {wc_note}")
+        _dm_report("ok", title,
+                   status=f"{len(src)} ta pozitsiya A1280 da, {eff.isoformat()} dan",
+                   rows=[("📦", "Nusxa", [f"{p.sap_code} · {p.name}" for p in src]),
+                         ("🏭", "A1281 sozlamasi (shtatka)", [wc_note])],
+                   notes=[("ℹ️", "A1280 bo'limning umumiy ko'rsatkichlariga (o'rtacha yuklama, "
+                                 "Общ.трудаёмкост, ΣN, загрузка) qo'shilmaydi — 2-smena.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova A1280 failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()

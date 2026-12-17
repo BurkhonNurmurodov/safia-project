@@ -1206,6 +1206,7 @@ def compute_dashboard(
     sap_lines=frozenset(),
     sap_lock_lines=frozenset(),
     sap_mirror_manual: bool = False,
+    off_total_wcs=frozenset(),
 ) -> dict:
     """
     products:    [{sap_code, name, work_center, labor_time(None ok), sort_order}, ...]
@@ -1480,8 +1481,15 @@ def compute_dashboard(
             "sort_order": p.get("sort_order", 0),
         })
 
-    total_plan_labor = sum(r["total_labor"] or 0.0 for r in rows)
-    total_actual_labor = sum(r["actual_labor"] or 0.0 for r in rows)
+    # A team kept OUT of the unit's totals (`services/wc_off_total`, normal
+    # form): its rows and its own load stand, the unit's figures skip it.
+    _off = {str(c or "").strip().upper() for c in (off_total_wcs or ())}
+
+    def _in_total(wc) -> bool:
+        return str(wc or "").strip().upper() not in _off
+
+    total_plan_labor = sum(r["total_labor"] or 0.0 for r in rows if _in_total(r["work_center"]))
+    total_actual_labor = sum(r["actual_labor"] or 0.0 for r in rows if _in_total(r["work_center"]))
 
     # --- which work centres have a PLAN today ------------------------------
     # THE «a work centre with a plan» test (2026-10-26, the operator: «make it
@@ -1796,6 +1804,8 @@ def compute_dashboard(
             # of the GROUP pins it still holds — the ones its `people` (or, on a
             # locked row, `people_ignored`) is the Σ of. [] everywhere else.
             "pin_groups": lone_pin_letters.get(code, []),
+            # True ⇒ a team kept out of the unit's totals (wc_off_total)
+            "off_total": not _in_total(code),
         })
     wc_panel.sort(key=lambda x: (x["sort_order"], x["work_center"]))
 
@@ -1809,7 +1819,8 @@ def compute_dashboard(
         r["people"] = people
         tl = r["total_labor"]
         r["minutes"] = (tl / people) if (tl is not None and people) else None
-        r["pareto"] = (tl / total_plan_labor) if (tl and total_plan_labor > 0) else 0.0
+        r["pareto"] = ((tl / total_plan_labor) if (tl and total_plan_labor > 0
+                                                    and _in_total(r["work_center"])) else 0.0)
 
     # ΣN counts what was ANSWERED. Only the typed pins are summed and the
     # whole unit's trudoyomkost is counted against them — the same rule the
@@ -1824,7 +1835,8 @@ def compute_dashboard(
     # first left «N of M typed» promising rows no box exists for. `day_has_plan`
     # guarantees at least one unlocked row whenever anything is locked, so this
     # can never empty the list.
-    countable = [w for w in wc_panel if not w["people_locked"]]
+    countable = [w for w in wc_panel
+                 if not w["people_locked"] and _in_total(w["work_center"])]
     answered = [w["people"] for w in countable if w["people"] is not None]
     untyped = len(countable) - len(answered)
     total_people = sum(answered) if (answered or not untyped) else None
@@ -1848,9 +1860,9 @@ def compute_dashboard(
                       for r in rows)
     if sap_reached:
         sap_plan_labor = sum(r["labor_time"] * (r["sap_plan_qty"] or 0.0) / 60.0
-                             for r in rows if r["has_labor"])
+                             for r in rows if r["has_labor"] and _in_total(r["work_center"]))
         sap_actual_labor = sum(r["labor_time"] * (r["sap_actual_qty"] or 0.0) / 60.0
-                               for r in rows if r["has_labor"])
+                               for r in rows if r["has_labor"] and _in_total(r["work_center"]))
         sap_completion = (sap_actual_labor / sap_plan_labor) if sap_plan_labor > 0 else None
         if total_people is None:
             sap_avg_load = None
@@ -1871,7 +1883,7 @@ def compute_dashboard(
             # rather than presenting it as the unit's headcount
             "people_typed": len(answered),
             "people_untyped": untyped,
-            "total_shtatka": sum(w["shtatka"] for w in wc_panel),
+            "total_shtatka": sum(w["shtatka"] for w in wc_panel if _in_total(w["work_center"])),
             "avg_load": avg_load,                        # I1 / (ΣN * 480)
             # off the «SAP» columns — see above; None = the file never reached
             # this unit-day. `production.get_dashboard` serves these four to
