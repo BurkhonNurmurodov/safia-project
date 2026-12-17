@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import Sidebar from "./Sidebar";
 import BrandLogo from "../ui/BrandLogo";
 import { useTheme } from "../../context/ThemeContext";
@@ -28,6 +28,8 @@ import { ROLE_LABEL_KEYS } from "../../config/pages";
 import { usesLauncher } from "../../utils/launcherRoles";
 import { ScopedErrorBoundary } from "../ui/ErrorBoundary";
 import { LeaveGuardProvider } from "./LeaveGuard";
+import HeaderBack from "./HeaderBack";
+import { PageBackCtx } from "../../hooks/usePageBack";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
 import { ALL_LINKS, linkKey } from "../../config/navLinks";
 import { jobOfScreen, useLeaderTab } from "./leaderPhoneNav";
@@ -635,6 +637,13 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const phone = useIsMobile(768);
 
+  // The page's own back (`BackButton` → `usePageBack`), drawn by HeaderBack in
+  // the bar. The newest registration answers; none → the history alone.
+  const [backs, setBacks] = useState([]);
+  const addBack = useCallback((ref) => setBacks((b) => [...b.filter((x) => x !== ref), ref]), []);
+  const removeBack = useCallback((ref) => setBacks((b) => b.filter((x) => x !== ref)), []);
+  const backCtx = useMemo(() => ({ add: addBack, remove: removeBack }), [addBack, removeBack]);
+
   // The bar's title on a phone. A leader's screens are named for the job, as
   // their menu names them (components/layout/leaderPhoneNav.js — «Bugun» and
   // «Natijam» are two tabs of one page, so the TAB decides), and a page that
@@ -706,6 +715,7 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
   // about before any link or the header search takes the reader elsewhere.
   return (
     <LeaveGuardProvider>
+    <PageBackCtx.Provider value={backCtx}>
     <div className="flex h-screen" style={{ background: "var(--bg-base)", color: "var(--text-1)", overflow: "clip" }}>
       {!bare && (
         <Sidebar
@@ -787,6 +797,10 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
                   <LayoutGrid size={16} />
                 </Link>
               ))}
+              {/* Back — on every page with somewhere to go back to, in every
+                  opening (an installed app window has no other); inside
+                  Telegram it is Telegram's own button instead. */}
+              <HeaderBack entry={backs[backs.length - 1] ?? null} phone={phone} />
               {/* `subtitle`: a page may name WHAT is on screen once its own
                   heading has scrolled away (the appeal chat puts the case —
                   leader, task, day — here), the iOS large-title → bar-title
@@ -891,6 +905,7 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
       <UpdatePrompt />
       <ServerRestartNotice />
     </div>
+    </PageBackCtx.Provider>
     </LeaveGuardProvider>
   );
 }

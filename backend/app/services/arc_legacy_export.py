@@ -45,6 +45,9 @@ _DEFAULT_LABELS = {
     "branch": "Branch",
     "warehouse": "Division",
     "cell": "Cell",
+    "equipment": "Equipment",
+    "inv_code": "INV code",
+    "inventory": "Inventory No.",
     "sup": "Brigadir",
     "leader": "Leader",
     "category": "Category",
@@ -117,6 +120,11 @@ _COLS: dict[str, tuple[Callable[[dict], Any], str, int]] = {
     # 29 Sep 2026) and the cell its code names — the CODE, as on screen.
     "warehouse":   (lambda r: r.get("warehouse_name"), "text", 26),
     "cell":        (lambda r: r.get("cell_code"), "text", 12),
+    # The machine, as IT's app names it (2026-12-17): its name, the INV code
+    # in the «Uskunalar» register's format, and IT's own inventory number.
+    "equipment":   (lambda r: r.get("equipment_name"), "text", 24),
+    "inv_code":    (lambda r: r.get("equipment_code"), "text", 12),
+    "inventory":   (lambda r: r.get("inventory_number"), "text", 14),
     # The cell's owners, filled by the router off the one cells map.
     "sup":         (lambda r: r.get("sup_name"), "text", 22),
     "leader":      (lambda r: r.get("leader_name"), "text", 22),

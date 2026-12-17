@@ -456,8 +456,8 @@ function Header({ T, item, late, onBack, lang, tl, idRef, turn, onToRuling, repo
   const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]";
   return (
     <Card>
-      <div className="px-3 sm:px-6 pt-2 pb-4">
-        <BackButton onClick={onBack} label={T.back} className="mb-1" />
+      <div className="px-3 sm:px-6 pt-4 pb-4">
+        <BackButton onClick={onBack} label={T.back} />
         {/* The leader's own case on their phone (2026-11-20): the TASK is the
             title — they know whose appeal it is, it is theirs — and the day
             under it; no brigadir, no shift, no second task box. */}

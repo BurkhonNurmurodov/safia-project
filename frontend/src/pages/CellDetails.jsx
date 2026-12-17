@@ -437,7 +437,7 @@ export default function CellDetails() {
   // Opened from a cell anywhere — back to that page; a link opened cold (a
   // leader's bot message) has none behind it and goes home: the route is
   // open to every role, «Yacheykalar» is not.
-  const back = <BackButton className="mb-2" />;
+  const back = <BackButton />;
 
   if (isLoading) {
     // The page's own shape: the hero with its three person tiles, then the

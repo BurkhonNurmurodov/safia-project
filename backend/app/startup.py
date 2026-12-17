@@ -2379,6 +2379,38 @@ def add_arc_legacy_warehouse_columns() -> None:
         db.close()
 
 
+def add_arc_legacy_equipment_columns() -> None:
+    """2026-12-17: IT's request app names the machine a ticket is about —
+    `equipment_code` (the INV code, the «Uskunalar» register's format),
+    `inventory_number` (IT's own numbering) and `equipment_name` — on a few
+    tickets so far (8 · 239 · 18 of the newest 3,000, read off production
+    that day). The /arc register shows them as columns, so three columns,
+    then a fill from the `raw` item every row already keeps: the register
+    answers at once instead of after the next full walk. The fill only touches
+    a row whose columns are all still empty while its raw item names one, so
+    after the first boot it finds nothing; no flag. A fresh box gets the
+    columns from create_all. Schema a request needs: `run`, both entrypoints."""
+    db = SessionLocal()
+    try:
+        for col in ("equipment_code", "equipment_name", "inventory_number"):
+            db.execute(text(f"ALTER TABLE arc_legacy_requests ADD COLUMN IF NOT EXISTS {col} VARCHAR"))
+        db.execute(text(
+            "UPDATE arc_legacy_requests "
+            "SET equipment_code = NULLIF(btrim(raw->>'equipment_code'), ''), "
+            "    equipment_name = NULLIF(btrim(raw->>'equipment_name'), ''), "
+            "    inventory_number = NULLIF(btrim(raw->>'inventory_number'), '') "
+            "WHERE equipment_code IS NULL AND equipment_name IS NULL AND inventory_number IS NULL "
+            "  AND (NULLIF(btrim(raw->>'equipment_code'), '') IS NOT NULL "
+            "    OR NULLIF(btrim(raw->>'equipment_name'), '') IS NOT NULL "
+            "    OR NULLIF(btrim(raw->>'inventory_number'), '') IS NOT NULL)"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] arc-legacy equipment columns skipped: {exc}")
+    finally:
+        db.close()
+
+
 CELLS_IN_LOAD_FLAG = "cells_in_load_from_units_2026_10_04_v1"
 
 

@@ -91,7 +91,7 @@ export default function Notifications() {
       <div className="w-full max-w-3xl mx-auto space-y-4">
         {/* Opened from the bell, never from the menu — the way back to the page
             the bell was pressed on. */}
-        <BackButton className="-mb-2" />
+        <BackButton />
         {phone ? (
           <>
             {/* A phone: the two views fill the row as its navigation (44px

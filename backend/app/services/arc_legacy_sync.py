@@ -112,6 +112,7 @@ _UPSERT_COLS = (
     "longitude", "deny_reason", "sended_to_sap", "photo_report", "comment_report",
     "document_url", "has_other_active", "other_active_count", "client_name",
     "warehouse_id", "warehouse_name",
+    "equipment_code", "equipment_name", "inventory_number",
     "raw", "synced_at", "missing_since",
 )
 

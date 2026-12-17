@@ -27,12 +27,12 @@ export default function People() {
           to the search for a link opened cold. */}
       {employeeId ? (
         <>
-          <BackButton to="/people" className="mb-2" />
+          <BackButton to="/people" />
           <PersonCard key={employeeId} eid={employeeId} />
         </>
       ) : (
         <>
-          {fromName && <BackButton to="/people" className="mb-2" />}
+          {fromName && <BackButton to="/people" />}
           <PeopleSearch />
         </>
       )}

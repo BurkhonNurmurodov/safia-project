@@ -8,9 +8,10 @@ import { hasOpenDialog } from "../components/ui/dialogLayers";
  *
  * Without it that corner says «Close»: on a page opened by drilling in (a cell,
  * a person, a day report) the reader's natural «back» closes the WHOLE app.
- * `BackButton` (components/ui/BackButton.jsx) calls this with the same action
- * its on-page button runs, so both go to the same place; a full-screen page
- * with no Layout (a guide) calls it directly.
+ * The app bar's back (components/layout/HeaderBack.jsx) calls this with its
+ * own action, so both go to the same place — and inside Telegram the bar
+ * draws no arrow of its own, this one IS the back; a full-screen page with no
+ * Layout (a guide) calls it directly.
  *
  * ONE dispatcher is attached to Telegram, once: Telegram fires every handler
  * given to `onClick`, so two pages (or two copies of the button on one page —
@@ -29,6 +30,12 @@ function webApp() {
   const tg = window.Telegram?.WebApp;
   if (!inTelegram() || !tg?.BackButton || !tg.isVersionAtLeast?.("6.1")) return null;
   return tg;
+}
+
+/** Is Telegram's own Back button there to drive? Then the app bar draws no
+ *  back of its own (it would be a second arrow on the same screen). */
+export function telegramBackAvailable() {
+  return webApp() !== null;
 }
 
 function dispatch() {

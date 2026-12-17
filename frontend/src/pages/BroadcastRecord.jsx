@@ -161,7 +161,7 @@ export default function BroadcastRecord() {
     return list;
   }, [people, only, q, tl]);
 
-  const back = <BackButton to="/panel/broadcast" label={t("admin.broadcast.recBack")} className="mb-2" />;
+  const back = <BackButton to="/panel/broadcast" label={t("admin.broadcast.recBack")} />;
 
   if (isLoading) {
     return (

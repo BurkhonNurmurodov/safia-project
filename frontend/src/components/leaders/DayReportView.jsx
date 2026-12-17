@@ -750,7 +750,7 @@ export default function DayReportView({ uid, embedded = false }) {
         style={embedded ? undefined : { maxWidth: 760 }}>
         {/* ── who and when ──────────────────────────────────────────────── */}
         {!embedded && ownPhone && (
-          <div className="rounded-2xl px-4 pt-1.5 pb-3.5"
+          <div className="rounded-2xl px-4 py-3.5"
             style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
             <BackButton label={T.back} />
             <h1 className="text-xl font-bold leading-tight flex items-center gap-2 flex-wrap"
@@ -770,7 +770,7 @@ export default function DayReportView({ uid, embedded = false }) {
         {!embedded && !ownPhone && (
           <div className="rounded-2xl px-4 py-3.5"
             style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-            <BackButton label={T.back} className="mb-1" />
+            <BackButton label={T.back} />
             <h1 className="text-lg font-bold leading-tight flex items-center gap-2"
               style={{ color: "var(--text-1)" }}>
               <User size={18} style={{ color: "var(--brand)" }} />{data.leader || "—"}
