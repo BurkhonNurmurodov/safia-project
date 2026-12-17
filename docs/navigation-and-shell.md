@@ -496,40 +496,52 @@ on any screen, several colours with none of them taking the page over.
 
 See `docs/leader-phone.md` — a leader's phone menu named for the job («Bugun · Havotirlar · Ish grafigi · Kutish · Natijam»), the «Bugun» landing, the app bar and the profile popover on a phone. md+ is unchanged.
 
-## The way back from a drilled-in page — `BackButton` (2026-12-17)
+## The back button — in the app bar, on every page, in every opening (2026-12-17)
 
-The operator: «Add back buttons everywhere where it's needed». A page opened by
-DRILLING IN — a cell, a person, an SKU, a brigadir, a task, a report, an appeal,
-a lesson, a broadcast record — is on no menu, so without a way back the reader
-(on a phone in Telegram, whose top-left corner says «Close») either closes the
-whole app or digs the parent out of ☰ and loses its filters and scroll.
+The operator: «Add back buttons everywhere where it's needed», then, the same
+day, on the first cut (an «← Orqaga» in the page and Telegram's own Back):
+«we don't always use telegram. We also use mobile apps and websites. I've also
+separated this website as an app and it doesn't have the native back buttons.
+Always remember. The app isn't for only one type of opening.» An installed
+website window has no browser chrome, so without the app's own back a reader
+who followed a link (a report figure, a chart, a name, a cell) had no way back
+at all.
 
-- **ONE template, `components/ui/BackButton.jsx`** — «← Orqaga» at the top of
-  the content (38px, 44px on a phone, `--text-2`). It goes back to the page the
-  reader came from (`navigate(-1)` while React Router's `history.state.idx` > 0)
-  and, on a page opened cold (a bot button, a shared link, a reload), to `to` —
-  its parent list, or «/» where the route is open to every role (a cell, a
-  leader's report). `useGoBack(to)` (`hooks/useGoBack.js`) is the same action
-  for an error screen's button. `label` names the place where the page always
-  goes to one; `onClick` replaces the action for a back that is not «the page
-  before» (a lesson → «Darslar», a brigadir's day → the shift's board on that
-  day, the KPI preview → «Liderlar KPI»).
-- **Telegram's own Back button follows it** (`hooks/useTelegramBack.js`): shown
-  while a `BackButton` is mounted, hidden when none is, running the same action.
-  ONE dispatcher is attached to Telegram (it fires every handler it was given),
-  the newest mounted caller answers. **With a dialog open it closes the TOP
-  dialog** — an Escape sent to it, so a draft still asks first — and the page
-  stays. The full-screen guide (`EducationGuide`) uses the hook directly.
-- **Where it stands** — added: the person card `/people/:id` and a name pressed
-  elsewhere (`/people?find=`), the own profile `/profile`, `/notifications` (the
-  bell's page). Moved onto the template from hand-rolled copies: `/cells/:id`,
-  `/skus/view`, `/brigadir/:id` (now in its loading and not-found states too),
-  `/tg-user/:tid`, `/targets/:id`, `/hub-tasks/:id`, `/assessment/:id`,
-  `/education/:id`, `/broadcast/:id`, `/profile/:ptype/:pid` (it always went to
-  «Profillar»; now to the org chart or a person's card when opened from there),
-  the day report and unit report (a bare `navigate(-1)` that did NOTHING on a
-  report opened from a bot message), the appeal chat, `/daily?manager_id=`, the
-  KPI preview. The 404's «Ortga» shows only where a page stands behind it.
-- **A menu page gets none** — the sidebar is the way out; `/panel/<id>` pages
-  are menu pages (`ADMIN_NAV`). The camera (`/proof/camera`) and
-  `/broadcast-receivers` keep their own full-screen chrome.
+- **THE back is in the app bar** — `components/layout/HeaderBack.jsx`, an
+  arrow chip between the launcher button and the title (☰ · ⊞ · ← · title on a
+  phone, 44px like its neighbours). It shows on **every page that has a page of
+  ours behind it** (React Router's `history.state.idx` > 0) — menu pages
+  included — in a browser tab, the installed app window, the Android app.
+  Inside Telegram the bar draws no arrow: Telegram's own Back button at the top
+  of the mini app (and Android's back gesture there) runs the same action
+  (`hooks/useTelegramBack.js`), so a phone never shows two; a Telegram too old
+  for that button (< 6.1) gets the bar's arrow.
+- **A page that is OPENED by drilling in declares its back** with
+  `components/ui/BackButton.jsx` (`hooks/usePageBack.js`): it renders nothing
+  in the page — it hands the bar `to` (where the page goes when opened COLD: a
+  bot button, a shared link, a reload — its parent list, or «/» where the route
+  is open to every role), `label` (the arrow's tooltip and screen-reader name)
+  and `onClick` (a back that is not «the page before»: a lesson → «Darslar», a
+  brigadir's day → the shift's board on that day, the KPI preview → «Liderlar
+  KPI»). With a declaration the arrow stands even with nothing behind the page.
+  Outside a Layout (no bar) `BackButton` still draws its own «← Orqaga».
+  `useGoBack(to)` (`hooks/useGoBack.js`) is the same action for an error
+  screen's button.
+- **It asks before leaving unsaved work**: the bar's back goes through the
+  leave guard (`useGuardedNavigate`, which now takes `-1`), like any link.
+- **Telegram's Back with a dialog open closes the TOP dialog** — an Escape sent
+  to it, so a draft still asks first — and the page stays. ONE dispatcher is
+  attached to Telegram (it fires every handler it was given); the newest
+  registration answers. The full-screen guide (`EducationGuide`) uses the hook
+  directly.
+- **Pages that declare a back**: `/cells/:id`, `/skus/view`, `/brigadir/:id`
+  (its loading and not-found states too), `/people/:id` and a name pressed
+  elsewhere (`/people?find=`), `/profile` and `/profile/:ptype/:pid`,
+  `/notifications`, `/tg-user/:tid`, `/targets/:id`, `/hub-tasks/:id`,
+  `/assessment/:id`, `/education/:id`, `/broadcast/:id`, the day and unit
+  reports (whose bare `navigate(-1)` did nothing on a report opened from a bot
+  message), the appeal chat, `/daily?manager_id=`, the KPI preview. Their
+  hand-rolled in-page «← Orqaga» copies are gone. The 404's «Ortga» shows only
+  where a page stands behind it.
+- The camera (`/proof/camera`) and `/broadcast-receivers` keep their own
+  full-screen chrome.

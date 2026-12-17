@@ -2182,9 +2182,9 @@ export default function Profile() {
           viewport breakpoint would split a 460px column in two. */}
       <div className="@container mx-auto w-full max-w-4xl">
         {/* Opened from the avatar menu, a register row, the org chart or a
-            person's card — never from the menu — so the way back is here: to
-            that page, or (a link opened cold) to the register / the home page. */}
-        <BackButton to={fromRegister ? "/panel/profiles" : "/"} className="mb-2" />
+            person's card — never from the menu — so its back (in the app bar)
+            stands even on a link opened cold: to the register / the home page. */}
+        <BackButton to={fromRegister ? "/panel/profiles" : "/"} />
         {fromRegister
           ? <AdminProfile ptype={ptype} pid={pid} fromRegister />
           : canManage ? <AdminProfile /> : <MyProfile />}

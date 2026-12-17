@@ -112,7 +112,7 @@ export default function SkuDetails() {
     retry: (n, e) => e?.response?.status !== 404 && n < 2,
   });
 
-  const back = <BackButton to="/skus" className="mb-2" />;
+  const back = <BackButton to="/skus" />;
 
   if (!key || isError) {
     const gone = !key || error?.response?.status === 404;

@@ -15,7 +15,7 @@ import { LeaveGuardCtx as Ctx } from "../../hooks/useLeaveGuard";
  *     bell's rows, a link inside the page itself — caught by one click
  *     listener, so a new link anywhere is covered without knowing about it;
  *   - `useGuardedNavigate()` — for a control that navigates in code (the
- *     header search's results).
+ *     header search's results, the app bar's back — `-1` asks too).
  * A link to the SAME path (a query change) never asks: the page stays mounted
  * and the draft with it. Not covered, as before: the browser's back gesture
  * (that needs a data router's useBlocker) and closing the tab.
@@ -59,14 +59,19 @@ export function LeaveGuardProvider({ children }) {
       e.preventDefault();
       e.stopPropagation();
       const url = new URL(a.href, window.location.href);
-      setPending(url.pathname + url.search + url.hash);
+      setPending({ to: url.pathname + url.search + url.hash });
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [dirty, leaves]);
 
+  // A number is a step through the history (the app bar's back, -1): it
+  // always leaves the page, so it asks like a link to another page.
   const guardedNavigate = useCallback((to, opts) => {
-    if (dirty && typeof to === "string" && leaves(to)) { setPending(to); return; }
+    if (dirty && (typeof to === "number" || (typeof to === "string" && leaves(to)))) {
+      setPending({ to, opts });
+      return;
+    }
     navigate(to, opts);
   }, [dirty, leaves, navigate]);
 
@@ -82,10 +87,10 @@ export function LeaveGuardProvider({ children }) {
         confirmLabel={t("admin.unsavedDiscard")}
         onCancel={() => setPending(null)}
         onConfirm={() => {
-          const to = pending;
+          const { to, opts } = pending;
           setPending(null);
           setDirtyIds(new Set());
-          navigate(to);
+          navigate(to, opts);
         }}
       />
     </Ctx.Provider>

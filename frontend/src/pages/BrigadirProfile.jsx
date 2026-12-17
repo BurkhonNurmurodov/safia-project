@@ -230,7 +230,7 @@ export default function BrigadirProfile() {
 
   // Opened from a brigadir's name on a board — back to it; a link opened cold
   // goes to «Umumiy ko'rinish», the page this one belongs to.
-  const back = <BackButton to="/overview" className="mb-2" />;
+  const back = <BackButton to="/overview" />;
 
   if (isLoading) {
     return (

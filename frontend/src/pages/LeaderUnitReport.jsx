@@ -286,7 +286,7 @@ export default function LeaderUnitReport() {
         {/* ── whose unit, which day ─────────────────────────────────────── */}
         <div className="rounded-2xl px-4 py-3.5"
           style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          <BackButton label={T.back} className="mb-1" />
+          <BackButton label={T.back} />
           <h1 className="text-lg font-bold leading-tight flex items-center gap-2"
             style={{ color: "var(--text-1)" }}>
             <UsersRound size={18} style={{ color: "var(--brand)" }} />{data.supervisor || "—"}
