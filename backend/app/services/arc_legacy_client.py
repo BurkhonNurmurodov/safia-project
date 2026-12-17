@@ -522,6 +522,8 @@ def normalize_item(item: dict) -> dict:
         "client_name": _s(item.get("client_name")),
         "warehouse_id": _s(item.get("warehouse_id")),
         "warehouse_name": _s(item.get("warehouse_name")),
+        "cell_id": _s(item.get("cell_id")),
+        "cell_name": _s(item.get("cell_name")),
         "equipment_code": _s(item.get("equipment_code")),
         "equipment_name": _s(item.get("equipment_name")),
         "inventory_number": _s(item.get("inventory_number")),

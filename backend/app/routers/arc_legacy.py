@@ -17,7 +17,8 @@ never deleted, never counted by default.
 From 2026-10-05 the page is TWO tabs over this one register, as /arc is:
 «Barchasi» and «Yacheykalar bo'yicha». The link between IT's ticket and this
 platform's cell is the ticket's ``warehouse_name`` — the new app's field from
-29 Sep 2026, the cell's Verifix code in front («8920 Цех Выпекания») —
+29 Sep 2026, the cell's Verifix code in front («8920 Цех Выпекания»), sent as
+``cell_name`` from 13 Nov and read as one with it (see ``_R``) —
 read by ``arc_cells.warehouse_code_expr`` into ``cell_code`` and resolved to
 the cell's brigadir and leader through the same ``arc_cells`` walk /arc uses.
 The cells tab carries /arc's two narrowings of its own — ``cells_only`` and the
@@ -78,6 +79,8 @@ NOT_CONFIGURED_MSG = ("The old ARC API is not connected. Add ARC_USERNAME/ARC_PA
 #   created + ftime h → deadline (the old page's derived due moment)
 #   brigada           → master (IT's crew) · user → client (who filed it)
 #   division          → warehouse (the bo'linma; its trailing digits are the cell)
+# (the new app's own rows read `warehouse_*`, else `cell_*` — the same place
+# under IT's newer field name, from 13 Nov 2026)
 # Category and crew are keyed by NAME on both sides (`category_id` /
 # `master_id` carry the name), so «Вентиляция» in either app is one option,
 # one chart bar, one filter pick. IT's TEST categories stay out, as on the old
@@ -108,6 +111,14 @@ def _R():
     by_name = {
         "category_id": func.coalesce(N.category_name, N.category_id),
         "master_id": func.coalesce(N.master_name, N.master_id),
+        # The bo'linma: IT sent it as `warehouse_*` from 29 Sep 2026 and as
+        # `cell_*` from 13 Nov (warehouse's last ticket 21 Nov) — one place
+        # under two field names, so the register reads warehouse, else cell,
+        # and the cell code, the «Bo'linma» column, its search, sort, chart and
+        # Excel follow whichever the ticket carries. The mirror keeps both
+        # columns as IT sent them.
+        "warehouse_id": func.coalesce(N.warehouse_id, N.cell_id),
+        "warehouse_name": func.coalesce(N.warehouse_name, N.cell_name),
     }
     old = {
         "id": -A.id,
@@ -941,15 +952,17 @@ def get_analysis(
         return out
 
     # ── the register view: where from (the warehouse), how fast, which crew ──
+    # Grouped by NAME: IT gave one workshop a new uuid when `warehouse_*`
+    # became `cell_*` (13 Nov 2026), and two ids under one name are one bar.
     divisions = [
-        {"id": wid or name, "name": name, "total": int(n), "done": _n(dn),
+        {"id": name, "name": name, "total": int(n), "done": _n(dn),
          "open": _n(op), "overdue": _n(ov), "cancelled": _n(cc)}
-        for wid, name, n, dn, op, ov, cc in (
+        for name, n, dn, op, ov, cc in (
             base.filter(R.warehouse_name.isnot(None))
-            .with_entities(R.warehouse_id, R.warehouse_name, func.count(R.id),
+            .with_entities(R.warehouse_name, func.count(R.id),
                            _sum(D["is_closed"]), _sum(D["is_open"]),
                            _sum(D["overdue_now"]), _sum(D["is_cancelled"]))
-            .group_by(R.warehouse_id, R.warehouse_name)
+            .group_by(R.warehouse_name)
             .order_by(func.count(R.id).desc()).all())
     ]
     out["divisions"] = divisions[:_TOP]

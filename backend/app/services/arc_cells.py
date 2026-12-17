@@ -79,6 +79,9 @@ def code_expr():
 # reading, because the first sample is all anybody has seen and IT spelled the
 # same fact at the end for years; the leading one wins when both are there.
 # Exactly four digits either way: «89201 …» names no cell.
+# From 13 Nov 2026 IT sends the same names as `cell_name` (warehouse's last
+# ticket 21 Nov); /arc's register projects warehouse, else cell, into
+# `warehouse_name` (routers/arc_legacy._R), so this rule reads both.
 _RE_LEAD = re.compile(r"^\s*(\d{4})(?:\D|$)")
 _SQL_LEAD = r"^([0-9]{4})(?:[^0-9]|$)"
 

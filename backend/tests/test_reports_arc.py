@@ -163,6 +163,23 @@ class ArcCountTest(unittest.TestCase):
         self.assertEqual(self._count(shift=1), {"2026-10": 1, "2026-11": 2})
         self.assertEqual(self._count(shift=2, scoped=[1]), {"2026-10": 0, "2026-11": 0})
 
+    def test_a_ticket_naming_its_place_as_cell_name_reaches_its_cell(self):
+        # From 13 Nov 2026 IT sends the bo'linma as `cell_name` and no
+        # warehouse; the register reads warehouse, else cell (arc_legacy._R).
+        self._seed()
+        from app.models import ArcLegacyRequest
+        when = datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
+        self.db.add_all([
+            ArcLegacyRequest(remote_id="c1", normalized_status="new", created_at=when,
+                             cell_name="0028 Мойка 1 смена"),
+            # Both there: the warehouse is read.
+            ArcLegacyRequest(remote_id="c2", normalized_status="new", created_at=when,
+                             warehouse_name="Цех 0031", cell_name="0028 Мойка"),
+        ])
+        self.db.commit()
+        self.assertEqual(self._count(scoped=[1]), {"2026-10": 1, "2026-11": 3})
+        self.assertEqual(self._count(scoped=[2]), {"2026-10": 1, "2026-11": 3})
+
     def test_an_empty_mirror_is_no_answer(self):
         self.assertEqual(self._count(), {"2026-10": None, "2026-11": None})
 

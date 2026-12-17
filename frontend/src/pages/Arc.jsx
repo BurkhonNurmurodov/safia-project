@@ -11,7 +11,8 @@
 // From 5 Oct 2026 it is TWO tabs over one register, exactly as /arc is:
 // «Barcha so'rovlar» and «Yacheykalar bo'yicha». A ticket reaches our cell
 // through the new app's `warehouse_name` (from 29 Sep 2026, the cell's Verifix
-// code in front — services/arc_cells.warehouse_code_expr), which the backend
+// code in front — services/arc_cells.warehouse_code_expr; sent as `cell_name`
+// from 13 Nov and served in `warehouse_name` all the same), which the backend
 // serves as `cell_code` with a `cells` map naming each cell's brigadir and
 // leader.
 import { useEffect, useMemo, useRef, useState } from "react";

@@ -4099,6 +4099,13 @@ class ArcLegacyRequest(Base):
     # NULL on every ticket filed before IT added it.
     warehouse_id            = Column(String, nullable=True)
     warehouse_name          = Column(String, nullable=True)
+    # From 13 Nov 2026 IT's app names the same place as `cell_id` /
+    # `cell_name` instead («8920 Цех Выпекания» — the same names, under new
+    # uuids), and `warehouse_name` stops (its last ticket 21 Nov). Kept as IT
+    # sends it; the register reads warehouse, else cell, as ONE «Bo'linma»
+    # (routers/arc_legacy._R).
+    cell_id                 = Column(String, nullable=True)
+    cell_name               = Column(String, nullable=True)
     # The machine the ticket is about, as IT's app names it (seen 2026-12-17,
     # on few tickets so far): `equipment_code` is the INV code in the format of
     # the «Uskunalar» register («13000551»), `inventory_number` IT's own

@@ -458,11 +458,26 @@ untouched.
   Two names on purpose: «INV-kod» is the register's number, «Inventar raqami»
   IT's — never merged into one column. `cell_equipment_id`, and matching a code
   to its «Uskunalar» row, are not built.
-- **Seen the same day, not acted on:** the list stopped filling
-  `warehouse_name` after 21 Nov 2026 (newest filled ticket that day) and sends
-  `cell_id` / `cell_name` instead (1,754 of the newest 3,000). The cell is read
-  off `warehouse_name` alone (`arc_cells.warehouse_code_expr`), so tickets filed
-  since then probably reach no cell on «Yacheykalar bo'yicha» — unchecked.
+- **The bo'linma is `warehouse_name`, else `cell_name`** (2026-12-17, the
+  operator: «Map tickets by cell»). From 13 Nov 2026 IT's app names the place as
+  `cell_id` / `cell_name` — the SAME names («8920 Цех Выпекания», cell code in
+  front), under new uuids — and `warehouse_name` stops (its last ticket 21 Nov):
+  read off production that day, 1,655 of the 1,661 Uchtepa tickets since 15 Nov
+  carried `cell_name` and one a warehouse, so a month of tickets had reached no
+  cell on «Yacheykalar bo'yicha». The leading-four-digit rule reads 1,662 of
+  the 1,766 tickets with a `cell_name`; the other 104 name departments («Служба
+  АРС», «Департамент СБ», «Отдел логистики» …) and stay «no cell», rightly.
+  Stored as IT sends it — two columns `cell_id` / `cell_name`
+  (`startup.add_arc_legacy_cell_columns`, `run` in both entrypoints, filled once
+  from `raw`), mapped by `normalize_item`, rewritten by every upsert, known to
+  the attribute census — and read as ONE place by the register: `_R()` projects
+  `warehouse_name` = coalesce(warehouse, cell) and `warehouse_id` likewise, so
+  the cell code (`arc_cells.warehouse_code_expr`), the «Bo'linma» column, its
+  search, sort, filters, the Excel and the ticket window follow whichever field
+  the ticket carries, with no reader changed. The «Bo'linma» chart on «Tahlil»
+  groups by NAME from then on — a workshop's old warehouse uuid and its new cell
+  uuid are one bar. Two names under two uuids each («7314 Макаронс», «6711
+  Скл.охлождения») are one bar too.
 - **Two tabs, as on /arc** (2026-10-05, the operator: «just like the other ARC
   page») — «Barcha so'rovlar» (the register, now with «Bo'linma» and
   «Yacheyka» columns) and «Yacheykalar bo'yicha» (fixed columns № · brigadir

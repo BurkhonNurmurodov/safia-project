@@ -2379,6 +2379,37 @@ def add_arc_legacy_warehouse_columns() -> None:
         db.close()
 
 
+def add_arc_legacy_cell_columns() -> None:
+    """2026-12-17: from 13 Nov 2026 IT's request app names the place a ticket
+    is about as `cell_id` / `cell_name` («8920 Цех Выпекания», the same names
+    `warehouse_name` carried, under new uuids) and stops sending
+    `warehouse_name` (its last ticket 21 Nov) — so a month of tickets reached
+    no cell on «Yacheykalar bo'yicha» (read off production that day: 1,655 of
+    the 1,661 Uchtepa tickets since 15 Nov carry `cell_name`, one carries a
+    warehouse). Two columns, then a fill from the `raw` item every row already
+    keeps, so the register links them at once instead of after the next full
+    walk; the register reads warehouse, else cell (routers/arc_legacy._R). The
+    fill only touches a row whose column is still empty while its raw item
+    names a cell, so after the first boot it finds nothing; no flag. A fresh
+    box gets the columns from create_all. Schema a request needs: `run`, both
+    entrypoints."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE arc_legacy_requests ADD COLUMN IF NOT EXISTS cell_id VARCHAR"))
+        db.execute(text("ALTER TABLE arc_legacy_requests ADD COLUMN IF NOT EXISTS cell_name VARCHAR"))
+        db.execute(text(
+            "UPDATE arc_legacy_requests "
+            "SET cell_id = NULLIF(btrim(raw->>'cell_id'), ''), "
+            "    cell_name = NULLIF(btrim(raw->>'cell_name'), '') "
+            "WHERE cell_name IS NULL AND NULLIF(btrim(raw->>'cell_name'), '') IS NOT NULL"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] arc-legacy cell columns skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_arc_legacy_equipment_columns() -> None:
     """2026-12-17: IT's request app names the machine a ticket is about —
     `equipment_code` (the INV code, the «Uskunalar» register's format),
