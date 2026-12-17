@@ -418,6 +418,14 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(text, ec.prompt(n_images=3, name="Mikser", mode="setup"))
         self.assertIn("REGISTER one piece of equipment", text)
         self.assertTrue(ec.setup_ok(v))
+        # 2026-12-17: a setup is never told the register's name, so the photos
+        # are never refused for not looking like it; a daily text still is
+        self.assertNotIn("Mikser", text)
+        self.assertNotIn("different kind of thing", text)
+        self.assertEqual(text, ec.prompt(n_images=3, mode="setup"))
+        self.assertNotIn("Mikser", ec.prompt(n_images=3, name="Mikser", mode="setup", kind="dirty", machine=3))
+        self.assertIn("Mikser", ec.prompt(n_images=1, name="Mikser", mode="match", machine=3, dirty=3))
+        self.assertIn("Mikser", ec.prompt(n_images=1, name="Mikser"))
         with self.assertRaises(ValueError):
             ec.judge_setup([], assign=_assign())
 

@@ -207,7 +207,17 @@ def prompt(*, n_images: int, name: str = "", note: str = "",
     photos show THAT machine; «setup» asks whether the photos of the set of
     `kind` (:data:`SET_KINDS`) are all of ONE machine — the machine of its other
     set, when `machine` / `dirty` photos of that one are given. «check» is the
-    text as it was."""
+    text as it was.
+
+    A SETUP is never told the name (2026-12-17, the operator on a refused
+    «Rastoyka Revent»: «Turn off this. It is a right device.»): the AI read
+    the register's name, decided the photos showed «a conveyor forming machine
+    instead of the Revent proofer» and refused the set as `off_topic`. The
+    specialist standing at the machine says which machine it is; the setup
+    asks only one machine, readable, clean / not clean. The daily «match» and
+    «check» texts still carry the name."""
+    if mode == "setup":
+        name = ""
     name = " ".join((name or "").split())[:200]
     note = " ".join((note or "").split())[:1000]
     refs = list(references)
@@ -669,7 +679,9 @@ def judge_setup(images: list, *, name: str = "", kind: str = "clean",
     («dirty»). Are they ONE machine — the machine of its other set, given as
     `machine` (clean) / `dirty` photos when it has one (`mixed` when not) —
     readable, and clean / showing residue? :func:`setup_ok` says whether it
-    registers. Raises as :func:`judge` does."""
+    registers. `name` is NOT sent (2026-12-17 — :func:`prompt`): a set is
+    never refused for not looking like the register's name. Raises as
+    :func:`judge` does."""
     images = [(i[0], i[1]) for i in images or [] if i and i[0]]
     if not images:
         raise ValueError("no photos to judge")

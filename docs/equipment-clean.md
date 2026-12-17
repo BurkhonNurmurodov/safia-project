@@ -950,3 +950,25 @@ camera-only; a daily round still is (the 2026-12-08 ruling stands for it).
   `test_a_setup_set_may_be_photos_the_specialist_already_has` (a set dated a
   month back is accepted with its clocks kept; the same photos on a daily
   round are still `old_photo`).
+
+### A set is never judged against the register's NAME (2026-12-17)
+
+A clean set of «Rastoyka Revent» came back «Rad etildi»: «The photos show a
+conveyor forming machine instead of the Revent proofer» — `off_topic`, because
+the setup text named the machine and told the model that a plainly different
+kind of thing than the name is not the equipment. The operator: «Turn off
+this. It is a right device.»
+
+- **A setup is never told the name** (`equipment_clean.prompt`: `mode`
+  «setup» drops it, so no caller can send it): the specialist standing at the
+  machine says which machine it is. The set is still asked to be ONE machine
+  (the machine of its other set, when there is one — `mixed`), readable,
+  clean / showing residue; a set of photos that shows no equipment at all is
+  still `off_topic`.
+- **The daily texts are unchanged** — «match» and «check» still carry the
+  name.
+- The refused set stands as refused; the specialist sends it again (or
+  uploads the same photos — a rejected attempt is no set in force, so they
+  are not `same_photo`).
+- Test: `tests/test_equipment_clean.py`
+  `test_a_setup_asks_if_the_photos_are_one_machine`.
