@@ -340,6 +340,8 @@ try:
     artikova_a2733_group_a()            # 3 Dec: her other A2733 lines → group A
     from app.startup import artikova_a1280_from_a1281
     artikova_a1280_from_a1281()         # 17 Dec: her 2nd-shift team A1280 = A1281's lines
+    from app.startup import artikova_shift2_unit
+    artikova_shift2_unit()              # 17 Dec: her shift-2 unit takes A1280
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov (once,
     # mirrored from main.py).
     from app.startup import carry_plan_nov24

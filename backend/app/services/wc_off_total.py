@@ -17,9 +17,11 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-OFF: dict[str, frozenset] = {
-    "artikova masuda": frozenset({"A1280"}),
-}
+# Empty since 2026-12-17 (later the same day): A1280 left Artikova Masuda's
+# shift-1 unit for a unit of its own on shift 2 (`startup.artikova_shift2_unit`),
+# where it is the unit's whole загрузка — and a name entry would match that
+# unit too.
+OFF: dict[str, frozenset] = {}
 
 _TTL = 600.0
 _cache: dict = {"at": 0.0, "ids": {}}

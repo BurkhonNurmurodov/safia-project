@@ -781,3 +781,18 @@ reaches, the operator chose **out of ALL the unit's totals**.
   entry in `OFF`.
 - **Not covered**: the «ABC форма» Excel is a live-formula workbook over every
   row on the page, so its I1 / bandlik still include A1280's rows.
+
+**Superseded the same day — A1280 is a UNIT of its own on shift 2.** The
+operator, 2026-12-17: «open for her a 2nd workload file and it should go to the
+2nd shift. And put her name in 2 shift too and put A1280 team in the 2nd shift
+and remove it from the 1 shift». `startup.artikova_shift2_unit` (once, flag
+`oneshot:artikova_shift2_unit_dec17`) makes a unit «Artikova Masuda» with
+`shift` 2 on her plant, загрузка ON, id = the next free `managers.id`, no
+Verifix tie (the sync leaves an untied unit alone) and a browser login; copies
+her shift-1 unit's active A1280 lines into it field for field and re-joins
+their SAP figures from 17 Dec; and ARCHIVES those lines on the shift-1 unit
+(catalog frozen first — restorable, nothing deleted). `wc_off_total.OFF` is
+emptied: A1280 is the shift-2 unit's whole загрузка, and a name entry would
+reach that unit too. Two live units now carry her name — every one-shot that
+matches «Artikova Masuda» by name must also match the SHIFT. For her to open
+the shift-2 unit herself, her profile has to be linked to it (Profiles).

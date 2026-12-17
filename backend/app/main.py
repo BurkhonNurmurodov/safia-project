@@ -402,6 +402,8 @@ async def lifespan(app: FastAPI):
     later(artikova_a2733_group_a)            # 3 Dec: her other A2733 lines → group A
     from app.startup import artikova_a1280_from_a1281
     later(artikova_a1280_from_a1281)         # 17 Dec: her 2nd-shift team A1280 = A1281's lines
+    from app.startup import artikova_shift2_unit
+    later(artikova_shift2_unit)              # 17 Dec: her shift-2 unit takes A1280
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
     # what the 24th leaves empty (once; mirrored in passenger_wsgi.py).
     from app.startup import carry_plan_nov24

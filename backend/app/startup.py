@@ -18690,3 +18690,120 @@ def artikova_a1280_from_a1281() -> None:
         _dm_report("fail", title + " — berilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── 17 Dec (2): Artikova Masuda's SECOND unit, on shift 2, with team A1280 ──
+# The operator, 2026-12-17, after A1280 was copied into her shift-1 unit: «open
+# for her a 2nd workload file and it should go to the 2nd shift. And put her
+# name in 2 shift too and put A1280 team in the 2nd shift and remove it from
+# the 1 shift». So:
+#   * a new unit «Artikova Masuda» on shift 2, on her plant, загрузка ON,
+#     id = the next free managers.id, no Verifix tie (the sync leaves an
+#     untied unit alone, as it does Almaty's), a browser login made for it;
+#   * every active A1280 line of her shift-1 unit is copied into it field for
+#     field (A1281's own copy, made this morning), with today's SAP figures
+#     re-joined from the stored files;
+#   * those A1280 lines are ARCHIVED on the shift-1 unit (kept, restorable),
+#     the catalog frozen first, so the change counts from the shift in progress.
+ARTIKOVA_SHIFT2_FLAG = "oneshot:artikova_shift2_unit_dec17"
+
+
+def artikova_shift2_unit() -> None:
+    from datetime import date as _date
+    from sqlalchemy import func
+    from app import web_auth
+    from app.models import PPProduct
+    from app.services import action_log, pp_catalog
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · 2-smena bo'limi (A1280)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_SHIFT2_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_SHIFT2_FLAG).first():
+            db.rollback()
+            return
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        one = [m for m in units if m.shift == 1]
+        if len(units) != 1 or len(one) != 1:
+            why = f"«Artikova Masuda» bo'limlari: {[(m.id, m.name, m.shift) for m in units]}"
+            db.add(AppSetting(key=ARTIKOVA_SHIFT2_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Artikova shift 2: nothing done — {why}")
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+            return
+        src_unit = one[0]
+        mid1 = src_unit.id
+        pp_catalog.lock(db, [mid1])
+        lines = (db.query(PPProduct)
+                 .filter(PPProduct.manager_id == mid1, PPProduct.active.is_(True),
+                         func.upper(func.trim(PPProduct.work_center)) == "A1280")
+                 .order_by(PPProduct.sort_order, PPProduct.id).all())
+        if not lines:
+            why = "1-smena bo'limida A1280 pozitsiyasi yo'q"
+            db.add(AppSetting(key=ARTIKOVA_SHIFT2_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+            return
+        new_id = int(db.query(func.coalesce(func.max(Manager.id), 0)).scalar() or 0) + 1
+        unit = Manager(id=new_id, name=src_unit.name, shift=2, archived=False,
+                       zagruzka_on=True, factory_id=src_unit.factory_id)
+        db.add(unit)
+        db.flush()
+        web_auth.ensure_login(db, f"supervisor:{new_id}")
+        fields = ("sap_code", "name", "work_center", "op", "labor_time", "auto_fill",
+                  "wc_group", "uom", "cap_yellow", "cap_round", "cap_grey", "cap_bucket",
+                  "cap_box")
+        for i, p in enumerate(lines, start=1):
+            db.add(PPProduct(manager_id=new_id, sort_order=i, active=True,
+                             **{f: getattr(p, f) for f in fields}))
+        # off the shift-1 unit: archived, never deleted
+        eff = pp_catalog.freeze(db, mid1, "A1280 → shift-2 unit (one-shot)")
+        now = datetime.now(timezone.utc)
+        for p in lines:
+            p.active = False
+            p.archived_at = now
+            p.archived_by = "system · A1280 → 2-smena"
+            p.archived_from = eff
+        db.add(AppSetting(key=ARTIKOVA_SHIFT2_FLAG, value=f"unit {new_id} · {now.isoformat()}"))
+        db.commit()
+        rejoin = {}
+        try:
+            from app.routers.production import _rejoin_lines
+            pairs = {(p.sap_code, "A1280") for p in lines if (p.sap_code or "").strip()}
+            rejoin = _rejoin_lines(db, new_id, pairs, since=_date(2026, 12, 17),
+                                   commit=True, force=True)
+        except Exception as exc:  # noqa: BLE001 — the unit stands; SAP fills on the next upload
+            db.rollback()
+            rejoin = {"error": str(exc)[:200]}
+        try:
+            from app.services import cell_register
+            cell_register.after_commit()
+        except Exception:  # noqa: BLE001
+            pass
+        action_log.record_system(
+            "catalog", "unit.created_shift2",
+            target_kind="profile", target_id=f"supervisor:{new_id}",
+            target_name=src_unit.name, unit_id=new_id, unit_name=src_unit.name,
+            details=[("shift", 2), ("lines", len(lines)), ("from_unit", mid1),
+                     ("archived_from", eff.isoformat())],
+            reason="Operator, 2026-12-17: Artikova Masuda's 2nd-shift unit with team A1280")
+        print(f"[startup] Artikova shift 2: unit {new_id} made, {len(lines)} A1280 lines moved "
+              f"from unit {mid1} (archived there from {eff}); SAP rejoin {rejoin}")
+        _dm_report("ok", title,
+                   status=f"Yangi bo'lim №{new_id} (2-smena) · {len(lines)} ta pozitsiya A1280 da",
+                   rows=[("🏭", "1-smena bo'limi №" + str(mid1), [f"A1280 arxivlandi, {eff.isoformat()} dan"]),
+                         ("🔁", "SAP (17.12 dan)", [str(rejoin)])],
+                   notes=[("ℹ️", "Brigadir o'z Telegramida bu bo'limni ko'rishi uchun profilni "
+                                 "unga biriktirish kerak (Profillar).")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova shift 2 failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()
