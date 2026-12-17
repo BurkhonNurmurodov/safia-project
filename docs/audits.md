@@ -341,12 +341,26 @@ unit.»
     cell's unit here if Verifix lists them there, else «Brigadirsiz»; so is a
     cell Verifix does not carry or with no brigadir over it.
 - **AXO is ONE unit**: the panel's «Ахо» areas (as before) AND every cell
-  whose walk passes a subdivision named «АХО», or reaches only brigadirs with
-  an AXO job («Бригадир АХО 9 час» — `AXO_VFX`). Its places are kind `axo`:
-  out of the production headline, under «AXO va boshqa joylar» on the map,
-  with no shift. A room (an area naming a brigadir) is matched against the
-  units here AND the Verifix brigadirs no unit holds; an AXO brigadir's room
-  is AXO's.
+  with a subdivision named «АХО» ANYWHERE above it (`_axo_above`, to the top
+  of the tree), or whose nearest brigadirs are all AXO's — their org unit
+  under «АХО», or an AXO job («Бригадир АХО 9 час» — `AXO_VFX`). Verifix's
+  AXO, read from production on 2026-12-17: «Отдел АХО» < «Мойка 1/2/3
+  смена» < the 0020–0035 washing cells, whose brigadirs Yuldasheva Dilnoza
+  and Urazboyeva Ayimgul hold the PLAIN job «Бригадир» below the department
+  (so the first build, which looked for «АХО» only up to the nearest
+  brigadir, kept them as units of their own — fixed the same morning), and
+  «АХО (Келес)» (Axadxo'jayeva Kamila, 0036, 0037). All three are AXO, so
+  their units never show. Its places are kind `axo`: out of the production
+  headline, under «AXO va boshqa joylar» on the map, with no shift. A room
+  (an area naming a brigadir) is matched against the units here AND the
+  Verifix brigadirs no unit holds; an AXO brigadir's room is AXO's.
+- **What Verifix said on 2026-12-17 that the register does not** (the same
+  read): 2321, 7321, 7323 (Murodali Ochilov here — a «Лидер» on Verifix; «Цех
+  -14» holds no brigadir), 8210, 8311, 8610, 8611 (Raximova Kamola here;
+  «Цех -11 MIRMAXMUDOVA MUNIRA TEMIRBEKOVNA» holds no WORKING brigadir) and
+  8219 (Axmedova Munisa here; «Цех - AXMEDOVA MUNISA MUZAFFAR QIZI» neither)
+  are «Brigadirsiz»; 0822, 2531, 7231 («Цех -20», the 3rd shift) are nobody's
+  on both; 6621 is Turdiqulov Mirza's (O'razov Asqar's here).
 - **A cell is named by its «Egasi»** — the leader Verifix seats in it
   (`cell.owner`, `turnover.cell_map`) — not its «Boshqaruvchi»; a cell with
   no seat prints its code alone. `cell.leader` is still sent for a bundle

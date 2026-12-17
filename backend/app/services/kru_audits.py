@@ -74,10 +74,13 @@ def _avg(xs) -> Optional[float]:
 
 # ── whose unit: Verifix's ─────────────────────────────────────────────────────
 
-# AXO on Verifix: a subdivision named «АХО» on the walk up from a cell, or a
-# brigadir's job naming it («Бригадир АХО 9 час» — HR's grid in
+# AXO on Verifix: a subdivision named «АХО» anywhere above a cell or a
+# brigadir's org unit — «Отдел АХО» (Uchtepa's washing, «Мойка N смена» under
+# it, its brigadirs plain «Бригадир») and «АХО (Келес)», as Verifix stood on
+# 2026-12-17 — or a job naming it («Бригадир АХО 9 час» — HR's grid in
 # `category_compliance`). The panel's own «Ахо» areas are `AXO_WORKSHOP`'s.
 AXO_VFX = re.compile(r"\b(?:ахо|axo)\b", re.IGNORECASE)
+TREE_DEPTH = 12             # `verifix_org.plant_of`'s walk to the top
 NONE = {"unit": "none", "manager_id": None, "brigadir": None, "shift": None}
 AXO = {"unit": "axo", "manager_id": None, "brigadir": None, "shift": None}
 
@@ -107,11 +110,12 @@ class Org:
     reports' scope): the unit here tied to that person (`m:<id>`, named and
     shifted as that unit — one person heading two units is read in the cell's
     own), else the person as Verifix spells them (`v:<Verifix id>`, the cell's
-    shift here). It is AXO's when a subdivision on that walk is named «АХО» or
-    every brigadir it reaches holds an AXO job. Two production brigadirs on one
-    level: the one heading the cell's unit here, if Verifix lists them there,
-    else nobody's. A cell Verifix does not carry, or with no brigadir over it,
-    is «Brigadirsiz».
+    shift here). It is AXO's — ONE unit, whoever its brigadirs are — when a
+    subdivision named «АХО» stands anywhere above it, or every brigadir it
+    reaches is AXO's (such a subdivision above their org unit, or an AXO job).
+    Two production brigadirs on one level: the one heading the cell's unit
+    here, if Verifix lists them there, else nobody's. A cell Verifix does not
+    carry, or with no working brigadir over it, is «Brigadirsiz».
 
     `ok` False — no usable read stored: the cells register decides, which the
     live sync keeps to Verifix, and the page says so (`units_by`).
@@ -134,24 +138,38 @@ class Org:
             if m.vfx_employee_id:
                 self.by_vfx[m.vfx_employee_id].append(m.id)
 
-    def _job(self, vfx_id: Optional[str]) -> str:
-        e = self.emps.get(vfx_id or "") or {}
-        return verifix_org.job_name({"jobs": self.jobs}, e.get("job")) if e else ""
+    def _axo_above(self, nid: Optional[str]) -> bool:
+        """A subdivision named «АХО» from `nid` up to the top of the tree."""
+        k = ("axo", nid)
+        if k not in self._memo:
+            hit, cur = False, nid
+            for _ in range(TREE_DEPTH):
+                d = self.divs.get(cur or "")
+                if not d:
+                    break
+                if AXO_VFX.search(d.get("name") or ""):
+                    hit = True
+                    break
+                cur = d.get("parent")
+            self._memo[k] = hit
+        return self._memo[k]
 
-    def _walk(self, nid: str) -> tuple[bool, list]:
-        """(AXO?, the brigadirs) — the nearest level from the cell upward that
-        holds any; a level named «АХО» on the way makes it AXO's."""
+    def _axo_person(self, vfx_id: Optional[str]) -> bool:
+        """A Verifix brigadir of AXO's: their org unit under «АХО», or their job."""
+        e = self.emps.get(vfx_id or "") or {}
+        return bool(e) and (self._axo_above(e.get("unit"))
+                            or bool(AXO_VFX.search(verifix_org.job_name({"jobs": self.jobs}, e.get("job")))))
+
+    def _walk(self, nid: str) -> list:
+        """The brigadirs of the nearest level from the cell upward that holds any."""
         cur = nid
         for _ in range(verifix_org.BRIGADIR_DEPTH + 1):
             if not cur:
                 break
-            d = self.divs.get(cur) or {}
-            if AXO_VFX.search(d.get("name") or ""):
-                return True, []
             if self.holders.get(cur):
-                return False, self.holders[cur]
-            cur = d.get("parent")
-        return False, []
+                return self.holders[cur]
+            cur = (self.divs.get(cur) or {}).get("parent")
+        return []
 
     def _unit(self, b: dict, here: Optional[int]) -> dict:
         """A Verifix brigadir as this page's unit: the unit here tied to them
@@ -179,12 +197,12 @@ class Org:
         node = self.nodes.get(key)
         if not node:
             return NONE
-        axo, bs = self._walk(node["id"])
-        if axo:
+        if self._axo_above(node["id"]):
             return AXO
+        bs = self._walk(node["id"])
         if not bs:
             return NONE
-        prod = [b for b in bs if not AXO_VFX.search(b.get("job") or "")]
+        prod = [b for b in bs if not self._axo_person(b["id"])]
         if not prod:
             return AXO
         if len(prod) > 1:
@@ -200,7 +218,7 @@ class Org:
         out = []
         for info, sur, first in brigs:
             m = self.units.get(info["manager_id"])
-            if self.ok and m is not None and AXO_VFX.search(self._job(m.vfx_employee_id)):
+            if self.ok and m is not None and self._axo_person(m.vfx_employee_id):
                 out.append((AXO, sur, first))
             else:
                 out.append(({"unit": f"m:{info['manager_id']}", "manager_id": info["manager_id"],
@@ -214,7 +232,7 @@ class Org:
                     continue
                 w = [pa._skel(x) for x in pa._words(verifix_org.profile_name(b["name"]) or b["name"])][:2]
                 if len(w) == 2 and len(w[0]) >= 3 and w[1]:
-                    u = AXO if AXO_VFX.search(b.get("job") or "") else self._unit(b, None)
+                    u = AXO if self._axo_person(b["id"]) else self._unit(b, None)
                     out.append((u, w[0], w[1]))
         return out
 
@@ -407,8 +425,8 @@ def _headline(places: dict) -> tuple[list[dict], bool]:
 
 def _unit_of(p: dict) -> dict:
     """A unit: a brigadir (`m:` a unit here, `v:` one only Verifix holds),
-    AXO, the other places, nobody's. A Verifix-only brigadir's shift is the
-    one their places share (`_shifts`)."""
+    AXO, the other places, nobody's. A brigadir's shift is settled from their
+    places (`_shifts`)."""
     u = p["unit"]
     if u.startswith(("m:", "v:")):
         return {"key": u, "kind": "brig", "id": p["manager_id"], "name": p["brigadir"], "shift": p["shift"]}
@@ -416,10 +434,10 @@ def _unit_of(p: dict) -> dict:
 
 
 def _shifts(units: dict, shifts: dict) -> None:
-    """A `v:` unit's shift = the ONE shift its places stand in here (a room
-    has none), else none."""
+    """A brigadir's shift = the ONE shift their places stand in (a unit's own
+    when it has one; a room has none), else none."""
     for k, u in units.items():
-        if k.startswith("v:"):
+        if k.startswith(("m:", "v:")):
             s = (shifts.get(k) or set()) - {None}
             u["shift"] = next(iter(s)) if len(s) == 1 else None
 
