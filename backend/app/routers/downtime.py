@@ -175,19 +175,33 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
     # are the «тўхтаганда» numbers (the wait stopped the cell) and the `_ns`
     # fields the «тўхтамаганда» ones. The page tabs between them client-side, so
     # one fetch serves both and switching tabs costs no round-trip.
-    dt_total: dict[str, dict[str, float]] = {}
-    dt_by_cat: dict[str, dict[str, dict]] = {}
-    dt_total_ns: dict[str, dict[str, float]] = {}
-    dt_by_cat_ns: dict[str, dict[str, dict]] = {}
+    sh_total: dict[str, dict[str, float]] = {}
+    sh_by_cat: dict[str, dict[str, dict]] = {}
+    sh_total_ns: dict[str, dict[str, float]] = {}
+    sh_by_cat_ns: dict[str, dict[str, dict]] = {}
     cat_names_set: set[str] = set()
     for r in dt_rows:
         canon = alias.get(r.manager_name, r.manager_name)
-        dt_total.setdefault(canon, {})[r.date] = float(r.total_minutes or 0)
-        dt_by_cat.setdefault(canon, {})[r.date] = r.by_category or {}
-        dt_total_ns.setdefault(canon, {})[r.date] = float(r.total_minutes_ns or 0)
-        dt_by_cat_ns.setdefault(canon, {})[r.date] = r.by_category_ns or {}
+        sh_total.setdefault(canon, {})[r.date] = float(r.total_minutes or 0)
+        sh_by_cat.setdefault(canon, {})[r.date] = r.by_category or {}
+        sh_total_ns.setdefault(canon, {})[r.date] = float(r.total_minutes_ns or 0)
+        sh_by_cat_ns.setdefault(canon, {})[r.date] = r.by_category_ns or {}
         cat_names_set.update((r.by_category or {}).keys())
         cat_names_set.update((r.by_category_ns or {}).keys())
+
+    # From here on every day map is keyed by the UNIT, never by its name: one
+    # brigadir may run two units under one name (Artikova Masuda's shift 1 and
+    # shift 2, 2026-12-17), and name-keyed maps let the second unit drop the
+    # first one's days and then fail on them (a KeyError that took the whole
+    # page down, 2026-12-18). The sheet speaks names, so each unit starts from
+    # its OWN copy of its name's sheet days.
+    def _per_unit(by_name: dict) -> dict[int, dict]:
+        return {m.id: dict(by_name.get(m.name, {})) for m in managers}
+
+    dt_total = _per_unit(sh_total)
+    dt_by_cat = _per_unit(sh_by_cat)
+    dt_total_ns = _per_unit(sh_total_ns)
+    dt_by_cat_ns = _per_unit(sh_by_cat_ns)
 
     # Every unit answers with its CELLS from `idle_source.CELLS_FROM` on —
     # earlier where the register switched one by hand — the headcount-weighted
@@ -205,23 +219,21 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
     units = idle_source.cell_units(db)
     switched, lo = idle_source.switched_in_range(
         units, (m.id for m in managers), date_from, date_to)
-    derived_days: list[tuple[str, str]] = []      # (manager name, d_str) overridden
-    # (manager name, d_str) → the UNWEIGHTED Σ T per category, i.e. the
+    derived_days: list[tuple[int, str]] = []      # (unit id, d_str) overridden
+    # (unit id, d_str) → the UNWEIGHTED Σ T per category, i.e. the
     # numerator of the per-cell average. A day absent here fell through to its
     # own `by_category`, which is the sheet's whole-unit figure on a «Смена
     # отчёт» day and zeros on a cells day nobody filed — both correct numerators.
-    derived_sums: dict[tuple[str, str], tuple[dict, dict]] = {}
+    derived_sums: dict[tuple[int, str], tuple[dict, dict]] = {}
     if switched:
         derived = idle_source.unit_downtime(db, switched, lo, date_to)
-        by_id = {m.id: m for m in managers}
         for mid in switched:
-            name = by_id[mid].name
             for d_str in dates:
                 d_obj = datetime.strptime(d_str, "%d.%m.%Y").date()
                 if not idle_source.uses_cells(units, mid, d_obj):
                     continue
                 for bucket in (dt_total, dt_by_cat, dt_total_ns, dt_by_cat_ns):
-                    bucket.get(name, {}).pop(d_str, None)
+                    bucket.get(mid, {}).pop(d_str, None)
                 row = derived.get((mid, d_obj.isoformat()))
                 if not row or not row["cells_with_idle"]:
                     continue
@@ -241,24 +253,24 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
                     # without the Ojidaniya-only categories is exactly the sum
                     # of the remaining ones.
                     total_ns = float(sum(cats_ns.values()))
-                dt_total.setdefault(name, {})[d_str] = total
-                dt_by_cat.setdefault(name, {})[d_str] = cats
-                dt_total_ns.setdefault(name, {})[d_str] = total_ns
-                dt_by_cat_ns.setdefault(name, {})[d_str] = cats_ns
+                dt_total.setdefault(mid, {})[d_str] = total
+                dt_by_cat.setdefault(mid, {})[d_str] = cats
+                dt_total_ns.setdefault(mid, {})[d_str] = total_ns
+                dt_by_cat_ns.setdefault(mid, {})[d_str] = cats_ns
                 cat_names_set.update(cats.keys())
                 cat_names_set.update(cats_ns.keys())
-                derived_sums[(name, d_str)] = (sums, sums_ns)
-                derived_days.append((name, d_str))
+                derived_sums[(mid, d_str)] = (sums, sums_ns)
+                derived_days.append((mid, d_str))
 
     cat_names = sorted(cat_names_set)
     if kpi_only:
         cat_names = [c for c in cat_names if c not in OJIDANIYA_ONLY_CATS]
     # A derived breakdown names only the categories that were filed; pad it to
     # the page's column set so every row carries every column, as sheet rows do.
-    for name, d_str in derived_days:
+    for mid, d_str in derived_days:
         for c in cat_names:
-            dt_by_cat[name][d_str].setdefault(c, 0.0)
-            dt_by_cat_ns[name][d_str].setdefault(c, 0.0)
+            dt_by_cat[mid][d_str].setdefault(c, 0.0)
+            dt_by_cat_ns[mid][d_str].setdefault(c, 0.0)
 
     # Day-close state — here it decides only whether an unreported day counts as
     # a reported zero (see the loop below), not whether reported data is shown.
@@ -279,13 +291,13 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
             # report shows as soon as it syncs — open day or not. The day-close
             # gate still governs the silent case: only on a confirmed day does
             # "no report" mean a real zero rather than "not reported yet".
-            reported = d_str in dt_total.get(mgr.name, {})
+            reported = d_str in dt_total.get(mgr.id, {})
             if not reported and (mgr.id, d_obj) not in confirmed:
                 continue
-            total = dt_total.get(mgr.name, {}).get(d_str, 0.0)
-            cats = dt_by_cat.get(mgr.name, {}).get(d_str, {c: 0.0 for c in cat_names})
-            total_ns = dt_total_ns.get(mgr.name, {}).get(d_str, 0.0)
-            cats_ns = dt_by_cat_ns.get(mgr.name, {}).get(d_str, {c: 0.0 for c in cat_names})
+            total = dt_total.get(mgr.id, {}).get(d_str, 0.0)
+            cats = dt_by_cat.get(mgr.id, {}).get(d_str, {c: 0.0 for c in cat_names})
+            total_ns = dt_total_ns.get(mgr.id, {}).get(d_str, 0.0)
+            cats_ns = dt_by_cat_ns.get(mgr.id, {}).get(d_str, {c: 0.0 for c in cat_names})
             if kpi_only:
                 total = max(total - sum(float(cats.get(c) or 0) for c in OJIDANIYA_ONLY_CATS), 0.0)
                 total_ns = max(total_ns - sum(float(cats_ns.get(c) or 0) for c in OJIDANIYA_ONLY_CATS), 0.0)
@@ -312,7 +324,7 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
             })
             if with_avg:
                 den = cell_att.get((mgr.id, d_obj.isoformat()), 0)
-                num, num_ns = derived_sums.get((mgr.name, d_str), (cats, cats_ns))
+                num, num_ns = derived_sums.get((mgr.id, d_str), (cats, cats_ns))
                 rows[-1].update({
                     "cells_att": den,
                     "by_category_avg": (

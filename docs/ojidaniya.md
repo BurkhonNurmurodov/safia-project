@@ -1433,3 +1433,27 @@ plant-aware endpoint reads `?factory=` through `factory_scope.plants_query`
 paths, payloads and cache keys are unchanged — and every comparison of a
 row's plant is `in_plant` (server) / `inFactory` (browser). Template record:
 the «Factory (plant) switcher» row of CLAUDE.md.
+
+## Two units under ONE brigadir's name (2026-12-18)
+
+Artikova Masuda runs a shift-1 and a shift-2 unit under one name from
+2026-12-17 (`docs/production-catalog.md`). `routers/downtime._downtime` kept
+each unit's days in maps keyed by the brigadir's NAME (the «Смена отчёт» sheet
+speaks names), so the second unit dropped the first one's days and then failed
+on them with a `KeyError`: from that day everything `_downtime` answers —
+«Tahlil», «Toifalar bo'yicha», both their Excel files and the weekly deck —
+answered 500, and the page read «no data» for every plant. Found 2026-12-18 on the operator's «Ojidaniyas
+are not showing up»; production held ~30 approved waits and ~136 typed «Odam
+soni» a day all December.
+
+- **The day maps are keyed by the UNIT** (`manager_id`) from the sheet read on;
+  each unit starts from its own COPY of its name's sheet days (`_per_unit`), so
+  a twin can never drop or overwrite the other's.
+- **The page still draws ONE bar per name** — `summary` merges by name and
+  `Downtime.jsx`'s «Brigadir × kun» matrix keys by name on purpose; the twins'
+  rows and the «Toifalar bo'yicha» matrix (keyed by `manager_id`) show each
+  unit with its own shift.
+- `tests/test_downtime_twin_units.py` (Postgres) is the gate.
+- **Not fixed here**: `routers/brigadirs.py` (the загрузка's metrics) still keys
+  its ojidaniya day map by name — it does not fail, but the twin read last
+  overwrites the other's figure for the same day.
