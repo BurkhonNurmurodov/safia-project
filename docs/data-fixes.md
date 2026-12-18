@@ -1524,3 +1524,31 @@ name is reused, two of them change nothing and say so):
 
 She claims it by name at the bot's /login, or an admin gives her the browser
 login with «Yangi parol yaratish» on her profile page.
+
+## Artikova Masuda's night cell 2812 to her shift-2 unit (18 Dec, `startup.artikova_night_cell_to_shift2`)
+
+The operator, 2026-12-18, asking why her shift-1 row on /zagruzka stayed red
+after the 17 Dec split («we already divide it in two shifts … but it's still
+red»), then «yes move it too please i mean davomat». **The A cell is coloured
+by D = P − A** (red at 6+ points), and her A sat 7–24 points under P: the split
+moved the night team's WORK (A1280) to the shift-2 unit №32, but a worker's
+hours go to the unit of their Verifix CELL, and all her cells stayed on №2.
+Read off production (report door, 18 Dec): every day 14–16 Dec about 24 night
+workers («20-00 до 08-00», ~170 h) were on №2 — all of cell 2812 (15–17
+people), 7 in 2811, 1 in 7313.
+
+- **The one-shot** (flag `oneshot:artikova_2812_to_shift2_dec18`, once, both
+  entrypoints): cell 2812's SAP code A1281 → **A1280** (A1281 is shared with the
+  day cell 2811, and a shared team follows no single cell — `catalog_refusal`;
+  A1280 is the night team's own copy, archived on №2, live on №32), then its
+  brigadir → **№32**, a dated manual event from №32's NEXT opening (the night of
+  18 Dec), not the form's «later of the two openings» (№2's next morning) —
+  2812 has nobody on the day shift. №32 is untied from Verifix, so the sync
+  never suggests the cell back. It refuses (and DMs why) if the two units, the
+  cell's unit or its code are not as read.
+- **Not moved**: 17 Dec (already a filed day) and the night workers who sit in
+  DAY cells (2811's 7, 7313's 1) — moved into 2812 on Verifix, they follow by
+  themselves. The SAP code is a plain column, so cell-level past days read 2812
+  at A1280 (unit totals do not move).
+- **Still open**: both units carry one name, and /zagruzka keys its rows by
+  name (`routers/heatmap.py`), so their cells overwrite each other in one row.

@@ -807,4 +807,4 @@ more — «Zagruzka fayli» draws them as a pinned «Smena» toggle (1 / 2) on t
 bar, the pick riding as `manager_id` like a leader's unit switch. Every
 request the page makes goes through `_resolve_manager_id`, so typing, the
 «Odamlar soni» save and the Excel follow the pick. Her shift-1 login is enough;
-no second profile is needed.
+no second profile is needed. Her night cell 2812 joined the shift-2 unit on 18 Dec, so its workers' hours count there (`docs/data-fixes.md`).

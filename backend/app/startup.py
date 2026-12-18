@@ -19121,3 +19121,108 @@ def f2329_a2751_own_steps() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# ── 18 Dec: Artikova Masuda's night cell 2812 → her shift-2 unit (A1280) ────
+# The operator, 2026-12-18, on why her shift-1 row stays red on /zagruzka after
+# the 17 Dec split: «yes move it too please i mean davomat». The split moved
+# her night team's WORK (A1280) to the shift-2 unit (№32), but a worker's hours
+# go to the unit of their Verifix CELL, and every one of her cells stayed on
+# the shift-1 unit (№2) — so ~24 night workers' hours (~170 h a day, read off
+# production 14–16 Dec) still stood against the shift-1 unit's output, and A
+# fell 7–24 points under P.
+#
+# Cell 2812 is her NIGHT cell — everybody in it on «20-00 до 08-00» — and the
+# shift-2 unit is untied from Verifix, so the sync leaves a cell there alone
+# (`verifix_sync`: a cell whose unit is untied is never suggested back). So:
+#   * its SAP code A1281 → A1280: A1281 is shared with the day cell 2811 and a
+#     shared team follows no single cell (`catalog_refusal`); A1280 is the night
+#     team's own copy, archived on №2, live on №32;
+#   * its brigadir → №32, DATED from №32's next opening (tonight's night is
+#     shift-day 18.12), not the cell form's «later of the two openings» (№2's
+#     tomorrow morning): 2812 has nobody on the day shift, so nothing of №2's
+#     running day leaves with it.
+# 2811's 7 night workers and 7313's 1 stay on №2 — they sit in day cells;
+# moving them into 2812 on Verifix (HR) brings them along by itself.
+ARTIKOVA_NIGHT_CELL_FLAG = "oneshot:artikova_2812_to_shift2_dec18"
+
+
+def artikova_night_cell_to_shift2() -> None:
+    from app.models import Cell
+    from app.services import action_log, catalog_refusal, cell_links, cell_register
+    from app.services.latin_code import latin_code
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · 2812 → 2-smena bo'limi (davomat)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                   {"k": ARTIKOVA_NIGHT_CELL_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_NIGHT_CELL_FLAG).first():
+            db.rollback()
+            return
+
+        def refuse(why: str) -> None:
+            db.rollback()
+            db.add(AppSetting(key=ARTIKOVA_NIGHT_CELL_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Artikova 2812: nothing done — {why}")
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        one = [m for m in units if m.shift == 1]
+        two = [m for m in units if m.shift == 2]
+        if len(one) != 1 or len(two) != 1:
+            return refuse(f"bo'limlar: {[(m.id, m.shift) for m in units]}")
+        mid1, mid2 = one[0].id, two[0].id
+        cell = db.query(Cell).filter(Cell.verifix_code == "2812").with_for_update().first()
+        if cell is None or cell.archived_at is not None:
+            return refuse("2812 yacheykasi topilmadi")
+        if cell.manager_id != mid1:
+            return refuse(f"2812 №{cell.manager_id} bo'limida, №{mid1} emas")
+        if cell_register.norm_code(cell.sap_code or "") != "A1281":
+            return refuse(f"2812 SAP kodi {cell.sap_code}, A1281 emas")
+        old_code = cell.sap_code
+        cell.sap_code = latin_code("A1280")
+        db.flush()
+        eff, eff_at = cell_links.opening(db, mid2)
+        bad = catalog_refusal.shared_positions(db, cell, mid2, day=eff)
+        if bad is not None:
+            return refuse(f"katalog: {getattr(bad, 'message', bad)}")
+        ev = cell_links.record(db, cell, "manager_id", mid2, src="manual",
+                               by="system · 2812 → 2-smena",
+                               vfx={"sap_code_at_request": cell.sap_code},
+                               effective_from=eff, effective_at=eff_at)
+        db.add(AppSetting(key=ARTIKOVA_NIGHT_CELL_FLAG,
+                          value=f"2812 → unit {mid2} from {eff.isoformat()} · event "
+                                f"{getattr(ev, 'id', None)}"))
+        db.commit()
+        try:
+            cell_register.after_commit()
+        except Exception:  # noqa: BLE001
+            pass
+        action_log.record_system(
+            "cells", "cell.unit_night_to_shift2",
+            target_kind="cell", target_id=str(cell.id), target_name="2812",
+            unit_id=mid2, unit_name=two[0].name,
+            details=[("sap_code", f"{old_code} → A1280"), ("from_unit", mid1),
+                     ("to_unit", mid2), ("effective_from", eff.isoformat())],
+            reason="Operator, 2026-12-18: Artikova Masuda's night workers' attendance "
+                   "to her shift-2 unit")
+        print(f"[startup] Artikova 2812: A1281 → A1280, unit {mid1} → {mid2} from {eff}")
+        _dm_report("ok", title,
+                   status=f"2812: №{mid1} → №{mid2} (2-smena), {eff.strftime('%d.%m')} dan",
+                   rows=[("🔁", "SAP kodi", [f"{old_code} → A1280"]),
+                         ("🌙", "Davomat", ["2812 dagi tungi ishchilar soati 2-smena bo'limiga"])],
+                   notes=[("ℹ️", "2811 dagi 7 ta va 7313 dagi 1 ta tungi ishchi 1-smenada "
+                                 "qoladi — Verifix'da 2812 ga o'tkazilsa, o'zi ergashadi.")],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova 2812 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
