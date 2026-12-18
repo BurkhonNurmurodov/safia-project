@@ -43,7 +43,8 @@ page key `technologists`.
   in the reader's language: `dkk · biscuit · hot · cold · cake · warehouse`
   (ДКК, Бисквитный, Горячий, Холодный, Тортовый цех, Склад — the source app's
   list) and, from 16 Dec, `filling` («Начинка и хамирхона», the operator's new
-  department for the first cooling room), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
+  department for the first cooling room), from 18 Dec `meat` («Гўшт
+  маҳсулотлари» / «Мясные продукты», the freezer 0.12's), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
   it), floors `0 · 1 · 2`. A camera is free text (≤ 80), picked from the
   cameras known at that place or typed new.
 - **A temperature** is −100…100 with at most one decimal; a comma is a point.
@@ -266,13 +267,25 @@ Code: `services/tech_rooms.py` (checks, reads, the seed), `routers/tech_rooms.py
 with photos, `DELETE /{id}`), the page `pages/technologists/TechRooms.jsx`,
 its words `techRoomsText.js` (merged into `TXT` by `techText.js`).
 
-**The seed** (`startup.seed_tech_rooms`, `later`): the room from the photo —
-`filling` · B · floor `0` (the basement, the sign's «0.») · «Холодильная
-камера», number 0.11, cell 8011, +2 … +4 — once (`oneshot:tech_rooms_seed_dec16`).
-The door photo (`app/data/tech_room_0_11.webp`) is relayed to the archive
-channel by its own flag (`oneshot:tech_rooms_photo_dec16`), set only after the
-relay succeeds — a server with no Telegram retries at the next boot. After it
-the PAGE owns the data.
+**The seed** (`startup.seed_tech_rooms` → `tech_rooms.seed_pending`, `later`).
+The operator sends the rooms ONE BY ONE (18 Dec: «Lets add one by one»), each a
+door photo and a line, so **every room in `tech_rooms.SEED` carries its own
+two flags** — `flag` (the room made) and `photo_flag` (its door photo relayed
+to the archive channel, set only once Telegram stored it; a server with no
+Telegram retries at each boot). A room appended to `SEED` is made at the next
+boot although the rooms before it were seeded long ago; a room the page has
+edited or removed is never put back. Never reuse or rename a flag. After it
+the PAGE owns the data. The rooms so far (the basement is floor `0`, the
+sign's «0.»):
+
+| No. | Sent | Place | Cell | Range | Photo · flags |
+|---|---|---|---|---|---|
+| 0.11 | 16 Dec, «B blok padval Xalodelnik nachinka va xamirxona» | `filling` · B · 0 · «Холодильная камера» | 8011 | +2 … +4 | `tech_room_0_11.webp` · `oneshot:tech_rooms_seed_dec16`, `oneshot:tech_rooms_photo_dec16` |
+| 0.12 | 18 Dec, «B blok padval marazilka go'sht maxsulotlari» | `meat` · B · 0 · «Морозильная камера» | 7911 | −18 … −16 (the sticker «-16 -18») | `tech_room_0_12.webp` · `oneshot:tech_room_0_12_dec18`, `oneshot:tech_room_0_12_photo_dec18` |
+
+A freezer's range is judged like any other: −19 is as OFF (`colder`) as −15
+(`warmer`) — the operator's range rule of 16 Dec, the source app's «colder
+counts as much as warmer».
 
 **Who writes**: any holder of the page reads the register; a MANAGER
 (`page.admin.technologists`) adds, edits and deletes a room and its photos
@@ -298,4 +311,6 @@ added to the camera suggestions — the list stands alone).
 Tests: `tests/test_technologists.py` — `test_a_rooms_range_is_off_only_outside_it`,
 `test_cooling_rooms_register_and_their_range` (who writes, the refusals, the
 edges, `warmer`, the last reading per viewer, `stale`, the past keeps its
-range, the report, deletion), `test_the_first_room_is_seeded_once_with_its_photo`.
+range, the report, deletion), `test_the_rooms_are_seeded_one_by_one_with_their_photos`
+(a room appended later is made where the earlier ones were seeded; a refused
+photo is retried; a removed room is not put back).

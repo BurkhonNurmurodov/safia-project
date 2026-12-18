@@ -65,6 +65,14 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(T.kind(snap(1, 3)), "colder")
         self.assertEqual(T.kind(snap(1, 5)), "mixed")
         self.assertIn("filling", T.DEPARTMENTS)
+        # the freezer 0.12 (2026-12-18): −18 … −16, below zero both ends
+        self.assertFalse(T.differs(None, Decimal("-17"), Decimal("-16"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        self.assertTrue(T.differs(None, Decimal("-15.5"), Decimal("-17"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        self.assertTrue(T.differs(None, Decimal("-17"), Decimal("-19"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        frz = lambda s, a: {"standard": None, "standard_low": -18, "standard_high": -16, "sensor": s, "actual": a}
+        self.assertEqual(T.kind(frz(-15.5, -17)), "warmer")
+        self.assertEqual(T.kind(frz(-19, -17)), "colder")
+        self.assertIn("meat", T.DEPARTMENTS)
 
     def test_least_finished_status_wins(self):
         self.assertEqual(T.worst_status(["closed", "submitted"]), "submitted")
@@ -311,21 +319,56 @@ class JournalTest(unittest.TestCase):
         late = R.create_measurement(reading(slot="00:00"), db=self.db, payload=ADMIN)
         self.assertEqual(late["state"], "none")
 
-    def test_the_first_room_is_seeded_once_with_its_photo(self):
+    def test_the_rooms_are_seeded_one_by_one_with_their_photos(self):
+        """The operator sends the rooms one at a time (16 Dec 0.11, 18 Dec 0.12):
+        each SEED room has its own flags, so one appended later is made even
+        where the earlier ones were seeded — and a room the page removed is
+        never put back."""
+        from app.models import AppSetting, TechRoom
         from app.routers import tech_rooms as RR
         from app.services import tech_rooms as TR
-        self.assertEqual(TR.seed(self.db), 1)
-        self.assertEqual(TR.seed(self.db), 0)
-        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)) as relay:
-            self.assertEqual(TR.seed_photos(self.db), 1)
-            self.assertEqual(TR.seed_photos(self.db), 0)      # a room with a photo gets no second
-        self.assertEqual(relay.call_count, 1)
+        flags = [k for r in TR.SEED for k in (r["flag"], r["photo_flag"])]
+        self.assertEqual(len(set(flags)), len(flags))       # no room shares a flag
+
+        def forget_flags():
+            self.db.rollback()
+            self.db.query(AppSetting).filter(AppSetting.key.in_(flags)).delete(synchronize_session=False)
+            self.db.commit()
+        self.addCleanup(forget_flags)
+
+        first, second = TR.SEED[0], TR.SEED[1]
+        # Production on 18 Dec: 0.11 seeded on the 16th, then removed on the page.
+        self.db.add(AppSetting(key=first["flag"], value="1"))
+        self.db.add(AppSetting(key=first["photo_flag"], value="1"))
         self.db.commit()
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=None):
+            done = TR.seed_pending(self.db)                   # Telegram refuses the photo
+        self.assertEqual(done[0], "room 0.12: made")
+        self.assertTrue(done[1].startswith("photo 0.12: not stored"))
+        self.assertFalse(TR.flagged(self.db, second["photo_flag"]))   # tried again next boot
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE2", 8)) as relay:
+            self.assertEqual(TR.seed_pending(self.db), ["photo 0.12: stored"])
+            self.assertEqual(TR.seed_pending(self.db), [])    # all flagged: nothing more
+        self.assertEqual(relay.call_count, 1)
+        self.assertEqual(self.db.query(TechRoom).count(), 1)  # 0.11 not put back
+
         room = RR.list_rooms(db=self.db, payload=TECH)["rooms"][0]
         self.assertEqual((room["department"], room["block"], room["floor"], room["camera"], room["number"],
                           room["cell_code"], room["low"], room["high"]),
-                         ("filling", "B", "0", "Холодильная камера", "0.11", "8011", 2.0, 4.0))
+                         ("meat", "B", "0", "Морозильная камера", "0.12", "7911", -18.0, -16.0))
         self.assertEqual((room["files"][0]["mime"], room["files"][0]["image"]), ("image/webp", True))
+
+        # A fresh server makes every room, each with its photo, once.
+        forget_flags()
+        self.db.query(TechRoom).delete()
+        self.db.commit()
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)):
+            self.assertEqual(TR.seed_pending(self.db), ["room 0.11: made", "photo 0.11: stored",
+                                                        "room 0.12: made", "photo 0.12: stored"])
+        rooms = {r["number"]: r for r in RR.list_rooms(db=self.db, payload=TECH)["rooms"]}
+        self.assertEqual((rooms["0.11"]["department"], rooms["0.11"]["low"], rooms["0.11"]["high"]),
+                         ("filling", 2.0, 4.0))
+        self.assertEqual([len(r["files"]) for r in rooms.values()], [1, 1])
 
     def test_report_is_one_camera_month(self):
         R = self.R

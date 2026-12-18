@@ -15617,26 +15617,18 @@ def add_tech_room_columns() -> None:
 
 
 def seed_tech_rooms() -> None:
-    """2026-12-16, once: the first cooling room the operator sent (B block,
-    basement, «0.11 Холодильная камера», cell 8011, +2 … +4 °C —
-    `services/tech_rooms.SEED`), then its door photo, relayed to the archive
-    channel like an upload. The room is flagged once made; the photo has its
-    own flag, set only when Telegram stored it, so a refused relay is tried
-    again at the next boot. After it the register is kept on
-    /technologists/rooms and never overwritten."""
+    """The cooling rooms the operator sends one at a time (from 2026-12-16;
+    `services/tech_rooms.SEED`): each room is made once and then its door
+    photo relayed to the archive channel like an upload. Every room has its
+    own two flags, so a room appended to SEED is made at the next boot; a
+    photo's flag is set only when Telegram stored it, so a refused relay is
+    tried again. After it the register is kept on /technologists/rooms and
+    never overwritten."""
     from app.services import tech_rooms
     db = SessionLocal()
     try:
-        if not tech_rooms.flagged(db, tech_rooms.SEED_FLAG):
-            made = tech_rooms.seed(db)
-            db.add(AppSetting(key=tech_rooms.SEED_FLAG, value=str(made)))
-            db.commit()
-            print(f"[startup] cooling rooms seeded: {made}")
-        if not tech_rooms.flagged(db, tech_rooms.PHOTO_FLAG):
-            stored = tech_rooms.seed_photos(db)
-            db.add(AppSetting(key=tech_rooms.PHOTO_FLAG, value=str(stored)))
-            db.commit()
-            print(f"[startup] cooling room photos stored: {stored}")
+        for line in tech_rooms.seed_pending(db):
+            print(f"[startup] cooling rooms — {line}")
     except Exception as exc:  # pragma: no cover — never block startup
         db.rollback()
         print(f"[startup] cooling rooms seed skipped: {exc}")
