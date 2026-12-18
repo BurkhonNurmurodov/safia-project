@@ -321,6 +321,27 @@ handbook INSIDE the app, in the IMS's language and theme.
   «To'g'ri javoblar: n / 6» and «Qaytadan». Nothing is stored. The source of
   the texts is the same as the bank's (`docs/laboratory.md`, «On 2026-12-17
   HR got six more»). The thumbnails were re-shot (the nav grew «Test»).
+  **Second edition on 2026-12-18 — the designer's own** (the operator, sending
+  «…Safiasayt2.zip»: «HR qo'llanma saytini yangilaver shu bo'yicha, faqat
+  hozirgi mualliflar qismiga tiyinma»). The designer taught the same six
+  topics in blocks of their own, with three new pictures (`coins.jpg`,
+  `ustoz.jpg`, `attest.jpg`): «Safia Coins» (section 2), «Ustoz-shogird
+  tizimi» and «Ish haqini oshirish attestatsiyasi» with its service-length
+  line (section 3), «Qiyin vaziyatlarda rahbar» — the conflict steps of the
+  first edition become one of THREE tabs beside «criticised» and «struggling»
+  — and «Inklyuziya xodimlari bilan muloqot» (section 4); the hero, the
+  section heads and «Ustoz (nastavnik)» on the onboarding road were reworded
+  to match. So **our 12-17 blocks are gone** and the guide is the designer's
+  file, adapted as the first time (built as a three-way merge: first zip →
+  second zip over the shipped adaptation). **Kept as they were, on the
+  operator's word: the credits** (`cr` — the designer's file carries the
+  first edition's, untouched). **Kept, the self-check «O'zingizni
+  tekshiring»**: it is not in the designer's file; its «Batafsil» now opens the
+  designer's blocks (`#coins`, `#ustoz`, `#att`, `#inkl`, and `#qiyin` with
+  `data-tab` — the criticism and struggling-employee answers switch that
+  block to their own tab before it scrolls). One light touch is new: the
+  mentor block's pink strip «Shogird mustaqil ishlaydi» (`.ust-f`) is white
+  on pink in both themes. Thumbnails re-shot (the hero's line changed).
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs
