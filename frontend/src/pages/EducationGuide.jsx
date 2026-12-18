@@ -147,7 +147,7 @@ export default function EducationGuide() {
       // The guide's own ground, so nothing flashes before it paints — and
       // under Telegram's buttons and a phone's home bar, where it never draws.
       style={{
-        background: theme === "light" ? "#FFFFFF" : "#0D1330",
+        background: theme === "light" ? "#FAF8F5" : "#0D1330",
         paddingTop: "var(--tg-safe-top, 0px)",
         paddingBottom: "var(--tg-safe-bottom, 0px)",
         paddingLeft: "var(--tg-safe-left, 0px)",

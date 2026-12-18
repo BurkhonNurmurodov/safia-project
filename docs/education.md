@@ -166,6 +166,17 @@ handbook INSIDE the app, in the IMS's language and theme.
   guide's stylesheet): white ground, navy ink, a deeper Safia pink `#BE2B67`
   so pink words still read on white and on the cards (AA); the pink cards and
   the extinguisher figure keep their light-pink ground in both themes.
+  **The light ground is the IMS's cream, not white (2026-12-18** — the
+  operator, with a screenshot of the guide cards on «Materiallar»: «bu
+  saytlarni oq fonini urniga umumiy IMSdagi kabi och rangli background qo'yib
+  ber»): in EVERY guide `--bg` is `#FAF8F5` (the IMS's light `--bg-base`) and
+  `--bg2`, the alternate sections, `#F7F3ED` — a step deeper, as the IMS's
+  `--bg-inner` `#F5F1EA` would be, but the darkest cream on which the light
+  amber `#A35F00` still holds 4.5:1. Everything painted `var(--bg)` inside a
+  card (result boxes, pills, chips) turned cream with it. The credits' version
+  line was deepened `#6B7399` → `#636A90` (4.37 → 4.76 on the cream). The
+  page's frame under the guide (`EducationGuide.jsx`) paints the same cream,
+  and the light thumbnails were re-shot (dark ones untouched).
 - **Links inside the frame**: a srcdoc frame resolves `#s1` against the IMS
   page's address, so a plain anchor would load the IMS into the frame — the
   guide scrolls in-page links itself, and hands a web link (the UNDP
