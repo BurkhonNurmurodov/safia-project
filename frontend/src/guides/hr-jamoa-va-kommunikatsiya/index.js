@@ -1,8 +1,8 @@
 // «HR: jamoa va kommunikatsiya» — HR's handbook on teamwork and communication
 // for Safia staff and managers (culture, motivation, Safia Coins and KPI, the
 // employee's road with the mentor and the pay-rise attestation, communication
-// and hard situations, a self-check), as ONE document for an <iframe srcdoc>
-// (why not an .html of its own: ../mehnat-muhofazasi/index.js).
+// and hard situations), as ONE document for an <iframe srcdoc> (why not an
+// .html of its own: ../mehnat-muhofazasi/index.js).
 import html from "./guide.html?raw";
 import attest from "./img/attest.jpg";
 import coins from "./img/coins.jpg";

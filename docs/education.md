@@ -335,13 +335,17 @@ handbook INSIDE the app, in the IMS's language and theme.
   file, adapted as the first time (built as a three-way merge: first zip →
   second zip over the shipped adaptation). **Kept as they were, on the
   operator's word: the credits** (`cr` — the designer's file carries the
-  first edition's, untouched). **Kept, the self-check «O'zingizni
-  tekshiring»**: it is not in the designer's file; its «Batafsil» now opens the
-  designer's blocks (`#coins`, `#ustoz`, `#att`, `#inkl`, and `#qiyin` with
-  `data-tab` — the criticism and struggling-employee answers switch that
-  block to their own tab before it scrolls). One light touch is new: the
-  mentor block's pink strip «Shogird mustaqil ishlaydi» (`.ust-f`) is white
-  on pink in both themes. Thumbnails re-shot (the hero's line changed).
+  first edition's, untouched). **The self-check «O'zingizni tekshiring» is
+  GONE** (`#s5`, nav «Test», `qz`): it is not in the designer's file; kept
+  for one deploy (v4.927.0, its «Batafsil» re-pointed at the designer's
+  blocks), then removed the same day on the operator's word («Testni olib
+  tashla»). So the guide is now the designer's file with nothing of ours in
+  its content: the IMS wiring, the light theme and the credits only. One
+  light touch is new: the mentor block's pink strip «Shogird mustaqil
+  ishlaydi» (`.ust-f`) is white on pink in both themes. Thumbnails re-shot
+  (the hero's line changed, the nav lost «Test»). The six questions still
+  live in the HR assessment bank (`docs/laboratory.md`) — only the guide's
+  copy of them went.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs
