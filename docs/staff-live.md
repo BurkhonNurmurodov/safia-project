@@ -860,3 +860,34 @@ by `startup.exchange_approver_suvonov` (flag
 ONE unit, else nothing is handed over and the admins' DM says why). There is no
 screen for it yet: another hand-over, or giving it back, is
 `exchange_approver.set_delegate(db, unit, other_unit_or_None)`.
+
+## A brigadir with a unit on each shift switches between them (`X-Acting-Unit`, 2026-12-18)
+
+The operator, on Artikova Masuda (two units, one per shift, one person — her
+Verifix is not split by shift; `docs/data-fixes.md`, «Artikova Masuda's shift
+split from 17 Dec»): «Add the switch on /staff», so she closes and fixes her
+shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
+
+- **The switch**: «Smena 1 / Smena 2» (a `SegmentedToggle`) beside /staff's
+  tabs, shown only to a supervisor whose unit has TWINS — the live units of the
+  same person (folded name) on the same plant (`services/unit_twins`, the
+  rule «Zagruzka fayli» already switches by). Asked from
+  `GET /api/staff-live/twins` (`units` empty for everybody else); the pick is
+  remembered per browser (`staff_twin_unit`).
+- **How every door follows it**: the pick rides on EVERY `/api/staff-live/…`
+  request as the header `X-Acting-Unit` (`utils/actingUnit.js`, added in
+  `utils/api.js`), set during the page's render so no child asks before it is
+  in place, and cleared when the page leaves — no other page carries it.
+  `routers/staff_live._page` turns the caller into that unit for the request
+  (`role_id` = the twin, `acting_for` = her own) — only for a supervisor and
+  only for her twin, anything else 403. So reads, documents, the close, the
+  clock fix and the placement all answer as for a brigadir signed in to that
+  unit, whether a component sends `manager_id` or not; the page's own unit
+  (`ownUnit`) stands in for her login's unit everywhere (cache keys, «can
+  edit», the calendar). The close dialog's ojidaniya note
+  (`/api/idle-cell/day-summary`) accepts her twin too.
+- **Not covered**: a Telegram notice addressed to the twin unit's brigadir
+  (`supervisor:<twin>`) — no account holds that profile, so it reaches nobody
+  but the admins; the file-source doors (`/api/staff`, days before
+  `LIVE_FROM`) are not switched — the twin unit has no file days.
+

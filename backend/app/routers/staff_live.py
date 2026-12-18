@@ -55,7 +55,8 @@ from app.notify_ctx import notifications_suppressed
 from app.permissions import get_page_access, require_page
 from app.services import factory_scope
 from app.services import (
-    action_log, close_window, live_day, live_projection, live_staff, shift_scope, verifix_live,
+    action_log, close_window, live_day, live_projection, live_staff, shift_scope, unit_twins,
+    verifix_live,
 )
 from app.xlsx_delivery import deliver_xlsx
 
@@ -63,7 +64,33 @@ router = APIRouter(prefix="/api/staff-live", tags=["staff-live"])
 log = logging.getLogger(__name__)
 # /staff reads its live days through these doors, so whoever may open /staff
 # may call them (with /staff's rights per role).
-_page = require_page("staff")
+_page_of = require_page("staff")
+
+# One brigadir, a unit on EACH shift (`services/unit_twins` — Artikova Masuda,
+# 2026-12-18): her login is pinned to ONE unit, and «1-smena / 2-smena» on /staff
+# picks which of her units the page works on. The pick rides on every request of
+# the page as this header (`utils/actingUnit.js`), so every door below — reads,
+# documents, the close, the clock fix, the placement — answers for that unit
+# exactly as it would for a brigadir signed in to it. Honoured only for a
+# supervisor and only for a TWIN of her own unit; anything else is refused.
+ACTING_HEADER = "X-Acting-Unit"
+
+
+def _page(request: Request, caller: dict = Depends(_page_of),
+          db: Session = Depends(get_db)) -> dict:
+    raw = request.headers.get(ACTING_HEADER)
+    if not raw or caller.get("role") != "supervisor":
+        return caller
+    try:
+        want = int(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad unit")
+    own = caller.get("role_id")
+    if not own or want == own:
+        return caller
+    if want not in unit_twins.twin_ids(db, own):
+        raise HTTPException(status_code=403, detail="Not your unit")
+    return {**caller, "role_id": want, "acting_for": own}
 
 _HHMM = re.compile(r"^\s*([01]?\d|2[0-3])\s*[:.\-]\s*([0-5]\d)\s*$")
 # /staff's bound: a draft dated longer ago cannot be posted (staff.STALE_APPROVE_DAYS).
@@ -558,6 +585,20 @@ def _unit_today(db: Session, mid: int) -> tuple[date, int]:
     fr = verifix_live.day_frame(db, unit.shift, now)
     nxt = datetime.fromisoformat(fr["next_start_at"])
     return date.fromisoformat(fr["day"]), max(0, int((nxt - now).total_seconds()))
+
+
+@router.get("/twins")
+def my_twins(db: Session = Depends(get_db), caller: dict = Depends(_page)):
+    """The units a brigadir with a unit on each shift switches between on
+    /staff (`unit_twins`): ``{"own", "units": [{id, shift, name}]}`` — empty
+    `units` for everybody else (one unit, or not a supervisor)."""
+    if caller.get("role") != "supervisor":
+        return {"own": None, "units": []}
+    own = caller.get("acting_for") or caller.get("role_id")
+    us = unit_twins.twins(db, own)
+    return {"own": own,
+            "units": [{"id": m.id, "shift": m.shift, "name": m.name} for m in us]
+            if len(us) > 1 else []}
 
 
 @router.get("/live-from")

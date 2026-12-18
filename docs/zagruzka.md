@@ -770,3 +770,15 @@ and it supersedes the first. What survives from it:
   stays the raw string, so `unit_people` still counts two spellings as two work
   centres. `cell_pins` folds them through `wc_group.wc_key`; `unit_people` never
   got it. Nothing in eight weeks of production data needed it yet.
+
+## One person's two units are two rows (`unit_twins.shift_labels`, 2026-12-18)
+
+The heatmap (`routers/heatmap.py`) keys its rows by the unit's NAME, and
+Artikova Masuda runs a unit on each shift under one name — so the two units'
+days overwrote each other in one row. A unit that shares its person (folded
+name) with another live unit on its plant is now labelled «Name · 1-smena» /
+«Name · 2-smena» (by unit number if two share a shift) — in the heatmap's rows
+and pending markers, and in `aggregate_units` (`/api/brigadirs`, the heatmap's
+`units=1`), which the page's row → unit map is built from, so a click still
+opens the right unit. Every other unit's label is its name.
+

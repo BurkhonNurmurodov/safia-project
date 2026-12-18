@@ -1623,6 +1623,10 @@ platform — so everything that reads Verifix has to be told.
 - **SAP**: nothing changes. A1280 stays typed by hand on №32 — «this cell should
   stay manual. It will be removed after the holidays». The stored SAP «Фаза»
   files carry no A1280 (A1281 holds both shifts' orders).
-- **Still open** (the next deploy): her login's 1-smena / 2-smena switch on
-  /staff, so she closes №32's days herself; and lists that key units by NAME
-  (/zagruzka's heatmap) keyed by unit id with «· 1-smena» / «· 2-smena».
+- **Then built** (v4.925.0, the same day): her login's «Smena 1 / Smena 2»
+  switch on /staff, so she reads, files and closes №32's days herself
+  (`docs/staff-live.md`, «A brigadir with a unit on each shift»); and lists
+  keyed by NAME tell her two units apart — «Artikova Masuda · 1-smena» /
+  «· 2-smena» on /zagruzka's heatmap and its unit rows (`unit_twins.
+  shift_labels`). A Telegram notice addressed to №32's brigadir reaches nobody
+  yet: no account holds that unit's profile (her login holds №2's).

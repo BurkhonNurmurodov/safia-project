@@ -69,11 +69,18 @@ def _heatmap(db: Session, date_from: date, date_to: date, shift: Optional[int], 
     metrics = [] if empty_scope(scoped) else build_metrics_list(
         db, date_from, date_to, shift, scoped, require_closed=not include_pending)
 
-    # Group by manager, then by date
+    # Group by manager, then by date. A row is keyed by the unit's NAME — but
+    # one person may run a unit on each shift under one name (`unit_twins`,
+    # Artikova Masuda, 2026-12-18), so such units are labelled «· 1-smena» /
+    # «· 2-smena» (`shift_labels`), the same label `aggregate_units` gives the
+    # page's name → id map, or their days overwrite each other in one row.
+    from app.services.unit_twins import shift_labels
+    labels = shift_labels(db)
     data: dict[str, dict[str, dict]] = {}
     for m in metrics:
-        data.setdefault(m.manager_name, {})
-        data[m.manager_name][m.date] = {
+        row = labels.get(m.manager_id, m.manager_name)
+        data.setdefault(row, {})
+        data[row][m.date] = {
             "baseline_util": m.baseline_util,
             "net_util": m.net_util,
             # Raw components so formula popups can show numbers
@@ -117,7 +124,7 @@ def _heatmap(db: Session, date_from: date, date_to: date, shift: Optional[int], 
         mgr_q = mgr_q.filter(Manager.shift == shift)
     if scoped is not None:
         mgr_q = mgr_q.filter(Manager.id.in_(scoped))
-    mgr_name = {mid: name for mid, name in mgr_q.all()}
+    mgr_name = {mid: labels.get(mid, name) for mid, name in mgr_q.all()}
 
     if mgr_name:
         att_pairs = set(
@@ -195,7 +202,7 @@ def _heatmap(db: Session, date_from: date, date_to: date, shift: Optional[int], 
         },
     }
     if units:
-        out["units"] = aggregate_units(metrics)
+        out["units"] = aggregate_units(metrics, labels)
     return out
 
 

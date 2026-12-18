@@ -30,6 +30,7 @@ import { useLang } from "../context/LangContext";
 import { useTranslit, transliterate } from "../utils/transliterate";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { setActingUnit } from "../utils/actingUnit";
 import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam } from "../utils/scopeLinks";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -4621,7 +4622,7 @@ function buildMonthCells(year, month) {
   return cells;
 }
 
-function ApprovalsCalendar({ role, supervisors, liveFrom = null }) {
+function ApprovalsCalendar({ role, supervisors, liveFrom = null, ownUnit = null }) {
   const isPhone = useIsMobile();
   const S = useStaffApi();
   const qc = useQueryClient();
@@ -4637,7 +4638,9 @@ function ApprovalsCalendar({ role, supervisors, liveFrom = null }) {
   const crossUnit = staffAdmin || canAll(CAP.DAY_REOPEN);
 
   const [selManagerId, setSelManagerId] = usePersistentState(S.pk("staff_approvals_manager_id"), null);
-  const effManagerId = crossUnit ? selManagerId : auth?.role_id;
+  // `ownUnit`: a brigadir's own unit — the one «Smena 1 / Smena 2» picked
+  // when she has a unit on each shift.
+  const effManagerId = crossUnit ? selManagerId : (ownUnit ?? auth?.role_id);
   // A remembered pick the picker no longer offers (an off-загрузка unit) is dropped.
   useEffect(() => {
     if (supervisors.length && selManagerId != null
@@ -4996,8 +4999,32 @@ export default function Staff() {
   // How many of this unit's workers still have no cell — the number the day
   // close will REFUSE on. It rides the day-state endpoint the close itself
   // consults (`needs_cell`), so the badge and the refusal can never disagree.
+  // A brigadir with a unit on EACH shift (backend `unit_twins` — Artikova
+  // Masuda, 2026-12-18): «Smena 1 / Smena 2» beside the tabs picks which of her
+  // units the page works on. The pick stands in for her own unit everywhere
+  // below and rides on every live request (utils/actingUnit.js) — set here,
+  // during the render, so no child asks for data before it is in place. A
+  // remembered pick is used at once (the server checks it on every request)
+  // and dropped when the server no longer names it among her units.
+  const { data: twinData } = useQuery({
+    queryKey: ["staff-twins", auth?.role_id],
+    queryFn: () => api.get("/api/staff-live/twins").then(r => r.data),
+    enabled: role === "supervisor",
+    staleTime: 10 * 60_000,
+  });
+  const twinUnits = twinData?.units ?? [];
+  const [twinPick, setTwinPick] = usePersistentState(B.pk("staff_twin_unit"), null);
+  const ownUnit = role === "supervisor" && twinPick != null && twinPick !== auth?.role_id
+    && (twinData === undefined || twinUnits.some(u => u.id === twinPick))
+    ? twinPick : auth?.role_id;
+  const actingId = role === "supervisor" && ownUnit !== auth?.role_id ? ownUnit : null;
+  setActingUnit(actingId);
+  useLayoutEffect(() => {
+    setActingUnit(actingId);
+    return () => setActingUnit(null);
+  }, [actingId]);
   const supervisorManagerIdEarly = role === "supervisor"
-    ? (seesAllUnits ? (selectedManagerId ?? auth?.role_id) : auth?.role_id)
+    ? (seesAllUnits ? (selectedManagerId ?? ownUnit) : ownUnit)
     : selectedManagerId;
   // From which shift-day the live source answers, and the plant's date —
   // asked once; until it answers (or if it fails) the page is the file page it
@@ -5186,7 +5213,7 @@ export default function Staff() {
   // A widened supervisor may browse any unit, but their own stays the default
   // until they pick one — so the page opens exactly where it always did.
   const supervisorManagerId = role === "supervisor"
-    ? (seesAllUnits ? (selectedManagerId ?? auth?.role_id) : auth?.role_id)
+    ? (seesAllUnits ? (selectedManagerId ?? ownUnit) : ownUnit)
     : selectedManagerId;
   function pickDate(d) {
     setAutoDay(false);
@@ -5244,7 +5271,7 @@ export default function Staff() {
   // backend files every supervisor document against their own unit, so the
   // create menu would produce a document for the wrong brigade. Hide it there.
   const canCreateHere       = canCreate
-    && (role !== "supervisor" || staffAdmin || supervisorManagerId === auth?.role_id);
+    && (role !== "supervisor" || staffAdmin || supervisorManagerId === ownUnit);
 
   // No new documents once the day is closed — supervisors check their own day,
   // admins the selected supervisor's (backend ignores manager_id for supervisors)
@@ -5290,9 +5317,10 @@ export default function Staff() {
       {/* Tabs — the shared view-tab template. NO overflow wrapper: the template
           caps itself at its container, scrolls, and scrolls the SELECTED segment
           into view; a bare wrapper hides that and leaves nothing looking picked. */}
-      <div className="mb-6">
+      <div className={twinUnits.length > 1 ? "mb-6 flex flex-wrap items-center gap-2" : "mb-6"}>
         <SegmentedToggle
           asTabs
+          className={twinUnits.length > 1 ? "min-w-0" : undefined}
           size={isPhone ? "lg" : "md"}
           value={tab}
           onChange={changeTab}
@@ -5342,6 +5370,19 @@ export default function Staff() {
             }] : []),
           ]}
         />
+        {/* Which of her two units the page works on (`ownUnit` above). */}
+        {twinUnits.length > 1 && (
+          <SegmentedToggle
+            size={isPhone ? "lg" : "md"}
+            value={ownUnit}
+            onChange={(v) => setTwinPick(v)}
+            options={twinUnits.map(u => ({
+              value: u.id,
+              label: `${t("filter.shift")} ${u.shift ?? "—"}`,
+              title: tl(u.name),
+            }))}
+          />
+        )}
       </div>
 
       {deleteToast.node}
@@ -5372,7 +5413,7 @@ export default function Staff() {
                 // OWN unit; a page admin grant alone does neither (that door
                 // asks its own grant).
                 onDeleteSelected={canDeleteRowsDirectly
-                  || (role === "supervisor" && supervisorManagerId === auth?.role_id)
+                  || (role === "supervisor" && supervisorManagerId === ownUnit)
                   ? () => setShowDeleteModal(selectedDate) : undefined}
                 role={role}
               />
@@ -5424,7 +5465,7 @@ export default function Staff() {
           )}
           <DocumentsPanel
             role={role}
-            myManagerId={auth?.role_id}
+            myManagerId={ownUnit}
             myTelegramId={auth?.telegram_id}
             documents={documents}
             isLoading={documentsLoading}
@@ -5463,7 +5504,7 @@ export default function Staff() {
             <CellPlacementPanel
               managerId={supervisorManagerId}
               selectedDate={selectedDate}
-              canEdit={staffAdmin || (role === "supervisor" && supervisorManagerId === auth?.role_id)}
+              canEdit={staffAdmin || (role === "supervisor" && supervisorManagerId === ownUnit)}
             />
           </StaffApiProvider>
         </div>
@@ -5471,7 +5512,7 @@ export default function Staff() {
 
       {/* Approvals tab */}
       {tab === "approvals" && showApprovalsTab && (
-        <ApprovalsCalendar role={role} supervisors={supervisors} liveFrom={liveFrom} />
+        <ApprovalsCalendar role={role} supervisors={supervisors} liveFrom={liveFrom} ownUnit={ownUnit} />
       )}
 
       {/* Document create / edit overlay (Role Change or People Exchange) */}
