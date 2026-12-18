@@ -24,6 +24,7 @@ today's started shifts turned out.
 """
 from __future__ import annotations
 
+import functools
 import logging
 import threading
 import time
@@ -35,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.models import LiveVerifixRead
-from app.services import kitchen_forecast, verifix, verifix_live
+from app.services import kitchen_forecast, verifix, verifix_live, verifix_org
 
 log = logging.getLogger(__name__)
 
@@ -80,16 +81,21 @@ def _group(day: date, p: dict) -> tuple[date, str, str]:
 
 
 def tally(now: datetime, days: list[date], report: dict, stored: dict, directory: dict,
-          model: dict = kitchen_forecast.DEFAULT) -> dict:
+          model: dict = kitchen_forecast.DEFAULT, org: Optional[dict] = None) -> dict:
     """The counts of the day `days` ends with — today, a past day (every hour from
     the clocks) or tomorrow (every hour forecast, nobody «inside»); `stored[day]`
     is the minute job's `emps` of that day (wins over the report's row — it
-    carries the marks)."""
+    carries the marks). `org` places people in their crew — `verifix_org.stored`,
+    which still knows the unit of whoever has left; else the directory."""
     emps, divs = directory.get("emps") or {}, directory.get("divs") or {}
     today = days[-1]
     ahead_day = today > now.date()
     tot: Counter = Counter()
     by_div: dict[str, Counter] = defaultdict(Counter)
+    by_crew: dict[str, Counter] = defaultdict(Counter)
+    org = org or directory
+    units = org.get("emps") or {}
+    crew_of = functools.cache(lambda unit: verifix_org.crew_of(org.get("divs") or {}, unit))
     spans: list[tuple[datetime, datetime]] = []      # who was in the building, from – to
     groups: dict = defaultdict(lambda: [0, 0, 0])    # (day, window) → [planned, arrived, in now]
     midnight = datetime.combine(today + timedelta(days=1), datetime.min.time())
@@ -130,9 +136,11 @@ def tally(now: datetime, days: list[date], report: dict, stored: dict, directory
         div = (emps.get(eid) or {}).get("div") or next(
             (r["div"] for r in (report.get(eid) or {}).values() if r.get("div")), None)
         name = (divs.get(div) or {}).get("name") or ""
+        crew = crew_of((units.get(eid) or emps.get(eid) or {}).get("unit"))
         for k in hit:
             tot[k] += 1
             by_div[name][k] += 1
+            by_crew[crew][k] += 1
 
     keys = ("inside", "night", "came", "left", "not_yet", "absent")
     groups.setdefault((today, "", ""), [0, 0, 0])    # the people with no window come on any day
@@ -146,6 +154,7 @@ def tally(now: datetime, days: list[date], report: dict, stored: dict, directory
     return {
         **{k: tot[k] for k in keys},
         "hours": hours,
+        "crews": [{"key": c, **{k: by_crew[c][k] for k in keys}} for c in verifix_org.CREWS],
         "departments": sorted(
             ({"name": name, **{k: c[k] for k in keys}} for name, c in by_div.items()),
             key=lambda r: (-r["inside"], -r["came"], r["name"])),
@@ -169,6 +178,7 @@ def _build_days(db: Session, cfg: dict, targets: list[date]) -> tuple[dict[date,
     first, last = min(targets) - timedelta(days=1), max(targets)
     span = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     directory, _ = verifix_live._directory(db, cfg, verifix_live.DIR_FALLBACK_S)
+    org, _ = verifix_org.stored(db)
     stored = {}
     for d in span:
         if d < today - timedelta(days=1):
@@ -185,7 +195,7 @@ def _build_days(db: Session, cfg: dict, targets: list[date]) -> tuple[dict[date,
     for t in targets:
         days = [t - timedelta(days=1), t]
         out[t] = {"configured": True, "read_at": verifix_live._iso(now),
-                  **tally(now, days, _slice(report, days), stored, directory, model)}
+                  **tally(now, days, _slice(report, days), stored, directory, model, org)}
     log.info("kitchen: read %d people of %s – %s in %.1f s — %d day(s)", len(report), span[0], last,
              ms / 1000, len(targets))
     return out, ms
@@ -226,7 +236,7 @@ DAY_KEEP = 60                                      # snapshots of other days kep
 DAY_WAIT_S = 45                                    # a request waits this long for another day's read, then «busy»
 SETTLED_D = 2       # a day this old is final and kept in the database — `kitchen_history`'s rule
 WEEK_D = 7          # a read of a day also fills the settled days of the week before it not kept yet
-FORMAT = 1          # bump when a snapshot's shape changes: a kept one of another format is not served
+FORMAT = 2          # bump when a snapshot's shape changes: a kept one of another format is not served
 
 
 def _key(day: date) -> str:

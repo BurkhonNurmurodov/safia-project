@@ -279,3 +279,34 @@ future».
 - **A department is the directory's, else the report row's own
   `division_id`** — somebody who has left since is still placed on an old day.
 
+
+## «Smenalar bo'yicha» — shift 1 · 2 · 3, office, others (2026-12-18)
+
+The operator: «how many of the current people are Shift 1, 2, 3 workers? And
+how many of them are office workers or others? … Do not use our system's
+shifts, use Verifix's structure». A card under the headline splits it — who is
+in now, who came (a past day), who is scheduled (tomorrow) — so its five
+figures add up to the number above.
+
+- **The rule is `verifix_org.crew_of`**, read off the division tree from the
+  person's org UNIT upward, the nearest branch deciding: «Отдел сменного
+  производства – N смена» is that shift (both blocks of the 2nd together),
+  «Производственное управление (Келес)» the 1st (Keles has no shift of its
+  own). `managers.shift` is never read, so Цех-14 and 0822 count on shift 3
+  here though the platform holds them on 2 and 1. A cell's own name never
+  decides (Цех-22's «2 смена» cold rooms stand under shift 1).
+- **A shift is PRODUCTION only.** The service crews whose departments name a
+  shift too (Мойка, Снабжение, dispatch, raw-material stores — ~520 people)
+  are «Boshqalar», with the guards, drivers, repair, B2B, Almaty and
+  outsourcing.
+- **«Ofis» is a list of departments** (`verifix_org._OFFICE`): finance, IT, HR,
+  product and technology, quality, purchasing, stock planning, Kaizen, the
+  adviser's (CAPEX, ESG) and the founders'. Verifix marks no office itself, so
+  a renamed department falls to «Boshqalar» until it is added. **The operator
+  confirmed both groupings on 2026-12-18**, shown the headcounts.
+- On the org read of 9 Nov 2026: 1 067 · 578 · 75 · 351 · 972 of 3 043 people.
+- The tree is the STORED org (`verifix_org.stored`, all statuses), not the live
+  directory: it still knows the unit of somebody who has left, so an old day
+  places them. The place is today's — Verifix keeps no history of it.
+- `crews` in the snapshot carries the same six counts as a department's row;
+  `FORMAT` went to 2, so a settled day kept before this is read once more.

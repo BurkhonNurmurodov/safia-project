@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Building2, CalendarClock, PlugZap, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
+import { Building2, CalendarClock, PlugZap, SunMoon, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { SectionHead, Th } from "../components/ui/DataTable";
-import { SplitBar } from "../components/ui/Meter";
+import { Meter, SplitBar } from "../components/ui/Meter";
 import EmptyState from "../components/ui/EmptyState";
 import Button from "../components/ui/Button";
 import DayStepper from "../components/ui/DayStepper";
@@ -65,11 +65,52 @@ const COLS = {
   past: [["came", "cCame"], ["left", "cLeft", 1], ["absent", "cAbsent", 3]],
   next: [["planned", "kPlanned"]],
 };
+// Whose people they are, by Verifix's tree (`verifix_org.crew_of`). Hues of their
+// own: green · slate · blue · red are the roster's answers on this page.
+const CREWS = {
+  s1: { color: "#eab308", label: "crew1" },
+  s2: { color: "#f97316", label: "crew2" },
+  s3: { color: "#6366f1", label: "crew3" },
+  office: { color: "#06b6d4", label: "crewOffice", sub: "crewOfficeSub" },
+  other: { color: "#ec4899", label: "crewOther", sub: "crewOtherSub" },
+};
 const peakOf = (hours) => hours.reduce((a, h) => (h.n > a.n ? h : a), hours[0]);
 
 const Dot = ({ color }) => (
   <span aria-hidden className="w-2 h-2 rounded-[2px] flex-shrink-0" style={{ background: color }} />
 );
+
+/** The headline's people by shift, office and others — `col` is the figure the
+ *  day's table leads with (who is in now · who came · who is scheduled). Each
+ *  bar fills its share of all of them, so the five add up to the headline. */
+function Crews({ crews, T, col: [key] }) {
+  const total = crews.reduce((a, c) => a + val(c, key), 0);
+  return (
+    <section className="rounded-2xl overflow-hidden" style={CARD}>
+      <SectionHead icon={SunMoon} color="#d946ef" title={T.crewTitle} />
+      <ul className="@container px-4 sm:px-5 py-2">
+        {crews.filter((c) => CREWS[c.key]).map((c) => {
+          const { color, label: name, sub } = CREWS[c.key];
+          const n = val(c, key);
+          const share = total ? (n / total) * 100 : 0;
+          return (
+            <li key={c.key} className="grid grid-cols-[minmax(0,1fr)_auto_3rem] @min-[640px]:grid-cols-[18rem_minmax(0,1fr)_4.5rem_3rem] items-center gap-x-3 gap-y-2 py-2.5 @min-[640px]:py-1.5 @min-[640px]:min-h-[52px]">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium" style={{ color: "var(--text-1)" }}>{T[name]}</span>
+                {sub && <span className="block text-xs" style={{ color: "var(--text-3)" }}>{T[sub]}</span>}
+              </span>
+              <span className="order-last col-span-3 @min-[640px]:order-none @min-[640px]:col-span-1">
+                <Meter value={share} color={color} height={12} label={`${T[name]}: ${num(n)}`} />
+              </span>
+              <span className="text-right text-xl leading-none font-bold font-mono tabular-nums" style={{ color: n ? "var(--text-1)" : "var(--text-3)" }}>{num(n)}</span>
+              <span className="text-right text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{n && share < 1 ? "<1" : Math.round(share)}%</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** Today hour by hour: how many people were at work at the start of each hour,
  *  then — dashed, in a lighter figure — how many the shift schedules put there.
@@ -180,6 +221,7 @@ export default function Kitchen() {
     body = (
       <div className="space-y-4">
         <SkeletonBlock className="h-56 w-full rounded-2xl" />
+        <SkeletonBlock className="h-72 w-full rounded-2xl" />
         <SkeletonBlock className="h-56 w-full rounded-2xl" />
         <SkeletonTable rows={6} cols={7} />
       </div>
@@ -285,6 +327,8 @@ export default function Kitchen() {
             )}
           </div>
         </section>
+
+        {d.crews && <Crews crews={d.crews} T={T} col={cols[0]} />}
 
         <Hours hours={hours} T={T} mode={mode} />
 

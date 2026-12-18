@@ -651,6 +651,43 @@ def plant_of(divs: dict, start: Optional[str], plants_: list[tuple[int, set]]) -
     return fallback
 
 
+# ── which crew a subdivision belongs to ───────────────────────────────────────
+
+CREWS = ("s1", "s2", "s3", "office", "other")
+_SHIFT_NODE = re.compile(r"отдел сменного производства\D*([123])")
+# shortcut: the office is told by its departments' names; a renamed or new one
+# counts as «other» until it is added here (Verifix marks no office itself).
+_OFFICE = ("финансовый департамент", "департамент it", "hr департамент",
+           "департамент по продукту и технологиям", "департамент по контролю качества",
+           "отдел закупок", "отдел планирования товарных запасов",
+           "отдел развития производства", "советник", "учредители")
+
+
+def crew_of(divs: dict, start: Optional[str]) -> str:
+    """The crew of whoever sits in this subdivision — their org UNIT, never their
+    `division_id` (a cell worker's names no shift) — by Verifix's own tree: the
+    production shift whose branch it stands in (both blocks of the 2nd are the
+    2nd; Keles has none, so it is the 1st), else «office», else «other». The
+    nearest branch decides, never a cell's own «2 смена» (Цех-22's cold rooms)."""
+    cur = start
+    for _ in range(12):
+        d = divs.get(cur or "")
+        if not d:
+            break
+        name = " ".join((d.get("name") or "").casefold().split())
+        shift = _SHIFT_NODE.match(name)
+        if shift:
+            return f"s{shift[1]}"
+        if name.startswith("производственное управление") and "келес" in name:
+            return "s1"
+        if name.startswith("департамент сб"):        # the guards, under Finance in the tree
+            return "other"
+        if name.startswith(_OFFICE):
+            return "office"
+        cur = d.get("parent")
+    return "other"
+
+
 # ── the strict name match ─────────────────────────────────────────────────────
 
 def index(rows: list[dict]) -> tuple[dict, dict]:

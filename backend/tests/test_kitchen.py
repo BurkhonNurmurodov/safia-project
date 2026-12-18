@@ -73,6 +73,29 @@ class TallyTest(unittest.TestCase):
         self.assertEqual((hours["00:00"], hours["07:00"], hours["08:00"], hours["16:00"], hours["17:00"]),
                          (1, 1, 1, 1, 0))
 
+    def test_crews_follow_verifix_tree(self):
+        """The shift is the production branch a person's UNIT stands in."""
+        tree = {"f": ("Фабрика", None), "p": ("Производственное управление", "f"),
+                "1": ("Отдел сменного производства - 1 смена", "p"),
+                "2a": ('Отдел сменного производства - 2 смена "А" блок', "p"),
+                "2b": ('Отдел сменного производства - 2 смена "Б" блок', "p"),
+                "3": ("Отдел сменного производства - 3 смена", "p"),
+                "cold": ("3411 Холодильник 2 смена", "1"),        # a name, not a shift
+                "k": ("Производственное управление (Келес)", "p"), "kc": ("1611 Цех", "k"),
+                "wash": ("Мойка 2 смена", "f"), "fin": ("Финансовый  Департамент", "f"),
+                "acc": ("Финансовый отдел", "fin"), "sb": ("Департамент СБ", "fin"),
+                "guard": ("Внутренний контроль и охрана", "sb")}
+        divs = {k: {"name": n, "parent": up} for k, (n, up) in tree.items()}
+        seats = {"cold": "s1", "kc": "s1", "2a": "s2", "2b": "s2", "3": "s3", "acc": "office",
+                 "wash": "other", "guard": "other", "gone": "other"}
+        emps = {u: {"unit": u, "div": "f"} for u in seats}
+        report = {u: {TODAY: row(TODAY, "08:00", "17:00", came="07:55")} for u in [*seats, "new"]}
+        live = {"emps": {"new": {"unit": "3", "div": "f"}}}      # hired since the org was last read
+        out = kitchen.tally(NOW, [YDAY, TODAY], report, {}, live, org={"divs": divs, "emps": emps})
+        self.assertEqual({c["key"]: c["inside"] for c in out["crews"]},
+                         {"s1": 2, "s2": 2, "s3": 2, "office": 1, "other": 3})
+        self.assertEqual(sum(c["came"] for c in out["crews"]), out["came"])
+
     def test_stored_read_wins(self):
         """The minute job's entry (with a door mark out) replaces the report's row."""
         report = {"1": {TODAY: row(TODAY, "06:00", "10:00", came="06:00")}}
