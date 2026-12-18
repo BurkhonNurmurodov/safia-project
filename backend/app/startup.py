@@ -17134,6 +17134,221 @@ def guests_cells_dec01() -> None:
         db.close()
 
 
+# ── 18 Dec: a guest for Ibaydullayev Kamronbek, Erkinov's permissions copied ─
+# The operator: «Create a guest profile for him [IBAYDULLAYEV KAMRONBEK
+# ABRORBEK O'G'LI], copy 'Erkinov Anvarjon Alisher ughli's permissions
+# one-by-one. And at the end share me credentials … Make both login and
+# password copyable, and hide the password with spoiler. Include the website
+# link. I'll share the credentials with him.»
+# - The guest is made as the Profiles tab makes one, or the ONE live guest
+#   already bearing the name is reused (two → nothing changes, said so).
+# - The copy is «Shaxsiy vakolatlar»'s «Nusxalash» (`/admin/capabilities/copy`):
+#   an exact MIRROR of Erkinov's POSITION read fresh — every grant at its
+#   scope, every block, anything the target holds beyond them cleared — plus
+#   his special roles (with their end day), his «API» endpoints and his plant /
+#   shift lock. Both are guests, so the role opens the same pages for both.
+#   Grants on Erkinov's Telegram ACCOUNT are his login's own (a password
+#   session never wields them, docs/web-clients.md): named in the report, not
+#   copied. An empty source is never mirrored — it would strip the target.
+# - The password: generated here, set, and delivered ONCE — to Burkhon alone,
+#   in a card made to be forwarded: the site, the login as tap-to-copy code,
+#   the password under a spoiler (Telegram refuses code inside a spoiler, so it
+#   is copied by its own «copy» button, as the login is). No readable copy is
+#   kept (docs/web-clients.md, 7 Dec). The flag is set only once the card went
+#   out: a failed send leaves it unset, and the next start makes a fresh
+#   password and sends again — a password delivered nowhere is never kept.
+IBAYDULLAYEV_FLAG = "oneshot:guest_ibaydullayev_like_erkinov_dec18"
+IBAYDULLAYEV_NAME = "Ibaydullayev Kamronbek Abrorbek o'g'li"
+SITE_URL = "https://production.safiacorporate.uz"
+
+
+def _named_profiles(db, first: str, second: str, guests_only: bool = False) -> list:
+    """Live profiles (units as role «supervisor» unless `guests_only`) whose
+    name — in any of its spellings — has a word starting `first` and a word
+    starting `second`."""
+    from types import SimpleNamespace
+
+    from app.services.people import fold_name
+
+    def named(*names):
+        ts = {t for n in names if n for t in fold_name(n).split()}
+        return any(t.startswith(first) for t in ts) and any(t.startswith(second) for t in ts)
+
+    q = db.query(RoleProfile).filter(RoleProfile.ended_on.is_(None))
+    if guests_only:
+        q = q.filter(RoleProfile.role == "guest")
+    pool = [p for p in q.order_by(RoleProfile.id).all()
+            if named(p.name, p.name_uz_cyrl, p.name_ru, p.name_en)]
+    if not guests_only:
+        pool = [SimpleNamespace(name=m.name, role="supervisor", id=m.id)
+                for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                if named(m.name)] + pool
+    return pool
+
+
+def _send_login_card(chat_id: int, name: str, username: str, password: str) -> None:
+    """The forward-ready credentials card: site, login (tap-to-copy), password
+    under a spoiler, and «copy» buttons for both. Raises when it cannot be
+    delivered at all — the caller then keeps nothing as sent."""
+    import html
+
+    from telebot import types
+
+    from app.telegram_bot import bot
+
+    url = (settings.webapp_url or "").rstrip("/")
+    if not url.startswith("https://") or "localhost" in url:
+        url = SITE_URL
+    e = lambda v: html.escape(str(v), quote=False)   # noqa: E731
+    text_ = "\n".join([
+        "🔐 <b>Sayt uchun login</b>",
+        f"👤 {e(name)}",
+        "",
+        f"🌐 Sayt: {e(url)}",
+        f"🪪 Login: <code>{e(username)}</code>",
+        f"🔑 Parol: <tg-spoiler>{e(password)}</tg-spoiler>",
+        "",
+        "<i>Parolni ko'rish uchun ustiga bosing. Nusxalash — pastdagi tugmalar.\n"
+        "Yangi parol kerak bo'lsa — «Profil» → «Yangi parol yaratish».</i>",
+    ])
+    kb = types.InlineKeyboardMarkup()
+    kb.row(types.InlineKeyboardButton("📋 Login", copy_text=types.CopyTextButton(username)),
+           types.InlineKeyboardButton("📋 Parol", copy_text=types.CopyTextButton(password)))
+    kb.row(types.InlineKeyboardButton("🌐 Saytni ochish", url=url))
+    try:
+        bot.send_message(chat_id, text_, parse_mode="HTML", reply_markup=kb)
+    except Exception as exc:  # noqa: BLE001 — a refused button never loses the card
+        print(f"[startup] login card with buttons refused ({exc}); sending without them")
+        bot.send_message(chat_id, text_, parse_mode="HTML")
+
+
+def guest_ibaydullayev_like_erkinov() -> None:
+    from app import capabilities, web_auth
+    from app.identity import profile_holders, profile_key
+    from app.models import (ApiAccess, SpecialRole, SpecialRoleMember, UserCapability,
+                            WebCredential)
+    from app.services import api_tokens
+
+    title = "Ibaydullayev Kamronbek · mehmon profili, Erkinov Anvarjonning vakolatlari bilan"
+    by = "system (one-shot 2026-12-18)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=IBAYDULLAYEV_FLAG).first():
+            return
+
+        # ── the source: Erkinov's ONE live profile (a guest preferred) ──
+        pool = _named_profiles(db, "erkinov", "anvar")
+        src = next((g for g in (pool, [p for p in pool if p.role == "guest"]) if len(g) == 1), [None])[0]
+        src_key = profile_key(src.role, src.id) if src is not None else None
+        source = capabilities.perms_for_profile(db, src_key) if src_key else {}
+        targets = _named_profiles(db, "ibaydullayev", "kamron", guests_only=True)
+        if src is None or not source or len(targets) > 1:
+            # an empty source is never mirrored: it would strip the target bare
+            print(f"[startup] Ibaydullayev like Erkinov: {len(pool)} Erkinov profiles, "
+                  f"{len(source)} entries, {len(targets)} Ibaydullayev guests — nothing changed")
+            _dm_report("warn", title + " — yaratilmadi",
+                       rows=[("🔎", "«Erkinov Anvarjon» nomli profillar",
+                              [f"{p.name} · {p.role}:{p.id}" for p in pool] or "mos kelmadi"),
+                             ("📋", "Uning shaxsiy vakolatlari", f"{len(source)} ta"),
+                             ("🔎", "«Ibaydullayev Kamronbek» nomli mehmonlar",
+                              [f"{p.name} · guest:{p.id}" for p in targets] or "yo'q")],
+                       notes=[("👉", "«Profillar»da mehmon yarating, «Shaxsiy vakolatlar»da Erkinovni "
+                                    "tanlab «Nusxalash» bilan bering.")],
+                       open=_REPORT_PERMS)
+            return
+
+        # ── the target: the one live guest of that name, or a new one ──
+        made = not targets
+        prof = targets[0] if targets else RoleProfile(role="guest", name=IBAYDULLAYEV_NAME)
+        if made:
+            db.add(prof)
+            db.flush()
+        key = profile_key("guest", prof.id)
+        src_row = db.get(RoleProfile, src.id) if src.role != "supervisor" else None
+        if src_row is not None:
+            prof.factory_id, prof.shift = src_row.factory_id, src_row.shift
+
+        # ── the mirror: grants at their scopes, blocks, the target's extras cleared ──
+        grants = {cap: v["scope"] for cap, v in source.items() if v["mode"] == "grant"}
+        denies = sorted(cap for cap, v in source.items() if v["mode"] == "deny")
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - set(source))
+        capabilities.apply_profile_perms(db, [key], grants=grants, denies=denies, revokes=extra,
+                                         actor_name=by, commit=False)
+
+        # special roles, each with its end day; the target's others dropped
+        src_roles = {m.role_id: m.until for m in db.query(SpecialRoleMember).filter_by(profile_key=src_key)}
+        for m in db.query(SpecialRoleMember).filter_by(profile_key=key).all():
+            if m.role_id not in src_roles:
+                db.delete(m)
+            else:
+                m.until = src_roles.pop(m.role_id)
+        for role_id, until in src_roles.items():
+            db.add(SpecialRoleMember(role_id=role_id, profile_key=key, until=until, granted_by=by))
+        role_names = [n for (n,) in db.query(SpecialRole.name).join(
+            SpecialRoleMember, SpecialRoleMember.role_id == SpecialRole.id).filter(
+            SpecialRoleMember.profile_key == src_key).order_by(SpecialRole.name)]
+
+        # the «API» endpoints «Profillar» gives the source
+        api_src, api_dst = db.get(ApiAccess, src_key), db.get(ApiAccess, key)
+        if api_src is not None:
+            if api_dst is None:
+                db.add(ApiAccess(profile_key=key, tabs=list(api_src.tabs or []),
+                                 endpoints=list(api_src.endpoints) if api_src.endpoints is not None else None,
+                                 granted_by=by))
+            else:
+                api_dst.tabs = list(api_src.tabs or [])
+                api_dst.endpoints = list(api_src.endpoints) if api_src.endpoints is not None else None
+                api_dst.granted_by = by
+        elif api_dst is not None:
+            db.delete(api_dst)
+
+        # ── the login, with a password made here and delivered once ──
+        had_login = db.query(WebCredential).filter_by(profile_key=key).first() is not None
+        web_auth.ensure_login(db, key)
+        cred = db.query(WebCredential).filter_by(profile_key=key).first()
+        if cred is None:
+            raise RuntimeError(f"no login could be made for {key}")
+        password = web_auth.generate_password()
+        web_auth.set_password(cred, password)
+        cred.enabled = True
+        if had_login:                       # a reused guest: its old sign-ins end
+            cred.token_version = web_auth.new_token_version()
+        db.commit()
+        api_tokens.forget_access()
+
+        _send_login_card(REPORT_CHAT_BURKHON, prof.name, cred.username, password)
+        db.add(AppSetting(key=IBAYDULLAYEV_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+
+        closed = sorted(capabilities.denied_pages_for_profile(db, key))
+        src_tids = profile_holders(db, src_key)
+        acct = sorted({c for (c,) in db.query(UserCapability.capability).filter(
+            UserCapability.telegram_id.in_(src_tids))}) if src_tids else []
+        print(f"[startup] Ibaydullayev like Erkinov: {key} {'made' if made else 'found'} ← {src_key}: "
+              f"{sorted(grants.items())}, denied {denies}, cleared {extra or '—'}, "
+              f"special roles {role_names or '—'}, login {cred.username} (card sent to the operator)")
+        _dm_report("ok", title,
+                   status="Profil tayyor, vakolatlar nusxalandi, login sizga yuborildi",
+                   rows=[("🪪", "Profil", _report_who(prof) + (" · yangi" if made else " · avvaldan bor edi")),
+                         ("👤", "Namuna", _report_who(src)),
+                         ("📦", "Berilgan vakolatlar", [f"{c} · {s}" for c, s in sorted(grants.items())]),
+                         ("🚫", "Yopilgan sahifalar", closed),
+                         ("🧹", "Olib tashlangan (Erkinovda yo'q)", extra),
+                         ("🏷", "Maxsus rollar", role_names),
+                         ("🔌", "API", ", ".join(api_src.endpoints or api_src.tabs or [])
+                          if api_src is not None else None),
+                         ("📲", "Erkinov akkauntining o'z vakolatlari (nusxalanmadi)", acct)],
+                   notes=[("ℹ️", "Login va parol Burkhonga alohida xabarda yuborildi — "
+                                "o'shani Kamronbekka uzatish mumkin.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Ibaydullayev like Erkinov failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 
 # ── 4 Dec: Suvonov Elshod's incoming transfers are confirmed by Abdukarimov
 # Sanjar (the operator: «take out this permission and give to Abdukarimov
