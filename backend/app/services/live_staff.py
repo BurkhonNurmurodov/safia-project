@@ -208,6 +208,10 @@ def load(db: Session, day: date, directory: dict, store: dict,
     off = ({e: h for e, h in off_homes.items() if e not in put_to_work and e in store}
            if with_off else {})
     homes = {**homes, **{e: h for e, h in off_homes.items() if e in put_to_work}, **off}
+    # A day cell's night-schedule people count in its night cell's unit
+    # (`services/night_cell.py`, Artikova Masuda's 2811 → 2812).
+    from app.services import night_cell
+    homes = night_cell.redirect(homes, cells, store, day)
     return Ctx(
         day=day, now=now or verifix_live.now_local(), store=store, directory=directory,
         cells=cells, units=units, homes=homes, formula=verifix_live._formula(db),

@@ -1582,7 +1582,8 @@ people), 7 in 2811, 1 in 7313.
   cell's unit or its code are not as read.
 - **Not moved**: 17 Dec (already a filed day) and the night workers who sit in
   DAY cells (2811's 7, 7313's 1) — moved into 2812 on Verifix, they follow by
-  themselves. The SAP code is a plain column, so cell-level past days read 2812
+  themselves. **2811's night-schedule people follow 2812 from 18 Dec by a rule**
+  (`services/night_cell.py`, `docs/workers-and-attendance.md`); 7313's one does not. The SAP code is a plain column, so cell-level past days read 2812
   at A1280 (unit totals do not move).
 - **Still open**: both units carry one name, and /zagruzka keys its rows by
   name (`routers/heatmap.py`), so their cells overwrite each other in one row.

@@ -1089,7 +1089,11 @@ def day_read(db: Session, manager_id: int, day: Optional[date], force: bool = Fa
         except verifix.VerifixError as exc:
             return {"error": exc.code, "message": exc.message}
     homes = {**_listed_only(db, directory, cells, _off_cells(db, day)), **_homes(directory, cells)}
-    ids = sorted({eid for eid, (mid, _) in homes.items() if mid == manager_id} | _doc_ids(db, day))
+    # …and a day cell's people whose night schedule places them here
+    # (`services/night_cell.py`).
+    from app.services import night_cell
+    ids = sorted({eid for eid, (mid, _) in homes.items() if mid == manager_id}
+                 | night_cell.candidates(homes, cells, day, manager_id) | _doc_ids(db, day))
 
     key = _day_key(day)
     if stored_only and memo is not None and key in memo:
