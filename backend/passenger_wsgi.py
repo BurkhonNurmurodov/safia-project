@@ -383,6 +383,8 @@ try:
     guest_erkinov_cells()
     from app.startup import guests_cells_dec01
     guests_cells_dec01()
+    from app.startup import guest_ibaydullayev_like_erkinov
+    guest_ibaydullayev_like_erkinov()   # 18 Dec: a guest with Erkinov's permissions, login card to Burkhon
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     assistant_top_managers()
     speech_on_voice_key()
