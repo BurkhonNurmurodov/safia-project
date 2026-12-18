@@ -7366,3 +7366,122 @@ class HubOutbox(Base):
     last_error = Column(String(300), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     sent_at = Column(DateTime(timezone=True), nullable=True)
+
+
+# ── «Telegram → Claude» — a person's own Telegram account, reached by Claude
+#    through the MCP connector at /api/mcp/telegram (docs/telegram-claude.md) ──
+
+class TgcAccount(Base):
+    """One PROFILE's Telegram account, logged in as a userbot (Telethon).
+
+    The session string is SEALED (``web_auth.seal_password``) — whoever holds
+    it holds the account. While a login is under way the phone and Telegram's
+    ``phone_code_hash`` wait here (the phone sealed too); once connected only a
+    masked phone is kept. ``allow_write`` is the person's own switch: off, every
+    tool that sends or changes something is refused (the operator, 2026-12-18:
+    a connection starts READ-ONLY). ``entities`` is Telethon's peer cache
+    (marked id, access hash, username, phone, name), capped, so a chat id Claude
+    was given in one call still resolves in the next."""
+    __tablename__ = "tgc_accounts"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, unique=True)
+    # pending_code → pending_password → connected | (row deleted on disconnect)
+    status = Column(String(20), nullable=False, default="pending_code")
+    session_sealed = Column(Text, nullable=True)
+    phone_sealed = Column(Text, nullable=True)        # only while logging in
+    phone_code_hash = Column(String(100), nullable=True)
+    code_sent_at = Column(DateTime(timezone=True), nullable=True)
+    phone_masked = Column(String(32), nullable=True)
+    tg_user_id = Column(BigInteger, nullable=True)
+    tg_username = Column(String(64), nullable=True)
+    tg_name = Column(String(200), nullable=True)
+    allow_write = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    entities = Column(JSONB, nullable=True)
+    connected_at = Column(DateTime(timezone=True), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(String(300), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TgcExcludedChat(Base):
+    """A chat Claude must never see or touch, chosen by the account's person
+    (the operator, 2026-12-18: «all chats except excluded»). ``peer_id`` is
+    Telethon's marked id (user > 0, basic group < 0, channel -100…)."""
+    __tablename__ = "tgc_excluded_chats"
+    __table_args__ = (UniqueConstraint("profile_key", "peer_id", name="uq_tgc_excluded"),)
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    peer_id = Column(BigInteger, nullable=False)
+    title = Column(String(200), nullable=True)
+    kind = Column(String(10), nullable=True)        # user | group | channel | bot
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TgcLog(Base):
+    """What Claude did on a person's Telegram — one row per tool call: the
+    tool, the chat it named, ok or the error. NEVER a message's text."""
+    __tablename__ = "tgc_log"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    tool = Column(String(60), nullable=False)
+    chat = Column(String(200), nullable=True)
+    ok = Column(Boolean, nullable=False, default=True)
+    error = Column(String(300), nullable=True)
+    ms = Column(Integer, nullable=True)
+    client_name = Column(String(120), nullable=True)
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
+class McpOAuthClient(Base):
+    """An OAuth client that registered itself (RFC 7591) — Claude does, once
+    per connector. Its redirect URIs are limited to Claude's own callbacks
+    (``mcp_oauth.redirect_ok``)."""
+    __tablename__ = "mcp_oauth_clients"
+
+    client_id = Column(String(500), primary_key=True)   # a CIMD client's id is its https URL
+    secret_hash = Column(String(64), nullable=True)   # none for a public client
+    name = Column(String(120), nullable=True)
+    redirect_uris = Column(JSONB, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    fetched_at = Column(DateTime(timezone=True), nullable=True)   # a CIMD document, re-read daily
+
+
+class McpOAuthCode(Base):
+    """An authorization code — minted when a person approves Claude on
+    /connect/claude, spent once at the token endpoint, dead in 5 minutes."""
+    __tablename__ = "mcp_oauth_codes"
+
+    code_hash = Column(String(64), primary_key=True)
+    client_id = Column(String(500), nullable=False)
+    profile_key = Column(String(64), nullable=False)
+    grant = Column(JSONB, nullable=False)              # the approving session's claims
+    redirect_uri = Column(String(500), nullable=False)
+    code_challenge = Column(String(128), nullable=False)
+    scope = Column(String(200), nullable=True)
+    resource = Column(String(300), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+
+class McpOAuthToken(Base):
+    """One Claude connection of one profile: an access token (1 h) and its
+    refresh token (90 days, rotated on every use), stored as SHA-256 only.
+    Revoking it on the page ends the connection at once."""
+    __tablename__ = "mcp_oauth_tokens"
+
+    id = Column(Integer, primary_key=True)
+    client_id = Column(String(500), nullable=False)
+    client_name = Column(String(120), nullable=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    grant = Column(JSONB, nullable=False)
+    access_hash = Column(String(64), nullable=False, unique=True)
+    access_expires_at = Column(DateTime(timezone=True), nullable=False)
+    refresh_hash = Column(String(64), nullable=True, unique=True)
+    refresh_expires_at = Column(DateTime(timezone=True), nullable=True)
+    scope = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)

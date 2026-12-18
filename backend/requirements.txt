@@ -26,6 +26,9 @@ httpx==0.28.1
 anthropic==1.15.0
 python-dotenv==1.2.2
 pyTelegramBotAPI==4.25.0
+# «Telegram → Claude» (services/tg_userbot.py): a person's own Telegram account
+# as a userbot over MTProto, for the Claude MCP connector. Pure Python.
+telethon==1.46.0
 # Image rendering for the bot's /ojidaniya dashboard card.
 Pillow==12.3.0
 # Background/scheduled jobs. Runs IN-PROCESS inside the uvicorn worker — viable

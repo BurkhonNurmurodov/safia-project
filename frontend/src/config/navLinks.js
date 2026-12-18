@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
+  ScrollText, Send, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -201,6 +201,10 @@ export const ALL_LINKS = [
   // «API» — a person's own tokens for the external read API and its manual
   // (routers/api_tokens.py). Admin-only until opened on the Access tab.
   { to: "/tokens", page: "api", key: "nav.api", icon: KeyRound, group: "lab" },
+  // «Telegram → Claude» — a person's own Telegram account, used by Claude
+  // through an MCP connector (pages/TelegramClaude.jsx, routers/tg_claude.py,
+  // docs/telegram-claude.md). Admin-only at launch; admins grant it.
+  { to: "/telegram-claude", page: "telegram-claude", key: "nav.telegramClaude", icon: Send, group: "lab" },
   // «Verifix (test)» — what Verifix's API returns, one page per kind of data
   // (2026-10-03). Admin-only, no page keys: every page reads every employee
   // Verifix holds.

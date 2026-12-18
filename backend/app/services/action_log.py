@@ -622,6 +622,19 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PATCH",),  "/api/hub-tasks/{}",                         "collab", "hub_task.updated"),
     (("POST",),   "/api/hub-tasks",                            "collab", "hub_task.created"),
 
+    # «Telegram → Claude» (routers/tg_claude.py): the person's own account and
+    # Claude's access to it. What Claude does is in `tgc_log`, not here.
+    (("POST",),   "/api/tg-claude/login/start",                "sessions", "tgc.login_started"),
+    (("POST",),   "/api/tg-claude/login/code",                 "sessions", "tgc.code_entered"),
+    (("POST",),   "/api/tg-claude/login/password",             "sessions", "tgc.password_entered"),
+    (("POST",),   "/api/tg-claude/login/cancel",               "sessions", "tgc.login_cancelled"),
+    (("POST",),   "/api/tg-claude/disconnect",                 "sessions", "tgc.disconnected"),
+    (("POST",),   "/api/tg-claude/oauth/approve",              "sessions", "tgc.claude_answered"),
+    (("DELETE",), "/api/tg-claude/connections/{}",             "sessions", "tgc.claude_revoked"),
+    (("PUT",),    "/api/tg-claude/write",                      "config", "tgc.write_set"),
+    (("PUT",),    "/api/tg-claude/excluded",                   "config", "tgc.excluded_set"),
+    (("PUT",),    "/api/tg-claude/api",                        "config", "tgc.api_saved"),
+
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),
     (("POST",),   "/admin/db-restore",                         "danger", "danger.db_restored"),
@@ -637,6 +650,9 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
 # real actor, which the envelope cannot know.
 _SKIP = (
     "/api/activity/ping",
+    # The Telegram MCP connector and its OAuth server (routers/tg_claude.py):
+    # Claude's servers, no IMS actor. Each tool call is a row of `tgc_log`.
+    "/api/mcp/",
     # «Liderlar KPI» starts a recalculation itself every time it opens; the
     # button («Qayta hisoblash», `/api/leaders-kpi/recalc`) is the act.
     "/api/leaders-kpi/recalc/auto",

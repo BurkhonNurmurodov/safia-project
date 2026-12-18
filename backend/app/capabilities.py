@@ -250,6 +250,7 @@ ADMIN_PAGES = (
     "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks",
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
+    "telegram-claude",   # «Telegram → Claude» — the platform's Telegram API application
 )
 
 

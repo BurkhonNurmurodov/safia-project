@@ -126,6 +126,8 @@ const EquipmentClean = lazyWithReload(() => import("./pages/EquipmentClean"));
 const Defects = lazyWithReload(() => import("./pages/Defects"));
 const Brak = lazyWithReload(() => import("./pages/Brak"));
 const HubTasks = lazyWithReload(() => import("./pages/HubTasks"));
+const TelegramClaude = lazyWithReload(() => import("./pages/TelegramClaude"));
+const ConnectClaude = lazyWithReload(() => import("./pages/ConnectClaude"));
 const HubTaskDetail = lazyWithReload(() => import("./pages/HubTaskDetail"));
 const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
 // «Texnologlar» — the cold rooms' temperature journal, seven screens (2026-12-04).
@@ -172,7 +174,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -822,6 +824,10 @@ function AppWithLang() {
             <Route path="/defects" element={<AuthGate><RequirePage page="defects"><Defects /></RequirePage></AuthGate>} />
             <Route path="/brak" element={<AuthGate><RequirePage page="brak"><Brak /></RequirePage></AuthGate>} />
             <Route path="/hub-tasks" element={<AuthGate><RequirePage page="hub-tasks"><HubTasks /></RequirePage></AuthGate>} />
+            {/* «Telegram → Claude» (docs/telegram-claude.md): the page, and the
+                OAuth consent claude.ai sends a person to (no app shell). */}
+            <Route path="/telegram-claude" element={<AuthGate><RequirePage page="telegram-claude"><TelegramClaude /></RequirePage></AuthGate>} />
+            <Route path="/connect/claude" element={<AuthGate><RequirePage page="telegram-claude"><ConnectClaude /></RequirePage></AuthGate>} />
             <Route path="/hub-tasks/:id" element={<AuthGate><RequirePage page="hub-tasks"><HubTaskDetail /></RequirePage></AuthGate>} />
             <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />
             <Route path="/technologists" element={<AuthGate><RequirePage page="technologists"><TechEntry /></RequirePage></AuthGate>} />

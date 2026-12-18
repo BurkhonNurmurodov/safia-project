@@ -93,7 +93,12 @@ _EXEMPT_PATHS = frozenset({
 #                     every route; it can post oven readings and nothing else.
 #   * /api/ext/     — the external read API (routers/ext_api.py): another
 #                     system, its own key checked by the router; GETs only.
-_EXEMPT_PREFIXES = ("/api/android/", "/api/ops/", "/api/ovens/collector/", "/api/ext/")
+#   * /api/mcp/     — the Telegram MCP connector and its OAuth server
+#                     (routers/tg_claude.py): Claude's servers and the person's
+#                     browser mid-sign-in, never the app. The MCP endpoint
+#                     checks its own OAuth bearer; the consent itself goes
+#                     through /api/tg-claude/oauth/approve, which IS guarded.
+_EXEMPT_PREFIXES = ("/api/android/", "/api/ops/", "/api/ovens/collector/", "/api/ext/", "/api/mcp/")
 
 # The report door's GET (services/ops_door.run_get): a request THIS process
 # makes to itself, as the admin who allowed it, after they tapped «Ruxsat
