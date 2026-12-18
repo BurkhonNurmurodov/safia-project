@@ -2059,12 +2059,11 @@ def approvals_calendar(year: int = Query(..., ge=2000, le=2100), month: int = Qu
     covers = or_(LiveVerifixRead.data["units"].has_key(str(mid)),
                  and_(LiveVerifixRead.data.has_key("all_at"),
                       ~LiveVerifixRead.data.contains({"v": 2})))
-    q = db.query(LiveVerifixRead.key).filter(
-        LiveVerifixRead.key >= f"day:{start.isoformat()}", LiveVerifixRead.key < f"day:{end.isoformat()}",
-        covers)
+    lo, hi = verifix_live.day_key_range(start, end)
+    q = db.query(LiveVerifixRead.key).filter(LiveVerifixRead.key >= lo, LiveVerifixRead.key < hi, covers)
     for (key,) in (q if verifix_live.had_cells(db, mid, start, end) else []):
         try:
-            read_days.add(date.fromisoformat(key[4:]))
+            read_days.add(verifix_live.day_of_key(key))
         except ValueError:
             continue
     closes = {c.day: c for c in db.query(LiveDayClose).filter(

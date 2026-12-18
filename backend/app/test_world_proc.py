@@ -16,8 +16,20 @@ Real-worker side — `TestWorldMiddleware`, the OUTERMOST layer of the app:
 The child (`SAFIA_TEST_WORLD=1`) is an ordinary copy of the app whose default
 mode is `test`: it reads only the test plant, boots nothing, runs no job, and
 its outbound calls are cut to the AI providers and to Telegram messages for the
-accounts holding a test profile (`install_child`). It is spawned on the first
-test request and ends when its parent is gone or after `IDLE_S` unused.
+accounts holding a test profile (`install_child`).
+
+**While a test plant exists the child is ALWAYS UP** (2026-12-18, round 2): the
+real worker starts it at boot (`start_keeper`, a `later` step) and looks every
+`KEEP_S` whether it is still alive, starting it again when it died; a request
+still starts it too (`_ensure`). It ends when its parent is gone, and on idling
+only once no test plant exists any more. With no test plant nothing is spawned.
+
+The child runs a scheduler of its own (`start_jobs`) holding ONLY the reminder
+and digest jobs a leader or brigadir receives — `JOB_ALLOWLIST`, registered by
+the very register functions the real lifespan calls, every other id dropped at
+`add_job` (`_filter_jobs`). Its timers run only while it holds an advisory lock
+of its own (`scheduler.TEST_JOBS_LOCK_KEY`), so two children overlapping in a
+deploy never send the same reminder twice.
 """
 from __future__ import annotations
 
@@ -44,10 +56,13 @@ AUTH_PREFIX = "/api/auth/"
 LOGIN_PATH = "/api/auth/web/login"
 IDLE_S = 30 * 60
 START_S = 60
+KEEP_S = 60                       # the keeper's look at the child
 _BODY_MAX = 25 * 1024 * 1024
 
 _proc: subprocess.Popen | None = None
 _lock: asyncio.Lock | None = None
+_spawn_lock = threading.Lock()    # the keeper thread and a request may both start it
+_stopping = threading.Event()
 _client = None
 _last_seen = time.monotonic()
 
@@ -148,6 +163,17 @@ def running() -> bool:
     return _proc is not None and _proc.poll() is None
 
 
+def _start_if_needed() -> bool:
+    """Start the child unless it runs (under `_spawn_lock`: the keeper and a
+    request never start two). False while the worker is shutting down."""
+    with _spawn_lock:
+        if _stopping.is_set():
+            return False
+        if not running():
+            _spawn()
+        return True
+
+
 def _spawn() -> None:
     global _proc
     try:
@@ -181,7 +207,8 @@ async def _ensure() -> bool:
     async with _lock:
         if running() and os.path.exists(SOCK):
             return True
-        _spawn()
+        if not await asyncio.to_thread(_start_if_needed):
+            return False
         deadline = time.monotonic() + START_S
         while time.monotonic() < deadline:
             await asyncio.sleep(0.5)
@@ -200,9 +227,12 @@ async def _ensure() -> bool:
 
 
 def stop() -> None:
-    """End the child (the worker's shutdown). Never raises."""
+    """End the child (the worker's shutdown) — the keeper starts nothing after
+    this. Never raises."""
     global _proc
-    p, _proc = _proc, None
+    _stopping.set()
+    with _spawn_lock:
+        p, _proc = _proc, None
     if p is None or p.poll() is not None:
         return
     try:
@@ -214,6 +244,41 @@ def stop() -> None:
         except Exception:  # noqa: BLE001
             pass
     log.info("TEST-WORLD child stopped")
+
+
+def _keep_once() -> bool:
+    """One look of the keeper: start the child when a test plant exists and it
+    is not running. True when it started one. Never starts anything while no
+    test plant exists."""
+    if _stopping.is_set() or not test_world.ids():
+        return False
+    if running():
+        return False
+    died = _proc.returncode if _proc is not None else None
+    if not _start_if_needed():
+        return False
+    if died is not None:
+        log.warning("TEST-WORLD child had exited (code=%s) — started again", died)
+    return True
+
+
+def start_keeper() -> None:
+    """Real worker, boot step (`later`): keep the child up while a test plant
+    exists — started now, looked at every KEEP_S, started again if it died. With
+    no test plant each look is one cached read of `test_world.ids()` and nothing
+    is spawned. Ends with the worker (`stop`)."""
+    if test_world.PROCESS:
+        return
+
+    def loop():
+        while not _stopping.is_set():
+            try:
+                _keep_once()
+            except Exception:  # noqa: BLE001 — the next look tries again
+                log.exception("TEST-WORLD keeper look failed")
+            _stopping.wait(KEEP_S)
+
+    threading.Thread(target=loop, name="test-world-keeper", daemon=True).start()
 
 
 async def _read_body(receive) -> bytes | None:
@@ -279,6 +344,25 @@ async def _forward(scope, body: bytes, send) -> None:
         await send({"type": "http.response.body", "body": b"", "more_body": False})
     finally:
         await resp.aclose()
+
+
+async def forward_raw(path: str, headers, body: bytes) -> tuple[int, bytes]:
+    """POST ``body`` to ``path`` in the child (started if needed) and return
+    (status, body) — for a caller that is not a middleware (the bot's webhook,
+    app/test_world_bot.py). ``headers`` is a mapping or (name, value) pairs;
+    hop-by-hop ones are dropped. 503 when the child cannot be started, 502
+    when it cannot be reached. Never raises."""
+    if not await _ensure():
+        return 503, b'{"detail": "test_world_unavailable"}'
+    items = headers.items() if hasattr(headers, "items") else headers
+    out = [(str(k), str(v)) for k, v in items
+           if str(k).lower() not in ("host", "content-length", "transfer-encoding", "connection")]
+    try:
+        r = await _http().post(path, headers=out, content=body)
+        return r.status_code, r.content
+    except Exception:  # noqa: BLE001
+        log.exception("TEST-WORLD forward failed | POST %s", path)
+        return 502, b'{"detail": "test_world_unreachable"}'
 
 
 class TestWorldMiddleware:
@@ -445,8 +529,10 @@ def install_child() -> None:
 
 
 def start_watchdog() -> None:
-    """In the child: end when the parent is gone or after IDLE_S unused, and be
-    the first process the kernel kills when memory runs out."""
+    """In the child: end when the parent is gone — or after IDLE_S unused once
+    no test plant exists any more (while one exists the child stays up: its
+    scheduler sends the test profiles' reminders) — and be the first process
+    the kernel kills when memory runs out."""
     try:
         with open("/proc/self/oom_score_adj", "w") as fh:
             fh.write("1000")
@@ -454,17 +540,132 @@ def start_watchdog() -> None:
         pass
     parent = int(os.environ.get("SAFIA_TEST_PARENT") or 0)
 
+    def no_plant() -> bool:
+        try:
+            return not test_world.ids()
+        except Exception:  # noqa: BLE001 — cannot tell: stay
+            return False
+
     def watch():
         while True:
             time.sleep(15)
             gone = parent and os.getppid() != parent
-            idle = time.monotonic() - _last_seen > IDLE_S
+            idle = time.monotonic() - _last_seen > IDLE_S and no_plant()
             if gone or idle:
                 log.info("TEST-WORLD child ending | parent_gone=%s idle=%s", bool(gone), idle)
                 os.kill(os.getpid(), signal.SIGTERM)
                 return
 
     threading.Thread(target=watch, name="test-world-watchdog", daemon=True).start()
+
+
+# ── the child's scheduler: the reminders and digests a leader / brigadir gets ─
+
+# Every job id the child may hold. Anything else a register function adds is
+# dropped at `add_job` — a sync, a read of an outside system, a purge, a
+# one-shot, an AI drain, anything that writes shared state never runs here.
+# Each runs in mode `test`: it reads only the test plant's rows and tells only
+# its profiles (the bell guard in `staff._notify`, the outbound guard above).
+JOB_ALLOWLIST = frozenset({
+    # leader_close._sweep: the automatic checks and their warnings to the
+    # leader, a task / a day closed on its deadline, late proofs, the brigadir's
+    # day digest («Kunlik hisobot») — every 5 min.
+    "leader-per-task-autoclose",
+    # «Kutish yechimlari»: the brigadir's daily reminder (10:00 / 22:00) and the
+    # shift-managers' digest.
+    "idle-solution-reminder",
+    # The container flow's clock: a brigadir's «confirm what came» reminder,
+    # the overdue / unconfirmed alerts, the «not accepted» reminder, AXO's
+    # «time to ask» (its last-hour mark is the test world's own setting).
+    "container-flow",
+    # The call forecast DMed to shift 1's brigadirs at 19:00, shift 2's at
+    # 06:00, and its boot catch-up.
+    "forecast-autocall-1", "forecast-autocall-2",
+    "forecast-autocall-1-catchup", "forecast-autocall-2-catchup",
+    # «Imtihon»: the leader's «your exam is due tomorrow» at 09:00.
+    "exam-due-soon",
+    # /staff's live day: in mode `test` it reads NO Verifix (verifix_live's
+    # guard) — it is where the live day's notices to the brigadir run off the
+    # seeded reads.
+    "staff-live-read",
+})
+
+# The register functions the real lifespan calls for those jobs (main.py).
+_REGISTERS = (
+    ("app.services.leader_close", "register_autoclose_job"),
+    ("app.services.idle_solution_reminder", "register_jobs"),
+    ("app.services.container_flow", "register_jobs"),
+    ("app.services.forecast_autocall", "register_jobs"),
+    ("app.services.exam", "register_jobs"),
+    ("app.services.verifix_live", "register_jobs"),
+)
+
+
+def allowed_job(job_id) -> bool:
+    return job_id in JOB_ALLOWLIST
+
+
+def _job_id_of(args: tuple, kwargs: dict):
+    # add_job(func, trigger=None, args=None, kwargs=None, id=None, …)
+    if "id" in kwargs:
+        return kwargs["id"]
+    return args[3] if len(args) > 3 else None
+
+
+def _guarded(func, job_id: str):
+    """The job as the child runs it: in mode `test`, and not at all while no
+    test plant exists or the test world is being rebuilt (half-written rows)."""
+    import functools
+
+    @functools.wraps(func)
+    def run(*a, **kw):
+        if not test_world.ids():
+            return None
+        try:
+            from app.services import test_world_seed
+            if test_world_seed.rebuild_running():
+                log.info("TEST-WORLD job %s skipped — the test world is being rebuilt", job_id)
+                return None
+        except Exception:  # noqa: BLE001 — cannot tell: run
+            pass
+        with test_world.using(test_world.TEST):
+            return func(*a, **kw)
+    return run
+
+
+def _filter_jobs(sched) -> None:
+    """Make `sched.add_job` keep only JOB_ALLOWLIST (guarded) and drop the rest."""
+    if getattr(sched, "_test_world_filtered", False):
+        return
+    real_add = sched.add_job
+
+    def add_job(func, *args, **kwargs):
+        jid = _job_id_of(args, kwargs)
+        if not allowed_job(jid):
+            log.info("TEST-WORLD job %s not kept — not on the allowlist", jid)
+            return None
+        return real_add(_guarded(func, jid), *args, **kwargs)
+
+    sched.add_job = add_job
+    sched._test_world_filtered = True
+
+
+def start_jobs() -> list[str]:
+    """In the child (its lifespan): the allowlisted jobs on a scheduler of its
+    own, started under the child's own jobs lock. Returns the job ids held."""
+    import importlib
+    from app import scheduler
+    sched = scheduler.get_scheduler()
+    _filter_jobs(sched)
+    for mod, fn in _REGISTERS:
+        try:
+            getattr(importlib.import_module(mod), fn)()
+        except Exception:  # noqa: BLE001 — one feature's failure is not the next one's
+            log.exception("TEST-WORLD could not register %s.%s", mod, fn)
+    scheduler.start_scheduler()
+    held = sorted(j.id for j in sched.get_jobs())
+    log.info("TEST-WORLD scheduler | jobs=%s | leader=%s", held, scheduler.runs_jobs())
+    return held
 
 
 if test_world.PROCESS:

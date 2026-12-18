@@ -54,12 +54,18 @@ async def lifespan(app: FastAPI):
     # placeholder signing key or with the dev auth bypass enabled.
     assert_secure_config()
     # The test world's process (app/test_world_proc.py) boots NOTHING: no
-    # schema step, one-shot, job or webhook — it only serves test profiles.
+    # schema step, one-shot, sync or webhook — it serves test profiles and runs
+    # ONLY their reminders and digests (`JOB_ALLOWLIST`, mode `test`, under a
+    # jobs lock of its own), so the test leader and brigadir are told on the
+    # real clock about the test plant.
     from app import test_world
     if test_world.PROCESS:
-        from app.test_world_proc import start_watchdog
-        start_watchdog()
+        import asyncio
+        from app import test_world_proc
+        test_world_proc.start_watchdog()
+        await asyncio.to_thread(test_world_proc.start_jobs)
         yield
+        await asyncio.to_thread(shutdown_scheduler)
         return
     # Two phases (services/boot_steps.py): `run` = before the first request,
     # `later` = on a thread once the worker is ready, in this same order.
@@ -929,6 +935,11 @@ async def lifespan(app: FastAPI):
     from app.services import test_world_seed
     run(test_world_seed.register_jobs)          # 18 Dec: the test profiles' history rebuilt at 05:00
     later(test_world_seed.ensure)               # …and once at boot when the last build is from an earlier day
+    # While a test plant exists its process is ALWAYS up — its scheduler sends
+    # the test leader's and brigadir's reminders (app/test_world_proc.py);
+    # started now, kept alive every minute; nothing spawned without a test plant.
+    from app import test_world_proc as _twp
+    later(_twp.start_keeper)
     from app.services.exam import register_jobs as register_exam_jobs
     run(register_exam_jobs)
     # «Kutish yechimlari»: the daily reminder of what waits on a brigadir and a

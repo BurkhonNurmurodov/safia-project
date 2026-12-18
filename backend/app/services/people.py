@@ -55,6 +55,7 @@ from app.models import (
     TurnoverPerson, TurnoverRead,
 )
 from app.services import turnover as tv
+from app.services import verifix_live
 from app.services.kelish import worker_key
 from app.services.live_day import LIVE_FROM
 from app.translit import transliterate
@@ -217,12 +218,12 @@ def _live_cells(db: Session, eids: list[str], days: list[date]) -> dict[tuple, O
     days = [d for d in days if d >= LIVE_FROM]
     if not eids or not days:
         return {}
-    keys = [f"day:{d.isoformat()}" for d in sorted(set(days))]
+    keys = [verifix_live.stored_key(f"day:{d.isoformat()}") for d in sorted(set(days))]
     out: dict = {}
     sql = text("SELECT key, data #>> CAST(:path AS text[]) FROM live_verifix_reads WHERE key = ANY(:keys)")
     for eid in eids:
         for k, c in db.execute(sql, {"path": "{emps,%s,c}" % eid, "keys": keys}).all():
-            out[(eid, date.fromisoformat(k[4:]))] = c
+            out[(eid, verifix_live.day_of_key(k))] = c
     return out
 
 

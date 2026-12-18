@@ -3,10 +3,13 @@
 Called by `services/test_world_seed.reset` with the core world
 (`test_world_seed.World`), in mode ``test``.
 
-The 24 workers exist only in an IN-MEMORY Verifix read built here (the
-directory and one day read per shift-day, the live job's shapes). Nothing of it
-is stored: `live_verifix_reads` and the Verifix login in `app_settings` are
-SHARED with every real unit, so this seed never writes them. Each past day is
+The 24 workers exist only in a Verifix read built here (the directory and one
+day read per shift-day, the live job's shapes), stored in `live_verifix_reads`
+under the TEST keys only — «test:dir», «test:day:YYYY-MM-DD»
+(`verifix_live.stored_key`, mode ``test``): the plain keys are the real plant's
+and are never written, and the reset deletes only the «test:» rows
+(`clear_reads`). The test-world process serves these rows as stored and never
+reads Verifix (`verifix_live._test_world_served`). Each past day is
 CLOSED by the platform's own close (`LiveDayClose` + `live_projection.close`,
 fed that in-memory read), which writes the unit-keyed rows every page reads
 afterwards — `day_approvals`, `attendance`, `live_projections` (with «Ish
@@ -15,9 +18,11 @@ grafigi»'s roster). The placements («Ish grafigi»'s list) are written as
 reads the WHOLE directory and would close every real placement missing from a
 four-cell one. The typed «Odam soni» is who came; ПЛАН and ФАКТ follow it.
 
-TODAY stays OPEN and its live people are EMPTY: the live page reads the
-stored Verifix read, which holds no TW- worker. Plan, «Odam soni» and part of
-the fact are typed.
+TODAY stays OPEN: its row holds the whole SCRIPTED day (`script`) and the
+live engine cuts it at the clock when it is read (`verifix_live._as_of`), so
+the day is mid-shift whatever hour the build ran — people arrive, a few late,
+one off sick, and leave from 17:00. Plan, «Odam soni» and part of the fact are
+typed.
 """
 from __future__ import annotations
 
@@ -26,7 +31,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from app.models import (DayApproval, KelishMark, KelishPlacement, LiveDayClose, LiveProjection,
-                        PPLineDaily, PPWorkCenterDaily)
+                        LiveVerifixRead, PPLineDaily, PPWorkCenterDaily)
 from app.services import kelish, live_projection, live_staff, pp_calc, verifix, verifix_live
 
 SCHEDULE = "08-00 до 17-00"          # shift 1's default window (`cell_hours_shift_1`)
@@ -80,6 +85,12 @@ def _attendance_plan(world) -> tuple[dict, set]:
             t_out = datetime.combine(day, END) + timedelta(minutes=stay, seconds=rnd.randint(0, 59))
             got[w.eid] = (t_in, t_out)
         out[day] = got
+    # Today has something to show: two of those who came are late.
+    today = out[world.today]
+    for eid in rnd.sample(sorted(e for e, span in today.items() if span), 2):
+        t_in, t_out = today[eid]
+        today[eid] = (datetime.combine(world.today, BEGIN)
+                      + timedelta(minutes=rnd.randint(12, 40), seconds=rnd.randint(0, 59)), t_out)
     return out, weak
 
 
@@ -116,6 +127,31 @@ def _day_read(world, day: date, got: dict, at: datetime, now: datetime) -> dict:
                                                 "days": [rec]},
                            "m": marks, "c": verifix._code_key(t.code)}
     return {"v": 2, "emps": emps, "units": {str(world.unit.id): at_iso}}
+
+
+def clear_reads(db: Session) -> int:
+    """Delete the test world's stored reads — the «test:» keys of
+    `live_verifix_reads` and nothing else."""
+    return (db.query(LiveVerifixRead)
+            .filter(LiveVerifixRead.key.like(verifix_live.TEST_KEY_PREFIX + "%"))
+            .delete(synchronize_session=False))
+
+
+def _store_reads(db: Session, world, directory: dict, rows: dict, at: dict) -> int:
+    """The directory and every day's read under the test keys (mode ``test``)."""
+    from datetime import timezone
+    if verifix_live.stored_key("dir") == "dir":
+        raise RuntimeError("the test world's reads are stored in mode test only")
+    clear_reads(db)
+    db.flush()
+    stamp = datetime.now(timezone.utc)
+    row = verifix_live._locked_row(db, "dir")
+    row.data, row.read_at, row.ms = directory, stamp, 0
+    for day, data in rows.items():
+        row = verifix_live._locked_row(db, verifix_live._day_key(day))
+        row.data, row.read_at, row.ms = data, _tz(at[day]), 0
+    db.flush()
+    return len(rows) + 1
 
 
 def _close(db: Session, world, day: date, directory: dict, store: dict) -> int:
@@ -207,10 +243,17 @@ def seed(db: Session, world) -> dict:
     now = verifix_live.now_local()
     directory = _directory(world)
     plan, weak = _attendance_plan(world)
-    stores = {}
+    stores, reads, ats = {}, {}, {}
+    far = datetime.combine(world.today + timedelta(days=2), time(0))
     for day in world.days + [world.today]:
         at = now if day == world.today else datetime.combine(day + timedelta(days=1), time(7, 30))
-        stores[day] = _day_read(world, day, plan[day], at, now)["emps"]
+        # Today is stored WHOLE (`script`): the engine cuts it at the clock.
+        reads[day] = _day_read(world, day, plan[day], at, far if day == world.today else now)
+        if day == world.today:
+            reads[day]["script"] = True
+        ats[day] = at
+        stores[day] = reads[day]["emps"]
+    stored = _store_reads(db, world, directory, reads, ats)
 
     rows = sum(_close(db, world, day, directory, stores[day]) for day in world.days)
     plan_min = fact_min = 0.0
@@ -222,6 +265,6 @@ def seed(db: Session, world) -> dict:
     placed = _placements(db, world, now)
     marks = _marks(db, world, plan)
     db.flush()
-    return {"closed_days": len(world.days), "attendance_rows": rows, "kelish_placements": placed,
+    return {"closed_days": len(world.days), "attendance_rows": rows, "stored_reads": stored, "kelish_placements": placed,
             "kelish_marks": marks, "plan_min": round(plan_min), "fact_min": round(fact_min),
             "weak_days": sorted(world.days[i].isoformat() for i in weak)}

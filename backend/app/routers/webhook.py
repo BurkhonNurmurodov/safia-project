@@ -1,6 +1,7 @@
 import asyncio
 import contextvars
 import hmac
+import json
 import logging
 import time
 from collections import deque
@@ -10,6 +11,7 @@ import telebot
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
 
+from app import test_world, test_world_bot, test_world_proc
 from app.config import settings
 from app.database import SessionLocal
 from app.services import perf_watch
@@ -170,6 +172,14 @@ def _process(update: telebot.types.Update, data: dict, scope=None) -> None:
     bot.process_new_updates([update])
 
 
+def _to_test_world(data: dict) -> bool:
+    try:
+        return test_world_bot.route(data)
+    except Exception:  # noqa: BLE001 — route never raises; belt and braces
+        logger.exception("test world routing failed")
+        return False
+
+
 @router.post("/bot/webhook")
 async def telegram_webhook(request: Request):
     # Telegram echoes the secret token we registered with setWebhook back in this
@@ -183,7 +193,20 @@ async def telegram_webhook(request: Request):
         return Response(status_code=403)
 
     try:
-        data = await request.json()
+        body = await request.body()
+        data = json.loads(body)
+        # An update from an account acting as a TEST profile is handled by the
+        # test world's own process, on the test data (app/test_world_bot.py,
+        # docs/test-profiles.md) — never here, and never recorded as seen here,
+        # so the child's own dedup takes it as new and a repeat is still caught
+        # there. Inert while no test plant exists.
+        if not test_world.PROCESS and await asyncio.to_thread(_to_test_world, data):
+            status, _ = await test_world_proc.forward_raw(
+                "/bot/webhook", request.headers.items(), body)
+            if status != 200:
+                logger.error("Update %s for the test world not handled there (%s)",
+                             data.get("update_id"), status)
+            return {"ok": True}
         # The handler runs with this request's context (Ghost Mode and the like
         # are ContextVars) — run_in_executor alone would hand it an empty one.
         ctx = contextvars.copy_context()

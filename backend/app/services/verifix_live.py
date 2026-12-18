@@ -56,6 +56,7 @@ from typing import Any, Callable, Optional
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app import test_world
 from app.models import Cell, LiveAllLeftNotice, LiveDayClose, LiveVerifixRead, Manager
 from app.services import cell_hours, live_overview, verifix, verifix_parity
 
@@ -342,15 +343,91 @@ def _day_key(day: date) -> str:
     return f"day:{day.isoformat()}"
 
 
+# The test world (docs/test-profiles.md) keeps ITS directory and days in rows of
+# their own: in mode ``test`` (the test-world process, the rebuild) every key is
+# stored under this prefix — «test:dir», «test:day:YYYY-MM-DD». Callers name the
+# LOGICAL key («dir», `_day_key`); `stored_key` is the one place it becomes a
+# row's key, so mode ``real`` reads and writes exactly the keys it always did and
+# never one of these (every real reader names an exact key or a «day:» range).
+TEST_KEY_PREFIX = "test:"
+
+
+def stored_key(key: str) -> str:
+    """The `live_verifix_reads` key a logical key is kept under in this mode."""
+    return TEST_KEY_PREFIX + key if test_world.mode() == test_world.TEST else key
+
+
+def day_key_range(start: date, end: date) -> tuple[str, str]:
+    """[lo, hi) of the stored keys of the days `start` ≤ d < `end`, in this mode
+    (a range of «day:» keys never reaches a «test:» row, and back)."""
+    return stored_key(_day_key(start)), stored_key(_day_key(end))
+
+
+def day_of_key(key: str) -> date:
+    """The date of a stored day key of either namespace."""
+    return date.fromisoformat(key.rsplit(":", 1)[1])
+
+
+def _test_world_served() -> bool:
+    """The test-world process serves its seeded reads and never reads Verifix:
+    its outbound calls are refused anyway, and a refused read would only store
+    the day empty (the 30 Nov demo world's rule)."""
+    return test_world.mode() == test_world.TEST
+
+
+def _as_of(data: dict, now: datetime) -> dict:
+    """A test-world day row as Verifix would have it at `now`: the seed stores
+    the whole SCRIPTED day (`script`), so the day moves with the clock whatever
+    hour the 05:00 rebuild or «Qayta yaratish» ran — a mark, a check-in or a
+    check-out still ahead of `now` is not there yet, and the read is «just
+    made» (each person's `at`, the unit's stamp)."""
+    now_iso = now.isoformat(timespec="seconds")
+    at_iso = _minute(now).isoformat(timespec="seconds")
+    emps = {}
+    for eid, e in (data.get("emps") or {}).items():
+        e = dict(e)
+        e["m"] = [x for x in e.get("m") or [] if x[0] <= now_iso]
+        ts = e.get("ts")
+        if ts and ts.get("days"):
+            days = []
+            for rec in ts["days"]:
+                rec = dict(rec)
+                cut = False
+                for f in ("input_time", "output_time"):
+                    t = _dt_str(rec.get(f) or "")
+                    if t is not None and t > now:
+                        rec[f], cut = None, True
+                if cut:                             # Verifix sums a day's time kinds once it is over
+                    rec["facts"] = []
+                days.append(rec)
+            ts = dict(ts)
+            ts["days"] = days
+            e["ts"] = ts
+        if (e.get("at") or "") < at_iso:
+            e["at"] = at_iso
+        emps[eid] = e
+    out = dict(data)
+    out["emps"] = emps
+    out["units"] = {u: max(a, at_iso) for u, a in (data.get("units") or {}).items()}
+    return out
+
+
 def _row(db: Session, key: str, lock: bool = False) -> Optional[LiveVerifixRead]:
-    q = db.query(LiveVerifixRead).filter(LiveVerifixRead.key == key)
-    return (q.with_for_update() if lock else q).first()
+    q = db.query(LiveVerifixRead).filter(LiveVerifixRead.key == stored_key(key))
+    row = (q.with_for_update() if lock else q).first()
+    if (row is not None and not lock and _test_world_served() and key.startswith("day:")
+            and (row.data or {}).get("script")):
+        # A detached copy, cut at the clock: the stored row is never changed.
+        now = now_local()
+        row = LiveVerifixRead(key=row.key, data=_as_of(row.data, now), ms=row.ms,
+                              read_at=_minute(now).replace(tzinfo=TZ), error=None, error_at=None)
+    return row
 
 
 def _locked_row(db: Session, key: str) -> LiveVerifixRead:
     """The row, locked for this transaction — created first when missing, so two
     writers (the job and a «Yangilash») can never race on its insert."""
-    db.execute(pg_insert(LiveVerifixRead).values(key=key, data={})
+    db.execute(pg_insert(LiveVerifixRead).values(key=stored_key(key), data={})
                .on_conflict_do_nothing(index_elements=["key"]))
     return _row(db, key, lock=True)
 
@@ -381,6 +458,10 @@ def _directory(db: Session, cfg: dict, max_age: float) -> tuple[dict, Optional[d
     at = _local(row.read_at) if row else None
     if row and row.data and at and (now_local() - at).total_seconds() <= max_age:
         return row.data, at
+    if _test_world_served():                    # the test world's directory is its seed
+        if row and row.data:
+            return row.data, at
+        raise verifix.VerifixError("no_read", "test world: no stored directory")
     # Another read of the directory is running (the job, or another press):
     # the stored one serves — a second plant-wide read on top of it buys
     # nothing. With nothing stored, wait for it.
@@ -389,7 +470,7 @@ def _directory(db: Session, cfg: dict, max_age: float) -> tuple[dict, Optional[d
     try:
         # Re-read (`populate_existing`: the identity map would hand back the
         # values loaded above) — a read that finished while we waited serves.
-        row = (db.query(LiveVerifixRead).filter(LiveVerifixRead.key == "dir")
+        row = (db.query(LiveVerifixRead).filter(LiveVerifixRead.key == stored_key("dir"))
                .populate_existing().first())
         at = _local(row.read_at) if row else None
         if row and row.data and at and (now_local() - at).total_seconds() <= max_age:
@@ -1042,8 +1123,12 @@ def day_read(db: Session, manager_id: int, day: Optional[date], force: bool = Fa
     plant's stored directory and day — two large JSON rows — are read once per
     request, not once per unit (a bulk approval checks each document's unit).
     The values in it are shared: read-only."""
+    # The test world has no Verifix: its seeded reads ARE the reads, served as
+    # stored (cut at the clock — `_row`), whatever the login says.
+    served = _test_world_served()
+    stored_only = stored_only or served
     cfg = verifix.config(db, with_password=True)
-    if not _configured(cfg):
+    if not served and not _configured(cfg):
         return {"error": "not_configured"}
     cells, units = _registry(db)
     unit = units.get(manager_id)
@@ -1561,6 +1646,8 @@ def run_pass() -> None:
     """The minute job: read Verifix for every workload cell's people on the
     shift-days in play, store it, tell brigadirs whose people have all left.
     Never two at once (one process; the scheduler runs jobs in one copy)."""
+    if _test_world_served():            # the test world reads no Verifix
+        return
     if not _pass_lock.acquire(blocking=False):
         return
     try:

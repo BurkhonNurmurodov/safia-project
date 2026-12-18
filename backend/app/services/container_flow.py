@@ -103,6 +103,15 @@ ACCEPT_REMIND_MIN = 30
 # whose asking time is long gone.
 _NOTIFY_ASK_KEY = "container_flow.notify_axo_ask"
 _ASK_LAST_KEY = "container_flow.axo_ask_last"
+
+
+def _ask_last_key() -> str:
+    """The setting holding the last hour reminded — the test world's own in mode
+    `test` (its process runs this reminder for the test plant, docs/
+    test-profiles.md): one shared mark would let the test world's claim of an
+    hour silence the real AXO's reminder for it."""
+    from app import test_world
+    return _ASK_LAST_KEY + ".test" if test_world.mode() == test_world.TEST else _ASK_LAST_KEY
 ASK_WINDOW_MIN = 30
 
 
@@ -1938,17 +1947,18 @@ def _claim_ask(db: Session, slot: str) -> bool:
     later than the one stored. Committed; False when somebody had it."""
     from sqlalchemy import update as _update
     from sqlalchemy.exc import IntegrityError
+    key = _ask_last_key()
     for _attempt in (0, 1):
-        n = db.execute(_update(AppSetting).where(AppSetting.key == _ASK_LAST_KEY, AppSetting.value < slot)
+        n = db.execute(_update(AppSetting).where(AppSetting.key == key, AppSetting.value < slot)
                        .values(value=slot)).rowcount
         if n:
             db.commit()
             return True
-        if db.get(AppSetting, _ASK_LAST_KEY) is not None:
+        if db.get(AppSetting, key) is not None:
             db.rollback()
             return False
         try:
-            db.add(AppSetting(key=_ASK_LAST_KEY, value=slot))
+            db.add(AppSetting(key=key, value=slot))
             db.commit()
             return True
         except IntegrityError:

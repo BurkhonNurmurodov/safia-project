@@ -34,6 +34,7 @@ existed a report nobody happened to refresh stayed unreviewed indefinitely.
 """
 import ipaddress
 import logging
+import os
 import re
 import socket
 import threading
@@ -97,6 +98,13 @@ _TG_API = "https://api.telegram.org"
 # drain, and two racing for the same rows would double-spend the free quota.
 _lock = threading.Lock()
 _DRAIN_LOCK_KEY = 8_140_573_112_004_331  # arbitrary, must not collide app-wide
+# The test world's process (app/test_world_proc.py) drains ITS reviews — rows
+# no real drain reads — on a key and a heartbeat of its own: sharing them let a
+# test drain refuse the real kicks («locked») and overwrite the real heartbeat
+# the stall alarm and the admin strip read.
+_TEST_PROCESS = os.environ.get("SAFIA_TEST_WORLD") == "1"
+if _TEST_PROCESS:
+    _DRAIN_LOCK_KEY = 8_140_573_112_004_332
 
 # The model TRANSCRIBES clocks; it does not judge them (user, 2026-08-14).
 #
@@ -2000,7 +2008,7 @@ RUN_SETTING = "leader_ai_run"
 # accuse a working feature. Written cheaply enough to fire after every single
 # verdict, because the timestamp IS the pulse: a number that ticks is the only
 # evidence of life a bar at 0% can offer.
-HEARTBEAT_SETTING = "leader_ai_drain"
+HEARTBEAT_SETTING = "leader_ai_drain_test" if _TEST_PROCESS else "leader_ai_drain"
 
 
 def _beat(db: Session, **fields) -> None:

@@ -33,6 +33,7 @@ hours off with nothing in the logs to say why.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -57,7 +58,14 @@ _lock = threading.Lock()
 
 # Arbitrary, distinct from every other advisory key in the app
 # (leader_ai._DRAIN_LOCK_KEY is 8_140_573_112_004_331).
-_JOBS_LOCK_KEY = 8_140_573_112_009_001
+REAL_JOBS_LOCK_KEY = 8_140_573_112_009_001
+# The test world's process (app/test_world_proc.py) runs a scheduler of its own
+# — only the test profiles' reminders — gated the same way on a key of ITS own,
+# so a child never waits on the real jobs and two children overlapping in a
+# deploy never both send.
+TEST_JOBS_LOCK_KEY = 8_140_573_112_009_002
+_JOBS_LOCK_KEY = (TEST_JOBS_LOCK_KEY if os.environ.get("SAFIA_TEST_WORLD") == "1"
+                  else REAL_JOBS_LOCK_KEY)
 # The connection that HOLDS the lock. An advisory lock lives as long as the
 # session that took it, so this is checked out of the pool for the life of the
 # process and never returned; the process exiting is what releases it.
