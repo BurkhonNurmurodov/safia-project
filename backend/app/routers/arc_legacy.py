@@ -801,6 +801,100 @@ def _next_bucket(d: date_cls, gran: str) -> date_cls:
     return d + timedelta(days=1)
 
 
+_TOP_EQUIPMENT = 12
+
+
+def _blank_null(col):
+    """A text column with a blank or all-space value read as NULL."""
+    return func.nullif(func.btrim(col), "")
+
+
+def _hours(v) -> Optional[float]:
+    return round(float(v), 1) if v is not None else None
+
+
+def _equipment(db: Session, base, D: dict) -> dict:
+    """«Uskunalar» on «Tahlil» (2026-12-18, the operator: «add analytics by
+    equipment too — when «Ремонт-Оборудование» is picked, a machine is picked
+    lately»). IT's new app names the machine a ticket is about
+    (`equipment_code` — the «Uskunalar» register's INV code, `inventory_number`,
+    `equipment_name`); the old app never did, so its rows read NULL here.
+
+    A ticket COUNTS here when it names a machine — an INV code or a name. IT's
+    inventory number alone is not enough: it is IT's own numbering and rides on
+    hundreds of tickets about IT's own inventory, not a machine of the plant.
+    A machine is its INV code, else its inventory number, else its name; a
+    TYPE is the name IT gives it («Хамир ёядган аппарат»), several machines
+    under one. Every figure is over the SAME filtered tickets as the page, and
+    the hours are the page's own `hours_to_close` over closed tickets — filed
+    → closed, the time the machine waited for IT, never a repair log IT keeps.
+
+    `named` / `total` say how many of the filtered tickets name a machine at
+    all; `asked` / `asked_named` the same over the tickets whose CATEGORY asks
+    for one (`category.requires_equipment` in the payload); `since` is the
+    first ticket in the whole mirror that named one — the card's honest
+    «only from here» line."""
+    R = _R()
+    code, inv, name = (_blank_null(R.equipment_code), _blank_null(R.inventory_number),
+                       _blank_null(R.equipment_name))
+    named = or_(code.isnot(None), name.isnot(None))
+    key = func.coalesce(code, inv, name)
+    hours_closed = case((D["is_closed"], D["hours_to_close"]), else_=None)
+
+    def _sum(cond):
+        return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+
+    stats = (func.count(R.id), _sum(D["is_closed"]), _sum(D["is_open"]),
+             _sum(D["overdue_now"]), _sum(D["is_cancelled"]),
+             _sum(hours_closed.isnot(None)), func.sum(hours_closed),
+             func.percentile_cont(0.5).within_group(hours_closed),
+             func.max(R.created_at))
+
+    def _figures(n, dn, op, ov, cc, hn, sm, md, last) -> dict:
+        return {"total": int(n), "done": _n(dn), "open": _n(op), "overdue": _n(ov),
+                "cancelled": _n(cc), "closed_n": _n(hn), "sum_h": _hours(sm),
+                "median_h": _hours(md), "last_at": _iso(last)}
+
+    machines = [
+        {"id": k, "code": c, "inventory": i, "name": nm, "cell": cell,
+         **_figures(*rest)}
+        for k, c, i, nm, cell, *rest in (
+            base.filter(named)
+            .with_entities(key, func.mode().within_group(code),
+                           func.mode().within_group(inv),
+                           func.mode().within_group(name),
+                           func.mode().within_group(D["cell_code"]), *stats)
+            .group_by(key).all())
+    ]
+    machines.sort(key=lambda x: (-x["total"], -(x["sum_h"] or 0), x["id"] or ""))
+
+    types = [
+        {"id": nm, "name": nm, "machines": _n(m), **_figures(*rest)}
+        for nm, m, *rest in (
+            base.filter(name.isnot(None))
+            .with_entities(name, func.count(func.distinct(key)), *stats)
+            .group_by(name).all())
+    ]
+    types.sort(key=lambda x: (-x["total"], -(x["sum_h"] or 0), x["name"] or ""))
+
+    asks = R.raw["category"]["requires_equipment"].astext == "true"
+    tot, nm_n, ask_n, ask_nm = base.with_entities(
+        func.count(R.id), _sum(named), _sum(asks), _sum(and_(asks, named))).one()
+
+    # Over the whole mirror, not the filters: when the app started naming
+    # machines is a fact about IT's app. The old app's table never names one.
+    N = ArcLegacyRequest
+    since = (db.query(func.min(N.created_at))
+             .filter(or_(_blank_null(N.equipment_code).isnot(None),
+                         _blank_null(N.equipment_name).isnot(None))).scalar())
+
+    return {"machines": machines[:_TOP_EQUIPMENT], "machines_n": len(machines),
+            "types": types[:_TOP_EQUIPMENT], "types_n": len(types),
+            "total": _n(tot), "named": _n(nm_n),
+            "asked": _n(ask_n), "asked_named": _n(ask_nm),
+            "since": _iso(since)}
+
+
 @router.get("/analysis")
 def get_analysis(
     view: str = Query("all"),
@@ -900,7 +994,8 @@ def get_analysis(
                   "avg_h": round(float(st[7]), 1) if st[7] is not None else None}
 
     out: dict[str, Any] = {"gran": gran, "trend": trend,
-                           "categories": categories, "sla_totals": sla_totals}
+                           "categories": categories, "sla_totals": sla_totals,
+                           "equipment": _equipment(db, base, D)}
 
     if view == "cells":
         # Per-code counts once; the top cells and both owner rollups read off
