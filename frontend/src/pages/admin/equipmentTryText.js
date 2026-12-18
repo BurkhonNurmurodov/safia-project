@@ -1,5 +1,5 @@
 // «Uskuna tozaligi — sinov» on «AI kalitlari» — the words in the four platform
-// languages, beside the card (the «Demo brigadir» pattern). docs/equipment-clean.md.
+// languages, beside the card. docs/equipment-clean.md.
 import { useLang } from "../../context/LangContext";
 
 export const fill = (s, vars = {}) =>

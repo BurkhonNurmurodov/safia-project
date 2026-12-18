@@ -64,6 +64,7 @@ from typing import Any, Iterable, Optional
 import jwt
 from jwt import PyJWTError as JWTError
 
+from app import test_world
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -1054,6 +1055,8 @@ def _ensure_worker() -> None:
 
 def _submit(row: dict) -> None:
     global _dropped
+    if test_world.mode() == test_world.TEST:
+        return      # the test world's acts are not in «Jurnal» (docs/test-profiles.md)
     try:
         _ensure_worker()
         row.setdefault("app_version", _version())

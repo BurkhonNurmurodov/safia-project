@@ -745,7 +745,7 @@ automatically when the profile is created.»
   ~−1.1×10¹² and the `*_role_ref` columns are Integer, so every comment on a
   task or concern, every concern closed with its note and every concern a
   stand-in LEADER filed answered 500 (`integer out of range`) — found by the
-  demo brigadir (docs/demo-brigadir.md), which is one. `web_auth.stored_role_ref`
+  30 Nov demo brigadir (removed 2026-12-18, docs/test-profiles.md), which was one. `web_auth.stored_role_ref`
   gives the role row's id, or None for a stand-in; `task_board.profile_ref`,
   `concerns._profile_ref` and the leader's `leader_role_ref` on create use it.
   Ownership runs on the profile key (`author_profile`, `leader_profile_id`), so

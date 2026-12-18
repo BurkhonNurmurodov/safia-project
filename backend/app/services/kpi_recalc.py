@@ -58,6 +58,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta, timezone
 from typing import Callable, Optional
 
+from app import test_world
 from app.database import SessionLocal
 from app.models import QualitySyncMeta, SheetSource
 from app.services import (action_log, category_compliance as cc, category_sync, foreign_objects, panel_audits,
@@ -245,6 +246,10 @@ def start(db, *, month: Optional[date], by: str, auto: bool,
     False when one is already under way (the caller then just watches it) or,
     on `auto`, when every source is already fresh."""
     global _run, _queued
+    if test_world.mode() == test_world.TEST:
+        # The test world reads no outside source and closes no month: every
+        # month row it would write is the whole plant's (docs/test-profiles.md).
+        return {"started": False, "reason": "fresh", **status(db)}
     compute = _past_compute(db, month, auto)
     refreeze = _refreeze_month(db, month, auto)
     foreign = _foreign_month(db, month, auto)

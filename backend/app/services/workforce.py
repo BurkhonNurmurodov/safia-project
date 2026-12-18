@@ -45,6 +45,7 @@ from typing import Callable, Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.services import verifix, workforce_place as wp
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -277,6 +278,8 @@ def _job(trigger: str, force: bool = False) -> None:
 
 def start_read(trigger: str) -> bool:
     """The admin's «Verifix'dan yangilash»: a forced read on a thread of its own."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return False
     if _lock.locked():
         return False
     threading.Thread(target=_job, args=(trigger, True), name="workforce-read", daemon=True).start()

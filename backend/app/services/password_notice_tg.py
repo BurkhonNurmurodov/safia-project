@@ -188,11 +188,9 @@ def login_holders(db) -> list[int]:
     from app import web_auth
     from app.identity import profile_holders
     from app.models import WebCredential
-    from app.services.demo_world import LOGIN_USERNAME
     ids: set[int] = set()
     for cred in (db.query(WebCredential)
-                 .filter(WebCredential.username != LOGIN_USERNAME,
-                         WebCredential.enabled.is_(True))):
+                 .filter(WebCredential.enabled.is_(True))):
         try:
             if web_auth.session_identity(db, cred.profile_key):
                 ids.update(profile_holders(db, cred.profile_key))

@@ -3,7 +3,6 @@ import logging
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.config import settings
-from app import demo_mode
 
 log = logging.getLogger("app.db")
 
@@ -18,8 +17,6 @@ engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
     pool_recycle=1800,
-    # The demo world's process takes a small pool (app/demo_mode.py); {} here.
-    **demo_mode.engine_kwargs(),
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

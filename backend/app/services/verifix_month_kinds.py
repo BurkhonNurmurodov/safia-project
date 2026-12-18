@@ -44,6 +44,7 @@ from typing import Iterable, Optional
 
 from app.database import SessionLocal
 from app.models import AppSetting, Cell, VerifixMonthKind
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -308,6 +309,8 @@ def run_job(trigger: str = "schedule") -> None:
 def want(yms: Iterable[str]) -> None:
     """Start a background read of any month a page asked for that was never
     read — at most one try an hour per month, never blocking the request."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return
     db = SessionLocal()
     try:
         missing = [ym for ym in yms if ym not in stored(db, [ym])]

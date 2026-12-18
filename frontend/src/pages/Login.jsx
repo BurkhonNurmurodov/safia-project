@@ -22,12 +22,6 @@ if (tg) {
 const SUPPORT_URL  = "https://t.me/burkhon_n";
 const MIN_QUERY    = 2;
 const MAX_RESULTS  = 50;
-// The demo brigadir for tutorial videos (docs/demo-brigadir.md): a row of its
-// own, offered only to a search for «demo» (4+ letters of «demo brigadir»), so
-// nobody looking for their name meets it and browsing by unit never lists it.
-// Claimed like any profile — an admin approves the request in the bot.
-const DEMO_ENTRY   = { key: "demo", role: "demo", name: "Demo brigadir" };
-const DEMO_NAME    = "demo brigadir";
 
 const ROLE_TKEY = {
   "top-manager":   "login.chooseRole.top",
@@ -36,7 +30,6 @@ const ROLE_TKEY = {
   leader:          "login.chooseRole.leader",
   guest:           "login.chooseRole.guest",
   "idle-owner":    "login.chooseRole.idleOwner",
-  demo:            "login.chooseRole.demo",
 };
 
 // Guests type their own name — script must match the UI language (Latin for
@@ -221,10 +214,8 @@ export default function Login() {
   })), [entries]);
 
   const q = fold(query);
-  const demoHit = q.length >= 4 && DEMO_NAME.startsWith(q.replace(/\./g, " "));
   const results = useMemo(() => {
     if (q.length < MIN_QUERY) return [];
-    if (demoHit) return [DEMO_ENTRY];
     const hits = indexed.filter(e => e.folds.some(f => f.includes(q)));
     // A name starting with what was typed outranks one merely containing it;
     // the server's role-then-name order breaks the tie.
@@ -234,7 +225,7 @@ export default function Login() {
       .sort((a, b) => a.s - b.s || a.i - b.i)
       .slice(0, MAX_RESULTS)
       .map(x => x.e);
-  }, [indexed, q, demoHit]);
+  }, [indexed, q]);
 
   const units       = useMemo(() => entries.filter(e => e.role === "supervisor"), [entries]);
   const unitEntry   = useMemo(() => units.find(e => e.name === unit) || null, [units, unit]);
@@ -286,11 +277,6 @@ export default function Login() {
   function handleConfirm(e) {
     e.preventDefault();
     if (!picked) return;
-
-    if (picked.role === "demo") {
-      send({ full_name: "demo", role: "demo" });
-      return;
-    }
 
     if (picked.role === "guest") {
       if (guestPid) {

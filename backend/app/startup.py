@@ -2777,6 +2777,23 @@ def migrate_factories() -> None:
         db.close()
 
 
+def add_factory_is_test() -> None:
+    """2026-12-18: `factories.is_test` — the test plant of «Test profillar»
+    (app/test_world.py, docs/test-profiles.md). Additive; every ORM read of a
+    factory selects it, so it runs before requests (`run`)."""
+    db = SessionLocal()
+    try:
+        db.execute(text("SET LOCAL lock_timeout = '10s'"))
+        db.execute(text("ALTER TABLE factories ADD COLUMN IF NOT EXISTS is_test "
+                        "BOOLEAN NOT NULL DEFAULT false"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] factories.is_test skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_role_profile_factory() -> None:
     """2026-09-02: a shift-manager belongs to a PLANT as well as to a shift.
 
@@ -19439,5 +19456,30 @@ def artikova_night_cell_to_shift2() -> None:
         db.rollback()
         print(f"[startup] Artikova 2812 failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
+# 2026-12-18 — the old demo world (a `demo` schema of its own, a process of its
+# own, the `demo.brigadir` login) is REMOVED; test profiles live in `public`
+# (app/test_world.py). Its schema is dropped whole and the one `public` row it
+# wrote — the Telegram members list — deleted. Idempotent, so no flag: a second
+# run finds nothing to drop.
+DEMO_WORLD_SCHEMA = "demo"
+DEMO_WORLD_SETTINGS = ("demo_world_members",)
+
+
+def drop_demo_world_schema() -> None:
+    db = SessionLocal()
+    try:
+        if db.get_bind().dialect.name != "postgresql":
+            return
+        db.execute(text("SET LOCAL lock_timeout = '10s'"))
+        had = db.execute(text("SELECT to_regnamespace(:s)"), {"s": DEMO_WORLD_SCHEMA}).scalar()
+        db.execute(text(f'DROP SCHEMA IF EXISTS "{DEMO_WORLD_SCHEMA}" CASCADE'))
+        gone = db.execute(text("DELETE FROM app_settings WHERE key = ANY(:keys)"),
+                          {"keys": list(DEMO_WORLD_SETTINGS)}).rowcount
+        db.commit()
+        if had or gone:
+            print(f"[startup] demo world dropped: schema={'yes' if had else 'none'}, settings={gone}")
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] demo world drop failed: {exc}")
     finally:
         db.close()

@@ -237,7 +237,7 @@ ADMIN_TABS = (
     "attendance", "production", "broadcast", "orgchart", "permissions",
     "idleowners", "verifixsync", "data", "aikeys", "tasker", "hub", "sdpanel",
     "trello", "notiontracker", "ovens", "logs", "lostworkers", "translations",
-    "demo", "dbdump",
+    "test-profiles", "dbdump",
 )
 
 # Pages with admin-only powers inside them. `idle-solutions` is no page key

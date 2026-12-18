@@ -129,9 +129,9 @@ def strip_admin_holdings(db) -> int:
     """Every profile an ADMIN's Telegram account holds, except the admin's own
     admin profile (the `admins` row — not a role row), is taken off it: the
     account's role rows (any status, as «leave role» does), their registration
-    notices, the demo world membership; the account opens as admin. Caller
+    notices; the account opens as admin. Caller
     commits. Returns how many profiles were taken off."""
-    from app.models import Admin, AppSetting, RegistrationNotice, TelegramUser, TelegramUserRole
+    from app.models import Admin, RegistrationNotice, TelegramUser, TelegramUserRole
     admin_ids = {a.telegram_id for a in db.query(Admin) if a.telegram_id}
     if not admin_ids:
         return 0
@@ -146,20 +146,6 @@ def strip_admin_holdings(db) -> int:
     for u in db.query(TelegramUser).filter(TelegramUser.telegram_id.in_(admin_ids)):
         u.active_role_ref = 0            # ADMIN_ROLE_REF — the admin profile
     n = len(rows)
-    try:
-        from app.services.demo_world import MEMBERS_KEY
-        row = db.query(AppSetting).filter_by(key=MEMBERS_KEY).first()
-        if row and row.value:
-            members = json.loads(row.value)
-            gone = [k for k in members if str(k).isdigit() and int(k) in admin_ids]
-            for k in gone:
-                members.pop(k)
-            if gone:
-                row.value = json.dumps(members)
-                n += len(gone)
-                log.warning("WEB-LOGIN admin_profile_off | demo members=%s", len(gone))
-    except Exception:  # noqa: BLE001 — the demo row is not worth stopping 15:00 for
-        log.exception("WEB-LOGIN admin demo membership not cleared")
     db.flush()
     return n
 
@@ -171,7 +157,6 @@ def run(*, dry_bot=None) -> dict | None:
     from app.database import SessionLocal
     from app.identity import parse_profile_key, profile_display_name, profile_holders
     from app.models import AppSetting, WebCredential
-    from app.services.demo_world import LOGIN_USERNAME
 
     db = SessionLocal()
     try:
@@ -183,7 +168,6 @@ def run(*, dry_bot=None) -> dict | None:
         # new password, and a profile only an admin held goes into the file.
         stripped = strip_admin_holdings(db)
         creds = (db.query(WebCredential)
-                 .filter(WebCredential.username != LOGIN_USERNAME)
                  .order_by(WebCredential.id).all())
         issued = []
         for cred in creds:

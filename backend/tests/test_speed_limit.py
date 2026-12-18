@@ -104,12 +104,6 @@ class LimitTest(unittest.TestCase):
         self.assertEqual(self._run(sl.API_LIMIT, token=forged), 0)
         self.assertEqual(sl.check(_scope(token=forged), now=1031.0), sl.BLOCK_SECONDS)
 
-    def test_a_demo_token_is_a_session(self):
-        from app.demo_mode import demo_key
-        demo = jwt.encode({"sub": "1", "exp": int(time.time()) + 600}, demo_key(),
-                          algorithm=settings.algorithm)
-        self.assertEqual(self._run(sl.API_LIMIT * 3, token=demo), 0)
-
     def test_junk_init_data_is_not_a_session(self):
         self._run(sl.API_LIMIT, init="user=1&hash=00")
         self.assertEqual(sl.check(_scope(init="user=1&hash=00"), now=1031.0), sl.BLOCK_SECONDS)

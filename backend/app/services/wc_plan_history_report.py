@@ -27,6 +27,8 @@ Temporary: delete this module, `startup.report_wc_plan_history` /
 """
 from __future__ import annotations
 
+from app import test_world
+
 import time
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -120,10 +122,11 @@ def _raw_file(db: Session, wc: str) -> dict[str, dict]:
     stored file never come into Python. The column is found by its header
     («Команда»), falling back to the stored layout."""
     out: dict[str, dict] = {}
-    q = sql_text("""
+    q = sql_text(f"""
         SELECT u.date, u.columns, r
         FROM pp_uploads u, jsonb_array_elements(u.rows) r
         WHERE u.manager_id IS NULL AND u.file_type = 'faza'
+          AND {test_world.sql_hide("u.factory_id", "plant")}
           AND upper(replace(coalesce(
                 r ->> (CASE WHEN u.columns ? 'Команда'
                             THEN (SELECT i - 1 FROM jsonb_array_elements_text(u.columns)

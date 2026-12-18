@@ -17,6 +17,8 @@ leave the row as typed — never a guess. The typed text is kept in
 """
 from __future__ import annotations
 
+from app import test_world
+
 import logging
 from collections import defaultdict
 from datetime import timedelta
@@ -164,9 +166,11 @@ def match_now(db: Session, typed: str, code: str, manager_id: Optional[int]) -> 
 
 # ── the filings typed before the picker ───────────────────────────────────────
 
-_ATT_SQL = text("""
+def _att_sql():
+    return text(f"""
     SELECT date, verifix_code, manager_id, worker_name FROM attendance
      WHERE date BETWEEN :lo AND :hi AND worker_name IS NOT NULL AND worker_name <> ''
+       AND {test_world.sql_hide("manager_id", "unit")}
 """)
 
 
@@ -185,7 +189,7 @@ def match_history(db: Session, dry: bool = False) -> dict:
     hi = max(r.entry_date for r in rows) + timedelta(days=1)
     by_cell: dict = defaultdict(set)
     by_unit: dict = defaultdict(set)
-    for d, code, mid, name in db.execute(_ATT_SQL, {"lo": lo, "hi": hi}):
+    for d, code, mid, name in db.execute(_att_sql(), {"lo": lo, "hi": hi}):
         if code:
             by_cell[(norm_code(code), d)].add(name)
         by_unit[(mid, d)].add(name)

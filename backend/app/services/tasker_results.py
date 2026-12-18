@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.services import tasker
 from app.services.verifix import TZ, _put
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -598,6 +599,8 @@ def warm(tasker_months: Iterable[date], panel: dict[str, Iterable[date]]) -> Non
     side. One warm-up at a time; a panel month whose read did not land waits
     KRU_RETRY_S before it is asked again, and a read covers the newest
     PANEL_MONTHS. The board shows the new figures on its next build."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return
     global _WARMING
     now = time.monotonic()
     with _GUARD:

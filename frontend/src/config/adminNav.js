@@ -4,7 +4,7 @@
 // page map); the sidebar, the header search, the launcher tile and the browser
 // tab title all derive from this list. Never keep a second copy.
 import {
-  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, Clapperboard, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
+  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, FlaskConical, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
 } from "lucide-react";
 
 // The admin app's home; /panel/<id> is a page. The old single page,
@@ -155,11 +155,11 @@ export const ADMIN_NAV = [
   // A report, not a repair: restoring a row moves that day's historical numbers.
   { id: "lostworkers",  group: "adm-system",  Icon: UserX,          labelKey: "admin.tabLostWorkers",  descKey: "admin.desc.lostworkers" },
   { id: "translations", group: "adm-system",  Icon: Languages,      labelKey: "admin.tabTranslations", descKey: "admin.desc.translations" },
-  // «Demo brigadir» — the demo world (docs/demo-brigadir.md): an invented unit
-  // in a schema and a process of its own, whose login records tutorial videos
-  // on production without touching its data. Its login, rebuild from today,
-  // remove. Grantable: `admin.tab.demo`.
-  { id: "demo",         group: "adm-system",  Icon: Clapperboard,   labelKey: "admin.tabDemo",         descKey: "admin.desc.demo" },
+  // «Test profillar» — the test brigadir and test leader for tutorial videos
+  // (docs/test-profiles.md): ordinary profiles on a hidden plant, attached to
+  // an existing account's profile switcher; their login, a generated
+  // password, «rebuild now». Grantable: `admin.tab.test-profiles`.
+  { id: "test-profiles", group: "adm-system", Icon: FlaskConical,   labelKey: "admin.tabTestProfiles", descKey: "admin.desc.testProfiles" },
   { id: "cleanup",      group: "adm-system",  Icon: Trash2,         labelKey: "admin.tabCleanup",      descKey: "admin.desc.cleanup", danger: true },
   { id: "dbdump",       group: "adm-system",  Icon: DatabaseBackup, labelKey: "admin.tabDbDump",       descKey: "admin.desc.dbdump",  danger: true },
 ];

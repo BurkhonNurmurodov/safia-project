@@ -47,6 +47,7 @@ from app.models import (
     OntimeDemand, OntimeMaterial, OntimeRead, OntimeReceipt, OntimeTracked, OntimeWindow,
     SheetSource,
 )
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -750,6 +751,8 @@ def _fail(db, rd: Optional[OntimeRead], error: str) -> None:
 
 def start_read(trigger: str) -> bool:
     """The admin's button: a read on a thread of its own."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return False
     if _lock.locked():
         return False
     threading.Thread(target=run_read, args=(trigger,), name="ontime-read", daemon=True).start()

@@ -156,11 +156,6 @@ def _token_ok(token: str) -> bool:
         jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         return True
     except Exception:  # noqa: BLE001 — anything but a valid token of ours
-        pass
-    try:
-        from app.demo_mode import demo_claims
-        return demo_claims(token) is not None
-    except Exception:  # noqa: BLE001
         return False
 
 

@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import identity
+from app import test_world
 from app.config import settings
 from app.database import get_db
 from app.models import Admin, Manager, RoleProfile, ScreenUsage, TelegramUser, TelegramUserRole, UserActivity
@@ -194,6 +195,8 @@ def ping(token: Annotated[str, Depends(_oauth2)], db: Session = Depends(get_db),
     (no page gate) — it only ever writes the caller's own row. `body.screens`
     (optional — an older bundle sends none) is which screens the time went to."""
     payload = _decode(token)
+    if test_world.mode() == test_world.TEST:
+        return {"ok": True}     # a test profile's time is in no activity report (docs/test-profiles.md)
     try:
         tid, pkey, name, role = _heartbeat_owner(db, payload)
     except (KeyError, TypeError, ValueError):

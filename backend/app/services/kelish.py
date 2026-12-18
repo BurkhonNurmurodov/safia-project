@@ -48,6 +48,8 @@ This module computes; `routers/kelish.py` decides who may see and change what.
 """
 from __future__ import annotations
 
+from app import test_world
+
 import logging
 import re
 import threading
@@ -231,10 +233,11 @@ _STAMP_SQL = text("""
      WHERE b.date BETWEEN :lo AND :hi
      GROUP BY b.date, b.id
 """)
-_LIVE_STAMP_SQL = text("""
+def _live_stamp_sql():
+    return text(f"""
     SELECT day, count(*), coalesce(sum(hashtext(roster::text)), 0), max(copied_at)
       FROM live_projections
-     WHERE day BETWEEN :lo AND :hi
+     WHERE day BETWEEN :lo AND :hi AND {test_world.sql_hide("manager_id", "unit")}
      GROUP BY day
 """)
 _KEEP = 24                       # day-maps kept (~1 MB each on the plant's file)
@@ -248,7 +251,7 @@ def _stamps(db: Session, lo: date, hi: date) -> dict[date, tuple]:
     out: dict[date, list] = {}
     for d, bid, n, newest, h in db.execute(_STAMP_SQL, {"lo": lo, "hi": hi}):
         out.setdefault(d, []).append(("f", bid, n, newest, h))
-    for d, n, h, at in db.execute(_LIVE_STAMP_SQL, {"lo": lo, "hi": hi}):
+    for d, n, h, at in db.execute(_live_stamp_sql(), {"lo": lo, "hi": hi}):
         out.setdefault(d, []).append(("l", n, h, at.isoformat() if at else ""))
     return {d: tuple(sorted(v)) for d, v in out.items()}
 

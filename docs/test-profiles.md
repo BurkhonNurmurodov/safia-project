@@ -1,0 +1,139 @@
+# Test profiles
+
+## Test profiles — a test brigadir and a test leader for tutorial videos (2026-12-18)
+
+The operator, 2026-12-18: «We need to create one test leader and test brigadir
+profiles filled with mock data only to make teaching videos for leaders and
+brigadirs. These profiles will the same as standard profiles. Not fancy type
+login methods which is totally different from other logins and registers. Just
+their data won't get mixed up with real data. They won't show on any
+statistics.» It REPLACES the demo world of 30 Nov (its own `demo` schema, its
+own process, the `demo.brigadir` login, the «demo» row on «Ismingizni toping»,
+the «Demo brigadir» switcher row, `/panel/demo`): all of it removed in the same
+change, the schema dropped on production by the boot step
+`startup.drop_demo_world_schema` (with the `demo_world_members` setting).
+
+**The operator's decisions** (settled before the build): a HIDDEN plant of its
+own, shift 1; four cells, four leaders — ONE signable test leader, three
+data-only — plus invented data-only people above and beside them (a shift
+manager, a waiting-time cause owner, logistics / AXO counterparts) so an action
+completes on screen and no real person is told; invented names, checked against
+every real person on production; ORDINARY profiles in `public` — the account's
+ordinary profile switcher in Telegram, the ordinary generated password in a
+browser or the Android app; attached by admins only, on «Test profillar» —
+never listed on «Ismingizni toping», the guest picker or the bot's name search;
+a history rebuilt every day at 05:00 and by a button; hidden everywhere else,
+admins included (plant pickers and «All plants», rankings, reports, exports,
+the external API, the Hub `/directory`, the org chart, Users / Profiles /
+Permissions, «Jurnal», «Foydalanuvchilar faolligi», digests and reminders);
+bot messages to the holding account like a real one's; the real AI reviewer;
+Verifix leaves the test plant alone; seeded past days carry no photo bytes.
+
+### How it is kept apart (`app/test_world.py`)
+
+The plant is marked `factories.is_test` (boot step `add_factory_is_test`,
+`run`). Everything tied to it — its unit, cells, profiles, their profile keys,
+cell codes, names and `TW-…` worker ids — is found once a minute
+(`test_world.ids`, read on a connection of its own) and every code path runs in
+one of three MODES:
+
+- **`real`** — every real process, every request and job. An ORM
+  `do_orm_execute` listener adds to each SELECT / UPDATE / DELETE, and to
+  EVERY select nested in it (a `.subquery()`, a `Query.count()` — those are
+  compiled with their own options only, so the first build missed them), a
+  criterion hiding the rows tied to the test plant. `test_world.links()` says
+  which column of which table ties a row: every FK to `managers` / `cells` /
+  `role_profiles` / `factories`, the column-name rules (`_BY_NAME`), and a
+  short explicit list for name- and code-keyed columns (`_EXPLICIT`).
+  `telegram_user_roles` is tied by the unit (leaders and brigadirs) or the
+  profile key. **With no test plant `ids()` is empty and nothing is added —
+  production read exactly as before until «Yaratish».**
+- **`test`** — the test-world process (below): the same listener shows ONLY
+  the tied rows of every linked table (a row with no link — settings, access
+  roles — is seen as is).
+- **`all`** — no criterion: the sign-in paths of a caller who holds a test
+  profile, «Test profillar», and the rebuild. Each opts in explicitly
+  (`test_world.using`).
+
+Raw SQL is not seen by the listener: a raw reader of a linked table adds
+`test_world.sql_hide("<alias>.<col>", "<kind>")` to its WHERE (five did:
+concern_workers, kelish's live stamp, closed_day_trace_report, tech_audit's
+fines stamp, wc_plan_history_report). **The commit gate
+`tests/test_test_world.py` fails** when a FK column is not in `links()`, when a
+module's raw SQL names a linked table without `test_world` (or a reasoned
+`ALLOWLIST` entry), and its Postgres class checks real / test / all on real
+queries — joins, column-only, subqueries, counts.
+
+### The test-world process (`app/test_world_proc.py`)
+
+`TestWorldMiddleware` is the OUTERMOST layer. A request whose bearer token is a
+test profile's (role `supervisor` / `leader`, `role_id` = the test unit —
+`test_world.is_test_payload`) is forwarded whole over a Unix socket to a child
+copy of the app (`SAFIA_TEST_WORLD=1`, default mode `test`), spawned on the
+first such request, ended when its parent is gone or after 30 minutes unused,
+the first process the kernel kills under memory pressure. **Why a process and
+not only the filter**: the real worker holds dozens of in-process caches (cell
+links, unit → shift maps, …); one filled by a test-mode request would hand
+test-only data to every real request for its lifetime. The child's memory,
+caches and threads are its own. It boots nothing (no schema step, one-shot, job
+or webhook). Its outbound calls are cut (`install_child`): the AI providers
+(`api.anthropic.com`, `generativelanguage.googleapis.com`) pass — the AI review
+is real — and Telegram passes only for messages to a chat that holds a test
+profile; Verifix, Google, Notion, the audit panel, Tasker, the Hub are refused
+with the library's own connection error.
+
+`/api/auth/…` never goes to the child: it runs here in mode `all` when the
+caller holds a test profile (its token, its Telegram account `ids().tids`, or
+the username of a test login), else `real` — so the guest picker and name
+search never see a test profile while a holder's switcher lists it beside their
+own profiles. Switching into it mints an ordinary token; its next request is
+forwarded.
+
+What a test-mode request may not do to shared state (each closed where it
+starts): the kept stores (`kept_store.DbStore` does nothing in test mode —
+«Brigadirlar reytingi», «Hisobotlar», Verifix answers keep their real copy),
+`kpi_recalc.start` (would refreeze real turnover months off a test-only cell
+list), the re-reads of outside sources that replace whole months of shared rows
+(`verifix_month_kinds`, `workforce`, `ontime_sync`, `brak_sync`,
+`panel_audits`, `tasker_results`), «Jurnal» (`action_log._submit`),
+«Foydalanuvchilar faolligi» (`/api/activity/ping`), `capability_uses`, and the
+bell / DM of `staff._notify` to anyone but a test profile.
+
+### The test plant and its people (`services/test_world_seed*.py`)
+
+`ensure_core` makes once and then KEEPS (stable ids — accounts and logins are
+attached to them): the plant «Bo'ston zavodi» (code `Test`), the unit
+(`managers.id` 9,000,001, shift 1, загрузка on), cells `T401`–`T404` (work
+centres `AT401`–`AT404`), their leaders, the catalogue, the invented
+data-only people and 24 workers `TW-001`…. `reset` deletes every dated row tied
+to the test world's OWN ids (table by table, `IN (<ids>)`, never a broad
+delete — `tests/test_test_world_seed.py` seeds a real unit beside it and checks
+it untouched) and writes the history again: every day from the 1st of last
+month to yesterday closed, today open, cut at the build moment. A rebuild runs
+as a SUBPROCESS in mode `test` (`python -m app.services.test_world_seed
+rebuild`, one at a time), every day at 05:00 Tashkent (job
+`test-world-rebuild`) and on «Qayta yaratish»; **it erases whatever was done in
+the test profiles since**.
+
+### «Test profillar» `/panel/test-profiles` (`admin.tab.test-profiles`)
+
+`routers/test_profiles.py`, every handler in mode `all`: the plant and its last
+build, «Yaratish» / «Qayta yaratish (hozir)», and the two signable profiles —
+Test brigadir (the unit) and Test lider (its first leader) — each with its
+holders, «Akkauntga biriktirish» (an existing account, searched on the server:
+an approved `telegram_user_roles` row like an admin's approval — the profile
+appears in that account's ordinary switcher), detach, and «Parol yaratish» (the
+standard generated browser password, shown once). To record: attach the profile
+to your own account, switch to it, record, switch back.
+
+### What is not there
+
+- **Today's live attendance of the test unit is empty**: the live day engine
+  keeps Verifix's reads in plant-wide shared rows (`live_verifix_reads`), which
+  cannot hold invented people; past days are closed rows of the test unit.
+- **The bot's own chat** (commands, buttons on a message) runs in the real
+  process, where the test profile does not exist: a test profile is used in
+  the mini app and the browser. Messages TO the holding account (AI verdicts,
+  concern and task notices raised by a test-profile action) are sent.
+- **Scheduled reminders** run in the real process and never see the test
+  plant, so the test leader is not reminded on a clock.

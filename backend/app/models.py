@@ -34,6 +34,10 @@ class Factory(Base):
     # but stop appearing as a tab — same "archive, never delete, once it holds
     # data" rule the supervisor units follow.
     archived   = Column(Boolean, nullable=False, server_default="false", default=False)
+    # The test plant (2026-12-18, docs/test-profiles.md): every row tied to it
+    # is hidden from real requests and shown alone to the test profiles
+    # (app/test_world.py). Set by «Test profillar» only.
+    is_test    = Column(Boolean, nullable=False, server_default="false", default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

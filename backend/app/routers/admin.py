@@ -478,7 +478,9 @@ def get_settings(db: Session = Depends(get_db),
                  caller: dict = Depends(require_cap(*_SETTINGS_EDITORS))):
     keys = _setting_keys_for(db, caller)
     rows = db.query(AppSetting).all()
-    return {r.key: r.value for r in rows if keys is None or r.key in keys}
+    # The test profiles' build summary is «Test profillar»'s alone (docs/test-profiles.md).
+    return {r.key: r.value for r in rows
+            if (keys is None or r.key in keys) and r.key != "test_world_last_build"}
 
 
 @router.put("/settings")

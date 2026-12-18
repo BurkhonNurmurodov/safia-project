@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app import identity
+from app import test_world
 from app.capability_alerts import alert_grant_use, tv, unit_name
 from app.capabilities import (
     CAP_ATTENDANCE_DELETE, CAP_ATTENDANCE_EDIT, CAP_CLEANUP, CAP_DAY_REOPEN,
@@ -2397,6 +2398,10 @@ def _notify(
     # Ghost Mode (admin header toggle): the change still applies and is recorded
     # in the audit trail, but no bell/Telegram notification is pushed to anyone.
     if notifications_suppressed():
+        return
+    # The test world tells only its own profiles (docs/test-profiles.md): a
+    # row for anybody else would sit in a real person's bell.
+    if test_world.mode() == test_world.TEST and (profile is None or test_world.hidden("key", profile)):
         return
     # What the row is ABOUT — (kind, id), the record a tap on the bell opens and
     # the thread its updates fold into (services/notification_center).

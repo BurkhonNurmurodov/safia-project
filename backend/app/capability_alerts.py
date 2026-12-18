@@ -27,6 +27,7 @@ from html import escape as _esc_raw
 
 from sqlalchemy.orm import Session
 
+from app import test_world
 from app.capabilities import (
     CAP_ATTENDANCE_DELETE,
     CAP_ATTENDANCE_EDIT,
@@ -603,6 +604,8 @@ def alert_grant_use(db: Session, caller: dict, capability: str, action: str,
             native = role in _NATIVE_ROLES.get(capability, _DEFAULT_NATIVE)
         if native or role == "admin":
             return
+        if test_world.mode() == test_world.TEST:
+            return      # a test profile's acts are in no audit and warn nobody (docs/test-profiles.md)
         try:
             telegram_id = int(caller.get("sub"))
         except (TypeError, ValueError):

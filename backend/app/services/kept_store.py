@@ -46,6 +46,8 @@ from typing import Any, Callable, Hashable, Optional
 
 from sqlalchemy.exc import IntegrityError
 
+from app import test_world
+
 log = logging.getLogger(__name__)
 
 # A store statement — a lock wait included — is cut after this long (Postgres,
@@ -191,6 +193,13 @@ class DbStore:
         return s
 
     @staticmethod
+    def _off() -> bool:
+        """The test world's process neither reads nor writes the plant's kept
+        answers: what it builds covers the test plant alone, and what is kept
+        covers the real one (docs/test-profiles.md). It keeps its own in memory."""
+        return test_world.mode() == test_world.TEST
+
+    @staticmethod
     def _id(key: Hashable) -> str:
         return hashlib.sha256(repr(key).encode("utf-8")).hexdigest()
 
@@ -221,6 +230,8 @@ class DbStore:
     def load(self, key: Hashable) -> Optional[tuple[datetime, Any]]:
         """(when its build started, the answer) for `key`, or None — nothing
         stored, a row too old, or one that cannot be read back (deleted)."""
+        if self._off():
+            return None
         from app.models import KeptAnswerRow
         try:
             with self._session() as s:
@@ -246,6 +257,8 @@ class DbStore:
         """Keep `value` for `key` unless a row from a LATER build is already
         there. False when it was not stored — the answer is then simply kept
         in memory alone, as every answer was before the store."""
+        if self._off():
+            return False
         from app.models import KeptAnswerRow
         try:
             text = encode(value)
@@ -282,6 +295,8 @@ class DbStore:
         return False
 
     def delete(self, key: Hashable) -> None:
+        if self._off():
+            return
         from app.models import KeptAnswerRow
         try:
             with self._session() as s:
@@ -294,6 +309,8 @@ class DbStore:
 
     def clear(self) -> None:
         """Every row of this store — `KeptAnswers.forget`."""
+        if self._off():
+            return
         from app.models import KeptAnswerRow
         try:
             with self._session() as s:
@@ -305,6 +322,8 @@ class DbStore:
 
     def prune(self) -> int:
         """Delete the rows too old to be read. Returns how many went."""
+        if self._off():
+            return 0
         from app.models import KeptAnswerRow
         try:
             with self._session() as s:

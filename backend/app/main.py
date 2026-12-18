@@ -53,12 +53,11 @@ async def lifespan(app: FastAPI):
     # Fail-closed before anything is served: never run production on the public
     # placeholder signing key or with the dev auth bypass enabled.
     assert_secure_config()
-    # The demo world's process (app/demo_mode.py) boots NOTHING: no schema
-    # step, no one-shot, no scheduler, no webhook — the real worker owns all
-    # of it. It only watches for its parent going away or a long idle.
-    from app import demo_mode
-    if demo_mode.PROCESS:
-        from app.demo_world_proc import start_watchdog
+    # The test world's process (app/test_world_proc.py) boots NOTHING: no
+    # schema step, one-shot, job or webhook — it only serves test profiles.
+    from app import test_world
+    if test_world.PROCESS:
+        from app.test_world_proc import start_watchdog
         start_watchdog()
         yield
         return
@@ -70,6 +69,9 @@ async def lifespan(app: FastAPI):
     boot.begin()
     run, later = boot.run, boot.later
     run(Base.metadata.create_all, bind=engine)
+    # First: every ORM read of a factory selects it (docs/test-profiles.md).
+    from app.startup import add_factory_is_test
+    run(add_factory_is_test)
     # A switched-off Verifix method keeps no probe row (wages, 2026-10-03).
     from app.services.verifix_explore import purge_blocked_probes
     later(purge_blocked_probes)
@@ -524,8 +526,8 @@ async def lifespan(app: FastAPI):
     later(tasker_cells_add_4323)                # 2 Dec: 4323 joins «Оформление Тортов 1.23» (once)
     from app.startup import tasker_cells_add_rest
     later(tasker_cells_add_rest)                # 2 Dec: the workbooks' other cells join their departments (once)
-    from app.services.demo_world import ensure as demo_world_ensure
-    later(demo_world_ensure)                    # 30 Nov: the demo brigadir's world, built or rebuilt when production's tables change
+    from app.startup import drop_demo_world_schema
+    later(drop_demo_world_schema)               # 18 Dec: the old demo world's `demo` schema and members setting dropped
     from app.startup import container_cols_three_brigadirs
     later(container_cols_three_brigadirs)       # 22 Nov: three brigadirs see the container columns
     from app.startup import container_cols_aripova
@@ -924,6 +926,9 @@ async def lifespan(app: FastAPI):
     run(register_autocall_jobs)
     # «Imtihon»: expire overdue attempts at 00:05, due-soon notices at 09:00
     # (mirrored in passenger_wsgi.py).
+    from app.services import test_world_seed
+    run(test_world_seed.register_jobs)          # 18 Dec: the test profiles' history rebuilt at 05:00
+    later(test_world_seed.ensure)               # …and once at boot when the last build is from an earlier day
     from app.services.exam import register_jobs as register_exam_jobs
     run(register_exam_jobs)
     # «Kutish yechimlari»: the daily reminder of what waits on a brigadir and a
@@ -1012,9 +1017,6 @@ async def lifespan(app: FastAPI):
     # with no unit enrolled a tick reads one setting).
     from app.services.container_flow import register_jobs as register_container_flow_jobs
     run(register_container_flow_jobs)
-    # The demo world rebuilt each morning from that day (docs/demo-brigadir.md).
-    from app.services.demo_world import register_jobs as register_demo_world_jobs
-    run(register_demo_world_jobs)
     # «Uskunalar tozaligi»: a sending still waiting for the archive channel or
     # the AI is tried again every 5 min (mirrored in passenger_wsgi.py).
     from app.services.equipment_clean_day import register_jobs as register_equipment_clean_jobs
@@ -1384,8 +1386,8 @@ async def lifespan(app: FastAPI):
     boot.join(45)
     perf_watch.stop()
     run(shutdown_scheduler)
-    from app import demo_world_proc
-    demo_world_proc.stop()
+    from app import test_world_proc
+    test_world_proc.stop()
 
 
 def _warm_import_app() -> None:
@@ -1727,18 +1729,21 @@ from app.body_limit import JsonBodyLimitMiddleware  # noqa: E402
 app.add_middleware(JsonBodyLimitMiddleware)
 app.add_middleware(RequestTimingMiddleware)
 
-# The demo world (app/demo_mode.py, docs/demo-brigadir.md): added LAST, so it is
-# the OUTERMOST layer. In a real worker it forwards a demo request — a demo
-# token, or a password login naming a demo username — whole to the demo
-# world's own process; nothing else is touched.
-#
+# The test world (app/test_world_proc.py, docs/test-profiles.md): added LAST, so
+# it is the OUTERMOST layer — a test profile's request goes to the test-world
+# process whole, before any other layer of this one sees it, and a sign-in path
+# runs in the mode its caller needs.
+from app.test_world_proc import TestWorldMiddleware  # noqa: E402
+app.add_middleware(TestWorldMiddleware)
+
+from app.routers import test_profiles as test_profiles_router  # noqa: E402
+app.include_router(test_profiles_router.router)
+
 # The speed limit (app/speed_limit.py, v4.787.0) sat outside it for one morning
 # and is NOT registered since 2026-12-07, on the operator's word: a page load,
 # /build.json and the static files carry no session, so a plant or an office
 # behind ONE address could be blocked from opening the app at all for 15
 # minutes. `speed_limit.client_ip` stays THE caller's address.
-from app.demo_world_proc import DemoWorldMiddleware  # noqa: E402
-app.add_middleware(DemoWorldMiddleware)
 
 # Routers exposing /admin/* API routes need the initData guard applied at the
 # router level too — the global dep only covers /api/*. (These same three also
@@ -1951,9 +1956,6 @@ app.include_router(hub_sync_router.ext)
 app.include_router(hub_sync_router.router)
 from app.routers import hub_tasks as hub_tasks_router  # noqa: E402
 app.include_router(hub_tasks_router.router)
-# «Demo brigadir» — the demo world's card (docs/demo-brigadir.md).
-from app.routers import demo_world as demo_world_router  # noqa: E402
-app.include_router(demo_world_router.router)
 # The LIVE «Verifix to'g'irlash» lab page — admin-only, writes only its own tables.
 app.include_router(staff_live.router)
 # «Verifix (test)» — admin-only pages showing what Verifix's API returns; reads

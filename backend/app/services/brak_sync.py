@@ -41,6 +41,7 @@ from app.models import BrakRead, BrakRecord, SheetSource
 from app.services import brak_parse as bp
 from app.services.latin_code import latin_code
 from app.services.ontime_sync import PAUSE_S, SheetError, _call, _col, _find_tab
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -372,6 +373,8 @@ def _fail(db, rd: Optional[BrakRead], error: str) -> None:
 
 def start_read(trigger: str) -> bool:
     """The admin's button: a read on a thread of its own."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return False
     if _lock.locked():
         return False
     threading.Thread(target=run_read, args=(trigger,), name="brak-read", daemon=True).start()

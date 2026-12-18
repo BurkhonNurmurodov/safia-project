@@ -49,6 +49,8 @@ counts it 0 and says so), never a failed board.
 """
 from __future__ import annotations
 
+from app import test_world
+
 import json
 import re
 from collections import defaultdict
@@ -180,7 +182,7 @@ def fines_stamp(db: Session, m: date) -> tuple:
     back — the board's keep is keyed by it, so a fine shows at once."""
     row = db.execute(sql(
         "SELECT count(*), coalesce(sum(id), 0), max(coalesce(updated_at, created_at)) "
-        "FROM audit_fines WHERE month = :m"), {"m": m}).first()
+        "FROM audit_fines WHERE month = :m AND " + test_world.sql_hide("cell_id", "cell")), {"m": m}).first()
     return (int(row[0]), int(row[1]), row[2].isoformat() if row[2] else None) if row else (0, 0, None)
 
 

@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.models import PanelAuditDay, PanelAuditPhoto, PanelAuditRow, PanelAuditSection
 from app.services import sd_panel
 from app.services.verifix import TZ, _get, _put
+from app import test_world
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +114,8 @@ def refresh(db: Session, kinds: list[str], months: list[date], actor: str = "",
             auto: bool = False) -> dict:
     """Read each (kind, month) report with ONE login and replace those months'
     rows. Never raises; the answer says what was read and what was not."""
+    if test_world.mode() == test_world.TEST:   # the test world reads no outside source (docs/test-profiles.md)
+        return {"ok": False, "code": "nothing"}
     from app.web_auth import open_password
 
     kinds = [k for k in kinds if k in KINDS]

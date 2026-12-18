@@ -218,8 +218,8 @@ def set_password(cred: WebCredential, raw: str, *, keep_copy: bool = False) -> N
     idea of mine»). With a sealed copy, one admin session — or the database
     plus the server's key — read every password in plain text, and people
     reuse passwords. A password now exists in readable form only in the one
-    DM / screen it is delivered to. `keep_copy` is the demo world's alone
-    (`demo_seed`): its invented login is read on «Demo brigadir»."""
+    DM / screen it is delivered to. `keep_copy` has no caller since the demo
+    world was removed (2026-12-18); kept so a sealed copy is never written."""
     cred.password_hash = hash_password(raw)
     cred.password_enc = seal_password(raw) if keep_copy else None
     cred.password_set_at = _now()

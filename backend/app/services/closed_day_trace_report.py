@@ -36,6 +36,8 @@ Temporary: delete this module, `startup.report_closed_day_trace` /
 """
 from __future__ import annotations
 
+from app import test_world
+
 import statistics
 import time
 from datetime import date, datetime, time as dtime, timedelta, timezone
@@ -417,7 +419,7 @@ def _duplicates(db: Session) -> list[dict]:
     deletes the unit-day and inserts the copy with no lock, so two copies
     running at once each delete what they can see and both insert. A split
     worker's two halves differ in cell and hours, so they are not counted."""
-    q = sql_text("""
+    q = sql_text(f"""
         SELECT a.manager_id, a.date, count(*) AS n,
                count(DISTINCT (a.worker_name, a.clock_in_out, a.verifix_code,
                                a.hours_worked, a.early_arrival_min, a.job_title)) AS d,
@@ -425,7 +427,7 @@ def _duplicates(db: Session) -> list[dict]:
         FROM attendance a
         LEFT JOIN live_projections lp ON lp.manager_id = a.manager_id AND lp.day = a.date
         LEFT JOIN day_approvals da ON da.manager_id = a.manager_id AND da.date = a.date
-        WHERE a.date >= :lo
+        WHERE a.date >= :lo AND {test_world.sql_hide("a.manager_id", "unit")}
         GROUP BY a.manager_id, a.date, lp.rows, lp.copied_at, da.approved_at
         HAVING count(*) > count(DISTINCT (a.worker_name, a.clock_in_out, a.verifix_code,
                                           a.hours_worked, a.early_arrival_min, a.job_title))

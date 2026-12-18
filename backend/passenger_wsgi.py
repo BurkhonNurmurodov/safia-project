@@ -245,6 +245,8 @@ try:
 
     print("Running startup migrations and seeds...", flush=True)
     Base.metadata.create_all(bind=engine)
+    from app.startup import add_factory_is_test
+    add_factory_is_test()
     # A switched-off Verifix method keeps no probe row (wages, 2026-10-03).
     from app.services.verifix_explore import purge_blocked_probes
     purge_blocked_probes()
@@ -476,8 +478,8 @@ try:
     tasker_cells_add_4323()             # 2 Dec: 4323 joins «Оформление Тортов 1.23» (once)
     from app.startup import tasker_cells_add_rest
     tasker_cells_add_rest()             # 2 Dec: the workbooks' other cells join their departments (once)
-    from app.services.demo_world import ensure as demo_world_ensure
-    demo_world_ensure()                 # 30 Nov: the demo brigadir's world (docs/demo-brigadir.md)
+    from app.startup import drop_demo_world_schema
+    drop_demo_world_schema()            # 18 Dec: the old demo world's `demo` schema and members setting dropped
     from app.startup import container_cols_three_brigadirs
     container_cols_three_brigadirs()
     from app.startup import container_cols_aripova
@@ -1080,6 +1082,9 @@ try:
     # each for its own next shift-day (mirrored in passenger_wsgi.py).
     from app.services.forecast_autocall import register_jobs as register_autocall_jobs
     register_autocall_jobs()
+    from app.services import test_world_seed
+    test_world_seed.register_jobs()
+    test_world_seed.ensure()
     # «Imtihon»: the exam's two daily jobs (mirrors main.py).
     from app.services.exam import register_jobs as register_exam_jobs
     register_exam_jobs()
@@ -1140,8 +1145,6 @@ try:
     # The container flow's hourly drafts (mirrors main.py).
     from app.services.container_flow import register_jobs as register_container_flow_jobs
     register_container_flow_jobs()
-    from app.services.demo_world import register_jobs as register_demo_world_jobs
-    register_demo_world_jobs()
     from app.services.equipment_clean_day import register_jobs as register_equipment_clean_jobs
     register_equipment_clean_jobs()
     from app.services.verifix_sync import register_jobs as register_verifix_sync_jobs
