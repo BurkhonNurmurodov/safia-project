@@ -463,6 +463,33 @@ STEP_DATE_TEAMS: dict[str, date] = {
 }
 
 
+# A PAIR WHOSE LINES READ EACH ITS OWN STEP (2026-12-18, the operator, Talipova
+# Mamura's unit). Мадлен классический в упаковке F00002329 is made at A2751 in
+# two steps of two orders a day: 18.12 holds order 1872172's 0040 (30, finishing
+# 19.12) and order 1870796's 0060 (40, finishing 18.12) — both dated 18.12, so
+# by `STEP_DATE_TEAMS` both count that day and the pair read their SUM, 70, on
+# the 0040 line and the 0060 line alike (14.12: 50 + 30 = 80). «Just put this
+# plan looking to phases, not total». At a pair named here `faza_quantities`
+# also folds the day's operations per step into `by_op`, every step listed a
+# key (a step with no operation that day reads 0, never the total), so a line
+# whose «Faza» is one step reads that step (`line_sap`); a line naming no step,
+# or both, still reads the pair's total. (SKU, team) → (first day, its steps).
+# Another product is one more entry.
+OWN_STEP_PAIRS: dict[tuple[str, str], tuple[date, tuple[str, ...]]] = {
+    ("F00002329", "A2751"): (date(2026, 12, 14), ("0040", "0060")),
+}
+
+
+def own_steps(day, sku, wc) -> tuple:
+    """The steps a line of (`sku`, `wc`) reads one by one on `day`
+    (`OWN_STEP_PAIRS`) — () for every other pair."""
+    d = _as_day(day)
+    e = OWN_STEP_PAIRS.get((_key(sku), _key(wc)))
+    if d is None or e is None or d < e[0]:
+        return ()
+    return e[1]
+
+
 def step_date(day, wc, sku=None) -> bool:
     """Does a step at `wc` (of product `sku`) count on its own SAP date on
     `day`? THE test — `STEP_DATE_WCS` / `STEP_DATE_TEAMS` for a whole team,
@@ -900,6 +927,19 @@ def faza_quantities(rows, day=None) -> dict:
                 e["plan"] += _f(plan)
                 e["deliv"] = _f(deliv)
                 continue
+        own = own_steps(day, sku, wc)
+        if own:
+            # the pair's total stays as it was; each step is ALSO its own figure
+            # (`OWN_STEP_PAIRS`) — the order's «Поставлено» once per step
+            for s0 in own:
+                shifted.setdefault((sku, wc), {}).setdefault(s0, {})
+            split.add((sku, wc))
+            o = norm_op(op)
+            if o:
+                e = shifted[(sku, wc)].setdefault(o, {}).setdefault(
+                    order, {"plan": 0.0, "deliv": 0.0})
+                e["plan"] += _f(plan)
+                e["deliv"] = _f(deliv)
         e = per_order.setdefault((sku, wc, order), {"plans": [], "deliv": 0.0})
         e["plans"].append(_f(plan))
         # order-level, identical on every row of the order — assigned, not added

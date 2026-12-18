@@ -19081,3 +19081,43 @@ def guest_soy_quality() -> None:
         _dm_report("fail", title + " — berilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── F00002329 at A2751 — each phase line its own step (2026-12-18) ─────────
+# `pp_calc.OWN_STEP_PAIRS`: Мадлен классический в упаковке's 0040 and 0060
+# lines at A2751 (Talipova Mamura's unit) both read the day's SUM of the two
+# steps (18.12: 30 + 40 = 70, 14.12: 50 + 30 = 80). The pair is re-joined once
+# from 14.12 for every unit whose snapshot holds it, so each line reads its
+# own step. Nothing is deleted; a typed figure stays on top.
+F2329_OWN_STEP_FLAG = "oneshot:f00002329_a2751_own_steps_dec18"
+
+
+def f2329_a2751_own_steps() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines
+
+    title = "SAP reja · F00002329 / A2751 — har faza o'z rejasi, 14 dekabrdan"
+    day, sku, wc = _date(2026, 12, 14), "F00002329", "A2751"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=F2329_OWN_STEP_FLAG).first():
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date >= day, PPDaily.sap_code == sku,
+            PPDaily.work_center == wc).distinct().all() if m is not None})
+        done = []
+        for mid in mids:
+            res = _rejoin_lines(db, mid, {(sku, wc)}, since=day, commit=False, force=True)
+            done.append((mid, res.get("days", 0)))
+        db.add(AppSetting(key=F2329_OWN_STEP_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] F00002329 A2751 own steps: {done}")
+        _dm_report("ok", title, status=f"{len(mids)} brigadir",
+                   notes=[("ℹ️", "0040 qatori — 0040 rejasi, 0060 qatori — 0060 rejasi (yig'indi emas).")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] F00002329 A2751 own steps failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

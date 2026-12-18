@@ -1021,6 +1021,8 @@ try:
     sap_set_abdukarimov_dec17()
     from app.startup import a28910_own_date
     a28910_own_date()                         # 15 Dec: every A28910 step on its own SAP date (once)
+    from app.startup import f2329_a2751_own_steps
+    f2329_a2751_own_steps()                   # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     # No readable password copies; every password changes at 15:00 on 7 Dec.
     from app.services import password_rotation
     password_rotation.wipe_copies()
