@@ -466,8 +466,46 @@ def outbound_refusal(url: str, body: bytes | None) -> str | None:
         chat = _chat_id(url, body)
         if chat is not None and chat in test_world.ids().tids:
             return None
+        # A photo proof sent in the bot chat is relayed to the archive channel
+        # before it is accepted (`_lt_relay_photo`): that one chat, media only.
+        if method in _ARCHIVE_METHODS and _is_archive_chat(url, body, chat):
+            return None
         return f"test world: Telegram {method} to a chat that holds no test profile"
     return f"test world: no outbound call to {host or url}"
+
+
+_ARCHIVE_METHODS = {"sendphoto", "senddocument", "sendmediagroup", "copymessage", "forwardmessage"}
+_archive_cache: tuple[float, str | None] | None = None
+
+
+def _archive_chat() -> str | None:
+    """The proof archive channel (`leader_tasks.channel_chat_id`), read at most
+    once every five minutes."""
+    global _archive_cache
+    now = time.monotonic()
+    if _archive_cache is not None and now - _archive_cache[0] < 300:
+        return _archive_cache[1]
+    val = None
+    try:
+        from app.database import SessionLocal
+        from app.services.leader_tasks import channel_chat_id
+        with SessionLocal() as db:
+            val = channel_chat_id(db)
+    except Exception:  # noqa: BLE001 — unknown: refused, as any other chat
+        log.warning("TEST-WORLD archive channel could not be read", exc_info=True)
+    _archive_cache = (now, val)
+    return val
+
+
+def _is_archive_chat(url: str, body: bytes | None, chat: int | None) -> bool:
+    arch = _archive_chat()
+    if not arch:
+        return False
+    if chat is not None:
+        return str(chat) == arch
+    # «@channel» names: compared as text wherever the request carries it.
+    raw = (url or "") + " " + (body or b"")[:4096].decode("latin-1", "replace")
+    return arch.startswith("@") and arch in raw
 
 
 def _body_bytes(content) -> bytes | None:
@@ -612,6 +650,25 @@ def _job_id_of(args: tuple, kwargs: dict):
     return args[3] if len(args) > 3 else None
 
 
+def _rebuilding() -> bool:
+    """Is a rebuild holding the build's advisory lock? Read off `pg_locks` —
+    never by trying the lock (`test_world_seed.rebuild_running`): two jobs
+    firing in the same second would each see the other's probe as a rebuild.
+    Cannot tell → False (run)."""
+    try:
+        from sqlalchemy import text
+        from app.database import engine
+        from app.services.test_world_seed import LOCK_KEY
+        with engine.connect() as c:
+            return bool(c.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted"
+                " AND classid = :hi AND objid = :lo AND objsubid = 1"
+                " AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"),
+                {"hi": LOCK_KEY >> 32, "lo": LOCK_KEY & 0xFFFFFFFF}).scalar())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _guarded(func, job_id: str):
     """The job as the child runs it: in mode `test`, and not at all while no
     test plant exists or the test world is being rebuilt (half-written rows)."""
@@ -621,13 +678,9 @@ def _guarded(func, job_id: str):
     def run(*a, **kw):
         if not test_world.ids():
             return None
-        try:
-            from app.services import test_world_seed
-            if test_world_seed.rebuild_running():
-                log.info("TEST-WORLD job %s skipped — the test world is being rebuilt", job_id)
-                return None
-        except Exception:  # noqa: BLE001 — cannot tell: run
-            pass
+        if _rebuilding():
+            log.info("TEST-WORLD job %s skipped — the test world is being rebuilt", job_id)
+            return None
         with test_world.using(test_world.TEST):
             return func(*a, **kw)
     return run

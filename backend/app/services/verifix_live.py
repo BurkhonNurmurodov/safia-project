@@ -1514,7 +1514,10 @@ def _reminders(db: Session, units: dict, with_cells: set, by_shift: dict,
         if since < 0 or since > REMIND_WINDOW_MIN:
             continue
         summary = f"shift_summary:{s}"
-        if db.query(LiveDayNotice.id).filter(LiveDayNotice.kind == summary, LiveDayNotice.manager_id == 0,
+        # The admins' plant-wide summary is a row tied to no unit (manager_id
+        # 0): the test world never claims it, or it would silence the real one.
+        test_world_pass = _test_world_served()
+        if not test_world_pass and db.query(LiveDayNotice.id).filter(LiveDayNotice.kind == summary, LiveDayNotice.manager_id == 0,
                                              LiveDayNotice.day == prev).first():
             continue
         row = _row(db, _day_key(prev))
@@ -1544,7 +1547,7 @@ def _reminders(db: Session, units: dict, with_cells: set, by_shift: dict,
                                    units=(m,), supervisors=(m,), admins=False, ntype="warning",
                                    subject=("live_day", f"{m}:{prev.isoformat()}"))
                 told += 1
-        if total and _claim(db, summary, 0, prev):
+        if total and not test_world_pass and _claim(db, summary, 0, prev):
             names = [units[m]["name"] or f"#{m}" for m in open_units]
             tail = f" +{len(names) - 12}" if len(names) > 12 else ""
             staff_live._notify(db, "live_shift_summary", {
@@ -1642,18 +1645,52 @@ def _pass(db: Session) -> None:
                                  details=[("units", sent)])
 
 
+def _test_pass(db: Session) -> None:
+    """The minute job in the test world's process: no Verifix read — the
+    seeded «test:» reads ARE the reads — but the same notices, next-shift
+    reminders and automatic close a real unit's brigadir gets."""
+    cells, units = _registry(db)
+    with_cells = {c["manager_id"] for c in cells.values() if c["manager_id"] in units}
+    if not with_cells:
+        return
+    try:
+        directory, _ = _directory(db, {}, DIR_TTL)
+    except verifix.VerifixError:
+        return
+    now_tz = datetime.now(TZ)
+    shifts = {units[m]["shift"] or 1 for m in with_cells}
+    by_shift = {s: shift_day(db, s, now_tz) for s in shifts}
+    unit_days = {m: by_shift[units[m]["shift"] or 1] for m in with_cells}
+    for day in sorted(set(by_shift.values())):
+        try:
+            _notices(db, day, unit_days, directory)
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            log.exception("staff-live (test world): the notices for %s failed", day)
+    try:
+        _reminders(db, units, with_cells, by_shift, directory, now_tz)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("staff-live (test world): the next-shift reminders failed")
+    try:
+        from app.routers import staff_live
+        staff_live.auto_close_due(db, units, with_cells)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("staff-live (test world): the automatic day close failed")
+
+
 def run_pass() -> None:
     """The minute job: read Verifix for every workload cell's people on the
     shift-days in play, store it, tell brigadirs whose people have all left.
     Never two at once (one process; the scheduler runs jobs in one copy)."""
-    if _test_world_served():            # the test world reads no Verifix
-        return
     if not _pass_lock.acquire(blocking=False):
         return
     try:
         from app.database import SessionLocal
         with SessionLocal() as db:
-            _pass(db)
+            # The test world reads no Verifix: its pass works off the seed.
+            (_test_pass if _test_world_served() else _pass)(db)
     except Exception:  # noqa: BLE001 — the next minute tries again
         log.exception("staff-live: the minute read failed")
     finally:

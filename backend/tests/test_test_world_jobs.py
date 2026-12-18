@@ -71,13 +71,12 @@ class AllowlistTest(unittest.TestCase):
         with mock.patch.object(test_world, "ids", return_value=test_world.EMPTY):
             run()
         self.assertEqual(calls, [])
-        from app.services import test_world_seed
         with mock.patch.object(test_world, "ids", return_value=PLANT), \
-                mock.patch.object(test_world_seed, "rebuild_running", return_value=False):
+                mock.patch.object(test_world_proc, "_rebuilding", return_value=False):
             run()
         self.assertEqual(calls, [test_world.TEST])          # and in mode `test`
         with mock.patch.object(test_world, "ids", return_value=PLANT), \
-                mock.patch.object(test_world_seed, "rebuild_running", return_value=True):
+                mock.patch.object(test_world_proc, "_rebuilding", return_value=True):
             run()                                            # mid-rebuild: skipped
         self.assertEqual(len(calls), 1)
 

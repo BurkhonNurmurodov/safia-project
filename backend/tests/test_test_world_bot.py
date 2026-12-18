@@ -169,6 +169,19 @@ class RoutesByTheActingProfile(unittest.TestCase):
         self._active(2)
         self.assertFalse(test_world_bot.route(_cb(HOLDER, "lt:menu:11")))
 
+    def test_a_signin_button_follows_its_profile(self):
+        self._active(1)
+        self._sql("INSERT INTO signin_requests (id, kind, profile_key, state) VALUES"
+                  " (501, 'reset', 'leader:12', 'pending'), (502, 'newdev', 'leader:11', 'pending')")
+        try:
+            self.assertTrue(test_world_bot.route(_cb(HOLDER, "fr:y:501")))
+            self.assertTrue(test_world_bot.route(_cb(HOLDER, "nm:501")))
+            self._active(2)
+            self.assertFalse(test_world_bot.route(_cb(HOLDER, "nm:502")))
+            self.assertTrue(test_world_bot.route(_cb(HOLDER, "nm:999")))  # unknown → active
+        finally:
+            self._sql("DELETE FROM signin_requests")
+
     def test_photos_follow_the_open_capture(self):
         self._active(1)
         self._capture(12)

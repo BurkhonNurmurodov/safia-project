@@ -126,14 +126,60 @@ appears in that account's ordinary switcher), detach, and «Parol yaratish» (th
 standard generated browser password, shown once). To record: attach the profile
 to your own account, switch to it, record, switch back.
 
-### What is not there
+### Today's live day, the bot chat and the reminders (2026-12-18, «Cover the missing parts»)
 
-- **Today's live attendance of the test unit is empty**: the live day engine
-  keeps Verifix's reads in plant-wide shared rows (`live_verifix_reads`), which
-  cannot hold invented people; past days are closed rows of the test unit.
-- **The bot's own chat** (commands, buttons on a message) runs in the real
-  process, where the test profile does not exist: a test profile is used in
-  the mini app and the browser. Messages TO the holding account (AI verdicts,
-  concern and task notices raised by a test-profile action) are sent.
-- **Scheduled reminders** run in the real process and never see the test
-  plant, so the test leader is not reminded on a clock.
+The first build left three gaps; the operator's answer was «Cover the missing
+parts», so the test brigadir and leader behave like real ones on camera:
+
+- **Today's live day** (`services/verifix_live.py`). In mode `test` the live
+  engine's rows live under their own keys — «test:dir», «test:day:…»
+  (`stored_key`, every reader goes through `_row` / `_locked_row`; `day_key_range`
+  / `day_of_key` for the readers that scan a range). The seed writes them
+  (`test_world_seed_load._store_reads`; the reset deletes only `test:%`). Today's
+  row is the WHOLE scripted day, marked `script`, and is cut at the clock on
+  every read (`_as_of`) — a row cut at the 05:00 rebuild would show nobody all
+  day. The test process never reads Verifix: `_directory` and `day_read` serve
+  the stored rows. Its minute pass (`_test_pass`) runs the same notices,
+  next-shift reminders and automatic close a real brigadir gets, off those
+  rows, and never claims the admins' plant-wide shift summary (a row tied to no
+  unit — claiming it would silence the real one).
+- **The bot chat** (`app/test_world_bot.py`, `routers/webhook.py`). The real
+  process decides per update (`route`, mode `all`, no query for an account
+  holding no test profile) and posts a test update whole to the test process
+  (`test_world_proc.forward_raw`), which handles it in mode `test`: a button
+  that names its record goes to that record's world (`lt:` carries the leader
+  profile, `crv:` the unit, `fr:` / `nm:` a sign-in request), a message while a
+  checklist capture is open follows the capture, anything else follows the
+  account's ACTIVE profile. A capture is keyed by account, so a switch of world
+  drops the other world's open one (as a fresh /tasks does). A photo proof's
+  relay to the archive channel is allowed — that chat, media only.
+  Buttons with no record (`eq:`, `ap:`, `bc:`, …) follow the active profile: be
+  switched into the test profile while recording.
+- **The reminders** (`test_world_proc.JOB_ALLOWLIST`). While a test plant
+  exists its process is ALWAYS up — the real worker starts it at boot and
+  restarts it within a minute (`start_keeper`) — and runs, in mode `test`, ONLY
+  the jobs that remind or brief a leader or brigadir: the per-task close sweep
+  (automatic checks, deadlines, the brigadir's digest), «Kutish yechimlari»,
+  the container flow, the call forecast, the exam's due-soon and the live
+  day's pass. Everything else (syncs, outside reads, purges, AI drains, the
+  equipment rounds) is refused by the child scheduler's filter. Its jobs lock is
+  its own (`scheduler.TEST_JOBS_LOCK_KEY`), so two processes in a deploy swap
+  never both send; a job is skipped while a rebuild holds the build lock. Two
+  shared rows got a test twin: AXO's «time to ask» claim
+  (`container_flow._ask_last_key`) and the AI drain's lock and heartbeat
+  (`leader_ai`, `leader_ai_drain_test`).
+
+**The outbound guard** (`test_world_proc.outbound_refusal`,
+`tests/test_test_world_guard.py`) is what keeps every one of these away from
+real people: Telegram only to accounts holding a test profile (and the archive
+channel for media), the AI providers, nothing else.
+
+### What is still not there
+
+- Task reminders («Eslatish») and concern escalations are presses, not jobs:
+  they work as any other press does.
+- «Oshxona» reads Verifix's plant-wide report: not a test-unit page.
+- An admin holding a test profile sees admin buttons in the test process (the
+  `admins` table is shared); a non-admin holder does not.
+- The first update after the test process was down waits a few seconds while
+  it starts (it is kept up while a test plant exists).
