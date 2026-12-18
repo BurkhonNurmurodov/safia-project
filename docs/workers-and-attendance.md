@@ -476,13 +476,18 @@ while the night work (team A1280, cell 2812) sat on her shift-2 unit (№32 —
 `docs/data-fixes.md`, «Artikova Masuda's night cell 2812»). Read off production
 14–16 Dec: 7 of 2811's people a day on «20-00 до 08-00», ~70 h.
 
-- **The rule**: `NIGHT_TO` is THE list (source cell → night cell, today
-  `{"2811": "2812"}`). A source cell's worker whose schedule THAT DAY starts in
+- **The rule**: `NIGHT_TO` is THE list (source cell → night cell; several
+  sources may share one night cell). **Widened the same afternoon** on the
+  operator's answers — «take all workers whose work schedule is on 2nd shift
+  to that cell» until HR moves them in Verifix: today EVERY day cell of hers
+  (2312, 2811, 7311–7315) → 2812, `FROM` = 17.12 (the split's first day). On
+  18 Dec Verifix already had the 24-person night team in 2812; the one night
+  schedule left in a day cell was O'rolov Bahtiyor in 7313. A source cell's worker whose schedule THAT DAY starts in
   the evening (`is_night`: from 17:00, or before 04:00 — the timesheet day's
   own begin, else the schedule's name) is placed in the night cell, so in its
   unit on that day. A day schedule stays, overtime included: a person who works
   the day and stays on is NOT split. Only when the two cells stand in different
-  units on the day; from `FROM` = 18.12.
+  units on the day; from `FROM` (17.12 since the widening, 18.12 before).
 - **Where**: `live_staff.load` — every live day is built there, so /staff, the
   close, its copy into `attendance` and the загрузка (AVG load) follow. The
   night unit's own read also asks Verifix for the source cell's people

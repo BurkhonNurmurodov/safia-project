@@ -1577,13 +1577,52 @@ people), 7 in 2811, 1 in 7313.
   A1280 is the night team's own copy, archived on №2, live on №32), then its
   brigadir → **№32**, a dated manual event from №32's NEXT opening (the night of
   18 Dec), not the form's «later of the two openings» (№2's next morning) —
-  2812 has nobody on the day shift. №32 is untied from Verifix, so the sync
-  never suggests the cell back. It refuses (and DMs why) if the two units, the
+  2812 has nobody on the day shift. ~~№32 is untied from Verifix, so the sync
+  never suggests the cell back~~ — **wrong**: №32 simply had no tie, which is
+  not a hold; the sync raised «2812 → №2» at 06:03 UTC the same morning. The
+  hold is the next section's. It refuses (and DMs why) if the two units, the
   cell's unit or its code are not as read.
-- **Not moved**: 17 Dec (already a filed day) and the night workers who sit in
+- **Not moved** (both changed by the next section the same afternoon): 17 Dec (already a filed day) and the night workers who sit in
   DAY cells (2811's 7, 7313's 1) — moved into 2812 on Verifix, they follow by
   themselves. **2811's night-schedule people follow 2812 from 18 Dec by a rule**
   (`services/night_cell.py`, `docs/workers-and-attendance.md`); 7313's one does not. The SAP code is a plain column, so cell-level past days read 2812
   at A1280 (unit totals do not move).
 - **Still open**: both units carry one name, and /zagruzka keys its rows by
   name (`routers/heatmap.py`), so their cells overwrite each other in one row.
+
+## Artikova Masuda's shift split from 17 Dec (18 Dec, `startup.artikova_split_from_dec17`)
+
+The operator's answers the same afternoon, one question at a time, after the
+morning's move (above): **the split counts from the shift-day 17 Dec** — the
+first A1280 plan/fact on №32 («look from when the plan and facts are written to
+A1280 — starting from this day it will be separated»); 14–16 Dec stay combined
+on №2. Her Verifix is NOT split by shift — the split exists only on the
+platform — so everything that reads Verifix has to be told.
+
+- **The one-shot** (flag `oneshot:artikova_split_from_dec17`, once, both
+  entrypoints; refuses and DMs why if the two units or 2812 are not as read):
+  - 2812's brigadir → **№32 from the night of 17 Dec** (a manual event,
+    `effective_at` 17 Dec 17:00, landed through `cell_links.apply_due` so the
+    letter is settled like any move). A morning event still waiting for 18 Dec
+    is REPLACED by it; one that has landed stays, and 17 Dec reads №32 by the
+    new event — tested both ways on a scratch database.
+  - **2812 has no leader at night** — Jurayeva Xulkaroy (2811's day leader) is
+    taken off it from 17 Dec; «we'll assign the leader later».
+  - №2's «Odam soni» **A1281 · B** on 17 and 18 Dec (7 and 5) are deleted —
+    2812's people, counted on №32 already. With 2812 gone, 2811 stands alone
+    at A1281, so a lone cell took both letters' pins (`wc_group.is_lone`).
+  - **Verifix**: №32 held untied by hand (`verifix_sync.tie_by_hand(…, None)`,
+    or the hold row itself when no Verifix read is stored), so the sync never
+    suggests 2812 back to №2; the queued `brigadir_differs` «2812 → №2» and the
+    open rename of №2 to «Artikova Ma'suda Abduvaxabovna» are dismissed — both
+    units keep one name, «Artikova Masuda», which `unit_twins` pairs them by.
+- **Night workers in day cells**: the brigadir asks HR to move them into 2812
+  in Verifix; until then every worker of her day cells on a 2nd-shift schedule
+  counts in 2812 from 17 Dec (`services/night_cell.py`, widened —
+  `docs/workers-and-attendance.md`).
+- **SAP**: nothing changes. A1280 stays typed by hand on №32 — «this cell should
+  stay manual. It will be removed after the holidays». The stored SAP «Фаза»
+  files carry no A1280 (A1281 holds both shifts' orders).
+- **Still open** (the next deploy): her login's 1-smena / 2-smena switch on
+  /staff, so she closes №32's days herself; and lists that key units by NAME
+  (/zagruzka's heatmap) keyed by unit id with «· 1-smena» / «· 2-smena».

@@ -1029,6 +1029,8 @@ try:
     f2329_a2751_own_steps()                   # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     from app.startup import artikova_night_cell_to_shift2
     artikova_night_cell_to_shift2()           # 18 Dec: night cell 2812 → Artikova's shift-2 unit (once)
+    from app.startup import artikova_split_from_dec17
+    artikova_split_from_dec17()               # 18 Dec: her split from 17 Dec, 2812 no leader, №32 untied (once)
     # No readable password copies; every password changes at 15:00 on 7 Dec.
     from app.services import password_rotation
     password_rotation.wipe_copies()
