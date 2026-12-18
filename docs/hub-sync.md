@@ -172,7 +172,9 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   otherwise, its year only past half a year off; tinted red / amber — in the
   page's own words and month names (`dueWords`, `MONTHS`), never `Intl`: a
   browser without Uzbek data printed «+5 d» and «M12 18» (checked 2026-12-10). Sorted by
-  due (no date last), every column sortable; department is a filter, not a
+  due (no date last), every column sortable — a third click on a header takes
+  the sort off and the list returns to the register's own order, newest first
+  (2026-12-18, `nextSort`); department is a filter, not a
   column. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
   never sideways: cards below lg, the owner and co-owner columns from xl (beside the pinned
   sidebar a 1024px screen leaves a ~720px card); 200 a page.

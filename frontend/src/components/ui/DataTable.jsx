@@ -91,6 +91,17 @@ export function SectionHead({ icon: Icon, title, subtitle, right, size = "sm", c
   );
 }
 
+// The sort a header click leads to — THREE states, ending with none: a new
+// column starts at `first` ("asc" unless given), a second click flips it, a
+// third takes the sort off (null) and the table returns to its own order
+// (2026-12-18, the operator: a header clicked «no matter what» never came back
+// unsorted). `onSort = (k) => setSort((s) => nextSort(s, k))`.
+export function nextSort(sort, k, first = "asc") {
+  if (sort?.key !== k) return { key: k, dir: first };
+  if (sort.dir === first) return { key: k, dir: first === "asc" ? "desc" : "asc" };
+  return null;
+}
+
 // Sort direction indicator for header cells.
 export function SortIcon({ active, dir }) {
   if (!active) return <ChevronsUpDown size={12} style={{ opacity: 0.3 }} />;
@@ -102,6 +113,7 @@ export function SortIcon({ active, dir }) {
  * Canonical header cell: sticky, bg-inner, sortable when `k` + `onSort` given.
  *   label / icon – header content
  *   k / sort / onSort – column key + {key, dir} state + toggle callback
+ *                       (`nextSort` above is the asc → desc → none cycle)
  *   align  – "left" (default) | "center" | "right"
  *   hint   – tooltip text (title attribute)
  *   cls    – extra classes (e.g. responsive "hidden sm:table-cell")
