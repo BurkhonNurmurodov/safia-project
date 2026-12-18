@@ -1631,3 +1631,16 @@ the 16th. Asked, the operator chose:
 > (`startup.sap_shift_undo_abdukarimov`, flag
 > `oneshot:sap_shift_undo_abdukarimov_dec16`, through `_backfill_manager` — the
 > SAP columns only).
+
+### …and his 17.12: four products' «SAP reja» set by hand, the day FROZEN (2026-12-18)
+
+The operator: the 17.12 file counted the second shift's orders into his plan —
+«F00000479 sap plan was 400, 42 was for the 2 shift», F00000457 400 (17 for
+shift 2), F00000482 180 (not 187), F00000519 900 (93 for shift 2).
+`startup.sap_set_abdukarimov_dec17` (flag `oneshot:sap_set_abdukarimov_dec17`,
+DM'd before → after) set `pp_daily.plan_qty` of those four codes at every work
+centre of his 17.12 (A1283 · A28910 · A28911; A2891 · A2899 for F00000519 —
+the фаза grain repeats one number per team) to 400 / 400 / 180 / 900, and
+`sap_freeze.FROZEN` names his 17.12 beside the 16th, so no upload or re-join
+writes that day again — «SAP fakt» included. Typed ПЛАН/ФАКТ untouched; his
+«Manba» «SAP» lines read ПЛАН from these rows, so they follow.

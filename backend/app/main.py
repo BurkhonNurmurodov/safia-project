@@ -1292,6 +1292,9 @@ async def lifespan(app: FastAPI):
     # 16 Dec: the shift-by-release-time rule taken back — Abdukarimov's days restated (once).
     from app.startup import sap_shift_undo_abdukarimov
     later(sap_shift_undo_abdukarimov)
+    # 17 Dec: four of Abdukarimov's 17.12 «SAP reja» set by hand (once; the day frozen).
+    from app.startup import sap_set_abdukarimov_dec17
+    later(sap_set_abdukarimov_dec17)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     # No readable copy of a password is kept from 2026-12-07 — clear any left
