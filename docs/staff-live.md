@@ -886,8 +886,16 @@ shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
   (`ownUnit`) stands in for her login's unit everywhere (cache keys, «can
   edit», the calendar). The close dialog's ojidaniya note
   (`/api/idle-cell/day-summary`) accepts her twin too.
-- **Not covered**: a Telegram notice addressed to the twin unit's brigadir
-  (`supervisor:<twin>`) — no account holds that profile, so it reaches nobody
-  but the admins; the file-source doors (`/api/staff`, days before
+- **Notices** (the same day, on the operator's «route notices to her»): no
+  account holds the twin unit's profile (`supervisor:<twin>`), so a notice
+  addressed to it reached nobody but the admins. `identity.notice_holders` —
+  the holders, or for an unheld brigadir profile the holders of its twins —
+  now decides who a notice reaches in `staff.notify_profile`,
+  `staff._notify_all_parties`, `staff_live._notify`, the concerns fan-out and
+  the bot's leader-proof / appeal cards (who gets them and who may press their
+  buttons). Sign-in, passwords and every «who IS this profile» question keep
+  `profile_holders`. The bell row stays the twin profile's, so it is in her
+  Telegram, not in her in-app bell.
+- **Not covered**: the file-source doors (`/api/staff`, days before
   `LIVE_FROM`) are not switched — the twin unit has no file days.
 

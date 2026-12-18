@@ -2543,9 +2543,10 @@ def notify_profile(db: Session, profile: str | None, nkey: str, params: dict,
     """
     if notifications_suppressed() or not profile:
         return set()
-    from app.identity import profile_holders
+    from app.identity import notice_holders
 
-    holder_ids = profile_holders(db, profile)
+    # `notice_holders`: a twin unit's notices reach its person (`unit_twins`).
+    holder_ids = notice_holders(db, profile)
     if not holder_ids:
         # unclaimed profile → queue the bell row only; no account to DM yet
         _notify(db, None, nkey=nkey, params=params, type=type, profile=profile,
@@ -2742,7 +2743,7 @@ def _notify_all_parties(
 
     dmed: set[int] = set()
     for prof in sorted(profiles):
-        holders = identity.profile_holders(db, prof)
+        holders = identity.notice_holders(db, prof)
         if not holders:
             # unclaimed profile → queue the bell row, nobody to DM yet
             _notify(db, None, type=ntype, nkey=nkey, params=params, profile=prof,

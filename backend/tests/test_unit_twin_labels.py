@@ -82,5 +82,36 @@ class ActingUnit(unittest.TestCase):
         self.assertIs(self.page(adm, "32"), adm)
 
 
+class NoticeHolders(unittest.TestCase):
+    """A notice for a twin unit nobody holds reaches its person
+    (`identity.notice_holders`); `profile_holders` itself is untouched."""
+
+    def setUp(self):
+        from app import identity
+        from app.services import unit_twins as ut
+        self.id, self.ut = identity, ut
+        self._ph, self._tw = identity.profile_holders, ut.twins
+        held = {"supervisor:2": [111], "leader:9": [222]}
+        identity.profile_holders = lambda _db, key: list(held.get(key, []))
+        M = namedtuple("M", "id")
+        ut.twins = lambda _db, mid: [M(2), M(32)] if mid in (2, 32) else [M(mid)]
+
+    def tearDown(self):
+        self.id.profile_holders, self.ut.twins = self._ph, self._tw
+
+    def test_unheld_twin_reaches_its_person(self):
+        self.assertEqual(self.id.notice_holders(None, "supervisor:32"), [111])
+        self.assertEqual(self.id.profile_holders(None, "supervisor:32"), [])
+
+    def test_held_profile_is_unchanged(self):
+        self.assertEqual(self.id.notice_holders(None, "supervisor:2"), [111])
+
+    def test_a_unit_with_no_twin_stays_unheld(self):
+        self.assertEqual(self.id.notice_holders(None, "supervisor:5"), [])
+
+    def test_only_a_brigadir_profile_falls_back(self):
+        self.assertEqual(self.id.notice_holders(None, "leader:10"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -272,7 +272,7 @@ def _notify(db: Session, nkey: str, params: dict, *, units: tuple = (), admins: 
         for key in sorted(k for k in keys if live_staff.can_open(db, k, access)):
             if key in actor_keys:
                 continue
-            holders = identity.profile_holders(db, key)
+            holders = identity.notice_holders(db, key)
             if not holders:
                 bell(db, None, type=ntype, nkey=nkey, params=params, profile=key, subject=subject)
                 continue

@@ -401,3 +401,17 @@ the operator answered **«not even bell»**.
   cutting them again unless the operator raises it.
 - **The capability-use alerts** (`capability_alerts`) fired **0** times in those
   14 days, so they were not a source of the noise.
+
+## A notice for one person's other unit reaches that person (`identity.notice_holders`, 2026-12-18)
+
+Artikova Masuda runs a unit on each shift under one name (`services/unit_twins`);
+her login holds the shift-1 unit's profile and works the shift-2 unit from
+/staff's «Smena 1 / Smena 2». Nobody holds the shift-2 unit's profile, so its
+notices reached only the admins. The operator: «route notices to her».
+`notice_holders(key)` = `profile_holders(key)`, or — for a brigadir profile
+nobody holds — the holders of its twin units. It is used where a NOTICE picks
+its recipients (`staff.notify_profile`, `staff._notify_all_parties`,
+`staff_live._notify`, the concerns fan-out, the bot's leader-proof and appeal
+cards); sign-in, passwords and every «who IS this profile» question keep
+`profile_holders`. Details: `docs/staff-live.md`, «A brigadir with a unit on
+each shift switches between them».

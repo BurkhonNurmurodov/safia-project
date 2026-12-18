@@ -274,6 +274,29 @@ def profile_holders(db: Session, key: Optional[str]) -> list[int]:
     return sorted({r.telegram_id for r in rows if r.telegram_id})
 
 
+def notice_holders(db: Session, key: Optional[str]) -> list[int]:
+    """Who a NOTICE addressed to `key` reaches: its holders — or, for a
+    brigadir's unit nobody holds, the holders of that person's other unit
+    (`services/unit_twins`). Artikova Masuda, 2026-12-18: her login holds her
+    shift-1 unit, and «Smena 1 / Smena 2» on /staff works her shift-2 unit
+    from it; the operator: route the shift-2 unit's notices to her. For
+    notices ONLY — the bell, the DM, and who may press a notice's button.
+    Sign-in, password and every other «who IS this profile» question keeps
+    asking `profile_holders`."""
+    holders = profile_holders(db, key)
+    if holders:
+        return holders
+    role, ref = parse_profile_key(key)
+    if role != "supervisor" or not ref:
+        return holders
+    from app.services import unit_twins
+    out: set = set()
+    for m in unit_twins.twins(db, ref):
+        if m.id != ref:
+            out |= set(profile_holders(db, profile_key("supervisor", m.id)))
+    return sorted(out)
+
+
 def holder_names(db: Session, key: Optional[str]) -> list[str]:
     """Telegram account names of a profile's holders — for admin UIs that show
     WHO currently works as this person. Never used as the person's own name:

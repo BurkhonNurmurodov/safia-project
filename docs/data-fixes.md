@@ -1628,5 +1628,5 @@ platform — so everything that reads Verifix has to be told.
   (`docs/staff-live.md`, «A brigadir with a unit on each shift»); and lists
   keyed by NAME tell her two units apart — «Artikova Masuda · 1-smena» /
   «· 2-smena» on /zagruzka's heatmap and its unit rows (`unit_twins.
-  shift_labels`). A Telegram notice addressed to №32's brigadir reaches nobody
-  yet: no account holds that unit's profile (her login holds №2's).
+  shift_labels`). A Telegram notice addressed to №32's brigadir now reaches her
+  login (`identity.notice_holders`, the operator's «route notices to her»).
