@@ -67,6 +67,12 @@ SEED = (
      "number": "0.12", "cell_code": "7911", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
      "photo": "tech_room_0_12.webp",
      "flag": "oneshot:tech_room_0_12_dec18", "photo_flag": "oneshot:tech_room_0_12_photo_dec18"},
+    # 18 Dec: «B blok padval 0.10 marazilka п/ф pitsa va somsa» — the sign
+    # «0.10 Морозильная камера», 7811 on the door, the sticker «-16 -18».
+    {"department": "pizza", "block": "B", "floor": "0", "camera": "Морозильная камера",
+     "number": "0.10", "cell_code": "7811", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_0_10.webp",
+     "flag": "oneshot:tech_room_0_10_dec18", "photo_flag": "oneshot:tech_room_0_10_photo_dec18"},
 )
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 

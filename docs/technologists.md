@@ -44,7 +44,8 @@ page key `technologists`.
   (ДКК, Бисквитный, Горячий, Холодный, Тортовый цех, Склад — the source app's
   list) and, from 16 Dec, `filling` («Начинка и хамирхона», the operator's new
   department for the first cooling room), from 18 Dec `meat` («Гўшт
-  маҳсулотлари» / «Мясные продукты», the freezer 0.12's), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
+  маҳсулотлари» / «Мясные продукты», the freezer 0.12's) and `pizza` («П/ф
+  пицца и самса», the freezer 0.10's), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
   it), floors `0 · 1 · 2`. A camera is free text (≤ 80), picked from the
   cameras known at that place or typed new.
 - **A temperature** is −100…100 with at most one decimal; a comma is a point.
@@ -282,6 +283,14 @@ sign's «0.»):
 |---|---|---|---|---|---|
 | 0.11 | 16 Dec, «B blok padval Xalodelnik nachinka va xamirxona» | `filling` · B · 0 · «Холодильная камера» | 8011 | +2 … +4 | `tech_room_0_11.webp` · `oneshot:tech_rooms_seed_dec16`, `oneshot:tech_rooms_photo_dec16` |
 | 0.12 | 18 Dec, «B blok padval marazilka go'sht maxsulotlari» | `meat` · B · 0 · «Морозильная камера» | 7911 | −18 … −16 (the sticker «-16 -18») | `tech_room_0_12.webp` · `oneshot:tech_room_0_12_dec18`, `oneshot:tech_room_0_12_photo_dec18` |
+| 0.10 | 18 Dec, «B blok padval 0.10 marazilka п/ф pitsa va somsa» | `pizza` · B · 0 · «Морозильная камера» | 7811 | −18 … −16 (the sticker «-16 -18») | `tech_room_0_10.webp` · `oneshot:tech_room_0_10_dec18`, `oneshot:tech_room_0_10_photo_dec18` |
+
+**Adding the next room** = one `SEED` entry (place, number, cell code, range,
+photo, two NEW flags) + its photo in `app/data/` + its department, if new, in
+`technologists.DEPARTMENTS`, `techUtil.DEPTS` and `techText` (`d_<code>` in
+four languages) + a row here. The seed test is written over `SEED` (distinct
+flags and places, a known department, `low < high`, a valid photo) and needs
+no change.
 
 A freezer's range is judged like any other: −19 is as OFF (`colder`) as −15
 (`warmer`) — the operator's range rule of 16 Dec, the source app's «colder
@@ -312,5 +321,5 @@ Tests: `tests/test_technologists.py` — `test_a_rooms_range_is_off_only_outside
 `test_cooling_rooms_register_and_their_range` (who writes, the refusals, the
 edges, `warmer`, the last reading per viewer, `stale`, the past keeps its
 range, the report, deletion), `test_the_rooms_are_seeded_one_by_one_with_their_photos`
-(a room appended later is made where the earlier ones were seeded; a refused
-photo is retried; a removed room is not put back).
+(over every `SEED` room: a room appended later is made where the earlier ones
+were seeded; a refused photo is retried; a removed room is not put back).
