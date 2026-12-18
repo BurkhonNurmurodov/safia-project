@@ -369,3 +369,15 @@ class K3Orders(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManbaHidden(unittest.TestCase):
+    """A unit whose «Manba» is withheld from its brigadir must be a LOCK unit:
+    hiding the switch only means something where a «SAP» mark locks ПЛАН."""
+
+    def test_hidden_units_are_locked(self):
+        self.assertTrue(set(sap_qty.MANBA_HIDDEN) <= set(sap_qty.LOCK_UNITS))
+        self.assertIn("Erkanboyev Zafarjon", sap_qty.MANBA_HIDDEN)
+
+    def test_no_unit_no_hiding(self):
+        self.assertFalse(sap_qty.manba_hidden(None, None))

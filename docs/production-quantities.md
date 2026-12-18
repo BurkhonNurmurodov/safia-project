@@ -1524,6 +1524,19 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   and `startup.maksumov_b2881_source_sap` marked every SAP-coded B2881 line
   «SAP» from 16 Dec. Code-less lines stay typed; his other teams are untouched.
 
+- **…and «Manba» is TAKEN OFF his page (2026-12-18).** The operator: «for
+  Erkanboyev Zafar's workload file take out only for him the source column, and
+  he cannot write in the plan which in source is SAP; in the manual part he has
+  to be able to write». The plan half was already in force (he is in
+  `LOCK_UNITS`). On a unit named in `sap_qty.MANBA_HIDDEN` the «Manba» column
+  is not drawn for anybody but an admin (`page_admin` on `production` —
+  `manba_hidden` on the payload puts it among the page's `absentCols`, so the
+  picker and the Excel lose it too), `can_sap_line` is false, and
+  `POST /api/production/sap-line` answers 403 for such a viewer — so he cannot
+  turn a «SAP» line «Qo'lda» to type its ПЛАН. His «SAP» lines stay read-only,
+  his «Qo'lda» and code-less lines typed; admins still see and set the marks.
+  Another unit is one more name there (it must also be in `LOCK_UNITS`).
+
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
 The operator: «don't touch the SAP plans for which we know from Manba, and the

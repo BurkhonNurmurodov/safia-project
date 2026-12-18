@@ -295,6 +295,26 @@ def locks_on(db: Session, mid, day) -> bool:
     return sap_k3.named(db, mid, LOCK_UNITS)
 
 
+# ── …and on Erkanboyev Zafarjon's unit «Manba» is not his (2026-12-18) ──────
+# The operator: «for Erkanboyev Zafar's workload file take out only for him the
+# source column, and he cannot write in the plan which in source is written
+# SAP; in the manual part he has to be able to write». The plan half is the
+# lock above (`LOCK_UNITS`, since 16 Dec). This half: on a unit named in
+# `MANBA_HIDDEN` the «Manba» column is not drawn for anybody but an admin
+# (`page_admin` on the production page), and such a viewer may not switch a
+# line there either — so the brigadir cannot turn a «SAP» line «Qo'lda» to
+# type its ПЛАН. The marks stay as they are; admins still see and set them.
+MANBA_HIDDEN = ("Erkanboyev Zafarjon",)
+
+
+def manba_hidden(db: Session, mid) -> bool:
+    """Is «Manba» withheld from non-admins on unit `mid`?"""
+    if mid is None:
+        return False
+    from app.services import sap_k3
+    return sap_k3.named(db, mid, MANBA_HIDDEN)
+
+
 def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
                 lo: Optional[date] = None, hi: Optional[date] = None) -> dict:
     """`per_line` with every LOCKING line's ПЛАН set to ITS SAP number on the
