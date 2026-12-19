@@ -3,17 +3,23 @@ import TableCard, { SectionHead, Th } from "../ui/DataTable";
 import { SkeletonBlock } from "../ui/Skeleton";
 import { VerdictChip } from "../kpi/KpiBits";
 import { useTranslit } from "../../utils/transliterate";
-import { fill, fmtDate, Chip } from "./peopleUtil";
+import { fill, fmtDate, Chip, useCanOpen } from "./peopleUtil";
+import { AttestCard } from "../attestation/PersonTests";
 
 const ICON = { hire: LogIn, transfer: Repeat, rank: BadgeCheck, dismissed: LogOut };
 
 /** «Karyera» — the HR journals' timeline and the cells the person stood in. */
-export default function CareerTab({ data, P, ready }) {
+export default function CareerTab({ data, P, eid, ready }) {
   const { tx } = useTranslit();
   const c = ready ? data.career : null;
+  // learn's attestation of this person — only for a viewer of «Attestatsiya»,
+  // and drawn only when learn has something on them (2026-12-19).
+  const attest = useCanOpen("attestation");
+  const hero = data?.hero;
 
   return (
     <div className="space-y-4">
+      {attest && hero && <AttestCard who={{ employee_id: eid, name: hero.name, cell_code: hero.code }} />}
       <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
         <SectionHead icon={GitCommitVertical} title={P.timeline} subtitle={P.timelineSub} />
         {!c ? (

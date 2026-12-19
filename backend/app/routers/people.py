@@ -63,13 +63,15 @@ def _iso(d) -> Optional[str]:
 
 # ── reach ─────────────────────────────────────────────────────────────────────
 
-def _scope(db: Session, payload: dict) -> people.Scope:
+def _scope(db: Session, payload: dict, page: str = "people") -> people.Scope:
+    """The viewer's reach over people on `page` — «Xodim kartasi»' rule, also
+    «Attestatsiya»'s (`routers/attestation.py`)."""
     role = payload.get("role")
     # A top-manager pinned to one plant reads that plant's people (2026-11-26).
     plant = factory_scope.viewer_unit_ids(db, payload)
     if plant is not None:
         return people.Scope(units=plant)
-    if role in ("admin", "top-manager") or page_scope_is_all(db, payload, "people"):
+    if role in ("admin", "top-manager") or page_scope_is_all(db, payload, page):
         return people.Scope(all_=True)
     if role == "supervisor":
         return people.Scope(units=[payload.get("role_id")])

@@ -242,6 +242,9 @@ export const ALL_LINKS = [
   { to: "/education", page: "education", key: "nav.education", icon: PlaySquare, group: "education" },
   // «Imtihon» — the dashboard exam. Leaders sit it, supervisors read their unit.
   { to: "/exam", page: "exam", key: "nav.exam", icon: GraduationCap, group: "education" },
+  // «Attestatsiya» — learn's attestation scores: who passed, who needs help,
+  // who could step up (2026-12-19, pages/Attestation.jsx, docs/attestation.md).
+  { to: "/attestation", page: "attestation", key: "nav.attestation", icon: Award, group: "education" },
 ];
 
 export const NAV_GROUPS = [

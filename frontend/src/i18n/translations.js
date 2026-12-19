@@ -327,6 +327,7 @@ const t = {
     "logs.act.config.assistant_key_set": "Yordamchi kaliti o'zgartirildi",
     // ── «Imtihon» — the dashboard exam (/exam, the strip, the admin destination) ──
     "nav.exam": "Imtihon",
+    "nav.attestation": "Attestatsiya",
     "admin.tabExam": "Imtihon",
     "admin.desc.exam": "Dashboard bo'yicha imtihon — liderlarga tayinlash, natijalar va vazifalar banki",
     "caps.admin.exam.manage.label": "Imtihonni boshqarish",
@@ -10565,6 +10566,7 @@ const t = {
     "logs.act.config.assistant_key_set": "Ёрдамчи калити ўзгартирилди",
     // ── «Imtihon» — the dashboard exam (/exam, the strip, the admin destination) ──
     "nav.exam": "Имтиҳон",
+    "nav.attestation": "Аттестация",
     "admin.tabExam": "Имтиҳон",
     "admin.desc.exam": "Дашборд бўйича имтиҳон — лидерларга тайинлаш, натижалар ва вазифалар банки",
     "caps.admin.exam.manage.label": "Имтиҳонни бошқариш",
@@ -20800,6 +20802,7 @@ const t = {
     "logs.act.config.assistant_key_set": "Изменён ключ помощника",
     // ── «Imtihon» — the dashboard exam (/exam, the strip, the admin destination) ──
     "nav.exam": "Экзамен",
+    "nav.attestation": "Аттестация",
     "admin.tabExam": "Экзамен",
     "admin.desc.exam": "Экзамен по дашборду — назначение лидерам, результаты и банк заданий",
     "caps.admin.exam.manage.label": "Управление экзаменом",
@@ -31035,6 +31038,7 @@ const t = {
     "logs.act.config.assistant_key_set": "Assistant key changed",
     // ── «Imtihon» — the dashboard exam (/exam, the strip, the admin destination) ──
     "nav.exam": "Exam",
+    "nav.attestation": "Attestation",
     "admin.tabExam": "Exam",
     "admin.desc.exam": "The dashboard exam — assign it to leaders, read the results, edit the task bank",
     "caps.admin.exam.manage.label": "Manage the exam",

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.capabilities import require_tab
 from app.database import get_db
 from app.routers.verifix import _who
-from app.services import action_log, learn_attest
+from app.services import action_log, attest_sync, learn_attest
 
 router = APIRouter(prefix="/api/admin/attest", tags=["learn-attest"])
 
@@ -34,7 +34,9 @@ _TARGET = {"target_kind": "setting", "target_id": "learn-attest", "target_name":
 def _state(db: Session) -> dict:
     return {**learn_attest.config(db), "last_test": learn_attest.last_test(db),
             "filters": {"position": learn_attest.POSITIONS, "level": learn_attest.LEVELS,
-                        "section": learn_attest.SECTIONS}}
+                        "section": learn_attest.SECTIONS},
+            # The kept copy «Attestatsiya» reads (services/attest_sync.py).
+            "sync": attest_sync.state(db)}
 
 
 @router.get("")
@@ -78,6 +80,14 @@ def test_attest(db: Session = Depends(get_db), admin: dict = Depends(require_tab
         details.append(("records", first.get("total")))
     action_log.enrich(**_TARGET, details=details)
     return result
+
+
+@router.post("/read")
+def read_now(db: Session = Depends(get_db), admin: dict = Depends(require_tab("attest"))):
+    """Read learn whole now and replace the kept copy (the hourly read's job)."""
+    rec = attest_sync.read(db, "admin")
+    action_log.enrich(**_TARGET, details=[("read", "ok" if rec.ok else rec.error), ("rows", rec.rows)])
+    return _state(db)
 
 
 @router.get("/scores")

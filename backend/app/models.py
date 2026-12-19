@@ -7525,3 +7525,52 @@ class McpOAuthToken(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AttestScore(Base):
+    """One test result of one person as learn.safiabakery.uz hands it out —
+    the best score, passed or not, the attempts (`services/attest_sync.py`
+    reads it; docs/attestation.md). The table is a COPY, replaced whole by
+    every complete read, so an id does not outlive a read. A record is placed
+    under a cell by its `department` (the code it names), else by the Verifix
+    directory's cell of the person it names; `cell_id` NULL = placed nowhere."""
+    __tablename__ = "attest_scores"
+
+    id          = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    person_key  = Column(String(240), nullable=False, index=True)   # e:<Verifix id> · x:<learn id> · n:<folded name>
+    ext_id      = Column(String(80), nullable=True)                  # learn's own id for the person
+    employee_id = Column(String(40), nullable=True, index=True)      # the Verifix id, where one was found
+    name        = Column(String(200), nullable=False)
+    position    = Column(String(20), nullable=True, index=True)      # konditer · lider · brigadir
+    level       = Column(String(20), nullable=True)                  # 1_month · 6_months · 1_2_years · leader · brigadir
+    section     = Column(String(40), nullable=False, index=True)     # kaizen · food_safety · …
+    test        = Column(String(300), nullable=True)                 # the test's own title, if sent
+    score       = Column(Float, nullable=True)                       # the best score reached
+    max_score   = Column(Float, nullable=True)
+    passed      = Column(Boolean, nullable=True)                     # NULL = learn did not say
+    attempts    = Column(Integer, nullable=True)
+    last_at     = Column(Date, nullable=True)
+    department  = Column(String(300), nullable=True)                 # as learn names it
+    cell_id     = Column(Integer, nullable=True, index=True)
+    cell_code   = Column(String(40), nullable=True)
+    unit_id     = Column(Integer, nullable=True, index=True)         # the cell's brigadir (managers.id)
+    factory_id  = Column(Integer, nullable=True)
+    shift       = Column(Integer, nullable=True)
+
+
+class AttestRead(Base):
+    """One read of learn's attestation scores — when, why, how much, what
+    failed and which of the answer's fields were read as what (`notes`). A
+    failed read leaves the stored rows as they were."""
+    __tablename__ = "attest_reads"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    started_at  = Column(DateTime(timezone=True), server_default=func.now())
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    trigger     = Column(String, nullable=True)      # schedule · boot · admin:<name>
+    ok          = Column(Boolean, nullable=True)
+    error       = Column(Text, nullable=True)
+    rows        = Column("n_rows", Integer, nullable=True)
+    people      = Column(Integer, nullable=True)
+    placed      = Column(Integer, nullable=True)     # people placed under a cell
+    notes       = Column(JSONB, nullable=True)       # the field map, departments placed nowhere
