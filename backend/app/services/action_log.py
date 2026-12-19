@@ -545,6 +545,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/arc-legacy/probe",                     "sync_export", "sync.arc_legacy_probed"),
     (("POST",),   "/api/arc-legacy/export.xlsx",               "sync_export", "export.arc_legacy"),
     (("POST",),   "/api/quality/export.xlsx",                  "sync_export", "export.quality"),
+    (("POST",),   "/api/admin/equipment/export.xlsx",          "sync_export", "export.equipment"),
     (("POST",),   "/api/concerns/export.xlsx",                 "sync_export", "export.concerns"),
     (("POST",),   "/api/concerns/export.pptx",                 "sync_export", "export.concerns_deck"),
     (("POST",),   "/api/production/export.xlsx",               "sync_export", "export.production"),

@@ -234,6 +234,45 @@ from before) keeps what is stored. The external `/equipment` endpoint and its
 manual carry the four fields (they follow the form).
 
 
+## «Excel» — the table as it stands (2026-12-19)
+
+The operator, on a screenshot of the register: «This should be excel
+exportable». An «Excel» button on the toolbar, left of «Uskuna qo'shish», for everybody who
+opens the page — read-only, so a specialist who edits round times only exports
+too. The word «Excel» shows from 2xl (1536 px) up and the icon alone below,
+«Excel» on hover (the «Brak hisoboti» button): with the word, a 1280 px laptop
+folded the three filters into «Filtrlar», which it had shown unfolded.
+
+- **The file IS the table on the screen**: the columns the picker shows, in its
+  order (a hidden column is not in the file); every row the search and the
+  filters leave, in the sort's order — ALL of them, not the page on screen; «№»
+  runs 1…N down the file as it does across the pages.
+- **Each cell is what the column prints** (`exportCell` in `pages/Equipment.jsx`):
+  a linked row's brigadir and leader its cell's today, the department the
+  cell's bo'lim line in the reader's language, the cell codes, «Mas'ul shaxs»
+  transliterated where picked — with ONE difference: a brigadir or leader is
+  written WHOLE («Artikova Masuda», two people «, »-joined) where the screen
+  shortens them to «A. Masuda» for room. An empty cell is a grey «—», as on the
+  screen (a blank spreadsheet cell reads as «not applicable»). INV codes and
+  serials stay TEXT — identifiers, and a 16-digit serial would lose digits as a
+  number.
+- **The page sends the cells; the server lays them out** —
+  `POST /api/admin/equipment/export.xlsx` (`require_page("equipment")`), through
+  `services/table_mirror.py` (gold banner, the scope lines, gold header, zebra
+  rows, autofilter, frozen header, landscape fit-to-width). The browser builds
+  the cells because two columns are printed by it alone: a name through the
+  reader's name overrides, and the bo'lim line in their language — a server
+  formatting the same rows would print a different name wherever an override
+  exists.
+- **The file's head**: the page's title, then the active filters and the
+  search («Otdel: … · Holati: … · Qidiruv: «…»», or «Filtrsiz — butun
+  ro'yxat»), then the row count and the Tashkent time it was made. Named
+  `uskunalar_<date>.xlsx`; a download in a browser, a bot message inside
+  Telegram (`xlsx_delivery`); in «Jurnal» as `export.equipment`.
+- **A new column** needs nothing more here: a key in `COL_KEYS` reaches the
+  file through `exportCell`'s default (the row's own field) — give it a case
+  there when the screen prints it differently.
+
 ## «Mas'ul shaxs» from «Uskunalar ro'yxati — yangi» (2026-12-19)
 
 Abbos sent mr_karimoff's Google sheet «Uskunalar_royxati_Safia_-_yangi_»
