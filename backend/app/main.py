@@ -970,6 +970,10 @@ async def lifespan(app: FastAPI):
     # catch up after boot (mirrored in passenger_wsgi.py).
     from app.services.brak_sync import register_jobs as register_brak_jobs
     run(register_brak_jobs)
+    # «Attestatsiya»: learn's scores, read hourly at :25 and after boot
+    # (mirrored in passenger_wsgi.py).
+    from app.services.attest_sync import register_jobs as register_attest_jobs
+    run(register_attest_jobs)
     # The Hub task sync: our nightly pull of the Hub's tasks at 03:00
     # (mirrored in passenger_wsgi.py).
     from app.services.hub_engine import register_jobs as register_hub_jobs
@@ -1977,6 +1981,8 @@ app.include_router(hub_tasks_router.router)
 # learn.safiabakery.uz's factory attestation scores and a connection test.
 from app.routers import learn_attest as learn_attest_router  # noqa: E402
 app.include_router(learn_attest_router.router)
+from app.routers import attestation as attestation_router  # noqa: E402
+app.include_router(attestation_router.router)
 # «Telegram → Claude» (2026-12-18, docs/telegram-claude.md): a person's own
 # Telegram account used by Claude through an MCP connector — the page's API,
 # the OAuth server claude.ai signs in through, and the MCP endpoint itself.

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import BackButton from "../components/ui/BackButton";
 import { useGoBack } from "../hooks/useGoBack";
+import CellAttest from "../components/attestation/CellAttest";
 import Layout from "../components/layout/Layout";
 import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
@@ -711,6 +712,10 @@ export default function CellDetails() {
               ))}
             </div>
           </div>
+
+          {/* learn's attestation of the cell's people (2026-12-19) — nothing
+              for a viewer without «Attestatsiya» or a cell nobody was tested in */}
+          <CellAttest cellId={Number(id)} />
 
           {/* Accounting flags — switches for an editor, the answer for everybody */}
           <Card icon={Settings2} color={LOAD_ON} title={t("cellPage.secFlags")}>

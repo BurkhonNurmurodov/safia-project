@@ -89,6 +89,7 @@ export const PAGES = [
   { key: "audit", route: "/audit", labelKey: "nav.audit" },
   { key: "audits", route: "/audits", labelKey: "nav.audits" },
   { key: "kru-audits", route: "/kru-audits", labelKey: "nav.kruAudits" },
+  { key: "attestation", route: "/attestation", labelKey: "nav.attestation" },
   { key: "defects", route: "/defects", labelKey: "nav.defects" },
   { key: "brak", route: "/brak", labelKey: "nav.brak" },
   { key: "hub-tasks", route: "/hub-tasks", labelKey: "nav.hubTasks" },
@@ -148,6 +149,7 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Telegram → Claude» — a person's own Telegram used by Claude through an
   // MCP connector (2026-12-18, docs/telegram-claude.md). Admin-only; admins grant it.
   "telegram-claude": [],
+  attestation: [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Every production role from 2026-12-08, each on their own scope.
   "tasker-results": ["top-manager", "shift-manager", "supervisor", "leader"],

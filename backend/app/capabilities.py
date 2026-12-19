@@ -251,6 +251,7 @@ ADMIN_PAGES = (
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
     "telegram-claude",   # «Telegram → Claude» — the platform's Telegram API application
+    "attestation",       # «Attestatsiya» — «Yangilash», a new read of learn
 )
 
 

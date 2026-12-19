@@ -146,6 +146,7 @@ const TECH_PAGES = { "": TechEntry, journal: TechJournal, report: TechReport, ar
 const Audits = lazyWithReload(() => import("./pages/Audits"));
 // «KRU auditlari» — KRU's audits on a page of their own (2026-12-16).
 const KruAudits = lazyWithReload(() => import("./pages/KruAudits"));
+const Attestation = lazyWithReload(() => import("./pages/Attestation"));
 // «Verifix (test)» — the attendance system's API, page by page (admin-only).
 const VfxApiMap = lazyWithReload(() => import("./pages/verifix/VfxApiMap"));
 const VfxEmployees = lazyWithReload(() => import("./pages/verifix/VfxEmployees"));
@@ -174,7 +175,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, attestation: Attestation, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -816,6 +817,7 @@ function AppWithLang() {
             <Route path="/audit" element={<AuthGate><RequirePage page="audit"><AuditTable /></RequirePage></AuthGate>} />
             <Route path="/audits" element={<AuthGate><RequirePage page="audits"><Audits /></RequirePage></AuthGate>} />
             <Route path="/kru-audits" element={<AuthGate><RequirePage page="kru-audits"><KruAudits /></RequirePage></AuthGate>} />
+            <Route path="/attestation" element={<AuthGate><RequirePage page="attestation"><Attestation /></RequirePage></AuthGate>} />
             {/* «Hisobotlar» — the period report. Page key `reports`: admin-only
                 until the operator opens it on the Access tab. */}
             <Route path="/reports" element={<AuthGate><RequirePage page="reports"><Reports /></RequirePage></AuthGate>} />

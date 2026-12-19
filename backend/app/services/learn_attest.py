@@ -53,6 +53,18 @@ HOST = "learn.safiabakery.uz"
 BASE = f"https://{HOST}"
 PATH = "/api/integration/v1/factory/attestation-scores"
 URL = BASE + PATH
+# A LOCAL stand-in for learn (a developer's mock), the Tasker rule: honoured
+# only for http(s)://localhost or 127.0.0.1 WITH a port — the key can never be
+# sent anywhere else by it. Production never sets it.
+ENV_BASE = "LEARN_ATTEST_BASE"
+_LOCAL = re.compile(r"https?://(localhost|127\.0\.0\.1):\d{2,5}")
+
+
+def endpoint() -> str:
+    """Where the key goes: learn's own address, or a local mock."""
+    import os
+    local = (os.environ.get(ENV_BASE) or "").strip().rstrip("/")
+    return local + PATH if _LOCAL.fullmatch(local) else URL
 
 K_KEY = "learn_attest_key"            # SEALED — web_auth.seal_password
 K_LAST_TEST = "learn_attest_last_test"  # JSON: the answer's shape, counts, 3 records
@@ -92,7 +104,7 @@ def config(db: Session) -> dict:
     sealed = _get(db, K_KEY)
     key = open_password(sealed) if sealed else None
     return {
-        "url": URL,
+        "url": endpoint(),
         "key_set": bool(sealed),
         # A sealed value that no longer opens must be re-entered — say so
         # rather than let the test fail as «rejected».
@@ -181,7 +193,7 @@ def call(key: str, params: Optional[dict] = None) -> tuple[Any, float]:
         with httpx.Client(timeout=httpx.Timeout(CALL_TIMEOUT_S, connect=10.0),
                           # A redirect would re-send the key to wherever it points.
                           follow_redirects=False) as c:
-            res = c.get(URL, params=params or None,
+            res = c.get(endpoint(), params=params or None,
                         headers={"x-api-key": key, "Accept": "application/json"})
     except httpx.TimeoutException:
         raise LearnError("timeout", "learn did not answer in time")
@@ -330,7 +342,7 @@ def run_test(db: Session, actor: str = "") -> dict:
     started = time.monotonic()
     cfg = config(db)
     result: dict[str, Any] = {"at": datetime.now(TZ).isoformat(timespec="seconds"),
-                              "by": actor, "url": URL, "steps": []}
+                              "by": actor, "url": endpoint(), "steps": []}
     if not cfg["key_set"] or cfg["key"] is None:
         result.update(ok=False, verdict="no_key" if not cfg["key_set"] else "key_unreadable")
         return _finish(db, result, started)
