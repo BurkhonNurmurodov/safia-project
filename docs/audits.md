@@ -334,6 +334,9 @@ have just see not edit, just see the scores of their own».
 - **Read-only**: `POST /refresh` answers 403 to them; the page hides
   «Yangilash» (also on the never-read screen) and the «Bo'linma» filter when
   `meta.own_unit` is set.
+- **The register only** (the operator, the same day: «analytics part no need
+  for them»): `GET /analysis` answers 403 to them, and the page hides the
+  «Ro'yxat · Tahlil» switch and shows «Ro'yxat» whatever `?v=` says.
 - A brigadir holding the page at "all" (a personal or position grant, the
   16 Dec copy) or a page admin is not held — `page_scope_is_all` /
   `page_admin`, as before.

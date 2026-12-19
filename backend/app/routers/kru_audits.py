@@ -9,7 +9,8 @@ panel with the login on the «Audit paneli» card, like «Auditlar» does.
 
 A brigadir (role `supervisor`, opened on 2026-12-19) reads ONLY their own
 unit — every endpoint forces `unit` to `m:<their unit>` — and reads only:
-«Yangilash» is refused. A brigadir granted the page at "all" (a personal or
+«Yangilash» is refused, and so is «Tahlil» (`/analysis`, the same day) —
+the register is theirs, the analysis is not. A brigadir granted the page at "all" (a personal or
 position grant) and a page admin keep the whole plant, as before (`_own`).
 """
 import threading
@@ -98,8 +99,10 @@ def rows(date_from: Optional[str] = None, date_to: Optional[str] = None, f: dict
 @router.get("/analysis")
 def analysis(date_from: Optional[str] = None, date_to: Optional[str] = None, f: dict = Depends(_f),
              db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    if _own(db, who):                      # a brigadir reads the register only (2026-12-19)
+        raise HTTPException(status_code=403, detail="A brigadir reads the register only")
     d1, d2 = _period(date_from, date_to)
-    return kru.analysis(db, d1, d2, _held(f, _own(db, who)))
+    return kru.analysis(db, d1, d2, f)
 
 
 @router.get("/photo/{path:path}")

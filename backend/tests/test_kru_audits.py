@@ -314,6 +314,15 @@ class KruBrigadirHeldTest(unittest.TestCase):
         self.assertEqual(own, "m:9")
         self.assertEqual(r._held(_f(unit=["m:7", "axo"]), own)["unit"], ["m:9"])
 
+    def test_a_brigadir_gets_no_analysis(self):
+        from fastapi import HTTPException
+        from app.routers import kru_audits as r
+        with mock.patch("app.capabilities.page_admin", return_value=False), \
+             mock.patch("app.capabilities.page_scope_is_all", return_value=False), \
+             self.assertRaises(HTTPException) as e:
+            r.analysis(db=None, who={"role": "supervisor", "role_id": 9}, f=_f())
+        self.assertEqual(e.exception.status_code, 403)
+
     def test_others_and_whole_plant_grants_are_not_held(self):
         self.assertIsNone(self._own({"role": "admin"}))
         self.assertIsNone(self._own({"role": "shift_manager", "role_id": 3}))

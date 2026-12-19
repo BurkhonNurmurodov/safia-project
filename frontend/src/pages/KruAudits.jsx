@@ -70,6 +70,8 @@ export default function KruAudits() {
   const M = meta.data;
   // A brigadir reads their own unit only, and reads only (routers/kru_audits._own).
   const own = M?.own_unit || null;
+  // …and the register alone: «Tahlil» is not theirs (the operator, 2026-12-19).
+  const shown = own ? "list" : view;
 
   const refresh = useMutation({
     mutationFn: () => api.post("/api/kru-audits/refresh", period).then((r) => r.data),
@@ -253,7 +255,7 @@ export default function KruAudits() {
         </div>
         {/* ── the view, then one quiet line: how fresh, what is missing, how it is counted ── */}
         <div className="flex items-center gap-3 min-w-0">
-          <SegmentedToggle asTabs value={view} onChange={setView} options={[["list", T.list], ["analysis", T.analysis]]} />
+          {!own && <SegmentedToggle asTabs value={view} onChange={setView} options={[["list", T.list], ["analysis", T.analysis]]} />}
           <div className="flex-1 min-w-0 text-xs truncate" style={{ color: "var(--text-3)" }}
             title={[fresh, ...warn].filter(Boolean).join(" · ")}>
             {M && !body ? fresh : " "}
@@ -267,7 +269,7 @@ export default function KruAudits() {
           </Button>
         </div>
 
-        {body ?? (view === "list"
+        {body ?? (shown === "list"
           ? <KruRegister period={period} f={f} q={q} setQ={setQ} T={T} onClearAll={clearAll} onOpen={openRegister} />
           : <KruAnalysis period={period} f={f} T={T} onOpen={openRegister} onNarrow={narrowTo} onClearAll={clearAll} />)}
       </div>
