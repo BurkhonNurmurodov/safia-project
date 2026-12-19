@@ -126,6 +126,19 @@ appears in that account's ordinary switcher), detach, and «Parol yaratish» (th
 standard generated browser password, shown once). To record: attach the profile
 to your own account, switch to it, record, switch back.
 
+**Attaching reaches TELEGRAM only** (2026-12-19). A browser or the Android app
+holds a profile only by that profile's own login and password (the wallet —
+`roles` is empty on a web session, `docs/web-clients.md`), so an account a test
+profile is attached to does NOT see it in a browser. Found when Shahzoda
+Maxmurova, attached to both test profiles, opened the platform in Chrome and
+her switcher listed only her own profile, while the page told her to «attach,
+then switch». There: «Parol yaratish», then the profile menu's «Yangi profil
+qo'shish» with that login. The page now says both routes (`howTo`,
+`attachHint`, `pwNote`), and the empty login reads «Hali yo'q» — the longer
+line was cut by its card. Letting a web session switch into a profile attached
+to its account was not built: one password would then open another profile,
+the operator's call.
+
 ### Today's live day, the bot chat and the reminders (2026-12-18, «Cover the missing parts»)
 
 The first build left three gaps; the operator's answer was «Cover the missing
