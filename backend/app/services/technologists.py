@@ -35,7 +35,14 @@ DEPARTMENTS = ("dkk", "biscuit", "hot", "cold", "cake", "warehouse",
                "meat",
                # 2026-12-18, with the third: «П/ф пицца и самса» (pizza and
                # samsa semi-finished), the freezer 0.10 in B block's basement.
-               "pizza")
+               "pizza",
+               # 2026-12-19, with A block's 18 rooms (Farrux's posts, forwarded
+               # by Abbos): the operator, «Look at the captions» — each caption's
+               # product is the room's department, as on B block. 2.11 and 2.12
+               # share «Korj xamirlari»; the shock freezer is «Shoker».
+               "dough", "tray_cake", "coated_cake", "cream", "shocker", "round_cake",
+               "pastry", "eclair", "special_cake", "decor", "jam", "eggs", "pie",
+               "shchedroe", "layer_dough", "fondant")
 BLOCKS = ("A", "B")
 FLOORS = ("0", "1", "2")
 SLOTS = ("00:00", "04:00", "08:00", "12:00", "16:00", "20:00")

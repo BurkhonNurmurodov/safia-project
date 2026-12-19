@@ -284,6 +284,55 @@ sign's «0.»):
 | 0.11 | 16 Dec, «B blok padval Xalodelnik nachinka va xamirxona» | `filling` · B · 0 · «Холодильная камера» | 8011 | +2 … +4 | `tech_room_0_11.webp` · `oneshot:tech_rooms_seed_dec16`, `oneshot:tech_rooms_photo_dec16` |
 | 0.12 | 18 Dec, «B blok padval marazilka go'sht maxsulotlari» | `meat` · B · 0 · «Морозильная камера» | 7911 | −18 … −16 (the sticker «-16 -18») | `tech_room_0_12.webp` · `oneshot:tech_room_0_12_dec18`, `oneshot:tech_room_0_12_photo_dec18` |
 | 0.10 | 18 Dec, «B blok padval 0.10 marazilka п/ф pitsa va somsa» | `pizza` · B · 0 · «Морозильная камера» | 7811 | −18 … −16 (the sticker «-16 -18») | `tech_room_0_10.webp` · `oneshot:tech_room_0_10_dec18`, `oneshot:tech_room_0_10_photo_dec18` |
+| 2.25 | 19 Dec, «A blok 2 etaj 2.25 Xaladelnik xamirxona» | `dough` · A · 2 · «Холодильная камера» | 9011 | +2 … +4 (no sticker — a fridge's) | `tech_room_2_25.webp` · `oneshot:tech_room_2_25_dec19`, `oneshot:tech_room_2_25_photo_dec19` |
+| 1.14 | 19 Dec, «A blok 1 etaj marazilka 1.14 padnos tort» | `tray_cake` · A · 1 · «Морозильная камера №12» | 3411 (the door «3411-01-80») | −18 … −16 | `tech_room_1_14.webp` · `oneshot:tech_room_1_14_dec19`, `oneshot:tech_room_1_14_photo_dec19` |
+| 1.15 | 19 Dec, «A blok 1 etaj 1.15 marazilka padnos tort» | `tray_cake` · A · 1 · «Морозильная камера №13» | 3411 (the door «3411-81-125») | −18 … −16 | `tech_room_1_15.webp` · `oneshot:tech_room_1_15_dec19`, `oneshot:tech_room_1_15_photo_dec19` |
+| 1.16 | 19 Dec, «A blok 1 etaj 1.16 Marazilka smaska tort» | `coated_cake` · A · 1 · «Морозильная камера №14» | — | −18 … −16 | `tech_room_1_16.webp` · `oneshot:tech_room_1_16_dec19`, `oneshot:tech_room_1_16_photo_dec19` |
+| 1.17 | 19 Dec, «A blok 1 etaj 1.17 marazilka slivka qaymoq» | `cream` · A · 1 · «Морозильная камера №15» | — | −18 … −16 | `tech_room_1_17.webp` · `oneshot:tech_room_1_17_dec19`, `oneshot:tech_room_1_17_photo_dec19` |
+| — | 19 Dec, «A blok 1 etaj shoker» | `shocker` · A · 1 · «Шоковая камера» | — | −30 … −25 (the sticker «-25 -30») | `tech_room_a1_shocker.webp` · `oneshot:tech_room_a1_shocker_dec19`, `oneshot:tech_room_a1_shocker_photo_dec19` |
+| 1.20 | 19 Dec, «A blok 1 etaj 1.20 Marazilka krugli tort» | `round_cake` · A · 1 · «Морозильная камера №17» | 4011 | −18 … −16 | `tech_room_1_20.webp` · `oneshot:tech_room_1_20_dec19`, `oneshot:tech_room_1_20_photo_dec19` |
+| 1.04 | 19 Dec, «A blok 1 etaj 1.04 Marazilka maryam pirojni va tort» | `pastry` · A · 1 · «Морозильная камера №6» | — | −18 … −16 | `tech_room_1_04.webp` · `oneshot:tech_room_1_04_dec19`, `oneshot:tech_room_1_04_photo_dec19` |
+| — | 19 Dec, «A blok padval marazilka ekler va meva» | `eclair` · A · 0 · «Морозильная камера» | — | −18 … −16 | `tech_room_a0_eclair.webp` · `oneshot:tech_room_a0_eclair_dec19`, `oneshot:tech_room_a0_eclair_photo_dec19` |
+| 0.02 | 19 Dec, «A blok padval 0.02 marazilka spes tort» | `special_cake` · A · 0 · «Морозильная камера» | — | −18 … −16 | `tech_room_0_02.webp` · `oneshot:tech_room_0_02_dec19`, `oneshot:tech_room_0_02_photo_dec19` |
+| 0.03 | 19 Dec, «A blok padval 0.03 Xaladelnik dekor» | `decor` · A · 0 · «Холодильная камера» | — | +2 … +4 (no sticker) | `tech_room_0_03.webp` · `oneshot:tech_room_0_03_dec19`, `oneshot:tech_room_0_03_photo_dec19` |
+| 0.09 | 19 Dec, «A blok padval 0.09 Xaladelnik nachinka va djem» | `jam` · A · 0 · «Холодильная камера №1» | — | +2 … +4 (no sticker) | `tech_room_0_09.webp` · `oneshot:tech_room_0_09_dec19`, `oneshot:tech_room_0_09_photo_dec19` |
+| 0.15 | 19 Dec, «A blok padval 0.15 Xaladelnik tuxum» | `eggs` · A · 0 · «Холодильная камера №5» | 0611 | +2 … +4 (no sticker) | `tech_room_0_15.webp` · `oneshot:tech_room_0_15_dec19`, `oneshot:tech_room_0_15_photo_dec19` |
+| 2.10 | 19 Dec, «A blok 2 etaj 2.10 Marazilka pirok» | `pie` · A · 2 · «Морозильная камера №19» | 6011 | −18 … −16 | `tech_room_2_10.webp` · `oneshot:tech_room_2_10_dec19`, `oneshot:tech_room_2_10_photo_dec19` |
+| 2.24 | 19 Dec, «A blok 2 etaj 2.24 Marazilka shedreo va Buryonka» | `shchedroe` · A · 2 · «Морозильная камера» | — | −18 … −16 (no sticker — a freezer's) | `tech_room_2_24.webp` · `oneshot:tech_room_2_24_dec19`, `oneshot:tech_room_2_24_photo_dec19` |
+| 2.11 | 19 Dec, «A blok 2 etaj 2.11 Xaladelnik korj xamirlari» | `layer_dough` · A · 2 · «Морозильная камера №20» | 5811 | +2 … +4 (the sticker «+2 +4») | `tech_room_2_11.webp` · `oneshot:tech_room_2_11_dec19`, `oneshot:tech_room_2_11_photo_dec19` |
+| 2.12 | 19 Dec, «A blok 2 etaj 2.12 Xaladelnik N21» | `layer_dough` · A · 2 · «Морозильная камера №21» | — | +2 … +4 (the sticker «+2 +4») | `tech_room_2_12.webp` · `oneshot:tech_room_2_12_dec19`, `oneshot:tech_room_2_12_photo_dec19` |
+| 2.13 | 19 Dec, «A blok 2 etaj 2.13 Marazilka mastika melkatushni» | `fondant` · A · 2 · «Морозильная камера №22» | 5511 | −18 … −16 | `tech_room_2_13.webp` · `oneshot:tech_room_2_13_dec19`, `oneshot:tech_room_2_13_photo_dec19` |
+
+**A block's 18 rooms, 19 Dec** — Farrux's door posts, forwarded to the operator
+by Abbos in one batch (the 0.10 / 0.11 / 0.12 posts came again with them). The
+operator's rulings, asked before seeding:
+
+- **The department is the caption's product** («Look at the captions») — one
+  new department per product, as on B block: `dough` «Хамирхона», `tray_cake`
+  «Торты на подносе» (1.14 and 1.15, both «padnos tort»), `coated_cake`,
+  `cream`, `shocker` «Шокер», `round_cake`, `pastry` «Пирожные и торты Марьям»
+  (the caption's «maryam» kept), `eclair`, `special_cake`, `decor`, `jam`,
+  `eggs`, `pie`, `shchedroe` «Щедрое и Бурёнка», `layer_dough` «Тесто для
+  коржей» and `fondant` — sixteen, in all four languages. **2.12**'s caption
+  («Xaladelnik N21») names no product, so it shares 2.11's `layer_dough`.
+  The journal's department picker carries them all (25).
+- **The camera is the sign's type + №** («Морозильная камера №12»), never the
+  sign's product in brackets; a sign with no № keeps the bare type, the
+  department telling two apart. The shock freezer, which has no sign, is
+  «Шоковая камера»; the eclair freezer, which has none either, «Морозильная
+  камера». The 1.15 / 1.16 captions read swapped against their signs; the
+  camera follows the sign, the department the caption.
+- **A door with no sticker takes its type's range** — the fridges 2.25, 0.03,
+  0.09, 0.15 +2 … +4, the freezer 2.24 −18 … −16. 2.11 and 2.12 keep their
+  sticker's +2 … +4 though their signs say «Морозильная».
+- **«3411-01-80» / «3411-81-125» are cell 3411** on both 1.14 and 1.15 (one
+  code's slots split across two doors). A door with no code has no cell — the
+  page fills it.
+
+The shock freezer and the eclair freezer carry no number, so the boot log names
+a room by `tech_rooms.label` (number, else block · floor and camera), and the
+seed test keys rooms by their place. The boot relays the photos 3 s apart
+(`seed_pending(gap=3.0)`), under Telegram's 20 messages a minute to one channel.
 
 **Adding the next room** = one `SEED` entry (place, number, cell code, range,
 photo, two NEW flags) + its photo in `app/data/` + its department, if new, in

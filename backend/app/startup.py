@@ -15627,7 +15627,7 @@ def seed_tech_rooms() -> None:
     from app.services import tech_rooms
     db = SessionLocal()
     try:
-        for line in tech_rooms.seed_pending(db):
+        for line in tech_rooms.seed_pending(db, gap=3.0):
             print(f"[startup] cooling rooms — {line}")
     except Exception as exc:  # pragma: no cover — never block startup
         db.rollback()

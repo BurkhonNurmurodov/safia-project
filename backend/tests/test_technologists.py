@@ -349,9 +349,12 @@ class JournalTest(unittest.TestCase):
             return {k: r[k] for k in ("department", "block", "floor", "camera", "number", "cell_code")} | {
                 "low": float(r["low"]), "high": float(r["high"])}
 
+        def place(r):                                       # a door may carry no number
+            return tuple(r[k] for k in TR.PLACE_KEYS)
+
         def listed():
-            return {x["number"]: {k: x[k] for k in ("department", "block", "floor", "camera", "number",
-                                                    "cell_code", "low", "high")} | {"files": len(x["files"])}
+            return {place(x): {k: x[k] for k in ("department", "block", "floor", "camera", "number",
+                                                 "cell_code", "low", "high")} | {"files": len(x["files"])}
                     for x in RR.list_rooms(db=self.db, payload=TECH)["rooms"]}
 
         first, later = TR.SEED[0], TR.SEED[1:]
@@ -362,14 +365,14 @@ class JournalTest(unittest.TestCase):
         with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=None):
             done = TR.seed_pending(self.db)                   # Telegram refuses the photos
         self.assertEqual([d.split(" (")[0] for d in done],
-                         [x for r in later for x in (f"room {r['number']}: made",
-                                                     f"photo {r['number']}: not stored")])
+                         [x for r in later for x in (f"room {TR.label(r)}: made",
+                                                     f"photo {TR.label(r)}: not stored")])
         self.assertFalse(any(TR.flagged(self.db, r["photo_flag"]) for r in later))   # tried again
         with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE2", 8)) as relay:
-            self.assertEqual(TR.seed_pending(self.db), [f"photo {r['number']}: stored" for r in later])
+            self.assertEqual(TR.seed_pending(self.db), [f"photo {TR.label(r)}: stored" for r in later])
             self.assertEqual(TR.seed_pending(self.db), [])    # all flagged: nothing more
         self.assertEqual(relay.call_count, len(later))
-        self.assertEqual(listed(), {r["number"]: as_listed(r) | {"files": 1} for r in later})  # 0.11 not back
+        self.assertEqual(listed(), {place(r): as_listed(r) | {"files": 1} for r in later})  # 0.11 not back
 
         # A fresh server makes every room, each with its photo, once.
         forget_flags()
@@ -377,11 +380,18 @@ class JournalTest(unittest.TestCase):
         self.db.commit()
         with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)):
             self.assertEqual(TR.seed_pending(self.db),
-                             [x for r in TR.SEED for x in (f"room {r['number']}: made",
-                                                           f"photo {r['number']}: stored")])
-        self.assertEqual(listed(), {r["number"]: as_listed(r) | {"files": 1} for r in TR.SEED})
-        self.assertEqual(listed()["0.11"]["department"], "filling")
-        self.assertEqual((listed()["0.10"]["department"], listed()["0.10"]["cell_code"]), ("pizza", "7811"))
+                             [x for r in TR.SEED for x in (f"room {TR.label(r)}: made",
+                                                           f"photo {TR.label(r)}: stored")])
+        self.assertEqual(listed(), {place(r): as_listed(r) | {"files": 1} for r in TR.SEED})
+        self.assertEqual(listed()[place(first)]["department"], "filling")
+        self.assertEqual(len({TR.label(r) for r in TR.SEED}), len(TR.SEED))   # the log names each once
+        by_no = {x["number"]: x for x in listed().values() if x["number"]}
+        self.assertEqual((by_no["0.10"]["department"], by_no["0.10"]["cell_code"]), ("pizza", "7811"))
+        self.assertEqual((by_no["1.14"]["cell_code"], by_no["1.15"]["cell_code"]), ("3411", "3411"))
+        self.assertEqual((by_no["2.12"]["department"], by_no["2.12"]["low"], by_no["2.12"]["high"]),
+                         ("layer_dough", 2.0, 4.0))
+        shock = listed()[("shocker", "A", "1", "Шоковая камера")]
+        self.assertEqual((shock["number"], shock["low"], shock["high"]), (None, -30.0, -25.0))
 
     def test_report_is_one_camera_month(self):
         R = self.R

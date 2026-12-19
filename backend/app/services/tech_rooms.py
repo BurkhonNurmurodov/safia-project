@@ -34,6 +34,7 @@ This module holds the reads, the checks and the one-shot seed; the router
 from __future__ import annotations
 
 import logging
+import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Optional
@@ -73,6 +74,123 @@ SEED = (
      "number": "0.10", "cell_code": "7811", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
      "photo": "tech_room_0_10.webp",
      "flag": "oneshot:tech_room_0_10_dec18", "photo_flag": "oneshot:tech_room_0_10_photo_dec18"},
+    # 19 Dec: A block's 18 rooms in one go — Farrux's posts forwarded by Abbos,
+    # each a door photo and a caption. The department is the caption's
+    # product (the operator: «Look at the captions»), the camera the sign's
+    # type + № (no № → the bare type, the department tells two apart), a
+    # door with no sticker takes its type's range (fridge +2 … +4, freezer
+    # −18 … −16). The 0.10 / 0.11 / 0.12 posts above came again in the same batch.
+    # «A blok 2 etaj 2.25 Xaladelnik xamirxona» — «2.25 Холодильная камера», 9011 on the
+    # door, no sticker → a fridge's +2 … +4.
+    {"department": "dough", "block": "A", "floor": "2", "camera": "Холодильная камера",
+     "number": "2.25", "cell_code": "9011", "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_2_25.webp",
+     "flag": "oneshot:tech_room_2_25_dec19", "photo_flag": "oneshot:tech_room_2_25_photo_dec19"},
+    # «A blok 1 etaj marazilka 1.14 padnos tort» — «1.14 Морозильная камера №12 (п/ф
+    # прямоугольных тортов)», «3411-01-80» on the door (cell 3411, its slots 1–80), the
+    # sticker «-16 -18».
+    {"department": "tray_cake", "block": "A", "floor": "1", "camera": "Морозильная камера №12",
+     "number": "1.14", "cell_code": "3411", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_14.webp",
+     "flag": "oneshot:tech_room_1_14_dec19", "photo_flag": "oneshot:tech_room_1_14_photo_dec19"},
+    # «A blok 1 etaj 1.15 marazilka padnos tort» — «1.15 Морозильная камера №13 (п/ф торты
+    # со смазкой)», «3411-81-125» on the door (cell 3411, its slots 81–125), the sticker
+    # «-16 -18».
+    {"department": "tray_cake", "block": "A", "floor": "1", "camera": "Морозильная камера №13",
+     "number": "1.15", "cell_code": "3411", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_15.webp",
+     "flag": "oneshot:tech_room_1_15_dec19", "photo_flag": "oneshot:tech_room_1_15_photo_dec19"},
+    # «A blok 1 etaj 1.16 Marazilka smaska tort» — «1.16 Морозильная камера №14 (п/ф
+    # мелкоштучной продукции и масляный крем)», no code on the door, the sticker «-16
+    # -18».
+    {"department": "coated_cake", "block": "A", "floor": "1", "camera": "Морозильная камера №14",
+     "number": "1.16", "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_16.webp",
+     "flag": "oneshot:tech_room_1_16_dec19", "photo_flag": "oneshot:tech_room_1_16_photo_dec19"},
+    # «A blok 1 etaj 1.17 marazilka slivka qaymoq» — «1.17 Морозильная камера №15
+    # (заготовка сливок)», no code on the door, the sticker «-16 -18».
+    {"department": "cream", "block": "A", "floor": "1", "camera": "Морозильная камера №15",
+     "number": "1.17", "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_17.webp",
+     "flag": "oneshot:tech_room_1_17_dec19", "photo_flag": "oneshot:tech_room_1_17_photo_dec19"},
+    # «A blok 1 etaj shoker» — no sign and no code, the sticker «-25 -30».
+    {"department": "shocker", "block": "A", "floor": "1", "camera": "Шоковая камера",
+     "number": None, "cell_code": None, "low": Decimal("-30.0"), "high": Decimal("-25.0"),
+     "photo": "tech_room_a1_shocker.webp",
+     "flag": "oneshot:tech_room_a1_shocker_dec19", "photo_flag": "oneshot:tech_room_a1_shocker_photo_dec19"},
+    # «A blok 1 etaj 1.20 Marazilka krugli tort» — «1.20 Морозильная камера №17 (п/ф
+    # круглых тортов)», 4011 on the door, the sticker «-16 -18».
+    {"department": "round_cake", "block": "A", "floor": "1", "camera": "Морозильная камера №17",
+     "number": "1.20", "cell_code": "4011", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_20.webp",
+     "flag": "oneshot:tech_room_1_20_dec19", "photo_flag": "oneshot:tech_room_1_20_photo_dec19"},
+    # «A blok 1 etaj 1.04 Marazilka maryam pirojni va tort» — «1.04 Морозильная камера №6
+    # (п/ф пирожных и тортов)», no code on the door, the sticker «-16 -18».
+    {"department": "pastry", "block": "A", "floor": "1", "camera": "Морозильная камера №6",
+     "number": "1.04", "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_1_04.webp",
+     "flag": "oneshot:tech_room_1_04_dec19", "photo_flag": "oneshot:tech_room_1_04_photo_dec19"},
+    # «A blok padval marazilka ekler va meva» — no sign and no code, the sticker «-16 -18».
+    {"department": "eclair", "block": "A", "floor": "0", "camera": "Морозильная камера",
+     "number": None, "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_a0_eclair.webp",
+     "flag": "oneshot:tech_room_a0_eclair_dec19", "photo_flag": "oneshot:tech_room_a0_eclair_photo_dec19"},
+    # «A blok padval 0.02 marazilka spes tort» — «0.02 Морозильная камера», no code on the
+    # door, the sticker «-16 -18».
+    {"department": "special_cake", "block": "A", "floor": "0", "camera": "Морозильная камера",
+     "number": "0.02", "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_0_02.webp",
+     "flag": "oneshot:tech_room_0_02_dec19", "photo_flag": "oneshot:tech_room_0_02_photo_dec19"},
+    # «A blok padval 0.03 Xaladelnik dekor» — «0.03 Холодильная камера», no code, no
+    # sticker → +2 … +4.
+    {"department": "decor", "block": "A", "floor": "0", "camera": "Холодильная камера",
+     "number": "0.03", "cell_code": None, "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_0_03.webp",
+     "flag": "oneshot:tech_room_0_03_dec19", "photo_flag": "oneshot:tech_room_0_03_photo_dec19"},
+    # «A blok padval 0.09 Xaladelnik nachinka va djem» — «0.09 Холодильная камера №1
+    # (начинки и джема)», no code, no sticker → +2 … +4.
+    {"department": "jam", "block": "A", "floor": "0", "camera": "Холодильная камера №1",
+     "number": "0.09", "cell_code": None, "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_0_09.webp",
+     "flag": "oneshot:tech_room_0_09_dec19", "photo_flag": "oneshot:tech_room_0_09_photo_dec19"},
+    # «A blok padval 0.15 Xaladelnik tuxum» — «0.15 Холодильная камера №5 (п/ф яиц)», 0611
+    # on the door, no sticker → +2 … +4.
+    {"department": "eggs", "block": "A", "floor": "0", "camera": "Холодильная камера №5",
+     "number": "0.15", "cell_code": "0611", "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_0_15.webp",
+     "flag": "oneshot:tech_room_0_15_dec19", "photo_flag": "oneshot:tech_room_0_15_photo_dec19"},
+    # «A blok 2 etaj 2.10 Marazilka pirok» — «2.10 Морозильная камера №19», 6011 on the
+    # door, the sticker «-16 -18».
+    {"department": "pie", "block": "A", "floor": "2", "camera": "Морозильная камера №19",
+     "number": "2.10", "cell_code": "6011", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_2_10.webp",
+     "flag": "oneshot:tech_room_2_10_dec19", "photo_flag": "oneshot:tech_room_2_10_photo_dec19"},
+    # «A blok 2 etaj 2.24 Marazilka shedreo va Buryonka» — «2.24 Морозильная камера», no
+    # code, no sticker → a freezer's −18 … −16.
+    {"department": "shchedroe", "block": "A", "floor": "2", "camera": "Морозильная камера",
+     "number": "2.24", "cell_code": None, "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_2_24.webp",
+     "flag": "oneshot:tech_room_2_24_dec19", "photo_flag": "oneshot:tech_room_2_24_photo_dec19"},
+    # «A blok 2 etaj 2.11 Xaladelnik korj xamirlari» — «2.11 Морозильная камера №20» (the
+    # sign says freezer, the sticker and the caption a fridge), 5811 on the door, the
+    # sticker «+2 +4».
+    {"department": "layer_dough", "block": "A", "floor": "2", "camera": "Морозильная камера №20",
+     "number": "2.11", "cell_code": "5811", "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_2_11.webp",
+     "flag": "oneshot:tech_room_2_11_dec19", "photo_flag": "oneshot:tech_room_2_11_photo_dec19"},
+    # «A blok 2 etaj 2.12 Xaladelnik N21» — «2.12 Морозильная камера №21» (sign freezer,
+    # sticker fridge, like 2.11), no code, the sticker «+2 +4»; the caption names no
+    # product, so 2.11's department.
+    {"department": "layer_dough", "block": "A", "floor": "2", "camera": "Морозильная камера №21",
+     "number": "2.12", "cell_code": None, "low": Decimal("2.0"), "high": Decimal("4.0"),
+     "photo": "tech_room_2_12.webp",
+     "flag": "oneshot:tech_room_2_12_dec19", "photo_flag": "oneshot:tech_room_2_12_photo_dec19"},
+    # «A blok 2 etaj 2.13 Marazilka mastika melkatushni» — «2.13 Морозильная камера №22»,
+    # 5511 on the door, the sticker «-16 -18».
+    {"department": "fondant", "block": "A", "floor": "2", "camera": "Морозильная камера №22",
+     "number": "2.13", "cell_code": "5511", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_2_13.webp",
+     "flag": "oneshot:tech_room_2_13_dec19", "photo_flag": "oneshot:tech_room_2_13_photo_dec19"},
 )
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -142,28 +260,42 @@ def seed_photo(db: Session, r: dict) -> int:
     return 1
 
 
-def seed_pending(db: Session) -> list[str]:
+def label(r: dict) -> str:
+    """A SEED room as the boot log names it: its door number, or — for a door
+    with none (A block's shock freezer, the eclair freezer) — block · floor and
+    the camera."""
+    return r["number"] or f"{r['block']}·{r['floor']} {r['camera']}"
+
+
+def seed_pending(db: Session, gap: float = 0.0) -> list[str]:
     """Every SEED room and photo whose own flag is not set yet: made, flagged,
     committed one by one; what was done, for the boot log. A room's photo that
     Telegram refuses leaves ITS flag unset (tried at the next boot) and never
-    stops the rooms after it."""
+    stops the rooms after it. `gap` seconds pass between two photos relayed —
+    the boot passes 3, so a batch (18 rooms on 19 Dec) stays under Telegram's
+    20 messages a minute to one channel."""
     done = []
+    relayed = 0
     for r in SEED:
         if not flagged(db, r["flag"]):
             made = seed_room(db, r)
             db.add(AppSetting(key=r["flag"], value=str(made)))
             db.commit()
-            done.append(f"room {r['number']}: {'made' if made else 'place taken'}")
+            done.append(f"room {label(r)}: {'made' if made else 'place taken'}")
         if not flagged(db, r["photo_flag"]):
+            if relayed and gap:
+                time.sleep(gap)
             try:
                 stored = seed_photo(db, r)
             except Exception as exc:
                 db.rollback()
-                done.append(f"photo {r['number']}: not stored ({exc})")
+                done.append(f"photo {label(r)}: not stored ({exc})")
+                relayed += 1
                 continue
+            relayed += stored
             db.add(AppSetting(key=r["photo_flag"], value=str(stored)))
             db.commit()
-            done.append(f"photo {r['number']}: {'stored' if stored else 'room has one or is gone'}")
+            done.append(f"photo {label(r)}: {'stored' if stored else 'room has one or is gone'}")
     return done
 
 
