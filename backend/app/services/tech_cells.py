@@ -76,9 +76,10 @@ SEED_FLAG = "oneshot:technologist_cells_seed_dec04"
 # row left blank says nothing and is left alone (1614, 4712–4714, 4721–4727,
 # 6668, 6866). Names are the list's, matched to the people already stored
 # («Farrux Ibragimov» is Ibragimjonov Farrux, «Дильмурад» Raimov Dilmurod,
-# «Басида» Basida opa, «Marxabo» Mukimova Marxabo). The list marks 0612, 1622,
-# 3921, 0910 and 1721 «no cell»; all five are active in the register, so the
-# mark is reported and the ties are made as written — archiving is not asked.
+# «Басида» Basida opa, «Marxabo» Mukimova Marxabo). The list writes «- no cell»
+# after 0612, 1622, 3921, 0910 and 1721; the operator reads it as «a cell
+# without a technologist», like every other row — all five are active cells,
+# handled as the list's other rows, and nothing is archived.
 # The list dropped the leading zero of 0110–0114, 0911–0933; it is put back.
 RENEW_DEC19 = (
     ("Rasulova Barno", "0612 1622 A0061"),

@@ -250,10 +250,12 @@ nothing of ours was overturned:
 - **13 blank rows say nothing** and are not touched: 1614, 4712–4714,
   4721–4727, 6668, 6866 (the last two are Almaty's).
 - The list wrote 0110–0114 and 0911–0933 without their leading zero; put back.
-- It marks **0612, 1622, 3921, 0910, 1721 «no cell»**. All five are active
-  cells in the register (0612, 1622, 3921 in the загрузка), so the mark is not
-  acted on — the ties are made as written and nothing is archived; archiving
-  them is the operator's call.
+- It writes «- no cell» after **0612, 1622, 3921, 0910, 1721** (in English, in
+  the list itself). The operator reads it as «a cell without a technologist»,
+  like every other row, not as «this cell does not exist»: all five are active
+  cells (0612, 1622, 3921 in the загрузка), they are treated as the list's
+  other rows — 0612, 1622, 3921 tied as named, 0910 and 1721 («нет») left with
+  nobody — and nothing is archived.
 - Salixova Oytula is typed «2» and 4911 is a first-shift cell, so 4911 shows
   «Boshqa smenada» (as her other cells did); Malika on 2811, 7312, 7315 too.
 
