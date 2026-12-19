@@ -618,8 +618,17 @@ STEP_MULT: dict[tuple[str, str], float] = {
     ("F00001216", "A0081"): 3,      # Миндал круассан (шт) — 39 → 117
     ("F00001218", "A0081"): 3,      # Фисташка круассан — 33 → 99
     ("F00001219", "A0081"): 3,      # Шок круассан фасовка (кз) (шт) — 153 → 459
+    # 2026-12-19, Artikova Masuda's team A1232: SAP plans these two in PIECES,
+    # the IMS counts them in KG — «1 piece is 140 grams» (21 шт → 2.94 kg).
+    ("F00000982", "A1232"): 0.14,
+    ("F00000983", "A1232"): 0.14,
 }
 STEP_MULT_FROM = date(2026, 12, 14)
+# An entry counting from a later day than `STEP_MULT_FROM` — earlier days read as they were.
+STEP_MULT_SINCE: dict[tuple[str, str], date] = {
+    ("F00000982", "A1232"): date(2026, 12, 19),
+    ("F00000983", "A1232"): date(2026, 12, 19),
+}
 
 
 def step_mult(day, sku, wc) -> float:
@@ -627,7 +636,11 @@ def step_mult(day, sku, wc) -> float:
     d = _as_day(day)
     if d is None or d < STEP_MULT_FROM:
         return 1
-    return STEP_MULT.get((_key(sku), _key(wc))) or 1
+    k = (_key(sku), _key(wc))
+    since = STEP_MULT_SINCE.get(k)
+    if since is not None and d < since:
+        return 1
+    return STEP_MULT.get(k) or 1
 
 
 # A PAIR'S SAP FIGURES DIVIDED, whatever its step (2026-12-16, the operator, on
