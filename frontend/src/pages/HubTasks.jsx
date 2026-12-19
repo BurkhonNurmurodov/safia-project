@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Building2, CalendarClock, CircleDot, Plus, RotateCw, UserRound, Waypoints } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import TableCard, { Th, EmptyRow } from "../components/ui/DataTable";
+import TableCard, { Th, EmptyRow, nextSort } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
 import SearchInput from "../components/ui/SearchInput";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -41,6 +41,9 @@ const SORT_KEY = {
   number: (t) => t.number, title: (t) => t.title, status: (t) => STATUS_ORDER[t.status], owner: (t) => t.owner,
   coowners, due: (t) => t.due,
 };
+// The sort taken off by a third header click. Kept as a value, not null: null
+// would drop the stored pick and the page would reopen sorted by due.
+const UNSORTED = { key: null, dir: null };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const blank = (v) => v == null || v === "";
 const names = (xs) => [...new Set(xs.filter(Boolean))].sort(collator.compare).map((n) => ({ value: n, label: n }));
@@ -105,16 +108,17 @@ export default function HubTasks() {
   }));
 
   // Sort keys read once per row; a blank sorts last either way, ties newest
-  // first; by due, a closed task follows every open one.
-  const byDue = !SORT_KEY[sort?.key] || sort.key === "due";
-  const keyOf = SORT_KEY[sort?.key] || SORT_KEY.due;
+  // first; by due, a closed task follows every open one. Unsorted (a header's
+  // third click) is the register's own order — newest first, as it is sent.
+  const keyOf = SORT_KEY[sort?.key];
+  const byDue = sort?.key === "due";
   const sign = sort?.dir === "desc" ? -1 : 1;
   const shown = base.filter((t) => okStatus(t) && okDue(t))
-    .map((t) => [byDue && bucketOf.get(t.id) === null ? 1 : 0, keyOf(t), t])
+    .map((t) => [byDue && bucketOf.get(t.id) === null ? 1 : 0, keyOf ? keyOf(t) : null, t])
     .sort(([ra, a, x], [rb, b, y]) => ra - rb || (blank(a) ? (blank(b) ? 0 : 1) : blank(b) ? -1
       : sign * (typeof a === "number" ? a - b : collator.compare(a, b))) || y.id - x.id)
     .map(([, , t]) => t);
-  const onSort = (k) => setSort((s) => (s?.key === k ? { key: k, dir: s.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
+  const onSort = (k) => setSort((s) => nextSort(s, k) ?? UNSORTED);
 
   const filterKey = `${q}|${view}|${status}|${due}|${owner}|${dept}|${origin}|${sort?.key}|${sort?.dir}`;
   const [pageKey, setPageKey] = useState(filterKey);

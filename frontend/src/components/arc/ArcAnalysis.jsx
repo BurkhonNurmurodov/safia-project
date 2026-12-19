@@ -3,7 +3,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import ReactApexChart from "react-apexcharts";
 import {
   TrendingUp, Tag, Building2, Timer, Users, Wrench, UserCog, Boxes,
-  AlertTriangle, ClipboardList, Gauge, Hourglass,
+  AlertTriangle, ClipboardList, Gauge, Hourglass, Cog,
 } from "lucide-react";
 import Button from "../ui/Button";
 import SegmentedToggle from "../ui/SegmentedToggle";
@@ -425,8 +425,115 @@ function SpeedTable({ rows, right }) {
   );
 }
 
+// ── «Uskunalar» — the machines IT's new app names on a ticket ───────────────
+// (2026-12-18, the operator: «add analytics by equipment too»). The server's
+// `equipment` block: the TOP machines (an INV code, else IT's inventory
+// number, else the name) or the TOP types (the name IT gives a machine,
+// several machines under one), each with the page's traffic-light counts and
+// the closing hours of its CLOSED tickets — the same `hours_to_close` the
+// «Yopilish vaqti» table sums, so the two tables never measure time twice.
+// The table under the chart reads the SAME rows as the bars above it; a row
+// opens those tickets on «Ma'lumotlar» (`onDrill`, the search box).
+const EQ_GRID = "minmax(0,1fr) 5.2rem 4.4rem 5rem 6rem 6rem 5.6rem";
+
+const dayFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "2-digit",
+});
+// dd.mm.yy (Tashkent) — the register's own stamp, without the clock.
+const fmtDay = (iso) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(+d)) return "—";
+  const p = Object.fromEntries(dayFmt.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.day}.${p.month}.${p.year}`;
+};
+
+// Whole hours from 100 up, grouped — SpeedTable's rule, so one page prints
+// one number one way.
+const eqNum = (h) => (h == null ? "—" : h >= 100 ? Math.round(h).toLocaleString("ru-RU") : h.toFixed(1));
+
+function EquipTable({ rows, dim, label, onDrill }) {
+  const { t } = useLang();
+  const hoursTip = (h) => {
+    if (h == null) return t("arc.spdNoClose");
+    const days = h >= 24 ? ` (${(h / 24).toFixed(1)} ${t("arc.slaDays")})` : "";
+    return `${eqNum(h)} ${t("arc.anHours")}${days}`;
+  };
+  const Hd = ({ children, right: r }) => (
+    <div className={`text-[10px] uppercase tracking-wide truncate ${r ? "text-right" : ""}`}
+      style={{ color: "var(--text-4)" }}>{children}</div>
+  );
+  const fig = (v, strong) => ({ color: v == null || v === 0 ? "var(--text-4)" : strong ? "var(--text-1)" : "var(--text-2)" });
+  // The second column: a machine's cell (the one its tickets name most), a
+  // type's count of machines.
+  const second = (r) => (dim === "type" ? r.machines : r.cell || "—");
+
+  return (
+    <div className="pb-1">
+      <div className="hidden md:grid items-center gap-3 px-3 pt-1 pb-2"
+        style={{ gridTemplateColumns: EQ_GRID, borderBottom: "1px solid var(--border)" }}>
+        <Hd>{dim === "type" ? t("arc.eqType") : t("arc.eqMachine")}</Hd>
+        <Hd right>{dim === "type" ? t("arc.eqMachines") : t("arc.eqCell")}</Hd>
+        <Hd right>{t("arc.eqTickets")}</Hd>
+        <Hd right>{t("arc.spdClosed")}</Hd>
+        <Hd right>{t("arc.spdTotal")}</Hd>
+        <Hd right>{t("arc.spdMedian")}</Hd>
+        <Hd right>{t("arc.eqLast")}</Hd>
+      </div>
+      {rows.map((r, i) => {
+        const { name, code } = label(r);
+        const inner = (
+          <>
+            {/* desktop: one line, every figure under its header */}
+            <div className="hidden md:grid items-center gap-3 px-3 py-2" style={{ gridTemplateColumns: EQ_GRID }}>
+              <span className="text-xs truncate min-w-0" title={code ? `${name} · ${code}` : name}>
+                <span className="font-medium" style={{ color: "var(--text-1)" }}>{name}</span>
+                {code && <span className="tabular-nums" style={{ color: "var(--text-3)" }}> · {code}</span>}
+              </span>
+              <span className="text-right text-xs tabular-nums truncate" style={{ color: "var(--text-2)" }}>{second(r)}</span>
+              <span className="text-right text-xs tabular-nums font-semibold" style={fig(r.total, true)}>{r.total || 0}</span>
+              <span className="text-right text-xs tabular-nums" style={fig(r.closed_n)}>{r.closed_n || 0}</span>
+              <span className="text-right text-xs tabular-nums font-semibold" style={fig(r.sum_h, true)} title={hoursTip(r.sum_h)}>{eqNum(r.sum_h)}</span>
+              <span className="text-right text-xs tabular-nums font-semibold" style={fig(r.median_h, true)} title={hoursTip(r.median_h)}>{eqNum(r.median_h)}</span>
+              <span className="text-right text-xs tabular-nums" style={{ color: "var(--text-2)" }}>{fmtDay(r.last_at)}</span>
+            </div>
+            {/* phone: the name, then every figure with its own label */}
+            <div className="md:hidden px-3 py-2.5 space-y-1.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs truncate min-w-0">
+                  <span className="font-medium" style={{ color: "var(--text-1)" }}>{name}</span>
+                  {code && <span className="tabular-nums" style={{ color: "var(--text-3)" }}> · {code}</span>}
+                </span>
+                <span className="text-[11px] tabular-nums flex-shrink-0" style={{ color: "var(--text-3)" }}>
+                  {t("arc.eqTickets")} <b style={{ color: "var(--text-1)" }}>{r.total || 0}</b>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: "var(--text-3)" }}>
+                <span>{dim === "type" ? t("arc.eqMachines") : t("arc.eqCell")} <b className="tabular-nums" style={{ color: "var(--text-1)" }}>{second(r)}</b></span>
+                <span>{t("arc.spdTotalShort")} <b className="tabular-nums" style={{ color: "var(--text-1)" }}>{eqNum(r.sum_h)}</b>{r.sum_h != null && ` ${t("arc.anHours")}`}</span>
+                <span>{t("arc.spdMedianShort")} <b className="tabular-nums" style={{ color: "var(--text-1)" }}>{eqNum(r.median_h)}</b>{r.median_h != null && ` ${t("arc.anHours")}`}</span>
+                <span>{t("arc.eqLast")} <b className="tabular-nums" style={{ color: "var(--text-1)" }}>{fmtDay(r.last_at)}</b></span>
+              </div>
+            </div>
+          </>
+        );
+        const border = i ? { borderTop: "1px solid var(--border)" } : undefined;
+        return onDrill ? (
+          <button key={r.id ?? i} type="button" onClick={() => onDrill(r)}
+            className="block w-full text-left rounded-none hover:bg-[var(--bg-inner)] focus-visible:outline-none focus-visible:bg-[var(--bg-inner)]"
+            style={border} title={t("arc.eqOpenList")} aria-label={`${name}${code ? ` · ${code}` : ""} — ${t("arc.eqOpenList")}`}>
+            {inner}
+          </button>
+        ) : (
+          <div key={r.id ?? i} style={border}>{inner}</div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function ArcAnalysis({
-  view, filters, enabled,
+  view, filters, enabled, onDrill,
   endpoint = "/api/arc/analysis", queryKey = "arc-analysis", prefPrefix = "arc_an",
 }) {
   const { t, lang } = useLang();
@@ -450,6 +557,8 @@ export default function ArcAnalysis({
   const gran = granPick || autoGran;
   // Units chart dimension — brigadir or lider, the Quality «acc» toggle model.
   const [dim, setDim] = usePersistentState(`${prefPrefix}_dim`, "sup");
+  // «Uskunalar» card dimension — one machine, or a machine type.
+  const [eqDim, setEqDim] = usePersistentState(`${prefPrefix}_eq`, "machine");
 
   const viewKey = view === "cells" ? "cells" : "all";
   const anQ = useQuery({
@@ -571,6 +680,9 @@ export default function ArcAnalysis({
     const max = Math.max(0, ...(rows || []).map((r) => stackParts(r).reduce((a, b) => a + b, 0)));
     return TOTAL_OFFSET_X + String(max).length * TOTAL_DIGIT_PX + 6;
   };
+  // The longest bar, to keep a short count axis on whole numbers: Apex splits
+  // a 0…4 axis into ten steps and rounds each label, printing «1 1 2 2 3 3».
+  const stackMax = (rows) => Math.max(0, ...(rows || []).map((r) => stackParts(r).reduce((a, b) => a + b, 0)));
   const stackOpts = (labels, rows) => ({
     chart: { ...baseChart, type: "bar", stacked: true },
     theme: chartTheme,
@@ -584,6 +696,7 @@ export default function ArcAnalysis({
     dataLabels: { enabled: false },
     xaxis: {
       categories: labels,
+      ...(stackMax(rows) > 0 && stackMax(rows) < 8 ? { tickAmount: stackMax(rows), max: stackMax(rows) } : {}),
       labels: { style: { colors: labelColor, fontSize: "10px" } },
       axisBorder: { show: false }, axisTicks: { show: false },
     },
@@ -673,6 +786,35 @@ export default function ArcAnalysis({
     return leader ? `${c.code} · ${shortPerson(leader)}` : c.code;
   });
 
+  // ── «Uskunalar»: the TOP machines, or machine types (see EquipTable) ──────
+  // Absent from an endpoint that predates it (the old app's frozen router) —
+  // the card is then simply not drawn.
+  const EQ = A?.equipment;
+  const eqRows = (eqDim === "type" ? EQ?.types : EQ?.machines) || [];
+  const eqN = eqDim === "type" ? EQ?.types_n : EQ?.machines_n;
+  // A machine is named by IT's name and its number (the register's INV code,
+  // else IT's inventory number); one with no name is its number alone. The
+  // name prints AS IT SENT IT, like the register's «Uskuna» column and the
+  // ticket window on this page — one machine must read one way on one page.
+  const eqLabel = (r) => {
+    if (eqDim === "type") return { name: r.name || "—", code: "" };
+    const num = r.code || r.inventory || "";
+    return r.name ? { name: r.name, code: num } : { name: num || "—", code: "" };
+  };
+  // The bar axis leads with the NUMBER — two machines of one type differ only
+  // there, and the axis cuts a long label at its end.
+  const eqLabels = eqRows.map((r) => {
+    const { name, code } = eqLabel(r);
+    return code ? `${code} · ${name}` : name;
+  });
+  // A row opens its tickets on «Ma'lumotlar» through the search box, which
+  // finds a ticket by its INV code, inventory number or machine name — the
+  // stored spelling, never the transliterated one on screen.
+  const drillEq = onDrill
+    ? (r) => onDrill(eqDim === "type" ? r.name : (r.code || r.inventory || r.name))
+    : undefined;
+  const fmtCount = (n) => Number(n || 0).toLocaleString("ru-RU");
+
   // ── frame states ──────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -752,6 +894,32 @@ export default function ArcAnalysis({
     <SpeedTable rows={catRows} right={topOf(catRows.length, cats.length)} />
   );
 
+  const eqCard = EQ ? (
+    <ChartCard icon={Cog} title={t("arc.eqTitle")} subtitle={t("arc.eqSub")}
+      empty={!EQ.named} ready={ready} height={170}
+      emptyText={<span className="block px-6 text-center max-w-lg leading-relaxed">{t("arc.eqNone")}</span>}
+      right={
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {topOf(eqRows.length, eqN || eqRows.length)}
+          <SegmentedToggle size="sm" value={eqDim} onChange={setEqDim}
+            options={[["machine", t("arc.eqMachine")], ["type", t("arc.eqType")]]} />
+        </div>
+      }>
+      {/* how much of the filtered set this card can speak for — IT's app
+          began naming machines only lately, so most tickets name none */}
+      <div className="px-3 pb-1 text-[11px] flex flex-wrap gap-x-1 gap-y-0.5" style={{ color: "var(--text-3)" }}>
+        <span>{tpl(t("arc.eqCover"), { named: fmtCount(EQ.named), total: fmtCount(EQ.total) })}</span>
+        {EQ.asked > 0 && <span>· {tpl(t("arc.eqAsked"), { n: fmtCount(EQ.asked_named), m: fmtCount(EQ.asked) })}</span>}
+        {EQ.since && <span>· {tpl(t("arc.eqSince"), { date: fmtDay(EQ.since) })}</span>}
+      </div>
+      <ReactApexChart options={stackOpts(eqLabels, eqRows)} series={stackSeries(eqRows)}
+        type="bar" height={stackHeight(eqRows.length)} />
+      <div className="mx-1" style={{ borderTop: "1px solid var(--border)" }}>
+        <EquipTable rows={eqRows} dim={eqDim} label={eqLabel} onDrill={drillEq} />
+      </div>
+    </ChartCard>
+  ) : null;
+
   if (viewKey === "cells") {
     return (
       <div className="space-y-4">
@@ -787,6 +955,7 @@ export default function ArcAnalysis({
         </ChartCard>
         {slaCard}
         {speedTable}
+        {eqCard}
       </div>
     );
   }
@@ -799,6 +968,7 @@ export default function ArcAnalysis({
       </div>
       {slaCard}
       {speedTable}
+      {eqCard}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <ChartCard icon={Building2} title={t("arc.anDivs")} subtitle={t("arc.anDivsSub")}
           empty={divs.length === 0} emptyText={t("arc.noMatch")} ready={ready}

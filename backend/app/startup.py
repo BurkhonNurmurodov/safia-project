@@ -15617,26 +15617,18 @@ def add_tech_room_columns() -> None:
 
 
 def seed_tech_rooms() -> None:
-    """2026-12-16, once: the first cooling room the operator sent (B block,
-    basement, «0.11 Холодильная камера», cell 8011, +2 … +4 °C —
-    `services/tech_rooms.SEED`), then its door photo, relayed to the archive
-    channel like an upload. The room is flagged once made; the photo has its
-    own flag, set only when Telegram stored it, so a refused relay is tried
-    again at the next boot. After it the register is kept on
-    /technologists/rooms and never overwritten."""
+    """The cooling rooms the operator sends one at a time (from 2026-12-16;
+    `services/tech_rooms.SEED`): each room is made once and then its door
+    photo relayed to the archive channel like an upload. Every room has its
+    own two flags, so a room appended to SEED is made at the next boot; a
+    photo's flag is set only when Telegram stored it, so a refused relay is
+    tried again. After it the register is kept on /technologists/rooms and
+    never overwritten."""
     from app.services import tech_rooms
     db = SessionLocal()
     try:
-        if not tech_rooms.flagged(db, tech_rooms.SEED_FLAG):
-            made = tech_rooms.seed(db)
-            db.add(AppSetting(key=tech_rooms.SEED_FLAG, value=str(made)))
-            db.commit()
-            print(f"[startup] cooling rooms seeded: {made}")
-        if not tech_rooms.flagged(db, tech_rooms.PHOTO_FLAG):
-            stored = tech_rooms.seed_photos(db)
-            db.add(AppSetting(key=tech_rooms.PHOTO_FLAG, value=str(stored)))
-            db.commit()
-            print(f"[startup] cooling room photos stored: {stored}")
+        for line in tech_rooms.seed_pending(db):
+            print(f"[startup] cooling rooms — {line}")
     except Exception as exc:  # pragma: no cover — never block startup
         db.rollback()
         print(f"[startup] cooling rooms seed skipped: {exc}")
@@ -18465,6 +18457,58 @@ def sap_set_abdukarimov_dec17() -> None:
         db.close()
 
 
+# ── Abdukarimov Sanjar: 18.12 «SAP reja» of three products set by hand (2026-12-19)
+# The same mistake on 18.12 — the second shift's orders in his plan:
+# F00000519 1005 → 900, F00000479 503 → 480 (its 0020 and 0040 steps),
+# F00000457 473 → 460. Every work centre the code stands at on his 18.12 is set (the
+# фаза grain repeats one number per team), and `sap_freeze` now names his 18.12
+# so no later upload or re-join writes it again. «SAP fakt» and typed ПЛАН/ФАКТ
+# are not touched; his «Manba» «SAP» lines read their ПЛАН from these rows.
+SAP_SET_ABDUKARIMOV18_FLAG = "oneshot:sap_set_abdukarimov_dec18"
+SAP_SET_ABDUKARIMOV18 = {"F00000519": 900, "F00000479": 480, "F00000457": 460}
+
+
+def sap_set_abdukarimov_dec18() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPDaily
+    from app.services import sap_k3
+
+    day = _date(2026, 12, 18)
+    title = "SAP reja 18.12 qo'lda tuzatildi (Abdukarimov Sanjar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SET_ABDUKARIMOV18_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_SET_ABDUKARIMOV18_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all()
+                 if sap_k3.named(db, m.id, ("Abdukarimov Sanjar",))]
+        rows = []
+        for m in units:
+            for r in db.query(PPDaily).filter(
+                    PPDaily.manager_id == m.id, PPDaily.date == day,
+                    PPDaily.sap_code.in_(list(SAP_SET_ABDUKARIMOV18))).order_by(
+                    PPDaily.sap_code, PPDaily.work_center):
+                was = float(r.plan_qty or 0)
+                r.plan_qty = SAP_SET_ABDUKARIMOV18[r.sap_code]
+                rows.append(("📄", f"{r.sap_code} · {r.work_center}",
+                             f"{was:g} → {SAP_SET_ABDUKARIMOV18[r.sap_code]:g}"))
+                print(f"[startup] sap set abdukarimov 18.12 {m.name} {r.sap_code} {r.work_center}: "
+                      f"{was:g} -> {SAP_SET_ABDUKARIMOV18[r.sap_code]}")
+        if not rows:
+            rows.append(("⚠️", "Abdukarimov Sanjar · 18.12", "qator topilmadi"))
+        db.add(AppSetting(key=SAP_SET_ABDUKARIMOV18_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP reja; SAP fakt va qo'lda kiritilganlar o'zgarmadi",
+                   rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap set abdukarimov 18.12 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── Maksumov Sanjar's team B2881: this morning's labor back (2026-12-16) ────
 # Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by
 # hand (46 lines, 99 edits — action_logs 1360438 … 1362160), and with the
@@ -18969,6 +19013,39 @@ def kru_audits_grants() -> None:
         db.close()
 
 
+# ── 19 Dec: «KRU auditlari» opens to every brigadir, their own unit only ────
+# The operator, 2026-12-19: «open KRU Auditlar page in quality app for all
+# supervisors, they have just see not edit, just see the scores of their own».
+# The role tick on the page matrix; the router holds a brigadir to `m:<unit>`
+# and refuses «Yangilash» (routers/kru_audits._own). Once, under a flag.
+KRU_AUDITS_SUPERVISORS_FLAG = "oneshot:kru_audits_supervisors_dec19"
+
+
+def kru_audits_supervisors() -> None:
+    from app.permissions import get_page_access, set_page_access
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=KRU_AUDITS_SUPERVISORS_FLAG).first():
+            return
+        matrix = get_page_access(db)
+        roles = list(matrix.get("kru-audits", []))
+        added = [] if "supervisor" in roles else ["supervisor"]
+        matrix["kru-audits"] = roles + added
+        db.add(AppSetting(key=KRU_AUDITS_SUPERVISORS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        set_page_access(db, matrix)          # commits the flag with the matrix
+        print(f"[startup] kru-audits opened to supervisors: + {added or 'nothing (already open)'}")
+        _dm_report("ok", "«KRU auditlari» brigadirlarga ochildi",
+                   status="Har bir brigadir faqat o'z bo'linmasining ballarini ko'radi, tahrirlay olmaydi",
+                   rows=[("➕", "Qo'shildi", "Brigadir" if added else "allaqachon ochiq edi")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] kru-audits supervisors failed: {exc}")
+        _dm_report("fail", "«KRU auditlari» brigadirlarga ochilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 17 Dec: Artikova Masuda's second-shift team A1280 = a copy of A1281 ─────
 # The operator, 2026-12-17: «open new team for Artikova Masuda for her workload
 # file, and copy all her products from A1281 team … the new team should be
@@ -19455,6 +19532,158 @@ def artikova_night_cell_to_shift2() -> None:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] Artikova 2812 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+
+
+# 2026-12-18 (afternoon) — the operator's answers on Artikova Masuda's split
+# (docs/data-fixes.md «Artikova Masuda's shift split from 17 Dec»): the split
+# counts from the shift-day 17 Dec (the first A1280 plan/fact on №32), not 18;
+# 2812 has NO leader at night («we'll assign the leader later»); the «Odam soni»
+# typed under A1281 · B on №2 is 2812's people, counted on №32 already; and the
+# cell «should stay manual» — №32 held untied from Verifix by hand, the queued
+# «2812 → №2» suggestion and the rename of №2 (which would break the two units'
+# pairing by name, `unit_twins`) dismissed. Works whether the morning's move
+# (event for 18 Dec) is still waiting or has landed.
+ARTIKOVA_FROM17_FLAG = "oneshot:artikova_split_from_dec17"
+ARTIKOVA_SPLIT_DAY = date(2026, 12, 17)
+
+
+def artikova_split_from_dec17() -> None:
+    from datetime import time as _time, timedelta
+    from zoneinfo import ZoneInfo
+
+    from sqlalchemy import and_, or_
+
+    from app.models import Cell, PPWorkCenterDaily, VerifixSyncItem, VerifixTie
+    from app.services import (action_log, catalog_refusal, cell_links, cell_register,
+                              verifix_sync)
+    from app.services.people import fold_name
+
+    title = "Artikova Masuda · 2-smena 17.12 dan"
+    tz = ZoneInfo("Asia/Tashkent")
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                   {"k": ARTIKOVA_FROM17_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_FROM17_FLAG).first():
+            db.rollback()
+            return
+
+        def refuse(why: str) -> None:
+            db.rollback()
+            db.add(AppSetting(key=ARTIKOVA_FROM17_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Artikova from 17 Dec: nothing done — {why}")
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+
+        want = fold_name("Artikova Masuda").replace("kh", "x")
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if fold_name(m.name).replace("kh", "x") == want]
+        one = [m for m in units if m.shift == 1]
+        two = [m for m in units if m.shift == 2]
+        if len(one) != 1 or len(two) != 1:
+            return refuse(f"bo'limlar: {[(m.id, m.shift) for m in units]}")
+        mid1, mid2 = one[0].id, two[0].id
+        cell = db.query(Cell).filter(Cell.verifix_code == "2812").with_for_update().first()
+        if cell is None or cell.archived_at is not None:
+            return refuse("2812 yacheykasi topilmadi")
+        if cell.manager_id not in (mid1, mid2):
+            return refuse(f"2812 №{cell.manager_id} bo'limida")
+        if cell_register.norm_code(cell.sap_code or "") != "A1280":
+            return refuse(f"2812 SAP kodi {cell.sap_code}, A1280 emas")
+        eff = ARTIKOVA_SPLIT_DAY
+        eff_at = datetime.combine(eff, _time(17, 0), tzinfo=tz)   # the night of 17 Dec opens
+        bad = catalog_refusal.shared_positions(db, cell, mid2, day=eff)
+        if bad is not None:
+            return refuse(f"katalog: {getattr(bad, 'message', bad)}")
+
+        # 1 · the brigadir from the shift-day 17 Dec. Recorded as not yet due and
+        # landed by `apply_due`, the minute job's own path (the letter settled,
+        # `letter_before` kept for the catalog follow); a still-waiting 18 Dec
+        # event is REPLACED by it, a landed one stays and reads the same unit.
+        was_unit = cell.manager_id
+        ev = cell_links.record(db, cell, "manager_id", mid2, src="manual",
+                               by="system · 2812 → 2-smena (17.12)",
+                               effective_from=eff, effective_at=eff_at,
+                               now=eff_at - timedelta(seconds=1))
+        landed = cell_links.apply_due(db)
+        # 2 · nobody runs 2812 at night until the operator names a leader.
+        leader_was = cell.leader_id
+        cell_links.record(db, cell, "leader_id", None, src="manual",
+                          by="system · 2812: tungi lider keyin",
+                          effective_from=eff, effective_at=datetime.now(timezone.utc))
+        # 3 · №2's A1281 · B «Odam soni» on 17 and 18 Dec — 2812's people, on №32.
+        dropped = []
+        for o in (db.query(PPWorkCenterDaily)
+                  .filter(PPWorkCenterDaily.manager_id == mid1,
+                          PPWorkCenterDaily.date.in_([eff, eff + timedelta(days=1)]))
+                  .all()):
+            if (cell_register.norm_code(o.work_center or "") == "A1281"
+                    and (o.wc_group or "").upper() == "B"):
+                dropped.append(f"{o.date:%d.%m} A1281·B={o.people}")
+                db.delete(o)
+        # 4 · Verifix: №32 held untied by hand (the sync never suggests its
+        # cells back to №2), and the two queued suggestions dismissed.
+        by = "system · Artikova 2-smena"
+        try:
+            verifix_sync.tie_by_hand(db, "unit", mid2, None, by=by)
+        except Exception:  # noqa: BLE001 — no stored Verifix read: write the hold itself
+            t = db.query(VerifixTie).filter_by(kind="unit", our_id=mid2).first()
+            if t is None:
+                db.add(VerifixTie(kind="unit", our_id=mid2, vfx_id=verifix_sync.UNTIED,
+                                  how="untied", by_name=by))
+            else:
+                t.vfx_id, t.how, t.by_name = verifix_sync.UNTIED, "untied", by
+        dismissed = []
+        now = datetime.now(timezone.utc)
+        for it in (db.query(VerifixSyncItem)
+                   .filter(VerifixSyncItem.status == "open",
+                           or_(and_(VerifixSyncItem.kind == "brigadir_differs",
+                                    VerifixSyncItem.key == f"cell:{cell.id}"),
+                               and_(VerifixSyncItem.kind == "rename",
+                                    VerifixSyncItem.key.in_([f"unit:{mid1}", f"unit:{mid2}"]))))
+                   .all()):
+            it.status, it.decided_at, it.decided_by = "dismissed", now, by
+            it.note = "Operator 2026-12-18: 2812 stays on the shift-2 unit; both units keep one name"
+            dismissed.append(f"{it.kind} {it.key}")
+        db.add(AppSetting(key=ARTIKOVA_FROM17_FLAG,
+                          value=(f"2812 unit {was_unit} → {mid2} from {eff} · event "
+                                 f"{getattr(ev, 'id', None)} · leader {leader_was} → none · "
+                                 f"pins {dropped} · dismissed {dismissed}")[:900]))
+        db.commit()
+        try:
+            cell_register.after_commit()
+        except Exception:  # noqa: BLE001
+            pass
+        if landed or ev is not None:
+            try:
+                from app.services import catalog_follow, leader_follow
+                catalog_follow.kick()
+                leader_follow.kick()
+            except Exception:  # noqa: BLE001 — the minute sweeps follow anyway
+                pass
+        action_log.record_system(
+            "cells", "cell.unit_night_to_shift2",
+            target_kind="cell", target_id=str(cell.id), target_name="2812",
+            unit_id=mid2, unit_name=two[0].name,
+            details=[("from_unit", was_unit), ("to_unit", mid2), ("effective_from", eff.isoformat()),
+                     ("leader_was", leader_was), ("pins_dropped", ", ".join(dropped) or None),
+                     ("verifix", f"№{mid2} untied by hand; dismissed: {', '.join(dismissed) or '—'}")],
+            reason="Operator, 2026-12-18: the split counts from 17 Dec; 2812 has no leader at "
+                   "night; №2's A1281 · B people are 2812's; the cell stays manual")
+        print(f"[startup] Artikova: 2812 → №{mid2} from {eff}, leader {leader_was} → none, "
+              f"pins {dropped}, dismissed {dismissed}")
+        _dm_report("ok", title,
+                   status=f"2812: №{mid2} (2-smena) {eff.strftime('%d.%m')} dan",
+                   rows=[("🌙", "2812", [f"№{was_unit} → №{mid2}, {eff:%d.%m} kechasidan",
+                                         "Boshqaruvchi: yo'q (keyin tayinlanadi)"]),
+                         ("👥", "Odam soni №2", dropped or ["A1281 · B — yo'q edi"]),
+                         ("🔗", "Verifix", [f"№{mid2} qo'lda bog'lanmagan"] + (dismissed or []))],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Artikova from 17 Dec failed: {exc}")
         _dm_report("fail", title + " — xato", error=exc)
 # 2026-12-18 — the old demo world (a `demo` schema of its own, a process of its
 # own, the `demo.brigadir` login) is REMOVED; test profiles live in `public`

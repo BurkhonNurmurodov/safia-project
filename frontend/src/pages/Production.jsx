@@ -1976,8 +1976,10 @@ export default function Production() {
   // control that says nothing.
   const absentCols = useMemo(
     () => [...(hasGroups ? [] : [GROUP_COL]), ...(sapRole ? [] : SAP_COLS), ...(containerRole ? [] : CONTAINER_COLS),
-           ...(canEditUomRole ? [] : ["uom"])],
-    [hasGroups, sapRole, containerRole, canEditUomRole],
+           ...(canEditUomRole ? [] : ["uom"]),
+           // «Manba» on a unit whose marks only an admin sets (sap_qty.MANBA_HIDDEN)
+           ...(data?.manba_hidden ? ["autofill"] : [])],
+    [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden],
   );
   const onColsChange = (value) => {
     // The picker is never shown an absent column, and its hide-all / show-all /

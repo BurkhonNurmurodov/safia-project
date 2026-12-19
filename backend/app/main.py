@@ -447,6 +447,8 @@ async def lifespan(app: FastAPI):
     later(tasker_results_open)            # 8 Dec: «Tasker natijalari» to every production role
     from app.startup import kru_audits_grants
     later(kru_audits_grants)              # 16 Dec: «KRU auditlari» opens to whoever opened «Auditlar»' KRU tab
+    from app.startup import kru_audits_supervisors
+    later(kru_audits_supervisors)         # 19 Dec: «KRU auditlari» to every brigadir, own unit, read-only
     from app.startup import guest_xasanov_tech_audit
     later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
     from app.startup import guest_erkinov_cells
@@ -1310,12 +1312,16 @@ async def lifespan(app: FastAPI):
     # 17 Dec: four of Abdukarimov's 17.12 «SAP reja» set by hand (once; the day frozen).
     from app.startup import sap_set_abdukarimov_dec17
     later(sap_set_abdukarimov_dec17)
+    from app.startup import sap_set_abdukarimov_dec18
+    later(sap_set_abdukarimov_dec18)                  # 18 Dec: the same, for his 18.12 (once)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f2329_a2751_own_steps
     later(f2329_a2751_own_steps)                      # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     from app.startup import artikova_night_cell_to_shift2
     later(artikova_night_cell_to_shift2)              # 18 Dec: night cell 2812 → Artikova's shift-2 unit (once)
+    from app.startup import artikova_split_from_dec17
+    later(artikova_split_from_dec17)                  # 18 Dec: her split from 17 Dec, 2812 no leader, №32 untied (once)
     # No readable copy of a password is kept from 2026-12-07 — clear any left
     # (idempotent, every boot). And every password changes at 15:00 that day,
     # once (⚠ TEMPORARY: remove with services/password_rotation.py once its

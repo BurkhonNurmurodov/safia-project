@@ -65,6 +65,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(T.kind(snap(1, 3)), "colder")
         self.assertEqual(T.kind(snap(1, 5)), "mixed")
         self.assertIn("filling", T.DEPARTMENTS)
+        # the freezer 0.12 (2026-12-18): −18 … −16, below zero both ends
+        self.assertFalse(T.differs(None, Decimal("-17"), Decimal("-16"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        self.assertTrue(T.differs(None, Decimal("-15.5"), Decimal("-17"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        self.assertTrue(T.differs(None, Decimal("-17"), Decimal("-19"), low=Decimal("-18.0"), high=Decimal("-16.0")))
+        frz = lambda s, a: {"standard": None, "standard_low": -18, "standard_high": -16, "sensor": s, "actual": a}
+        self.assertEqual(T.kind(frz(-15.5, -17)), "warmer")
+        self.assertEqual(T.kind(frz(-19, -17)), "colder")
+        self.assertIn("meat", T.DEPARTMENTS)
+        self.assertIn("pizza", T.DEPARTMENTS)
 
     def test_least_finished_status_wins(self):
         self.assertEqual(T.worst_status(["closed", "submitted"]), "submitted")
@@ -311,21 +320,68 @@ class JournalTest(unittest.TestCase):
         late = R.create_measurement(reading(slot="00:00"), db=self.db, payload=ADMIN)
         self.assertEqual(late["state"], "none")
 
-    def test_the_first_room_is_seeded_once_with_its_photo(self):
+    def test_the_rooms_are_seeded_one_by_one_with_their_photos(self):
+        """The operator sends the rooms one at a time (16 Dec 0.11, 18 Dec 0.12,
+        0.10 …): each SEED room has its own flags, so one appended later is made
+        even where the earlier ones were seeded — and a room the page removed
+        is never put back. Written over SEED: a new room needs no new test."""
+        from app.models import AppSetting, TechRoom
         from app.routers import tech_rooms as RR
         from app.services import tech_rooms as TR
-        self.assertEqual(TR.seed(self.db), 1)
-        self.assertEqual(TR.seed(self.db), 0)
-        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)) as relay:
-            self.assertEqual(TR.seed_photos(self.db), 1)
-            self.assertEqual(TR.seed_photos(self.db), 0)      # a room with a photo gets no second
-        self.assertEqual(relay.call_count, 1)
+        from app.upload_guard import validate_chat_attachment
+        flags = [k for r in TR.SEED for k in (r["flag"], r["photo_flag"])]
+        self.assertEqual(len(set(flags)), len(flags))       # no room shares a flag
+        places = {tuple(r[k] for k in TR.PLACE_KEYS) for r in TR.SEED}
+        self.assertEqual(len(places), len(TR.SEED))         # one room per place
+        for r in TR.SEED:
+            self.assertIn(r["department"], T.DEPARTMENTS)
+            self.assertLess(r["low"], r["high"])
+            path = TR.DATA_DIR / r["photo"]
+            self.assertEqual(validate_chat_attachment(path.name, path.read_bytes())[0], "image/webp")
+
+        def forget_flags():
+            self.db.rollback()
+            self.db.query(AppSetting).filter(AppSetting.key.in_(flags)).delete(synchronize_session=False)
+            self.db.commit()
+        self.addCleanup(forget_flags)
+
+        def as_listed(r):
+            return {k: r[k] for k in ("department", "block", "floor", "camera", "number", "cell_code")} | {
+                "low": float(r["low"]), "high": float(r["high"])}
+
+        def listed():
+            return {x["number"]: {k: x[k] for k in ("department", "block", "floor", "camera", "number",
+                                                    "cell_code", "low", "high")} | {"files": len(x["files"])}
+                    for x in RR.list_rooms(db=self.db, payload=TECH)["rooms"]}
+
+        first, later = TR.SEED[0], TR.SEED[1:]
+        # A server where 0.11 was seeded on the 16th and then removed on the page.
+        self.db.add(AppSetting(key=first["flag"], value="1"))
+        self.db.add(AppSetting(key=first["photo_flag"], value="1"))
         self.db.commit()
-        room = RR.list_rooms(db=self.db, payload=TECH)["rooms"][0]
-        self.assertEqual((room["department"], room["block"], room["floor"], room["camera"], room["number"],
-                          room["cell_code"], room["low"], room["high"]),
-                         ("filling", "B", "0", "Холодильная камера", "0.11", "8011", 2.0, 4.0))
-        self.assertEqual((room["files"][0]["mime"], room["files"][0]["image"]), ("image/webp", True))
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=None):
+            done = TR.seed_pending(self.db)                   # Telegram refuses the photos
+        self.assertEqual([d.split(" (")[0] for d in done],
+                         [x for r in later for x in (f"room {r['number']}: made",
+                                                     f"photo {r['number']}: not stored")])
+        self.assertFalse(any(TR.flagged(self.db, r["photo_flag"]) for r in later))   # tried again
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE2", 8)) as relay:
+            self.assertEqual(TR.seed_pending(self.db), [f"photo {r['number']}: stored" for r in later])
+            self.assertEqual(TR.seed_pending(self.db), [])    # all flagged: nothing more
+        self.assertEqual(relay.call_count, len(later))
+        self.assertEqual(listed(), {r["number"]: as_listed(r) | {"files": 1} for r in later})  # 0.11 not back
+
+        # A fresh server makes every room, each with its photo, once.
+        forget_flags()
+        self.db.query(TechRoom).delete()
+        self.db.commit()
+        with mock.patch("app.services.leader_appeal_chat.relay_file", return_value=("FILE1", 7)):
+            self.assertEqual(TR.seed_pending(self.db),
+                             [x for r in TR.SEED for x in (f"room {r['number']}: made",
+                                                           f"photo {r['number']}: stored")])
+        self.assertEqual(listed(), {r["number"]: as_listed(r) | {"files": 1} for r in TR.SEED})
+        self.assertEqual(listed()["0.11"]["department"], "filling")
+        self.assertEqual((listed()["0.10"]["department"], listed()["0.10"]["cell_code"]), ("pizza", "7811"))
 
     def test_report_is_one_camera_month(self):
         R = self.R

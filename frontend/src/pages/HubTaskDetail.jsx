@@ -39,6 +39,7 @@ const ACCEPT = {
   "application/pdf": [".pdf"], "text/plain": [".txt"], "video/mp4": [".mp4"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
 };
 const card = "rounded-2xl p-4";
 const cardStyle = { background: "var(--bg-card)", border: "1px solid var(--border)" };

@@ -72,6 +72,16 @@ that account through 19 tools. Nothing happens unless the person asks Claude.
   `telegram_remove_member`, `telegram_join_chat`, `telegram_leave_chat`. A
   chat is named by its id, `@username`, a t.me link or «me» (`parse_ref`).
   Times are Tashkent.
+- **A chat's unsent DRAFT reaches Claude (2026-12-19)** — the operator's
+  phone died mid-message and Claude could not find the half-written text:
+  `telegram_list_chats` printed each chat's last message but dropped the
+  draft Telegram keeps for it in the cloud. Each chat now carries `draft`
+  (`_draft_out` — the WHOLE text, never cut like `last`, its save time and
+  the message it replies to) where it holds one, and `drafts_only` lists only
+  those chats, reading the main list AND the archived folder unless
+  `archived` is given. Read-only, no new tool (still 19). A draft exists only
+  once Telegram has synced it — a phone that died seconds after the last
+  keystroke may still hold those words alone.
 - **`services/tg_mcp.py` — the MCP server** (Streamable HTTP, stateless,
   JSON answers, no SSE): `initialize`, `ping`, `tools/list`, `tools/call`,
   empty resources / prompts. Its `instructions` tell Claude it acts as the

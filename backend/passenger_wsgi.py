@@ -379,6 +379,8 @@ try:
     tasker_results_open()
     from app.startup import kru_audits_grants
     kru_audits_grants()
+    from app.startup import kru_audits_supervisors
+    kru_audits_supervisors()
     from app.startup import guest_xasanov_tech_audit
     guest_xasanov_tech_audit()
     from app.startup import guest_erkinov_cells
@@ -1023,12 +1025,16 @@ try:
     sap_shift_undo_abdukarimov()
     from app.startup import sap_set_abdukarimov_dec17
     sap_set_abdukarimov_dec17()
+    from app.startup import sap_set_abdukarimov_dec18
+    sap_set_abdukarimov_dec18()
     from app.startup import a28910_own_date
     a28910_own_date()                         # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f2329_a2751_own_steps
     f2329_a2751_own_steps()                   # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     from app.startup import artikova_night_cell_to_shift2
     artikova_night_cell_to_shift2()           # 18 Dec: night cell 2812 → Artikova's shift-2 unit (once)
+    from app.startup import artikova_split_from_dec17
+    artikova_split_from_dec17()               # 18 Dec: her split from 17 Dec, 2812 no leader, №32 untied (once)
     # No readable password copies; every password changes at 15:00 on 7 Dec.
     from app.services import password_rotation
     password_rotation.wipe_copies()

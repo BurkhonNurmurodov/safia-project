@@ -586,8 +586,12 @@ def day_summary(
         if role != "supervisor":
             raise HTTPException(status_code=403, detail="Not allowed")
         units = profile_unit_ids(db, identity.viewer_profile_key(db, payload)) or []
+        # …or the other unit of a brigadir with one on each shift, which she
+        # closes from /staff's «1-smena / 2-smena» switch (`unit_twins`).
         if manager_id not in units:
-            raise HTTPException(status_code=403, detail="Not your unit")
+            from app.services import unit_twins
+            if manager_id not in unit_twins.twin_ids(db, payload.get("role_id")):
+                raise HTTPException(status_code=403, detail="Not your unit")
 
     rows = db.query(CellOjidaniyaInterval).join(
         Cell, Cell.id == CellOjidaniyaInterval.cell_id,

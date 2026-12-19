@@ -458,6 +458,30 @@ untouched.
   Two names on purpose: «INV-kod» is the register's number, «Inventar raqami»
   IT's — never merged into one column. `cell_equipment_id`, and matching a code
   to its «Uskunalar» row, are not built.
+- **«Uskunalar» on «Tahlil» — analytics by machine (2026-12-18, the operator:
+  «add analytics by equipment too; when Ремонт-Оборудование is picked, a
+  machine is picked lately»).** `GET /api/arc-legacy/analysis` answers an
+  `equipment` block on BOTH tabs (`arc_legacy._equipment`), over the same
+  filtered tickets as every other card. A ticket counts when it names a machine
+  — an INV code or a name; IT's inventory number ALONE does not (it is IT's
+  own numbering, on hundreds of tickets about IT's own inventory). A machine is
+  its INV code, else its inventory number, else its name; a TYPE is the name IT
+  gives it (several machines under one). Each row: the traffic-light counts,
+  the closed tickets' hours (`hours_to_close` — filed → closed, the page's one
+  definition: Jami and Mediana), the newest ticket and, for a machine, the cell
+  its tickets name most (`mode()`). TOP 12 of each, with `machines_n` /
+  `types_n`. Coverage rides along — `named` / `total` (tickets naming a
+  machine), `asked_named` / `asked` (the same over tickets whose category has
+  `requires_equipment` in the payload) and `since` (the first ticket in the
+  whole mirror naming one) — and the card prints it, because most tickets name
+  none. The card (`components/arc/ArcAnalysis.jsx`, after «Yopilish vaqti»):
+  «Uskuna / Turi» toggle (`arcl_an_eq`), the stacked traffic-light ranking
+  (number first on the axis — two machines of one type differ only there),
+  and under it a table of the SAME rows; a row opens those tickets on
+  «Ma'lumotlar» by putting the INV code (a type: its name) into the search box
+  (`onDrill`, `Arc.jsx` `drillToList`). Names print as IT sent them, like the
+  «Uskuna» column — not transliterated. The shared ranking builder now keeps a
+  value axis under 8 on whole numbers (it printed «1 1 2 2 3 3»).
 - **The bo'linma is `warehouse_name`, else `cell_name`** (2026-12-17, the
   operator: «Map tickets by cell»). From 13 Nov 2026 IT's app names the place as
   `cell_id` / `cell_name` — the SAME names («8920 Цех Выпекания», cell code in

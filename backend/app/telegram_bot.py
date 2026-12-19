@@ -5358,12 +5358,13 @@ def _appeal_decided_kb(lang: str, thread: str, rid: int, outcome_key: str,
 
 
 def _lp_supervisor_ids(db, row) -> set[int]:
-    """Every account holding the unit's brigadir profile — the person, not a row."""
-    from app.identity import profile_holders, profile_key
+    """Every account holding the unit's brigadir profile — the person, not a row
+    (a twin unit's person too — `identity.notice_holders`)."""
+    from app.identity import notice_holders, profile_key
     if not row.manager_id:
         return set()
     try:
-        return set(profile_holders(db, profile_key("supervisor", int(row.manager_id))))
+        return set(notice_holders(db, profile_key("supervisor", int(row.manager_id))))
     except Exception:
         return set()
 
@@ -5872,12 +5873,13 @@ def _ad_card(db, d, lang: str) -> str:
 
 
 def _ad_supervisor_ids(db, d) -> set:
-    """Every account holding the unit's brigadir profile — the person, not a row."""
-    from app.identity import profile_holders, profile_key
+    """Every account holding the unit's brigadir profile — the person, not a row
+    (a twin unit's person too — `identity.notice_holders`)."""
+    from app.identity import notice_holders, profile_key
     if not d.manager_id:
         return set()
     try:
-        return set(profile_holders(db, profile_key("supervisor", int(d.manager_id))))
+        return set(notice_holders(db, profile_key("supervisor", int(d.manager_id))))
     except Exception:
         return set()
 

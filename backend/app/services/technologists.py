@@ -29,7 +29,13 @@ from typing import Iterable, Optional
 DEPARTMENTS = ("dkk", "biscuit", "hot", "cold", "cake", "warehouse",
                # 2026-12-16, with the first cooling room: «Начинка и хамирхона»
                # (fillings and the dough room), B block's basement.
-               "filling")
+               "filling",
+               # 2026-12-18, with the second: «Гўшт маҳсулотлари» (meat
+               # products), the freezer 0.12 in B block's basement.
+               "meat",
+               # 2026-12-18, with the third: «П/ф пицца и самса» (pizza and
+               # samsa semi-finished), the freezer 0.10 in B block's basement.
+               "pizza")
 BLOCKS = ("A", "B")
 FLOORS = ("0", "1", "2")
 SLOTS = ("00:00", "04:00", "08:00", "12:00", "16:00", "20:00")

@@ -53,6 +53,64 @@ class ChatRefs(unittest.TestCase):
         self.assertIsNone(chat_label({"text": "only a text"}))
 
 
+class Drafts(unittest.TestCase):
+    """A chat's unsent draft reaches Claude whole, and «drafts_only» finds it in either folder."""
+
+    @staticmethod
+    def _dialog(chat_id, title, draft_text=None, reply_to=None, archived=False):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+
+        from telethon.tl import types
+        from telethon.tl.custom.draft import Draft
+        ent = types.Chat(id=chat_id, title=title, photo=types.ChatPhotoEmpty(), participants_count=3,
+                         date=None, version=1)
+        raw = None
+        if draft_text is not None:
+            raw = types.DraftMessage(
+                message=draft_text, date=datetime(2026, 12, 19, 6, 30, tzinfo=timezone.utc),
+                reply_to=types.InputReplyToMessage(reply_to_msg_id=reply_to) if reply_to else None)
+        return SimpleNamespace(entity=ent, name=title, id=-chat_id, unread_count=0, pinned=False,
+                               archived=archived, message=None, draft=Draft(None, ent, raw))
+
+    def test_a_draft_is_listed_whole_and_an_empty_one_not_at_all(self):
+        from app.services.tg_tools import _dialog_out
+        long = "Salom, ertaga " + "x" * 600
+        row = _dialog_out(self._dialog(11, "Team", long, reply_to=42))
+        self.assertEqual(row["draft"]["text"], long)
+        self.assertEqual(row["draft"]["date"], "2026-12-19 11:30")
+        self.assertEqual(row["draft"]["reply_to"], 42)
+        self.assertNotIn("draft", _dialog_out(self._dialog(12, "Quiet")))
+        self.assertNotIn("draft", _dialog_out(self._dialog(13, "Blank", "")))
+
+    def test_drafts_only_reads_both_folders_and_keeps_only_drafts(self):
+        import asyncio
+
+        from app.services.tg_tools import t_list_chats
+        dialogs = [self._dialog(21, "No draft"), self._dialog(22, "Half-written", "Men bugun"),
+                   self._dialog(23, "Archived", "Ertaga", archived=True), self._dialog(24, "Hidden", "x")]
+
+        class Client:
+            folders = []
+
+            async def _iter(self):
+                for d in dialogs:
+                    yield d
+
+            def iter_dialogs(self, limit=None, archived=None):
+                self.folders.append(archived)
+                return self._iter()
+
+        client = Client()
+        res = asyncio.run(t_list_chats(client, {"drafts_only": True}, {"excluded": {-24}}))
+        self.assertEqual([c["title"] for c in res["chats"]], ["Half-written", "Archived"])
+        self.assertEqual(client.folders, [None])
+        asyncio.run(t_list_chats(client, {"drafts_only": True, "archived": False}, {"excluded": set()}))
+        self.assertEqual(client.folders[-1], False)
+        asyncio.run(t_list_chats(client, {}, {"excluded": set()}))
+        self.assertEqual(client.folders[-1], False)
+
+
 class Phones(unittest.TestCase):
     def test_masked_and_normalised(self):
         from app.services.tg_userbot import TgcError, mask_phone, norm_phone

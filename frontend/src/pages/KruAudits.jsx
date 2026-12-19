@@ -68,6 +68,10 @@ export default function KruAudits() {
     placeholderData: (prev) => prev,
   });
   const M = meta.data;
+  // A brigadir reads their own unit only, and reads only (routers/kru_audits._own).
+  const own = M?.own_unit || null;
+  // …and the register alone: «Tahlil» is not theirs (the operator, 2026-12-19).
+  const shown = own ? "list" : view;
 
   const refresh = useMutation({
     mutationFn: () => api.post("/api/kru-audits/refresh", period).then((r) => r.data),
@@ -139,7 +143,7 @@ export default function KruAudits() {
           onChange={(v) => setF((s) => narrow({ ...s, shift: v === "__all__" ? null : Number(v) }))} />
       ),
     },
-    {
+    !own && {
       key: "unit", icon: UserCog, label: T.fUnit, group: T.grpWhere, active: f.unit.length > 0,
       display: f.unit.map(unitName).join(", "), onClear: () => setF((s) => narrow({ ...s, unit: [] })),
       render: () => (
@@ -226,7 +230,7 @@ export default function KruAudits() {
   } else if (!anyRead) {
     body = (
       <EmptyState icon={CloudDownload} title={T.neverTitle} message={T.neverMsg} showUploadLink={false} height="h-72"
-        action={<Button size="lg" variant="primary" loading={refresh.isPending} onClick={() => refresh.mutate()}
+        action={!own && <Button size="lg" variant="primary" loading={refresh.isPending} onClick={() => refresh.mutate()}
           icon={<RefreshCw size={15} />}>{T.neverAction}</Button>} />
     );
   }
@@ -242,14 +246,16 @@ export default function KruAudits() {
             max={today} compactLabel triggerClassName="px-3 py-2 text-sm" />
           <FilterPanel sections={sections} />
           {/* icon-only on a phone: with its label it took a line of its own under the filters */}
-          <Button size="lg" variant="secondary" className="ml-auto" loading={refresh.isPending} aria-label={T.refresh}
-            title={T.refresh} disabled={!M?.configured} onClick={() => refresh.mutate()} icon={<RefreshCw size={15} />}>
-            <span className="hidden sm:inline">{T.refresh}</span>
-          </Button>
+          {!own && (
+            <Button size="lg" variant="secondary" className="ml-auto" loading={refresh.isPending} aria-label={T.refresh}
+              title={T.refresh} disabled={!M?.configured} onClick={() => refresh.mutate()} icon={<RefreshCw size={15} />}>
+              <span className="hidden sm:inline">{T.refresh}</span>
+            </Button>
+          )}
         </div>
         {/* ── the view, then one quiet line: how fresh, what is missing, how it is counted ── */}
         <div className="flex items-center gap-3 min-w-0">
-          <SegmentedToggle asTabs value={view} onChange={setView} options={[["list", T.list], ["analysis", T.analysis]]} />
+          {!own && <SegmentedToggle asTabs value={view} onChange={setView} options={[["list", T.list], ["analysis", T.analysis]]} />}
           <div className="flex-1 min-w-0 text-xs truncate" style={{ color: "var(--text-3)" }}
             title={[fresh, ...warn].filter(Boolean).join(" · ")}>
             {M && !body ? fresh : " "}
@@ -263,7 +269,7 @@ export default function KruAudits() {
           </Button>
         </div>
 
-        {body ?? (view === "list"
+        {body ?? (shown === "list"
           ? <KruRegister period={period} f={f} q={q} setQ={setQ} T={T} onClearAll={clearAll} onOpen={openRegister} />
           : <KruAnalysis period={period} f={f} T={T} onOpen={openRegister} onNarrow={narrowTo} onClearAll={clearAll} />)}
       </div>

@@ -10,7 +10,7 @@ const uz = {
   // places
   dept: "Bo'lim", block: "Blok", floor: "Qavat", camera: "Kamera", floorN: "{n}-qavat",
   d_dkk: "DKK", d_biscuit: "Biskvit sexi", d_hot: "Issiq sex", d_cold: "Sovuq sex",
-  d_cake: "Tort sexi", d_warehouse: "Ombor", d_filling: "Nachinka va xamirxona",
+  d_cake: "Tort sexi", d_warehouse: "Ombor", d_filling: "Nachinka va xamirxona", d_meat: "Go'sht mahsulotlari", d_pizza: "P/f pitsa va somsa",
   allDepts: "Barcha bo'limlar", allBlocks: "Barcha bloklar", allFloors: "Barcha qavatlar", allCameras: "Barcha kameralar",
   cameraPh: "Masalan, 3-kamera", knownCameras: "Shu joyning kameralari",
   // a reading
@@ -88,7 +88,7 @@ const uz = {
 const uz_cyrl = {
   dept: "Бўлим", block: "Блок", floor: "Қават", camera: "Камера", floorN: "{n}-қават",
   d_dkk: "ДКК", d_biscuit: "Бисквит цехи", d_hot: "Иссиқ цех", d_cold: "Совуқ цех",
-  d_cake: "Торт цехи", d_warehouse: "Омбор", d_filling: "Начинка ва хамирхона",
+  d_cake: "Торт цехи", d_warehouse: "Омбор", d_filling: "Начинка ва хамирхона", d_meat: "Гўшт маҳсулотлари", d_pizza: "П/ф пицца ва сомса",
   allDepts: "Барча бўлимлар", allBlocks: "Барча блоклар", allFloors: "Барча қаватлар", allCameras: "Барча камералар",
   cameraPh: "Масалан, 3-камера", knownCameras: "Шу жойнинг камералари",
   date: "Сана", slot: "Назорат вақти", standard: "Стандарт, °C", sensor: "Датчик бўйича", actual: "Ҳақиқатда",
@@ -157,7 +157,7 @@ const uz_cyrl = {
 const ru = {
   dept: "Отдел", block: "Блок", floor: "Этаж", camera: "Камера", floorN: "{n} этаж",
   d_dkk: "ДКК", d_biscuit: "Бисквитный цех", d_hot: "Горячий цех", d_cold: "Холодный цех",
-  d_cake: "Тортовый цех", d_warehouse: "Склад", d_filling: "Начинка и хамирхона",
+  d_cake: "Тортовый цех", d_warehouse: "Склад", d_filling: "Начинка и хамирхона", d_meat: "Мясные продукты", d_pizza: "П/ф пицца и самса",
   allDepts: "Все отделы", allBlocks: "Все блоки", allFloors: "Все этажи", allCameras: "Все камеры",
   cameraPh: "Например, Камера 3", knownCameras: "Камеры этого места",
   date: "Дата", slot: "Время контроля", standard: "Стандарт, °C", sensor: "По датчику", actual: "По факту",
@@ -226,7 +226,7 @@ const ru = {
 const en = {
   dept: "Department", block: "Block", floor: "Floor", camera: "Chamber", floorN: "Floor {n}",
   d_dkk: "DKK", d_biscuit: "Biscuit shop", d_hot: "Hot shop", d_cold: "Cold shop",
-  d_cake: "Cake shop", d_warehouse: "Warehouse", d_filling: "Fillings & dough room",
+  d_cake: "Cake shop", d_warehouse: "Warehouse", d_filling: "Fillings & dough room", d_meat: "Meat products", d_pizza: "Pizza & samsa semi-finished",
   allDepts: "All departments", allBlocks: "All blocks", allFloors: "All floors", allCameras: "All chambers",
   cameraPh: "E.g. Chamber 3", knownCameras: "Chambers at this place",
   date: "Date", slot: "Control time", standard: "Standard, °C", sensor: "Sensor", actual: "Actual",

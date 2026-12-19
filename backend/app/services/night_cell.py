@@ -16,14 +16,23 @@ the close, its copy into `attendance` and the загрузка follow; the targe
 unit's own read asks Verifix for the source cell's people too
 (`candidates`). From `FROM` on; a past day reads as it did. Another pair is one
 more entry.
+
+Widened the same afternoon, on the operator's answers: the split counts from
+the shift-day 17 Dec (the first A1280 plan/fact on her shift-2 unit), and EVERY
+day cell of hers sends its night-schedule people to 2812 — «take all workers
+whose work schedule is on 2nd shift to that cell» until HR moves them in
+Verifix (on 18 Dec that was one person, in 7313). Several sources may share
+one night cell.
 """
 from __future__ import annotations
 
 from datetime import date
 from typing import Optional
 
-NIGHT_TO = {"2811": "2812"}      # Artikova Masuda: day cell → night cell
-FROM = date(2026, 12, 18)        # the first shift-day the rule places anybody
+# Artikova Masuda: each day cell → her night cell
+NIGHT_TO = {"2811": "2812", "2312": "2812", "7311": "2812", "7312": "2812",
+            "7313": "2812", "7314": "2812", "7315": "2812"}
+FROM = date(2026, 12, 17)        # the first shift-day the rule places anybody
 NIGHT_FROM_MIN = 17 * 60         # a schedule starting at/after 17:00 …
 NIGHT_UNTIL_MIN = 4 * 60         # … or before 04:00 is a night one
 

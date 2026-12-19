@@ -421,7 +421,7 @@ inflated on both sides.
 
 > **…and a product's PIECE steps can read in KILOGRAMS (2026-12-12, `pp_parser.PIECES_AS_KG`).** ПФ Аморе мини S00001863 at A0081 — order 1865430: 0020 «крем» 4800 Г (4.8 kg) and 0040 «Монетка … пирожное» 600 ШТ, one product in two units on the «Faza» view. The operator: «make all in kilograms … next time write all this product in kilograms». A ШТ step of a product on the list takes its ORDER's own kg step per piece (4.8 ÷ 600 = 0.008 kg): plan and confirmed output are multiplied at the upload (`pieces_as_kg`, called in the ingest once the order's SKU is known, over every day of the file), so the «Faza» view, the SAP columns and «ПЛАН из SAP» read kg; the stored «Ед.» says «КГ ← ШТ». An order with no kg step is left as SAP wrote it; «Поставлено» (the order's unit) is not touched. NOT every mixed order: 64 of the 12.12 file's 1,008 orders mix Г / КГ with ШТ and most of their lines (eclairs, cakes, pies) are counted in pieces — another product is one more entry. 12.12 on was restated once (`startup.s1863_pieces_as_kg`, flag `oneshot:s00001863_pieces_as_kg_dec12`: the stored slices converted, the product's lines re-joined). **The same afternoon S00001864** ПФ Ананас конфи на Экзот мини joined it (order 1865429: 0020 4.84 kg, 0040 605 ШТ → 4.84 КГ), restated alike (`startup.s1864_pieces_as_kg`, flag `oneshot:s00001864_pieces_as_kg_dec12`; both through `_pieces_as_kg_restate`). **On 2026-12-14 S00001865** ПФ Конфи апельсинка мини joined (order 1867574: 0020 4.64 kg, 0040 580 ШТ) — its 0020 line read «SAP reja» **585**, the two steps in two units SUMMED by `faza_quantities`; with 0040 at 4.64 kg the steps carry one quantity and count once, 4.64 (`startup.s1865_pieces_as_kg`, flag `oneshot:s00001865_pieces_as_kg_dec14`).
 
-> **…and a pair can read in whole QOZON (2026-12-12, `pp_calc.STEP_BATCH`).** The marmalades S00001974…S00001978 at A0081 (Яблочный, Клубничный, Вишневый, Апельсиновый, Лимонный мармелад) are cooked about 200 pieces to one qozon (cauldron); their lines read «SAP reja» **192 (+191)** beside a ПЛАН of 1. The operator: «when SAP plan comes convert this into qozon … it should be always whole … 192 should write 1». (SKU, team) → pieces per qozon: every line of the pair reads its SAP plan and SAP fakt as WHOLE qozon, ROUNDED UP (192 → 1, 201 → 2 — a part-filled qozon is still cooked; `as_batches`), in `line_sap` after `STEP_SHARE` / `STEP_PIECES`, from `STEP_BATCH_FROM` = 12.12, at the page — nothing stored changes. Another product is one more entry. **On 2026-12-14** Marmelad Mishka F00002310 and Baby Shark F00002311 at A0081 joined at **50 pieces a qozon** (they read «SAP reja» 108 and 132 — now 3 and 3). The same day ПФ Мармелад на оформление S00001741 at A0081 joined at **200 a qozon** (960 → 5). **…and a pair may read MULTIPLIED (2026-12-14, `pp_calc.STEP_MULT`, from `STEP_MULT_FROM` = 14.12, at the page):** Ягода начинка круассан F00001220 at A0081 read «SAP reja» 45 beside a ПЛАН of 135 — «can you always multiply this plan to 3»; its SAP plan and SAP fakt read ×3 (45 → 135). The same day Миндал круассан F00001216 (39 → 117) and Фисташка круассан F00001218 (33 → 99) at A0081 joined at ×3. Then Шок круассан фасовка (кз) F00001219 (153 → 459).
+> **…and a pair can read in whole QOZON (2026-12-12, `pp_calc.STEP_BATCH`).** The marmalades S00001974…S00001978 at A0081 (Яблочный, Клубничный, Вишневый, Апельсиновый, Лимонный мармелад) are cooked about 200 pieces to one qozon (cauldron); their lines read «SAP reja» **192 (+191)** beside a ПЛАН of 1. The operator: «when SAP plan comes convert this into qozon … it should be always whole … 192 should write 1». (SKU, team) → pieces per qozon: every line of the pair reads its SAP plan and SAP fakt as WHOLE qozon, ROUNDED UP (192 → 1, 201 → 2 — a part-filled qozon is still cooked; `as_batches`), in `line_sap` after `STEP_SHARE` / `STEP_PIECES`, from `STEP_BATCH_FROM` = 12.12, at the page — nothing stored changes. Another product is one more entry. **On 2026-12-14** Marmelad Mishka F00002310 and Baby Shark F00002311 at A0081 joined at **50 pieces a qozon** (they read «SAP reja» 108 and 132 — now 3 and 3). The same day ПФ Мармелад на оформление S00001741 at A0081 joined at **200 a qozon** (960 → 5). **…and a pair may read MULTIPLIED (2026-12-14, `pp_calc.STEP_MULT`, from `STEP_MULT_FROM` = 14.12, at the page):** Ягода начинка круассан F00001220 at A0081 read «SAP reja» 45 beside a ПЛАН of 135 — «can you always multiply this plan to 3»; its SAP plan and SAP fakt read ×3 (45 → 135). The same day Миндал круассан F00001216 (39 → 117) and Фисташка круассан F00001218 (33 → 99) at A0081 joined at ×3. Then Шок круассан фасовка (кз) F00001219 (153 → 459). **On 2026-12-19, pieces → KG at Artikova Masuda's team A1232:** SAP plans F00000982 and F00000983 there in pieces, the IMS counts them in kg — «1 piece is 140 grams» — so both read ×0.14 (21 шт → **2.94 kg**), SAP plan and SAP fakt alike, from that day only (`STEP_MULT_SINCE`, an entry's own first day — the days before read as they were); the same codes at other teams are untouched. The same day the operator asked «make just 3»: the kg of these two is ROUNDED UP to a whole number (`STEP_MULT_UP` — 2.94 → 3, 3.08 → 4), SAP fakt too.
 
 From **2026-09-17** (`DUE_DAY_FROM`, the operator's directive) **both** figures of
 a position — ПЛАН and ФАКТ — count on the order's **БазисСрокКонца** (заголовок
@@ -1524,6 +1524,29 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   and `startup.maksumov_b2881_source_sap` marked every SAP-coded B2881 line
   «SAP» from 16 Dec. Code-less lines stay typed; his other teams are untouched.
 
+- **…and «Manba» is TAKEN OFF his page (2026-12-18).** The operator: «for
+  Erkanboyev Zafar's workload file take out only for him the source column, and
+  he cannot write in the plan which in source is SAP; in the manual part he has
+  to be able to write». The plan half was already in force (he is in
+  `LOCK_UNITS`). On a unit named in `sap_qty.MANBA_HIDDEN` the «Manba» column
+  is not drawn for anybody but an admin (`page_admin` on `production` —
+  `manba_hidden` on the payload puts it among the page's `absentCols`, so the
+  picker and the Excel lose it too), `can_sap_line` is false, and
+  `POST /api/production/sap-line` answers 403 for such a viewer — so he cannot
+  turn a «SAP» line «Qo'lda» to type its ПЛАН. His «SAP» lines stay read-only,
+  his «Qo'lda» and code-less lines typed; admins still see and set the marks.
+  Another unit is one more name there (it must also be in `LOCK_UNITS`).
+- **…and Aripova Manzura's unit, from 2026-12-19 (v4.937.0).** The operator:
+  «close the page for writing plan, in source which written SAP it should read
+  sap plan, the manual part they have to write it by themselves, and moreover
+  take out the source column for them». Erkanboyev's two halves at once: her
+  name in `LOCK_UNITS` and in `MANBA_HIDDEN`. Her lock starts on THAT day, not
+  `LOCK_FROM` — `LOCK_UNIT_FROM` gives a unit its own first day
+  (`sap_qty.lock_from`, read by `lock_eras` and `locks_on`), so her 16–18 Dec
+  keep the typed ПЛАН they were read with. Only her lines already marked «SAP»
+  lock; her «Qo'lda» and code-less lines stay typed, and only an admin can
+  change a mark now.
+
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
 The operator: «don't touch the SAP plans for which we know from Manba, and the
@@ -1646,3 +1669,9 @@ the фаза grain repeats one number per team) to 400 / 400 / 180 / 900, and
 `sap_freeze.FROZEN` names his 17.12 beside the 16th, so no upload or re-join
 writes that day again — «SAP fakt» included. Typed ПЛАН/ФАКТ untouched; his
 «Manba» «SAP» lines read ПЛАН from these rows, so they follow.
+
+**…and his 18.12, the same mistake** (2026-12-19): F00000519 1005 → 900 (105
+was shift 2's), F00000479 503 → 480 (its 0020 and 0040 steps), F00000457
+473 → 460 — `startup.sap_set_abdukarimov_dec18` (flag
+`oneshot:sap_set_abdukarimov_dec18`), every team of the code (A1283 · A28910 ·
+A28911; A2891 · A2899), and `sap_freeze.FROZEN` names 18.12 too.

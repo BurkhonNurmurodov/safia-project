@@ -11,7 +11,7 @@ from app.services.day_state import confirmed_pairs
 from app.services.kpi_calculator import compute_metrics
 from app.services import factory_scope
 from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
-from app.services import idle_source, zagruzka_source
+from app.services import idle_source, unit_twins, zagruzka_source
 from app.services.name_map import sheet_alias_map
 from app.services.sheets_reader import OJIDANIYA_ONLY_CATS
 from app.services.shared_build import SharedBuild
@@ -296,21 +296,25 @@ def list_brigadirs(
 
     return _SHARED.run(
         ("units", _scope_key(scoped), date_from, date_to, shift),
-        lambda: aggregate_units(build_metrics_list(db, date_from, date_to, shift, scoped)),
+        lambda: aggregate_units(build_metrics_list(db, date_from, date_to, shift, scoped),
+                                unit_twins.shift_labels(db)),
         before_wait=db.rollback)
 
 
-def aggregate_units(metrics) -> list[dict]:
+def aggregate_units(metrics, labels: Optional[dict] = None) -> list[dict]:
     """One row per unit over the period — what /api/brigadirs returns. Its own
     function so /api/heatmap can build the same rows out of the metrics it has
     already computed (`?units=1`, /zagruzka's funnel) instead of the page
-    asking for the whole загрузка a second time."""
+    asking for the whole загрузка a second time. `labels` (`unit_twins.
+    shift_labels`) names a unit that shares its person's name with another
+    unit «Name · N-smena», as the heatmap's rows do."""
+    labels = labels or {}
     agg: dict = {}
     for m in metrics:
         if m.manager_id not in agg:
             agg[m.manager_id] = {
                 "manager_id": m.manager_id,
-                "name": m.manager_name,
+                "name": labels.get(m.manager_id, m.manager_name),
                 "shift": m.shift,
                 "net_utils": [],
                 "baseline_utils": [],

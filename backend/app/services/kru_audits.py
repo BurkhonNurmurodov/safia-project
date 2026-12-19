@@ -576,10 +576,11 @@ def rows(db: Session, d1: date, d2: date, f: dict, q: str = "", sort: str = "day
 
 # ── the filters' lists ────────────────────────────────────────────────────────
 
-def facets(db: Session, d1: date, d2: date) -> dict:
+def facets(db: Session, d1: date, d2: date, unit: Optional[str] = None) -> dict:
     """Every place and unit the period's audits and minuses reach, with what
     the Smena → Bo'linma → Joy filters list them by, and the sections and
-    inspectors of its minuses."""
+    inspectors of its minuses. `unit` holds it to one unit (a brigadir's
+    own view): only its places, and only its minuses counted."""
     from sqlalchemy import func
 
     W, D = PanelAuditRow, PanelAuditDay
@@ -590,6 +591,8 @@ def facets(db: Session, d1: date, d2: date) -> dict:
 
     def add(w, wid, n):
         for p in P.of(w, wid):
+            if unit and p["unit"] != unit:
+                continue
             x = places.setdefault(p["key"], {**_place_out(p), "minuses": 0})
             x["minuses"] += n
             u = units.setdefault(p["unit"], {**_unit_of(p), "minuses": 0})
@@ -604,9 +607,10 @@ def facets(db: Session, d1: date, d2: date) -> dict:
         add(w, wid, 0)
 
     def counts(col):
-        return [{"value": v, "count": n} for v, n in
-                db.query(col, func.count()).filter(W.kind == KIND, W.day >= d1, W.day <= d2, col.isnot(None))
-                .group_by(col).order_by(func.count().desc()).all()]
+        q = db.query(col, func.count()).filter(W.kind == KIND, W.day >= d1, W.day <= d2, col.isnot(None))
+        if unit:
+            q = _scope_filter(db, q, d1, d2, {"unit": [unit]}, P)
+        return [{"value": v, "count": n} for v, n in q.group_by(col).order_by(func.count().desc()).all()]
 
     _shifts(units, shifts)
     return {"places": sorted(places.values(), key=lambda p: ((p["cell"] or {}).get("code") or "~" + p["name"])),

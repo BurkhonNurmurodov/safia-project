@@ -223,7 +223,9 @@ class LockEras(unittest.TestCase):
 
     def test_his_unit_from_the_day(self):
         le = sap_qty.lock_eras(self._db())
-        self.assertEqual(set(le), {3, 7})
+        self.assertEqual(set(le), {1, 3, 7})
+        # Aripova Manzura's unit from ITS day, 19 Dec (`LOCK_UNIT_FROM`)
+        self.assertEqual(le[1], {("A1", "F1", "x#0"): [(date(2026, 12, 19), None)]})
         # Maksumov Sanjar's unit locks on B2881 only
         self.assertEqual(le[7], {("B2881", "F1", "x#0"): [(date(2026, 12, 16), None)]})
         self.assertEqual(le[3], {("A1", "F1", "x#0"): [(date(2026, 12, 16), None)]})
@@ -235,6 +237,7 @@ class LockEras(unittest.TestCase):
         self.assertTrue(sap_qty.locks_on(db, 3, date(2026, 12, 16)))
         self.assertFalse(sap_qty.locks_on(db, 3, date(2026, 12, 15)))
         self.assertFalse(sap_qty.locks_on(db, 1, date(2026, 12, 16)))
+        self.assertTrue(sap_qty.locks_on(db, 1, date(2026, 12, 19)))
         self.assertTrue(sap_qty.locks_on(db, 6, date(2026, 12, 16)))
         self.assertFalse(sap_qty.locks_on(db, 6, date(2026, 12, 15)))
 
@@ -369,3 +372,40 @@ class K3Orders(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManbaHidden(unittest.TestCase):
+    """A unit whose «Manba» is withheld from its brigadir must be a LOCK unit:
+    hiding the switch only means something where a «SAP» mark locks ПЛАН."""
+
+    def test_hidden_units_are_locked(self):
+        self.assertTrue(set(sap_qty.MANBA_HIDDEN) <= set(sap_qty.LOCK_UNITS))
+        self.assertIn("Erkanboyev Zafarjon", sap_qty.MANBA_HIDDEN)
+
+    def test_no_unit_no_hiding(self):
+        self.assertFalse(sap_qty.manba_hidden(None, None))
+
+
+class AripovaLock(unittest.TestCase):
+    """Aripova Manzura's unit locks from 19 Dec, not from `LOCK_FROM`, and her
+    «Manba» is withheld like Erkanboyev's."""
+
+    def _db(self):
+        names = {1: "Арипова Манзура", 6: "Erkanboyev Zafarjon", 9: "Someone Else"}
+        return NS(get=lambda _cls, mid: NS(name=names[mid]) if mid in names else None,
+                  info={})
+
+    def test_her_first_day(self):
+        from datetime import date
+        db = self._db()
+        self.assertEqual(sap_qty.lock_from(db, 1), date(2026, 12, 19))
+        self.assertEqual(sap_qty.lock_from(db, 6), sap_qty.LOCK_FROM)
+        self.assertFalse(sap_qty.locks_on(db, 1, date(2026, 12, 18)))
+        self.assertTrue(sap_qty.locks_on(db, 1, date(2026, 12, 19)))
+        self.assertTrue(sap_qty.locks_on(db, 6, date(2026, 12, 16)))
+        self.assertFalse(sap_qty.locks_on(db, 9, date(2026, 12, 19)))
+
+    def test_her_manba_hidden(self):
+        db = self._db()
+        self.assertTrue(sap_qty.manba_hidden(db, 1))
+        self.assertFalse(sap_qty.manba_hidden(db, 9))

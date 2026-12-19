@@ -172,7 +172,9 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   otherwise, its year only past half a year off; tinted red / amber — in the
   page's own words and month names (`dueWords`, `MONTHS`), never `Intl`: a
   browser without Uzbek data printed «+5 d» and «M12 18» (checked 2026-12-10). Sorted by
-  due (no date last), every column sortable; department is a filter, not a
+  due (no date last), every column sortable — a third click on a header takes
+  the sort off and the list returns to the register's own order, newest first
+  (2026-12-18, `nextSort`); department is a filter, not a
   column. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
   never sideways: cards below lg, the owner and co-owner columns from xl (beside the pinned
   sidebar a 1024px screen leaves a ~720px card); 200 a page.
@@ -221,12 +223,21 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   /api/admin/hub/outbox/{id}/retry`), which shows what is queued, failed and
   sent and the last success.
 - **Files**: an upload is checked by its BYTES (png, jpeg, webp, pdf, mp4,
-  docx, xlsx, utf-8 txt; ≤ 20 MB), kept in `backend/data/hub/<uuid>` (our
+  docx, xlsx, pptx, utf-8 txt; ≤ 20 MB), kept in `backend/data/hub/<uuid>` (our
   copy), and sent to the Hub's `POST /files` as multipart; the file joins the
   task only on the Hub's `200` (until then it is listed «Hubga yuborilmoqda»).
   Opening a file serves our copy when we hold one, else asks the Hub for a
   15-minute link (`hub_sync.file_link`); **key B and the Hub's permanent file
   address never reach the browser**.
+- **PPTX — beyond contract v5 (the operator, 2026-12-18: «I can not upload
+  ppt»)**: a `.pptx` whose zip holds `ppt/` is accepted
+  (`application/vnd.openxmlformats-officedocument.presentationml.presentation`
+  — `_sniff`, `hub_rules.MIMES`, the page's `ACCEPT`), so the Hub's FileMeta
+  for it also passes `clean_file` on the way back. The contract's list does not
+  name it: **if the Hub refuses it (`400 invalid_event`), the upload FAILS at
+  once and waits on «Qayta yuborish», our copy kept** — the Hub must add PPTX
+  to its own list for the file to reach it. The old binary `.ppt` is still
+  refused (`tests/test_hub_file_types.py`).
 - **Deleting** a task sends `task.deleted` (the Hub archives it), drops its
   unsent uploads, erases our copies and the task, and leaves a marker so a
   late event is `410`.

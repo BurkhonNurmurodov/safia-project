@@ -1020,9 +1020,12 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
         # (`sap_locked` per row); the page locks those cells.
         "sap_qty": sap_qty.on_day(sap_qty.eras(db), manager_id, day),
         # May this viewer switch a line's «Manba» (`/api/production/sap-line`)?
-        "can_sap_line": bool(payload) and _may_sap_line(db, payload),
+        "can_sap_line": (bool(payload) and _may_sap_line(db, payload)
+                         and not _manba_hidden(db, payload, manager_id)),
         # …and whether a «SAP» mark locks ПЛАН here (sap_qty.lock_eras)
         "sap_line_locks": sap_qty.locks_on(db, manager_id, day),
+        # «Manba» not drawn for this viewer on this unit (sap_qty.MANBA_HIDDEN)
+        "manba_hidden": _manba_hidden(db, payload, manager_id),
         # …on these work centres only (null = every one of the unit's)
         "sap_line_lock_wcs": (list(w) if (w := sap_qty.lock_wcs(db, manager_id)) is not None
                               else None),
@@ -2509,6 +2512,12 @@ def _may_sap_line(db: Session, payload: dict) -> bool:
             or page_admin(db, payload, PAGE))
 
 
+def _manba_hidden(db: Session, payload: Optional[dict], mid) -> bool:
+    """«Manba» withheld from this viewer on unit `mid` — every non-admin on a
+    unit of `sap_qty.MANBA_HIDDEN` (2026-12-18)."""
+    return sap_qty.manba_hidden(db, mid) and not page_admin(db, payload, PAGE)
+
+
 class SapLineBody(BaseModel):
     date: str               # the day on screen — today or later
     sap_code: str           # the row's `qty_key`
@@ -2535,6 +2544,8 @@ def set_sap_line(
     if is_local_key(body.sap_code):
         raise HTTPException(status_code=400, detail="no_sap_code")
     mid = _resolve_manager_id(payload, manager_id, db, day)
+    if _manba_hidden(db, payload, mid):
+        raise HTTPException(status_code=403, detail="«Manba» is set by an admin on this unit")
     idle_lock.require_open(db, mid, day)
     wc = body.work_center or ""
     keys = line_keys(pp_catalog.at(db, mid, day).lines)

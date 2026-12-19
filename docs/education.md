@@ -166,6 +166,17 @@ handbook INSIDE the app, in the IMS's language and theme.
   guide's stylesheet): white ground, navy ink, a deeper Safia pink `#BE2B67`
   so pink words still read on white and on the cards (AA); the pink cards and
   the extinguisher figure keep their light-pink ground in both themes.
+  **The light ground is the IMS's cream, not white (2026-12-18** — the
+  operator, with a screenshot of the guide cards on «Materiallar»: «bu
+  saytlarni oq fonini urniga umumiy IMSdagi kabi och rangli background qo'yib
+  ber»): in EVERY guide `--bg` is `#FAF8F5` (the IMS's light `--bg-base`) and
+  `--bg2`, the alternate sections, `#F7F3ED` — a step deeper, as the IMS's
+  `--bg-inner` `#F5F1EA` would be, but the darkest cream on which the light
+  amber `#A35F00` still holds 4.5:1. Everything painted `var(--bg)` inside a
+  card (result boxes, pills, chips) turned cream with it. The credits' version
+  line was deepened `#6B7399` → `#636A90` (4.37 → 4.76 on the cream). The
+  page's frame under the guide (`EducationGuide.jsx`) paints the same cream,
+  and the light thumbnails were re-shot (dark ones untouched).
 - **Links inside the frame**: a srcdoc frame resolves `#s1` against the IMS
   page's address, so a plain anchor would load the IMS into the frame — the
   guide scrolls in-page links itself, and hands a web link (the UNDP
@@ -310,6 +321,31 @@ handbook INSIDE the app, in the IMS's language and theme.
   «To'g'ri javoblar: n / 6» and «Qaytadan». Nothing is stored. The source of
   the texts is the same as the bank's (`docs/laboratory.md`, «On 2026-12-17
   HR got six more»). The thumbnails were re-shot (the nav grew «Test»).
+  **Second edition on 2026-12-18 — the designer's own** (the operator, sending
+  «…Safiasayt2.zip»: «HR qo'llanma saytini yangilaver shu bo'yicha, faqat
+  hozirgi mualliflar qismiga tiyinma»). The designer taught the same six
+  topics in blocks of their own, with three new pictures (`coins.jpg`,
+  `ustoz.jpg`, `attest.jpg`): «Safia Coins» (section 2), «Ustoz-shogird
+  tizimi» and «Ish haqini oshirish attestatsiyasi» with its service-length
+  line (section 3), «Qiyin vaziyatlarda rahbar» — the conflict steps of the
+  first edition become one of THREE tabs beside «criticised» and «struggling»
+  — and «Inklyuziya xodimlari bilan muloqot» (section 4); the hero, the
+  section heads and «Ustoz (nastavnik)» on the onboarding road were reworded
+  to match. So **our 12-17 blocks are gone** and the guide is the designer's
+  file, adapted as the first time (built as a three-way merge: first zip →
+  second zip over the shipped adaptation). **Kept as they were, on the
+  operator's word: the credits** (`cr` — the designer's file carries the
+  first edition's, untouched). **The self-check «O'zingizni tekshiring» is
+  GONE** (`#s5`, nav «Test», `qz`): it is not in the designer's file; kept
+  for one deploy (v4.927.0, its «Batafsil» re-pointed at the designer's
+  blocks), then removed the same day on the operator's word («Testni olib
+  tashla»). So the guide is now the designer's file with nothing of ours in
+  its content: the IMS wiring, the light theme and the credits only. One
+  light touch is new: the mentor block's pink strip «Shogird mustaqil
+  ishlaydi» (`.ust-f`) is white on pink in both themes. Thumbnails re-shot
+  (the hero's line changed, the nav lost «Test»). The six questions still
+  live in the HR assessment bank (`docs/laboratory.md`) — only the guide's
+  copy of them went.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs

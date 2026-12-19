@@ -1882,7 +1882,7 @@ def _notify_recipients(db: Session, recipients, nkey: str, params: dict,
     sent = False
     for tg, prof_key in recipients:
         if prof_key:
-            holders = identity.profile_holders(db, prof_key)
+            holders = identity.notice_holders(db, prof_key)
             if holders and not (set(holders) - {author}):
                 continue
             dmed |= notify_profile(db, prof_key, nkey=nkey, params=params,

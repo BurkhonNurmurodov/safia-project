@@ -293,6 +293,17 @@ export default function Arc() {
   const [sort, setSort] = usePersistentState("arcl_sort", { key: "created_at", dir: "desc" });
   const [openId, setOpenId] = useState(null);
   const [apiOpen, setApiOpen] = useState(false);
+  // «Tahlil» → «Ma'lumotlar»: a machine row on the «Uskunalar» card opens its
+  // tickets — the text goes into the search box (visible, clearable), the
+  // table comes back, and the page returns to the toggle so the reader lands
+  // on the list rather than wherever the card had scrolled them.
+  const modeRowRef = useRef(null);
+  const drillToList = (text) => {
+    if (!text) return;
+    setQ(String(text));
+    setMode("data");
+    requestAnimationFrame(() => modeRowRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
   const { adminOn } = useCapabilities();
   const isAdmin = useAuth()?.auth?.role === "admin" || adminOn("arc");
 
@@ -1326,7 +1337,7 @@ export default function Arc() {
               that tab answers for (a brigadir is on them — the default — a
               lider is, or every cell). Both are /arc's controls, in /arc's
               place; the owner scope narrows every figure in both modes. */}
-          <div className="flex items-center gap-2 mb-4 flex-wrap">
+          <div ref={modeRowRef} className="flex items-center gap-2 mb-4 flex-wrap scroll-mt-4">
             <SegmentedToggle value={mode} onChange={setMode}
               options={[
                 { value: "data", label: (<span className="inline-flex items-center gap-1.5"><ClipboardList size={12} />{t("arcl.modeData")}</span>) },
@@ -1344,7 +1355,8 @@ export default function Arc() {
 
           {mode === "analysis" ? (
             <ArcAnalysis view={tab} filters={filters} enabled={configured && hasData}
-              endpoint="/api/arc-legacy/analysis" queryKey="arcl-analysis" prefPrefix="arcl_an" />
+              endpoint="/api/arc-legacy/analysis" queryKey="arcl-analysis" prefPrefix="arcl_an"
+              onDrill={drillToList} />
           ) : (
           <>
           {/* ONE table for both views — same rows, filters, page and sort; only

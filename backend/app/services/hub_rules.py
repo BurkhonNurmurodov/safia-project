@@ -29,6 +29,8 @@ MIMES = (
     "image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain", "video/mp4",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    # PPTX — beyond contract v5, added 2026-12-18 on the operator's ask (docs/hub-sync.md).
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 )
 MAX_FILE = 20 * 1024 * 1024
 FUTURE = timedelta(minutes=5)

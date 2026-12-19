@@ -22,6 +22,12 @@ The operator's rulings, 16 Dec:
   * «0.11» is the room's number, «8011» the cell that works it (a link to
     /cells/:id when the code names an active cell).
 
+18 Dec, «Lets add one by one»: the operator sends the rooms one at a time,
+each a door photo and a line. So every SEED room carries its OWN two flags —
+a room added later is made at the next boot even though the rooms before it
+were seeded long ago, and a room the page has edited or removed is never put
+back.
+
 This module holds the reads, the checks and the one-shot seed; the router
 (`routers/tech_rooms.py`) decides who may write.
 """
@@ -42,17 +48,32 @@ logger = logging.getLogger(__name__)
 
 PLACE_KEYS = ("department", "block", "floor", "camera")
 
-# The first room, as the operator sent it on 16 Dec: «B blok padval
-# Xalodelnik nachinka va xamirxona» and the photo of its door — the yellow
-# sign «0.11 Холодильная камера», the cell code 8011 on the door, the sticker
-# «+2 +4». The basement is the journal's floor 0 (the sign's «0.»).
+# The rooms as the operator sent them, one at a time, each with the photo of
+# its door: the yellow sign gives the number and the name, the code on the
+# door the cell, the sticker the range. The basement is the journal's floor 0
+# (the sign's «0.»). `flag` marks the room made, `photo_flag` its photo stored
+# (set only once Telegram took it) — each room its own, so a room appended
+# here is made at the next boot. Never reuse or rename a flag.
 SEED = (
+    # 16 Dec: «B blok padval Xalodelnik nachinka va xamirxona» — the sign
+    # «0.11 Холодильная камера», 8011 on the door, the sticker «+2 +4».
     {"department": "filling", "block": "B", "floor": "0", "camera": "Холодильная камера",
      "number": "0.11", "cell_code": "8011", "low": Decimal("2.0"), "high": Decimal("4.0"),
-     "photo": "tech_room_0_11.webp"},
+     "photo": "tech_room_0_11.webp",
+     "flag": "oneshot:tech_rooms_seed_dec16", "photo_flag": "oneshot:tech_rooms_photo_dec16"},
+    # 18 Dec: «B blok padval marazilka go'sht maxsulotlari» — the sign
+    # «0.12 Морозильная камера», 7911 on the door, the sticker «-16 -18».
+    {"department": "meat", "block": "B", "floor": "0", "camera": "Морозильная камера",
+     "number": "0.12", "cell_code": "7911", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_0_12.webp",
+     "flag": "oneshot:tech_room_0_12_dec18", "photo_flag": "oneshot:tech_room_0_12_photo_dec18"},
+    # 18 Dec: «B blok padval 0.10 marazilka п/ф pitsa va somsa» — the sign
+    # «0.10 Морозильная камера», 7811 on the door, the sticker «-16 -18».
+    {"department": "pizza", "block": "B", "floor": "0", "camera": "Морозильная камера",
+     "number": "0.10", "cell_code": "7811", "low": Decimal("-18.0"), "high": Decimal("-16.0"),
+     "photo": "tech_room_0_10.webp",
+     "flag": "oneshot:tech_room_0_10_dec18", "photo_flag": "oneshot:tech_room_0_10_photo_dec18"},
 )
-SEED_FLAG = "oneshot:tech_rooms_seed_dec16"
-PHOTO_FLAG = "oneshot:tech_rooms_photo_dec16"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -88,44 +109,62 @@ def cell_ids(db: Session, codes) -> dict:
 
 # ── the seed ──────────────────────────────────────────────────────────────────
 
-def seed(db: Session) -> int:
-    """The SEED rooms that are not kept yet; how many were made. After it the
-    page owns the register — a room edited or removed there is never put back
-    (the caller's flag)."""
-    made = 0
-    for r in SEED:
-        place = {k: r[k] for k in PLACE_KEYS}
-        if db.query(TechRoom.id).filter_by(**place).first():
-            continue
-        db.add(TechRoom(**place, number=r["number"], cell_code=r["cell_code"], low=r["low"],
-                        high=r["high"], version=1))
-        made += 1
+def seed_room(db: Session, r: dict) -> int:
+    """One SEED room, unless its place already has a room; 1 when made. After
+    it the page owns the room — the caller's flag keeps it from coming back."""
+    place = {k: r[k] for k in PLACE_KEYS}
+    if db.query(TechRoom.id).filter_by(**place).first():
+        return 0
+    db.add(TechRoom(**place, number=r["number"], cell_code=r["cell_code"], low=r["low"],
+                    high=r["high"], version=1))
     db.flush()
-    return made
+    return 1
 
 
-def seed_photos(db: Session) -> int:
-    """The SEED rooms' photos, relayed to the archive channel like an upload.
-    Only onto a room with no photo yet; how many were stored. A relay Telegram
-    refuses stores nothing and is tried again at the next boot."""
+def seed_photo(db: Session, r: dict) -> int:
+    """One SEED room's door photo, relayed to the archive channel like an
+    upload — only onto that room with no photo yet; 1 when stored. A relay
+    Telegram refuses raises, stores nothing, and is tried at the next boot."""
     from app.services.leader_appeal_chat import relay_file
     from app.upload_guard import validate_chat_attachment
-    stored = 0
-    for r in SEED:
-        room = db.query(TechRoom).filter_by(**{k: r[k] for k in PLACE_KEYS}).first()
-        if room is None or db.query(TechFile.id).filter(TechFile.room_id == room.id).first():
-            continue
-        path = DATA_DIR / r["photo"]
-        data = path.read_bytes()
-        mime, _kind = validate_chat_attachment(path.name, data)
-        got = relay_file(data, path.name)
-        if not got:
-            raise RuntimeError(f"relay refused {path.name}")
-        db.add(TechFile(room_id=room.id, name=path.name, mime=mime, size=len(data),
-                        file_id=got[0], tg_message_id=got[1]))
-        stored += 1
+    room = db.query(TechRoom).filter_by(**{k: r[k] for k in PLACE_KEYS}).first()
+    if room is None or db.query(TechFile.id).filter(TechFile.room_id == room.id).first():
+        return 0
+    path = DATA_DIR / r["photo"]
+    data = path.read_bytes()
+    mime, _kind = validate_chat_attachment(path.name, data)
+    got = relay_file(data, path.name)
+    if not got:
+        raise RuntimeError(f"relay refused {path.name}")
+    db.add(TechFile(room_id=room.id, name=path.name, mime=mime, size=len(data),
+                    file_id=got[0], tg_message_id=got[1]))
     db.flush()
-    return stored
+    return 1
+
+
+def seed_pending(db: Session) -> list[str]:
+    """Every SEED room and photo whose own flag is not set yet: made, flagged,
+    committed one by one; what was done, for the boot log. A room's photo that
+    Telegram refuses leaves ITS flag unset (tried at the next boot) and never
+    stops the rooms after it."""
+    done = []
+    for r in SEED:
+        if not flagged(db, r["flag"]):
+            made = seed_room(db, r)
+            db.add(AppSetting(key=r["flag"], value=str(made)))
+            db.commit()
+            done.append(f"room {r['number']}: {'made' if made else 'place taken'}")
+        if not flagged(db, r["photo_flag"]):
+            try:
+                stored = seed_photo(db, r)
+            except Exception as exc:
+                db.rollback()
+                done.append(f"photo {r['number']}: not stored ({exc})")
+                continue
+            db.add(AppSetting(key=r["photo_flag"], value=str(stored)))
+            db.commit()
+            done.append(f"photo {r['number']}: {'stored' if stored else 'room has one or is gone'}")
+    return done
 
 
 def flagged(db: Session, key: str) -> bool:

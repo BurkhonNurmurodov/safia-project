@@ -15,8 +15,10 @@ import { TXT, fill } from "./techText";
 export { fill };
 
 export const API = "/api/technologists";
-// "filling" — «Начинка и хамирхона», added with the first cooling room (2026-12-16).
-export const DEPTS = ["dkk", "biscuit", "hot", "cold", "cake", "warehouse", "filling"];
+// "filling" — «Начинка и хамирхона», added with the first cooling room (2026-12-16);
+// "meat" — «Гўшт маҳсулотлари», with the freezer 0.12 (2026-12-18);
+// "pizza" — «П/ф пицца и самса», with the freezer 0.10 (2026-12-18).
+export const DEPTS = ["dkk", "biscuit", "hot", "cold", "cake", "warehouse", "filling", "meat", "pizza"];
 export const BLOCKS = ["A", "B"];
 export const FLOORS = ["0", "1", "2"];
 export const SLOTS = ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"];

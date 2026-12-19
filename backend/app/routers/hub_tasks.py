@@ -310,7 +310,7 @@ def _sniff(data: bytes, name: str) -> Optional[str]:
         return "application/pdf"
     if data[4:8] == b"ftyp" and ext in (".mp4", ".m4v", ".mov"):
         return "video/mp4"
-    if data.startswith(b"PK\x03\x04") and ext in (".docx", ".xlsx"):
+    if data.startswith(b"PK\x03\x04") and ext in (".docx", ".xlsx", ".pptx"):
         try:
             names = zipfile.ZipFile(io.BytesIO(data)).namelist()
         except zipfile.BadZipFile:
@@ -319,6 +319,8 @@ def _sniff(data: bytes, name: str) -> Optional[str]:
             return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         if ext == ".xlsx" and any(n.startswith("xl/") for n in names):
             return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if ext == ".pptx" and any(n.startswith("ppt/") for n in names):
+            return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         return None
     if ext == ".txt":
         try:

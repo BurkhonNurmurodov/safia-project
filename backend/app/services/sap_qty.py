@@ -247,9 +247,16 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
 # «SAP reja» read 0 — the v4.901.0 shift rule had zeroed it at a 22:41 upload —
 # and put BACK in v4.901.3 once it was restated: «Abdukarimov Sanjar should
 # work only with SAP, but just dont touch to the manual ones».
-LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon", "Maksumov Sanjar")
+# Aripova Manzura's unit joined on 2026-12-19 («close the page for writing
+# plan, in source which written SAP it should read sap plan, the manual part
+# they have to write it by themselves») — from THAT day: `LOCK_UNIT_FROM`
+# names a unit's own first day, so her 16–18 Dec keep the typed ПЛАН they
+# were read with.
+LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon", "Maksumov Sanjar",
+              "Aripova Manzura")
 LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}
 LOCK_FROM = date(2026, 12, 16)
+LOCK_UNIT_FROM = {"Aripova Manzura": date(2026, 12, 19)}
 _KMEMO = "sap_qty_lock_eras"
 
 
@@ -262,8 +269,18 @@ def lock_wcs(db: Session, mid) -> Optional[tuple]:
     return None
 
 
+def lock_from(db: Session, mid) -> date:
+    """The first day unit `mid`'s marks lock — its own, else `LOCK_FROM`."""
+    from app.services import sap_k3
+    for unit, first in LOCK_UNIT_FROM.items():
+        if sap_k3.named(db, mid, (unit,)):
+            return first
+    return LOCK_FROM
+
+
 def lock_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
-    """`line_eras` cut to the units of `LOCK_UNITS`, each span from `LOCK_FROM`."""
+    """`line_eras` cut to the units of `LOCK_UNITS`, each span from the unit's
+    `lock_from`."""
     if _KMEMO in db.info:
         return db.info[_KMEMO]
     from app.services import sap_k3
@@ -272,12 +289,13 @@ def lock_eras(db: Session) -> dict[int, dict[tuple[str, str, str], list]]:
         if not sap_k3.named(db, mid, LOCK_UNITS):
             continue
         wcs = lock_wcs(db, mid)
+        first = lock_from(db, mid)
         got = {}
         for k, spans in lines.items():
             if wcs is not None and k[0] not in wcs:
                 continue
-            cut = [(max(lo, LOCK_FROM), hi) for lo, hi in spans
-                   if hi is None or hi >= LOCK_FROM]
+            cut = [(max(lo, first), hi) for lo, hi in spans
+                   if hi is None or hi >= first]
             if cut:
                 got[k] = cut
         if got:
@@ -292,7 +310,29 @@ def locks_on(db: Session, mid, day) -> bool:
     if mid is None or day is None or day < LOCK_FROM:
         return False
     from app.services import sap_k3
-    return sap_k3.named(db, mid, LOCK_UNITS)
+    return sap_k3.named(db, mid, LOCK_UNITS) and day >= lock_from(db, mid)
+
+
+# ── …and on Erkanboyev Zafarjon's unit «Manba» is not his (2026-12-18) ──────
+# The operator: «for Erkanboyev Zafar's workload file take out only for him the
+# source column, and he cannot write in the plan which in source is written
+# SAP; in the manual part he has to be able to write». The plan half is the
+# lock above (`LOCK_UNITS`, since 16 Dec). This half: on a unit named in
+# `MANBA_HIDDEN` the «Manba» column is not drawn for anybody but an admin
+# (`page_admin` on the production page), and such a viewer may not switch a
+# line there either — so the brigadir cannot turn a «SAP» line «Qo'lda» to
+# type its ПЛАН. The marks stay as they are; admins still see and set them.
+# Aripova Manzura's unit too (2026-12-19, «take out the source column for
+# them») — locked from that day above.
+MANBA_HIDDEN = ("Erkanboyev Zafarjon", "Aripova Manzura")
+
+
+def manba_hidden(db: Session, mid) -> bool:
+    """Is «Manba» withheld from non-admins on unit `mid`?"""
+    if mid is None:
+        return False
+    from app.services import sap_k3
+    return sap_k3.named(db, mid, MANBA_HIDDEN)
 
 
 def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,

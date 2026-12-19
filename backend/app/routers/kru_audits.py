@@ -6,6 +6,12 @@ personal grant. It moved here from «Auditlar», which keeps the technical
 audits; the grants that opened «Auditlar»' KRU tab were copied onto this key
 once (`startup.kru_audits_grants`). «Yangilash» reads KRU's month from the
 panel with the login on the «Audit paneli» card, like «Auditlar» does.
+
+A brigadir (role `supervisor`, opened on 2026-12-19) reads ONLY their own
+unit — every endpoint forces `unit` to `m:<their unit>` — and reads only:
+«Yangilash» is refused, and so is «Tahlil» (`/analysis`, the same day) —
+the register is theirs, the analysis is not. A brigadir granted the page at "all" (a personal or
+position grant) and a page admin keep the whole plant, as before (`_own`).
 """
 import threading
 from datetime import date, datetime
@@ -50,6 +56,21 @@ def _filters(shift: Optional[int], unit: list[str], place: list[str], task: list
             "photo": photo if photo in ("yes", "no") else None, "day": d}
 
 
+def _own(db: Session, who: dict) -> Optional[str]:
+    """The unit key a viewer is held to, or None for the whole plant: a
+    brigadir reads their own unit, unless the page is theirs at "all"."""
+    from app.capabilities import page_admin, page_scope_is_all
+    if (who or {}).get("role") != "supervisor" or not who.get("role_id"):
+        return None
+    if page_admin(db, who, PAGE) or page_scope_is_all(db, who, PAGE):
+        return None
+    return f"m:{who['role_id']}"
+
+
+def _held(f: dict, own: Optional[str]) -> dict:
+    return {**f, "unit": [own]} if own else f
+
+
 def _f(shift: Optional[int] = None, unit: list[str] = Query(default=[]), place: list[str] = Query(default=[]),
        task: list[str] = Query(default=[]), inspector: list[str] = Query(default=[]),
        question: Optional[str] = None, top: bool = False, photo: Optional[str] = None,
@@ -59,24 +80,27 @@ def _f(shift: Optional[int] = None, unit: list[str] = Query(default=[]), place: 
 
 @router.get("/meta")
 def meta(date_from: Optional[str] = None, date_to: Optional[str] = None,
-         db: Session = Depends(get_db), _: dict = Depends(require_page(PAGE))):
+         db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
     d1, d2 = _period(date_from, date_to)
-    return {**pa.configured(db), "coverage": kru.coverage(db, d1, d2), "facets": kru.facets(db, d1, d2),
-            "first_day": pa.first_day(db, kru.KIND), "target": kru.TARGET}
+    own = _own(db, who)
+    return {**pa.configured(db), "coverage": kru.coverage(db, d1, d2), "facets": kru.facets(db, d1, d2, own),
+            "first_day": pa.first_day(db, kru.KIND), "target": kru.TARGET, "own_unit": own}
 
 
 @router.get("/rows")
 def rows(date_from: Optional[str] = None, date_to: Optional[str] = None, f: dict = Depends(_f),
          q: str = "", sort: str = "day", dir: str = "desc", page: int = 1,
          size: int = Query(default=50, ge=10, le=200),
-         db: Session = Depends(get_db), _: dict = Depends(require_page(PAGE))):
+         db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
     d1, d2 = _period(date_from, date_to)
-    return kru.rows(db, d1, d2, f, q=q[:200], sort=sort, desc=dir != "asc", page=page, size=size)
+    return kru.rows(db, d1, d2, _held(f, _own(db, who)), q=q[:200], sort=sort, desc=dir != "asc", page=page, size=size)
 
 
 @router.get("/analysis")
 def analysis(date_from: Optional[str] = None, date_to: Optional[str] = None, f: dict = Depends(_f),
-             db: Session = Depends(get_db), _: dict = Depends(require_page(PAGE))):
+             db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    if _own(db, who):                      # a brigadir reads the register only (2026-12-19)
+        raise HTTPException(status_code=403, detail="A brigadir reads the register only")
     d1, d2 = _period(date_from, date_to)
     return kru.analysis(db, d1, d2, f)
 
@@ -106,6 +130,8 @@ class RefreshIn(BaseModel):
 
 @router.post("/refresh")
 def refresh(body: RefreshIn, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    if _own(db, who):
+        raise HTTPException(status_code=403, detail="A brigadir reads this page only")
     d1, d2 = _period(body.date_from, body.date_to)
     months = pa.months_between(d1, d2)[-pa.MAX_MONTHS:]
     res = pa.refresh(db, [kru.KIND], months, actor=_who(who))
