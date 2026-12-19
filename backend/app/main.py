@@ -447,6 +447,8 @@ async def lifespan(app: FastAPI):
     later(tasker_results_open)            # 8 Dec: «Tasker natijalari» to every production role
     from app.startup import kru_audits_grants
     later(kru_audits_grants)              # 16 Dec: «KRU auditlari» opens to whoever opened «Auditlar»' KRU tab
+    from app.startup import kru_audits_supervisors
+    later(kru_audits_supervisors)         # 19 Dec: «KRU auditlari» to every brigadir, own unit, read-only
     from app.startup import guest_xasanov_tech_audit
     later(guest_xasanov_tech_audit)       # 30 Nov: a technologist's guest profile, «Jarimalar» only
     from app.startup import guest_erkinov_cells

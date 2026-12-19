@@ -19013,6 +19013,39 @@ def kru_audits_grants() -> None:
         db.close()
 
 
+# ── 19 Dec: «KRU auditlari» opens to every brigadir, their own unit only ────
+# The operator, 2026-12-19: «open KRU Auditlar page in quality app for all
+# supervisors, they have just see not edit, just see the scores of their own».
+# The role tick on the page matrix; the router holds a brigadir to `m:<unit>`
+# and refuses «Yangilash» (routers/kru_audits._own). Once, under a flag.
+KRU_AUDITS_SUPERVISORS_FLAG = "oneshot:kru_audits_supervisors_dec19"
+
+
+def kru_audits_supervisors() -> None:
+    from app.permissions import get_page_access, set_page_access
+
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=KRU_AUDITS_SUPERVISORS_FLAG).first():
+            return
+        matrix = get_page_access(db)
+        roles = list(matrix.get("kru-audits", []))
+        added = [] if "supervisor" in roles else ["supervisor"]
+        matrix["kru-audits"] = roles + added
+        db.add(AppSetting(key=KRU_AUDITS_SUPERVISORS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        set_page_access(db, matrix)          # commits the flag with the matrix
+        print(f"[startup] kru-audits opened to supervisors: + {added or 'nothing (already open)'}")
+        _dm_report("ok", "«KRU auditlari» brigadirlarga ochildi",
+                   status="Har bir brigadir faqat o'z bo'linmasining ballarini ko'radi, tahrirlay olmaydi",
+                   rows=[("➕", "Qo'shildi", "Brigadir" if added else "allaqachon ochiq edi")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] kru-audits supervisors failed: {exc}")
+        _dm_report("fail", "«KRU auditlari» brigadirlarga ochilmadi", error=exc)
+    finally:
+        db.close()
+
+
 # ── 17 Dec: Artikova Masuda's second-shift team A1280 = a copy of A1281 ─────
 # The operator, 2026-12-17: «open new team for Artikova Masuda for her workload
 # file, and copy all her products from A1281 team … the new team should be

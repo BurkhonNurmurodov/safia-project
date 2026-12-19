@@ -318,6 +318,26 @@ a unit of its own · above a cell, the average of the cells' averages.
   **the sections** (a treemap; tile labels cut, not
   shrunk, and inked white or near-black by contrast, `kruUtil.inkOn`).
 
+## «KRU auditlari» open to every brigadir — their own unit, read-only (2026-12-19)
+
+The operator: «open KRU Auditlar page in quality app for all supervisors, they
+have just see not edit, just see the scores of their own».
+
+- **The role tick**: `supervisor` added to the page matrix's `kru-audits` once
+  (`startup.kru_audits_supervisors`, `oneshot:kru_audits_supervisors_dec19`).
+- **Their own unit only**: `routers/kru_audits._own` holds a brigadir to
+  `m:<their unit id>` (the payload's `role_id`) on `meta`, `rows` and
+  `analysis` — whatever `unit` the request names — and `kru.facets(…, unit)`
+  lists only that unit's places and counts only its minuses for the section
+  and inspector filters. The unit is still VERIFIX's ownership (below): a
+  cell Verifix puts under another brigadir is not theirs here.
+- **Read-only**: `POST /refresh` answers 403 to them; the page hides
+  «Yangilash» (also on the never-read screen) and the «Bo'linma» filter when
+  `meta.own_unit` is set.
+- A brigadir holding the page at "all" (a personal or position grant, the
+  16 Dec copy) or a page admin is not held — `page_scope_is_all` /
+  `page_admin`, as before.
+
 ## «KRU auditlari»' units are Verifix's (`kru_audits.Org`, 2026-12-17)
 
 The operator, on «Tahlil»'s «Bo'linmalar» (Aripova Manzura's three cells):

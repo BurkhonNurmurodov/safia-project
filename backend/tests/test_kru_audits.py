@@ -139,6 +139,13 @@ class KruAuditsTest(unittest.TestCase):
                          {p["key"] for p in F["places"] if p["kind"] in ("axo", "other")})
         self.assertEqual({u["key"] for u in F["units"]}, {"m:7", "m:9", "axo", "other"})
 
+    def test_a_brigadirs_filters_list_only_their_unit(self):
+        F = kru.facets(self.db, D1, D2, "m:9")
+        self.assertEqual({u["key"] for u in F["units"]}, {"m:9"})
+        self.assertEqual({p["key"] for p in F["places"]}, {"c:7331"})
+        whole = sum(x["count"] for x in kru.facets(self.db, D1, D2)["task"])
+        self.assertLess(sum(x["count"] for x in F["task"]), whole)
+
 
 
 # The Verifix org the next class stores: 9422 under Axmedova (tied to unit 7),
@@ -290,3 +297,25 @@ class KruVerifixUnitsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KruBrigadirHeldTest(unittest.TestCase):
+    """A brigadir reads their own unit and refreshes nothing (2026-12-19)."""
+
+    def _own(self, who, admin=False, all_=False):
+        from app.routers import kru_audits as r
+        with mock.patch("app.capabilities.page_admin", return_value=admin), \
+             mock.patch("app.capabilities.page_scope_is_all", return_value=all_):
+            return r._own(None, who)
+
+    def test_a_brigadir_is_held_to_their_unit(self):
+        from app.routers import kru_audits as r
+        own = self._own({"role": "supervisor", "role_id": 9})
+        self.assertEqual(own, "m:9")
+        self.assertEqual(r._held(_f(unit=["m:7", "axo"]), own)["unit"], ["m:9"])
+
+    def test_others_and_whole_plant_grants_are_not_held(self):
+        self.assertIsNone(self._own({"role": "admin"}))
+        self.assertIsNone(self._own({"role": "shift_manager", "role_id": 3}))
+        self.assertIsNone(self._own({"role": "supervisor", "role_id": 9}, all_=True))
+        self.assertIsNone(self._own({"role": "supervisor", "role_id": 9}, admin=True))
