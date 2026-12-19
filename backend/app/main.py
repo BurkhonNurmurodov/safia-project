@@ -1973,6 +1973,10 @@ app.include_router(hub_sync_router.ext)
 app.include_router(hub_sync_router.router)
 from app.routers import hub_tasks as hub_tasks_router  # noqa: E402
 app.include_router(hub_tasks_router.router)
+# «Attestatsiya (learn)» (/panel/attest, docs/attestation.md): the key to
+# learn.safiabakery.uz's factory attestation scores and a connection test.
+from app.routers import learn_attest as learn_attest_router  # noqa: E402
+app.include_router(learn_attest_router.router)
 # «Telegram → Claude» (2026-12-18, docs/telegram-claude.md): a person's own
 # Telegram account used by Claude through an MCP connector — the page's API,
 # the OAuth server claude.ai signs in through, and the MCP endpoint itself.

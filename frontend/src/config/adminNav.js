@@ -4,7 +4,7 @@
 // page map); the sidebar, the header search, the launcher tile and the browser
 // tab title all derive from this list. Never keep a second copy.
 import {
-  ArrowLeftRight, BellRing, Building2, CalendarDays, CircleSlash, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, FlaskConical, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
+  ArrowLeftRight, Award, BellRing, Building2, CalendarDays, CircleSlash, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, FlaskConical, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
 } from "lucide-react";
 
 // The admin app's home; /panel/<id> is a page. The old single page,
@@ -132,6 +132,11 @@ export const ADMIN_NAV = [
   // login — the report has no API (docs/tasker.md). No capKey: the login is a
   // person's panel account (grantable: `admin.tab.sdpanel`).
   { id: "sdpanel",      group: "adm-links",   Icon: ShieldCheck,    labelKey: "admin.tabSdPanel",      descKey: "admin.desc.sdpanel" },
+  // «Attestatsiya (learn)» — the key to learn.safiabakery.uz's factory
+  // attestation scores and a connection test that shows what the API sends
+  // (docs/attestation.md). No capKey: the key reads every konditer's, leader's
+  // and brigadir's test results (grantable: `admin.tab.attest`).
+  { id: "attest",       group: "adm-links",   Icon: Award,          labelKey: "admin.tabAttest",       descKey: "admin.desc.attest" },
   // «Trello» — the API key and the (sealed) token /trello reads boards with,
   // the boards it reads and what «done» means on each. No capKey: the token
   // reads every board its Trello member can open (grantable: `admin.tab.trello`).

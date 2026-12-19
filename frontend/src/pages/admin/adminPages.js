@@ -27,6 +27,7 @@ export const ADMIN_PAGES = {
   tasker:        lazyWithReload(() => import("./TaskerSettings")),
   hub:           lazyWithReload(() => import("./HubSettings")),
   sdpanel:       lazyWithReload(() => import("./SdPanelSettings")),
+  attest:        lazyWithReload(() => import("./AttestSettings")),
   "test-profiles": lazyWithReload(() => import("./TestProfiles")),
   aikeys:        lazyWithReload(() => import("./AiKeys")),
   trello:        lazyWithReload(() => import("./TrelloSettings")),

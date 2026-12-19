@@ -236,7 +236,7 @@ def page_admin_cap(page: str) -> str:
 ADMIN_TABS = (
     "attendance", "production", "broadcast", "orgchart", "permissions",
     "idleowners", "verifixsync", "data", "aikeys", "tasker", "hub", "sdpanel",
-    "trello", "notiontracker", "ovens", "logs", "lostworkers", "translations",
+    "attest", "trello", "notiontracker", "ovens", "logs", "lostworkers", "translations",
     "test-profiles", "dbdump",
 )
 
