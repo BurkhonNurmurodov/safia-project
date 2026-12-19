@@ -389,6 +389,20 @@ def _dialog_out(d) -> dict:
         if m.out:
             last["out"] = True
         out["last"] = last
+    draft = _draft_out(getattr(d, "draft", None))
+    if draft:
+        out["draft"] = draft
+    return out
+
+
+def _draft_out(draft) -> Optional[dict]:
+    """The person's unsent text in a chat, as Telegram keeps it in the cloud — whole, never cut:
+    it is the text they mean to finish. None for a chat with no draft."""
+    if draft is None or getattr(draft, "is_empty", True):
+        return None
+    out = {"text": draft.raw_text or draft.text, "date": _dt(draft.date)}
+    if draft.reply_to_msg_id:
+        out["reply_to"] = draft.reply_to_msg_id
     return out
 
 
@@ -413,21 +427,26 @@ async def t_whoami(_client, args, ctx):
 async def t_list_chats(client, args, ctx):
     limit = a_int(args, "limit", 30, 1, 100)
     unread_only = a_bool(args, "unread_only")
+    drafts_only = a_bool(args, "drafts_only")
     archived = a_bool(args, "archived")
+    # A draft can sit in either folder, so a draft search reads both unless «archived» was asked.
+    folder = None if drafts_only and args.get("archived") is None else archived
     q = a_str(args, "query", max_len=100).strip().casefold()
     want = a_str(args, "type", "all", max_len=10).strip().lower() or "all"
     if want not in ("all", "user", "bot", "group", "channel"):
         raise _bad("«type» is all, user, bot, group or channel.")
-    filtering = unread_only or q or want != "all"
+    filtering = unread_only or drafts_only or q or want != "all"
     out, scanned = [], 0
     async for d in client.iter_dialogs(limit=None if filtering else limit + len(ctx["excluded"]),
-                                       archived=archived):
+                                       archived=folder):
         scanned += 1
         if filtering and scanned > 1500:
             break
         if d.id in ctx["excluded"]:
             continue
         if unread_only and not (d.unread_count or getattr(d, "unread_mentions_count", 0)):
+            continue
+        if drafts_only and not _draft_out(getattr(d, "draft", None)):
             continue
         if q and q not in (d.name or "").casefold():
             continue
@@ -914,10 +933,14 @@ TOOLS: list[Tool] = [
          "sending & managing is allowed, and how many chats the owner excluded. Call it first if unsure.",
          _schema({}), t_whoami, needs_client=False),
     Tool("telegram_list_chats", "List chats",
-         "The account's chats, newest activity first: id, title, type, unread count and the last message. "
-         "Filter by unread, title text or type. Use the returned id in the other tools.",
+         "The account's chats, newest activity first: id, title, type, unread count, the last message "
+         "and the person's unsent draft where a chat holds one (`draft`: its whole text and when it was "
+         "saved). Filter by unread, drafts, title text or type. Use the returned id in the other tools.",
          _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Default 30."},
                   "unread_only": {"type": "boolean"},
+                  "drafts_only": {"type": "boolean",
+                                  "description": "Only chats holding an unsent draft — both the main list and the "
+                                                 "archived folder unless «archived» is given."},
                   "query": {"type": "string", "description": "Only chats whose title contains this."},
                   "type": {"type": "string", "enum": ["all", "user", "bot", "group", "channel"]},
                   "archived": {"type": "boolean", "description": "The archived folder instead of the main list."}}),
