@@ -7374,8 +7374,10 @@ class HubOutbox(Base):
 class TgcAccount(Base):
     """One PROFILE's Telegram account, logged in as a userbot (Telethon).
 
-    The session string is SEALED (``web_auth.seal_password``) — whoever holds
-    it holds the account. While a login is under way the phone and Telegram's
+    The session string is SEALED with the profile's own vault key
+    (``services/tg_vault.py`` — the server's key before 2026-12-19; a row
+    still under it is re-sealed when its person sets a lock) — whoever holds
+    it holds the account, so it opens only while the person's lock is open. While a login is under way the phone and Telegram's
     ``phone_code_hash`` wait here (the phone sealed too); once connected only a
     masked phone is kept. ``allow_write`` is the person's own switch: off, every
     tool that sends or changes something is refused (the operator, 2026-12-18:
@@ -7402,6 +7404,44 @@ class TgcAccount(Base):
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     last_error = Column(String(300), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TgcVault(Base):
+    """The LOCK on one profile's Telegram (`services/tg_vault.py`,
+    2026-12-19). The session is sealed with the profile's own vault key, which
+    the server holds READABLY only while the person has the lock OPEN
+    (``open_sealed`` — the key sealed with the server key; wiped on «Yopish»).
+    Closed, nothing on the server opens the session. ``fails`` / ``wait_until``
+    slow down wrong passphrases."""
+    __tablename__ = "tgc_vaults"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, unique=True)
+    open_sealed = Column(Text, nullable=True)
+    opened_at = Column(DateTime(timezone=True), nullable=True)
+    opened_with = Column(Integer, nullable=True)      # tgc_vault_keys.id
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    fails = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    wait_until = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TgcVaultKey(Base):
+    """One way the person opens their lock: a PASSKEY (WebAuthn PRF — the
+    secret comes from the device after Face ID / fingerprint) or a PASSPHRASE
+    (scrypt). ``wrapped`` is the vault key sealed with what that way derives;
+    the derived secret itself is never stored."""
+    __tablename__ = "tgc_vault_keys"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    kind = Column(String(12), nullable=False)          # passkey | passphrase
+    label = Column(String(120), nullable=True)
+    credential_id = Column(String(1400), nullable=True)  # passkey: base64url raw id
+    salt = Column(String(64), nullable=False)          # PRF salt / scrypt salt, base64
+    wrapped = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class TgcExcludedChat(Base):

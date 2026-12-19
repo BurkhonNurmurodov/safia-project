@@ -285,8 +285,17 @@ class Flow(unittest.TestCase):
                                                "params": {"name": "telegram_whoami", "arguments": {}}})
         self.assertTrue(res["result"]["isError"])
 
-        # connected but READ-ONLY → a write tool is refused before Telegram is reached
+        # connected but no lock yet → every tool is refused, even whoami
         self.db.add(TgcAccount(profile_key=self.pk, status="connected", allow_write=False))
+        self.db.commit()
+        res = tg_mcp.handle_one(self.db, tok, {"jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                                               "params": {"name": "telegram_whoami", "arguments": {}}})
+        self.assertTrue(res["result"]["isError"])
+        self.assertIn("no lock", res["result"]["content"][0]["text"])
+
+        # connected, lock OPEN but READ-ONLY → a write tool is refused before Telegram is reached
+        from app.services import tg_vault
+        tg_vault.add_key(self.db, self.pk, "passphrase", passphrase="correct horse battery")
         self.db.commit()
         res = tg_mcp.handle_one(self.db, tok, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
             "name": "telegram_send_message", "arguments": {"chat": "@team", "text": "hello there"}}})
@@ -325,6 +334,155 @@ class Flow(unittest.TestCase):
             mcp_oauth.revoke_connection(self.db, self.pk, c["id"])
         self.db.commit()
         self.assertIsNone(mcp_oauth.bearer(self.db, new["access_token"]))
+
+
+class VaultCipher(unittest.TestCase):
+    """The lock's cipher: a vault seal opens with its own key only, and never
+    as a server seal (or the other way round)."""
+
+    def test_round_trip_and_wrong_key(self):
+        from app.services import tg_vault
+        k1, k2 = secrets.token_bytes(32), secrets.token_bytes(32)
+        sealed = tg_vault.seal(k1, b"1BVtsOK8Bu2...session")
+        self.assertTrue(tg_vault.is_vault_sealed(sealed))
+        self.assertEqual(tg_vault.unseal(k1, sealed), b"1BVtsOK8Bu2...session")
+        self.assertIsNone(tg_vault.unseal(k2, sealed))
+        self.assertIsNone(tg_vault.unseal(k1, sealed[:-6] + "AAAAA="))
+
+    def test_vault_and_server_seals_do_not_cross(self):
+        from app.services import tg_vault
+        from app.web_auth import open_password, seal_password
+        k = secrets.token_bytes(32)
+        self.assertIsNone(open_password(tg_vault.seal(k, b"x")))
+        self.assertIsNone(tg_vault.unseal(k, seal_password("x")))
+        self.assertFalse(tg_vault.is_vault_sealed(seal_password("x")))
+
+    def test_ways_in_derive_their_own_keys(self):
+        from app.services import tg_vault
+        from app.services.tg_userbot import TgcError
+        salt = secrets.token_bytes(16)
+        a = tg_vault._kek_passphrase("correct horse battery", salt)
+        self.assertEqual(a, tg_vault._kek_passphrase("correct horse battery", salt))
+        self.assertNotEqual(a, tg_vault._kek_passphrase("correct horse batterY", salt))
+        self.assertNotEqual(a, tg_vault._kek_passphrase("correct horse battery", secrets.token_bytes(16)))
+        with self.assertRaises(TgcError):
+            tg_vault._kek_passkey(b"short")
+        self.assertEqual(len(tg_vault._kek_passkey(secrets.token_bytes(32))), 32)
+
+
+class Vault(unittest.TestCase):
+    """The lock end to end on the services: set → the old server-sealed
+    session adopted → close → nothing opens it → open (passphrase, passkey)
+    → wrong answers slowed down → the last way in kept."""
+
+    PASS = "correct horse battery staple"
+
+    @classmethod
+    def setUpClass(cls):
+        from app.models import RoleProfile
+        cls.pg = pg_scratch.ScratchDB()
+        cls.db = cls.pg.Session()
+        p = RoleProfile(role="admin", name="Admin Two")
+        cls.db.add(p)
+        cls.db.commit()
+        cls.pk = f"admin:{p.id}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.db.close()
+        cls.pg.drop()
+
+    def test_lock_cycle(self):
+        from app.models import TgcAccount, TgcVault
+        from app.services import tg_vault
+        from app.services.tg_userbot import TgcError
+        from app.web_auth import seal_password
+
+        acc = TgcAccount(profile_key=self.pk, status="connected", session_sealed=seal_password("SESSION-1"),
+                         entities=[[42, 7, "team", None, "Team"]])
+        self.db.add(acc)
+        self.db.commit()
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.key_for(self.db, self.pk)
+        self.assertEqual(cm.exception.code, "vault_none")
+
+        # a passphrase shorter than 12 is refused; the first good one creates the lock, OPEN
+        with self.assertRaises(TgcError):
+            tg_vault.add_key(self.db, self.pk, "passphrase", passphrase="short")
+        self.db.rollback()
+        tg_vault.add_key(self.db, self.pk, "passphrase", passphrase=self.PASS)
+        self.db.commit()
+        st = tg_vault.state(self.db, self.pk)
+        self.assertTrue(st["set"] and st["open"])
+        dk = tg_vault.key_for(self.db, self.pk)
+
+        # the old server-sealed session and the peer cache are now under the vault key
+        self.db.refresh(acc)
+        self.assertTrue(tg_vault.is_vault_sealed(acc.session_sealed))
+        self.assertEqual(tg_vault.open_session(self.db, acc, dk), ("SESSION-1", False))
+        self.assertEqual(tg_vault.open_entities(acc, dk), [[42, 7, "team", None, "Team"]])
+        self.assertNotIn("team", str(acc.entities))
+
+        # a passkey: the device's PRF secret wraps the same key
+        prf = secrets.token_bytes(32)
+        cid = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
+        k_pk = tg_vault.add_key(self.db, self.pk, "passkey", label="iPhone", credential_id=cid,
+                                salt=base64.b64encode(secrets.token_bytes(32)).decode(),
+                                prf=base64.b64encode(prf).decode())
+        self.db.commit()
+        with self.assertRaises(TgcError):      # the same passkey twice
+            tg_vault.add_key(self.db, self.pk, "passkey", credential_id=cid,
+                             salt=base64.b64encode(secrets.token_bytes(32)).decode(),
+                             prf=base64.b64encode(prf).decode())
+        self.db.rollback()
+
+        # CLOSED: nothing opens the session, and the server keeps no readable key
+        self.assertTrue(tg_vault.close_lock(self.db, self.pk))
+        self.db.commit()
+        v = self.db.query(TgcVault).filter(TgcVault.profile_key == self.pk).one()
+        self.assertIsNone(v.open_sealed)
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.key_for(self.db, self.pk)
+        self.assertEqual(cm.exception.code, "locked")
+        with self.assertRaises(TgcError):      # a new way in needs the lock open
+            tg_vault.add_key(self.db, self.pk, "passphrase", passphrase="another long phrase")
+        self.db.rollback()
+
+        # open with the passkey's secret; a wrong secret does not
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.open_lock(self.db, self.pk, key_id=k_pk.id, prf=base64.b64encode(secrets.token_bytes(32)).decode())
+        self.assertEqual(cm.exception.code, "vault_wrong")
+        self.db.commit()
+        tg_vault.open_lock(self.db, self.pk, key_id=k_pk.id, prf=base64.b64encode(prf).decode())
+        self.db.commit()
+        self.assertEqual(tg_vault.key_for(self.db, self.pk), dk)
+
+        # wrong passphrases: FAILS_ALLOWED in a row, then a wait — even for the right one
+        tg_vault.close_lock(self.db, self.pk)
+        self.db.commit()
+        for _ in range(tg_vault.FAILS_ALLOWED):
+            with self.assertRaises(TgcError):
+                tg_vault.open_lock(self.db, self.pk, passphrase="not the phrase at all")
+            self.db.commit()
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.open_lock(self.db, self.pk, passphrase=self.PASS)
+        self.assertEqual(cm.exception.code, "vault_wait")
+        v.wait_until = None
+        self.db.commit()
+        tg_vault.open_lock(self.db, self.pk, passphrase=self.PASS)
+        self.db.commit()
+        self.assertEqual(tg_vault.key_for(self.db, self.pk), dk)
+
+        # the last way in is kept; the lock is not forgotten while it guards an account
+        ks = tg_vault.keys(self.db, self.pk)
+        tg_vault.remove_key(self.db, self.pk, ks[0].id)
+        self.db.commit()
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.remove_key(self.db, self.pk, ks[1].id)
+        self.assertEqual(cm.exception.code, "vault_last_key")
+        with self.assertRaises(TgcError) as cm:
+            tg_vault.reset(self.db, self.pk)
+        self.assertEqual(cm.exception.code, "vault_has_account")
 
 
 if __name__ == "__main__":

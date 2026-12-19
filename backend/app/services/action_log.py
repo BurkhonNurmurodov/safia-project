@@ -634,6 +634,11 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/tg-claude/write",                      "config", "tgc.write_set"),
     (("PUT",),    "/api/tg-claude/excluded",                   "config", "tgc.excluded_set"),
     (("PUT",),    "/api/tg-claude/api",                        "config", "tgc.api_saved"),
+    (("POST",),   "/api/tg-claude/vault/keys",                 "sessions", "tgc.vault_key_added"),
+    (("DELETE",), "/api/tg-claude/vault/keys/{}",              "sessions", "tgc.vault_key_removed"),
+    (("POST",),   "/api/tg-claude/vault/open",                 "sessions", "tgc.vault_opened"),
+    (("POST",),   "/api/tg-claude/vault/close",                "sessions", "tgc.vault_closed"),
+    (("POST",),   "/api/tg-claude/vault/reset",                "sessions", "tgc.vault_reset"),
 
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),

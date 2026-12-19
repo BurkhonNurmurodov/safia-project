@@ -2,8 +2,12 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Send, ShieldCheck, EyeOff, Plug, History, KeyRound, Copy, Check, LogOut, AlertTriangle, Info, X, ListChecks,
+  Lock, LockOpen, Fingerprint, Trash2, ExternalLink, Plus,
 } from "lucide-react";
 import api from "../utils/api";
+import { inAndroidApp, inTelegram } from "../utils/session";
+import { openExternal } from "../utils/openLink";
+import ActionMenu from "../components/ui/ActionMenu";
 import { useLang } from "../context/LangContext";
 import { copyText } from "../utils/copyText";
 import Layout from "../components/layout/Layout";
@@ -28,6 +32,11 @@ import { useToast } from "../components/ui/Toast";
  * invisible to Claude. Below: the Claude connections (each revocable) and
  * what Claude did (tool and chat, never a message's text). The page's admins
  * also keep the platform's Telegram API application (api_id / api_hash).
+ *
+ * «Qulf» (2026-12-19, services/tg_vault.py) sits above all of it: the
+ * session is sealed with the person's OWN key, opened by their passkey or
+ * passphrase and closed by them alone — closed, nobody (Claude, a developer,
+ * the server) can open their Telegram.
  */
 
 const QK = ["tg-claude"];
@@ -36,7 +45,7 @@ const cardStyle = { background: "var(--bg-card)", border: "1px solid var(--borde
 const inputCls = "w-full px-3 py-2 rounded-xl text-base md:text-sm outline-none";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 const fill = (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => (p[k] ?? ""));
-const HUE = { account: "#3b82f6", perm: "#6366f1", ex: "#a855f7", claude: "#f97316", log: "#14b8a6", api: "#64748b" };
+const HUE = { lock: "#e11d48", account: "#3b82f6", perm: "#6366f1", ex: "#a855f7", claude: "#f97316", log: "#14b8a6", api: "#64748b" };
 
 const MONTHS = {
   en:      ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -91,6 +100,369 @@ function Note({ tone = "info", children }) {
   );
 }
 
+// ── the lock (services/tg_vault.py) ──────────────────────────────────────────
+// A passkey here is WebAuthn's PRF extension: after Face ID / a fingerprint
+// the device hands out a secret tied to the passkey and a salt we keep; the
+// server unwraps the vault key with it and never stores it. Nothing is
+// verified by signature — a wrong secret simply does not open the lock.
+
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64u = (buf) => b64(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function unb64(s) {
+  const t = String(s || "").replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(t + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+}
+const rnd = (n = 32) => crypto.getRandomValues(new Uint8Array(n));
+
+/** Where a passkey can be made and used: "ok", or why not here. */
+function passkeyWhere() {
+  if (typeof window === "undefined" || !window.PublicKeyCredential || !navigator.credentials?.create
+      || !window.isSecureContext) return "none";
+  if (inTelegram()) return "telegram";
+  if (inAndroidApp()) return "android";
+  return "ok";
+}
+
+function deviceLabel() {
+  const ua = navigator.userAgent || "";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Android/.test(ua)) return "Android";
+  if (/Mac OS X|Macintosh/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows";
+  return "Passkey";
+}
+
+async function prfKnownMissing() {
+  try {
+    const caps = await window.PublicKeyCredential.getClientCapabilities?.();
+    return !!caps && "extension:prf" in caps && !caps["extension:prf"];
+  } catch { return false; }
+}
+
+/** Make a passkey and read its PRF secret once — what the server wraps the key with. */
+async function makePasskey({ userHandle, userName, exclude }) {
+  if (await prfKnownMissing()) throw new Error("prf_unsupported");
+  const salt = rnd();
+  const rpId = window.location.hostname;
+  const cred = await navigator.credentials.create({ publicKey: {
+    rp: { id: rpId, name: "Safia IMS — Telegram" },
+    user: { id: unb64(userHandle), name: userName, displayName: userName },
+    challenge: rnd(),
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+    excludeCredentials: exclude.map((id) => ({ type: "public-key", id: unb64(id) })),
+    timeout: 120000,
+    extensions: { prf: { eval: { first: salt } } },
+  } });
+  const ext = cred.getClientExtensionResults?.() || {};
+  if (ext.prf && ext.prf.enabled === false) throw new Error("prf_unsupported");
+  let out = ext.prf?.results?.first;
+  if (!out) {
+    const a = await navigator.credentials.get({ publicKey: {
+      rpId, challenge: rnd(), userVerification: "required", timeout: 120000,
+      allowCredentials: [{ type: "public-key", id: cred.rawId }],
+      extensions: { prf: { eval: { first: salt } } },
+    } });
+    out = a.getClientExtensionResults?.()?.prf?.results?.first;
+  }
+  if (!out) throw new Error("prf_unsupported");
+  return { credential_id: b64u(cred.rawId), salt: b64(salt), prf: b64(out) };
+}
+
+/** Ask the device for the secret of any of the person's passkeys. */
+async function readPasskey(passkeys) {
+  const a = await navigator.credentials.get({ publicKey: {
+    rpId: window.location.hostname, challenge: rnd(), userVerification: "required", timeout: 120000,
+    allowCredentials: passkeys.map((k) => ({ type: "public-key", id: unb64(k.credential_id) })),
+    extensions: { prf: { evalByCredential: Object.fromEntries(passkeys.map((k) => [k.credential_id, { first: unb64(k.salt) }])) } },
+  } });
+  const out = a.getClientExtensionResults?.()?.prf?.results?.first;
+  const key = passkeys.find((k) => k.credential_id === b64u(a.rawId));
+  if (!out || !key) throw new Error("prf_unsupported");
+  return { key_id: key.id, prf: b64(out) };
+}
+
+function StatusRow({ icon: Icon, ink, bg, title, sub }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: "var(--bg-inner)" }}>
+      <span className="w-9 h-9 rounded-full grid place-items-center flex-shrink-0" style={{ background: bg }}>
+        <Icon size={17} style={{ color: ink }} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>{title}</div>
+        {sub && <div className="text-xs" style={{ color: "var(--text-3)" }}>{sub}</div>}
+      </div>
+    </div>
+  );
+}
+
+function PassphraseForm({ mode, busy, onSubmit, onCancel, error }) {
+  const { t } = useLang();
+  const [p1, setP1] = useState("");
+  const [p2, setP2] = useState("");
+  const making = mode !== "open";
+  const short = making && p1 && p1.length < 12;
+  const differ = making && p2 && p1 !== p2;
+  const ok = making ? p1.length >= 12 && p1 === p2 : !!p1;
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(p1, () => { setP1(""); setP2(""); }); }}>
+      <div className={making ? "grid sm:grid-cols-2 gap-3" : ""}>
+        <FormField label={t(making ? "tgc.lock.newPass" : "tgc.lock.pass")}
+          error={short ? t("tgc.err.vault_pass_short") : (!making ? error : null)}>
+          <input className={inputCls} style={inputStyle} type="password" value={p1} onChange={(e) => setP1(e.target.value)}
+            autoComplete={making ? "new-password" : "current-password"} />
+        </FormField>
+        {making && (
+          <FormField label={t("tgc.lock.repeatPass")} error={differ ? t("tgc.lock.passDiffer") : error}>
+            <input className={inputCls} style={inputStyle} type="password" value={p2} onChange={(e) => setP2(e.target.value)}
+              autoComplete="new-password" />
+          </FormField>
+        )}
+      </div>
+      {making && <p className="text-[11px]" style={{ color: "var(--text-3)" }}>{t("tgc.lock.passHint")}</p>}
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button variant="secondary" onClick={onCancel}>{t("common.cancel")}</Button>}
+        <Button type="submit" variant="primary" icon={making ? <KeyRound size={14} /> : <LockOpen size={14} />}
+          loading={busy} disabled={!ok}>
+          {t(mode === "open" ? "tgc.lock.open" : mode === "create" ? "tgc.lock.setPass" : "tgc.lock.addPass")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function PasskeyHere({ where }) {
+  const { t } = useLang();
+  if (where === "ok") return null;
+  if (where === "none") return <Note>{t("tgc.lock.pkNone")}</Note>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Note>{t("tgc.lock.pkBrowser")}</Note>
+      <Button variant="secondary" icon={<ExternalLink size={14} />} onClick={() => openExternal(window.location.href)}>
+        {t("tgc.lock.inBrowser")}
+      </Button>
+    </div>
+  );
+}
+
+function LockCard({ data, onState, toast }) {
+  const { t, lang } = useLang();
+  const err = useErr();
+  const v = data.vault || { set: false, open: false, keys: [] };
+  const imp = data.impersonated;
+  const acc = data.account || { status: "none" };
+  const where = passkeyWhere();
+  const passkeys = (v.keys || []).filter((k) => k.kind === "passkey");
+  const hasPass = (v.keys || []).some((k) => k.kind === "passphrase");
+  const [fieldErr, setFieldErr] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [askRemove, setAskRemove] = useState(null);
+  const [askReset, setAskReset] = useState(false);
+
+  const post = (path, body) => api.post(`/api/tg-claude/vault/${path}`, body).then((r) => r.data);
+  const pkErr = (e) => {
+    const name = e?.name || "";
+    if (e?.message === "prf_unsupported") return t("tgc.lock.pkNoPrf");
+    if (name === "NotAllowedError" || name === "AbortError") return t("tgc.lock.pkCancelled");
+    if (name === "InvalidStateError") return t("tgc.lock.pkExists");
+    if (name === "SecurityError" || name === "NotSupportedError") return t("tgc.lock.pkNone");
+    return err(e);
+  };
+  const done = (msg) => (d) => { setFieldErr(null); setAdding(false); onState(d); if (msg) toast(msg, "success"); };
+
+  const addPasskey = useMutation({
+    mutationFn: async () => {
+      const made = await makePasskey({
+        userHandle: v.user_handle, userName: data.profile_name || acc.name || "Safia IMS",
+        exclude: passkeys.map((k) => k.credential_id),
+      });
+      return post("keys", { kind: "passkey", label: deviceLabel(), ...made });
+    },
+    onSuccess: done(v.set ? t("tgc.lock.added") : t("tgc.lock.created")),
+    onError: (e) => setFieldErr(pkErr(e)),
+  });
+  const addPass = useMutation({
+    mutationFn: ({ p }) => post("keys", { kind: "passphrase", passphrase: p }),
+    onSuccess: (d, { clear }) => { clear(); done(v.set ? t("tgc.lock.added") : t("tgc.lock.created"))(d); },
+    onError: (e) => setFieldErr(err(e)),
+  });
+  const openPk = useMutation({
+    mutationFn: async () => post("open", await readPasskey(passkeys)),
+    onSuccess: done(t("tgc.lock.opened")),
+    onError: (e) => setFieldErr(pkErr(e)),
+  });
+  const openPass = useMutation({
+    mutationFn: ({ p }) => post("open", { passphrase: p }),
+    onSuccess: (d, { clear }) => { clear(); done(t("tgc.lock.opened"))(d); },
+    onError: (e) => setFieldErr(err(e)),
+  });
+  const close = useMutation({
+    mutationFn: () => post("close"),
+    onSuccess: done(t("tgc.lock.closedToast")),
+    onError: (e) => setFieldErr(err(e)),
+  });
+  const remove = useMutation({
+    mutationFn: (id) => api.delete(`/api/tg-claude/vault/keys/${id}`).then((r) => r.data),
+    onSuccess: (d) => { setAskRemove(null); onState(d); },
+  });
+  const reset = useMutation({
+    mutationFn: () => post("reset"),
+    onSuccess: (d) => { setAskReset(false); onState(d); },
+  });
+
+  const status = !v.set ? { text: t("tgc.lock.stNone"), ink: "var(--text-3)" }
+    : v.open ? { text: t("tgc.lock.stOpen"), ink: "var(--status-warn)" }
+      : { text: t("tgc.lock.stClosed"), ink: "var(--status-ok)" };
+  const waitNote = v.wait_until ? <Note tone="warn">{fill(t("tgc.lock.wait"), { d: when(v.wait_until, lang) })}</Note> : null;
+  const errNote = fieldErr ? <Note tone="bad">{fieldErr}</Note> : null;
+
+  let body;
+  if (!v.set) {
+    body = (
+      <>
+        <p className="text-sm" style={{ color: "var(--text-2)" }}>{t("tgc.lock.intro")}</p>
+        {acc.status === "connected" && <Note tone="warn">{t("tgc.lock.legacy")}</Note>}
+        <div className="rounded-xl p-3 space-y-2" style={{ background: "var(--bg-inner)" }}>
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+            <Fingerprint size={16} style={{ color: HUE.lock }} />{t("tgc.lock.pkTitle")}
+          </div>
+          <p className="text-xs" style={{ color: "var(--text-3)" }}>{t("tgc.lock.pkText")}</p>
+          <PasskeyHere where={where} />
+          {where === "ok" && (
+            <div className="flex justify-end">
+              <Button variant="primary" icon={<Fingerprint size={14} />} loading={addPasskey.isPending}
+                disabled={imp} onClick={() => { setFieldErr(null); addPasskey.mutate(); }}>{t("tgc.lock.makePk")}</Button>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl p-3 space-y-2" style={{ background: "var(--bg-inner)" }}>
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+            <KeyRound size={16} style={{ color: HUE.lock }} />{t("tgc.lock.passTitle")}
+          </div>
+          <p className="text-xs" style={{ color: "var(--text-3)" }}>{t("tgc.lock.passText")}</p>
+          {!imp && <PassphraseForm mode="create" busy={addPass.isPending}
+            onSubmit={(p, clear) => { setFieldErr(null); addPass.mutate({ p, clear }); }} />}
+        </div>
+        {errNote}
+      </>
+    );
+  } else if (!v.open) {
+    body = (
+      <>
+        <StatusRow icon={Lock} ink="var(--status-ok)" bg="rgba(34,197,94,0.14)" title={t("tgc.lock.closedTitle")}
+          sub={v.closed_at ? fill(t("tgc.lock.closedSince"), { d: when(v.closed_at, lang) }) : null} />
+        <p className="text-xs" style={{ color: "var(--text-3)" }}>{t("tgc.lock.closedText")}</p>
+        {waitNote}
+        {passkeys.length > 0 && <PasskeyHere where={where} />}
+        {passkeys.length > 0 && where === "ok" && (
+          <div className="flex justify-end">
+            <Button variant="primary" size="lg" icon={<Fingerprint size={16} />} loading={openPk.isPending}
+              disabled={imp || !!v.wait_until} onClick={() => { setFieldErr(null); openPk.mutate(); }}>
+              {t("tgc.lock.openPk")}
+            </Button>
+          </div>
+        )}
+        {hasPass && !imp && (
+          <PassphraseForm mode="open" busy={openPass.isPending} error={null}
+            onSubmit={(p, clear) => { setFieldErr(null); openPass.mutate({ p, clear }); }} />
+        )}
+        {errNote}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <StatusRow icon={LockOpen} ink="var(--status-warn)" bg="rgba(234,179,8,0.16)" title={t("tgc.lock.openTitle")}
+          sub={v.opened_at ? fill(t("tgc.lock.openSince"), { d: when(v.opened_at, lang) }) : null} />
+        <p className="text-xs" style={{ color: "var(--text-3)" }}>{t("tgc.lock.openText")}</p>
+        {errNote}
+        <div className="flex justify-end">
+          <Button variant="primary" size="lg" icon={<Lock size={16} />} loading={close.isPending} disabled={imp}
+            onClick={() => close.mutate()}>{t("tgc.lock.close")}</Button>
+        </div>
+      </>
+    );
+  }
+
+  const ways = v.set ? (
+    <div className="space-y-2 pt-1">
+      <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-3)" }}>{t("tgc.lock.ways")}</div>
+      <ul className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
+        {v.keys.map((k, i) => (
+          <li key={k.id} className="flex items-center gap-3 px-3 py-2" style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
+            {k.kind === "passkey" ? <Fingerprint size={16} style={{ color: "var(--text-3)" }} />
+              : <KeyRound size={16} style={{ color: "var(--text-3)" }} />}
+            <div className="min-w-0 flex-1">
+              <div className="text-sm truncate" style={{ color: "var(--text-1)" }}>
+                {k.kind === "passkey" ? `${t("tgc.lock.pkTitle")} · ${k.label}` : t("tgc.lock.passTitle")}
+              </div>
+              <div className="text-xs truncate" style={{ color: "var(--text-3)" }}>
+                {[fill(t("tgc.lock.addedOn"), { d: when(k.created_at, lang) }),
+                  k.last_used_at ? fill(t("tgc.lock.usedOn"), { d: when(k.last_used_at, lang) }) : null].filter(Boolean).join(" · ")}
+              </div>
+            </div>
+            {imp ? <span className="w-8" /> : (
+              <ActionMenu label={`${t("tgc.lock.ways")}: ${k.label || ""}`} items={[{
+                key: "rm", label: t("tgc.lock.remove"), icon: Trash2, tone: "danger",
+                disabled: v.keys.length <= 1, title: v.keys.length <= 1 ? t("tgc.err.vault_last_key") : undefined,
+                onSelect: () => setAskRemove(k),
+              }]} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {!imp && (v.open ? (
+        adding ? (
+          <PassphraseForm mode="add" busy={addPass.isPending} onCancel={() => setAdding(false)}
+            onSubmit={(p, clear) => { setFieldErr(null); addPass.mutate({ p, clear }); }} />
+        ) : (
+          <div className="flex flex-wrap justify-end gap-2">
+            {where === "ok" && (
+              <Button variant="secondary" icon={<Plus size={14} />} loading={addPasskey.isPending}
+                onClick={() => { setFieldErr(null); addPasskey.mutate(); }}>{t("tgc.lock.addPk")}</Button>
+            )}
+            <Button variant="secondary" icon={<Plus size={14} />} onClick={() => setAdding(true)}>{t("tgc.lock.addPass")}</Button>
+          </div>
+        )
+      ) : (
+        <p className="text-xs" style={{ color: "var(--text-3)" }}>
+          {t("tgc.lock.addNeedsOpen")}
+        </p>
+      ))}
+      {!imp && v.set && !v.open && acc.status === "none" && (
+        <div className="flex justify-end">
+          <Button variant="danger" tint size="sm" icon={<Trash2 size={13} />} onClick={() => setAskReset(true)}>
+            {t("tgc.lock.reset")}
+          </Button>
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <Card>
+      <SectionHead icon={v.open ? LockOpen : Lock} color={HUE.lock} title={t("tgc.lock.title")} subtitle={t("tgc.lock.sub")}
+        right={<span className="text-xs font-medium" style={{ color: status.ink }}>{status.text}</span>} />
+      <Body>
+        {imp && <Note tone="warn">{t("tgc.err.impersonated")}</Note>}
+        {body}
+        {ways}
+      </Body>
+      {askRemove && (
+        <ConfirmDialog tone="danger" title={t("tgc.lock.removeTitle")} message={t("tgc.lock.removeBody")}
+          confirmLabel={t("tgc.lock.remove")} loading={remove.isPending} error={remove.error ? err(remove.error) : null}
+          onCancel={() => setAskRemove(null)} onConfirm={() => remove.mutate(askRemove.id)} />
+      )}
+      {askReset && (
+        <ConfirmDialog tone="danger" title={t("tgc.lock.resetTitle")} message={t("tgc.lock.resetBody")}
+          confirmLabel={t("tgc.lock.reset")} loading={reset.isPending} error={reset.error ? err(reset.error) : null}
+          onCancel={() => setAskReset(false)} onConfirm={() => reset.mutate()} />
+      )}
+    </Card>
+  );
+}
+
 // ── the account card ─────────────────────────────────────────────────────────
 
 function AccountCard({ data, onState, toast }) {
@@ -131,10 +503,15 @@ function AccountCard({ data, onState, toast }) {
   });
   const out = useMutation({
     mutationFn: () => call("disconnect"),
-    onSuccess: (d) => { setAskOut(false); setSent(null); onState(d); toast(t("tgc.acc.disconnected"), "success"); },
+    onSuccess: (d) => {
+      setAskOut(false); setSent(null); onState(d);
+      if (d.logged_out === false) toast(t("tgc.acc.disconnectedNotTold"), "warning", 12000);
+      else toast(t("tgc.acc.disconnected"), "success");
+    },
   });
 
   const blocked = !data.api_ready;
+  const locked = !data.vault?.open;      // a login needs the lock open (tg_vault.key_for)
   const imp = data.impersonated;
   const via = sent?.kind ? t(`tgc.acc.via.${sent.kind}`) : t("tgc.acc.via.app");
 
@@ -198,10 +575,11 @@ function AccountCard({ data, onState, toast }) {
     );
   } else {
     body = (
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (phone.trim() && !blocked) start.mutate(); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (phone.trim() && !blocked && !locked) start.mutate(); }}>
         {acc.status === "revoked" ? <Note tone="bad">{t("tgc.acc.revoked")}</Note>
           : <p className="text-sm" style={{ color: "var(--text-2)" }}>{t("tgc.acc.none")}</p>}
         {blocked && <Note tone="warn">{data.can_admin ? t("tgc.acc.noApiAdmin") : t("tgc.acc.noApi")}</Note>}
+        {!blocked && locked && <Note tone="warn">{t(data.vault?.set ? "tgc.acc.needOpen" : "tgc.acc.needLock")}</Note>}
         {acc.status === "revoked" ? (
           <div className="flex justify-end">
             <Button variant="primary" loading={out.isPending} disabled={imp} onClick={() => out.mutate()}>{t("tgc.acc.reconnect")}</Button>
@@ -210,12 +588,12 @@ function AccountCard({ data, onState, toast }) {
           <>
             <FormField label={t("tgc.acc.phone")} hint={t("tgc.acc.phoneHint")} error={fieldErr}>
               <input className={inputCls} style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)}
-                inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" disabled={blocked || imp} />
+                inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" disabled={blocked || locked || imp} />
             </FormField>
             <Note>{t("tgc.acc.risk")}</Note>
             <div className="flex justify-end">
               <Button type="submit" variant="primary" icon={<Send size={14} />} loading={start.isPending}
-                disabled={blocked || imp || !phone.trim()}>{t("tgc.acc.sendCode")}</Button>
+                disabled={blocked || locked || imp || !phone.trim()}>{t("tgc.acc.sendCode")}</Button>
             </div>
           </>
         )}
@@ -602,6 +980,7 @@ export default function TelegramClaude() {
           <Note tone="bad">{String(error?.response?.data?.detail || error?.message || "error")}</Note>
         ) : (
           <>
+            <LockCard data={data} onState={onState} toast={toast} />
             <AccountCard data={data} onState={onState} toast={toast} />
             {connected && <PermCard data={data} onState={onState} />}
             {connected && <ExcludedCard data={data} onState={onState} />}

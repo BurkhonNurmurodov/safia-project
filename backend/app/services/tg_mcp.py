@@ -18,7 +18,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from app.models import McpOAuthToken, TgcLog
-from app.services import mcp_oauth, tg_userbot
+from app.services import mcp_oauth, tg_userbot, tg_vault
 from app.services.tg_tools import BY_NAME, TOOLS, Result, chat_label
 from app.services.tg_userbot import TgcError
 
@@ -34,7 +34,8 @@ INSTRUCTIONS = (
     "(recipient and text) unless the user already spelled it out. Times are Tashkent (UTC+5). "
     "Some chats are excluded by the owner and are invisible here; never try to work around that. "
     "If a tool says the connection is read-only, tell the user to switch on «Allow sending & managing» "
-    "on the IMS page «Telegram → Claude»."
+    "on the IMS page «Telegram → Claude». If a tool says the Telegram is LOCKED, only its owner can open it "
+    "on that page: tell them and wait; never retry in a loop."
 )
 
 
@@ -63,6 +64,7 @@ def call_tool(db: Session, tok: McpOAuthToken, name: str, args: dict) -> dict:
     content: list = []
     try:
         acc = tg_userbot.connected(db, pk)
+        tg_vault.key_for(db, pk)          # the owner's lock: closed, nothing below runs — not even whoami
         if tool.write and not acc.allow_write:
             raise TgcError("read_only",
                            "This Telegram connection is READ-ONLY. The account's owner can switch on «Allow "

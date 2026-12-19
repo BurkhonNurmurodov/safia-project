@@ -36,7 +36,7 @@ from app.database import SessionLocal, get_db
 from app.identity import viewer_profile_key
 from app.models import TgcExcludedChat, TgcLog
 from app.permissions import require_page
-from app.services import action_log, mcp_oauth, tg_mcp, tg_userbot
+from app.services import action_log, mcp_oauth, tg_mcp, tg_userbot, tg_vault
 from app.services.mcp_oauth import OAuthError
 from app.services.tg_userbot import TgcError
 
@@ -88,6 +88,8 @@ def _state(db: Session, payload: dict, pk: str) -> dict:
         "connector_url": mcp_oauth.resource_url(),
         "connections": mcp_oauth.connections(db, pk),
         "excluded": [{"id": r.peer_id, "title": r.title, "type": r.kind} for r in excluded],
+        "vault": tg_vault.state(db, pk),
+        "profile_name": payload.get("full_name") or None,
     }
 
 
@@ -254,6 +256,93 @@ def set_excluded(body: ExcludedIn, db: Session = Depends(get_db), payload: dict 
     db.commit()
     action_log.enrich(target_kind="telegram", target_id=pk, target_name="Telegram → Claude",
                       details=[("excluded", len(want)), ("added", len(added)), ("removed", len(removed))])
+    return _state(db, payload, pk)
+
+
+# ── the lock (services/tg_vault.py, 2026-12-19) ─────────────────────────────
+# The secrets that arrive here — a passphrase, a passkey's PRF output — are
+# used and dropped: never stored, never logged, never in the action register.
+
+class VaultKeyIn(BaseModel):
+    kind: str = Field(pattern="^(passkey|passphrase)$")
+    label: Optional[str] = Field(default=None, max_length=120)
+    passphrase: Optional[str] = Field(default=None, max_length=256)
+    credential_id: Optional[str] = Field(default=None, max_length=1400)
+    salt: Optional[str] = Field(default=None, max_length=64)
+    prf: Optional[str] = Field(default=None, max_length=64)
+
+
+@router.post("/api/tg-claude/vault/keys")
+def vault_add_key(body: VaultKeyIn, db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """The first way in creates the lock (and leaves it open); a further one
+    needs the lock open."""
+    pk = _acting(db, payload)
+    first = not tg_vault.state(db, pk)["set"]
+    try:
+        k = tg_vault.add_key(db, pk, body.kind, label=body.label, passphrase=body.passphrase,
+                             credential_id=body.credential_id, salt=body.salt, prf=body.prf)
+    except TgcError as exc:
+        _refuse(db, exc)
+    db.commit()
+    action_log.enrich(target_kind="telegram", target_id=pk, target_name="Telegram → Claude",
+                      details=[("kind", k.kind), ("label", k.label), ("lock_created", "yes" if first else "no")])
+    return _state(db, payload, pk)
+
+
+@router.delete("/api/tg-claude/vault/keys/{key_id}")
+def vault_remove_key(key_id: int, db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    pk = _acting(db, payload)
+    try:
+        k = tg_vault.remove_key(db, pk, key_id)
+    except TgcError as exc:
+        _refuse(db, exc)
+    db.commit()
+    action_log.enrich(target_kind="telegram", target_id=pk, target_name="Telegram → Claude",
+                      details=[("kind", k.kind), ("label", k.label)])
+    return _state(db, payload, pk)
+
+
+class VaultOpenIn(BaseModel):
+    key_id: Optional[int] = None
+    prf: Optional[str] = Field(default=None, max_length=64)
+    passphrase: Optional[str] = Field(default=None, max_length=256)
+
+
+@router.post("/api/tg-claude/vault/open")
+def vault_open(body: VaultOpenIn, db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """Open the lock — it stays open until the person closes it (the
+    operator: «I should start and end sessions manually»)."""
+    pk = _acting(db, payload)
+    try:
+        k = tg_vault.open_lock(db, pk, key_id=body.key_id, prf=body.prf, passphrase=body.passphrase)
+    except TgcError as exc:
+        _refuse(db, exc)
+    db.commit()
+    action_log.enrich(target_kind="telegram", target_id=pk, target_name="Telegram → Claude",
+                      details=[("via", k.kind), ("label", k.label)])
+    return _state(db, payload, pk)
+
+
+@router.post("/api/tg-claude/vault/close")
+def vault_close(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """Close the lock: from here on nothing on the server opens the session."""
+    pk = _acting(db, payload)
+    was = tg_vault.close_lock(db, pk)
+    db.commit()
+    action_log.enrich(target_kind="telegram", target_id=pk, target_name="Telegram → Claude",
+                      details=[("was_open", "yes" if was else "no")])
+    return _state(db, payload, pk)
+
+
+@router.post("/api/tg-claude/vault/reset")
+def vault_reset(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
+    """Forget the lock — only with no Telegram account stored under it."""
+    pk = _acting(db, payload)
+    try:
+        tg_vault.reset(db, pk)
+    except TgcError as exc:
+        _refuse(db, exc)
+    db.commit()
     return _state(db, payload, pk)
 
 

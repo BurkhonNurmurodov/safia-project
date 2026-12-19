@@ -125,12 +125,71 @@ that account through 19 tools. Nothing happens unless the person asks Claude.
 - **Tables** (made by `create_all`): `tgc_accounts`, `tgc_excluded_chats`,
   `tgc_log`, `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_tokens`.
 
+### The lock — «Qulf» (`services/tg_vault.py`, 2026-12-19)
+
+**The operator's ask**: «I don't want every razrabotchik of this project to
+access my own telegram» — they should reach their Telegram from any Claude,
+and nobody else should, not even in their own Claude. Three ways were put to
+them (a phone approval per use, a key the server does not keep, closing the
+admin gaps); **they chose the key the server does not keep**. Asked how long
+an opened lock should last: **«I should start and end sessions manually.
+After I close it shouldn't be able to use my telegram.»** — so no timer and no
+deploy closes it; only the person does.
+
+- **The session is sealed with the person's OWN key, not the server's.**
+  Before this it was `web_auth.seal_password` (`DATA_ENCRYPTION_KEY` /
+  `SECRET_KEY`), which any deploy or shell on the box could open at any hour.
+  Now every profile has a VAULT KEY (32 random bytes); the session and
+  Telethon's peer cache (`entities` → `{"sealed": "vk1$…"}`) are sealed with
+  it (`vk1$`, the platform's own HMAC-SHA256 keystream with its own labels — no
+  third-party crypto library is installed, and a vault seal never opens as a
+  server seal or back).
+- **The vault key is stored only WRAPPED** by each way in (`tgc_vault_keys`):
+  a **passkey** — WebAuthn's PRF extension: after Face ID / a fingerprint the
+  device hands out a secret tied to the passkey and a salt we keep; the key
+  is unwrapped with it and nothing is verified by signature (a wrong secret
+  simply does not open) — or a **passphrase** (≥ 12 characters, scrypt
+  n=2^15). Neither secret is ever stored, logged or put in the action
+  register. Up to 10 ways; the last cannot be removed.
+- **OPEN** (`POST /api/tg-claude/vault/open`): one way proven → the vault key
+  is kept on `tgc_vaults.open_sealed`, sealed with the server key, so it
+  outlives the ~18 backend deploys a day. **CLOSE** (`…/vault/close`) wipes
+  it: from then on nothing on the server opens the session.
+  Wrong answers: 5 in a row, then 10 minutes' wait (`vault_wait`).
+- **Everything that opens the session asks first** — `tg_vault.key_for` in
+  `tg_userbot.run`, at the top of every MCP tool call (even
+  `telegram_whoami`, which reads no Telegram) and before a login starts.
+  Closed → `locked`; no lock yet → `vault_none`; Claude is told to tell the
+  owner and not retry. **It is mandatory for every profile**: a connection
+  made before the lock is refused until its person sets one, and the first
+  way in re-seals that old session under the new key (`_adopt`) — the page
+  advises reconnecting afterwards, because the old session lived under the
+  server key and could have been copied.
+- **The first way in creates the lock and leaves it open**; a further way
+  needs it open (it wraps the key the open lock holds). «Qulfni o'chirish»
+  (`…/vault/reset`) forgets every way and the key — only with no Telegram
+  session stored, so a lost lock is: disconnect (Telegram cannot be told
+  while closed — end «Safia IMS» in Telegram's «Devices»), reset, set a new
+  one.
+- **The page**: the «Qulf» card above the account card — not set (passkey or
+  passphrase), closed (open with either), open (one «Yopish» button), and the
+  ways in, each removable from its ⋮. A passkey is offered only in a real
+  browser: inside Telegram or the Android app the card says so and offers
+  «Brauzerda ochish»; the passphrase works everywhere. An impersonated
+  session reads, never acts.
+- **What it does NOT stop** (told to the operator before building): code
+  deployed WHILE the lock is open, or an unlock page changed to catch the
+  secret as it is typed — a server cannot fully guard against the people who
+  write it. Gitea approval on `main` or a connector on a server only the
+  person deploys were offered for that and not chosen.
+
 ### Connecting, for a person
 
 1. An admin enters `api_id` / `api_hash` (my.telegram.org → «API development
    tools») once, on the page's «Telegram API» card.
-2. On `/telegram-claude`: phone → code from Telegram → password if the
-   account has one.
+2. On `/telegram-claude`: set the lock («Qulf» — a passkey or a
+   passphrase), then phone → code from Telegram → password if the account
+   has one. Close the lock when done; open it again to use Telegram.
 3. claude.ai → Settings → Connectors → «Add custom connector», URL
    `https://production.safiacorporate.uz/api/mcp/telegram` → «Connect» →
    sign in to the IMS **in that browser window** (a browser login — the
@@ -151,5 +210,9 @@ that account through 19 tools. Nothing happens unless the person asks Claude.
   `/.well-known/oauth-*` there if it does.
 - **A userbot is a full login.** Telegram restricts accounts that behave
   like bots (mass messages, mass adds); the page says so. Whoever holds the
-  session holds the account — hence sealed at rest, never sent to the
-  browser, and a disconnect that logs out at Telegram.
+  session holds the account — hence sealed with the person's own key (the
+  lock above), never sent to the browser, and a disconnect that logs out at
+  Telegram (only while the lock is open).
+- **The passkey was never tried on a real phone** — the build sandbox has a
+  headless browser with no authenticator. The PRF path follows the WebAuthn
+  spec (Chrome 116+, Safari 18+); the passphrase path was tested end to end.

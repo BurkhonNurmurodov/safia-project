@@ -19,12 +19,15 @@ never sync work in an `async def` handler).
 
 What is stored (`TgcAccount`)
 -----------------------------
-* the session string SEALED (`web_auth.seal_password`) — it IS the account;
+* the session string SEALED with the person's own VAULT KEY (`tg_vault`,
+  2026-12-19 — it was the server's key before) — it IS the account, and it
+  opens only while its person has the lock OPEN;
 * while a login is under way: the phone (sealed) and Telegram's
   `phone_code_hash`; once connected, only a masked phone;
-* Telethon's peer cache (`entities`, capped at `ENTITY_CAP`, phones dropped),
-  preloaded into every new client (`_CachedSession`) so a chat id handed to
-  Claude in one call still resolves in the next.
+* Telethon's peer cache (`entities`, capped at `ENTITY_CAP`, phones dropped,
+  sealed with the vault key too — `{"sealed": "vk1$…"}`), preloaded into every
+  new client so a chat id handed to Claude in one call still resolves in the
+  next.
 
 The Telegram API application (api_id / api_hash from my.telegram.org) is ONE
 for the platform, kept in `app_settings` (the hash sealed) and set on the page
@@ -219,21 +222,25 @@ def run(db: Session, acc: TgcAccount, fn: Callable[[Any], Awaitable[Any]], *,
         need_auth: bool = True, timeout: int = CALL_TIMEOUT) -> Any:
     """Open the account, `await fn(client)`, close it — under the account's
     lock, on a fresh event loop. Saves the (possibly migrated) session and
-    the peer cache. The caller commits."""
-    from app.web_auth import open_password, seal_password
+    the peer cache, sealed with the person's vault key. The caller commits.
+
+    Nothing here opens without the person's LOCK open (`tg_vault.key_for` —
+    `locked` / `vault_none` otherwise): the session and the peer cache are
+    sealed with their own key, never the server's (2026-12-19)."""
+    from app.services import tg_vault
+    dk = tg_vault.key_for(db, acc.profile_key)
     api_id, api_hash = _creds(db)
-    session_str = open_password(acc.session_sealed) if acc.session_sealed else ""
-    if acc.session_sealed and session_str is None:
-        raise TgcError("session_unreadable", "The stored Telegram session can no longer be opened; connect again.")
+    session_str, legacy = tg_vault.open_session(db, acc, dk)
+    entities = tg_vault.open_entities(acc, dk)
 
     async def main():
-        client = _client(session_str or "", acc.entities, api_id, api_hash)
+        client = _client(session_str or "", entities, api_id, api_hash)
         await client.connect()
         try:
             if need_auth and not await client.is_user_authorized():
                 raise TgcError("session_revoked", "The Telegram session is no longer signed in; connect again.")
             out = await fn(client)
-            return out, client.session.save(), _harvest(client, acc.entities)
+            return out, client.session.save(), _harvest(client, entities)
         finally:
             try:
                 await client.disconnect()
@@ -254,9 +261,9 @@ def run(db: Session, acc: TgcAccount, fn: Callable[[Any], Awaitable[Any]], *,
                 acc.status = "revoked"
             acc.last_error = f"{err.code}: {err.message}"[:300]
             raise err from exc
-    if new_session and new_session != session_str:
-        acc.session_sealed = seal_password(new_session)
-    acc.entities = ents
+    if new_session and (legacy or new_session != session_str):
+        acc.session_sealed = tg_vault.seal(dk, new_session.encode("utf-8"))
+    acc.entities = tg_vault.seal_entities(ents, dk)
     acc.last_used_at = datetime.now(timezone.utc)
     return out
 
@@ -329,8 +336,10 @@ def start_login(db: Session, profile_key: str, phone_raw: str) -> dict:
     """Ask Telegram to send a login code. Replaces a login already under way;
     refuses while an account is connected (disconnect first)."""
     from telethon import errors as E
+    from app.services import tg_vault
     from app.web_auth import seal_password
     phone = norm_phone(phone_raw)
+    tg_vault.key_for(db, profile_key)     # a login needs the lock open — refuse before any row changes
     acc = account(db, profile_key)
     if acc is not None and acc.status == "connected":
         raise TgcError("already_connected", "A Telegram account is already connected; disconnect it first.")
