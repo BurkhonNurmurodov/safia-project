@@ -18457,6 +18457,58 @@ def sap_set_abdukarimov_dec17() -> None:
         db.close()
 
 
+# ── Abdukarimov Sanjar: 18.12 «SAP reja» of three products set by hand (2026-12-19)
+# The same mistake on 18.12 — the second shift's orders in his plan:
+# F00000519 1005 → 900, F00000479 503 → 480 (its 0020 and 0040 steps),
+# F00000457 473 → 460. Every work centre the code stands at on his 18.12 is set (the
+# фаза grain repeats one number per team), and `sap_freeze` now names his 18.12
+# so no later upload or re-join writes it again. «SAP fakt» and typed ПЛАН/ФАКТ
+# are not touched; his «Manba» «SAP» lines read their ПЛАН from these rows.
+SAP_SET_ABDUKARIMOV18_FLAG = "oneshot:sap_set_abdukarimov_dec18"
+SAP_SET_ABDUKARIMOV18 = {"F00000519": 900, "F00000479": 480, "F00000457": 460}
+
+
+def sap_set_abdukarimov_dec18() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPDaily
+    from app.services import sap_k3
+
+    day = _date(2026, 12, 18)
+    title = "SAP reja 18.12 qo'lda tuzatildi (Abdukarimov Sanjar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SET_ABDUKARIMOV18_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_SET_ABDUKARIMOV18_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all()
+                 if sap_k3.named(db, m.id, ("Abdukarimov Sanjar",))]
+        rows = []
+        for m in units:
+            for r in db.query(PPDaily).filter(
+                    PPDaily.manager_id == m.id, PPDaily.date == day,
+                    PPDaily.sap_code.in_(list(SAP_SET_ABDUKARIMOV18))).order_by(
+                    PPDaily.sap_code, PPDaily.work_center):
+                was = float(r.plan_qty or 0)
+                r.plan_qty = SAP_SET_ABDUKARIMOV18[r.sap_code]
+                rows.append(("📄", f"{r.sap_code} · {r.work_center}",
+                             f"{was:g} → {SAP_SET_ABDUKARIMOV18[r.sap_code]:g}"))
+                print(f"[startup] sap set abdukarimov 18.12 {m.name} {r.sap_code} {r.work_center}: "
+                      f"{was:g} -> {SAP_SET_ABDUKARIMOV18[r.sap_code]}")
+        if not rows:
+            rows.append(("⚠️", "Abdukarimov Sanjar · 18.12", "qator topilmadi"))
+        db.add(AppSetting(key=SAP_SET_ABDUKARIMOV18_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP reja; SAP fakt va qo'lda kiritilganlar o'zgarmadi",
+                   rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap set abdukarimov 18.12 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── Maksumov Sanjar's team B2881: this morning's labor back (2026-12-16) ────
 # Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by
 # hand (46 lines, 99 edits — action_logs 1360438 … 1362160), and with the

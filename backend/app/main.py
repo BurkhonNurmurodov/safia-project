@@ -1310,6 +1310,8 @@ async def lifespan(app: FastAPI):
     # 17 Dec: four of Abdukarimov's 17.12 «SAP reja» set by hand (once; the day frozen).
     from app.startup import sap_set_abdukarimov_dec17
     later(sap_set_abdukarimov_dec17)
+    from app.startup import sap_set_abdukarimov_dec18
+    later(sap_set_abdukarimov_dec18)                  # 18 Dec: the same, for his 18.12 (once)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f2329_a2751_own_steps

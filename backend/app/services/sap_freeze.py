@@ -18,9 +18,9 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 FROZEN: dict[str, tuple[date, ...]] = {
-    # 17.12: four lines' «SAP reja» set by hand to his own shift's orders
-    # (`startup.sap_set_abdukarimov_dec17`) — no later upload may undo it.
-    "Abdukarimov Sanjar": (date(2026, 12, 16), date(2026, 12, 17)),
+    # 17.12 / 18.12: «SAP reja» set by hand to his own shift's orders
+    # (`startup.sap_set_abdukarimov_dec17` / `_dec18`) — no later upload may undo it.
+    "Abdukarimov Sanjar": (date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 18)),
 }
 
 

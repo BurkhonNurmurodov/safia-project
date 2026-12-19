@@ -1659,3 +1659,9 @@ the фаза grain repeats one number per team) to 400 / 400 / 180 / 900, and
 `sap_freeze.FROZEN` names his 17.12 beside the 16th, so no upload or re-join
 writes that day again — «SAP fakt» included. Typed ПЛАН/ФАКТ untouched; his
 «Manba» «SAP» lines read ПЛАН from these rows, so they follow.
+
+**…and his 18.12, the same mistake** (2026-12-19): F00000519 1005 → 900 (105
+was shift 2's), F00000479 503 → 480 (its 0020 and 0040 steps), F00000457
+473 → 460 — `startup.sap_set_abdukarimov_dec18` (flag
+`oneshot:sap_set_abdukarimov_dec18`), every team of the code (A1283 · A28910 ·
+A28911; A2891 · A2899), and `sap_freeze.FROZEN` names 18.12 too.
