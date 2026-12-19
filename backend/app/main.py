@@ -368,6 +368,9 @@ async def lifespan(app: FastAPI):
     later(link_equipment_cells_rest)
     from app.startup import link_equipment_cells_no_leader
     later(link_equipment_cells_no_leader)
+    # «Mas'ul shaxs» from mr_karimoff's sheet (once per pass, 2026-12-19, mirrored in passenger_wsgi.py).
+    from app.startup import fill_equipment_people
+    later(fill_equipment_people)
     # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
     from app.startup import seed_owners
     later(seed_owners)

@@ -233,3 +233,49 @@ fields — `docs/equipment-clean.md`, «Default round times»). The form edits b
 from before) keeps what is stored. The external `/equipment` endpoint and its
 manual carry the four fields (they follow the form).
 
+
+## «Mas'ul shaxs» from «Uskunalar ro'yxati — yangi» (2026-12-19)
+
+Abbos sent mr_karimoff's Google sheet «Uskunalar_royxati_Safia_-_yangi_»
+(id `1znNauXBNopvM6HupDn075OEkd28gD7eW-EiNW_3kxMc`) with «put the people in
+the Mas'ul shaxs column onto the machines», deadline the same day. Its column
+F names the responsible person per machine, by room (A-blok, B-blok; the Keles
+and Tanxo tabs name nobody), sometimes marked «1-…» / «2-smena …».
+
+- **Matched by hand in a session, written as data**: each sheet row was placed
+  on ONE register row (serial, then the name within the sheet's room, then the
+  serial anywhere) and each name on ONE current worker of the Verifix
+  directory (read from production through the report door). Only the certain
+  pairs are in the pass — `startup.EQUIPMENT_PEOPLE_BLOCKS`, one line per slot
+  «equipment id · shift · Verifix id  note», read by
+  `services/equipment_people_fill.parse`. The first pass
+  (`equipment_people_2026_12_19`) carries 194 slots (169 1-smena, 25 2-smena);
+  five names were placed by hand against the directory: «Sapraov Norboy» →
+  SAPAROV NORBOY (2982), «ТУРГУНБОЕВА МУЙЯССАРХОН» → TURG'UNBOYEVA
+  MUYASSARXON (3074), «Avazov Pavshan» → AVAZOV RAVSHANBEK (2143),
+  «Xudoynazarov» → XUDOYNOZAROV ABDUROXMON (3636, the dishwasher),
+  «Polatov Mirjalol» → PULATOV MIRJALOL (31298).
+- **The sheet wins** (the operator): a slot that already had somebody else
+  gets the sheet's person (one did — #1 Food Mixer HX B=30-S, from
+  MUSTAFAQULOV ABBOS to JONNAYEV ASLIDDIN), and the report lists every
+  replacement.
+- **The write is the page's own** (`equipment_people_fill.apply`): the
+  directory's name copied beside the id, the shift's «Uskunalar tozaligi»
+  slot started afresh (`sync_ready(reset=…)`), the people tied to their
+  profiles (`tie_people`) so they open the page, one «equipment.updated» row
+  per machine in Jurnal — undoable there. A person no longer working
+  (status ≠ W) or a machine since deleted is skipped and reported; an empty
+  directory writes nothing and leaves the flag unset. The admins get one DM
+  with the counts.
+- **Not in the pass, waiting on Abbos**: a cell naming several people with no
+  shift (21), a «3-smena» (8 — the register has two shifts), the «Unxona»
+  rows whose «Qo'shimcha» column names other people (6), «Али» alone (4),
+  «Хакимов Озод. Али — 2 сменада» (1), «аппарат номаьлум» (1), the Sloyka
+  raskatka SNR0016463 listed twice (1) and «Ravshanov.O» on the Feletti (two
+  dishwashers, Obidjon and Odil). Eleven sheet machines are not in the
+  register at all (FORMEX, VMI, AVAMO of 7314; Robot coupe MP 350 ultra of
+  Goryachiy A 1; the two Krem zagatovka mixers; the Speszazmastika mixer; the
+  B7 LE beliy 4614; TELME Termocrema T 150; the Sdoba N.H.A testodelitel and
+  Rheon) — nothing is added for them.
+- **A further pass is a NEW key** in `EQUIPMENT_PEOPLE_BLOCKS` (its own flag);
+  never edit a pass that has run.

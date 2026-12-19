@@ -434,6 +434,8 @@ try:
     link_equipment_cells_rest()
     from app.startup import link_equipment_cells_no_leader
     link_equipment_cells_no_leader()
+    from app.startup import fill_equipment_people
+    fill_equipment_people()
     from app.startup import api_access_from_tokens
     api_access_from_tokens()
     from app.startup import container_watch_shift_managers_off
