@@ -388,6 +388,10 @@ async def lifespan(app: FastAPI):
     # (services/tech_cells.SEED) — once; the page owns the register after.
     from app.startup import seed_technologist_cells
     later(seed_technologist_cells)
+    # 19 Dec: «Yacheyki bez texnologi» — the untied cells' technologists, once
+    # (services/tech_cells.RENEW_DEC19), after the seed.
+    from app.startup import renew_technologist_cells_dec19
+    later(renew_technologist_cells_dec19)
     # 16 Dec: the first cooling room and its door photo (services/tech_rooms.SEED)
     # — once; the page owns the register after.
     from app.startup import seed_tech_rooms

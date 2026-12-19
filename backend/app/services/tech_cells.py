@@ -68,6 +68,37 @@ SEED = (
 
 SEED_FLAG = "oneshot:technologist_cells_seed_dec04"
 
+# The 19 Dec renewal — the list «Yacheyki bez texnologi» (written by Мунавар,
+# forwarded by Abbos on 19 Dec 2026): every active cell the page then showed
+# with NOBODY, each answered with its technologist or «нет». The operator:
+# where ours and the list disagree, the list wins. So a cell the list names a
+# technologist for gets exactly that one; a «нет» (or «-») cell gets none; a
+# row left blank says nothing and is left alone (1614, 4712–4714, 4721–4727,
+# 6668, 6866). Names are the list's, matched to the people already stored
+# («Farrux Ibragimov» is Ibragimjonov Farrux, «Дильмурад» Raimov Dilmurod,
+# «Басида» Basida opa, «Marxabo» Mukimova Marxabo). The list marks 0612, 1622,
+# 3921, 0910 and 1721 «no cell»; all five are active in the register, so the
+# mark is reported and the ties are made as written — archiving is not asked.
+# The list dropped the leading zero of 0110–0114, 0911–0933; it is put back.
+RENEW_DEC19 = (
+    ("Rasulova Barno", "0612 1622 A0061"),
+    ("Fayzullayeva Malika", "2811 2812 7121 7131 7312 7315"),
+    ("Basida opa", "3921"),
+    ("Raimov Dilmurod", "4324 4421"),
+    ("Kamolov Abror", "4811 7212 8411 8421"),
+    ("Salixova Oytula", "4911"),
+    ("Dexqonov Kamoliddin", "6611 6621 6711 7213 7611 8322"),
+    ("Abayeva Sevara", "6712 7111"),
+    ("Ibragimjonov Farrux", "6722 6732 7221 7427 8121 9424"),
+    ("Mukimova Marxabo", "8211"),
+)
+RENEW_DEC19_NONE = (
+    "0020 0021 0022 0023 0024 0025 0026 0027 0028 0029 0030 0031 0032 0033 0034 0035 0036 0037 "
+    "0110 0111 0112 0113 0114 0910 0911 0912 0913 0921 0923 0933 1411 1412 "
+    "1711 1721 1811 1821 3411 3511 7711 7721 8898 9432 9888"
+)
+RENEW_DEC19_FLAG = "oneshot:technologist_cells_renew_dec19"
+
 
 # ── what a person types ───────────────────────────────────────────────────────
 
@@ -229,3 +260,37 @@ def seed(db: Session) -> tuple[int, int]:
             tied.add((t.id, cid))
             ties += 1
     return made, ties
+
+
+def renew(db: Session, ties=RENEW_DEC19, none: str = RENEW_DEC19_NONE) -> dict:
+    """Make a list's answer each named cell's whole answer: `ties` gives a
+    stored technologist (by name) the ACTIVE cells its codes name, as that
+    cell's ONLY technologist; `none` codes are left with nobody. A code with no
+    active cell, or a name nobody holds, ties nothing and is reported.
+    → {"changed": [(code, removed names, added names)], "missing": [...]}"""
+    from app.models import Cell, Technologist
+    people = {t.name: t for t in db.query(Technologist).all()}
+    names = {t.id: t.name for t in people.values()}
+    cells = {c.verifix_code: c.id
+             for c in db.query(Cell.verifix_code, Cell.id).filter(Cell.archived_at.is_(None)).all()}
+    want: dict[str, list[int]] = {code: [] for code in none.split()}
+    missing: list[str] = []
+    for name, codes in ties:
+        t = people.get(name)
+        if t is None:
+            missing.append(f"technologist {name}")
+            continue
+        for code in codes.split():
+            want[code] = [t.id]
+    changed = []
+    for code, tids in want.items():
+        cid = cells.get(code)
+        if cid is None:
+            missing.append(f"cell {code}")
+            continue
+        added, removed = set_technologists(db, cid, tids)
+        if added or removed:
+            changed.append((code, [names.get(i, str(i)) for i in removed],
+                            [names.get(i, str(i)) for i in added]))
+    db.flush()
+    return {"changed": changed, "missing": missing}

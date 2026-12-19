@@ -46,6 +46,17 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(all(len(c) == 4 for c in codes))       # Excel's lost zero is back
         self.assertIn("0811", codes)
 
+    def test_the_dec19_list_is_whole(self):
+        seeded = {r[0] for r in T.SEED}
+        named = [c for _n, codes in T.RENEW_DEC19 for c in codes.split()]
+        none = T.RENEW_DEC19_NONE.split()
+        self.assertTrue(all(n in seeded for n, _c in T.RENEW_DEC19))   # only people already stored
+        self.assertEqual(len(named), 32)
+        self.assertEqual(len(none), 43)
+        self.assertEqual(len(set(named) | set(none)), 75)              # no cell twice, none on both sides
+        self.assertTrue(all(len(c) >= 4 for c in named + none))        # the list's lost zero is back
+        self.assertIn("A0061", named)
+
 
 ADMIN = {"role": "admin", "sub": "1", "full_name": "Admin"}
 READER = {"role": "guest", "sub": "2", "full_name": "Kamron"}
@@ -113,6 +124,25 @@ class RegisterTest(unittest.TestCase):
         self.assertNotIn("7016", cells)                                      # and is not on the board
         self.assertEqual(ties, 3)
         self.assertEqual(T.seed(self.db), (0, 0))                            # a second run adds nothing
+
+    def test_a_list_renews_the_cells_it_names(self):
+        T.seed(self.db)
+        self.db.commit()
+        people, cells, _ = self.board()
+        xilola, barno = people["Raximova Xilola"]["id"], people["Rasulova Barno"]["id"]
+        self.assertEqual(cells["0811"]["technologists"], [xilola])
+        got = T.renew(self.db, ties=(("Rasulova Barno", "0811 9999 7016 5555"), ("Nobody", "4411")),
+                      none="0812 4411")
+        self.db.commit()
+        people, cells, _ = self.board()
+        self.assertEqual(cells["0811"]["technologists"], [barno])       # the list wins over ours
+        self.assertEqual(cells["9999"]["technologists"], [barno])
+        self.assertEqual(cells["0812"]["technologists"], [])            # «нет» — nobody
+        self.assertEqual(cells["4411"]["technologists"], [])            # «нет»; the unknown name tied nothing
+        self.assertEqual(sorted(got["missing"]), ["cell 5555", "cell 7016", "technologist Nobody"])
+        self.assertIn(("0811", ["Raximova Xilola"], ["Rasulova Barno"]), got["changed"])
+        again = T.renew(self.db, ties=(("Rasulova Barno", "0811 9999"),), none="0812 4411")
+        self.assertEqual(again["changed"], [])                          # a second run changes nothing
 
     def test_board_reads_both_ways(self):
         t = self.call(self.R.create_technologist, body=self.R.TechIn(

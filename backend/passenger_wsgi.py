@@ -424,6 +424,8 @@ try:
     seed_bolims()
     from app.startup import seed_technologist_cells
     seed_technologist_cells()
+    from app.startup import renew_technologist_cells_dec19
+    renew_technologist_cells_dec19()
     from app.startup import seed_tech_rooms
     seed_tech_rooms()
     from app.startup import seed_owners

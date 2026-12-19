@@ -15929,6 +15929,38 @@ def seed_technologist_cells() -> None:
         db.close()
 
 
+def renew_technologist_cells_dec19() -> None:
+    """2026-12-19, once: the list «Yacheyki bez texnologi» — the cells the page
+    showed with nobody, each with its technologist or «нет» — applied as the
+    cells' whole answer (`tech_cells.RENEW_DEC19`, the list wins where ours
+    disagrees). Runs after the seed; flag-guarded, the page owns the data after."""
+    from app.services import action_log, tech_cells
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=tech_cells.RENEW_DEC19_FLAG).first():
+            return
+        if not db.query(AppSetting).filter_by(key=tech_cells.SEED_FLAG).first():
+            return                      # the seed has not run yet; the next start does this
+        got = tech_cells.renew(db)
+        db.add(AppSetting(key=tech_cells.RENEW_DEC19_FLAG, value="1"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] technologists renewal (19 Dec) skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] technologists renewed (19 Dec): {len(got['changed'])} cells changed, "
+          f"missing {got['missing'] or 'none'}")
+    action_log.record_system(
+        "config", "technologists.cells_renewed",
+        target_kind="technologist",
+        details=[("cells", ", ".join(f"{code}: {', '.join(add) or '—'}" for code, _rm, add in got["changed"])),
+                 ("missing", ", ".join(got["missing"]) or "—")],
+        reason="«Yacheyki bez texnologi» (Мунавар, 19 Dec 2026): the list wins where ours disagrees",
+    )
+
+
 def add_tech_room_columns() -> None:
     """2026-12-16: «Sovutish kameralari» — ``tech_measurements.standard_low`` /
     ``standard_high`` (a cooling room's range, copied onto a reading at save)

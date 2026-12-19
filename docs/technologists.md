@@ -226,8 +226,40 @@ the name opening «Xodim kartasi» where a Verifix id is stored (`PersonTile`
 is on the cell page for everybody who opens the cell — the register page
 itself stays behind `technologists`.
 
+**The 19 Dec renewal** (`tech_cells.RENEW_DEC19`, `tech_cells.renew`,
+`startup.renew_technologist_cells_dec19`, `later`, once —
+`oneshot:technologist_cells_renew_dec19`, after the seed). Мунавар's list
+«Yacheyki bez texnologi» (forwarded by Abbos, 19 Dec): 88 rows — every active
+cell the page then showed with NOBODY, columns cell · brigadir · technologist.
+The operator: «If ours and this message disagree, this message's variant
+wins.» Read against production the same day, ours had nobody on all 88, so
+nothing of ours was overturned:
+
+- **32 cells tied**, each to the ONE technologist the list names (`renew`
+  makes it the cell's whole answer): Rasulova Barno 0612 1622 A0061 ·
+  Fayzullayeva Malika 2811 2812 7121 7131 7312 7315 · Basida opa 3921 · Raimov
+  Dilmurod 4324 4421 · Kamolov Abror 4811 7212 8411 8421 · Salixova Oytula 4911
+  · Dexqonov Kamoliddin 6611 6621 6711 7213 7611 8322 · Abayeva Sevara 6712
+  7111 · Ibragimjonov Farrux 6722 6732 7221 7427 8121 9424 · Mukimova Marxabo
+  8211. That covers all 22 Uchtepa production cells the page counted
+  «Texnologsiz» on 19 Dec. Names matched to the people stored: «Farrux
+  Ibragimov» → Ibragimjonov Farrux, «Дильмурад» → Raimov Dilmurod, «Басида» →
+  Basida opa, «Marxabo» → Mukimova Marxabo.
+- **43 «нет» / «-» cells** are kept with nobody (`RENEW_DEC19_NONE`; a tie made
+  there before the deploy would be removed — the list wins).
+- **13 blank rows say nothing** and are not touched: 1614, 4712–4714,
+  4721–4727, 6668, 6866 (the last two are Almaty's).
+- The list wrote 0110–0114 and 0911–0933 without their leading zero; put back.
+- It marks **0612, 1622, 3921, 0910, 1721 «no cell»**. All five are active
+  cells in the register (0612, 1622, 3921 in the загрузка), so the mark is not
+  acted on — the ties are made as written and nothing is archived; archiving
+  them is the operator's call.
+- Salixova Oytula is typed «2» and 4911 is a first-shift cell, so 4911 shows
+  «Boshqa smenada» (as her other cells did); Malika on 2811, 7312, 7315 too.
+
 Tests: `tests/test_tech_cells.py` (the sheet whole, the seed once, both reads,
-what is refused, a plant-bound writer, a face only where Verifix holds one).
+what is refused, a plant-bound writer, a face only where Verifix holds one, the
+19 Dec list whole and `renew` winning over ours).
 
 ## «Sovutish kameralari» — the cooling rooms' register (`/technologists/rooms`, 2026-12-16)
 
