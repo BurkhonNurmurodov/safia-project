@@ -31,6 +31,8 @@ const uz = {
   kpiNoId: "INV-kodi yoki seriyasi yo'q", kpiNoIdTip: "INV-kodisiz uskunani buxgalteriya bilan solishtirib bo'lmaydi, seriyasizini sexda topish qiyin",
   kpiNoIdSub: "INV yo'q: {inv} · seriya yo'q: {ser}", kpiShare: "Hammasining {p}%", kpiPicked: "mas'ul shaxsi tanlangan: {n}",
   allSet: "Hammasida bor", showOnly: "Faqat: {x}",
+  excel: "Excel", excelTip: "Jadvalni Excelga yuklab olish — ko'rinib turgan ustunlar va filtrlangan qatorlar", excelSaved: "Fayl yuklab olindi", excelSent: "Fayl Telegramga yuborildi", excelFail: "Fayl tayyorlanmadi — qayta urinib ko'ring",
+  exportAll: "Filtrsiz — butun ro'yxat", exportSearch: "Qidiruv: «{q}»", exportAt: "Yuklab olindi: {d}",
 };
 
 const uz_cyrl = {
@@ -58,6 +60,8 @@ const uz_cyrl = {
   kpiNoId: "INV-коди ёки серияси йўқ", kpiNoIdTip: "INV-кодисиз ускунани бухгалтерия билан солиштириб бўлмайди, сериясизини сехда топиш қийин",
   kpiNoIdSub: "INV йўқ: {inv} · серия йўқ: {ser}", kpiShare: "Ҳаммасининг {p}%", kpiPicked: "масъул шахси танланган: {n}",
   allSet: "Ҳаммасида бор", showOnly: "Фақат: {x}",
+  excel: "Excel", excelTip: "Жадвални Excelга юклаб олиш — кўриниб турган устунлар ва филтрланган қаторлар", excelSaved: "Файл юклаб олинди", excelSent: "Файл Telegramга юборилди", excelFail: "Файл тайёрланмади — қайта уриниб кўринг",
+  exportAll: "Филтрсиз — бутун рўйхат", exportSearch: "Қидирув: «{q}»", exportAt: "Юклаб олинди: {d}",
 };
 
 const ru = {
@@ -85,6 +89,8 @@ const ru = {
   kpiNoId: "Нет INV-кода или серии", kpiNoIdTip: "Без INV-кода оборудование не сверить с бухгалтерией, без серийного номера его трудно найти в цеху",
   kpiNoIdSub: "без INV: {inv} · без серии: {ser}", kpiShare: "{p}% от всех", kpiPicked: "выбрано отв. лицо: {n}",
   allSet: "У всех есть", showOnly: "Только: {x}",
+  excel: "Excel", excelTip: "Выгрузить таблицу в Excel — видимые столбцы и отфильтрованные строки", excelSaved: "Файл скачан", excelSent: "Файл отправлен в Telegram", excelFail: "Файл не подготовлен — попробуйте ещё раз",
+  exportAll: "Без фильтров — весь реестр", exportSearch: "Поиск: «{q}»", exportAt: "Выгружено: {d}",
 };
 
 const en = {
@@ -112,6 +118,8 @@ const en = {
   kpiNoId: "No INV code or serial", kpiNoIdTip: "Without an INV code a machine can't be matched to the books; without a serial number it is hard to find on the floor",
   kpiNoIdSub: "no INV: {inv} · no serial: {ser}", kpiShare: "{p}% of all", kpiPicked: "with a person picked: {n}",
   allSet: "All set", showOnly: "Only: {x}",
+  excel: "Excel", excelTip: "Download the table to Excel — the visible columns and the filtered rows", excelSaved: "The file was downloaded", excelSent: "The file was sent to Telegram", excelFail: "The file could not be prepared — try again",
+  exportAll: "No filters — the whole register", exportSearch: "Search: «{q}»", exportAt: "Exported: {d}",
 };
 
 export const TXT = { uz, uz_cyrl, ru, en };

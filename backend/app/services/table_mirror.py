@@ -1,8 +1,9 @@
 """A table as it stands on the screen, laid out as a workbook.
 
-(Since 4.339 nothing in the current bundle calls this: the «Pozitsiyalar»
-«Excel» is the «ABC форма» again, with the table's extra columns inserted —
-routers/production.export_positions. Kept for a tab still open on 4.338.)
+(Since 4.339 the «Pozitsiyalar» «Excel» is the «ABC форма» again, with the
+table's extra columns inserted — routers/production.export_positions; its
+/api/production/table.xlsx stays for a tab still open on 4.338. Since
+2026-12-19 «Uskunalar» exports through this — routers/equipment.export_equipment.)
 
 The «Zagruzka fayli» positions table (and any other picker-equipped table that
 wants it) is exported as EXACTLY what the reader sees: the columns the

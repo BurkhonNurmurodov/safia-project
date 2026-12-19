@@ -27,9 +27,15 @@
 // the search cleared), and a letter in the condition legend does the same; the
 // pick stands as a chip of the «Kamchilik» / «Holati» filter. The letters wear
 // one neutral ramp, never a traffic light — what A · B · C mean is not stated.
+//
+// «Excel» (2026-12-19) exports the table as it stands: the picker's columns in
+// their order, every row the search and the filters leave in the sort's order
+// (all pages, not one), each cell as the screen prints it (`exportCell`) — a
+// brigadir or leader whole where the screen shortens it. The server only lays
+// it out (`services/table_mirror.py`); the active filters head the file.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock } from "lucide-react";
+import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { CAP, useCapabilities } from "../hooks/useCapabilities";
 import Layout from "../components/layout/Layout";
@@ -58,6 +64,7 @@ import { Meter, SplitBar, SplitLegend, FigureList } from "../components/ui/Meter
 import { FOLD_COLOR } from "../utils/chartPalette";
 import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
+import { exportXlsx } from "../utils/exportXlsx";
 import { useET, fill } from "./equipmentText";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { useEcT } from "./equipmentClean/ecText";
@@ -66,6 +73,10 @@ import { joinTimes, splitTimes } from "./equipmentClean/roundWindows";
 
 const PAGE_SIZE = 50;
 const NUM = new Intl.NumberFormat("ru-RU");
+// the file's «exported at» line — the plant's wall clock, whatever the device's
+const STAMP = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+// a column's alignment in the Excel file — the screen's own
+const EXPORT_ALIGN = { no: "right", status: "center" };
 // «Mas'ul shaxs» is the 1-smena person; the 2-smena one and each shift's
 // round windows came with «Uskunalar tozaligi»'s shifts (2026-12-09).
 const EMPTY = { name_real: "", name_doc: "", serial: "", status: "", inv_code: "", department: "", brigadir: "", leader: "", cell_code: "", responsible: "", responsible_id: "", responsible2: "", responsible2_id: "", times1: "", times2: "" };
@@ -270,6 +281,45 @@ export default function Equipment() {
     },
   ];
 
+  // ── Excel: the table as it stands — the picker's columns, every filtered row ──
+  // One cell of the file, by column key: the text the screen prints (a person
+  // whole where the screen shortens them), «—» greyed where the screen has one.
+  const exportCell = (k, r, i) => {
+    const text = (v, extra) => (String(v ?? "").trim() ? { t: String(v), ...extra } : { t: "—", m: true });
+    switch (k) {
+      case "no": return { v: i + 1, d: 0 };
+      case "name_real": return text(r.name_real, { b: true });
+      case "status": return text(r.status ? r.status.toUpperCase() : "");
+      case "department": return text(deptLabel(r));
+      case "brigadir":
+      case "leader": return text(peopleOf(r, k).map((p) => tl(p.name)).join(", "));
+      case "cell_code": return text(isLinked(r) ? r.cell_code.split(CODE_SPLIT).filter(Boolean).join(", ") : r.cell_code);
+      case "responsible":
+      case "responsible2": return text(r[k] && r[`${k}_id`] ? tl(r[k]) : r[k]);
+      default: return text(r[k]);
+    }
+  };
+  const exportMut = useMutation({
+    mutationFn: () => {
+      const scope = [q.trim() && fill(T.exportSearch, { q: q.trim() }),
+        ...sections.filter((x) => x.active).map((x) => `${x.label}: ${x.display}`)].filter(Boolean);
+      return exportXlsx("/api/admin/equipment/export.xlsx", {
+        body: {
+          title: T.title,
+          lines: [
+            scope.length ? scope.join(" · ") : T.exportAll,
+            `${fill(T.rowsN, { n: NUM.format(shown.length) })} · ${fill(T.exportAt, { d: STAMP.format(new Date()) })}`,
+          ],
+          cols: visible.map((k) => ({ key: k, label: T[COL_LABEL[k]], align: EXPORT_ALIGN[k] || "left" })),
+          rows: shown.map((r, i) => visible.map((k) => exportCell(k, r, i))),
+        },
+        fallbackName: "uskunalar.xlsx",
+      });
+    },
+    onSuccess: (via) => toast.success(via === "download" ? T.excelSaved : T.excelSent),
+    onError: () => toast.error(T.excelFail),
+  });
+
   // ── add / edit / delete ────────────────────────────────────────────────────
   const [form, setForm] = useState(null);   // {id|null, ...fields}
   const [gone, setGone] = useState(null);   // the row asked to be deleted
@@ -414,8 +464,14 @@ export default function Equipment() {
             toolbar={<>
               <SearchInput value={q} onChange={reset(setQ)} placeholder={T.search} clearLabel={T.clear} className="w-full sm:w-72" />
               <FilterPanel sections={sections} onClearAll={() => { setDept(""); setGrade(""); setGap(""); setPage(1); }} />
-              {!timesOnly && <Button size="lg" className="ml-auto" onClick={openNew} icon={<Plus size={15} />}>{T.add}</Button>}
-              <ColumnsPicker className={timesOnly ? "ml-auto" : undefined} columns={pickerCols} order={colCfg.order} hidden={colCfg.hidden} onChange={onColsChange} />
+              <Button size="lg" variant="secondary" className="ml-auto" onClick={() => exportMut.mutate()} loading={exportMut.isPending}
+                disabled={listQ.isPending || prefQ.isPending || !shown.length} aria-label={T.excel} title={T.excelTip}
+                icon={<FileSpreadsheet size={15} />}>
+                {/* the word only where the row has room — the filters stay unfolded on a laptop */}
+                <span className="max-2xl:hidden">{T.excel}</span>
+              </Button>
+              {!timesOnly && <Button size="lg" onClick={openNew} icon={<Plus size={15} />}>{T.add}</Button>}
+              <ColumnsPicker columns={pickerCols} order={colCfg.order} hidden={colCfg.hidden} onChange={onColsChange} />
             </>}
           >
             <thead>

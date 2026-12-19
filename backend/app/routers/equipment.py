@@ -26,19 +26,30 @@ A row whose «Mas'ul yacheyka» names a platform cell is LINKED to it
 (2026-12-02, `services/equipment_cells.py`): every answer carries that cell's
 brigadir and leader as the platform names them today (`DERIVED`), and the page
 prints those instead of the typed ones.
+
+«Excel» (2026-12-19, `POST /export.xlsx`): the table as the reader sees it —
+the columns the picker shows in their order, every row the search and the
+filters leave in the sort's order (not one page) — laid out by
+`services/table_mirror.py`. The page sends the cells as it prints them,
+because two of its columns are printed only by the browser: a person's name
+through the reader's name overrides and the bo'lim line in their language.
+Read-only, so every holder of the page may export, a round-times-only caller
+included.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Cell, Equipment
 from app.permissions import require_page
-from app.services import action_log, equipment_cells, equipment_clean_day, people
+from app.services import action_log, equipment_cells, equipment_clean_day, people, table_mirror
+from app.xlsx_delivery import deliver_xlsx
 
 router = APIRouter(prefix="/api/admin/equipment", tags=["equipment"])
 
@@ -185,6 +196,34 @@ def search_people(q: str = Query(default=""), limit: int = Query(default=30, ge=
         "more": more,
         "directory": people.directory_state(db),
     }
+
+
+class ExportIn(BaseModel):
+    """The table as the page prints it — `services/table_mirror.py`'s spec:
+    the banner, the scope lines under it, the visible columns in their order
+    and one list of cells per row."""
+    title: str = Field("", max_length=200)
+    lines: list[str] = Field(default_factory=list)
+    cols: list[dict] = Field(default_factory=list)
+    rows: list[list] = Field(default_factory=list)
+
+
+@router.post("/export.xlsx")
+def export_equipment(request: Request, body: ExportIn, caller: dict = Depends(require_page("equipment"))):
+    """«Excel»: the register as it stands on the screen, every row the filters
+    leave. A download in a browser, a bot message inside Telegram
+    (`xlsx_delivery`)."""
+    spec = body.model_dump()
+    why = table_mirror.validate(spec)
+    if why:
+        raise HTTPException(status_code=400, detail=why)
+    data = table_mirror.build(spec).getvalue()
+    day = datetime.now(timezone(timedelta(hours=5))).date().isoformat()   # the plant's wall clock
+    fname = f"uskunalar_{day}.xlsx"
+    action_log.enrich(target_kind="report", target_id=fname, target_name=(body.title or "")[:200] or None,
+                      details=[("file", fname), ("rows", len(body.rows)), ("columns", len(body.cols)),
+                               ("size", len(data))])
+    return deliver_xlsx(request, caller, fname, data, f"📊 {body.title}".strip())
 
 
 @router.post("")

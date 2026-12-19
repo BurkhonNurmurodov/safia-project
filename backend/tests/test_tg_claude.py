@@ -370,6 +370,7 @@ class VaultCipher(unittest.TestCase):
         self.assertEqual(len(tg_vault._kek_passkey(secrets.token_bytes(32))), 32)
 
 
+@unittest.skipUnless(pg_scratch.SERVER, "SAFIA_TEST_PG not set")
 class Vault(unittest.TestCase):
     """The lock end to end on the services: set → the old server-sealed
     session adopted → close → nothing opens it → open (passphrase, passkey)
