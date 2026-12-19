@@ -1536,6 +1536,16 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   turn a «SAP» line «Qo'lda» to type its ПЛАН. His «SAP» lines stay read-only,
   his «Qo'lda» and code-less lines typed; admins still see and set the marks.
   Another unit is one more name there (it must also be in `LOCK_UNITS`).
+- **…and Aripova Manzura's unit, from 2026-12-19 (v4.937.0).** The operator:
+  «close the page for writing plan, in source which written SAP it should read
+  sap plan, the manual part they have to write it by themselves, and moreover
+  take out the source column for them». Erkanboyev's two halves at once: her
+  name in `LOCK_UNITS` and in `MANBA_HIDDEN`. Her lock starts on THAT day, not
+  `LOCK_FROM` — `LOCK_UNIT_FROM` gives a unit its own first day
+  (`sap_qty.lock_from`, read by `lock_eras` and `locks_on`), so her 16–18 Dec
+  keep the typed ПЛАН they were read with. Only her lines already marked «SAP»
+  lock; her «Qo'lda» and code-less lines stay typed, and only an admin can
+  change a mark now.
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
