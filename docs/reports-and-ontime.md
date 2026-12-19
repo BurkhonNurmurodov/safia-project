@@ -693,6 +693,39 @@ LINK to that page — in every table, not only Key figures.
 
 ## «O'z vaqtida yetkazish» — the logistics on-time report (`/ontime`, 2026-10-20)
 
+**FROM 2026-12-19 ORDERS AND RECEIPTS ARE READ FROM THE DATABASE, NOT THE SHEET.**
+The sheet stopped at 17 Nov 2026 (orders) / 16 Nov (receipts), so December
+showed no orders. The analysts load SAP's data into two tables of the
+platform's own database (forwarded by Akhmadjon A on 2026-12-14; Burkhon:
+«start the fix»):
+
+- `public.on_time_requests` replaces «заявки»: `document_date` = «Дата
+  документа», `material_number` = «Материал», `type` («№ 1» …) = «заход»,
+  `order_quantity` = «Количество заказа», `short_text` = the name. Every row
+  counts (no store or plant filter).
+- `public.shipment` replaces «поставка»: `date` = «Дата ввода», `time` =
+  «Время ввода», `dish_code` = «Материал», `unit` = «Кол-во в ЕИ ввода»;
+  **only movement `vid` 101** (a production receipt; a row with no `vid` is
+  kept). Other movements are counted in the read's `notes.receipts_other_movement`.
+- **The tables take over from their OWN first day** (`notes.tables_from`): the
+  stored sheet rows before it stay as history (2025-02-10 →), every stored row
+  on or after it is replaced by the tables' at every read. The tables are not
+  written by this repo (owner `safia_prod_rw`) — if they ever start later than
+  they do today, the stored days between are kept as they were.
+- **The sheet now supplies only «заход» (windows) and «свод» (what is
+  counted)** — the tables carry neither. Read with every run when a sheet is
+  connected; when it is not, or cannot be read, the windows and list stored by
+  the last good read stay in force (`notes.settings`: `sheet` | `stored`). A
+  material's group still comes from what the sheet stored; a material only the
+  tables know is added with its name and no group.
+- Same schedule and button (every 2 h from 07:20, a boot read; the first read
+  after this deploy is due at boot — a stored read whose `notes.source` is not
+  `db`). The page no longer needs a sheet to be «configured». A missing table
+  fails the read as `no_table`, keeping the last good data.
+- `services/ontime_sync.py` `read_tables` / `_sheet_settings` / `run_read`;
+  the arithmetic (`services/ontime.py`) is unchanged.
+
+
 The operator's request: «a new screen for the analytics of the last 4 tabs of
 that google sheet … meaningful and easy to use without much of a noise». The
 sheet is the logistics team's «on time report». It holds raw tabs «заявки»

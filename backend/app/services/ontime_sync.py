@@ -1,4 +1,9 @@
-"""The Google-sheet read behind «O'z vaqtida yetkazish» (`services/ontime.py`).
+"""The read behind «O'z vaqtida yetkazish» (`services/ontime.py`).
+
+FROM 2026-12-19 orders and receipts come from the database tables
+`public.on_time_requests` and `public.shipment` («the database tables» below);
+the sheet supplies only «заход» and «свод». What follows describes the sheet
+the page was first built on; its orders and receipts are kept as history.
 
 The logistics team keeps an «on time report» workbook: every day somebody pastes
 the stores' SAP orders into «заявки» and the factory's SAP production receipts
@@ -194,7 +199,8 @@ def read_state(db) -> dict:
     rd = last_read(db)
     ok = last_read(db, ok_only=True)
     return {
-        "configured": sheet_id(db) is not None,
+        "configured": True,          # the tables are always there (2026-12-19)
+        "sheet": sheet_id(db) is not None,
         "running": running(db),
         "last": _read_out(rd),
         "ok": _read_out(ok),
@@ -633,6 +639,147 @@ def read_windows(ws, notes: dict) -> list[dict]:
     return out
 
 
+# ── the database tables (from 2026-12-19) ────────────────────────────────────
+#
+# The analysts load SAP's orders and receipts into two tables of the platform's
+# own database (forwarded by Akhmadjon A on 2026-12-14): `public.on_time_requests`
+# — the stores' orders, «заявки»'s columns — and `public.shipment` — the
+# factory's production receipts, «поставка»'s. The sheet stopped at 17 Nov 2026,
+# so from 2026-12-19 orders and receipts are read from these tables, every
+# day they hold; days before a table's first day keep what the sheet read
+# stored (2025-02-10 → 2026-11-17), so the history stays. The sheet is still
+# read for its two small settings tabs — «заход» (the wave windows) and «свод»
+# (what is counted) — which the tables do not carry; when it cannot be read,
+# the windows and the list stored by the last read stay in force.
+
+T_ORDERS = "public.on_time_requests"
+T_RECEIPTS = "public.shipment"
+
+SQL_ORDERS = f"""
+    SELECT document_date AS d, material_number AS m, type AS w,
+           sum(order_quantity) AS q, count(*) AS n, max(short_text) AS name
+    FROM {T_ORDERS}
+    WHERE material_number IS NOT NULL AND document_date IS NOT NULL
+    GROUP BY 1, 2, 3"""
+# A receipt's day is its entry day «Дата ввода» = `date`; its clock `time`.
+# Only SAP movement 101 (a production receipt) — what «поставка» held.
+SQL_RECEIPTS = f"""
+    SELECT date AS d, time AS t, dish_code AS m, sum(unit) AS q, count(*) AS n
+    FROM {T_RECEIPTS}
+    WHERE dish_code IS NOT NULL AND date IS NOT NULL
+      AND (vid IS NULL OR vid = '101')
+    GROUP BY 1, 2, 3"""
+SQL_RECEIPT_SKIPS = f"""
+    SELECT count(*) FILTER (WHERE dish_code IS NULL) AS no_material,
+           count(*) FILTER (WHERE dish_code IS NOT NULL AND date IS NULL) AS no_day,
+           count(*) FILTER (WHERE dish_code IS NOT NULL AND date IS NOT NULL
+                            AND time IS NULL AND (vid IS NULL OR vid = '101')) AS no_time,
+           count(*) FILTER (WHERE vid IS NOT NULL AND vid <> '101') AS other_movement
+    FROM {T_RECEIPTS}"""
+
+
+def _secs_of(t: Any) -> Optional[int]:
+    if t is None:
+        return None
+    if hasattr(t, "hour"):
+        return min(86_399, t.hour * 3600 + t.minute * 60 + t.second)
+    return parse_secs(t)
+
+
+def read_tables(db, notes: dict) -> tuple[dict, dict, int, Optional[date], dict, int, Optional[date]]:
+    """Orders and receipts out of the two tables, in the shapes the sheet's
+    read produced: demand {(day, material, wave): [qty, lines, grp]},
+    material names, receipts {(day, sec, material): qty}. Each table's first
+    day comes back too — the day from which it replaces the stored sheet."""
+    try:
+        orders = db.execute(text(SQL_ORDERS)).all()
+        receipts = db.execute(text(SQL_RECEIPTS)).all()
+        rskip = db.execute(text(SQL_RECEIPT_SKIPS)).mappings().first() or {}
+    except Exception as exc:  # noqa: BLE001 — a missing table is the page's to word
+        db.rollback()
+        raise SheetError("no_table", f"{type(exc).__name__}: {exc}"[:200]) from exc
+
+    demand: dict[tuple, list] = {}
+    names: dict[str, str] = {}
+    o_rows = 0
+    o_first = None
+    bad_wave: dict[str, int] = {}
+    for d, m, w_raw, q, n, name in orders:
+        mat = _text(m)
+        n = int(n or 0)
+        w = parse_wave(w_raw)
+        if w is None:
+            k = _text(w_raw) or "—"
+            bad_wave[k] = bad_wave.get(k, 0) + n
+            continue
+        if q is None:
+            continue
+        o_rows += n
+        a = demand.get((d, mat, w))
+        if a is None:
+            demand[(d, mat, w)] = [float(q), n, ""]
+        else:
+            a[0] += float(q)
+            a[1] += n
+        if name and mat not in names:
+            names[mat] = _text(name)
+        o_first = d if o_first is None or d < o_first else o_first
+
+    rec: dict[tuple, float] = {}
+    r_rows = 0
+    r_first = None
+    for d, t, m, q, n in receipts:
+        s = _secs_of(t)
+        if s is None or q is None:
+            continue
+        mat = _text(m)
+        k = (d, s, mat)
+        rec[k] = rec.get(k, 0.0) + float(q)
+        r_rows += int(n or 0)
+        r_first = d if r_first is None or d < r_first else r_first
+
+    notes["source"] = "db"
+    notes["tables"] = {"orders": T_ORDERS, "receipts": T_RECEIPTS}
+    if bad_wave:
+        notes["orders_skipped"] = {"no_wave": sum(bad_wave.values())}
+        notes["orders_bad_wave"] = dict(sorted(bad_wave.items(), key=lambda kv: -kv[1])[:10])
+    rs = {k: int(v or 0) for k, v in dict(rskip).items() if v}
+    if rs:
+        notes["receipts_skipped"] = {k: v for k, v in rs.items() if k != "other_movement"}
+        if rs.get("other_movement"):
+            notes["receipts_other_movement"] = rs["other_movement"]
+    return demand, names, o_rows, o_first, rec, r_rows, r_first
+
+
+def _sheet_settings(db, notes: dict) -> tuple[Optional[list], Optional[list]]:
+    """«заход» windows and the «свод» list from the sheet, when one is
+    connected and readable; (None, None) means: keep the stored ones."""
+    sid = sheet_id(db)
+    if not sid:
+        notes["settings"] = "stored"
+        return None, None
+    from app.services.sheets_reader import _reset_client, get_client
+    try:
+        sh = _call(get_client().open_by_key, sid)
+        windows = read_windows(_find_tab(sh, TAB_WAVES), notes)
+        if not windows:
+            raise SheetError("no_windows", TAB_WAVES)
+        try:
+            tracked = read_tracked(_find_tab(sh, TAB_SVOD), notes)
+        except SheetError as exc:
+            if exc.code != "no_tab":
+                raise
+            tracked = []
+        notes["settings"] = "sheet"
+        return windows, tracked
+    except Exception as exc:  # noqa: BLE001 — the stored settings carry on
+        _reset_client()
+        log.warning("ontime: sheet settings not read, stored ones kept: %s", exc)
+        notes["settings"] = "stored"
+        notes["settings_error"] = (getattr(exc, "code", None) or type(exc).__name__)[:60]
+        return None, None
+
+
 # ── one read ─────────────────────────────────────────────────────────────────
 
 def run_read(trigger: str) -> dict:
@@ -650,44 +797,38 @@ def run_read(trigger: str) -> dict:
         if held is _NO_LOCK and running(db):
             return {"started": False, "reason": "busy"}
         close_interrupted(db)       # this read holds the lock: any open row is a dead one
-        sid = sheet_id(db)
-        if not sid:
-            return {"started": False, "reason": "not_configured"}
         rd = OntimeRead(started_at=now_aware(), trigger=trigger[:120])
         db.add(rd)
         db.commit()
         rd_id = rd.id
 
-        from app.services.sheets_reader import _reset_client, get_client
         notes: dict = {}
-        try:
-            sh = _call(get_client().open_by_key, sid)
-            ws_w = _find_tab(sh, TAB_WAVES)
-            windows = read_windows(ws_w, notes)
-            if not windows:
-                raise SheetError("no_windows", TAB_WAVES)
-            try:
-                tracked = read_tracked(_find_tab(sh, TAB_SVOD), notes)
-            except SheetError as exc:
-                if exc.code != "no_tab":
-                    raise
-                tracked = []
-            if not tracked:
-                # No «свод» list: the page counts every ordered product, and says so.
-                notes["tracked_missing"] = True
-            demand, mats, order_rows, first, last = read_orders(_find_tab(sh, TAB_ORDERS), notes)
-            if not demand:
-                raise SheetError("no_orders", TAB_ORDERS)
-            rec, receipt_rows = read_receipts(_find_tab(sh, TAB_RECEIPTS), notes, mats)
-        except Exception:
-            _reset_client()
-            raise
+        windows, tracked = _sheet_settings(db, notes)
+        if windows is None and db.query(OntimeWindow.id).first() is None:
+            raise SheetError("no_windows", TAB_WAVES)
+        if tracked is not None and not tracked:
+            notes["tracked_missing"] = True
+        elif tracked is None and db.query(OntimeTracked.id).first() is None:
+            notes["tracked_missing"] = True
 
-        db.execute(delete(OntimeDemand))
-        db.execute(delete(OntimeReceipt))
-        db.execute(delete(OntimeMaterial))
-        db.execute(delete(OntimeWindow))
-        db.execute(delete(OntimeTracked))
+        demand, names, order_rows, o_first, rec, receipt_rows, r_first = read_tables(db, notes)
+        if not demand or o_first is None:
+            raise SheetError("no_orders", T_ORDERS)
+        if r_first is None:
+            r_first = o_first
+        notes["tables_from"] = {"orders": o_first.isoformat(), "receipts": r_first.isoformat()}
+
+        # A material's group stays the sheet's (the tables carry none); the
+        # demand row takes it so `not_tracked` notes still name a group.
+        known = {m.material: m for m in db.query(OntimeMaterial).all()}
+        for k, a in demand.items():
+            mrow = known.get(k[1])
+            if mrow is not None and mrow.grp:
+                a[2] = mrow.grp
+
+        # The tables replace the stored sheet rows from their own first day on.
+        db.execute(delete(OntimeDemand).where(OntimeDemand.day >= o_first))
+        db.execute(delete(OntimeReceipt).where(OntimeReceipt.day >= r_first))
         db.bulk_insert_mappings(OntimeDemand, [
             {"day": d, "material": m, "wave": w, "qty": a[0], "lines": a[1], "grp": a[2] or None}
             for (d, m, w), a in demand.items()
@@ -695,11 +836,24 @@ def run_read(trigger: str) -> dict:
         db.bulk_insert_mappings(OntimeReceipt, [
             {"day": d, "sec": s, "material": m, "qty": q} for (d, s, m), q in rec.items()
         ])
-        db.bulk_insert_mappings(OntimeMaterial, [
-            {"material": m, "name": n or None, "grp": g or None} for m, (n, g) in mats.items()
-        ])
-        db.bulk_insert_mappings(OntimeWindow, windows)
-        db.bulk_insert_mappings(OntimeTracked, tracked)
+        new_mats = []
+        for m, name in names.items():
+            mrow = known.get(m)
+            if mrow is None:
+                new_mats.append({"material": m, "name": name or None, "grp": None})
+            elif not mrow.name and name:
+                mrow.name = name
+        if new_mats:
+            db.bulk_insert_mappings(OntimeMaterial, new_mats)
+        if windows is not None:
+            db.execute(delete(OntimeWindow))
+            db.bulk_insert_mappings(OntimeWindow, windows)
+            db.execute(delete(OntimeTracked))
+            db.bulk_insert_mappings(OntimeTracked, tracked)
+        db.flush()
+
+        from sqlalchemy import func as _f
+        first, last = db.query(_f.min(OntimeDemand.day), _f.max(OntimeDemand.day)).one()
         row = db.get(OntimeRead, rd_id)
         row.finished_at = now_aware()
         row.ok = True
@@ -714,10 +868,12 @@ def run_read(trigger: str) -> dict:
         ontime.forget()
         from app.services import action_log
         action_log.record_system("sync_export", "sync.ontime_read", db=None, details=[
-            ("trigger", trigger), ("orders", order_rows), ("receipts", receipt_rows),
-            ("days", f"{first} … {last}"), ("windows", len(windows)), ("tracked", len(tracked)),
+            ("trigger", trigger), ("source", "db"), ("orders", order_rows), ("receipts", receipt_rows),
+            ("days", f"{first} … {last}"), ("tables_from", f"{o_first} / {r_first}"),
+            ("settings", notes.get("settings")),
         ])
-        log.info("ontime: read %s orders, %s receipts (%s … %s)", order_rows, receipt_rows, first, last)
+        log.info("ontime: read %s orders, %s receipts from the tables (%s … %s)",
+                 order_rows, receipt_rows, o_first, last)
         return {"started": True, "ok": True, "orders": order_rows, "receipts": receipt_rows}
     except SheetError as exc:
         db.rollback()
@@ -762,19 +918,15 @@ def start_read(trigger: str) -> bool:
 def _boot() -> None:
     db = SessionLocal()
     try:
-        if not sheet_id(db):
-            log.info("ontime: no sheet configured — no boot read")
-            return
         ok = last_read(db, ok_only=True)
         fin = ok.finished_at if ok else None
         if fin is not None and fin.tzinfo is None:
             fin = fin.replace(tzinfo=timezone.utc)
-        # a read from before the «свод» list was kept has none: read again
-        no_list = ok is not None and db.query(OntimeTracked.id).first() is None \
-            and not (ok.notes or {}).get("tracked_missing")
+        # the first read from the tables (2026-12-19) is due at once
+        not_db = ok is None or (ok.notes or {}).get("source") != "db"
         # a read a restart cut off lost its turn: read again now
         cut = close_interrupted(db)
-        due = fin is None or now_aware() - fin > BOOT_IF_OLDER or no_list or cut > 0
+        due = fin is None or now_aware() - fin > BOOT_IF_OLDER or not_db or cut > 0
     finally:
         db.close()
     if due:
@@ -782,13 +934,7 @@ def _boot() -> None:
 
 
 def _scheduled() -> None:
-    db = SessionLocal()
-    try:
-        ok = sheet_id(db) is not None
-    finally:
-        db.close()
-    if ok:
-        run_read("schedule")
+    run_read("schedule")
 
 
 def register_jobs() -> None:

@@ -1,7 +1,8 @@
 """«O'z vaqtida yetkazish» (/ontime) — the on-time delivery report.
 
 Every figure comes from `services/ontime.py` over what
-`services/ontime_sync.py` read out of the logistics team's sheet. Reads are
+`services/ontime_sync.py` read out of `public.on_time_requests` /
+`public.shipment` (from 2026-12-19; the logistics sheet before 18 Nov 2026). Reads are
 gated on the `ontime` page (admin-only until the operator opens it on the
 Access tab); starting a read of the sheet is the admin's.
 """
@@ -82,12 +83,10 @@ def get_read(db: Session = Depends(get_db), _: dict = Depends(require_page("onti
 
 @router.post("/read")
 def start_read(db: Session = Depends(get_db), payload: dict = Depends(require_page("ontime"))):
-    """Read the sheet now (admin). Runs on a thread of its own and answers at
+    """Read the orders and receipts tables now (admin). Runs on a thread of its own and answers at
     once; the page polls `GET /read` until it lands."""
     if not page_admin(db, payload, "ontime"):
         raise HTTPException(status_code=403, detail="admin only")
-    if not ontime_sync.sheet_id(db):
-        raise HTTPException(status_code=409, detail={"code": "not_configured"})
     who = payload.get("full_name") or payload.get("sub") or "admin"
     started = ontime_sync.start_read(f"admin:{who}")
     action_log.enrich(details=[("started", started)])

@@ -21,7 +21,7 @@ const uz = {
   bandScope: "Bu chegaralar shu sahifadagi o'z vaqtida foizlarini bo'yaydi.",
   err: {
     no_tab: "jadvalda «{d}» varag'i yo'q", no_columns: "ustunlar topilmadi — {d}",
-    no_windows: "«заход» varag'ida zaxod vaqtlari topilmadi", no_orders: "«заявки» varag'ida buyurtma yo'q",
+    no_windows: "«заход» varag'ida zaxod vaqtlari topilmadi", no_orders: "on_time_requests jadvalida buyurtma yo'q", no_table: "on_time_requests / shipment jadvallari o'qilmadi",
     forbidden: "jadval platformaning Google hisobiga ochilmagan", not_found: "jadval topilmadi",
     error: "kutilmagan xato",
     interrupted: "server yangilangani uchun o'qish to'xtab qoldi — jadval qaytadan o'qiladi",
@@ -152,7 +152,7 @@ const uz_cyrl = {
   bandScope: "Бу чегаралар шу саҳифадаги ўз вақтида фоизларини бўяйди.",
   err: {
     no_tab: "жадвалда «{d}» варағи йўқ", no_columns: "устунлар топилмади — {d}",
-    no_windows: "«заход» варағида заход вақтлари топилмади", no_orders: "«заявки» варағида буюртма йўқ",
+    no_windows: "«заход» варағида заход вақтлари топилмади", no_orders: "on_time_requests жадвалида буюртма йўқ", no_table: "on_time_requests / shipment жадваллари ўқилмади",
     forbidden: "жадвал платформанинг Google ҳисобига очилмаган", not_found: "жадвал топилмади",
     error: "кутилмаган хато",
     interrupted: "сервер янгилангани учун ўқиш тўхтаб қолди — жадвал қайтадан ўқилади",
@@ -283,7 +283,7 @@ const ru = {
   bandScope: "Эти границы окрашивают проценты on time на этой странице.",
   err: {
     no_tab: "в таблице нет листа «{d}»", no_columns: "не найдены столбцы — {d}",
-    no_windows: "на листе «заход» не найдены времена заходов", no_orders: "на листе «заявки» нет заявок",
+    no_windows: "на листе «заход» не найдены времена заходов", no_orders: "в таблице on_time_requests нет заявок", no_table: "таблицы on_time_requests / shipment не прочитаны",
     forbidden: "таблица не открыта для Google-аккаунта платформы", not_found: "таблица не найдена",
     error: "непредвиденная ошибка",
     interrupted: "чтение прервалось из-за обновления сервера — таблица будет прочитана заново",
@@ -414,7 +414,7 @@ const en = {
   bandScope: "These bands colour the on-time percentages on this page.",
   err: {
     no_tab: "the sheet has no «{d}» tab", no_columns: "columns not found — {d}",
-    no_windows: "no wave windows found on «заход»", no_orders: "no orders on «заявки»",
+    no_windows: "no wave windows found on «заход»", no_orders: "no orders in on_time_requests", no_table: "the on_time_requests / shipment tables could not be read",
     forbidden: "the sheet is not shared with the platform's Google account", not_found: "the sheet was not found",
     error: "an unexpected error",
     interrupted: "the read was cut off by a server update — the sheet will be read again",
