@@ -371,6 +371,9 @@ async def lifespan(app: FastAPI):
     # «Mas'ul shaxs» from mr_karimoff's sheet (once per pass, 2026-12-19, mirrored in passenger_wsgi.py).
     from app.startup import fill_equipment_people
     later(fill_equipment_people)
+    # …and the sheet's machines the register lacked, with their people (docs/equipment.md)
+    from app.startup import add_equipment_from_sheet
+    later(add_equipment_from_sheet)
     # The owners among the admins (once, 2026-11-27, mirrored in passenger_wsgi.py).
     from app.startup import seed_owners
     later(seed_owners)

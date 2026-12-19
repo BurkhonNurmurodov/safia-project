@@ -18,15 +18,98 @@ started afresh for a new person (`equipment_clean_day.sync_ready(reset=…)`),
 the people tied to their profiles (`tie_people`) so they can open the page, and
 one «equipment.updated» row in Jurnal per machine, with its changes — undoable
 there like an edit on the page.
+
+`add` and `fill_blank` (the same day, «Add the 11 machines») put the sheet's
+machines the register lacked in as rows of their own and complete a row the
+sheet names but the register left blank; their Jurnal entries are written by
+`record` once the caller has committed.
 """
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Iterable
+from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
 
 SHIFT_COLS = {1: ("responsible", "responsible_id"), 2: ("responsible2", "responsible2_id")}
+# The register's own columns a machine is added or completed with (no people:
+# `apply` sets those, the page's way).
+ROW_FIELDS = ("name_real", "name_doc", "serial", "status", "inv_code", "department",
+              "brigadir", "leader", "cell_code")
+STATUSES = ("", "a", "b", "c")   # routers/equipment.STATUSES
+
+
+def _same(a: str, b: str) -> bool:
+    return " ".join((a or "").split()).lower() == " ".join((b or "").split()).lower()
+
+
+def add(db: Session, machines: Iterable[dict], *, reason: str) -> dict:
+    """Add each machine the register does not hold yet — none with the same
+    department, Doc name and serial — as «Uskuna qo'shish» would: one
+    «equipment.created» row in Jurnal each, handed back in `log` for
+    :func:`record` once the caller has committed (a Jurnal row is written on
+    its own, so one written before a rollback would stand for nothing).
+    Flushes, never commits. `machines`: dicts of :data:`ROW_FIELDS` plus a `key`.
+    → {"ids": {key: equipment id}, "created": [titles], "found": [titles], "log": [...]}."""
+    from app.models import Equipment
+
+    rows = db.query(Equipment).all()
+    out = {"ids": {}, "created": [], "found": [], "log": []}
+    for m in machines:
+        data = {k: " ".join(str(m.get(k) or "").split()) for k in ROW_FIELDS}
+        if data["status"] not in STATUSES:
+            raise ValueError(f"status {data['status']!r} for {m['key']}")
+        title = f"{data['name_doc']} {data['serial']}".strip()
+        hit = next((e for e in rows if _same(e.department, data["department"])
+                    and _same(e.name_doc, data["name_doc"]) and _same(e.serial, data["serial"])), None)
+        if hit is not None:
+            out["ids"][m["key"]] = hit.id
+            out["found"].append(f"#{hit.id} {title}")
+            continue
+        e = Equipment(**data)
+        db.add(e)
+        db.flush()
+        rows.append(e)
+        out["ids"][m["key"]] = e.id
+        out["created"].append(f"#{e.id} {title} ({data['department']} · {data['cell_code']})")
+        out["log"].append(dict(action="equipment.created", target_id=e.id,
+                               target_name=data["name_doc"] or f"#{e.id}", reason=reason))
+    return out
+
+
+def fill_blank(db: Session, eid: int, expect: str, fields: dict, *, reason: str) -> Optional[list]:
+    """Complete an existing row: each of `fields` written only where the row
+    holds nothing. → the Jurnal entries for :func:`record` ([] when nothing was
+    blank), or None — nothing touched — when the row is gone or its Doc name
+    is no longer `expect` (somebody renamed or reused it since). Flushes,
+    never commits."""
+    from app.models import Equipment
+
+    e = db.get(Equipment, eid)
+    if e is None or not _same(e.name_doc, expect):
+        return None
+    changes = []
+    for k, v in fields.items():
+        if k not in ROW_FIELDS:
+            raise ValueError(k)
+        if not (getattr(e, k) or "").strip() and v:
+            changes.append((k, getattr(e, k), v))
+            setattr(e, k, v)
+    db.flush()
+    if not changes:
+        return []
+    return [dict(action="equipment.updated", target_id=e.id,
+                 target_name=e.name_real or e.name_doc or f"#{e.id}", changes=changes, reason=reason)]
+
+
+def record(db: Session, log: Iterable[dict]) -> None:
+    """Write the Jurnal entries `add` / `fill_blank` handed back — after the
+    commit."""
+    from app.services import action_log
+
+    for x in log:
+        x = dict(x)
+        action_log.record_system("config", x.pop("action"), db=db, target_kind="equipment", **x)
 
 
 def parse(block: str) -> list[tuple[int, int, str]]:

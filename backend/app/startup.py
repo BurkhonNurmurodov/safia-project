@@ -5559,6 +5559,98 @@ def _fill_equipment_people(flag: str, block: str) -> None:
         db.close()
 
 
+# The sheet's machines the register lacked (2026-12-19, the operator: «Add the
+# 11 machines»). Checked against production's register first: of the eleven,
+# EIGHT are new — added here with the sheet's name, serial and «Hozirgi holati»
+# and the room's department, cell, brigadir and leader copied from the room's
+# other rows; Rheon IS #311 (no room filled in — completed from the sheet) and
+# Speszazmastika's «Mikser HX B10-S» IS #183 «Mikser southdor» (the old
+# workbook listed that room's same three machines); «Mikser Model - B7 LE beliy
+# 4614» is NOT added — its 1-smena line reads «аппарат номаьлум» and «4614» is
+# a cell code, so it is likely #145, the second B7 LE of cell 4614 the sheet
+# leaves without a person: asked of Abbos. docs/equipment.md.
+_SDOBA_B3 = dict(department="Sdoba B 3", cell_code="9412, 9423",
+                 brigadir="Raximova Kamola, Olishev Islom",
+                 leader="Niyozov Izzatilla Xikmatulla O'g'li, Abdirafikov Adxamjon Abdumalik Ogli")
+_MAKARONS = dict(department="Makarons A 2", cell_code="7314", brigadir="Artikova Masuda",
+                 leader="Jonnayev Asliddin Akromovich")
+_KREM = dict(department="Krem zogatovka A 1", cell_code="4221", brigadir="O'razov Asqar",
+             leader="Yaxshilikov Diyorbek Asomiddin O'g'li")
+EQUIPMENT_ADD_2026_12_19 = [
+    # key, the sheet's name and serial, its «Hozirgi holati», the room, people {shift: Verifix id}
+    dict(key="formex", name_doc="FORMEX", serial="", status="", **_MAKARONS, people={1: "2901"}),
+    dict(key="vmi", name_doc="VMI", serial="", status="", **_MAKARONS, people={1: "2901"}),
+    dict(key="avamo", name_doc="AVAMO", serial="", status="", **_MAKARONS, people={1: "2901"}),
+    dict(key="mp350", name_doc="Robot coupe MP 350 ultra", serial="", status="c",
+         department="Goryachiy A 1", cell_code="2521", brigadir="Akbarov Tursunali",
+         leader="Radjapov Shuxrat Raxim O'g'li", people={1: "2247"}),          # «1-Sayfiyev A»
+    dict(key="b30c", name_doc="Food Mixer B30-C", serial="202355229", status="c", **_KREM,
+         people={1: "2379"}),                                                # Xoltursunov Umidjon
+    dict(key="b10s", name_doc="Mikser HX B10-S", serial="A4211", status="c", **_KREM,
+         people={1: "2379"}),
+    dict(key="telme", name_doc="TELME Termocrema", serial="T 150", status="a",
+         department="Ekler A 2,25", cell_code="7311", brigadir="Artikova Masuda",
+         leader="Ruziyeva Iqbol Jurayevna", people={2: "21016"}),           # «2 smena Xoliyorov Oybek»
+    dict(key="nha", name_doc="N.H.A testodelitel", serial="NH-604-2P", status="c", **_SDOBA_B3,
+         people={1: "3181"}),                                                # Xamroyeva Bekajon
+]
+EQUIPMENT_COMPLETE_2026_12_19 = [
+    # an existing row: its id, the Doc name it must still carry, fields written where blank, people
+    dict(id=311, expect="Rheon", fill=dict(status="b", **_SDOBA_B3), people={1: "3181"}),
+    dict(id=183, expect="Mikser southdor", fill={}, people={1: "22837"}),     # «Turopova Gulfira»
+]
+
+
+def add_equipment_from_sheet() -> None:
+    """The machines above added, two rows completed, and the sheet's people
+    put on all of them — flag `equipment_added_2026_12_19`. All in one commit
+    (`fill.apply` makes it); an empty Verifix directory writes nothing and
+    leaves the flag unset."""
+    from app.services import equipment_people_fill as fill
+
+    flag = "equipment_added_2026_12_19"
+    title = "Uskunalar · jadvaldagi yetishmagan uskunalar qo'shildi"
+    reason = "mr_karimoff jadvali «Uskunalar_royxati_Safia_-_yangi_» (2026-12-19)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=flag).first():
+            return
+        made = fill.add(db, [{k: v for k, v in m.items() if k != "people"} for m in EQUIPMENT_ADD_2026_12_19],
+                        reason=reason)
+        log = list(made["log"])
+        want = [(made["ids"][m["key"]], s, v) for m in EQUIPMENT_ADD_2026_12_19 for s, v in m["people"].items()]
+        skipped = []
+        for x in EQUIPMENT_COMPLETE_2026_12_19:
+            got = fill.fill_blank(db, x["id"], x["expect"], x["fill"], reason=reason)
+            if got is None:
+                skipped.append(f"#{x['id']} {x['expect']}")
+                continue
+            log += got
+            want += [(x["id"], s, v) for s, v in x["people"].items()]
+        rep = fill.apply(db, want, reason=reason)   # commits the rows and the people
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        fill.record(db, log)
+        print(f"[startup] equipment added: {len(made['created'])} new, {len(made['found'])} found, "
+              f"people set {rep['set']}, skipped {len(skipped)}")
+        bad = skipped or rep["missing"] or rep["gone_people"]
+        _dm_report("warn" if bad else "ok", title,
+                   status=f"{len(made['created'])} ta uskuna qo'shildi, {rep['set']} ta smena-joyga mas'ul qo'yildi",
+                   rows=[("➕", "Qo'shildi", made["created"]),
+                         ("✔️", "Avvaldan bor edi", made["found"]),
+                         ("👤", "Mas'ul qo'yildi", str(rep["set"])),
+                         ("🔁", "Boshqa odam o'rniga", rep["replaced"]),
+                         ("❓", "Uskuna o'zgargan — tegilmadi", skipped),
+                         ("⚠️", "Xodim Verifixda hozir ishlamaydi — qo'yilmadi", rep["gone_people"])],
+                   notes=[("ℹ️", "Jurnalda «equipment.created» / «equipment.updated» — u yerdan qaytarsa bo'ladi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] equipment added failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── profile identity ──────────────────────────────────────────────────────────
 # A PROFILE is a person; a telegram_user_roles row is only a login that may act
 # as that person. Anything keyed to a registration splits one person into as

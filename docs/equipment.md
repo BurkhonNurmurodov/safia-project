@@ -311,10 +311,28 @@ and Tanxo tabs name nobody), sometimes marked «1-…» / «2-smena …».
   rows whose «Qo'shimcha» column names other people (6), «Али» alone (4),
   «Хакимов Озод. Али — 2 сменада» (1), «аппарат номаьлум» (1), the Sloyka
   raskatka SNR0016463 listed twice (1) and «Ravshanov.O» on the Feletti (two
-  dishwashers, Obidjon and Odil). Eleven sheet machines are not in the
-  register at all (FORMEX, VMI, AVAMO of 7314; Robot coupe MP 350 ultra of
-  Goryachiy A 1; the two Krem zagatovka mixers; the Speszazmastika mixer; the
-  B7 LE beliy 4614; TELME Termocrema T 150; the Sdoba N.H.A testodelitel and
-  Rheon) — nothing is added for them.
+  dishwashers, Obidjon and Odil).
+- **The sheet's machines the register lacked — added the same day** (the
+  operator: «Add the 11 machines»; `startup.add_equipment_from_sheet`, flag
+  `equipment_added_2026_12_19`). Checked against production's register first,
+  the eleven were EIGHT new machines — FORMEX, VMI, AVAMO (Makarons, 7314),
+  Robot coupe MP 350 ultra (Goryachiy A 1, 2521), Food Mixer B30-C 202355229
+  and Mikser HX B10-S A4211 (Krem zogatovka, 4221), TELME Termocrema T 150
+  (Ekler, 7311, 2-smena), N.H.A testodelitel NH-604-2P (Sdoba B 3) — added with
+  the sheet's name (as «Uskuna nomi (Doc)»), serial and «Hozirgi holati», the
+  room's department, cell, brigadir and leader copied from its other rows
+  (`equipment_people_fill.add`: a machine with the same department, Doc name
+  and serial is never added twice), each its «equipment.created» in Jurnal and
+  the sheet's person on it. Two were already rows: **Rheon is #311**, which had
+  no room — its blank status, department, cell, brigadir and leader filled from
+  the sheet (`fill_blank`: only blanks, only while the row is still «Rheon»);
+  **Speszazmastika's «Mikser HX B10-S» is #183 «Mikser southdor»** — the old
+  workbook listed that room's same three machines (#320 «Mikser» at the same
+  cell was added later by hand and is left alone). **«Mikser Model - B7 LE
+  beliy 4614» is NOT added**: its 1-smena line reads «аппарат номаьлум» and
+  «4614» is a cell code, so it is likely #145, the second B7 LE of cell 4614
+  that the sheet leaves without a person — asked of Abbos. The Jurnal rows are
+  written after the commit (`equipment_people_fill.record`), so a rolled-back
+  run leaves none behind.
 - **A further pass is a NEW key** in `EQUIPMENT_PEOPLE_BLOCKS` (its own flag);
   never edit a pass that has run.
