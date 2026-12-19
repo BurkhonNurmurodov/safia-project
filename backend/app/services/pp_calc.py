@@ -629,6 +629,13 @@ STEP_MULT_SINCE: dict[tuple[str, str], date] = {
     ("F00000982", "A1232"): date(2026, 12, 19),
     ("F00000983", "A1232"): date(2026, 12, 19),
 }
+# A multiplied pair whose result is ROUNDED UP to a whole number (2026-12-19,
+# the operator, on A1232: 2.94 kg «make just 3»; 3.08 → 4). Only while its
+# `step_mult` is in force — earlier days read as they were.
+STEP_MULT_UP: frozenset[tuple[str, str]] = frozenset({
+    ("F00000982", "A1232"),
+    ("F00000983", "A1232"),
+})
 
 
 def step_mult(day, sku, wc) -> float:
@@ -772,6 +779,9 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
+    if q and (_key(sku), _key(wc)) in STEP_MULT_UP and step_mult(day, sku, wc) != 1:
+        q = {**q, "sap_plan": as_batches(q.get("sap_plan"), 1),
+             "sap_actual": as_batches(q.get("sap_actual"), 1)}
     up = step_share_up(day, sku, wc, op)
     if up and q:
         q = {**q, "sap_plan": as_batches(q.get("sap_plan"), up),
