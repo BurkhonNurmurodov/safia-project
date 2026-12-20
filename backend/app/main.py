@@ -1328,6 +1328,8 @@ async def lifespan(app: FastAPI):
     later(sap_set_abdukarimov_dec17)
     from app.startup import sap_set_abdukarimov_dec18
     later(sap_set_abdukarimov_dec18)                  # 18 Dec: the same, for his 18.12 (once)
+    from app.startup import sap_set_abdukarimov_dec19
+    later(sap_set_abdukarimov_dec19)                  # 19 Dec: his F00000519 854 → 800 (once)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f2329_a2751_own_steps
