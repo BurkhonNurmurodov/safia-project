@@ -641,6 +641,16 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/tg-claude/vault/close",                "sessions", "tgc.vault_closed"),
     (("POST",),   "/api/tg-claude/vault/reset",                "sessions", "tgc.vault_reset"),
 
+    # «Mailing» (routers/mailing.py): a person connected or disconnected their
+    # own mailbox — the address, never the password. What they do inside it is
+    # their correspondence and is not recorded (_SKIP below).
+    (("POST",),   "/api/mailing/connect",                      "sessions", "mail.connected"),
+    (("POST",),   "/api/mailing/disconnect",                   "sessions", "mail.disconnected"),
+    (("PUT",),    "/api/admin/mail",                           "config", "config.mail_saved"),
+    (("POST",),   "/api/admin/mail/test",                      "config", "config.mail_tested"),
+    (("POST",),   "/api/admin/mail/trust",                     "config", "config.mail_trusted"),
+    (("POST",),   "/api/admin/mail/untrust",                   "config", "config.mail_untrusted"),
+
     # ── the danger zone ───────────────────────────────────────────────────────
     (("POST",),   "/admin/db-dump",                            "danger", "danger.db_dumped"),
     (("POST",),   "/admin/db-restore",                         "danger", "danger.db_restored"),
@@ -706,6 +716,10 @@ _SKIP = (
     # «AI kalitlari» → «Uskuna tozaligi — sinov»: a photo judged by hand.
     # Nothing is stored and nothing changes; the call is counted in `ai_usage`.
     "/api/admin/ai/equipment/try",
+    # «Mailing»: reading, moving, flagging and sending a person's own letters —
+    # their correspondence, kept by the mail server, not the IMS's register.
+    "/api/mailing/msg/",
+    "/api/mailing/send",
 )
 
 _PREFIXES = ("/api/", "/admin/")

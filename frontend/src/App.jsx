@@ -127,6 +127,7 @@ const Defects = lazyWithReload(() => import("./pages/Defects"));
 const Brak = lazyWithReload(() => import("./pages/Brak"));
 const HubTasks = lazyWithReload(() => import("./pages/HubTasks"));
 const TelegramClaude = lazyWithReload(() => import("./pages/TelegramClaude"));
+const Mailing = lazyWithReload(() => import("./pages/Mailing"));
 const ConnectClaude = lazyWithReload(() => import("./pages/ConnectClaude"));
 const HubTaskDetail = lazyWithReload(() => import("./pages/HubTaskDetail"));
 const TaskerResults = lazyWithReload(() => import("./pages/TaskerResults"));
@@ -175,7 +176,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, attestation: Attestation, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, attestation: Attestation, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, mailing: Mailing, "tasker-results": TaskerResults, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -829,6 +830,8 @@ function AppWithLang() {
             {/* «Telegram → Claude» (docs/telegram-claude.md): the page, and the
                 OAuth consent claude.ai sends a person to (no app shell). */}
             <Route path="/telegram-claude" element={<AuthGate><RequirePage page="telegram-claude"><TelegramClaude /></RequirePage></AuthGate>} />
+            {/* «Mailing» (docs/mailing.md): each person's own @safiacorp.uz mailbox. */}
+            <Route path="/mailing" element={<AuthGate><RequirePage page="mailing"><Mailing /></RequirePage></AuthGate>} />
             <Route path="/connect/claude" element={<AuthGate><RequirePage page="telegram-claude"><ConnectClaude /></RequirePage></AuthGate>} />
             <Route path="/hub-tasks/:id" element={<AuthGate><RequirePage page="hub-tasks"><HubTaskDetail /></RequirePage></AuthGate>} />
             <Route path="/tasker-results" element={<AuthGate><RequirePage page="tasker-results"><TaskerResults /></RequirePage></AuthGate>} />

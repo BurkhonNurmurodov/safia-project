@@ -7574,3 +7574,55 @@ class AttestRead(Base):
     people      = Column(Integer, nullable=True)
     placed      = Column(Integer, nullable=True)     # people placed under a cell
     notes       = Column(JSONB, nullable=True)       # the field map, departments placed nowhere
+
+
+# ── «Mailing» — the company mail (mail.safiacorp.uz) inside the IMS, each
+#    person's own mailbox over IMAP / SMTP (docs/mailing.md, 2026-12-20) ──
+
+class MailAccount(Base):
+    """One PROFILE's own @safiacorp.uz mailbox. IMAP and SMTP sign in with the
+    address and password on every connection, so the password is kept SEALED
+    (``web_auth.seal_password``) and is never shown to anybody, its owner
+    included. ``status`` turns ``auth_failed`` the first time the server
+    refuses it, and from then on the platform stops trying it until the owner
+    types the password again — the mail server blocks an ADDRESS after a few
+    wrong passwords, and every mailbox reaches it from the IMS server's one
+    address (docs/mailing.md «One address for everybody»)."""
+    __tablename__ = "mail_accounts"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, unique=True)
+    email = Column(String(254), nullable=False, index=True)
+    password_sealed = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="ok")      # ok | auth_failed
+    display_name = Column(String(200), nullable=True)             # the IMS profile's name at connect
+    role = Column(String(32), nullable=True)                      # the profile's role at connect
+    last_error = Column(String(300), nullable=True)
+    connected_at = Column(DateTime(timezone=True), nullable=True)
+    last_ok_at = Column(DateTime(timezone=True), nullable=True)
+    failed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MailAuthFail(Base):
+    """One password the mail server refused, from this platform — counted per
+    profile AND across the platform, so the IMS server's address never reaches
+    the server's own block (``services/mailing.py`` «the guard»)."""
+    __tablename__ = "mail_auth_fails"
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
+class MailDone(Base):
+    """A letter its reader marked «Bajarildi» — off «Javobingizni kutmoqda»
+    without a reply. Keyed by the letter's Message-ID, which survives a move
+    between folders (a UID does not)."""
+    __tablename__ = "mail_done"
+    __table_args__ = (UniqueConstraint("profile_key", "message_id", name="uq_mail_done"),)
+
+    id = Column(Integer, primary_key=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    message_id = Column(String(500), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

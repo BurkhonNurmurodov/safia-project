@@ -94,6 +94,7 @@ export const PAGES = [
   { key: "brak", route: "/brak", labelKey: "nav.brak" },
   { key: "hub-tasks", route: "/hub-tasks", labelKey: "nav.hubTasks" },
   { key: "telegram-claude", route: "/telegram-claude", labelKey: "nav.telegramClaude" },
+  { key: "mailing", route: "/mailing", labelKey: "nav.mailing" },
   { key: "tasker-results", route: "/tasker-results", labelKey: "nav.taskerResults" },
   { key: "technologists", route: "/technologists", labelKey: "apps.technologists" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
@@ -149,6 +150,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Telegram → Claude» — a person's own Telegram used by Claude through an
   // MCP connector (2026-12-18, docs/telegram-claude.md). Admin-only; admins grant it.
   "telegram-claude": [],
+  // «Mailing» — each person's own @safiacorp.uz mailbox (2026-12-20,
+  // docs/mailing.md). Everyone from the start (the operator).
+  mailing: ["top-manager", "shift-manager", "supervisor", "leader", "idle-owner"],
   attestation: [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Every production role from 2026-12-08, each on their own scope.

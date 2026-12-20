@@ -2002,6 +2002,11 @@ app.include_router(attestation_router.router)
 # the OAuth server claude.ai signs in through, and the MCP endpoint itself.
 from app.routers import tg_claude as tg_claude_router  # noqa: E402
 app.include_router(tg_claude_router.router)
+# «Mailing» (2026-12-20, docs/mailing.md): each person's own @safiacorp.uz
+# mailbox over IMAP/SMTP, and its admin card «Pochta serveri» (/panel/mail).
+from app.routers import mailing as mailing_router  # noqa: E402
+app.include_router(mailing_router.router)
+app.include_router(mailing_router.admin_router)
 # The LIVE «Verifix to'g'irlash» lab page — admin-only, writes only its own tables.
 app.include_router(staff_live.router)
 # «Verifix (test)» — admin-only pages showing what Verifix's API returns; reads

@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
-  ScrollText, Send, Split, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
+  ScrollText, Send, Split, Mail, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -205,6 +205,10 @@ export const ALL_LINKS = [
   // through an MCP connector (pages/TelegramClaude.jsx, routers/tg_claude.py,
   // docs/telegram-claude.md). Admin-only at launch; admins grant it.
   { to: "/telegram-claude", page: "telegram-claude", key: "nav.telegramClaude", icon: Send, group: "lab" },
+  // «Mailing» — each person's own @safiacorp.uz mailbox (2026-12-20,
+  // pages/Mailing.jsx, routers/mailing.py, docs/mailing.md). Open to everyone
+  // from the start; an app of its own on the launcher.
+  { to: "/mailing", page: "mailing", key: "nav.mailing", icon: Mail, group: "mailing" },
   // «Verifix (test)» — what Verifix's API returns, one page per kind of data
   // (2026-10-03). Admin-only, no page keys: every page reads every employee
   // Verifix holds.
@@ -263,6 +267,8 @@ export const NAV_GROUPS = [
   { id: "education", labelKey: "navgrp.education", icon: GraduationCap },
   // «Texnologlar» — the cold rooms' temperature journal (2026-12-04).
   { id: "technologists", labelKey: "apps.technologists", icon: Microscope },
+  // «Mailing» — the company mail inside the IMS (2026-12-20).
+  { id: "mailing", labelKey: "apps.mailing", icon: Mail },
   // «Verifix (test)» — the attendance system's API, page by page (admin-only).
   { id: "verifix", labelKey: "navgrp.verifix",    icon: ScanFace },
   { id: "lab",     labelKey: "navgrp.lab",        icon: TestTubes },
@@ -329,6 +335,10 @@ export const APPS = [
   // rooms' temperature journal, seven screens. Teal: cold, and no neighbour
   // wears it. Shows only to whoever may open `technologists` (admins today).
   { id: "technologists", labelKey: "apps.technologists", icon: Microscope, hue: "teal" },
+  // «Mailing» (2026-12-20, the operator: «a separate app on the menu called
+  // mailing») — each person's own @safiacorp.uz mailbox. Cyan: free, and the
+  // colour of a letter's envelope tab in the design.
+  { id: "mailing",   labelKey: "apps.mailing",      icon: Mail,            hue: "cyan" },
   // Its pages come from config/adminNav.js; inside it the sidebar groups them
   // by `sections` (the six admin groups) instead of listing one flat column.
   { id: "admin",     labelKey: "nav.admin",         icon: Settings,        hue: "slate", sections: ADMIN_GROUPS },
