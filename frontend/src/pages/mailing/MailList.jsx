@@ -21,7 +21,7 @@ const TRAY_SHOWN = 3;
  * this shows what is owed.
  */
 export default function MailList({
-  folder, role, show, setShow, search, setSearch, selected, onOpen, waiting, onDone, header, phone,
+  folder, role, show, setShow, search, setSearch, selected, onOpen, waiting, onDone, action, phone,
 }) {
   const T = useMailText();
   const [q, setQ] = useState(search);
@@ -71,8 +71,10 @@ export default function MailList({
   return (
     <div className={phone ? "" : "flex flex-col h-full min-h-0"}>
       <div className={`flex-shrink-0 space-y-2 ${phone ? "pb-3" : "p-3"}`} style={phone ? undefined : { borderBottom: "1px solid var(--border)" }}>
-        {header}
-        <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-full" />
+        <div className="flex items-center gap-2">
+          <SearchInput value={q} onChange={setQ} placeholder={T.search} className="flex-1 min-w-0" />
+          {action}
+        </div>
         <SegmentedToggle fill value={show} onChange={setShow} ariaLabel={T.folder}
           options={[["all", T.show.all], ["unread", T.show.unread], ["files", T.show.files]]} />
       </div>

@@ -545,3 +545,33 @@ at all.
   where a page stands behind it.
 - The camera (`/proof/camera`) and `/broadcast-receivers` keep their own
   full-screen chrome.
+
+## A page's own menu goes INTO the sidebar — never a second one (2026-12-20)
+
+«Mailing» first drew its folders as a column of its own inside the page, beside
+the platform's sidebar, which listed one row — «Pochta». The operator: «You
+don't need to show pochta as a menu item. Use the current sidebar for the
+mail's sidebar. 2 sidebars are actually bad ux».
+
+`Layout` takes `sidebar` — `({ expanded, close }) => node` — and the Sidebar
+draws it inside its own shell (brand, pin, the phone's search, the footer stay):
+
+- **inside an app** (a launcher viewer) it IS the list: the app's rows are not
+  drawn — «Mailing» opens on «Yangi xat», the folders and the mailbox, no
+  «Pochta» row;
+- **in the register** (a viewer with no launcher — brigadirs, leaders, shift
+  managers — for whom this list is the only way to their other pages) it comes
+  first, then a rule, then their pages; the row of the page that drew the menu
+  is left out, its menu stands for it;
+- a menu that renders nothing (`() => null` — «Mailing» before a mailbox is
+  connected) leaves the app's list empty and draws no rule.
+
+`expanded` is false on the desktop icon rail (draw icons, the label folding
+like a row's, a dot for a count), `close` shuts the phone drawer after a pick.
+A row uses the sidebar's anatomy (`nav-item`, the 16px icon column, `px-2.5
+py-3 md:py-2`) in an UNPOSITIONED wrapper (the pill measures `offsetTop`
+against the nav), and the current one carries `aria-current="page"`: the
+sidebar's one sliding pill then marks it, re-measured on a query change too
+(`?f=` is the folder). On a phone the drawer holds the menu, so the page keeps
+its primary action in view itself («Yangi xat» beside the list's search).
+

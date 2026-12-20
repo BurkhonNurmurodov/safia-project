@@ -82,6 +82,14 @@ with «Ishonchni olib tashlash».
 
 ### What the page does
 
+- **The folders are the platform's sidebar** (2026-12-20, the operator: «2
+  sidebars are actually bad ux»): «Yangi xat», the folders with their unread
+  counts and the mailbox row (⋮ Yangilash · Pochtani uzish) are drawn by
+  `MailNav` through `Layout`'s `sidebar`; there is no «Pochta» row, and the
+  page is the list · the letter. The bar's title names the open folder. On a
+  phone the folders are in the drawer and «Yangi xat» also sits beside the
+  search.
+
 - **«Javobingizni kutmoqda»** on top of the inbox: letters from the last 14 days
   sent straight to the person (in To, not Cc) by a PERSON (not a robot), not yet
   answered — each with how long it has waited (late after 24 h, red). Answering
@@ -116,3 +124,7 @@ archive and undo, trash and delete forever, a password changed elsewhere (→
 **The first real sign-in against mail.safiacorp.uz is the first real test** —
 an admin must open `/panel/mail`, press «Tekshirish», compare and trust the
 fingerprint, and adjust the ports there if the server uses others.
+
+**It works against the real server**: the same evening (v4.947.0) the
+operator's own mailbox was connected on production and read its «Yuborilgan»
+folder from mail.safiacorp.uz.

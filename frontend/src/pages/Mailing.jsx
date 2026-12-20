@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Inbox, Send, FileText, Archive, ShieldAlert, Trash2, Folder, PenLine, RefreshCw, LogOut, MailOpen, AlertCircle,
-} from "lucide-react";
+import { PenLine, RefreshCw, LogOut, MailOpen, AlertCircle } from "lucide-react";
 import api from "../utils/api";
 import Layout from "../components/layout/Layout";
 import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
-import ActionMenu from "../components/ui/ActionMenu";
-import StyledSelect from "../components/ui/StyledSelect";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -21,6 +17,7 @@ import MailConnect from "./mailing/MailConnect";
 import MailList from "./mailing/MailList";
 import MailReader from "./mailing/MailReader";
 import MailCompose from "./mailing/MailCompose";
+import MailNav from "./mailing/MailNav";
 import { useMailText } from "./mailing/mailText";
 import { QK, mailErr, errCode, folderLabel } from "./mailing/mailUtil";
 
@@ -33,10 +30,14 @@ import { QK, mailErr, errCode, folderLabel } from "./mailing/mailUtil";
  *
  * Where the reader is lives in the URL (`?f=<folder>&m=<uid>`), so a phone's
  * back — the app bar's, Telegram's, Android's — closes a letter, and a link to
- * a letter opens it. Wide screens show folders · list · letter side by side,
- * each scrolling on its own; a phone shows one at a time.
+ * a letter opens it. The folders are the PLATFORM's sidebar (`MailNav` through
+ * Layout's `sidebar` — the operator, 2026-12-20: two sidebars are bad UX); the
+ * page is the list · the letter side by side, each scrolling on its own, and a
+ * phone shows one at a time with the folders in its drawer.
  */
-const ROLE_ICON = { inbox: Inbox, sent: Send, drafts: FileText, archive: Archive, junk: ShieldAlert, trash: Trash2 };
+// Until a mailbox is connected there is nothing to list — and no «Pochta» row
+// either: the sidebar holds the app's menu, which is empty yet.
+const NO_MENU = () => null;
 
 export default function Mailing() {
   const T = useMailText();
@@ -53,6 +54,8 @@ export default function Mailing() {
   const st = stateQ.data;
   const connected = st?.account?.status === "ok";
 
+  if (connected && !stateQ.isError) return <Mailbox st={st} toast={toast} toastNode={toastNode} />;
+
   let body;
   if (stateQ.isLoading) {
     body = (
@@ -63,14 +66,12 @@ export default function Mailing() {
     );
   } else if (stateQ.isError) {
     body = <EmptyState tone="danger" icon={AlertCircle} title={mailErr(stateQ.error, T)} message="" showUploadLink={false} />;
-  } else if (!connected) {
-    body = <MailConnect state={st} fullName={auth?.full_name || ""} />;
   } else {
-    body = <Mailbox st={st} toast={toast} />;
+    body = <MailConnect state={st} fullName={auth?.full_name || ""} />;
   }
 
   return (
-    <Layout title={t("apps.mailing")}>
+    <Layout title={t("apps.mailing")} sidebar={NO_MENU}>
       {body}
       {toastNode}
     </Layout>
@@ -105,14 +106,13 @@ function useFillHeight(on) {
   return [ref, h];
 }
 
-function Mailbox({ st, toast }) {
+function Mailbox({ st, toast, toastNode }) {
   const T = useMailText();
   const qc = useQueryClient();
   const nav = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const phone = useIsMobile(768);
-  const wide = !useIsMobile(1024);
   const folder = params.get("f") || "INBOX";
   const uid = Number(params.get("m")) || null;
   const [show, setShow] = useState("all");
@@ -234,26 +234,21 @@ function Mailbox({ st, toast }) {
   ];
   const openCompose = (initial = {}) => setCompose({ key: Date.now(), ...initial });
 
-  const folderOptions = folders.map((f) => ({
-    value: f.name,
-    label: `${folderLabel(f, T)}${f.unread ? ` · ${f.unread}` : ""}`,
-    short: folderLabel(f, T),
-  }));
-  const compactHeader = (
-    <div className="flex items-center gap-2">
-      <StyledSelect value={folder} onChange={(v) => go(v, null)} options={folderOptions.length ? folderOptions : [{ value: folder, label: folderLabel(current, T) }]}
-        className="flex-1 min-w-0" ariaLabel={T.folder} />
-      <Button variant="primary" size="lg" icon={<PenLine size={16} />} onClick={() => openCompose()} aria-label={T.compose.title} title={T.compose.title}>
-        <span className="max-sm:sr-only">{T.compose.title}</span>
-      </Button>
-      <ActionMenu size="lg" label={`${T.account.menu}: ${st.account.email}`} items={accountItems} />
-    </div>
+  // The sidebar is a drawer on a phone, so «Yangi xat» also sits beside the
+  // search there; from md up the sidebar (rail or pinned) carries it.
+  const composeHere = phone ? (
+    <Button variant="primary" size="lg" className="w-[38px] !px-0 justify-center flex-shrink-0" icon={<PenLine size={16} />}
+      onClick={() => openCompose()} aria-label={T.compose.title} title={T.compose.title} />
+  ) : null;
+  const sidebar = ({ expanded, close }) => (
+    <MailNav expanded={expanded} close={close} folders={folders} loading={foldersQ.isLoading} folder={folder}
+      onPick={(f) => go(f, null)} onCompose={() => openCompose()} email={st.account.email} accountItems={accountItems} />
   );
 
   const list = (
     <MailList folder={folder} role={role} show={show} setShow={setShow} search={search} setSearch={setSearch}
       selected={uid} onOpen={openLetter} waiting={waiting} onDone={(w) => setDone(w, true)}
-      header={wide ? null : compactHeader} phone={phone} />
+      action={composeHere} phone={phone} />
   );
   const reader = uid ? (
     <MailReader key={`${folder}:${uid}`} folder={folder} role={role} uid={uid} me={st.account.email} limits={st.limits}
@@ -265,48 +260,13 @@ function Mailbox({ st, toast }) {
   );
 
   return (
-    <>
+    <Layout title={folderLabel(current, T)} sidebar={sidebar}>
       {phone && uid && <BackButton onClick={closeLetter} label={folderLabel(current, T)} to="/mailing" />}
       {phone ? (
         uid ? reader : list
       ) : (
         <div ref={fillRef} className="flex rounded-2xl overflow-hidden"
           style={{ height: height || "70vh", background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          {wide && (
-            <nav aria-label={T.folder} className="w-[220px] flex-shrink-0 flex flex-col min-h-0" style={{ borderRight: "1px solid var(--border)" }}>
-              <div className="p-3">
-                <Button variant="primary" size="lg" className="w-full justify-center" icon={<PenLine size={16} />} onClick={() => openCompose()}>
-                  {T.compose.title}
-                </Button>
-              </div>
-              <ul className="flex-1 min-h-0 overflow-y-auto px-2 space-y-0.5">
-                {foldersQ.isLoading && Array.from({ length: 5 }).map((_, i) => <li key={i}><SkeletonBlock className="h-9 rounded-lg" /></li>)}
-                {folders.map((f) => {
-                  const Icon = ROLE_ICON[f.role] || Folder;
-                  const on = f.name === folder;
-                  return (
-                    <li key={f.name}>
-                      <button type="button" onClick={() => go(f.name, null)} aria-current={on ? "page" : undefined}
-                        className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-left hover:bg-[var(--bg-inner)]"
-                        style={{ background: on ? "var(--bg-inner)" : "transparent", color: on ? "var(--text-1)" : "var(--text-2)", fontWeight: on ? 600 : 500 }}>
-                        <Icon size={16} aria-hidden className="flex-shrink-0" style={{ color: on ? "var(--brand-text)" : "var(--text-3)" }} />
-                        <span className="truncate flex-1">{folderLabel(f, T)}</span>
-                        {f.unread > 0 && (
-                          <span className="text-[11px] font-semibold tabular-nums px-1.5 rounded-md" style={{ background: "rgba(200,151,63,0.16)", color: "var(--brand-text)" }}>
-                            {f.unread}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="flex items-center gap-2 p-3" style={{ borderTop: "1px solid var(--border)" }}>
-                <span className="text-xs truncate flex-1 min-w-0" style={{ color: "var(--text-3)" }} title={st.account.email}>{st.account.email}</span>
-                <ActionMenu label={`${T.account.menu}: ${st.account.email}`} items={accountItems} />
-              </div>
-            </nav>
-          )}
           <div className="w-[340px] xl:w-[380px] flex-shrink-0 min-h-0" style={{ borderRight: "1px solid var(--border)" }}>{list}</div>
           <div className="flex-1 min-w-0 min-h-0">{reader}</div>
         </div>
@@ -318,6 +278,7 @@ function Mailbox({ st, toast }) {
       <ConfirmDialog open={confirmOff} tone="danger" title={T.account.disTitle} message={T.account.disText} confirmLabel={T.account.disGo}
         loading={disconnect.isPending} error={disconnect.isError ? mailErr(disconnect.error, T) : null}
         onConfirm={() => disconnect.mutate()} onCancel={() => { setConfirmOff(false); disconnect.reset(); }} />
-    </>
+      {toastNode}
+    </Layout>
   );
 }

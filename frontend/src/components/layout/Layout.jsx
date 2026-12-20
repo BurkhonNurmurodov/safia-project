@@ -625,7 +625,12 @@ function ImpersonationBar() {
 // glass over it (`.hdr-on-backdrop`, index.css). It has to live here: inside
 // the page it would sit in `.page-enter`, whose transform makes a `fixed` box
 // the size of the content column instead of the screen.
-export default function Layout({ children, title, subtitle, bare = false, backdrop = null }) {
+// `sidebar` — a page's OWN menu, drawn inside the sidebar in place of (in an
+// app) or above (in the register) its rows: `({ expanded, close }) => node`,
+// `expanded` false on the desktop icon rail, `close` shuts the phone drawer.
+// A row marks itself `aria-current="page"` to take the sliding pill
+// («Mailing»'s folders, 2026-12-20).
+export default function Layout({ children, title, subtitle, bare = false, backdrop = null, sidebar = null }) {
   const { t, lang } = useLang();
   const { auth } = useAuth();
   // Inside an app, the way back to the launcher sits beside the title — for
@@ -723,6 +728,7 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
           onClose={() => setSidebarOpen(false)}
           pinned={sidebarPinned}
           onTogglePin={toggleSidebarPin}
+          content={sidebar}
         />
       )}
 

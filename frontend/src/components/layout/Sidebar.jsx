@@ -50,7 +50,7 @@ const GROUP_THRESHOLD = 10;
 // restore it on mount so the list stays where the user left it.
 let savedNavScroll = 0;
 
-export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
+export default function Sidebar({ open, onClose, pinned, onTogglePin, content = null }) {
   const [hovered, setHovered] = useState(false);
   const leaveDim = useLeaveRef();
   const location = useLocation();
@@ -138,7 +138,20 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
   // pages their grants name for anybody else (a grantee has no launcher, so
   // these rows ARE their way in; the footer's single «Admin» row is gone).
   const adminRows = ADMIN_PAGE_LINKS.filter(l => (isAdmin && !capTabs.length) || capTabs.includes(l.capKey ?? l.tab));
-  const links = app
+  // Segment-safe, exactly like NavLink's own matching: /zagruzka-cell is NOT
+  // inside /zagruzka, so it can't light up (or open) the wrong section.
+  const isLinkActive = (to) =>
+    to === "/"
+      ? location.pathname === "/"
+      : location.pathname === to || location.pathname.startsWith(`${to}/`);
+
+  // A page that draws its OWN menu (Layout's `sidebar` — «Mailing»'s folders,
+  // 2026-12-20: «two sidebars are a bad UX») is drawn IN this sidebar, never
+  // beside it. Inside its app that menu is the whole list; in the register (a
+  // viewer with no launcher, whose only way to the other pages is this list)
+  // the other pages follow it under a rule, and the page's own row is left
+  // out — its menu stands for it.
+  const allLinks = app
     ? appLinks
     : [
       ...ALL_LINKS
@@ -147,6 +160,8 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
         .map(l => (launcher ? { ...l, to: adminPath(l.to) } : l)),
       ...adminRows,
     ];
+  const links = content && !app ? allLinks.filter(l => !isLinkActive(l.to)) : allLinks;
+  const listOn = !(content && app);
 
   // Grouped mode only past the threshold — grouping helps a 20-row register,
   // it would just add chrome to a supervisor's 6 links. Inside an app the
@@ -170,13 +185,6 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
   // in the whole register.
   const hasHead = (g) => (sections ? !g.top : Boolean(g.labelKey));
   const headName = (g) => (sections ? navName(g, t, lang) : t(g.labelKey));
-
-  // Segment-safe, exactly like NavLink's own matching: /zagruzka-cell is NOT
-  // inside /zagruzka, so it can't light up (or open) the wrong section.
-  const isLinkActive = (to) =>
-    to === "/"
-      ? location.pathname === "/"
-      : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   // The section holding the current page. Longest match wins, so a nested
   // route resolves to its own link rather than to the parent it sits under.
@@ -221,7 +229,8 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
     // items). On first appearance it snaps into place with no slide.
     setInd(p => ({ top: el.offsetTop, height: el.offsetHeight, show: true, anim: p.show }));
   }, []);
-  useLayoutEffect(measureInd, [measureInd, location.pathname, expanded, links.length, openGroup, leaderTab]);
+  // `location.search`: a page's own menu (`content`) marks its place in the query (?f=).
+  useLayoutEffect(measureInd, [measureInd, location.pathname, location.search, expanded, links.length, openGroup, leaderTab]);
   // Links below a toggled group only reach their final offset once the .2s
   // grid collapse finishes — re-measure after it settles.
   useEffect(() => {
@@ -331,6 +340,9 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
       </Link>
     );
   };
+
+  // The page's own menu, drawn once — a rule under it only when it drew anything.
+  const own = content ? content({ expanded, close: onClose }) : null;
 
   return (
     <>
@@ -455,7 +467,11 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
         >
           {/* The open app's name over its pages — same anatomy as a folder row,
               not a button. A one-page app skips it: the row below says it. */}
-          {app && links.length > 1 && (
+          {own}
+          {own && !app && links.length > 0 && (
+            <div className="mx-2 my-2" style={{ borderTop: "1px solid var(--border)" }} />
+          )}
+          {listOn && app && links.length > 1 && (
             <div
               className="app-label flex items-center rounded-lg text-[11px] max-md:text-xs font-semibold uppercase tracking-wider px-2.5 py-2.5 md:py-2"
               data-app-hue={app.hue}
@@ -470,7 +486,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
               </span>
             </div>
           )}
-          {lpMenu ? (
+          {!listOn ? null : lpMenu ? (
             <>
               {lpMenu.jobs.map(renderJob)}
               {lpMenu.jobs.length > 0 && lpMenu.quiet.length > 0 && (
@@ -480,7 +496,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin }) {
             </>
           ) : (grouped ? [] : links).map(l => renderLink(l))}
 
-          {grouped && groupDefs.map((g) => {
+          {listOn && grouped && groupDefs.map((g) => {
             const items = byGroup.get(g.id);
             if (!items.length) return null;
             const head = hasHead(g);
