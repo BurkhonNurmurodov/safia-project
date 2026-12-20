@@ -506,6 +506,45 @@ def step_date(day, wc, sku=None) -> bool:
     return since is not None and d >= since
 
 
+# AN ORDER COUNTS ON ITS LAST STEP'S DATE WHEN SAP PUSHES ITS FINISH LATER
+# (2026-12-20, Aripova Manzura's unit). ПФ Пирожное Наполеон ПП S00000155 is
+# made at A1444 in two steps of one order — 0020 «теста» the day before, 0040
+# «# ПФ Пирожное Наполеон ПП» on the finish day. Order 1871653 did 0020 (96) on
+# 18.12 and 0040 (112) on 19.12, due 19.12; in the 19.12 file SAP raised it to
+# 112 and moved its finish to 20.12. So 20.12 read «SAP reja» 320 — 1872847's
+# 112 (due 20.12, its 0040 that day) plus 1871653's two unequal steps summed,
+# 96 + 112 — where SAP's plan for the day is 112. At a pair named here, an
+# order whose FINAL step at the team is in hand and dated BEFORE its finish
+# day counts on that step's date; an order whose final step is not yet in hand
+# keeps its finish day, and a final step dated later never moves it. (SKU,
+# team) → (first day, the final step). Another product is one more entry.
+LAST_STEP_PAIRS: dict[tuple[str, str], tuple[date, str]] = {
+    ("S00000155", "A1444"): (date(2026, 12, 20), "0040"),
+}
+
+
+def last_step_days(ops, day, order_sku: dict | None = None) -> dict:
+    """{(order, SKU, team): the date of the order's final step} over `ops`, for
+    the `LAST_STEP_PAIRS` in force on `day` — the latest date where a step is
+    in hand more than once."""
+    d = _as_day(day)
+    if d is None:
+        return {}
+    live = {k: fin for k, (since, fin) in LAST_STEP_PAIRS.items() if d >= since}
+    if not live:
+        return {}
+    out: dict = {}
+    for op in ops or ():
+        k = (_key(op.get("sku") or (order_sku or {}).get(op.get("order"))), _key(op.get("wc")))
+        if k not in live or norm_op(op.get("op")) != live[k]:
+            continue
+        od = _as_day(op.get("date"))
+        key = (op.get("order"),) + k
+        if od is not None and (key not in out or od > out[key]):
+            out[key] = od
+    return out
+
+
 def step_day(due, sku, wc):
     """The day one фаза step of an order due `due` counts on — THE rule."""
     shift = STEP_DAY_SHIFT.get((_key(sku), _key(wc)))
@@ -829,6 +868,8 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
     # handing in — the upload's later-dated steps read beside the whole file)
     # keyed (order, `own_group`) — an order's start at A0081 is not its start
     # at Suvonov's teams
+    # `LAST_STEP_PAIRS`: an order's final step date, where SAP moved its finish later
+    last_step = last_step_days(ops, d, order_sku) if by_due_day(d) else {}
     started: dict = dict(starts or {})
     if by_due_day(d) and d is not None:
         for op in ops or ():
@@ -885,6 +926,11 @@ def ops_for_day(ops, order_due: dict, day, order_sku: dict | None = None,
         if due is not None:
             due = step_day(due, op.get("sku") or (order_sku or {}).get(op.get("order")),
                            op.get("wc"))
+            fin = last_step.get((op.get("order"),
+                                 _key(op.get("sku") or (order_sku or {}).get(op.get("order"))),
+                                 _key(op.get("wc"))))
+            if fin is not None and fin < due:
+                due = fin
             if early:
                 due = due - timedelta(days=1)
         target = due if due is not None else own

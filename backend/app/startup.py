@@ -18929,6 +18929,73 @@ def sap_set_abdukarimov_dec19() -> None:
         db.close()
 
 
+# ── S00000155 at A1444: an order counts on its last step's date (2026-12-20) ─
+# `pp_calc.LAST_STEP_PAIRS`: Aripova Manzura's ПФ Пирожное Наполеон ПП read
+# «SAP reja» 320 on 20.12 — order 1872847's 112 plus order 1871653, whose
+# steps were made 18.12 / 19.12 and whose finish SAP moved to 20.12 (96 + 112).
+# 20.12 on is restated once for every unit whose catalog holds the pair — as
+# `f2592_a28910_own_date`.
+S155_A1444_FLAG = "oneshot:s00000155_a1444_last_step_dec20"
+
+
+def s155_a1444_last_step() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog, sap_freeze
+
+    title = "SAP reja · S00000155 A1444 — buyurtma oxirgi bosqichi sanasida, 20 dekabrdan"
+    day = _date(2026, 12, 20)
+    sku, wc = "S00000155", "A1444"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": S155_A1444_FLAG})
+        if db.query(AppSetting).filter_by(key=S155_A1444_FLAG).first():
+            db.rollback()
+            return
+        mids = sorted({m for (m,) in db.query(PPDaily.manager_id).filter(
+            PPDaily.date >= day).distinct().all() if m is not None})
+        done, rows_out = [], []
+        for mid in mids:
+            if sap_freeze.frozen(db, mid, day):
+                continue
+            pairs = {p for p in _sap_pairs(pp_catalog.at(db, mid, day).lines)
+                     if p[0].strip().upper() == sku and p[1].strip().upper() == wc}
+            if not pairs:
+                continue
+            rows = db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                            PPDaily.sap_code == sku,
+                                            PPDaily.work_center == wc).all()
+            was = {r.date: float(r.plan_qty or 0) for r in rows}
+            for r in rows:
+                r.plan_qty = 0
+                r.actual_qty = 0
+                r.sap_by_op = None
+            db.flush()
+            res = _rejoin_lines(db, mid, pairs, since=day, commit=False, force=True)
+            db.flush()
+            for r in rows:
+                if _sap_row_empty(r):
+                    db.delete(r)
+            for r in db.query(PPDaily).filter(PPDaily.manager_id == mid, PPDaily.date >= day,
+                                              PPDaily.sap_code == sku,
+                                              PPDaily.work_center == wc).all():
+                rows_out.append(("📄", f"{sku} · {wc} · {r.date:%d.%m}",
+                                 f"{was.get(r.date, 0):g} → {float(r.plan_qty or 0):g}"))
+            done.append((mid, res.get("days", 0)))
+        db.add(AppSetting(key=S155_A1444_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] S00000155 A1444 last step: {done}")
+        _dm_report("ok", title, status=f"{len(done)} brigadir",
+                   rows=rows_out or [("⚠️", f"{sku} · {wc}", "qator topilmadi")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] S00000155 A1444 last step failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── Maksumov Sanjar's team B2881: this morning's labor back (2026-12-16) ────
 # Between 11:23 and 13:21 the B2881 lines' «Trudoyomkost» were rewritten by
 # hand (46 lines, 99 edits — action_logs 1360438 … 1362160), and with the
