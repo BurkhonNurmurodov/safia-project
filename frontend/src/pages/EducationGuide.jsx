@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, WifiOff } from "lucide-react";
 import { useTelegramBack } from "../hooks/useTelegramBack";
 import Layout from "../components/layout/Layout";
@@ -10,6 +11,8 @@ import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
 import { GUIDES } from "../guides";
+import { withFeedback, FEEDBACK_MAX } from "../guides/feedback";
+import api from "../utils/api";
 import { openExternal } from "../utils/openLink";
 
 const LANGS = ["uz", "uz_cyrl", "ru", "en"];
@@ -33,6 +36,11 @@ const LANGS = ["uz", "uz_cyrl", "ru", "en"];
  * IMS is posted into the guide; a pick on the guide's own switches is posted
  * back here and made the IMS's (`setLang` saves it to the profile too, as the
  * header's switch does).
+ *
+ * The guide's last section is its feedback form (`guides/feedback.js`,
+ * 2026-12-21): the reader's stars and remarks are handed here and sent with
+ * the reader's session — the frame never calls the API — and the answer goes
+ * back in on the same message as the language (`fb`, `fbDone`).
  */
 export default function EducationGuide() {
   const { slug } = useParams();
@@ -45,6 +53,15 @@ export default function EducationGuide() {
   const [doc, setDoc] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const qc = useQueryClient();
+
+  // What this reader already gave the guide — the form opens on their stars.
+  const mine = useQuery({
+    queryKey: ["guide-feedback-me", slug],
+    queryFn: () => api.get(`/api/education/guides/${slug}/feedback/me`).then((r) => r.data),
+    enabled: !!guide,
+    staleTime: 60_000,
+  });
 
   // Layout pings the activity register on every other page; this one draws
   // no Layout, so it pings itself.
@@ -54,7 +71,7 @@ export default function EducationGuide() {
     if (!guide) return undefined;
     let live = true;
     guide.load()
-      .then((m) => { if (live) setDoc(m.default); })
+      .then((m) => { if (live) setDoc(withFeedback(m.default)); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [guide, attempt]);
@@ -68,13 +85,32 @@ export default function EducationGuide() {
 
   // What the guide must show — read by the message handler at the moment a
   // message arrives, so it never answers with a language from a past render.
-  const now = useRef({ lang, theme, setLang, toggle, close });
-  useEffect(() => { now.current = { lang, theme, setLang, toggle, close }; });
-  const post = useCallback(() => frame.current?.contentWindow?.postMessage(
-    { source: "ims", lang: now.current.lang, theme: now.current.theme }, "*"), []);
+  const fb = mine.data ? { rating: mine.data.rating ?? null } : undefined;
+  const now = useRef({ lang, theme, setLang, toggle, close, fb });
+  useEffect(() => { now.current = { lang, theme, setLang, toggle, close, fb }; });
+  const post = useCallback((extra) => frame.current?.contentWindow?.postMessage(
+    { source: "ims", lang: now.current.lang, theme: now.current.theme, fb: now.current.fb, ...extra }, "*"), []);
 
-  // The IMS → the guide, on every change of either.
-  useEffect(() => { post(); }, [post, lang, theme, doc]);
+  // The IMS → the guide, on every change of either (and of the reader's stars).
+  useEffect(() => { post(); }, [post, lang, theme, doc, mine.data]);
+
+  // The feedback form, sent from inside the guide. Its answer goes back with
+  // the request's own id, so a reply to an earlier send is never read as this
+  // one's.
+  const sendFeedback = useCallback((f) => {
+    const id = Number.isInteger(f.id) ? f.id : null;
+    const rating = Number.isInteger(f.rating) && f.rating >= 1 && f.rating <= 5 ? f.rating : null;
+    const text = typeof f.text === "string" ? f.text.slice(0, FEEDBACK_MAX) : "";
+    const body = { rating, text, kind: f.kind === "error" ? "error" : "idea", lang: LANGS.includes(f.lang) ? f.lang : undefined };
+    api.post(`/api/education/guides/${slug}/feedback`, body)
+      .then((r) => {
+        now.current.fb = { rating: r.data?.rating ?? null };
+        qc.setQueryData(["guide-feedback-me", slug], r.data);
+        qc.invalidateQueries({ queryKey: ["guide-feedback"] });
+        post({ fbDone: { id, ok: true } });
+      })
+      .catch(() => post({ fbDone: { id, ok: false } }));
+  }, [slug, post, qc]);
 
   // The guide → the IMS: it is ready, a pick on its switches, a web link, back.
   useEffect(() => {
@@ -87,10 +123,11 @@ export default function EducationGuide() {
       if ((m.theme === "light" || m.theme === "dark") && m.theme !== now.current.theme) now.current.toggle();
       if (typeof m.open === "string" && /^https?:\/\//i.test(m.open)) openExternal(m.open);
       if (m.close === true && !hasOpenDialog()) now.current.close();
+      if (m.feedback && typeof m.feedback === "object") sendFeedback(m.feedback);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [post]);
+  }, [post, sendFeedback]);
 
   // Escape while the focus is outside the frame (the guide answers its own)
   // — only while the guide is the screen, not on the 404 or the failure.

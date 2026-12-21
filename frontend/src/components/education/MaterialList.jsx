@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen } from "lucide-react";
+import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen, MessageSquareText } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -27,6 +27,7 @@ import { useLang } from "../../context/LangContext";
 import { useTheme } from "../../context/ThemeContext";
 import { guideSlugOf, guideThumb } from "../../guides";
 import { LessonPoster } from "./VideoEmbed";
+import GuideFeedbackModal, { Stars, fmtAvg } from "./GuideFeedbackModal";
 
 // A material belongs to one department or to none («Umumiy»): the server's
 // `rules.GENERAL`. Listed first — what everybody reads comes before a
@@ -308,8 +309,12 @@ const guideOf = (r) => (r.url ? guideSlugOf(appPath(r.url)) : null);
  * title (two materials may open one guide), who added it and when, and its
  * note. The whole card opens the guide (`edu-stretch`, like `LessonCard`); the
  * ⋮ beside the title sits above that target and keeps the row's actions.
+ *
+ * Under it the guide's score from its readers (2026-12-21, `score` — the
+ * stars they leave at the guide's end); to the materials' managers also the
+ * remarks waiting, and the line opens them (`onFeedback`).
  */
-function GuideCard({ r, slug, menu, T }) {
+function GuideCard({ r, slug, menu, score, onFeedback, T }) {
   const { lang } = useLang();
   const { theme } = useTheme();
   const { tl } = useTranslit();
@@ -332,6 +337,7 @@ function GuideCard({ r, slug, menu, T }) {
             {[r.created_by && tl(r.created_by), fmtDate(r.created_at)].filter(Boolean).join(" · ")}
           </p>
           {r.note && <p className="edu-clamp-2 text-xs" style={{ color: "var(--text-2)" }}>{r.note}</p>}
+          <GuideScore score={score} lang={lang} onOpen={onFeedback} T={T} />
         </div>
         <div className="relative z-[2] -mt-1">{menu(r)}</div>
       </div>
@@ -340,6 +346,32 @@ function GuideCard({ r, slug, menu, T }) {
       </Link>
     </article>
   );
+}
+
+/** A guide's score on its card — its stars, the figure and how many rated it
+ *  («Hali baho yo'q» before anybody did), plus the remarks waiting for a
+ *  manager. One line, its height kept while the score loads, so the card never
+ *  grows under the reader. A manager's line is a button opening the remarks. */
+function GuideScore({ score, lang, onOpen, T }) {
+  const body = score === undefined ? null : (
+    <>
+      {score?.count ? (
+        <>
+          <Stars n={score.avg} size={12} label={fill(T.fbOutOf, { n: fmtAvg(score.avg, lang) })} />
+          <span className="font-semibold" style={{ color: "var(--text-1)" }}>{fmtAvg(score.avg, lang)}</span>
+          <span style={{ color: "var(--text-3)" }}>({fill(T.fbRatings, { n: score.count })})</span>
+        </>
+      ) : <span style={{ color: "var(--text-3)" }}>{T.fbNoRating}</span>}
+      {score?.open > 0 && <span className="font-semibold" style={{ color: "var(--brand-text)" }}>· {fill(T.fbNew, { n: score.open })}</span>}
+    </>
+  );
+  const cls = "flex min-h-[18px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums";
+  return onOpen ? (
+    <button type="button" onClick={onOpen} title={T.fbTitle}
+      className={`${cls} relative z-[2] -mx-1 self-start rounded-md px-1 text-left outline-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]`}>
+      {body}
+    </button>
+  ) : <p className={cls}>{body}</p>;
 }
 
 /** The cards' frame while the list loads — the lessons' own skeleton. */
@@ -435,6 +467,17 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   const [removeErr, setRemoveErr] = useState(null);
   const [opening, setOpening] = useState(null);   // the row whose file is on its way
   const [openPct, setOpenPct] = useState(null);   // …and how much of a big one has arrived
+  const [feedback, setFeedback] = useState(null); // the guide whose remarks are open
+  const { lang } = useLang();
+
+  // Every guide's score for its card; the remarks' counts to their managers.
+  const scores = useQuery({
+    queryKey: ["guide-feedback", "summary"],
+    queryFn: () => api.get("/api/education/guides/feedback/summary").then((r) => r.data),
+    staleTime: 60_000,
+  });
+  const manages = !!scores.data?.can_manage;
+  const scoreOf = (slug) => (scores.data ? scores.data.guides?.[slug] || null : undefined);
 
   const list = useQuery({
     queryKey: KEY,
@@ -524,6 +567,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
 
   const menu = (r) => (
     <ActionMenu label={fill(T.matActions, { title: r.title })} items={[
+      manages && guideOf(r) && { key: "feedback", label: T.fbTitle, icon: MessageSquareText, onSelect: () => setFeedback({ slug: guideOf(r), title: r.title }) },
       r.url && { key: "open", label: T.matOpenLink, icon: ExternalLink, onSelect: () => openFile(r, "open") },
       r.url && { key: "copy", label: T.matCopyLink, icon: Copy, onSelect: () => copyLink(r) },
       !r.url && web && { key: "download", label: T.matDownload, icon: Download, onSelect: () => openFile(r, "download") },
@@ -600,7 +644,10 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
       {list.isLoading && <MaterialCardsSkeleton />}
       {cards.length > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {cards.map(([r, slug]) => <GuideCard key={r.id} r={r} slug={slug} menu={menu} T={T} />)}
+          {cards.map(([r, slug]) => (
+            <GuideCard key={r.id} r={r} slug={slug} menu={menu} T={T} score={scoreOf(slug)}
+              onFeedback={manages ? () => setFeedback({ slug, title: r.title }) : undefined} />
+          ))}
         </div>
       )}
       {cardsOnly ? <div className="px-1">{how}</div> : !list.isLoading && (
@@ -670,6 +717,9 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         <ConfirmDialog tone="danger" title={T.matDeleteTitle} message={fill(T.matDeleteMsg, { title: removing.title })}
           confirmLabel={T.del} cancelLabel={T.cancel} loading={remove.isPending} error={removeErr}
           onCancel={() => setRemoving(null)} onConfirm={() => { setRemoveErr(null); remove.mutate(removing); }} />
+      )}
+      {feedback && (
+        <GuideFeedbackModal slug={feedback.slug} title={feedback.title} lang={lang} T={T} onClose={() => setFeedback(null)} />
       )}
       {toast.node}
     </div>

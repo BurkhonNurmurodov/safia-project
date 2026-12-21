@@ -131,7 +131,7 @@ worker still may not work, and the «Qanday hisoblanadi?» dialog says so. The
 switch takes a row of its own below `sm` (`fill`), so the search keeps its
 width; the view is not kept across reloads.
 
-### «Xodimlar» → Excel — and the question it asks (2026-12-21, v4.968.0)
+### «Xodimlar» → Excel — and the question it asks (2026-12-21, v4.969.0)
 
 The operator: «Add excel downloading to the lists. While downloading the app
 should ask if the filters applied should limit the excel also.» An «Excel»

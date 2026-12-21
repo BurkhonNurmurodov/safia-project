@@ -6172,6 +6172,46 @@ class AssessmentMaterialPart(Base):
     created_by    = Column(String, nullable=True)
 
 
+# ── A «Ta'lim» guide's feedback (2026-12-21) ────────────────────────────────
+# The operator: «at the end of each guide website, we should let readers to
+# leave feedback if they wanna suggest or saw some errors, and rating out of 5
+# star». Keyed by the guide's SLUG (`frontend/src/guides/index.js`), never by
+# a material: two materials may open one guide, and the feedback is about the
+# guide. routers/education_guides.py.
+
+class GuideRating(Base):
+    """A reader's stars for one guide — ONE per profile per guide, changed in
+    place when they rate again. The guide's score is the plain mean of these."""
+    __tablename__ = "guide_ratings"
+    __table_args__ = (UniqueConstraint("slug", "profile_key", name="uq_guide_rating"),)
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    slug        = Column(String(64), nullable=False, index=True)
+    profile_key = Column(String(64), nullable=False)    # identity.viewer_profile_key (or «tg:<id>»)
+    author      = Column(String, nullable=True)         # a name snapshot
+    rating      = Column(Integer, nullable=False)       # 1 … 5
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at  = Column(DateTime(timezone=True), nullable=True)
+
+
+class GuideNote(Base):
+    """A reader's written remark on a guide — a suggestion (`idea`) or an
+    error they saw (`error`). A reader may send any number; the guide's
+    managers read them and mark each one handled (`done_at`)."""
+    __tablename__ = "guide_notes"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    slug        = Column(String(64), nullable=False, index=True)
+    profile_key = Column(String(64), nullable=False, index=True)
+    author      = Column(String, nullable=True)
+    kind        = Column(String(8), nullable=False)     # idea · error
+    text        = Column(Text, nullable=False)
+    lang        = Column(String(8), nullable=True)      # the language the guide was read in
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    done_at     = Column(DateTime(timezone=True), nullable=True)
+    done_by     = Column(String, nullable=True)
+
+
 # ── «Xodim kartasi» — one person's card (/people/:employee_id) ──────────────
 # Everything on the card is read from tables that already exist; this is the
 # ONE register the page adds (services/people.py, routers/people.py).
