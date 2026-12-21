@@ -482,6 +482,29 @@ untouched.
   (`onDrill`, `Arc.jsx` `drillToList`). Names print as IT sent them, like the
   «Uskuna» column — not transliterated. The shared ranking builder now keeps a
   value axis under 8 on whole numbers (it printed «1 1 2 2 3 3»).
+- **«Не найдено» is no machine, and the register names the machine (2026-12-21,
+  the operator: «on some ARC requests the device name isn't showing up … they
+  use our equipments API»).** The card's biggest bar was «Не найдено», and one
+  row read «13000622 · Не найдено». Asked through the report door that morning,
+  production answered: no «Uskunalar» row lacks both names (0 of 328; the
+  page refuses one), 13000622 is «Чокотемпер»; and all 36 tickets IT named
+  «Не найдено» carried NO `equipment_code` and no `cell_equipment_id` — nobody
+  picked a machine and IT's app wrote that text itself, nothing read off our
+  API. 31 named no number at all; 5 had a number in IT's own
+  `inventory_number`, one of them the register's 13000622 typed there by hand
+  (ticket 49603, cell 2321 — the register links that machine to 2312). So the
+  register's row source `_R()` projects the NEW app's `equipment_name` as:
+  IT's name, unless blank or its placeholder (`IT_NO_MACHINE`, folded to
+  lower case), else **the register's name for the ticket's INV code** —
+  `equipment_code`, else an `inventory_number` that IS one of the register's
+  INV codes — Real, else Doc, and none where one code is held by rows naming
+  different machines (`_register_names`, a LEFT JOIN read live, so an edit on
+  /equipment shows at once). The «Uskuna» column, its search and sort, the
+  Excel, the ticket window and the card all follow: a placeholder ticket with
+  no code names no machine (out of «named», out of the ranking, out of
+  `since`), and «13000622» reads «Чокотемпер». The mirror keeps what IT sent;
+  «INV-kod» and «Inventar raqami» stay IT's two fields, never merged.
+  `tests/test_arc_equipment_names.py` (Postgres) holds it.
 - **The bo'linma is `warehouse_name`, else `cell_name`** (2026-12-17, the
   operator: «Map tickets by cell»). From 13 Nov 2026 IT's app names the place as
   `cell_id` / `cell_name` — the SAME names («8920 Цех Выпекания», cell code in

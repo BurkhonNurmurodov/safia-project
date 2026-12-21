@@ -41,7 +41,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.capabilities import page_admin
 from app.database import get_db
-from app.models import ArcLegacyRequest, ArcLegacySyncMeta, ArcRequest
+from app.models import ArcLegacyRequest, ArcLegacySyncMeta, ArcRequest, Equipment
 from app.permissions import require_page
 from app.translit import transliterate
 from app.services import action_log, arc_cells, arc_client, arc_files, arc_hidden, arc_legacy_client, arc_legacy_discovery
@@ -90,6 +90,30 @@ OLD_PREFIX = "arc:"
 _HOUR_S = 3600.0
 _REGISTER = None
 
+# IT's app writes «Не найдено» as the machine's NAME when nobody picked one
+# (read off production 2026-12-21: all 36 such tickets carried no equipment
+# code and no machine id). A placeholder, never a machine — read as no name.
+IT_NO_MACHINE = ("не найдено",)
+
+
+def _it_name(col):
+    """IT's machine name with blanks and IT's «no machine» placeholder as NULL."""
+    v = _blank_null(col)
+    return case((func.lower(v).in_(IT_NO_MACHINE), None), else_=v)
+
+
+def _register_names():
+    """The «Uskunalar» register's name per INV code — «Uskuna nomi (Real)», else
+    «(Doc)» — where every row holding that code agrees on one; a code two
+    machines share names none. Read live, so an edit on /equipment shows here
+    at once."""
+    E = Equipment
+    nm = func.coalesce(_blank_null(E.name_real), _blank_null(E.name_doc))
+    code = _blank_null(E.inv_code)
+    return (select(code.label("inv"),
+                   case((func.count(func.distinct(nm)) == 1, func.min(nm)), else_=None).label("name"))
+            .where(code.isnot(None)).group_by(code).subquery("eq_names"))
+
 
 def _old_status():
     A = ArcRequest
@@ -108,6 +132,8 @@ def _R():
         return _REGISTER
     N, A = ArcLegacyRequest, ArcRequest
     when = lambda cond, val: case((cond, val), else_=None)   # noqa: E731
+    names = _register_names()
+    machine = func.coalesce(_blank_null(N.equipment_code), _blank_null(N.inventory_number))
     by_name = {
         "category_id": func.coalesce(N.category_name, N.category_id),
         "master_id": func.coalesce(N.master_name, N.master_id),
@@ -119,6 +145,14 @@ def _R():
         # columns as IT sent them.
         "warehouse_id": func.coalesce(N.warehouse_id, N.cell_id),
         "warehouse_name": func.coalesce(N.warehouse_name, N.cell_name),
+        # The machine's name (2026-12-21, the operator: «the device name isn't
+        # showing up»): IT's, unless blank or its «Не найдено» placeholder; then
+        # the register's name for the ticket's INV code — `equipment_code`,
+        # else a number typed into IT's `inventory_number` field that IS one of
+        # the register's INV codes (13000622 → «Чокотемпер»). The column, its
+        # search, sort, the Excel, the ticket window and «Uskunalar» on
+        # «Tahlil» all follow; the mirror keeps what IT sent.
+        "equipment_name": func.coalesce(_it_name(N.equipment_name), names.c.name),
     }
     old = {
         "id": -A.id,
@@ -157,8 +191,9 @@ def _R():
         "missing_since": A.missing_since,
     }
     cols = list(N.__table__.columns)
-    new_sel = select(*[by_name.get(c.name, c).label(c.name) if c.name in by_name else c
-                       for c in cols])
+    new_sel = (select(*[by_name.get(c.name, c).label(c.name) if c.name in by_name else c
+                        for c in cols])
+               .select_from(N.__table__.outerjoin(names, names.c.inv == machine)))
     # The test categories, named once: the old mirror is FROZEN (2026-10-05),
     # so the names `hidden_clause` matches are a fixed list, read with that very
     # clause. Inline, the regex ran over all ~34k old rows in each of the ~11
@@ -822,7 +857,10 @@ def _equipment(db: Session, base, D: dict) -> dict:
 
     A ticket COUNTS here when it names a machine — an INV code or a name. IT's
     inventory number alone is not enough: it is IT's own numbering and rides on
-    hundreds of tickets about IT's own inventory, not a machine of the plant.
+    hundreds of tickets about IT's own inventory, not a machine of the plant —
+    unless the number IS one of the register's INV codes, which then names the
+    machine (2026-12-21). The name is `_R`'s: IT's, its «Не найдено»
+    placeholder read as none, else the register's for the ticket's code.
     A machine is its INV code, else its inventory number, else its name; a
     TYPE is the name IT gives it («Хамир ёядган аппарат»), several machines
     under one. Every figure is over the SAME filtered tickets as the page, and
@@ -882,11 +920,9 @@ def _equipment(db: Session, base, D: dict) -> dict:
         func.count(R.id), _sum(named), _sum(asks), _sum(and_(asks, named))).one()
 
     # Over the whole mirror, not the filters: when the app started naming
-    # machines is a fact about IT's app. The old app's table never names one.
-    N = ArcLegacyRequest
-    since = (db.query(func.min(N.created_at))
-             .filter(or_(_blank_null(N.equipment_code).isnot(None),
-                         _blank_null(N.equipment_name).isnot(None))).scalar())
+    # machines is a fact about IT's app. The old app's rows project no machine,
+    # and the register's name (its «Не найдено» dropped) is `_R`'s.
+    since = (db.query(func.min(R.created_at)).filter(named).scalar())
 
     return {"machines": machines[:_TOP_EQUIPMENT], "machines_n": len(machines),
             "types": types[:_TOP_EQUIPMENT], "types_n": len(types),
