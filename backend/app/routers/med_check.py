@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,132 @@ def board(factory=Depends(factory_scope.plants_query), db: Session = Depends(get
           who: dict = Depends(require_page(PAGE))):
     plants = factory_scope.resolve_factory(db, who, factory)
     return med_check.board(db, _scope(db, who, PAGE), plants=plants, can_mark=_marker(db, who))
+
+
+
+# The workbook's words, one row per UI language: the columns, then the status
+# words of the page's own list (frontend `pages/medCheckText.js` «st» — the
+# visit's day has a column of its own, so «waiting» / «noresult» are the short
+# forms), then the sheet's title and «people».
+_XL = {
+    "uz": {"cols": ("№", "Xodim", "Zavod", "Yacheyka", "Brigadir", "Lider", "Smena", "Holat",
+                    "Borish muddati", "Ko'rik tugaydi", "Oxirgi ko'rik", "Klinikaga bordi", "Verifix ID"),
+           "st": {"expired": "Muddati o'tgan", "none": "Verifix'da sana yo'q", "late": "{n} kun kechikdi",
+                  "last": "Bugun — oxirgi kun", "left": "{n} kun qoldi",
+                  "waiting": "Natija kutilmoqda", "noresult": "Natija kelmadi"},
+           "title": "Tibbiy ko'rik", "people": "xodim"},
+    "uz_cyrl": {"cols": ("№", "Ходим", "Завод", "Ячейка", "Бригадир", "Лидер", "Смена", "Ҳолат",
+                         "Бориш муддати", "Кўрик тугайди", "Охирги кўрик", "Клиникага борди", "Verifix ID"),
+                "st": {"expired": "Муддати ўтган", "none": "Verifix'да сана йўқ", "late": "{n} кун кечикди",
+                       "last": "Бугун — охирги кун", "left": "{n} кун қолди",
+                       "waiting": "Натижа кутилмоқда", "noresult": "Натижа келмади"},
+                "title": "Тиббий кўрик", "people": "ходим"},
+    "ru": {"cols": ("№", "Сотрудник", "Завод", "Ячейка", "Бригадир", "Лидер", "Смена", "Статус",
+                    "Пройти до", "Осмотр до", "Последний осмотр", "Был в клинике", "Verifix ID"),
+           "st": {"expired": "Срок истёк", "none": "В Verifix нет даты", "late": "Опоздание {n} дн.",
+                  "last": "Сегодня — последний день", "left": "Осталось {n} дн.",
+                  "waiting": "Ждём результат", "noresult": "Результата нет"},
+           "title": "Медосмотр", "people": "сотр."},
+    "en": {"cols": ("№", "Worker", "Plant", "Cell", "Brigadir", "Leader", "Shift", "Status",
+                    "Go by", "Check ends", "Last check", "Went to the clinic", "Verifix ID"),
+           "st": {"expired": "Expired", "none": "No date in Verifix", "late": "{n} days late",
+                  "last": "Today is the last day", "left": "{n} days left",
+                  "waiting": "Awaiting result", "noresult": "No result"},
+           "title": "Medical check", "people": "workers"},
+}
+_XL_BAD = {"none", "expired", "late", "noresult"}
+
+
+def _status_word(r: dict, st: dict) -> str:
+    s = r.get("state")
+    if s == "late":
+        return st["late"].format(n=-(r.get("dgo") or 0))
+    if s in ("soon", "ok"):
+        return st["last"] if r.get("dgo") == 0 else st["left"].format(n=r.get("dgo"))
+    return st.get(s, s or "")
+
+
+class ExportIn(BaseModel):
+    # The workers to write, in the order they are written: the page's list as
+    # it stands (the filters kept) or every worker in reach — the page asks.
+    ids: list[str] = Field(default_factory=list, max_length=20000)
+    lang: str = "uz"
+
+
+@router.post("/export.xlsx")
+def export_xlsx(body: ExportIn, request: Request, db: Session = Depends(get_db),
+                who: dict = Depends(require_page(PAGE))):
+    """«Xodimlar» as a workbook (2026-12-21). The browser sends the ids of the
+    rows to write, in its own order; the board is read here over the viewer's
+    WHOLE reach (a plant-locked viewer stays on their plant), so an id outside
+    it is simply not written."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from app.models import Factory
+    from app.translit import transliterate
+    from app.xlsx_delivery import deliver_xlsx
+
+    lang = body.lang if body.lang in _XL else "uz"
+    H = _XL[lang]
+    plants = factory_scope.resolve_factory(db, who, None)
+    b = med_check.board(db, _scope(db, who, PAGE), plants=plants, can_mark=lambda c: False)
+    cells, units = b.get("cells", {}), b.get("units", {})
+    by_id = {r["id"]: r for r in b.get("rows", [])}
+    rows, seen = [], set()
+    for i in body.ids:
+        if i in by_id and i not in seen:
+            seen.add(i)
+            rows.append(by_id[i])
+    fids = {(cells.get(r["cell"]) or {}).get("factory_id") for r in rows}
+    many = len(fids) > 1
+    pname = {}
+    if many:
+        for f in db.query(Factory).filter(Factory.id.in_([x for x in fids if x is not None])).all():
+            pname[f.id] = getattr(f, f"name_{lang}", None) or f.name_uz or f.code
+
+    def tl(x):
+        return transliterate(x or "", lang)
+
+    cols = [h for k, h in enumerate(H["cols"]) if many or k != 2]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = H["title"][:30]
+    ws.append(cols)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    red, amber = Font(color="DC2626"), Font(color="B45309")
+    for n, r in enumerate(rows, 1):
+        c = cells.get(r["cell"]) or {}
+        u = units.get(c.get("unit")) or {}
+        line = [n, tl(r["name"])]
+        if many:
+            line.append(pname.get(c.get("factory_id"), ""))
+        line += [str(c.get("code") or ""), tl(u.get("name")), tl(c.get("leader")), c.get("shift"),
+                 _status_word(r, H["st"]),
+                 med_check.parse(r.get("go")), med_check.parse(r.get("exp")), med_check.parse(r.get("last")),
+                 med_check.parse((r.get("visit") or {}).get("date")), r["id"]]
+        ws.append(line)
+        st = ws.cell(row=n + 1, column=cols.index(H["cols"][7]) + 1)
+        if r.get("state") in _XL_BAD:
+            st.font = red
+        elif r.get("state") == "soon":
+            st.font = amber
+    first_date = cols.index(H["cols"][8])
+    for row in ws.iter_rows(min_row=2):
+        for i in range(first_date, first_date + 4):
+            row[i].number_format = "DD.MM.YYYY"
+    widths = [6, 36] + ([16] if many else []) + [10, 26, 26, 7, 24, 14, 14, 14, 16, 12]
+    for k, w in enumerate(widths):
+        ws.column_dimensions[chr(ord("A") + k)].width = w
+    ws.freeze_panes = "C2"
+    if rows:
+        ws.auto_filter.ref = ws.dimensions
+    buf = io.BytesIO()
+    wb.save(buf)
+    stamp = b.get("today") or date.today().isoformat()
+    return deliver_xlsx(request, who, f"tibbiy-korik-{stamp}.xlsx", buf.getvalue(),
+                        caption=f"{H['title']} · {stamp} · {len(rows)} {H['people']}")
 
 
 def _listed(db: Session, who: dict, employee_id: str) -> tuple[dict, dict]:

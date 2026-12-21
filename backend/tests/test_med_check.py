@@ -166,3 +166,47 @@ class Today(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Export(unittest.TestCase):
+    """«Xodimlar» → Excel: the rows the page sends, in its order, only those
+    the viewer reaches, in the reader's language."""
+
+    def test_writes_the_sent_ids_in_order_and_drops_the_rest(self):
+        import io
+        from unittest import mock
+        from openpyxl import load_workbook
+        from app.routers import med_check as R
+
+        board = {"today": "2026-12-21", "rows": [
+            {"id": "1", "name": "Aliyev Vali", "cell": 5, "state": "late", "dgo": -3,
+             "go": "2026-12-18", "exp": "2027-01-01", "last": "2026-07-02", "valid": True},
+            {"id": "2", "name": "Karimova Oy", "cell": 5, "state": "waiting", "dgo": None,
+             "go": None, "exp": None, "last": None, "valid": False,
+             "visit": {"date": "2026-12-15", "by": "L"}},
+            {"id": "3", "name": "Soon Ok", "cell": 5, "state": "soon", "dgo": 0,
+             "go": "2026-12-21", "exp": "2027-01-03", "last": None, "valid": True},
+        ], "cells": {5: {"id": 5, "code": "7331", "unit": 2, "shift": 1, "factory_id": 1, "leader": "Lider"}},
+            "units": {2: {"id": 2, "name": "Brigadir"}}}
+        got = {}
+
+        def deliver(request, who, filename, data, caption=""):
+            got.update(name=filename, data=data, caption=caption)
+            return {"ok": True}
+
+        with mock.patch("app.services.med_check.board", return_value=board), \
+                mock.patch("app.services.factory_scope.resolve_factory", return_value=None), \
+                mock.patch.object(R, "_scope", return_value=None), \
+                mock.patch("app.xlsx_delivery.deliver_xlsx", side_effect=deliver):
+            R.export_xlsx(R.ExportIn(ids=["3", "9", "1", "3", "2"], lang="ru"), None, db=None, who={})
+        ws = load_workbook(io.BytesIO(got["data"])).active
+        rows = list(ws.iter_rows(values_only=True))
+        # One plant: no «Завод» column.
+        self.assertEqual(rows[0][:3], ("№", "Сотрудник", "Ячейка"))
+        self.assertEqual([r[-1] for r in rows[1:]], ["3", "1", "2"])
+        self.assertEqual([r[6] for r in rows[1:]],
+                         ["Сегодня — последний день", "Опоздание 3 дн.", "Ждём результат"])
+        self.assertEqual(rows[2][7].date(), date(2026, 12, 18))
+        self.assertEqual(rows[3][10].date(), date(2026, 12, 15))
+        self.assertEqual(got["name"], "tibbiy-korik-2026-12-21.xlsx")
+        self.assertIn("3", got["caption"])

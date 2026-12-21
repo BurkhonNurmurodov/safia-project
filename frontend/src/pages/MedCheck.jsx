@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { HelpCircle, Users, Clock3, Stethoscope, CheckCircle2, CalendarCheck, CalendarX2 } from "lucide-react";
+import { HelpCircle, Users, Clock3, Stethoscope, CheckCircle2, CalendarCheck, CalendarX2, FileSpreadsheet } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import { FilterPanel } from "../components/ui/ColumnFilter";
 import SearchInput from "../components/ui/SearchInput";
@@ -20,7 +20,9 @@ import { useToast } from "../components/ui/Toast";
 import useIsMobile from "../hooks/useIsMobile";
 import { PersonLink } from "../components/people/peopleUtil";
 import { useFactoryParams } from "../context/FactoryContext";
+import { useLang } from "../context/LangContext";
 import api from "../utils/api";
+import { exportXlsx } from "../utils/exportXlsx";
 import { useTranslit } from "../utils/transliterate";
 import { day, dayLong, dayShort, fill, useMedCheckT } from "./medCheckText";
 import { useMedAppT } from "./medcheck/medAppText";
@@ -56,6 +58,21 @@ const RANK = { none: 0, expired: 1, noresult: 2, late: 3, soon: 4, ok: 5, waitin
 // The «Sanasi yo'q» view: a worker who went and heard nothing first.
 const RANK_NODATE = { noresult: 0, none: 1, waiting: 2 };
 const hasDate = (r) => !!r.next;
+// The list's order: the clicked column, then urgency (rank → go-by day → name).
+// Shared by the table and the Excel file, so the file reads like the screen.
+function arrange(list, sort) {
+  const byUrgency = (a, b) => a.rank - b.rank || (a.go || FAR).localeCompare(b.go || FAR) || a.name.localeCompare(b.name);
+  if (!sort) return list.sort(byUrgency);
+  const m = sort.dir === "asc" ? 1 : -1;
+  const cmp = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    cell: (a, b) => (a.code ? 0 : 1) - (b.code ? 0 : 1) || a.code.localeCompare(b.code, undefined, { numeric: true }),
+    go: (a, b) => a.go.localeCompare(b.go),
+    state: (a, b) => a.rank - b.rank || (a.r.dgo ?? -1e9) - (b.r.dgo ?? -1e9),
+    exp: (a, b) => a.exp.localeCompare(b.exp),
+  }[sort.key];
+  return list.sort((a, b) => m * cmp(a, b) || byUrgency(a, b));
+}
 const FAR = "9999-12-31";
 
 const ink = (state) =>
@@ -186,17 +203,7 @@ export default function MedCheck() {
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = keyed.filter((k) => (noDate || !tile || TILE_OF(k.r) === tile) && (!needle || k.find.includes(needle)));
-    const byUrgency = (a, b) => a.rank - b.rank || (a.go || FAR).localeCompare(b.go || FAR) || a.name.localeCompare(b.name);
-    if (!sort) return list.sort(byUrgency);
-    const m = sort.dir === "asc" ? 1 : -1;
-    const cmp = {
-      name: (a, b) => a.name.localeCompare(b.name),
-      cell: (a, b) => (a.code ? 0 : 1) - (b.code ? 0 : 1) || a.code.localeCompare(b.code, undefined, { numeric: true }),
-      go: (a, b) => a.go.localeCompare(b.go),
-      state: (a, b) => a.rank - b.rank || (a.r.dgo ?? -1e9) - (b.r.dgo ?? -1e9),
-      exp: (a, b) => a.exp.localeCompare(b.exp),
-    }[sort.key];
-    return list.sort((a, b) => m * cmp(a, b) || byUrgency(a, b));
+    return arrange(list, sort);
   }, [keyed, tile, q, sort, noDate]);
 
   const resetKey = JSON.stringify([shift, unit, lead, cell, tile, q.trim(), sort, query, noDate]);
@@ -207,6 +214,57 @@ export default function MedCheck() {
   const anyMark = rows.some((r) => r.mark);
   const cols = (anyMark ? 6 : 5) - (noDate ? 2 : 0);
   const onSort = (k) => setSort((s) => nextSort(s, k));
+
+  // ── Excel (2026-12-21): the list as it stands, or everybody — the page asks
+  //    whenever something narrows the list; the server writes the ids it is
+  //    sent, in this order, and only those the viewer reaches. ──
+  const { lang } = useLang();
+  const [ask, setAsk] = useState(false);
+  const [exporting, setExporting] = useState(null);
+  const [xlErr, setXlErr] = useState("");
+  const narrowing = [
+    both && { key: "view", label: T.xl.view, value: noDate ? T.vNoDate : T.vDated },
+    ...sections.filter((x) => x && x.active && !x.static).map((x) => ({ key: x.key, label: x.label, value: x.display })),
+    !noDate && tile && { key: "tile", label: T.xl.tile,
+      value: tile === "red" ? T.tNone : tile === "late" ? T.tLate : fill(T.tSoon, { n: B?.warn_days ?? 5 }) },
+    q.trim() && { key: "q", label: T.xl.search, value: `«${q.trim()}»` },
+  ].filter(Boolean);
+  // «Everyone» crosses a plant pick too, so it reads the board without one.
+  const plantPicked = sections.some((x) => x?.key === "factory" && x.active && !x.static);
+  const allBoard = useQuery({
+    queryKey: ["med-check-board", NO_PARAMS],
+    queryFn: () => api.get("/api/med-check/board").then((r) => r.data),
+    enabled: ask && plantPicked,
+  });
+  const allB = plantPicked ? allBoard.data : B;
+  const allOrder = () => {
+    const cmap = allB?.cells || {};
+    const key = (r, nd) => ({ r, name: names[r.id]?.name || tl(r.name),
+      code: r.cell != null ? String(cmap[r.cell]?.code ?? "") : "",
+      go: r.go || "", exp: r.exp || "", rank: (nd ? RANK_NODATE : RANK)[r.state] ?? 9 });
+    const list = allB?.rows || [];
+    return [...arrange(list.filter(hasDate).map((r) => key(r, false)), sort),
+      ...arrange(list.filter((r) => !hasDate(r)).map((r) => key(r, true)), sort)].map((k) => k.r.id);
+  };
+  const runExport = async (which) => {
+    const ids = which === "all" ? allOrder() : shown.map((k) => k.r.id);
+    setExporting(which);
+    setXlErr("");
+    try {
+      const went = await exportXlsx("/api/med-check/export.xlsx",
+        { body: { ids, lang }, fallbackName: "tibbiy-korik.xlsx" });
+      setAsk(false);
+      toast(went === "telegram" ? T.xl.sentTg : T.xl.saved, "success");
+    } catch {
+      if (which === "plain") toast(T.xl.fail, "error");
+      else setXlErr(T.xl.fail);
+    } finally {
+      setExporting(null);
+    }
+  };
+  const onExcel = () => {
+    if (narrowing.length) { setXlErr(""); setAsk(true); } else runExport("plain");
+  };
 
   // ── «Klinikaga bordi» ──
   const errOf = (e) => {
@@ -350,7 +408,15 @@ export default function MedCheck() {
 
             <div>
               <TableCard icon={Stethoscope} title={T.listTitle}
-                right={<span className="tabular-nums">{fill(T.count, { n: shown.length })}</span>}
+                right={(
+                  // The list's own export, beside its count — the toolbar above
+                  // keeps its room for the filters and their chips.
+                  <span className="inline-flex items-center gap-3">
+                    <span className="tabular-nums">{fill(T.count, { n: shown.length })}</span>
+                    <Button size="sm" variant="secondary" icon={<FileSpreadsheet size={14} />}
+                      loading={exporting === "plain"} disabled={!!exporting} onClick={onExcel}>Excel</Button>
+                  </span>
+                )}
                 mobileUntil="md"
                 mobile={(
                   <ul>
@@ -460,6 +526,36 @@ export default function MedCheck() {
           confirmLabel={T.unmarkOk} cancelLabel={T.cancel}
           loading={unmark.isPending} error={unmarkErr || null}
           onCancel={() => setUnmarkFor(null)} onConfirm={() => unmark.mutate(unmarkFor.id)} />
+      )}
+      {ask && (
+        <Modal open onClose={() => setAsk(false)} title={T.xl.askTitle} icon={FileSpreadsheet}
+          dismissable={!exporting}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={!!exporting} onClick={() => setAsk(false)}>{T.cancel}</Button>
+              <Button variant="secondary" disabled={!!exporting || !allB?.rows}
+                loading={exporting === "all" || (plantPicked && allBoard.isLoading)}
+                onClick={() => runExport("all")}>
+                {allB?.rows ? fill(T.xl.all, { n: allB.rows.length }) : T.xl.allBare}
+              </Button>
+              <Button variant="primary" disabled={!!exporting || !shown.length} loading={exporting === "filtered"}
+                onClick={() => runExport("filtered")}>{fill(T.xl.filtered, { n: shown.length })}</Button>
+            </>
+          )}>
+          <p className="text-sm" style={{ color: "var(--text-2)" }}>{T.xl.askSub}</p>
+          <dl className="rounded-xl px-4 py-1" style={{ background: "var(--bg-inner)" }}>
+            {narrowing.map((f, i) => (
+              <div key={f.key} className="flex items-baseline justify-between gap-4 py-2 text-sm"
+                style={i ? { borderTop: "1px solid var(--border)" } : undefined}>
+                <dt className="flex-shrink-0" style={{ color: "var(--text-3)" }}>{f.label}</dt>
+                <dd className="font-medium truncate min-w-0 text-right" title={typeof f.value === "string" ? f.value : undefined}
+                  style={{ color: "var(--text-1)" }}>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs" style={{ color: "var(--text-3)" }}>{both ? T.xl.allNoteBoth : T.xl.allNote}</p>
+          {xlErr && <p role="alert" className="text-xs font-medium" style={{ color: "var(--status-bad)" }}>{xlErr}</p>}
+        </Modal>
       )}
       {how && (
         <Modal open onClose={() => setHow(false)} title={T.howTitle} icon={HelpCircle}

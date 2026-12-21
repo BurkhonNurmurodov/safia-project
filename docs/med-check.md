@@ -131,6 +131,34 @@ worker still may not work, and the «Qanday hisoblanadi?» dialog says so. The
 switch takes a row of its own below `sm` (`fill`), so the search keeps its
 width; the view is not kept across reloads.
 
+### «Xodimlar» → Excel — and the question it asks (2026-12-21, v4.968.0)
+
+The operator: «Add excel downloading to the lists. While downloading the app
+should ask if the filters applied should limit the excel also.» An «Excel»
+button sits in the list card's head beside its count — NOT on the toolbar,
+where it squeezed the filters' chips off the row (the plant chip was clipped
+at 1280 px). When nothing narrows the list it writes the list at once; when
+something does — the view (only while both kinds exist), a plant / shift /
+brigadir / leader / cell pick (a plant-LOCKED viewer's static plant is not a
+pick), a tile, the search — a dialog names each one and asks: **«Filtr
+bo'yicha · N»** (primary: the rows on screen, in their on-screen order) or
+**«Hammasi · N»** (everyone the viewer reaches — every plant they reach,
+both views: dated rows in the current sort, then the no-date rows; the
+board is read once more WITHOUT the plant pick to count and order them).
+
+`POST /api/med-check/export.xlsx` `{ids, lang}` writes the ids it is sent,
+in that order; the board is read over the viewer's whole reach, so an id
+outside it is simply dropped (and a repeat written once). Columns: № ·
+Xodim (full name) · Zavod (only when the rows span two plants) · Yacheyka ·
+Brigadir · Lider · Smena · Holat (the page's words; the visit day has its
+own column, so «Natija kutilmoqda» / «Natija kelmadi» are the short forms;
+red / amber ink as on the page) · Borish muddati · Ko'rik tugaydi · Oxirgi
+ko'rik · Klinikaga bordi · Verifix ID; dates are date cells, the header
+frozen and filterable. A browser downloads `tibbiy-korik-<day>.xlsx`, Telegram
+DMs it (`xlsx_delivery`); the action register records it
+(`export.med_check`). A failure inside the dialog is written in the dialog,
+which stays open.
+
 ## «Tibbiy ko'rik» as an app — «Bugun», «Xodimlar», «Tahlil» (2026-12-21)
 
 The operator: «how we can make this a new app and add new features? Use your
