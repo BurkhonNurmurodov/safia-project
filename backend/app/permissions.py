@@ -41,7 +41,7 @@ TOGGLEABLE_ROLES = ["top-manager", "shift-manager", "supervisor", "leader", "gue
 
 # The pages an admin can control. Order matters: it drives the "first accessible
 # page" fallback on the frontend.
-PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "education-materials", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "kru-audits", "attestation", "defects", "brak", "hub-tasks", "telegram-claude", "mailing", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
+PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "education-materials", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "kru-audits", "attestation", "defects", "brak", "hub-tasks", "telegram-claude", "mailing", "med-check", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
 
 # Default access — mirrors the original hardcoded frontend guards.
 # "leaderboard" defaults to no toggleable roles, i.e. admin-only.
@@ -338,6 +338,10 @@ DEFAULT_PAGE_ACCESS = {
     # «Mailing» (/mailing, docs/mailing.md, 2026-12-20) — each person's own
     # @safiacorp.uz mailbox. Open to everyone from the start (the operator).
     "mailing": ["top-manager", "shift-manager", "supervisor", "leader", "idle-owner"],
+    # «Tibbiy ko'rik» (/med-check, docs/med-check.md, 2026-12-21) — when each
+    # worker must go for the medical check. Every production role from the
+    # start, each on their own reach (the operator: «Anyone can see on their scope»).
+    "med-check": ["top-manager", "shift-manager", "supervisor", "leader"],
     "tg-user": [],               # a Telegram account's profile /tg-user/:tid
     "gamification": [],          # /gamification
     "targets": [],               # the goal board /targets

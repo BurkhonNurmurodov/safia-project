@@ -10,7 +10,7 @@ const hexA = (hex, a) => {
 export default function KPICard({
   label, value, sub, accent = false, danger = false, tooltip, onValueClick,
   icon: Icon, color, valueColor, size = "md", unit, children, className = "",
-  pressable = false,
+  pressable = false, selected, ariaLabel,
 }) {
   // `color` (a #hex from the palette) tints the icon chip + value; it takes
   // precedence over the legacy accent/danger coloring but leaves them intact
@@ -27,7 +27,10 @@ export default function KPICard({
   // `pressable` makes the whole card the value's button at EVERY width (a
   // phone always has it), washed on hover — a card whose number opens exactly
   // its rows (the /cells gap cards), so nobody needs an (i) saying «press the
-  // number». No effect without `onValueClick`.
+  // number». No effect without `onValueClick`. `selected` (true / false) makes
+  // the card a TOGGLE — a filter the page applies while it is on («Tibbiy
+  // ko'rik»' three tiles): `aria-pressed` on its button and a brand border while
+  // on; `ariaLabel` names the button when its bare number would not.
   const textStyle = valueColor
     ? { color: valueColor }
     : color
@@ -39,7 +42,9 @@ export default function KPICard({
         : { color: "var(--text-1)" };
 
   return (
-    <div className={`relative rounded-xl p-4 min-w-0 max-sm:flex max-sm:flex-col max-sm:active:bg-[var(--bg-inner)] ${className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+    <div className={`relative rounded-xl p-4 min-w-0 max-sm:flex max-sm:flex-col max-sm:active:bg-[var(--bg-inner)] ${className}`}
+      style={{ background: "var(--bg-card)", border: `1px solid ${selected ? "var(--brand)" : "var(--border)"}`,
+               boxShadow: selected ? "inset 0 0 0 1px var(--brand)" : undefined }}>
       <div className="flex items-start justify-between gap-2">
         {/* Phone: sentence case without the wide tracking — uppercase spaced
             11px breaks a two-word label into a stack of fragments on a
@@ -78,6 +83,8 @@ export default function KPICard({
         {onValueClick ? (
           <button
             onClick={onValueClick}
+            aria-pressed={selected === undefined ? undefined : !!selected}
+            aria-label={ariaLabel}
             // Phone: the button stretches over the whole card (after:inset-0), so
             // the card — not a 14px figure — is what a thumb taps.
             className={`hover:underline underline-offset-2 text-left ${pressable

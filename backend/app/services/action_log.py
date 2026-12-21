@@ -644,6 +644,10 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # «Mailing» (routers/mailing.py): a person connected or disconnected their
     # own mailbox — the address, never the password. What they do inside it is
     # their correspondence and is not recorded (_SKIP below).
+    # «Tibbiy ko'rik» (routers/med_check.py): a leader, brigadir or admin
+    # marked (or unmarked) that a worker went to the clinic.
+    (("POST",),   "/api/med-check/visit",                      "attendance", "med_check.visit_marked"),
+    (("DELETE",), "/api/med-check/visit/{}",                   "attendance", "med_check.visit_removed"),
     (("POST",),   "/api/mailing/connect",                      "sessions", "mail.connected"),
     (("POST",),   "/api/mailing/disconnect",                   "sessions", "mail.disconnected"),
     (("PUT",),    "/api/admin/mail",                           "config", "config.mail_saved"),

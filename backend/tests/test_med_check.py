@@ -1,0 +1,115 @@
+"""«Tibbiy ko'rik» (docs/med-check.md): the last day to go, the calendar and
+the states — the operator's rulings of 2026-12-21."""
+import unittest
+from datetime import date
+
+from app.services import med_check as M
+
+
+class _Visit:
+    def __init__(self, visit_date, for_next):
+        self.visit_date, self.for_next, self.set_by_name = visit_date, for_next, "Leader"
+
+
+class GoBy(unittest.TestCase):
+    def test_operators_example_steps_back_from_sunday(self):
+        # The check ends 26 Dec 2026, so Verifix's next date is the 27th; the
+        # 13th is a Sunday, so the last day to go is Saturday the 12th.
+        self.assertEqual(date(2026, 12, 13).weekday(), 6)
+        self.assertEqual(M.go_by(date(2026, 12, 27)), date(2026, 12, 12))
+
+    def test_a_working_day_is_kept(self):
+        self.assertEqual(M.go_by(date(2027, 1, 28)), date(2027, 1, 14))
+
+    def test_fixed_holiday_steps_back(self):
+        # 2027-03-21 (Navruz) is a Sunday anyway; 2028-03-21 is a Tuesday.
+        self.assertEqual(M.go_by(date(2028, 4, 4)), date(2028, 3, 20))
+
+    def test_eid_steps_back(self):
+        # Ramazon hayit 2026 was 20 March (the decree), a Friday.
+        self.assertIn(date(2026, 3, 20), M.holidays(2026))
+        self.assertEqual(M.go_by(date(2026, 4, 3)), date(2026, 3, 19))
+
+    def test_holiday_then_sunday(self):
+        # 8 Dec 2025 is a Monday holiday, the 7th a Sunday → Saturday the 6th.
+        self.assertEqual(M.go_by(date(2025, 12, 22)), date(2025, 12, 6))
+
+
+class States(unittest.TestCase):
+    NEXT = date(2026, 12, 27)          # last day to go: 12 Dec
+
+    def state(self, now, next_d=NEXT, visit=None):
+        return M.judge(now, next_d, visit)
+
+    def test_no_date_is_red(self):
+        j = self.state(date(2026, 12, 1), next_d=None)
+        self.assertEqual(j["state"], "none")
+        self.assertFalse(j["valid"])
+        self.assertIsNone(j["go"])
+
+    def test_ok_then_yellow_from_five_days(self):
+        self.assertEqual(self.state(date(2026, 12, 6))["state"], "ok")
+        j = self.state(date(2026, 12, 7))
+        self.assertEqual((j["state"], j["dgo"]), ("soon", 5))
+        j = self.state(date(2026, 12, 12))
+        self.assertEqual((j["state"], j["dgo"]), ("soon", 0))
+
+    def test_late_while_the_check_still_runs(self):
+        j = self.state(date(2026, 12, 13))
+        self.assertEqual((j["state"], j["dgo"], j["dexp"]), ("late", -1, 13))
+        self.assertTrue(j["valid"])
+        self.assertEqual(self.state(date(2026, 12, 26))["state"], "late")
+
+    def test_expired_from_the_next_date(self):
+        j = self.state(date(2026, 12, 27))
+        self.assertEqual((j["state"], j["exp"], j["dexp"]), ("expired", "2026-12-26", -1))
+        self.assertFalse(j["valid"])
+
+    def test_waiting_then_noresult(self):
+        visit = date(2026, 12, 10)
+        self.assertEqual(self.state(date(2026, 12, 24), visit=visit)["state"], "waiting")
+        j = self.state(date(2026, 12, 25), visit=visit)
+        self.assertEqual(j["state"], "noresult")
+        self.assertEqual(j["result_by"], "2026-12-24")
+
+    def test_a_mark_retires_when_verifix_shows_a_new_date(self):
+        v = _Visit(date(2026, 12, 10), self.NEXT)
+        self.assertEqual(M.standing_visit(v, self.NEXT), date(2026, 12, 10))
+        self.assertIsNone(M.standing_visit(v, date(2027, 6, 27)))
+        self.assertIsNone(M.standing_visit(None, self.NEXT))
+        # A worker marked while Verifix had no date keeps the mark until one comes.
+        self.assertEqual(M.standing_visit(_Visit(date(2026, 12, 10), None), None), date(2026, 12, 10))
+
+
+class Board(unittest.TestCase):
+    def test_reads_only_working_people_with_the_marker(self):
+        class Scope:
+            def covers(self, c):
+                return True
+
+        class Q:
+            def all(self):
+                return []
+
+        class DB:
+            def query(self, *a):
+                return Q()
+
+        org = {"med": 1, "divs": {"u1": {"raw_code": None, "name": "HR"}},
+               "emps": {"1": {"name": "A B", "status": "W", "unit": "u1", "med_next": "2026-12-27"},
+                        "2": {"name": "C D", "status": "D", "unit": "u1"}}}
+        from unittest import mock
+        with mock.patch("app.services.verifix_org.stored", return_value=(org, None)), \
+                mock.patch("app.services.turnover.cell_map", return_value={}), \
+                mock.patch.object(M, "today", return_value=date(2026, 12, 21)):
+            out = M.board(DB(), Scope(), can_mark=lambda c: False)
+        self.assertTrue(out["ready"])
+        self.assertEqual([r["id"] for r in out["rows"]], ["1"])
+        r = out["rows"][0]
+        self.assertEqual((r["state"], r["go"], r["place"], r["mark"]), ("late", "2026-12-12", "HR", False))
+        with mock.patch("app.services.verifix_org.stored", return_value=({**org, "med": None}, None)):
+            self.assertFalse(M.board(DB(), Scope(), can_mark=lambda c: False)["ready"])
+
+
+if __name__ == "__main__":
+    unittest.main()

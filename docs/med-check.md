@@ -1,0 +1,86 @@
+# Medical checks
+
+## «Tibbiy ko'rik» — when each worker must go for the medical check (2026-12-21)
+
+`/med-check`, page key `med-check`, in the LEADERS app beside «Ish grafigi».
+Open by default to top-managers, shift-managers, brigadirs and leaders
+(`DEFAULT_PAGE_ACCESS`, both twins); admins always. Built from the operator's
+rulings of 2026-12-21, asked one by one over a design canvas
+(claude.ai artifact `e1b73c1e-16a2-458a-a697-7d394cba1a51`).
+
+**Telegram notifications are ON HOLD.** Nothing is sent to anybody until the
+operator brings top management's permission (the operator: «for now we don't
+need notifications. I'll tell you after getting a permission from the top
+management»). The page is the whole feature until then.
+
+### What Verifix gives
+
+`core/employee$list` carries `last_medical_check_date`,
+`next_medical_check_date` and `medical_status` (checked on a production sample
+through the report door, 2026-12-21). `next` = `last` + six calendar months,
+same day of the month. `medical_status` is validity only (F valid, N no date
+or past, U rare) — **it is not read**; the state is the platform's own.
+
+The two dates ride on the org read the Verifix sync already keeps
+(`verifix_org.read` → `live_verifix_reads` key `org`, re-read every
+`ORG_TTL_S` = 10 minutes): a WORKING employee's record gains `med_last` /
+`med_next` when Verifix has them, and the read carries `"med": 1`. A stored
+read without that marker (the ten minutes after the deploy) makes the page say
+«Ko'rik sanalari o'qilmoqda» instead of painting everybody red.
+
+### The rule (`services/med_check.py` is THE definition)
+
+- **`next_medical_check_date` is the FIRST DAY WITHOUT a valid check** — the
+  safe reading. «Ko'rik tugaydi» prints `next − 1`.
+- **The last day to go = `next − 14`** (`RESULT_DAYS`): the clinic's result
+  comes within 14 days, so it is in hand the morning the old check runs out.
+  On a Sunday or a public holiday it steps back to the last open day
+  (`go_by`). The operator's example: ends 26 Dec, valid needed on the 27th →
+  go by the 13th, a Sunday in 2026 → by Saturday 12 Dec.
+- **Holidays** (`holidays`): 1 Jan, 8 Mar, 21 Mar, 9 May, 1 Sep, 1 Oct,
+  8 Dec, and the first days of both Eids from `kitchen_forecast.calculated`
+  (calculated from the moon, as on «Oshxona»). **An extra day off the
+  government declares for one year is NOT in it** — an assumption the
+  operator is to confirm.
+- **States** (`judge`): `none` (no date — red, counted with expired) ·
+  `expired` (today ≥ `next`) · `late` (the last day to go has passed, the
+  check still runs — red) · `soon` (0…`WARN_DAYS` = 5 days left — yellow; the
+  operator first said 3, then chose 5) · `ok` · `waiting` / `noresult` (the
+  mark below).
+
+### «Klinikaga bordi» — the mark (`med_visits`)
+
+A worker's leader (the cell's «Boshqaruvchi» or «Egasi»), their brigadir and
+admins (`page.admin.med-check`, grantable) mark that the worker went to the
+clinic, with the visit's date (not in the future, at most 60 days back —
+`MARK_BACK_DAYS`). One row per worker, stored with the `next` date Verifix
+showed when it was set (`for_next`).
+
+- While it applies the row is grey, «Natija kutilmoqda · 18 dek bordi».
+- 14 days after the visit with the same date still in Verifix → red,
+  «Natija kelmadi».
+- **The mark retires by itself** the moment Verifix shows another `next`
+  date (the result came) — `standing_visit`; nobody has to take it off.
+- ⋮ → «Belgini olib tashlash» deletes it (asks first). Both actions are in the
+  register as `med_check.visit_marked` / `med_check.visit_removed`.
+
+### Who sees whom
+
+«Xodim kartasi»' reach (`routers/people._scope`): **every working person in
+Verifix** is listed, each placed in the /cells cell of their org unit's code
+(`tv.unit_code` → `tv.cell_map`, an archived cell = none). A cell's workers are
+seen by its leader, its brigadir and the managers over it; a worker in no cell
+only by those who see everybody (admins, top-managers). A plant pick leaves
+the workers in no cell out.
+
+### The page (`pages/MedCheck.jsx`, words in `pages/medCheckText.js`)
+
+The go-by day is the page's clock: rows sorted by «Borish muddati» ↑, the
+status reads it in days. Three tiles split the rows that need someone and
+each FILTERS the table (`KPICard` `selected`): **«Yaroqli ko'rik yo'q»** —
+every row with no valid check today (`!valid`, a marked worker included: back
+from the clinic, still may not work) · **«Kechikdi»** — late or no result ·
+**«5 kun ichida borishi kerak»**. With all three at zero they give way to one
+calm line naming the nearest go-by day. Filters: plant → shift → brigadir →
+cell, and «Joyi» (in a cell / none) where both exist; a name search; paged at
+50. «Qanday hisoblanadi?» holds the rule and the worked example.

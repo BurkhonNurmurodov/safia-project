@@ -101,10 +101,20 @@ def _emp(e: dict) -> Optional[dict]:
                  "")
     photo = _s(e.get("photo_sha")) or main_ or (photos[0] if photos else "")
     name = " ".join(_s(e.get(k)) for k in ("last_name", "first_name", "middle_name") if _s(e.get(k)))
-    return {"id": eid, "name": name or f"#{eid}", "status": _s(e.get("status")) or "W",
-            "hired": _d_iso(e.get("hiring_date")), "dismissed": _d_iso(e.get("dismissal_date")),
-            "job": _s(e.get("job_id")), "div": _s(e.get("division_id")),
-            "unit": _s(e.get("org_unit_id")), "photo": photo or None}
+    out = {"id": eid, "name": name or f"#{eid}", "status": _s(e.get("status")) or "W",
+           "hired": _d_iso(e.get("hiring_date")), "dismissed": _d_iso(e.get("dismissal_date")),
+           "job": _s(e.get("job_id")), "div": _s(e.get("division_id")),
+           "unit": _s(e.get("org_unit_id")), "photo": photo or None}
+    # «Tibbiy ko'rik» (services/med_check.py): the two medical-check dates of a
+    # WORKING person, kept only when Verifix has them — nothing else of the
+    # check (its `medical_status` is not read).
+    if out["status"] == "W":
+        for key, field in (("med_last", "last_medical_check_date"),
+                           ("med_next", "next_medical_check_date")):
+            v = _d_iso(e.get(field))
+            if v:
+                out[key] = v
+    return out
 
 
 def read(cfg: dict) -> dict:
@@ -149,7 +159,9 @@ def read(cfg: dict) -> dict:
         return out
 
     divs, jobs, emps = _side_by_side(cfg, read_divs, read_jobs, read_emps)
-    return {"divs": divs, "jobs": jobs, "emps": emps}
+    # `med`: this read carries the medical-check dates (`_emp`) — a read stored
+    # before them has none, and «Tibbiy ko'rik» waits for the next one.
+    return {"divs": divs, "jobs": jobs, "emps": emps, "med": 1}
 
 
 # The stored org is a few MB of JSON (every employee of every status): it is

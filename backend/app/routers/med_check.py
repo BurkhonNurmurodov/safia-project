@@ -1,0 +1,113 @@
+"""«Tibbiy ko'rik» (/med-check) — when each worker must go for the medical
+check (services/med_check.py, docs/med-check.md).
+
+Page key `med-check`, open to every production role from the start (the
+operator, 2026-12-21: «Anyone can see on their scope»). The reach is «Xodim
+kartasi»' (`routers/people._scope`): a leader the cells they run or own, a
+brigadir their unit, a shift manager their shift's units, a top-manager
+pinned to a plant that plant, admins and the other top-managers everybody —
+the people in no cell included.
+
+«Klinikaga bordi» — the one write — is the worker's own leader's, their
+brigadir's and an admin's (`_can_mark`); the managers read.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from app.capabilities import page_admin
+from app.database import get_db
+from app.identity import viewer_leader_profile_ids, viewer_profile_key
+from app.models import Cell, MedVisit
+from app.permissions import require_page
+from app.routers.people import _scope
+from app.services import factory_scope, med_check
+from app.services import turnover as tv
+
+PAGE = "med-check"
+router = APIRouter(prefix="/api/med-check", tags=["med-check"])
+
+
+def _refuse(status: int, code: str, message: str):
+    raise HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _marker(db: Session, who: dict):
+    """Which cells this viewer may mark visits in: a function of a cell (None
+    for a worker in no cell)."""
+    if page_admin(db, who, PAGE):
+        return lambda c: True
+    role = who.get("role")
+    if role == "supervisor" and who.get("role_id"):
+        unit = who.get("role_id")
+        return lambda c: bool(c) and c.get("manager_id") == unit
+    if role == "leader":
+        pids = viewer_leader_profile_ids(db, who)
+        own = {cid for (cid,) in db.query(Cell.id).filter(
+            or_(Cell.leader_id.in_(pids), Cell.owner_id.in_(pids))).all()} if pids else set()
+        return lambda c: bool(c) and c.get("id") in own
+    return lambda c: False
+
+
+@router.get("/board")
+def board(factory=Depends(factory_scope.plants_query), db: Session = Depends(get_db),
+          who: dict = Depends(require_page(PAGE))):
+    plants = factory_scope.resolve_factory(db, who, factory)
+    return med_check.board(db, _scope(db, who, PAGE), plants=plants, can_mark=_marker(db, who))
+
+
+class VisitIn(BaseModel):
+    employee_id: str
+    date: date
+
+
+def _worker(db: Session, who: dict, employee_id: str) -> tuple[dict, Optional[dict]]:
+    """A working person in the stored org the viewer may MARK, with their cell."""
+    from app.services import verifix_org
+    org, _ = verifix_org.stored(db)
+    e = ((org or {}).get("emps") or {}).get(str(employee_id))
+    if not e or (e.get("status") or "W") != "W":
+        _refuse(404, "not_found", "No such worker.")
+    c, _ = med_check.place(org, e, tv.cell_map(db))
+    if not _scope(db, who, PAGE).covers(c):
+        _refuse(404, "not_found", "No such worker.")
+    if not _marker(db, who)(c):
+        _refuse(403, "not_yours", "Only the worker's leader, brigadir or an admin marks a visit.")
+    return e, c
+
+
+@router.post("/visit")
+def mark_visit(body: VisitIn, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    """«Klinikaga bordi»: the worker went to the clinic on `date`."""
+    e, _ = _worker(db, who, body.employee_id)
+    now = med_check.today()
+    if body.date > now:
+        _refuse(422, "future", "A visit cannot be in the future.")
+    if body.date < now - timedelta(days=med_check.MARK_BACK_DAYS):
+        _refuse(422, "too_old", f"A visit more than {med_check.MARK_BACK_DAYS} days ago cannot be marked.")
+    next_d = med_check.parse(e.get("med_next"))
+    v = db.query(MedVisit).filter(MedVisit.employee_id == str(body.employee_id)).with_for_update().first()
+    if v is None:
+        v = MedVisit(employee_id=str(body.employee_id))
+        db.add(v)
+    v.visit_date, v.for_next = body.date, next_d
+    v.set_by_key, v.set_by_name = viewer_profile_key(db, who), who.get("full_name")
+    v.set_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"ok": True, "visit": {"date": body.date.isoformat(), "by": v.set_by_name},
+            **med_check.judge(now, next_d, body.date)}
+
+
+@router.delete("/visit/{employee_id}")
+def unmark_visit(employee_id: str, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    """«Belgini olib tashlash»: the mark was a mistake."""
+    e, _ = _worker(db, who, employee_id)
+    db.query(MedVisit).filter(MedVisit.employee_id == str(employee_id)).delete()
+    db.commit()
+    return {"ok": True, **med_check.judge(med_check.today(), med_check.parse(e.get("med_next")), None)}

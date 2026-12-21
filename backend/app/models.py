@@ -7626,3 +7626,23 @@ class MailDone(Base):
     profile_key = Column(String(64), nullable=False, index=True)
     message_id = Column(String(500), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MedVisit(Base):
+    """«Klinikaga bordi» on «Tibbiy ko'rik» (services/med_check.py): the day a
+    worker went to the clinic for the medical check, as their leader,
+    brigadir or an admin marked it. ONE standing mark per worker (a new one
+    replaces it; «Belgini olib tashlash» deletes it).
+
+    `for_next` is the `next_medical_check_date` Verifix showed when the mark
+    was set: the mark applies only while Verifix still shows that date, so
+    a new date — the result came — retires it without anybody's hand."""
+    __tablename__ = "med_visits"
+
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(String(32), nullable=False, unique=True)   # Verifix employee id
+    visit_date = Column(Date, nullable=False)
+    for_next = Column(Date, nullable=True)
+    set_by_key = Column(String(64), nullable=True)
+    set_by_name = Column(String(200), nullable=True)
+    set_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

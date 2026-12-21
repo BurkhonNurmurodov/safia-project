@@ -251,6 +251,7 @@ ADMIN_PAGES = (
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
     "telegram-claude",   # «Telegram → Claude» — the platform's Telegram API application
+    "med-check",         # «Tibbiy ko'rik» — the «Klinikaga bordi» mark on ANY worker in reach
     "attestation",       # «Attestatsiya» — «Yangilash», a new read of learn
 )
 
@@ -270,7 +271,7 @@ ADMIN_PAGE_ALSO_OPENS = {"education": ("education-materials",)}
 # matrix reads only their own unit, and a grant is what widens that to the
 # whole register — "own" would only restate a supervisor's role default and
 # would narrow nothing for any other role.
-SCOPED_PAGES = ("staff", "daily", "production", "concerns", "leaders-kpi", "brigadirs-kpi", "tasks", "leaders", "quality", "setup", "idle-cell", "tasker-results")
+SCOPED_PAGES = ("staff", "daily", "production", "concerns", "leaders-kpi", "brigadirs-kpi", "tasks", "leaders", "quality", "setup", "idle-cell", "tasker-results", "med-check")
 
 # key   → the capability id, also the i18n key suffix (caps.<key>.label/.hint)
 # group → UI grouping on the Permissions tab

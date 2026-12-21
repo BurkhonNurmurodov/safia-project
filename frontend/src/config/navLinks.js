@@ -8,7 +8,7 @@ import {
   Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
-  MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Target,
+  MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Stethoscope, Target,
   ScrollText, Send, Split, Mail, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
@@ -132,6 +132,10 @@ export const ALL_LINKS = [
   { to: "/tasks", page: "tasks", key: "nav.tasks", icon: ListTodo, group: "leaders", app: "kaizen" },
   { to: "/cell-concerns", page: "cell-concerns", key: "nav.cellConcerns", icon: MessageSquarePlus, group: "leaders" },
   { to: "/kelish", page: "kelish", key: "nav.kelish", icon: UserCheck, group: "leaders" },
+  // «Tibbiy ko'rik» — when each worker must go for the medical check, read
+  // off Verifix (2026-12-21, pages/MedCheck.jsx, docs/med-check.md). Every
+  // production role, each on their own reach.
+  { to: "/med-check", page: "med-check", key: "nav.medCheck", icon: Stethoscope, group: "leaders" },
   // «Tasker natijalari» — a Tasker department's КРУ score day by day over a
   // month (pages/TaskerResults.jsx, 2026-12-02). Admin-only until granted.
   { to: "/tasker-results", page: "tasker-results", key: "nav.taskerResults", icon: ChartSpline, group: "leaders" },

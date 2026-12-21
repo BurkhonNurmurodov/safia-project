@@ -2013,6 +2013,11 @@ app.include_router(tg_claude_router.router)
 from app.routers import mailing as mailing_router  # noqa: E402
 app.include_router(mailing_router.router)
 app.include_router(mailing_router.admin_router)
+
+# «Tibbiy ko'rik» (2026-12-21, docs/med-check.md): when each worker must go
+# for the medical check, read off the stored Verifix org.
+from app.routers import med_check as med_check_router  # noqa: E402
+app.include_router(med_check_router.router)
 # The LIVE «Verifix to'g'irlash» lab page — admin-only, writes only its own tables.
 app.include_router(staff_live.router)
 # «Verifix (test)» — admin-only pages showing what Verifix's API returns; reads
