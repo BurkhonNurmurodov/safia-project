@@ -33,10 +33,15 @@
 // (all pages, not one), each cell as the screen prints it (`exportCell`) — a
 // brigadir or leader whole where the screen shortens it. The server only lays
 // it out (`services/table_mirror.py`); the active filters head the file.
+//
+// «Ro'yxat · Tarix» (2026-12-21): the page's second view is the register's
+// history (`EquipmentHistory`), kept in the URL (`?v=history`, `&m=<id>` for
+// one machine — a row's ⋮ «Tarix» opens it there).
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet, History } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import EquipmentHistory from "./EquipmentHistory";
 import { CAP, useCapabilities } from "../hooks/useCapabilities";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th } from "../components/ui/DataTable";
@@ -138,6 +143,17 @@ export default function Equipment() {
   const { t, lang } = useLang();
   const toast = useToast();
   const qc = useQueryClient();
+
+  // ── the view: «Ro'yxat» or «Tarix» (one machine's with `m`) — in the URL ──
+  const [params, setParams] = useSearchParams();
+  const view = params.get("v") === "history" ? "history" : "list";
+  const histMachine = Number(params.get("m")) || null;
+  const setView = (v, m = null) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    if (v === "history") n.set("v", "history"); else n.delete("v");
+    if (v === "history" && m) n.set("m", String(m)); else n.delete("m");
+    return n;
+  });
 
   const listQ = useQuery({
     queryKey: ["equipment"],
@@ -432,6 +448,7 @@ export default function Equipment() {
         <td className="px-1 py-1 w-12">
           <ActionMenu label={fill(T.actions, { name: nameOf(r) })} items={[
             { key: "edit", label: timesOnly ? T.colTimes : T.edit, icon: timesOnly ? Clock : Pencil, onSelect: () => openEdit(r) },
+            { key: "history", label: T.history, icon: History, onSelect: () => setView("history", r.id) },
             canSetup && { key: "setup", label: ET.st.photos, icon: Camera, onSelect: () => navigate(`/equipment-clean?tab=setup&m=${r.id}`) },
             !timesOnly && { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: () => { drop.reset(); setGone(r); } },
           ]} />
@@ -442,7 +459,13 @@ export default function Equipment() {
 
   return (
     <Layout title={T.title}>
-      {listQ.isError && !listQ.data ? (
+      <div className="mb-3">
+        <SegmentedToggle asTabs value={view} onChange={(v) => setView(v)}
+          options={[["list", T.vList], ["history", T.vHistory]]} />
+      </div>
+      {view === "history" ? (
+        <EquipmentHistory T={T} machine={histMachine} onMachine={(m) => setView("history", m)} />
+      ) : listQ.isError && !listQ.data ? (
         <EmptyState tone="danger" icon={AlertTriangle} title={T.errTitle} message={T.errMsg} showUploadLink={false}
           action={<Button variant="secondary" onClick={() => listQ.refetch()} icon={<RotateCw size={14} />}>{T.retry}</Button>} />
       ) : (

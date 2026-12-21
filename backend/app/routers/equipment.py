@@ -35,18 +35,27 @@ because two of its columns are printed only by the browser: a person's name
 through the reader's name overrides and the bo'lim line in their language.
 Read-only, so every holder of the page may export, a round-times-only caller
 included.
+
+«Tarix» (2026-12-21, `GET /history`): the register's own history — the
+«equipment.created / updated / deleted» rows of the action register
+(`action_logs`), whoever wrote them: this page, «Uskunalar tozaligi»'s
+«Raund vaqtlari» (`PUT /api/equipment-clean/times`, one row per machine) and
+the one-shot fills (`equipment_people_fill`). Read-only, every holder of the
+page. Filtered and paged in SQL; a machine is narrowed by its id, so a deleted
+one still shows its history by the name the rows kept.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_t, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Cell, Equipment
+from app.models import ActionLog, Cell, Equipment
 from app.permissions import require_page
 from app.services import action_log, equipment_cells, equipment_clean_day, people, table_mirror
 from app.xlsx_delivery import deliver_xlsx
@@ -196,6 +205,122 @@ def search_people(q: str = Query(default=""), limit: int = Query(default=30, ge=
         "more": more,
         "directory": people.directory_state(db),
     }
+
+
+# ── «Tarix»: the register's history (2026-12-21) ─────────────────────────────
+TASHKENT = timezone(timedelta(hours=5))
+# The three action keys every writer of a machine uses (this router, the
+# round-times bulk set, the one-shot fills) — the history is these and only
+# these, never the middleware's thin row for the same request.
+HISTORY_ACTIONS = {"created": "equipment.created", "updated": "equipment.updated",
+                   "deleted": "equipment.deleted"}
+PERSON_IDS = ("responsible_id", "responsible2_id")
+
+
+def _day(s: Optional[str]) -> Optional[date_t]:
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid date: {s}")
+
+
+def _like(q: str) -> str:
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def history_query(db: Session, *, date_from: Optional[str] = None, date_to: Optional[str] = None,
+                  q: str = "", kind: str = "", eid: Optional[int] = None):
+    """The filtered history rows, unordered — the list and its count share it.
+    The period is read in Tashkent wall-clock days (the Jurnal's rule)."""
+    qry = db.query(ActionLog).filter(ActionLog.action.in_(tuple(HISTORY_ACTIONS.values())),
+                                     ActionLog.target_kind == "equipment",
+                                     ActionLog.outcome == "done")
+    if kind:
+        if kind not in HISTORY_ACTIONS:
+            raise HTTPException(status_code=400, detail="kind must be created, updated or deleted")
+        qry = qry.filter(ActionLog.action == HISTORY_ACTIONS[kind])
+    if eid is not None:
+        qry = qry.filter(ActionLog.target_id == str(eid))
+    d_from, d_to = _day(date_from), _day(date_to)
+    if d_from and d_to and d_from > d_to:
+        raise HTTPException(status_code=400, detail="from is after to")
+    if d_from:
+        qry = qry.filter(ActionLog.created_at >= datetime.combine(d_from, datetime.min.time(), tzinfo=TASHKENT))
+    if d_to:
+        qry = qry.filter(ActionLog.created_at < datetime.combine(d_to + timedelta(days=1), datetime.min.time(), tzinfo=TASHKENT))
+    q = " ".join((q or "").split())
+    if q:
+        pat = _like(q)
+        # a machine is found by the name the row kept, by its INV / serial / names
+        # today (a subquery — never a literal list), by who did it, and by any
+        # value its changes carry (a person's name, an old INV).
+        now_match = select(cast(Equipment.id, String)).where(or_(
+            Equipment.inv_code.ilike(pat), Equipment.serial.ilike(pat),
+            Equipment.name_real.ilike(pat), Equipment.name_doc.ilike(pat)))
+        qry = qry.filter(or_(ActionLog.target_name.ilike(pat), ActionLog.actor_name.ilike(pat),
+                             cast(ActionLog.changes, String).ilike(pat),
+                             ActionLog.target_id.in_(now_match)))
+    return qry
+
+
+def _history_row(r: ActionLog, live: dict) -> dict:
+    at = r.created_at.astimezone(TASHKENT) if r.created_at else None
+    e = live.get(r.target_id)
+    return {
+        "id": r.id,
+        "at": at.isoformat() if at else None,
+        "kind": next((k for k, v in HISTORY_ACTIONS.items() if v == r.action), "updated"),
+        "actor": r.actor_name,
+        "actor_role": r.actor_role,
+        "actor_key": r.actor_profile_key,
+        "source": r.source,
+        "machine_id": int(r.target_id) if (r.target_id or "").isdigit() else None,
+        # the name the row kept (a deleted machine has no other); today's beside it
+        "machine": r.target_name,
+        "machine_now": _title(e) if e is not None else None,
+        "inv": e.inv_code if e is not None else None,
+        "exists": e is not None,
+        "changes": [{"f": f, "old": o, "new": n} for f, o, n in (r.changes or [])],
+        "reason": r.reason,
+    }
+
+
+@router.get("/history")
+def equipment_history(
+    date_from: Optional[str] = Query(default=None), date_to: Optional[str] = Query(default=None),
+    q: str = Query(default="", max_length=100), kind: str = Query(default=""),
+    eid: Optional[int] = Query(default=None), page: int = Query(default=1, ge=1),
+    size: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db), caller: dict = Depends(require_page("equipment")),
+):
+    """«Tarix»: what changed in the register, newest first, one page. Every
+    holder of the page reads it (an Automation Specialist too). `names` maps
+    each Verifix id the page's changes carry to the directory's name."""
+    base = history_query(db, date_from=date_from, date_to=date_to, q=q, kind=kind, eid=eid)
+    total = base.count()
+    rows = (base.order_by(ActionLog.created_at.desc(), ActionLog.id.desc())
+            .offset((page - 1) * size).limit(size).all())
+    ids = {int(r.target_id) for r in rows if (r.target_id or "").isdigit()}
+    if eid is not None:
+        ids.add(eid)
+    live = {str(e.id): e for e in db.query(Equipment).filter(Equipment.id.in_(ids))} if ids else {}
+    vids = {str(v) for r in rows for f, o, n in (r.changes or []) if f in PERSON_IDS for v in (o, n) if v}
+    names = {}
+    if vids:
+        by_id = people.directory(db)["by_id"]
+        names = {v: by_id[v]["name"] for v in vids if v in by_id}
+    machine = None
+    if eid is not None:
+        e = live.get(str(eid))
+        last = (db.query(ActionLog.target_name)
+                .filter(ActionLog.action.in_(tuple(HISTORY_ACTIONS.values())),
+                        ActionLog.target_kind == "equipment", ActionLog.target_id == str(eid))
+                .order_by(ActionLog.created_at.desc()).limit(1).scalar())
+        machine = {"id": eid, "name": _title(e) if e is not None else (last or f"#{eid}"), "exists": e is not None}
+    return {"rows": [_history_row(r, live) for r in rows], "total": total, "page": page, "size": size,
+            "names": names, "machine": machine}
 
 
 class ExportIn(BaseModel):

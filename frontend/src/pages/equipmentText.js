@@ -33,6 +33,13 @@ const uz = {
   allSet: "Hammasida bor", showOnly: "Faqat: {x}",
   excel: "Excel", excelTip: "Jadvalni Excelga yuklab olish — ko'rinib turgan ustunlar va filtrlangan qatorlar", excelSaved: "Fayl yuklab olindi", excelSent: "Fayl Telegramga yuborildi", excelFail: "Fayl tayyorlanmadi — qayta urinib ko'ring",
   exportAll: "Filtrsiz — butun ro'yxat", exportSearch: "Qidiruv: «{q}»", exportAt: "Yuklab olindi: {d}",
+  vList: "Ro'yxat", vHistory: "Tarix", history: "Tarix",
+  hTitle: "O'zgarishlar tarixi", hSub: "Kim, qachon va qaysi uskunada nimani o'zgartirdi", hRowsN: "{n} ta yozuv",
+  hSearch: "Uskuna, INV, xodim bo'yicha qidirish…", hWhen: "Vaqt", hWho: "Kim", hMachine: "Uskuna", hKind: "Amal", hWhat: "Nima o'zgardi",
+  hCreated: "Qo'shildi", hUpdated: "Tahrirlandi", hDeleted: "O'chirildi", hAllKinds: "Barcha amallar", hAllMachines: "Barcha uskunalar",
+  hCreatedMsg: "Uskuna ro'yxatga qo'shildi.", hDeletedMsg: "Uskuna ro'yxatdan o'chirildi.",
+  hTimes1: "Raund vaqtlari · 1-smena", hTimes2: "Raund vaqtlari · 2-smena",
+  hSystem: "Tizim", hGone: "o'chirilgan", hEmpty: "Hali o'zgarish yo'q", hOnlyThis: "Faqat shu uskuna", hClose: "Yopish",
 };
 
 const uz_cyrl = {
@@ -62,6 +69,13 @@ const uz_cyrl = {
   allSet: "Ҳаммасида бор", showOnly: "Фақат: {x}",
   excel: "Excel", excelTip: "Жадвални Excelга юклаб олиш — кўриниб турган устунлар ва филтрланган қаторлар", excelSaved: "Файл юклаб олинди", excelSent: "Файл Telegramга юборилди", excelFail: "Файл тайёрланмади — қайта уриниб кўринг",
   exportAll: "Филтрсиз — бутун рўйхат", exportSearch: "Қидирув: «{q}»", exportAt: "Юклаб олинди: {d}",
+  vList: "Рўйхат", vHistory: "Тарих", history: "Тарих",
+  hTitle: "Ўзгаришлар тарихи", hSub: "Ким, қачон ва қайси ускунада нимани ўзгартирди", hRowsN: "{n} та ёзув",
+  hSearch: "Ускуна, INV, ходим бўйича қидириш…", hWhen: "Вақт", hWho: "Ким", hMachine: "Ускуна", hKind: "Амал", hWhat: "Нима ўзгарди",
+  hCreated: "Қўшилди", hUpdated: "Таҳрирланди", hDeleted: "Ўчирилди", hAllKinds: "Барча амаллар", hAllMachines: "Барча ускуналар",
+  hCreatedMsg: "Ускуна рўйхатга қўшилди.", hDeletedMsg: "Ускуна рўйхатдан ўчирилди.",
+  hTimes1: "Раунд вақтлари · 1-смена", hTimes2: "Раунд вақтлари · 2-смена",
+  hSystem: "Тизим", hGone: "ўчирилган", hEmpty: "Ҳали ўзгариш йўқ", hOnlyThis: "Фақат шу ускуна", hClose: "Ёпиш",
 };
 
 const ru = {
@@ -91,6 +105,13 @@ const ru = {
   allSet: "У всех есть", showOnly: "Только: {x}",
   excel: "Excel", excelTip: "Выгрузить таблицу в Excel — видимые столбцы и отфильтрованные строки", excelSaved: "Файл скачан", excelSent: "Файл отправлен в Telegram", excelFail: "Файл не подготовлен — попробуйте ещё раз",
   exportAll: "Без фильтров — весь реестр", exportSearch: "Поиск: «{q}»", exportAt: "Выгружено: {d}",
+  vList: "Список", vHistory: "История", history: "История",
+  hTitle: "История изменений", hSub: "Кто, когда и что изменил в оборудовании", hRowsN: "{n} записей",
+  hSearch: "Поиск по оборудованию, INV, сотруднику…", hWhen: "Время", hWho: "Кто", hMachine: "Оборудование", hKind: "Действие", hWhat: "Что изменилось",
+  hCreated: "Добавлено", hUpdated: "Изменено", hDeleted: "Удалено", hAllKinds: "Все действия", hAllMachines: "Всё оборудование",
+  hCreatedMsg: "Оборудование добавлено в список.", hDeletedMsg: "Оборудование удалено из списка.",
+  hTimes1: "Время раундов · 1-я смена", hTimes2: "Время раундов · 2-я смена",
+  hSystem: "Система", hGone: "удалено", hEmpty: "Изменений пока нет", hOnlyThis: "Только это оборудование", hClose: "Закрыть",
 };
 
 const en = {
@@ -120,6 +141,13 @@ const en = {
   allSet: "All set", showOnly: "Only: {x}",
   excel: "Excel", excelTip: "Download the table to Excel — the visible columns and the filtered rows", excelSaved: "The file was downloaded", excelSent: "The file was sent to Telegram", excelFail: "The file could not be prepared — try again",
   exportAll: "No filters — the whole register", exportSearch: "Search: «{q}»", exportAt: "Exported: {d}",
+  vList: "List", vHistory: "History", history: "History",
+  hTitle: "Change history", hSub: "Who changed what on which machine, and when", hRowsN: "{n} records",
+  hSearch: "Search by machine, INV, person…", hWhen: "Time", hWho: "Who", hMachine: "Machine", hKind: "Action", hWhat: "What changed",
+  hCreated: "Added", hUpdated: "Edited", hDeleted: "Deleted", hAllKinds: "All actions", hAllMachines: "All machines",
+  hCreatedMsg: "The machine was added to the register.", hDeletedMsg: "The machine was removed from the register.",
+  hTimes1: "Round times · shift 1", hTimes2: "Round times · shift 2",
+  hSystem: "System", hGone: "deleted", hEmpty: "No changes yet", hOnlyThis: "Only this machine", hClose: "Close",
 };
 
 export const TXT = { uz, uz_cyrl, ru, en };

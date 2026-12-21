@@ -336,3 +336,53 @@ and Tanxo tabs name nobody), sometimes marked «1-…» / «2-smena …».
   run leaves none behind.
 - **A further pass is a NEW key** in `EQUIPMENT_PEOPLE_BLOCKS` (its own flag);
   never edit a pass that has run.
+
+## «Tarix» — the register's own history (2026-12-21)
+
+The user: «The Uskunalar page should have its own history view». Until then
+the only place to see what changed in the register was the admin «Jurnal»
+(`/panel/logs`), which only admins open.
+
+- **A view of the page, «Ro'yxat · Tarix»** (`SegmentedToggle asTabs`, kept in
+  the URL as `?v=history`; `&m=<id>` narrows it to one machine). It is
+  `pages/EquipmentHistory.jsx`: a `TableCard`, newest first, 50 a page, paged
+  on the server. Columns: time · who (`ProfileAvatar` + name + role) · machine
+  (today's name and INV, «o'chirilgan» once it is gone) · action (qo'shildi /
+  tahrirlandi / o'chirildi) · what changed — `field: old → new` under the
+  register table's OWN column labels in the reader's language, one line, cut
+  with «…», whole on hover; a tap opens every change in a `Modal`. A phone
+  gets cards. Filters: the period (`DateRangePicker`, «Barcha vaqt» by
+  default), the search box (the machine's kept name, today's name / INV /
+  serial, who did it, any value in the changes — a person's name, an old INV)
+  and the action in `FilterPanel`.
+- **Each row's ⋮ has «Tarix»**: it opens the view narrowed to that machine,
+  shown as a chip of the «Uskuna» filter that clears it. The modal's «Faqat
+  shu uskuna» does the same from any row. A deleted machine is narrowed by its
+  id, so its history still shows, under the name the rows kept.
+- **Read from the action register, nothing new is stored**:
+  `GET /api/admin/equipment/history` (routers/equipment.py, `history_query`),
+  `require_page("equipment")` — whoever opens the page reads it, the
+  Automation Specialists (round times only) included. Plain `def`; filters,
+  count and paging in SQL; the INV / serial search is a subquery, never a
+  literal `IN`. It reads ONLY the rows with the three action keys
+  `equipment.created` · `equipment.updated` · `equipment.deleted`, target kind
+  `equipment`, outcome `done` — never the middleware's thin automatic row for
+  the same request. Every writer of a machine uses those keys: this page's
+  add / edit / delete (an Automation Specialist's times-only edit is an
+  ordinary `equipment.updated`), «Uskunalar tozaligi»'s «Raund vaqtlari» bulk
+  set (`PUT /api/equipment-clean/times` — one row per machine changed, beside
+  its own `equipment_clean.times_set`), and the one-shot fills of 19 Dec
+  (`equipment_people_fill`, source `system`). A picked person's Verifix id is
+  said by the directory's name (`names` in the answer); an id beside its name
+  change is said once, by the name. The Jurnal's admin-only rule is unchanged.
+- **What it cannot show, stated rather than faked**:
+  - «Mas'ul brigadir» and «Mas'ul lider» of a LINKED row are read off the
+    cell (`DERIVED`, never stored), so a cell's new leader changes them with
+    no equipment record at all — the history shows only what was typed into
+    the row's own fields.
+  - The one-time seed of 319 rows (`startup.seed_equipment`) wrote no Jurnal
+    rows: those machines' history begins with their first edit.
+  - A row written while the action register's queue was full or failing is
+    lost there (the register never breaks the action) and so is missing here.
+  - The «Sozlash» setup photos (`equipment_clean.setup_sent`) and the daily
+    rounds are not changes to the register and are not listed.
