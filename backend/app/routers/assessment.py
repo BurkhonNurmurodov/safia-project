@@ -816,8 +816,11 @@ def get_assessment(aid: int, seat: Optional[str] = Query(default=None),
             "close": admin and is_open,
             "reopen": admin and not is_open,
             "redraw": admin and is_open and not work,
-            # a test sitting's grades are test grades: it may go at any time
-            "delete": admin and (test or not work),
+            # An admin deletes ANY sitting (the operator, 2026-12-21: «I should
+            # be able to delete»). A graded real one asks for its ticket number
+            # first — `delete_assessment` checks it; `delete_needs_ticket` tells the page.
+            "delete": admin,
+            "delete_needs_ticket": admin and work and not test,
         },
     }
 
@@ -1027,16 +1030,22 @@ def redraw(aid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE
 
 
 @router.delete("/assessments/{aid}")
-def delete_assessment(aid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
-    """Delete a sitting opened by mistake — only while nothing was graded,
-    except a TEST sitting (drawn from sample questions), whose grades are test
-    grades: it goes at any time, scorecards and grades with it (the operator,
-    2026-10-31). A candidate left with no sitting goes too."""
+def delete_assessment(aid: int, confirm: Optional[str] = Query(None),
+                      db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """Delete a sitting — any sitting, by an admin (the operator, 2026-12-21:
+    «I should be able to delete»). Scorecards, grades and drawn items go with
+    it, and a candidate left with no sitting goes too. A REAL sitting that a
+    judge has already entered something on is the one delete no undo reaches,
+    so it must name its ticket number in `confirm` (409 `ticket_confirm`
+    otherwise). An ungraded or TEST sitting needs nothing, as before."""
     _require_admin(db, payload)
     a = _get(db, aid, lock=True)
     test = _is_test(db, aid)
-    if not test and _has_work(db, aid):
-        _refuse(409, "has_grades", "Judges have already graded this assessment.")
+    graded = (not test) and _has_work(db, aid)
+    want = str(a.ticket_no if a.ticket_no is not None else a.id)   # every sitting is numbered; the id only if not
+    if graded and (confirm or "").strip().lstrip("№#").strip() != want:
+        _refuse(409, "ticket_confirm", "Type the ticket number to delete a graded assessment.",
+                ticket_no=want)
     cand_id = a.candidate_id
     eids = [i for (i,) in db.query(JudgeEvaluation.id).filter(JudgeEvaluation.assessment_id == aid).all()]
     grades = 0
@@ -1051,6 +1060,6 @@ def delete_assessment(aid: int, db: Session = Depends(get_db), payload: dict = D
         cand_gone = db.query(AssessmentCandidate).filter(AssessmentCandidate.id == cand_id).delete(synchronize_session=False) > 0
     db.commit()
     action_log.enrich(target_kind="assessment", target_id=str(aid),
-                      details=[("test", test), ("scorecards", len(eids)), ("grades", grades),
-                               ("candidate_removed", cand_gone)])
+                      details=[("test", test), ("graded", graded), ("scorecards", len(eids)),
+                               ("grades", grades), ("candidate_removed", cand_gone)])
     return {"ok": True, "candidate_removed": cand_gone}

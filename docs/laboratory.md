@@ -372,11 +372,22 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
 - **Admins only**: the bank (read and write — a judge never browses it; lines
   of the add form become one question each, an identical active question of
   the same department is skipped), opening a sitting, closing / reopening it,
-  redrawing its questions and deleting it — the last two only while nobody
-  has entered anything (409 `has_grades`), except that a TEST sitting may be
-  deleted at any time (below). A delete takes the sitting's scorecards, grades
-  and drawn questions with it, and the candidate too when they are left with
-  no other sitting (`candidate_removed`); the Jurnal records how many
+  redrawing its questions (only while nobody has entered anything — 409
+  `has_grades`) and deleting it. **An admin deletes ANY sitting — open or
+  closed, test or real, graded or not** (2026-12-21, the operator: «I should
+  be able to delete»; until then a real sitting a judge had entered anything
+  on could not be deleted and «O'chirish» vanished from «Boshqarish»):
+  `rights.delete` is `admin`. A REAL sitting with work on it (`_has_work`:
+  a verdict, a note, overall feedback or a submission) is the one delete no
+  undo reaches, so it asks for its TICKET NUMBER first — `rights.
+  delete_needs_ticket`, a danger `ConfirmDialog` naming how many scorecards
+  and grades go (`deleteMsgGraded`) with `challenge` = the ticket number —
+  and the server checks the same number: `DELETE /assessments/{id}?confirm=<ticket_no>`,
+  a missing or wrong one answers 409 `ticket_confirm`. An ungraded or test
+  sitting deletes as before, with no confirm (an open tab's call still
+  works). A delete takes the sitting's scorecards, grades and drawn questions
+  with it, and the candidate too when they are left with no other sitting
+  (`candidate_removed`); the Jurnal records test / graded / how many
   scorecards and grades went. There is no candidate-level delete: a candidate
   goes with their last sitting.
 - **The scorecard on a phone** (2026-10-31, the operator's screenshot): a
@@ -645,9 +656,11 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   sitting. **A test
   sitting may be deleted ONE at a time, graded or not** (the operator,
   2026-10-31, asked: «Test ones only»): its grades are test grades, so
-  `rights.delete` is `admin and (test or not work)` and the confirm says the
+  `rights.delete` was `admin and (test or not work)` and the confirm says the
   scorecards and grades go with it (`deleteMsgTest`). A real graded sitting
-  stays undeletable.
+  stayed undeletable until 2026-12-21 — since then an admin deletes it too,
+  after retyping its ticket number (above, «I should be able to delete»); a
+  test sitting still needs no number.
 - Not built: notifications to judges, an export, a candidate-facing view (by
   the request — so the preparation materials reach a candidate through an
   admin, see «Materiallar»), a pass mark.

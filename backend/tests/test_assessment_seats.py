@@ -166,3 +166,47 @@ class SeatsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class DeleteAnySittingTest(SeatsTest):
+    """An admin deletes ANY sitting (the operator, 2026-12-21: «I should be able
+    to delete»). A graded REAL sitting asks for its ticket number, checked on
+    the server; an ungraded one deletes as before, with no confirm."""
+
+    def _as_admin(self):
+        p = mock.patch.object(self.r, "_is_admin", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def _del(self, confirm=None):
+        return self.r.delete_assessment(self.aid, confirm=confirm, db=self.db, payload=ME)
+
+    def test_a_graded_real_sitting_is_offered_and_asks_for_its_ticket(self):
+        self._take("kaizen", OTHER)
+        self._grade_and_submit("kaizen", OTHER)
+        self._as_admin()
+        rights = self._detail()["rights"]
+        self.assertTrue(rights["delete"])
+        self.assertTrue(rights["delete_needs_ticket"])
+        ticket = self.db.get(Assessment, self.aid).ticket_no
+        self._refused("ticket_confirm", self._del)
+        self._refused("ticket_confirm", self._del, str(ticket + 1))
+        self.assertIsNotNone(self.db.get(Assessment, self.aid))
+        res = self._del(str(ticket))
+        self.assertTrue(res["candidate_removed"])
+        self.assertIsNone(self.db.get(Assessment, self.aid))
+        self.assertEqual(self.db.query(JudgeEvaluation).count(), 0)
+        self.assertEqual(self.db.query(AssessmentGrade).count(), 0)
+
+    def test_an_ungraded_sitting_deletes_without_a_confirm(self):
+        self._as_admin()
+        rights = self._detail()["rights"]
+        self.assertTrue(rights["delete"])
+        self.assertFalse(rights["delete_needs_ticket"])
+        self._del()
+        self.assertIsNone(self.db.get(Assessment, self.aid))
+
+    def test_a_non_admin_still_cannot_delete(self):
+        self.assertFalse(self._detail()["rights"]["delete"])
+        self._refused("admin_only", self._del)

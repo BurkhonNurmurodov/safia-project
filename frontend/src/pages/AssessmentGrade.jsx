@@ -87,7 +87,7 @@ export default function AssessmentGrade() {
   const refresh = () => qc.invalidateQueries({ queryKey: key });
 
   const act = useMutation({
-    mutationFn: ({ method, url, body }) => api.request({ method, url, data: body }).then((r) => r.data),
+    mutationFn: ({ method, url, body, params }) => api.request({ method, url, data: body, params }).then((r) => r.data),
     onSuccess: (res, v) => {
       setAsk(null);
       qc.invalidateQueries({ queryKey: ["assessment-list"] });
@@ -172,7 +172,19 @@ export default function AssessmentGrade() {
       run: { method: "post", url: `/api/assessment/assessments/${id}/redraw`,
         toast: (res) => (res?.ticket_no != null ? fill(T.redrawnTicket, { n: res.ticket_no }) : T.done) },
     },
-    delete: {
+    // A graded REAL sitting goes only after its ticket number is retyped —
+    // the server checks the same number (the operator, 2026-12-21).
+    delete: r.delete_needs_ticket ? {
+      title: T.deleteTitle, tone: "danger", confirm: T.del,
+      message: fill(T.deleteMsgGraded, {
+        s: d.seats.filter((s) => s.judge_name || s.graded > 0 || s.submitted).length,
+        g: d.seats.reduce((n, s) => n + (s.graded || 0), 0),
+      }),
+      challenge: String(d.ticket_no ?? d.id),
+      challengeLabel: fill(T.deleteTicketLabel, { n: d.ticket_no ?? d.id }),
+      run: { method: "delete", url: `/api/assessment/assessments/${id}`, after: "list",
+        params: { confirm: String(d.ticket_no ?? d.id) } },
+    } : {
       title: T.deleteTitle, tone: "danger", confirm: T.del,
       message: d.test_mode && anyGraded ? T.deleteMsgTest : T.deleteMsg,
       run: { method: "delete", url: `/api/assessment/assessments/${id}`, after: "list" },
@@ -325,6 +337,7 @@ export default function AssessmentGrade() {
 
       {dlg && (
         <ConfirmDialog title={dlg.title} message={dlg.message} tone={dlg.tone}
+          challenge={dlg.challenge || null} challengeLabel={dlg.challengeLabel || null}
           confirmLabel={dlg.confirm} cancelLabel={T.cancel} loading={act.isPending} error={askErr}
           onCancel={() => setAsk(null)}
           onConfirm={() => { setAskErr(null); act.mutate({ ...dlg.run, inline: true }); }} />
