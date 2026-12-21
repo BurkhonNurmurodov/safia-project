@@ -507,3 +507,15 @@ shift's whole ledger on one screen — people, then each line's REJA / FAKT:
   «—»), `idleCell.stoppedHint`, «(majburiy)» in the placeholder beside a red *; its date is 20.11.2026;
   «Kiritilgan kutishni faqat brigadir o'zgartira oladi» and the closed day's «read-only» sentence are off.
   The category's own definition under the picker stays (it is what the pick means, not how the UI works).
+
+## «Zagruzka fayli»: SAP reja · SAP fakt on every position card (2026-12-21)
+
+The operator: «add here for all leaders the sap plan and sap actual too» — the
+design shown first and approved. Under REJA / FAKT / «Bajarish» each card on a
+leader's phone carries ONE read-only row: «SAP reja», «SAP fakt» and «SAP
+bajarish» (SAP fakt ÷ SAP reja, the line's band ink). The numbers are the
+table's `sap_plan_qty` / `sap_actual_qty` (already served to leaders since
+2026-12-12, `production.SAP_ROLES`), red with the gap where they differ from
+the typed figure (`sapGap` — the table's one answer); «—» where the file has
+no number. A line with no SAP code has no SAP row. Frontend only
+(`posCards` in `Production.jsx`).

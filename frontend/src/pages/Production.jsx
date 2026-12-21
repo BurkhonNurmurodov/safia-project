@@ -3826,6 +3826,42 @@ export default function Production() {
                 </span>
               </div>
             </div>
+            {/* The SAP file's own numbers for this line (2026-12-21, the
+                operator: «add the sap plan and sap actual for all leaders»):
+                read-only under the typed pair, red with the gap where they
+                differ (`sapGap`, the table's one answer), and SAP's own
+                completion beside them. A line with no SAP code has no row. */}
+            {sapRole && r.sap_code && (() => {
+              const sp = r.sap_plan_qty, sf = r.sap_actual_qty;
+              const sv = sf == null || !(Number(sp) > 0) ? null : Number(sf) / Number(sp);
+              const cellOf = (key, v) => {
+                const gap = sapGap(r, key);
+                return (
+                  <span className="min-h-[26px] flex items-center text-[15px] tabular-nums whitespace-nowrap"
+                    style={{ color: v == null && gap == null ? "var(--text-4)" : gap == null ? "var(--text-2)" : "var(--status-bad)" }}>
+                    <span className={gap == null ? undefined : "font-semibold"}>{v == null ? "—" : fmt(v, NUM_DEC.plan)}</span>
+                    {gap != null && <span className="ml-1 text-[11px]">({gap > 0 ? "+" : "−"}{fmt(Math.abs(gap), 2)})</span>}
+                  </span>
+                );
+              };
+              const lbl = (txt) => (
+                <span className="text-[11px] font-medium truncate" style={{ color: "var(--text-3)" }}>{txt}</span>
+              );
+              return (
+                <div className="mt-2.5 grid grid-cols-3 gap-2 px-2.5 py-2 rounded-xl"
+                  style={{ background: "var(--bg-inner)", border: "1px dashed var(--border)" }}>
+                  <div className="flex flex-col min-w-0">{lbl(t("production.col.sapPlan"))}{cellOf("sap_plan", sp)}</div>
+                  <div className="flex flex-col min-w-0">{lbl(t("production.col.sapFact"))}{cellOf("sap_fact", sf)}</div>
+                  <div className="flex flex-col min-w-0">
+                    {lbl(t("production.card.sapVyp"))}
+                    <span className="min-h-[26px] flex items-center text-[15px] font-semibold tabular-nums"
+                      style={{ color: sv == null ? "var(--text-4)" : `var(--status-${vypTone(sv) || "none"}, var(--text-3))` }}>
+                      {sv == null ? "—" : pct(sv)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </li>
         );
       })}
