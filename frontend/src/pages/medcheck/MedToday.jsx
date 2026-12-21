@@ -14,7 +14,7 @@ import { PersonLink } from "../../components/people/peopleUtil";
 import { useFactoryParams } from "../../context/FactoryContext";
 import useIsMobile from "../../hooks/useIsMobile";
 import api from "../../utils/api";
-import { day, dayLong, dayShort, fill, useMedCheckT } from "../medCheckText";
+import { dayLong, dayShort, fill, useMedCheckT } from "../medCheckText";
 import { useMedAppT } from "./medAppText";
 import { CodeChip, MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
 
@@ -26,8 +26,10 @@ import { CodeChip, MedAvatar, errCode, useMedNames, useMedScope } from "./medSha
  * WITHOUT a valid check — that is the only problem that can't wait — and who
  * goes to the clinic today. Concept: the day as a short list of people, worst
  * first: at work and not allowed (each with one button that sends them to
- * the clinic today), today's trip (each with «Bordi»), the next six open days
- * as faces, and one line naming who is due soon with no day yet.
+ * the clinic today), today's trip (each with «Bordi»), and one line naming
+ * who is due soon, with the way to the whole register. «Kelgusi kunlar» —
+ * the coming days of the clinic plan — went with «Klinika rejasi» on
+ * 2026-12-21 (the operator: «This page isn't needed»).
  */
 
 const NO_PARAMS = {};
@@ -86,17 +88,9 @@ export default function MedToday() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [rows, names]);
   const trip = useMemo(() => rows.filter((r) => r.plan?.date === today)
-    .sort((a, b) => (a.visit ? 1 : 0) - (b.visit ? 1 : 0)
-      || (a.plan.source === "floor" ? 0 : 1) - (b.plan.source === "floor" ? 0 : 1)
-      || nm(a).localeCompare(nm(b))),
+    .sort((a, b) => (a.visit ? 1 : 0) - (b.visit ? 1 : 0) || nm(a).localeCompare(nm(b))),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [rows, today, names]);
-  const week = D?.week || [];
-  const byDay = useMemo(() => {
-    const m = {};
-    for (const r of rows) if (r.plan?.date && r.plan.date !== today) (m[r.plan.date] ||= []).push(r);
-    return m;
-  }, [rows, today]);
   const dueN = rows.filter((r) => r.due).length;
   const count = (ids) => (ids || []).filter((c) => scope.covers(c)).length;
   const nodateN = count(D?.nodate_in);
@@ -107,7 +101,6 @@ export default function MedToday() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["med-check-today"] });
     qc.invalidateQueries({ queryKey: ["med-check-board"] });
-    qc.invalidateQueries({ queryKey: ["med-check-plan"] });
   };
   const fail = (e) => toast(TM.err[errCode(e)?.code] || TM.err.other, "error");
   const send = useMutation({
@@ -137,10 +130,8 @@ export default function MedToday() {
     body = (
       <div className="space-y-5">
         <SkeletonBlock className="h-56 rounded-2xl" />
-        <div className="grid gap-5 lg:grid-cols-2">
-          <SkeletonBlock className="h-48 rounded-2xl" />
-          <SkeletonBlock className="h-48 rounded-2xl" />
-        </div>
+        <SkeletonBlock className="h-48 rounded-2xl" />
+        <SkeletonBlock className="h-[52px] rounded-2xl" />
       </div>
     );
   } else if (res.isError) {
@@ -152,13 +143,7 @@ export default function MedToday() {
 
   const why = (r) => fill(T.whyExp, { date: dayShort(r.exp, TM) });
   const inLine = (r) => (r.came && r.in ? fill(T.inAt, { at: r.in }) : T.inNight);
-  const tripLine = (r) => {
-    if (r.visit) return [T.wentDone, "var(--text-3)"];
-    if (r.plan.source === "floor") return [T.tripFloor, "var(--status-bad)"];
-    if (r.dgo != null && r.dgo < 0) return [fill(T.lateBy, { n: -r.dgo }), "var(--status-bad)"];
-    if (r.go === today) return [T.lastToday, "var(--status-warn)"];
-    return [fill(T.lastDay, { date: day(r.go, TM) }), "var(--text-3)"];
-  };
+  const tripLine = (r) => (r.visit ? [T.wentDone, "var(--text-3)"] : [T.tripFloor, "var(--status-bad)"]);
   const tripMenu = (r) => (r.mark && !r.visit ? (
     <ActionMenu label={nm(r)} items={[{ key: "unplan", label: T.unplan, icon: CalendarX2, tone: "danger",
       onSelect: () => unplan.mutate(r) }]} />
@@ -243,9 +228,8 @@ export default function MedToday() {
     </section>
   );
 
-  // Today first — gold-edged — then the next open days, six in all.
-  const days = today ? [today, ...week.filter((d) => d !== today)].slice(0, 6) : week.slice(0, 6);
-  const onDay = (d) => (d === today ? trip : byDay[d] || []);
+  // Who must go soon — a count and the way to the register (the plan that
+  // used to give them a day is gone).
   const dueText = (
     <p className="text-[13px]" style={{ color: "var(--text-2)" }}>
       {dueN > 0 ? fill(T.dueLine, { d: D?.soon_days ?? 14 }).split("{who}").map((part, i) => (
@@ -256,45 +240,15 @@ export default function MedToday() {
       )) : fill(T.dueNone, { d: D?.soon_days ?? 14 })}
     </p>
   );
-  const weekCard = (
-    <section className="rounded-2xl overflow-hidden" aria-labelledby="mt-week" style={card}>
-      <SectionHead flush title={<span id="mt-week">{T.nextTitle}</span>} right={(
-        <Link to="/med-check/plan" className="inline-flex items-center gap-1.5 text-[13px] font-medium" style={{ color: "var(--brand-text)" }}>
-          {T.openPlan}<ArrowRight size={14} aria-hidden />
-        </Link>
-      )} />
-      <div className="px-5 pb-5 flex flex-col gap-3.5">
-      <div className="grid grid-cols-3 gap-2.5">
-        {days.map((d) => {
-          const list = onDay(d);
-          const now = d === today;
-          return (
-            <Link key={d} to="/med-check/plan" className="press flex flex-col gap-2.5 rounded-xl px-3 py-3.5 min-w-0"
-              style={{ background: now ? "var(--bg-accent)" : "var(--bg-inner)",
-                border: `1px solid ${now ? "rgba(200,151,63,0.55)" : "var(--border)"}` }}
-              title={list.map(nm).join(", ") || T.nextNone}>
-              <span className="flex items-baseline justify-between gap-1.5 text-xs">
-                <span className="font-semibold" style={{ color: now ? "var(--brand-text)" : "var(--text-2)" }}>{TM.wd[new Date(`${d}T00:00:00Z`).getUTCDay()]}</span>
-                <span className="tabular-nums truncate" style={{ color: "var(--text-3)" }}>{dayShort(d, TM)}</span>
-              </span>
-              <span className="flex items-center justify-between gap-1.5 min-h-[22px]">
-                <span className="flex min-w-0">
-                  {list.slice(0, 4).map((r, k) => (
-                    <span key={r.id} style={{ marginLeft: k ? -6 : 0 }}>
-                      <MedAvatar r={r} name={nm(r)} size={22} ring={now ? "var(--bg-accent)" : "var(--bg-inner)"} />
-                    </span>
-                  ))}
-                </span>
-                <span className="text-lg font-semibold tabular-nums" style={{ color: list.length ? "var(--text-1)" : "var(--text-4)" }}>
-                  {list.length}
-                </span>
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-      {dueText}
-      </div>
+  const allLink = (
+    <Link to="/med-check" className="inline-flex items-center gap-1.5 text-[13px] font-medium flex-shrink-0" style={{ color: "var(--brand-text)" }}>
+      {T.allWorkers}<ArrowRight size={14} aria-hidden />
+    </Link>
+  );
+  const dueCard = (
+    <section className="rounded-2xl flex items-center gap-4 px-5 min-h-[52px] py-3" style={card}>
+      <div className="min-w-0 flex-1">{dueText}</div>
+      {allLink}
     </section>
   );
 
@@ -383,24 +337,6 @@ export default function MedToday() {
       }) : <p className="text-sm py-2" style={{ color: "var(--text-3)" }}>{T.tripEmpty}</p>}
     </section>
   );
-  const nextList = days.filter((d) => d !== today).flatMap((d) => (byDay[d] || []).map((r) => ({ d, r }))).slice(0, 6);
-  const phoneNext = (
-    <section className="rounded-2xl px-4 pt-1.5 pb-1" aria-labelledby="mt-next-p" style={card}>
-      <h2 id="mt-next-p" className="text-xs font-semibold uppercase tracking-[0.07em] pt-2.5 pb-1.5" style={{ color: "var(--text-2)" }}>{T.nextTitle}</h2>
-      {nextList.length ? nextList.map(({ d, r }) => (
-        <div key={r.id} className="flex items-center gap-3 min-h-[48px]" style={{ borderTop: "1px solid var(--border)" }}>
-          <span className="w-14 text-[13px] tabular-nums flex-shrink-0" style={{ color: "var(--text-2)" }}>
-            {TM.wd[new Date(`${d}T00:00:00Z`).getUTCDay()]}, {Number(d.slice(8))}
-          </span>
-          <span className="flex-1 min-w-0 truncate text-sm" style={{ color: "var(--text-1)" }}>{nm(r)}</span>
-        </div>
-      )) : (
-        <p className="text-sm py-3" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>{T.nextNone}</p>
-      )}
-      <div className="py-3 text-[13px]" style={{ borderTop: "1px solid var(--border)" }}>{dueText}</div>
-    </section>
-  );
-
   return (
     <Layout title={TM.title} subtitle={T.tToday}>
       <div className="flex flex-col gap-5 max-sm:gap-3.5">
@@ -414,7 +350,7 @@ export default function MedToday() {
           <>
             {phoneHero}
             {phoneTrip}
-            {phoneNext}
+            <section className="rounded-2xl px-4 py-3.5" style={card}>{dueText}</section>
             <Link to="/med-check" className="flex items-center justify-center gap-1.5 h-11 text-sm font-medium" style={{ color: "var(--brand-text)" }}>
               {T.allWorkers}<ArrowRight size={14} aria-hidden />
             </Link>
@@ -422,10 +358,8 @@ export default function MedToday() {
         ) : (
           <>
             {hero}
-            <div className="grid gap-5 items-start" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
-              {tripCard}
-              {weekCard}
-            </div>
+            {tripCard}
+            {dueCard}
           </>
         ))}
       </div>

@@ -1001,7 +1001,7 @@ function CellWeek({ cell, weekFrom, autoOpen, onAway, toast, t, tl, tx, two = fa
   // the answer; only an open, listed cell is a button.
   const dayCell = (r, ri, d, i) => {
     const s = r.days[i];
-    // «Tibbiy ko'rik»: planned to go to the clinic that day (docs/med-check.md).
+    // «Tibbiy ko'rik»: sent to the clinic that day from «Bugun» (docs/med-check.md).
     const clinic = r.clinic?.includes(d.date);
     const label = slotLabel(r, d, s) + (clinic ? ` · ${t("kelish.clinic")}` : "");
     const box = `${ROW_H} w-full grid place-items-center`;

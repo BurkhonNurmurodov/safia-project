@@ -131,22 +131,23 @@ worker still may not work, and the «Qanday hisoblanadi?» dialog says so. The
 switch takes a row of its own below `sm` (`fill`), so the search keeps its
 width; the view is not kept across reloads.
 
-## «Tibbiy ko'rik» as an app — «Bugun», «Klinika rejasi», «Xodimlar», «Tahlil» (2026-12-21)
+## «Tibbiy ko'rik» as an app — «Bugun», «Xodimlar», «Tahlil» (2026-12-21)
 
 The operator: «how we can make this a new app and add new features? Use your
 full creativity» — then, on the design canvas's four screens, «Build all
 four». The page became an app of its own on the launcher, **«Tibbiy ko'rik»**
 (`APPS` id `medcheck`, hue lime, nav group `medcheck`), with four screens, all
-on the one page key `med-check` (whoever opens the register opens all four):
+on the one page key `med-check` (whoever opens the register opens all of
+them). **Three since the same afternoon**: «Klinika rejasi» was taken out
+(below).
 
 | Screen | Route | File |
 |---|---|---|
 | «Bugun» | `/med-check/today` | `pages/medcheck/MedToday.jsx` |
-| «Klinika rejasi» | `/med-check/plan` | `pages/medcheck/MedPlan.jsx` |
 | «Xodimlar» (the register above, unchanged rules) | `/med-check` | `pages/MedCheck.jsx` |
 | «Tahlil» | `/med-check/trend` | `pages/medcheck/MedTrend.jsx` |
 
-The four share ONE scope chain (`pages/medcheck/medShared.jsx` `useMedScope` —
+The screens share ONE scope chain (`pages/medcheck/medShared.jsx` `useMedScope` —
 the register's chain moved there, same remembered keys `medCheck.shift|unit|
 leader|cell`, so a pick made on one screen holds on the others), the short
 names (`useMedNames`) and the avatar (`MedAvatar`). Their words are
@@ -156,22 +157,31 @@ launcher layout wins over the code**: where the operator has saved one on the
 org chart, the three new screens appear where the code puts them and «Xodimlar»
 stays where the layout had «Tibbiy ko'rik» — move them on «Ilovalar».
 
-**The clinic plan — `med_plans` (`MedPlan`, `services/med_plan.py`).** One row
-per worker: the day they go (`plan_date`), the Verifix `next` it was made for
-(`for_next` — a plan RETIRES by itself the moment Verifix shows a new date,
-like a «Klinikaga bordi» mark), the cell and plant, `source` «plan» (set on
-the calendar) or «floor» (sent from «Bugun»), and who set it. Writes are the
-viewer's who may mark the worker (`_worker`, the mark rule). The board's rows
-carry `plan` while it stands; the register shows it beside the last day to go
-(«23 dek rejada»).
+**Today's clinic trip — `med_plans` (`MedPlan`, `services/med_plan.py`).** One
+row per worker: the day they go (`plan_date`), the Verifix `next` it was made
+for (`for_next` — a trip RETIRES by itself the moment Verifix shows a new date,
+like a «Klinikaga bordi» mark), the cell and plant, `source`, and who set it.
+Only `source` «floor» stands (`med_plan.SOURCES`): a worker sent from
+«Bugun»'s floor card, for today. Writes are the viewer's who may mark the
+worker (`_worker`, the mark rule). The board's rows carry `plan` while it
+stands; the register says «bugun klinikaga» beside the last day to go.
 
-**The clinic has NO daily limit** (the operator, 2026-12-21, asked whether
-the build's placeholders — 12 people a day per plant, 2 a day per cell —
-should stay: «No limitations»). v4.962.0 had them as the setting `med_clinic`
-with `PUT /api/med-check/settings` and a 409 `full` on a save past them; all
-of it went in v4.965.0 (an `app_settings` row named `med_clinic` may stand on
-production — nothing reads it). Any open day takes anybody: a save is refused
-only for a worker out of reach or a closed / past / too-far day.
+**«Klinika rejasi» was taken out (2026-12-21, v4.967.0).** The operator, on
+its screen: «This page isn't needed». It was a three-week calendar of clinic
+days (`/med-check/plan`, `pages/medcheck/MedPlan.jsx`, built in v4.962.0) —
+a queue of workers with no day, a day picked per worker, «Avto reja» (each
+worker two open days before their last day to go), and «Klinika ro'yxati»,
+the clinic's Excel list — with `GET /plan`, `POST /plan`, `POST /plan/auto`
+and `GET /plan.xlsx`. All of it went, with «Bugun»'s «Kelgusi kunlar» (the
+next six open days of the plan) and the «with no day yet» wording; the route
+now lands on «Bugun». **The plans the calendar saved (`source` «plan») stay in
+`med_plans` and nothing reads them** — not «Bugun», not the register, not
+/kelish. Kept from it: `POST /send` (the floor's «Liniyadan chiqarib,
+klinikaga») and `DELETE /plan/{id}` (taking a worker off today's trip). Before
+that, the calendar had a daily limit (12 a day per plant, 2 per cell, the
+setting `med_clinic`, `PUT /api/med-check/settings`) until the operator's «No
+limitations» took it out in v4.965.0; an `app_settings` row named `med_clinic`
+may stand on production — nothing reads it.
 
 **«Bugun»** (`GET /api/med-check/today`, `med_plan.today_view`). Insight: at
 08:00 the one problem that cannot wait is a worker at the line without a valid
@@ -184,26 +194,10 @@ on 2026-12-21 — it was «Klinikaga yuborish» in v4.962.0); no-date workers wh
 register's «Sanasi yo'q» view (`/med-check?v=none`); calm (everybody at work
 is valid, with today's head count) or unknown (no read yet) otherwise.
 **«Bugun klinikaga»** — today's trip, each with **«Bordi»** (the «Klinikaga
-bordi» mark for today) and ⋮ «Rejadan olib tashlash». **«Kelgusi kunlar»** —
-the next six open days as faces, opening the plan; under them how many are due
-within 14 days with no day yet.
-
-**«Klinika rejasi»** (`GET /plan`, `POST /plan`, `DELETE /plan/{id}`,
-`POST /plan/auto`, `GET /plan.xlsx`). Three working weeks from this Monday
-(Monday → Saturday; Sundays never, holidays hatched). Left, **«Rejada yo'q»**:
-the workers this viewer may plan, dated, not at the clinic, with no day from
-today on, whose last day to go falls inside the window or has passed — a
-missed plan says so. Pick one and every open day lights up (gold; amber
-«muddatdan keyin» past their last day); tap a day to place them.
-A face on a day picks that worker to move or remove. **«Avto reja»** proposes a
-day for every one of them at once: the latest open day on or before two days
-before each last day, never today; a late worker gets the first open day
-(`place_all`) — nothing stored, the proposal joins the draft. The draft is the bar under the
-calendar («N ta o'zgarish saqlanmagan» · «Bekor qilish» / «Saqlash»). Each day
-shows how many go that day for the plants in scope («3 kishi» — everybody's,
-the faces being this viewer's). **«Klinika ro'yxati»** is the Excel list for the clinic: date,
-worker, cell, brigadir, leader, check ends, who planned (≤ 92 days, the reader's
-language, DMed in Telegram, downloaded on the web).
+bordi» mark for today) and ⋮ «Bugungi ro'yxatdan olib tashlash». Under it one
+line: how many must go to the clinic within 14 days (the `due` rows — dated,
+not at the clinic, not on today's trip), with «Hamma xodimlar ro'yxati» →
+the register.
 
 **«Tahlil»** (`GET /trend`). Insight: a check is valid six months, so whoever
 went together expires together — the work comes in waves. Three tiles: valid
@@ -229,7 +223,7 @@ its days without a check; a row opens the level below it.
 **Drawn as the design canvas (2026-12-21, v4.964.0).** The operator, on the
 first build: «I want this actual design you showed me in the platform … use
 our data, but I meant the design itself, the template». So the four screens
-follow the canvas artifact's composition with the platform's templates and
+(three since «Klinika rejasi» went) follow the canvas artifact's composition with the platform's templates and
 real data: tiles as `MedTile` (a sentence-case label with a status dot, a
 34px figure and its unit, a note; pressable on «Xodimlar», where each filters
 the list; on a phone the compact row of three — number over label), cell codes
@@ -237,12 +231,11 @@ as chips (`CodeChip`), soft-tinted initials (`MedAvatar`'s `fallback`), card
 heads as `SectionHead flush` (no rule under them), the date line with the gold
 «Qanday hisoblanadi?» above the register's toolbar, and «Tahlil»'s ranking as
 `RankRow` rows with a `note` and a `tail`, headed by `RankHead`. «Bugun» is the
-hero card of workers at the line, then the trip and the next days side by side
-(on a phone: one column, a full-width action per worker); «Klinika rejasi» the
-queue beside day tiles (holidays striped, a pickable day lit gold).
+hero card of workers at the line, then today's trip and the line of who is due
+soon (on a phone: one column, a full-width action per worker).
 
 **«Ish grafigi» shows the clinic day.** `GET /api/kelish/week` adds a row's
-`clinic` days (`med_plan.clinic_days`, matched to the list's worker by the
+`clinic` days — the days a worker was sent from «Bugun»'s floor (`med_plan.clinic_days`, matched to the list's worker by the
 folded name, then surname + first name — `kelish.same_person`), and /kelish
 draws a small lime stethoscope in that day's square and «Klinika» in the
 worker's week sheet. Nothing about the list's marks changes.

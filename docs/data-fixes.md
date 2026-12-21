@@ -1701,7 +1701,9 @@ Ibaydullayev step):
   «Klinikaga bordi» mark, «Bugun klinikaga» and the clinic plan («Avto reja»
   included) on ANY worker in reach, which with his «all» sight is the whole
   plant (`routers/med_check._marker`; every button on the four screens
-  follows the row's `mark`). Still no other page. The step runs after the one
+  follows the row's `mark`). The clinic plan went the same afternoon with
+  «Klinika rejasi» (v4.967.0, `docs/med-check.md`) — the mark and «Bugun
+  klinikaga» are what he has. Still no other page. The step runs after the one
   above and reads its flag: none yet → it waits (no flag of its own); a
   `no_change` → it ends quietly; a profile gone → the admins are told to give
   «Tibbiy ko'rik — admin» by hand. The login is unchanged — a profile's grants

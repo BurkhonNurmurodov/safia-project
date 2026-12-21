@@ -1,5 +1,5 @@
 """«Tibbiy ko'rik» as an app (2026-12-21, docs/med-check.md «The app»): the
-clinic plan, today's floor and the daily record behind «Tahlil».
+clinic trip of the day, today's floor and the daily record behind «Tahlil».
 
 The page `/med-check` (services/med_check.py) answers «who must go soon». The
 app adds the three questions it could not:
@@ -10,14 +10,12 @@ app adds the three questions it could not:
   came and holds no valid check is the first thing «Bugun» shows. Workers
   with NO date in Verifix are counted, not listed — they are HR's records to
   fill (the operator separated them on 2026-12-21).
-* **When does each one go?** (`MedPlan`, `calendar`, `place_all`) — ONE
-  planned clinic day per worker. **The clinic has no daily limit** (the
-  operator, 2026-12-21: «No limitations» — the 12-a-day-per-plant and
-  2-a-day-per-cell placeholders of v4.962.0 are gone): any open day may take
-  anybody. «Avto reja» puts each worker `LEAD_DAYS` open days before their
-  last day to go (the latest open day on or before that day), and a worker
-  already late on the first open day. A worker sent from «Bugun»'s floor card
-  is planned for today.
+* **Who goes today?** (`MedPlan`) — a worker sent from «Bugun»'s floor
+  card is put on TODAY's clinic trip (`source` «floor»), and «Bordi» marks
+  them back. The three-week calendar «Klinika rejasi» that planned days ahead
+  («Avto reja», the clinic's Excel list) was taken out on 2026-12-21 (the
+  operator: «This page isn't needed»); the plans it saved stay in `med_plans`
+  and nothing reads them (`SOURCES`).
 * **How does it change over time?** (`MedDay`, `record_day`) — Verifix keeps
   only each worker's CURRENT dates, so nothing about past days can be rebuilt;
   every 30 minutes each cell's day is written (the day's last write stands):
@@ -25,7 +23,7 @@ app adds the three questions it could not:
   «Ko'riksiz ishlangan kunlar» is the sum of those days, from the first one
   kept.
 
-A plan, like a «Klinikaga bordi» mark, belongs to the `next` date Verifix
+A trip, like a «Klinikaga bordi» mark, belongs to the `next` date Verifix
 showed when it was made (`for_next`): a new date — the result came — retires
 it without anybody's hand.
 
@@ -37,34 +35,24 @@ from __future__ import annotations
 import threading
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
-from typing import Callable, Iterable, Optional
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
 from app.services import med_check
 
-PLAN_AHEAD_DAYS = 60      # how far ahead a day may be planned
-LEAD_DAYS = 2             # «Avto reja» aims this many days before the last day to go
-WEEK_AHEAD = 6            # «Bugun»'s «Kelgusi kunlar»: the next six open days
-SOON_DAYS = 14            # «Bugun»: a worker due within this many days and not planned is counted
-CAL_WEEKS = 3             # «Klinika rejasi»: three weeks, Monday → Saturday
+SOON_DAYS = 14            # «Bugun»: a worker due within this many days is counted
 ON_SITE = ("inside", "break")
+# The plans that still stand: a worker sent from «Bugun»'s floor. «Klinika
+# rejasi»'s own («plan», from its calendar and «Avto reja») went with the page
+# on 2026-12-21 — kept in the table, read by nothing.
+SOURCES = ("floor",)
 
 
-# ── the calendar ──────────────────────────────────────────────────────────────
+# ── weeks ─────────────────────────────────────────────────────────────────────
 
 def monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
-
-
-def open_days_after(d: date, n: int) -> list[date]:
-    """The next `n` open days after `d` (not Sundays, not public holidays)."""
-    out, x = [], d
-    while len(out) < n:
-        x += timedelta(days=1)
-        if med_check.is_open(x):
-            out.append(x)
-    return out
 
 
 # ── who is at work today ──────────────────────────────────────────────────────
@@ -118,23 +106,24 @@ def presence(db: Session) -> tuple[dict, Optional[datetime]]:
 
 def all_plans(db: Session) -> dict[str, object]:
     from app.models import MedPlan
-    return {p.employee_id: p for p in db.query(MedPlan).all()}
+    return {p.employee_id: p for p in db.query(MedPlan).filter(MedPlan.source.in_(SOURCES)).all()}
 
 
 def standing_plan(p, next_d: Optional[date]):
-    """The plan while it still applies — made for the date Verifix shows now."""
-    if p is None or p.for_next != next_d:
+    """The plan while it still applies — sent from the floor (`SOURCES`) and
+    made for the date Verifix shows now."""
+    if p is None or p.source not in SOURCES or p.for_next != next_d:
         return None
     return p
 
 
 def clinic_days(db: Session, cell_id: int, lo: date, hi: date) -> list[tuple[str, str]]:
     """«Ish grafigi»'s clinic marker: (worker name as Verifix spells it, ISO
-    day) for every standing plan of the cell's workers between `lo` and `hi`."""
+    day) for every worker of the cell sent to the clinic between `lo` and `hi`."""
     from app.models import MedPlan
     from app.services import verifix_org
     plans = (db.query(MedPlan).filter(MedPlan.cell_id == cell_id, MedPlan.plan_date >= lo,
-                                      MedPlan.plan_date <= hi).all())
+                                      MedPlan.plan_date <= hi, MedPlan.source.in_(SOURCES)).all())
     if not plans:
         return []
     org, _ = verifix_org.stored(db)
@@ -148,58 +137,6 @@ def clinic_days(db: Session, cell_id: int, lo: date, hi: date) -> list[tuple[str
             continue
         out.append((e["name"], p.plan_date.isoformat()))
     return out
-
-
-def loads(db: Session, org: dict, lo: date, hi: date,
-          exclude: Iterable[str] = ()) -> tuple[Counter, Counter]:
-    """(people planned per (plant, day), per (cell, day)) between `lo` and
-    `hi` — EVERY standing plan, whoever made it and whoever may see it: the
-    calendar shows how many go each day, the clinic being one."""
-    from app.models import MedPlan
-    skip = set(exclude)
-    emps = (org or {}).get("emps") or {}
-    plant: Counter = Counter()
-    cell: Counter = Counter()
-    for p in db.query(MedPlan).filter(MedPlan.plan_date >= lo, MedPlan.plan_date <= hi).all():
-        if p.employee_id in skip:
-            continue
-        e = emps.get(p.employee_id)
-        if not e or (e.get("status") or "W") != "W":
-            continue
-        if standing_plan(p, med_check.parse(e.get("med_next"))) is None:
-            continue
-        plant[(p.factory_id, p.plan_date)] += 1
-        cell[(p.cell_id, p.plan_date)] += 1
-    return plant, cell
-
-
-def place_all(queue: list[tuple], first: date, until: date,
-              open_fn: Callable[[date], bool] = med_check.is_open,
-              lead: int = LEAD_DAYS) -> tuple[dict, list]:
-    """«Avto reja». `queue` = [(employee id, go-by day or None, …)]. Each
-    worker goes `lead` days before their go-by day — the latest open day on
-    or before it, not before `first`; with none there, the first open day
-    after it up to the go-by day. A worker whose go-by day is before `first`
-    goes on the first open day. Nothing after `until`. The clinic has no daily
-    limit (the operator, 2026-12-21), so nobody waits for room. Returns
-    ({employee id: day}, [employee ids no open day was found for])."""
-    out: dict = {}
-    left: list = []
-    for eid, go, *_ in queue:
-        if go is None or go < first:
-            cands = [first + timedelta(days=i) for i in range((until - first).days + 1)]
-        else:
-            stop = min(go, until)
-            target = max(first, min(stop, go - timedelta(days=lead)))
-            back = [target - timedelta(days=i) for i in range((target - first).days + 1)]
-            fwd = [target + timedelta(days=i) for i in range(1, (stop - target).days + 1)]
-            cands = back + fwd
-        got = next((d for d in cands if open_fn(d)), None)
-        if got is None:
-            left.append(eid)
-            continue
-        out[eid] = got
-    return out, left
 
 
 def put(db: Session, employee_id: str, day: date, next_d: Optional[date], c: dict,
@@ -220,68 +157,36 @@ def put(db: Session, employee_id: str, day: date, next_d: Optional[date], c: dic
 
 def today_view(db: Session, scope, *, plants=None, can_mark) -> dict:
     """«Bugun»: the board's rows that matter today — at work without a valid
-    check, planned from today to the sixth open day ahead, or due within
-    `SOON_DAYS` and not planned — each with today's clock-in. Workers with no
-    date who came are only counted, per cell (`nodate_in`), and so is everybody
-    in reach at work (`present_in`)."""
+    check, sent to the clinic today, or due within `SOON_DAYS` — each with
+    today's clock-in. Workers with no date who came are only counted, per
+    cell (`nodate_in`), and so is everybody in reach at work (`present_in`)."""
     b = med_check.board(db, scope, plants=plants, can_mark=can_mark)
-    now = med_check.today()
-    week = open_days_after(now, WEEK_AHEAD)
     head = {**{k: b[k] for k in ("today", "at", "result_days", "warn_days", "ready")},
-            "week": [d.isoformat() for d in week], "soon_days": SOON_DAYS,
-            "cells": b.get("cells", {}), "units": b.get("units", {})}
+            "soon_days": SOON_DAYS, "cells": b.get("cells", {}), "units": b.get("units", {})}
     if not b["ready"]:
         return {**head, "rows": [], "nodate_in": [], "present_in": [], "live_at": None}
     pres, live_at = presence(db)
-    t_iso, last = now.isoformat(), week[-1].isoformat()
+    t_iso = med_check.today().isoformat()
     rows, nodate_in, present_in = [], [], []
     for r in b["rows"]:
         p = pres.get(r["id"])
         if p is not None:
             present_in.append(r["cell"])
-        pd = (r.get("plan") or {}).get("date")
-        planned = pd is not None and t_iso <= pd <= last
+        trip = (r.get("plan") or {}).get("date") == t_iso
         # On the floor = at work today without a valid check and not already
         # on today's trip (a worker sent to the clinic is listed there instead).
-        on_floor = p is not None and not r["valid"] and pd != t_iso
+        on_floor = p is not None and not r["valid"] and not trip
         if on_floor and not r["next"]:
             nodate_in.append(r["cell"])
             on_floor = False
-        due = bool(not on_floor and r["next"] and not r.get("visit") and not (pd and pd >= t_iso)
+        due = bool(not on_floor and not trip and r["next"] and not r.get("visit")
                    and r["dgo"] is not None and r["dgo"] <= SOON_DAYS)
-        if on_floor or planned or due:
+        if on_floor or trip or due:
             rows.append({**r, "in": p["in"] if p else None, "here": bool(p and p["here"]),
                          "came": bool(p and p["came"]),
                          "floor": on_floor, "due": due})
     return {**head, "rows": rows, "nodate_in": nodate_in, "present_in": present_in,
             "live_at": live_at.isoformat() if live_at else None}
-
-
-def calendar(db: Session, start: Optional[date]) -> dict:
-    """«Klinika rejasi»'s three weeks, Monday → Saturday, from the week of
-    `start` (this week by default): each day open or not and the people
-    planned on it per plant — everybody's, the clinic being one."""
-    from app.models import Factory
-    from app.services import verifix_org
-    now = med_check.today()
-    first = monday(start or now)
-    days = [first + timedelta(days=w * 7 + i) for w in range(CAL_WEEKS) for i in range(6)]
-    org, _ = verifix_org.stored(db)
-    plant, _ = loads(db, org or {}, days[0], days[-1])
-    per: dict[str, dict] = defaultdict(dict)
-    for (fid, d), n in plant.items():
-        per[d.isoformat()][str(fid)] = n
-    out = []
-    for d in days:
-        out.append({"date": d.isoformat(), "open": med_check.is_open(d),
-                    "holiday": d in med_check.holidays(d.year), "past": d < now,
-                    "plants": per.get(d.isoformat(), {})})
-    names = {str(f.id): {"uz": f.name_uz, "uz_cyrl": f.name_uz_cyrl, "ru": f.name_ru, "en": f.name_en,
-                         "code": f.code}
-             for f in db.query(Factory).filter(Factory.archived.is_(False)).all()}
-    return {"today": now.isoformat(), "start": first.isoformat(), "this_week": monday(now).isoformat(),
-            "days": out, "factories": names,
-            "lead_days": LEAD_DAYS, "ahead_days": PLAN_AHEAD_DAYS}
 
 
 def trend(db: Session, scope, lo: date, hi: date, plants=None) -> dict:

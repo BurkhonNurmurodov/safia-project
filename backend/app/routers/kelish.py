@@ -308,8 +308,9 @@ def get_week(
     rows, per_day = kelish.week(c.verifix_code, days, files, events, marks,
                                 identity.profile_key("leader", c.leader_id))
 
-    # «Tibbiy ko'rik»: the days a worker is planned to go to the clinic
+    # «Tibbiy ko'rik»: a worker sent to the clinic from «Bugun»'s floor that day
     # (services/med_plan.py) — a marker in that day's column, matched by name.
+    # The calendar's plans went with «Klinika rejasi» on 2026-12-21.
     try:
         from app.services import med_plan
         visits = med_plan.clinic_days(db, c.id, days[0], days[-1])

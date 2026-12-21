@@ -135,11 +135,11 @@ export const ALL_LINKS = [
   // «Tibbiy ko'rik» — when each worker must go for the medical check, read
   // off Verifix (2026-12-21, docs/med-check.md). Every production role, each
   // on their own reach. An app of its own since the same day (the operator:
-  // «make this a new app»): «Bugun», «Klinika rejasi», «Xodimlar» (the
-  // register, pages/MedCheck.jsx), «Tahlil» — all four on the page key
-  // `med-check`. A leader's flat phone menu names each with the app (`keyFor`).
+  // «make this a new app»): «Bugun», «Xodimlar» (the register,
+  // pages/MedCheck.jsx), «Tahlil» — all three on the page key `med-check`
+  // («Klinika rejasi» went on 2026-12-21: «This page isn't needed»). A
+  // leader's flat phone menu names each with the app (`keyFor`).
   { to: "/med-check/today", page: "med-check", key: "nav.medToday", keyFor: { leader: "nav.medTodayLeader" }, icon: Sun, group: "medcheck" },
-  { to: "/med-check/plan", page: "med-check", key: "nav.medPlan", keyFor: { leader: "nav.medPlanLeader" }, icon: CalendarDays, group: "medcheck" },
   { to: "/med-check", page: "med-check", key: "nav.medWorkers", keyFor: { leader: "nav.medWorkersLeader" }, icon: Users, group: "medcheck" },
   { to: "/med-check/trend", page: "med-check", key: "nav.medTrend", keyFor: { leader: "nav.medTrendLeader" }, icon: ChartSpline, group: "medcheck" },
   // «Tasker natijalari» — a Tasker department's КРУ score day by day over a

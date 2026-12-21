@@ -88,6 +88,9 @@ class Board(unittest.TestCase):
                 return True
 
         class Q:
+            def filter(self, *a):
+                return self
+
             def all(self):
                 return []
 
@@ -121,39 +124,19 @@ class Board(unittest.TestCase):
             self.assertFalse(M.board(DB(), Scope(), can_mark=lambda c: False)["ready"])
 
 
-class AutoPlan(unittest.TestCase):
-    """«Avto reja» (services/med_plan.py `place_all`) — no daily limit (the
-    operator, 2026-12-21: «No limitations»)."""
+class Plans(unittest.TestCase):
+    """«Klinika rejasi» went on 2026-12-21 (the operator: «This page isn't
+    needed»): only a worker sent from «Bugun»'s floor stands; the calendar's
+    saved plans are read by nothing."""
 
-    def setUp(self):
+    def test_only_a_floor_send_stands(self):
+        from types import SimpleNamespace as NS
         from app.services import med_plan as P
-        self.P = P
-        self.first, self.until = date(2026, 12, 22), date(2027, 1, 9)
-
-    def place(self, queue):
-        return self.P.place_all(queue, self.first, self.until)
-
-    def test_two_days_before_the_last_day_to_go(self):
-        got, left = self.place([("a", date(2026, 12, 30), 1, 5)])
-        self.assertEqual((got, left), ({"a": date(2026, 12, 28)}, []))
-
-    def test_a_sunday_target_steps_back(self):
-        got, _ = self.place([("a", date(2026, 12, 29), 1, 5)])
-        self.assertEqual(got["a"], date(2026, 12, 26))     # 27 Dec is a Sunday
-
-    def test_one_cell_all_on_the_same_day(self):
-        q = [(x, date(2026, 12, 30), 1, 5) for x in "abc"]
-        got, _ = self.place(q)
-        self.assertEqual(set(got.values()), {date(2026, 12, 28)})
-
-    def test_late_goes_on_the_first_open_day(self):
-        got, _ = self.place([("a", date(2026, 12, 10), 1, 5)])
-        self.assertEqual(got["a"], self.first)
-
-    def test_no_open_day_in_reach_is_left(self):
-        got, left = self.P.place_all([("b", date(2026, 12, 30), 1, 5)], self.first, self.until,
-                                     open_fn=lambda d: False)
-        self.assertEqual((got, left), ({}, ["b"]))
+        nxt = date(2027, 1, 4)
+        self.assertIsNotNone(P.standing_plan(NS(source="floor", for_next=nxt), nxt))
+        self.assertIsNone(P.standing_plan(NS(source="plan", for_next=nxt), nxt))
+        self.assertIsNone(P.standing_plan(NS(source="floor", for_next=date(2026, 7, 4)), nxt))
+        self.assertIsNone(P.standing_plan(None, nxt))
 
 
 class Today(unittest.TestCase):
@@ -178,7 +161,7 @@ class Today(unittest.TestCase):
         got = {r["id"]: (r["floor"], r["due"]) for r in out["rows"]}
         self.assertEqual(got, {"1": (True, False), "3": (False, True), "5": (False, False)})
         self.assertEqual(out["nodate_in"], [5])
-        self.assertEqual(len(out["week"]), 6)
+        self.assertNotIn("week", out)
 
 
 if __name__ == "__main__":

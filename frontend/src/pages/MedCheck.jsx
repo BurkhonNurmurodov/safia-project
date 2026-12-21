@@ -288,8 +288,9 @@ export default function MedCheck() {
   };
   const placeOf = (r) => <CodeChip id={r.cell} code={cells[r.cell]?.code} />;
   const avatar = (r, name, size) => <MedAvatar r={r} name={name} size={size} />;
-  // «Klinika rejasi»: the day a worker is planned to go, while it still stands.
-  const planOf = (r) => (r.plan?.date && !r.visit && r.plan.date >= (today || "") ? fill(TA.inPlan, { date: dayShort(r.plan.date, T) }) : null);
+  // «Bugun»: a worker sent to the clinic today from the floor card (the plan
+  // of days ahead went with «Klinika rejasi» on 2026-12-21).
+  const planOf = (r) => (r.plan?.date && !r.visit && r.plan.date === today ? TA.inPlan : null);
 
   return (
     <Layout title={T.title} subtitle={TA.tWorkers}>

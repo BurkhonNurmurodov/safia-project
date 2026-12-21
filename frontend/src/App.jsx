@@ -151,7 +151,6 @@ const Attestation = lazyWithReload(() => import("./pages/Attestation"));
 const MedCheck = lazyWithReload(() => import("./pages/MedCheck"));
 // «Tibbiy ko'rik» as an app (2026-12-21): «Bugun», «Klinika rejasi», «Tahlil».
 const MedToday = lazyWithReload(() => import("./pages/medcheck/MedToday"));
-const MedPlan = lazyWithReload(() => import("./pages/medcheck/MedPlan"));
 const MedTrend = lazyWithReload(() => import("./pages/medcheck/MedTrend"));
 // «Verifix (test)» — the attendance system's API, page by page (admin-only).
 const VfxApiMap = lazyWithReload(() => import("./pages/verifix/VfxApiMap"));
@@ -843,7 +842,8 @@ function AppWithLang() {
             {/* «Tibbiy ko'rik» (docs/med-check.md): when each worker must go for the medical check. */}
             <Route path="/med-check" element={<AuthGate><RequirePage page="med-check"><MedCheck /></RequirePage></AuthGate>} />
             <Route path="/med-check/today" element={<AuthGate><RequirePage page="med-check"><MedToday /></RequirePage></AuthGate>} />
-            <Route path="/med-check/plan" element={<AuthGate><RequirePage page="med-check"><MedPlan /></RequirePage></AuthGate>} />
+            {/* «Klinika rejasi» was taken out on 2026-12-21 (the operator: «This page isn't needed») — an old link lands on «Bugun». */}
+            <Route path="/med-check/plan" element={<Navigate to="/med-check/today" replace />} />
             <Route path="/med-check/trend" element={<AuthGate><RequirePage page="med-check"><MedTrend /></RequirePage></AuthGate>} />
             <Route path="/technologists" element={<AuthGate><RequirePage page="technologists"><TechEntry /></RequirePage></AuthGate>} />
             <Route path="/technologists/journal" element={<AuthGate><RequirePage page="technologists"><TechJournal /></RequirePage></AuthGate>} />
