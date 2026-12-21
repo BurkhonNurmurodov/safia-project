@@ -648,6 +648,12 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # marked (or unmarked) that a worker went to the clinic.
     (("POST",),   "/api/med-check/visit",                      "attendance", "med_check.visit_marked"),
     (("DELETE",), "/api/med-check/visit/{}",                   "attendance", "med_check.visit_removed"),
+    # «Tibbiy ko'rik» as an app (services/med_plan.py): a clinic day planned,
+    # taken off the plan, a worker sent from «Bugun», the clinic's limits.
+    (("POST",),   "/api/med-check/plan",                       "attendance", "med_check.planned"),
+    (("DELETE",), "/api/med-check/plan/{}",                    "attendance", "med_check.unplanned"),
+    (("POST",),   "/api/med-check/send",                       "attendance", "med_check.sent"),
+    (("PUT",),    "/api/med-check/settings",                   "attendance", "med_check.settings"),
     (("POST",),   "/api/mailing/connect",                      "sessions", "mail.connected"),
     (("POST",),   "/api/mailing/disconnect",                   "sessions", "mail.disconnected"),
     (("PUT",),    "/api/admin/mail",                           "config", "config.mail_saved"),

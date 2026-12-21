@@ -308,6 +308,22 @@ def get_week(
     rows, per_day = kelish.week(c.verifix_code, days, files, events, marks,
                                 identity.profile_key("leader", c.leader_id))
 
+    # «Tibbiy ko'rik»: the days a worker is planned to go to the clinic
+    # (services/med_plan.py) — a marker in that day's column, matched by name.
+    try:
+        from app.services import med_plan
+        visits = med_plan.clinic_days(db, c.id, days[0], days[-1])
+    except Exception:                            # noqa: BLE001 - a marker never costs the page
+        db.rollback()
+        visits = []
+    if visits:
+        by_key = {r["key"]: r for r in rows}
+        for name, iso in visits:
+            k = kelish.worker_key(name)
+            r = by_key.get(k) or next((x for x in rows if kelish.same_person(x["key"], k)), None)
+            if r is not None and iso not in r.setdefault("clinic", []):
+                r["clinic"].append(iso)
+
     out_days = []
     for d, cnt in zip(days, per_day):
         state = ("future" if d > tomorrow else "tomorrow" if d == tomorrow

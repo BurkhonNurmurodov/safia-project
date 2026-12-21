@@ -193,8 +193,10 @@ def board(db: Session, scope, *, plants=None, can_mark: Callable[[Optional[dict]
         # the sync (every ten minutes) carries them.
         return {**head, "ready": False, "rows": [], "cells": {}, "units": {}}
 
+    from app.services import med_plan
     cmap = tv.cell_map(db)
     visits = _visits(db)
+    plans = med_plan.all_plans(db)
     rows, cells, units = [], {}, {}
     for eid, e in (org.get("emps") or {}).items():
         if (e.get("status") or "W") != "W":
@@ -211,6 +213,10 @@ def board(db: Session, scope, *, plants=None, can_mark: Callable[[Optional[dict]
                "photo": bool(e.get("photo")), "mark": bool(can_mark(c))}
         if seen is not None:
             row["visit"] = {"date": seen.isoformat(), "by": v.set_by_name}
+        pl = med_plan.standing_plan(plans.get(eid), next_d)
+        if pl is not None:
+            # «Klinika rejasi» (services/med_plan.py): the day the worker is planned to go.
+            row["plan"] = {"date": pl.plan_date.isoformat(), "source": pl.source, "by": pl.set_by_name}
         rows.append(row)
         if c["id"] not in cells:
             cells[c["id"]] = {"id": c["id"], "code": c["code"], "unit": c["manager_id"],

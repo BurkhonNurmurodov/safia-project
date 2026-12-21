@@ -49,6 +49,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check, ChevronDown, Clock, Contact, ListChecks, Lock, Minus, Plus, Undo2, UserCheck, UserMinus, UserPlus, Users,
+  Stethoscope,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/layout/Layout";
@@ -82,6 +83,8 @@ const NONE = "none";          // the «cells with no brigadir» bucket
 const WINDOW_DAYS = 30;       // services/kelish.WINDOW_DAYS
 const RED = TONE_HEX.bad;
 const NO_PARAMS = {};
+// «Tibbiy ko'rik»'s clinic day marker — the app's own lime (600, readable on both themes).
+const CLINIC = "#65a30d";
 
 // The answers' paint (FILL / OFF / DASH / LANE / SLOT_EDGE / LANE_HEAD) and the
 // MarkIcon / Chip pieces live in components/kelish/marks.jsx, shared with the
@@ -998,7 +1001,9 @@ function CellWeek({ cell, weekFrom, autoOpen, onAway, toast, t, tl, tx, two = fa
   // the answer; only an open, listed cell is a button.
   const dayCell = (r, ri, d, i) => {
     const s = r.days[i];
-    const label = slotLabel(r, d, s);
+    // «Tibbiy ko'rik»: planned to go to the clinic that day (docs/med-check.md).
+    const clinic = r.clinic?.includes(d.date);
+    const label = slotLabel(r, d, s) + (clinic ? ` · ${t("kelish.clinic")}` : "");
     const box = `${ROW_H} w-full grid place-items-center`;
     const id = `${r.key}|${d.date}`;
     let body;
@@ -1031,7 +1036,16 @@ function CellWeek({ cell, weekFrom, autoOpen, onAway, toast, t, tl, tx, two = fa
         </span>
       );
     }
-    return <td key={d.date} className="p-0 align-middle">{body}</td>;
+    return (
+      <td key={d.date} className="p-0 align-middle relative">
+        {body}
+        {clinic && (
+          <span aria-hidden className="pointer-events-none absolute top-0.5 right-0.5" style={{ color: CLINIC }}>
+            <Stethoscope size={11} strokeWidth={2.4} />
+          </span>
+        )}
+      </td>
+    );
   };
 
   const skeletonRows = Array.from({ length: 5 }).map((_, i) => (
@@ -1519,6 +1533,11 @@ function WorkerSheet({ row, data, onClose, t, tl, tx }) {
                     </div>
                   )}
                 </div>
+                {row.clinic?.includes(d.date) && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap" style={{ color: CLINIC }}>
+                    <Stethoscope size={12} aria-hidden />{t("kelish.clinicShort")}
+                  </span>
+                )}
                 {tag && (
                   <span className="text-[11px] font-semibold whitespace-nowrap" style={{ color: "var(--text-2)" }}>{tag}</span>
                 )}

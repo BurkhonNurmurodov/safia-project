@@ -1037,6 +1037,10 @@ async def lifespan(app: FastAPI):
     # store it, tell a brigadir once everybody who came has left (mirrored).
     from app.services.verifix_live import register_jobs as register_staff_live_jobs
     run(register_staff_live_jobs)
+    # «Tibbiy ko'rik» · «Tahlil»: each cell's medical-check day, written every
+    # 30 minutes (services/med_plan.py, mirrored in passenger_wsgi.py).
+    from app.services.med_plan import register_jobs as register_med_day_jobs
+    run(register_med_day_jobs)
     # «Oshxona» history: a year of the factory's attendance as counts, read
     # from Verifix a week at a time, then each new day (mirrored).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs

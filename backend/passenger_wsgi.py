@@ -1166,6 +1166,9 @@ try:
     # store it, tell a brigadir once everybody who came has left (mirrored).
     from app.services.verifix_live import register_jobs as register_staff_live_jobs
     register_staff_live_jobs()
+    # «Tibbiy ko'rik» · «Tahlil»: each cell's medical-check day (mirrors main.py).
+    from app.services.med_plan import register_jobs as register_med_day_jobs
+    register_med_day_jobs()
     # «Oshxona» history: a year of attendance counts from Verifix (mirrors main.py).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
     register_kitchen_history_jobs()

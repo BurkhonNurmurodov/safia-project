@@ -8,7 +8,7 @@ import {
   Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
-  MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Stethoscope, Target,
+  MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Stethoscope, Sun, Target,
   ScrollText, Send, Split, Mail, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
@@ -133,9 +133,15 @@ export const ALL_LINKS = [
   { to: "/cell-concerns", page: "cell-concerns", key: "nav.cellConcerns", icon: MessageSquarePlus, group: "leaders" },
   { to: "/kelish", page: "kelish", key: "nav.kelish", icon: UserCheck, group: "leaders" },
   // «Tibbiy ko'rik» — when each worker must go for the medical check, read
-  // off Verifix (2026-12-21, pages/MedCheck.jsx, docs/med-check.md). Every
-  // production role, each on their own reach.
-  { to: "/med-check", page: "med-check", key: "nav.medCheck", icon: Stethoscope, group: "leaders" },
+  // off Verifix (2026-12-21, docs/med-check.md). Every production role, each
+  // on their own reach. An app of its own since the same day (the operator:
+  // «make this a new app»): «Bugun», «Klinika rejasi», «Xodimlar» (the
+  // register, pages/MedCheck.jsx), «Tahlil» — all four on the page key
+  // `med-check`. A leader's flat phone menu names each with the app (`keyFor`).
+  { to: "/med-check/today", page: "med-check", key: "nav.medToday", keyFor: { leader: "nav.medTodayLeader" }, icon: Sun, group: "medcheck" },
+  { to: "/med-check/plan", page: "med-check", key: "nav.medPlan", keyFor: { leader: "nav.medPlanLeader" }, icon: CalendarDays, group: "medcheck" },
+  { to: "/med-check", page: "med-check", key: "nav.medWorkers", keyFor: { leader: "nav.medWorkersLeader" }, icon: Users, group: "medcheck" },
+  { to: "/med-check/trend", page: "med-check", key: "nav.medTrend", keyFor: { leader: "nav.medTrendLeader" }, icon: ChartSpline, group: "medcheck" },
   // «Tasker natijalari» — a Tasker department's КРУ score day by day over a
   // month (pages/TaskerResults.jsx, 2026-12-02). Admin-only until granted.
   { to: "/tasker-results", page: "tasker-results", key: "nav.taskerResults", icon: ChartSpline, group: "leaders" },
@@ -263,6 +269,8 @@ export const NAV_GROUPS = [
   { id: "containers", labelKey: "apps.containers", icon: Package },
   { id: "people",  labelKey: "navgrp.people",     icon: UsersRound },
   { id: "leaders", labelKey: "navgrp.leaders",    icon: Crown },
+  // «Tibbiy ko'rik» — the medical check's four screens (2026-12-21).
+  { id: "medcheck", labelKey: "apps.medCheck",    icon: Stethoscope },
   { id: "quality", labelKey: "navgrp.quality",    icon: BadgeCheck },
   { id: "cells",   labelKey: "navgrp.cells",      icon: Grid3x3 },
   // «Ta'lim» — training. Its own section rather than a row in the Laboratory:
@@ -343,6 +351,10 @@ export const APPS = [
   // mailing») — each person's own @safiacorp.uz mailbox. Cyan: free, and the
   // colour of a letter's envelope tab in the design.
   { id: "mailing",   labelKey: "apps.mailing",      icon: Mail,            hue: "cyan" },
+  // «Tibbiy ko'rik» (2026-12-21, the operator: «make this a new app») — who
+  // must go for the medical check, the clinic's days, the wave ahead. Lime:
+  // free, and no neighbour wears it.
+  { id: "medcheck",  labelKey: "apps.medCheck",     icon: Stethoscope,     hue: "lime" },
   // Its pages come from config/adminNav.js; inside it the sidebar groups them
   // by `sections` (the six admin groups) instead of listing one flat column.
   { id: "admin",     labelKey: "nav.admin",         icon: Settings,        hue: "slate", sections: ADMIN_GROUPS },

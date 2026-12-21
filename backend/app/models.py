@@ -7646,3 +7646,53 @@ class MedVisit(Base):
     set_by_key = Column(String(64), nullable=True)
     set_by_name = Column(String(200), nullable=True)
     set_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MedPlan(Base):
+    """«Klinika rejasi» on the «Tibbiy ko'rik» app (services/med_plan.py): the
+    day a worker is planned to go to the clinic. ONE standing plan per worker
+    (planning again moves it; «Rejadan olib tashlash» deletes it).
+
+    `for_next` is the `next_medical_check_date` Verifix showed when the plan
+    was made — like `MedVisit`, the plan stops applying once Verifix shows
+    another date. `cell_id` / `factory_id` are where the worker stood that
+    day: the clinic's daily capacity is counted per plant, the «at most N a
+    day from one cell» limit per cell. `source` «floor» = sent from «Bugun»
+    because the worker came to work without a valid check (never refused by a
+    capacity), «plan» = placed on the calendar or by «Avto reja»."""
+    __tablename__ = "med_plans"
+
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(String(32), nullable=False, unique=True)   # Verifix employee id
+    plan_date = Column(Date, nullable=False, index=True)
+    for_next = Column(Date, nullable=True)
+    cell_id = Column(Integer, nullable=True)
+    factory_id = Column(Integer, nullable=True)
+    source = Column(String(16), nullable=False, server_default="plan")
+    set_by_key = Column(String(64), nullable=True)
+    set_by_name = Column(String(200), nullable=True)
+    set_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MedDay(Base):
+    """One cell's medical-check day on «Tibbiy ko'rik» · «Tahlil»
+    (services/med_plan.py `record_day`, every 30 minutes, the day's last
+    write standing): its production workers, how many carry a date in
+    Verifix, how many hold a valid check, and how many CAME TO WORK that day
+    without one — dated (`came_expired`) and with no date (`came_nodate`).
+    Kept from 2026-12-21 on; nothing before that day can be rebuilt, since
+    Verifix keeps only each worker's current dates."""
+    __tablename__ = "med_days"
+
+    day = Column(Date, primary_key=True)
+    cell_id = Column(Integer, primary_key=True)
+    factory_id = Column(Integer, nullable=True)
+    manager_id = Column(Integer, nullable=True)
+    leader_id = Column(Integer, nullable=True)
+    workers = Column(Integer, nullable=False, server_default="0")
+    dated = Column(Integer, nullable=False, server_default="0")
+    valid = Column(Integer, nullable=False, server_default="0")
+    came = Column(Integer, nullable=False, server_default="0")
+    came_expired = Column(Integer, nullable=False, server_default="0")
+    came_nodate = Column(Integer, nullable=False, server_default="0")
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
