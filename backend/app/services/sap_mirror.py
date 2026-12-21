@@ -31,7 +31,9 @@ from sqlalchemy.orm import Session
 # show their typed ПЛАН as «SAP reja». Both spellings — «Рахимова» folds to
 # «rakhimova», «Raximova» to «raximova».
 UNITS = ("Talipova Mamura", "Erkanboyev Zafarjon", "Abdukarimov Sanjar", "Aripova Manzura",
-         "Raximova Kamola", "Rakhimova Kamola")
+         "Raximova Kamola", "Rakhimova Kamola",
+         # Niyozov Izzatilla's unit (2026-12-21, «do the same for Niyozov Izzatulla»)
+         "Niyozov Izzatilla", "Niyozov Izzatulla")
 
 
 def applies(db: Session, manager_id, payload) -> bool:

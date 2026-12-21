@@ -256,12 +256,15 @@ def set_line(db: Session, mid: int, wc: str, key: str, lk: str, on: bool,
 # KAMOLA») — from that day; both spellings, since «Рахимова» folds to
 # «rakhimova» and «Raximova» to «raximova».
 _RAXIMOVA = ("Raximova Kamola", "Rakhimova Kamola")
+# Niyozov Izzatilla's unit the same day («do the same for Niyozov Izzatulla») —
+# the code's spelling and the operator's.
+_NIYOZOV = ("Niyozov Izzatilla", "Niyozov Izzatulla")
 LOCK_UNITS = ("Abdukarimov Sanjar", "Erkanboyev Zafarjon", "Maksumov Sanjar",
-              "Aripova Manzura") + _RAXIMOVA
+              "Aripova Manzura") + _RAXIMOVA + _NIYOZOV
 LOCK_WCS = {"Maksumov Sanjar": ("B2881",)}
 LOCK_FROM = date(2026, 12, 16)
 LOCK_UNIT_FROM = {"Aripova Manzura": date(2026, 12, 19),
-                  **{n: date(2026, 12, 21) for n in _RAXIMOVA}}
+                  **{n: date(2026, 12, 21) for n in _RAXIMOVA + _NIYOZOV}}
 _KMEMO = "sap_qty_lock_eras"
 
 
@@ -329,7 +332,7 @@ def locks_on(db: Session, mid, day) -> bool:
 # type its ПЛАН. The marks stay as they are; admins still see and set them.
 # Aripova Manzura's unit too (2026-12-19, «take out the source column for
 # them») — locked from that day above.
-MANBA_HIDDEN = ("Erkanboyev Zafarjon", "Aripova Manzura") + _RAXIMOVA
+MANBA_HIDDEN = ("Erkanboyev Zafarjon", "Aripova Manzura") + _RAXIMOVA + _NIYOZOV
 
 
 def manba_hidden(db: Session, mid) -> bool:

@@ -1552,6 +1552,11 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   «can you make same for RAXIMOVA KAMOLA». The same two halves, her own first
   day in `LOCK_UNIT_FROM`. Named in both spellings (`_RAXIMOVA`): «Рахимова»
   folds to «rakhimova», «Raximova» to «raximova».
+- **…and Niyozov Izzatilla's unit, from 2026-12-21 (v4.966.0).** The operator:
+  «do the same for Niyozov Izzatulla» — all three at once: the lock
+  (`LOCK_UNITS`, `LOCK_UNIT_FROM` 21 Dec), «Manba» hidden (`MANBA_HIDDEN`) and
+  the «SAP reja» mirror (`sap_mirror.UNITS`), so his two load cards agree.
+  Named as the code spells him and as the operator did (`_NIYOZOV`).
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 

@@ -430,3 +430,17 @@ class RaximovaMirror(unittest.TestCase):
         for name in ("Рахимова Камола", "Raximova Kamola"):
             db = NS(get=lambda _cls, mid, n=name: NS(name=n) if mid == 10 else None)
             self.assertTrue(sap_mirror.applies(db, 10, {"role": "supervisor"}), name)
+
+
+class NiyozovLock(unittest.TestCase):
+    """Niyozov Izzatilla's unit: locked from 21 Dec, «Manba» withheld, «SAP reja»
+    mirrored — whichever script his unit's name is stored in."""
+
+    def test_all_three(self):
+        from app.services import sap_mirror
+        for name in ("Ниёзов Иззатилла", "Niyozov Izzatilla", "Niyozov Izzatulla OF"):
+            db = NS(get=lambda _cls, mid, n=name: NS(name=n) if mid == 10 else None, info={})
+            self.assertFalse(sap_qty.locks_on(db, 10, date(2026, 12, 20)), name)
+            self.assertTrue(sap_qty.locks_on(db, 10, date(2026, 12, 21)), name)
+            self.assertTrue(sap_qty.manba_hidden(db, 10), name)
+            self.assertTrue(sap_mirror.applies(db, 10, {"role": "supervisor"}), name)
