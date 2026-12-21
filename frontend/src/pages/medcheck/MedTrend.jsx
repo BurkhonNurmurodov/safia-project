@@ -20,10 +20,11 @@ import { addDays, MedTile, useMedScope } from "./medShared";
  * «The app»).
  *
  * Insight: checks are valid for six months, so whoever went together expires
- * together — the work comes in waves, and a wave the clinic cannot take turns
- * into people at the line without a check. Concept: the next 26 weeks as
- * bars of who must go, the clinic's capacity on each, and one button that
- * shows what sending the overflow a few weeks earlier would do. Below, who
+ * together — the work comes in waves, and a wave is a week when many leave
+ * the cells for the clinic. Concept: the next 26 weeks as bars of who must
+ * go around the average week, the busiest one named. (The clinic has no
+ * daily limit — the operator, 2026-12-21: «No limitations» — so no week is
+ * «over capacity» and nothing is moved earlier.) Below, who
  * keeps their people valid — one level under the current pick, a row opening
  * the level below it. Laid out as the canvas design's «Tahlil» (2026-12-21):
  * three tiles, the 26 weeks as equal columns around their average, the
@@ -32,7 +33,6 @@ import { addDays, MedTile, useMedScope } from "./medShared";
 
 const NO_PARAMS = {};
 const WAVE_H = 180;
-const SHIFT_BACK = 8;
 const VALID_TARGET = 95;
 // Expired or past the last day to go, and not at the clinic yet («Klinikaga
 // bordi» rows wait for their result and are counted by nothing here).
@@ -48,7 +48,6 @@ export default function MedTrend() {
   const T = useMedAppT();
   const query = useFactoryParams(NO_PARAMS);
   const [ym, setYm] = useState(() => new Date().toISOString().slice(0, 7));
-  const [smooth, setSmooth] = useState(false);
   const board = useQuery({
     queryKey: ["med-check-board", query],
     queryFn: () => api.get("/api/med-check/board", { params: query }).then((r) => r.data),
@@ -69,7 +68,6 @@ export default function MedTrend() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [B, scope.shift, scope.unit, scope.lead, scope.cell]);
   const dated = useMemo(() => rows.filter((r) => r.next), [rows]);
-  const S = R?.settings;
 
   // ── the three tiles ──
   const validN = dated.filter((r) => r.valid).length;
@@ -88,21 +86,11 @@ export default function MedTrend() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [R, cells, scope.shift, scope.unit, scope.lead, scope.cell]);
 
-  // ── the wave: dated workers by the week their last day to go falls in;
-  //    the capacity the picks can use — the clinic's per plant, never more
-  //    than the cells' own limit allows ──
+  // ── the wave: dated workers by the week their last day to go falls in ──
   const wave = useMemo(() => {
     const weeks = R?.weeks || [];
     if (!weeks.length || !today) return null;
-    const scopeCells = new Set(rows.map((r) => r.cell));
-    const plants = new Set([...scopeCells].map((c) => cells[c]?.factory_id).filter((x) => x != null));
-    const capOf = (fid) => {
-      const v = S?.per_day?.[String(fid)];
-      return Number.isInteger(v) ? v : (S?.default_per_day ?? 12);
-    };
-    const perDay = Math.min([...plants].reduce((s, f) => s + capOf(f), 0) || (S?.default_per_day ?? 12),
-      (S?.per_cell ?? 2) * Math.max(1, scopeCells.size));
-    const col = weeks.map((w) => ({ start: w.start, end: addDays(w.start, 6), n: 0, cap: perDay * w.open, moved: 0 }));
+    const col = weeks.map((w) => ({ start: w.start, end: addDays(w.start, 6), n: 0 }));
     // the overdue — expired or past the last day to go — must go THIS week:
     // they stand in the first column
     let now = 0;
@@ -113,38 +101,15 @@ export default function MedTrend() {
       const i = col.findIndex((c) => r.go >= c.start && r.go <= c.end);
       if (i >= 0) col[i].n += 1;
     }
-    const over = col.filter((c) => c.n > c.cap);
-    let peak = null;
-    for (const c of col) if (!peak || c.n - c.cap > peak.n - peak.cap) peak = c;
-    // «To'lqinni tekislash»: each week's excess goes to the nearest earlier
-    // weeks with room, up to eight weeks back.
-    const moved = col.map(() => 0);
-    const out = col.map((c) => c.n);
-    let shifted = 0;
-    let rest = 0;
-    for (let i = 0; i < col.length; i += 1) {
-      let extra = out[i] - col[i].cap;
-      if (extra <= 0) continue;
-      for (let j = i - 1; j >= Math.max(0, i - SHIFT_BACK) && extra > 0; j -= 1) {
-        const room = col[j].cap - out[j] - moved[j];
-        if (room <= 0) continue;
-        const k = Math.min(room, extra);
-        moved[j] += k;
-        out[i] -= k;
-        extra -= k;
-        shifted += k;
-      }
-      rest += Math.max(0, extra);
-    }
-    // The bars set the scale, not the capacity: the capacity is in each
-    // column's tooltip and in the yellow of a week above it.
-    const max = Math.ceil(Math.max(1, ...col.map((c, i) => Math.max(c.n, out[i] + moved[i]))) * 1.15);
+    let peak = col[0];
+    for (const c of col) if (c.n > peak.n) peak = c;
+    const max = Math.ceil(Math.max(1, ...col.map((c) => c.n)) * 1.15);
     // the dashed line: the average week; a small scope keeps one decimal, so
     // a line that is drawn is never called «0»
     const avgRaw = col.reduce((a, c) => a + c.n, 0) / col.length;
     const avg = avgRaw >= 10 ? Math.round(avgRaw) : Math.round(avgRaw * 10) / 10;
-    return { col, now, over, peak, moved, out, shifted, rest, max, avg, avgRaw };
-  }, [R, today, rows, dated, cells, S]);
+    return { col, now, peak, max, avg, avgRaw };
+  }, [R, today, dated]);
 
   // ── the ranking: one level below the deepest pick ──
   const level = scope.level;
@@ -208,36 +173,26 @@ export default function MedTrend() {
 
   const waveCard = wave && (() => {
     const px = (v) => (v / wave.max) * WAVE_H;
-    const good = !wave.over.length || (smooth && !wave.rest);
+    const peakSay = wave.peak.n
+      ? fill(T.wavePeak, { week: dayShort(wave.peak.start, TM), m: wave.peak.n, avg: wave.avg })
+      : T.waveEmpty;
     return (
       <section className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-        <SectionHead title={T.waveHead} subtitle={fill(T.waveAvg, { n: wave.avg })} size="lg" flush
-          right={wave.over.length > 0 && (
-            <Button size="lg" variant={smooth ? "secondary" : "primary"} onClick={() => setSmooth((v) => !v)}>
-              {smooth ? T.smoothOff : T.smooth}
-            </Button>
-          )} />
+        <SectionHead title={T.waveHead} subtitle={fill(T.waveAvg, { n: wave.avg })} size="lg" flush />
         <div className="px-3 sm:px-6 pb-5 flex flex-col gap-4">
-          <div className="relative flex items-end gap-[2px] sm:gap-1" style={{ height: WAVE_H }} role="img"
-            aria-label={wave.over.length ? fill(T.waveOver, { n: wave.over.length, week: dayShort(wave.peak.start, TM), m: wave.peak.n }) : T.waveOk}>
+          <div className="relative flex items-end gap-[2px] sm:gap-1" style={{ height: WAVE_H }} role="img" aria-label={peakSay}>
             {wave.avgRaw > 0 && (
               <span aria-hidden className="absolute left-0 right-0 border-t border-dashed pointer-events-none"
                 style={{ bottom: px(wave.avgRaw), borderColor: "var(--text-4)" }} />
             )}
-            {wave.col.map((c, i) => {
-              const n = smooth ? wave.out[i] : c.n;
-              const early = smooth ? wave.moved[i] : 0;
-              const hot = !smooth && c.n > c.cap;
-              const tip = fill(T.tipWeek, { a: dayShort(c.start, TM), b: dayShort(c.end, TM), n: n + early, cap: c.cap })
-                + (i === 0 && wave.now ? ` · ${T.weekFirst}` : "");
-              return (
-                <span key={c.start} className="flex-1 min-w-0 h-full flex flex-col justify-end gap-px" title={tip}>
-                  {early > 0 && <span className="rounded-t-[3px]" style={{ height: px(early), background: "#C8973F" }} />}
-                  <span className={early ? "" : "rounded-t-[3px]"}
-                    style={{ height: n ? px(n) : 2, minHeight: n ? 2 : 0, background: !n ? "var(--border)" : hot ? "#eab308" : "#475569" }} />
-                </span>
-              );
-            })}
+            {wave.col.map((c, i) => (
+              <span key={c.start} className="flex-1 min-w-0 h-full flex flex-col justify-end"
+                title={fill(T.tipWeek, { a: dayShort(c.start, TM), b: dayShort(c.end, TM), n: c.n })
+                  + (i === 0 && wave.now ? ` · ${T.weekFirst}` : "")}>
+                <span className="rounded-t-[3px]"
+                  style={{ height: c.n ? px(c.n) : 2, minHeight: c.n ? 2 : 0, background: c.n ? "#475569" : "var(--border)" }} />
+              </span>
+            ))}
           </div>
           <div aria-hidden className="flex gap-[2px] sm:gap-1 -mt-2 text-[11px]" style={{ color: "var(--text-3)" }}>
             {wave.col.map((c, i) => (
@@ -245,19 +200,9 @@ export default function MedTrend() {
             ))}
           </div>
           <div className="flex items-center gap-3.5 rounded-xl px-4 py-3.5"
-            style={{ background: "var(--bg-inner)", border: `1px solid ${good ? "var(--border)" : smooth ? "rgba(200,151,63,0.4)" : "rgba(234,179,8,0.35)"}` }}>
-            <span aria-hidden className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
-              style={{ background: good ? "#22c55e" : smooth ? "#C8973F" : "#eab308" }} />
-            <span className="text-sm leading-relaxed min-w-0" style={{ color: "var(--text-1)" }}>
-              {!wave.over.length ? T.waveOk
-                : !smooth ? fill(T.waveOver, { n: wave.over.length, week: dayShort(wave.peak.start, TM), m: wave.peak.n })
-                  : (
-                    <>
-                      {wave.rest ? fill(T.smoothRest, { n: wave.shifted, k: wave.rest }) : fill(T.smoothDone, { n: wave.shifted })}
-                      {" "}<span style={{ color: "var(--text-3)" }}>{T.smoothCost}</span>
-                    </>
-                  )}
-            </span>
+            style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
+            <span aria-hidden className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0" style={{ background: "#475569" }} />
+            <span className="text-sm leading-relaxed min-w-0" style={{ color: "var(--text-1)" }}>{peakSay}</span>
           </div>
         </div>
       </section>

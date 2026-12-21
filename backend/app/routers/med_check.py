@@ -158,10 +158,8 @@ def today_view(factory=Depends(factory_scope.plants_query), db: Session = Depend
 def plan_days(start: _Opt[date] = None, db: Session = Depends(get_db),
               who: dict = Depends(require_page(PAGE))):
     """«Klinika rejasi»'s three weeks: each day's planned people per plant
-    (the people themselves come with the board's rows), and the limits."""
-    out = med_plan.calendar(db, start)
-    out["can_settings"] = bool(page_admin(db, who, PAGE))
-    return out
+    (the people themselves come with the board's rows)."""
+    return med_plan.calendar(db, start)
 
 
 class PlanItem(BaseModel):
@@ -185,9 +183,9 @@ def _check_day(d: date, now: date) -> None:
 @router.post("/plan")
 def save_plan(body: PlanIn, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
     """Put workers on clinic days — the calendar's draft, or «Avto reja»'s
-    once accepted. All or nothing: a day past the clinic's or a cell's limit
-    refuses the whole save (409 `full`, naming the day)."""
-    from app.services import verifix_org
+    once accepted. All or nothing: one worker out of reach or a closed day
+    refuses the save. The clinic has no daily limit (the operator,
+    2026-12-21: «No limitations»)."""
     if not body.items:
         return {"ok": True, "n": 0}
     if len(body.items) > 400:
@@ -198,18 +196,6 @@ def save_plan(body: PlanIn, db: Session = Depends(get_db), who: dict = Depends(r
         e, c = _worker(db, who, it.employee_id)
         _check_day(it.date, now)
         placed.append((str(it.employee_id), it.date, med_check.parse(e.get("med_next")), c))
-    med_plan.lock(db)
-    org, _ = verifix_org.stored(db)
-    days = [d for _, d, _, _ in placed]
-    plant, cell = med_plan.loads(db, org or {}, min(days), max(days), exclude={p[0] for p in placed})
-    for _, d, _, c in placed:
-        plant[(c.get("factory_id"), d)] += 1
-        cell[(c.get("id"), d)] += 1
-    s = med_plan.settings(db)
-    bad = med_plan.over(plant, cell, s, [(c.get("factory_id"), c.get("id"), d) for _, d, _, c in placed])
-    if bad:
-        db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "full", "message": "That day is full.", **bad})
     key, name = viewer_profile_key(db, who), who.get("full_name")
     for eid, d, nxt, c in placed:
         med_plan.put(db, eid, d, nxt, c, "plan", key, name)
@@ -234,7 +220,7 @@ class SendIn(BaseModel):
 @router.post("/send")
 def send_today(body: SendIn, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
     """«Bugun klinikaga»: a worker who came to work without a valid check goes
-    to the clinic today. Never refused by a limit — they may not work."""
+    to the clinic today."""
     e, c = _worker(db, who, body.employee_id)
     now = med_check.today()
     med_plan.put(db, str(body.employee_id), now, med_check.parse(e.get("med_next")), c, "floor",
@@ -253,9 +239,8 @@ def auto_plan(body: AutoIn, factory=Depends(factory_scope.plants_query), db: Ses
               who: dict = Depends(require_page(PAGE))):
     """«Avto reja» — a PROPOSAL, nothing saved: every worker this viewer may
     plan, dated, not at the clinic yet, with no day from tomorrow on and
-    their last day to go by `until` (or already past), placed on a day with
-    room (`med_plan.place_all`). The page shows it as a draft."""
-    from app.services import verifix_org
+    their last day to go by `until` (or already past), placed two open days
+    before it (`med_plan.place_all`). The page shows it as a draft."""
     plants = factory_scope.resolve_factory(db, who, factory)
     b = med_check.board(db, _scope(db, who, PAGE), plants=plants, can_mark=_marker(db, who))
     if not b["ready"]:
@@ -280,36 +265,8 @@ def auto_plan(body: AutoIn, factory=Depends(factory_scope.plants_query), db: Ses
         c = cells.get(r["cell"]) or {}
         queue.append((r["id"], go, c.get("factory_id"), r["cell"]))
     queue.sort(key=lambda q: (q[1], q[0]))
-    org, _ = verifix_org.stored(db)
-    plant, cell = med_plan.loads(db, org or {}, first, until, exclude=set(drafted))
-    by_id = {r["id"]: r for r in b["rows"]}
-    for eid, d in drafted.items():
-        r = by_id.get(eid)
-        if r is None:
-            continue
-        c = cells.get(r["cell"]) or {}
-        plant[(c.get("factory_id"), d)] += 1
-        cell[(r["cell"], d)] += 1
-    s = med_plan.settings(db)
-    got, left = med_plan.place_all(queue, plant, cell, lambda fid: med_plan.cap_of(s, fid),
-                                   s["per_cell"], first, until)
+    got, left = med_plan.place_all(queue, first, until)
     return {"items": [{"employee_id": k, "date": v.isoformat()} for k, v in got.items()], "left": left}
-
-
-class SettingsIn(BaseModel):
-    per_cell: int
-    per_day: dict[str, int] = {}
-
-
-@router.put("/settings")
-def put_settings(body: SettingsIn, db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
-    """The clinic's limits — people a day per plant, a day from one cell."""
-    if not page_admin(db, who, PAGE):
-        _refuse(403, "not_admin", "Only the page's admins set the clinic's limits.")
-    vals = [body.per_cell, *body.per_day.values()]
-    if any(not (1 <= int(v) <= med_plan.MAX_SETTING) for v in vals):
-        _refuse(422, "range", f"Every limit is 1 … {med_plan.MAX_SETTING}.")
-    return med_plan.save_settings(db, body.per_cell, body.per_day)
 
 
 @router.get("/trend")

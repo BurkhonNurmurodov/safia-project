@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarX2, Clock3, Download, Sparkles, X, Settings2 } from "lucide-react";
+import { CalendarX2, Clock3, Download, Sparkles, X } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import { FilterPanel } from "../../components/ui/ColumnFilter";
 import Button from "../../components/ui/Button";
-import Modal from "../../components/ui/Modal";
-import FormField from "../../components/ui/FormField";
-import CountStepper from "../../components/ui/CountStepper";
 import EmptyState from "../../components/ui/EmptyState";
 import { SectionHead } from "../../components/ui/DataTable";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
@@ -25,13 +22,12 @@ import { CodeChip, MedAvatar, errCode, useMedNames, useMedScope } from "./medSha
  * «Tibbiy ko'rik · Klinika rejasi» (services/med_plan.py, docs/med-check.md
  * «The app»).
  *
- * Insight: the clinic takes so many people a day and a cell can spare only
- * one or two at once, so «go before your last day» works only if somebody
- * spreads the visits over the days. Concept: the people with no day on the
- * left, three working weeks on the right; pick a person and the days that
- * still have room light up; «Avto reja» does the same for everyone at once
- * (two days before each last day, never past a limit). Nothing is stored
- * until «Saqlash» — the draft sits under the calendar.
+ * Insight: «go before your last day» works only if somebody gives each
+ * worker a day. Concept: the people with no day on the left, three working
+ * weeks on the right; pick a person and the open days light up; «Avto reja»
+ * gives everyone a day at once (two open days before each last day). The
+ * clinic has no daily limit (the operator, 2026-12-21: «No limitations»).
+ * Nothing is stored until «Saqlash» — the draft sits under the calendar.
  */
 
 const NO_PARAMS = {};
@@ -68,55 +64,36 @@ export default function MedPlan() {
   const days = C?.days || [];
   const first = days[0]?.date;
   const last = days[days.length - 1]?.date;
-  const S = C?.settings;
 
   const [draft, setDraft] = useState({});           // employee id → the day picked here, not saved yet
   const [picked, setPicked] = useState(null);       // the employee id being placed
-  const [setOpen, setSetOpen] = useState(false);
   const calRef = useRef(null);
 
   const byId = useMemo(() => Object.fromEntries(allRows.map((r) => [r.id, r])), [allRows]);
   const inScope = useMemo(() => allRows.filter((r) => scope.covers(r.cell)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [allRows, cells, scope.shift, scope.unit, scope.lead, scope.cell]);
-  // The plants the picks reach: the clinic's limit is per plant.
+  // The plants the picks reach: a day counts the clinic-goers of these.
   const plants = useMemo(() => [...new Set(inScope.map((r) => cells[r.cell]?.factory_id).filter((x) => x != null))],
     [inScope, cells]);
-  const capOf = (fid) => {
-    const v = S?.per_day?.[String(fid)];
-    return Number.isInteger(v) ? v : (S?.default_per_day ?? 12);
-  };
-  const perCell = S?.per_cell ?? 2;
-  const capScope = plants.reduce((s, fid) => s + capOf(fid), 0) || (S?.default_per_day ?? 12);
 
-  // ── the loads: saved (the calendar's per-plant counts, everybody's; the
-  //    board's rows per cell) moved by the draft ──
+  // ── each day's clinic-goers: saved (the calendar's per-plant counts,
+  //    everybody's) moved by the draft ──
   const eff = (r) => draft[r.id] ?? r.plan?.date ?? null;
   const loads = useMemo(() => {
     const plant = {};   // `${date}|${fid}` → n
-    const cell = {};    // `${date}|${cell}` → n
     for (const d of days) for (const [fid, n] of Object.entries(d.plants || {})) plant[`${d.date}|${fid}`] = n;
-    for (const r of allRows) if (r.plan?.date) cell[`${r.plan.date}|${r.cell}`] = (cell[`${r.plan.date}|${r.cell}`] || 0) + 1;
     for (const [eid, nd] of Object.entries(draft)) {
       const r = byId[eid];
       if (!r) continue;
       const fid = cells[r.cell]?.factory_id;
       const old = r.plan?.date;
-      if (old) {
-        plant[`${old}|${fid}`] = Math.max(0, (plant[`${old}|${fid}`] || 0) - 1);
-        cell[`${old}|${r.cell}`] = Math.max(0, (cell[`${old}|${r.cell}`] || 0) - 1);
-      }
+      if (old) plant[`${old}|${fid}`] = Math.max(0, (plant[`${old}|${fid}`] || 0) - 1);
       plant[`${nd}|${fid}`] = (plant[`${nd}|${fid}`] || 0) + 1;
-      cell[`${nd}|${r.cell}`] = (cell[`${nd}|${r.cell}`] || 0) + 1;
     }
-    return { plant, cell };
-  }, [days, allRows, draft, byId, cells]);
-  const usedScope = (d) => plants.reduce((s, fid) => s + (loads.plant[`${d}|${fid}`] || 0), 0);
-  const fits = (d, r) => {
-    if (eff(r) === d) return true;
-    const fid = cells[r.cell]?.factory_id;
-    return (loads.plant[`${d}|${fid}`] || 0) < capOf(fid) && (loads.cell[`${d}|${r.cell}`] || 0) < perCell;
-  };
+    return plant;
+  }, [days, draft, byId, cells]);
+  const usedScope = (d) => plants.reduce((s, fid) => s + (loads[`${d}|${fid}`] || 0), 0);
 
   // ── the queue: who this viewer may plan and has no day from today on ──
   const queue = useMemo(() => inScope.filter((r) => r.mark && r.next && !r.visit && draft[r.id] == null
@@ -166,10 +143,6 @@ export default function MedPlan() {
   };
   const errText = (e) => {
     const c = errCode(e);
-    if (c?.code === "full") {
-      return c.what === "cell" ? fill(T.fullCell, { date: day(c.date, TM), n: c.cap })
-        : fill(T.full, { date: day(c.date, TM) });
-    }
     return TM.err[c?.code] || TM.err.other;
   };
   const save = useMutation({
@@ -234,15 +207,8 @@ export default function MedPlan() {
     body = <EmptyState icon={Clock3} title={TM.notReady} message={TM.notReadyMsg} showUploadLink={false} height="h-72" />;
   }
 
-  // The design's chips: a quiet word, the number bold.
-  const bold = (text, n) => text.split("{n}").map((part, i) => (
-    <span key={i}>{i > 0 && <b className="font-semibold" style={{ color: "var(--text-1)" }}>{n}</b>}{part}</span>
-  ));
   const chipCls = "inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-[9px] text-xs tabular-nums whitespace-nowrap";
   const chipStyle = { background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" };
-  const capChip = (text) => (C?.can_settings ? (
-    <button type="button" onClick={() => setSetOpen(true)} className={chipCls} style={chipStyle} title={T.settings}>{text}</button>
-  ) : <span className={chipCls} style={chipStyle}>{text}</span>);
 
   const queueCard = (
     <section className="rounded-2xl lg:sticky lg:top-4" aria-labelledby="mp-queue" style={card}>
@@ -291,10 +257,9 @@ export default function MedPlan() {
     const used = usedScope(d.date);
     const isToday = d.date === today;
     const off = !d.open;
-    const can = pr && !off && !d.past && fits(d.date, pr);
+    const can = pr && !off && !d.past;
     const after = can && pr.go && pr.go >= today && d.date > pr.go;
     const dim = pr && !can;
-    const full = used >= capScope;
     const wd = TM.wd[new Date(`${d.date}T00:00:00Z`).getUTCDay()];
     return (
       <div key={d.date} className="relative flex flex-col gap-2 rounded-xl p-2.5 min-h-[116px] min-w-0"
@@ -331,14 +296,10 @@ export default function MedPlan() {
                 <span className="text-[11px] self-center tabular-nums" style={{ color: "var(--text-3)" }}>+{list.length - MAX_FACES}</span>
               )}
             </div>
-            <div className="mt-auto">
-              <div className="h-1 rounded-sm overflow-hidden" style={{ background: "var(--border-md)" }}>
-                <div className="h-full" style={{ width: `${Math.min(100, Math.round((used / capScope) * 100))}%`,
-                  background: used >= capScope - 1 ? "#eab308" : "#64748b" }} />
-              </div>
-              <div className="text-[11px] mt-1 tabular-nums" style={{ color: full ? "var(--status-warn)" : "var(--text-3)" }}>
-                {fill(T.capOf, { n: used, cap: capScope })}
-              </div>
+            {/* everybody's clinic-goers of the plants in scope — the faces are
+                this viewer's; the line stays when empty, so no tile moves */}
+            <div className="mt-auto text-[11px] tabular-nums truncate" style={{ color: "var(--text-3)" }}>
+              {used ? fill(T.dayCount, { n: used }) : "\u00a0"}
             </div>
           </>
         )}
@@ -385,8 +346,6 @@ export default function MedPlan() {
               <b className="font-semibold" style={{ color: "var(--text-1)" }}>{dayShort(first, TM)} – {dayShort(last, TM)}</b>
             </span>
           )}
-          {S && capChip(bold(T.cap, capScope))}
-          {S && <span className="max-sm:hidden">{capChip(bold(T.capCell, perCell))}</span>}
           <Button size="lg" variant="secondary" className="ml-auto" icon={<Download size={16} />}
             loading={xl} disabled={!last} onClick={excel}>
             <span className="max-sm:hidden">{T.excel}</span>
@@ -419,47 +378,7 @@ export default function MedPlan() {
         )}
       </div>
 
-      {setOpen && S && (
-        <SettingsModal T={T} S={S} C={C} lang={lang} onClose={() => setSetOpen(false)}
-          onSaved={() => { setSetOpen(false); refresh(); toast(T.settingsSaved, "success"); }} />
-      )}
       {toastNode}
     </Layout>
-  );
-}
-
-function SettingsModal({ T, S, C, lang, onClose, onSaved }) {
-  const TM = useMedCheckT();
-  const facs = Object.entries(C?.factories || {});
-  const [cell, setCell] = useState(S.per_cell);
-  const [per, setPer] = useState(() => Object.fromEntries(facs.map(([id]) => [id,
-    Number.isInteger(S.per_day?.[id]) ? S.per_day[id] : S.default_per_day])));
-  const [err, setErr] = useState("");
-  const ok = Number.isInteger(cell) && cell >= 1 && cell <= 500
-    && facs.every(([id]) => Number.isInteger(per[id]) && per[id] >= 1 && per[id] <= 500);
-  const m = useMutation({
-    mutationFn: () => api.put("/api/med-check/settings", { per_cell: cell, per_day: per }),
-    onSuccess: onSaved,
-    onError: (e) => setErr(TM.err[errCode(e)?.code] || TM.err.other),
-  });
-  const plantName = (f) => f[lang] || f.ru || f.uz || f.code || "";
-  return (
-    <Modal open onClose={onClose} title={T.settings} subtitle={T.settingsSub} icon={Settings2}
-      dismissable={!m.isPending}
-      footer={(
-        <>
-          <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
-          <Button variant="primary" loading={m.isPending} disabled={!ok} onClick={() => m.mutate()}>{T.save}</Button>
-        </>
-      )}>
-      {facs.map(([id, f]) => (
-        <FormField key={id} label={fill(T.perDay, { plant: plantName(f) })} required>
-          <CountStepper value={per[id]} min={1} max={500} onChange={(v) => setPer((x) => ({ ...x, [id]: v }))} />
-        </FormField>
-      ))}
-      <FormField label={T.perCell} required error={err || undefined}>
-        <CountStepper value={cell} min={1} max={500} onChange={setCell} />
-      </FormField>
-    </Modal>
   );
 }

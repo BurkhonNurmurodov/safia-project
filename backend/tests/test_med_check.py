@@ -122,50 +122,38 @@ class Board(unittest.TestCase):
 
 
 class AutoPlan(unittest.TestCase):
-    """«Avto reja» (services/med_plan.py `place_all`)."""
+    """«Avto reja» (services/med_plan.py `place_all`) — no daily limit (the
+    operator, 2026-12-21: «No limitations»)."""
 
     def setUp(self):
-        from collections import Counter
         from app.services import med_plan as P
         self.P = P
-        self.plant, self.cell = Counter(), Counter()
         self.first, self.until = date(2026, 12, 22), date(2027, 1, 9)
 
-    def place(self, queue, cap=12, per_cell=2):
-        return self.P.place_all(queue, self.plant, self.cell, lambda f: cap, per_cell,
-                                self.first, self.until)
+    def place(self, queue):
+        return self.P.place_all(queue, self.first, self.until)
 
     def test_two_days_before_the_last_day_to_go(self):
         got, left = self.place([("a", date(2026, 12, 30), 1, 5)])
         self.assertEqual((got, left), ({"a": date(2026, 12, 28)}, []))
 
-    def test_a_full_day_moves_earlier_then_later(self):
-        self.cell[(5, date(2026, 12, 28))] = 2
-        got, _ = self.place([("a", date(2026, 12, 30), 1, 5)])
-        self.assertEqual(got["a"], date(2026, 12, 26))     # Sunday the 27th skipped
-        for d in range(22, 29):
-            self.plant[(1, date(2026, 12, d))] = 12
-        got, _ = self.place([("b", date(2026, 12, 30), 1, 6)])
-        self.assertEqual(got["b"], date(2026, 12, 29))     # every earlier day full → after, by the go-by day
+    def test_a_sunday_target_steps_back(self):
+        got, _ = self.place([("a", date(2026, 12, 29), 1, 5)])
+        self.assertEqual(got["a"], date(2026, 12, 26))     # 27 Dec is a Sunday
 
-    def test_late_goes_first_with_room_and_nothing_fits_is_left(self):
-        got, _ = self.place([("a", date(2026, 12, 10), 1, 5)])
-        self.assertEqual(got["a"], self.first)
-        for d in range(22, 31):
-            self.plant[(1, date(2026, 12, d))] = 12
-        got, left = self.place([("b", date(2026, 12, 30), 1, 5)])
-        self.assertEqual((got, left), ({}, ["b"]))
-
-    def test_the_cell_limit_spreads_one_cell(self):
+    def test_one_cell_all_on_the_same_day(self):
         q = [(x, date(2026, 12, 30), 1, 5) for x in "abc"]
         got, _ = self.place(q)
-        self.assertEqual(sorted(got.values()), [date(2026, 12, 26), date(2026, 12, 28), date(2026, 12, 28)])
+        self.assertEqual(set(got.values()), {date(2026, 12, 28)})
 
-    def test_over_names_the_full_day(self):
-        self.plant[(1, date(2026, 12, 28))] = 13
-        bad = self.P.over(self.plant, self.cell, {"per_cell": 2, "per_day": {}, "default_per_day": 12},
-                          [(1, 5, date(2026, 12, 28))])
-        self.assertEqual((bad["what"], bad["date"]), ("plant", "2026-12-28"))
+    def test_late_goes_on_the_first_open_day(self):
+        got, _ = self.place([("a", date(2026, 12, 10), 1, 5)])
+        self.assertEqual(got["a"], self.first)
+
+    def test_no_open_day_in_reach_is_left(self):
+        got, left = self.P.place_all([("b", date(2026, 12, 30), 1, 5)], self.first, self.until,
+                                     open_fn=lambda d: False)
+        self.assertEqual((got, left), ({}, ["b"]))
 
 
 class Today(unittest.TestCase):

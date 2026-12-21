@@ -165,15 +165,13 @@ viewer's who may mark the worker (`_worker`, the mark rule). The board's rows
 carry `plan` while it stands; the register shows it beside the last day to go
 («23 dek rejada»).
 
-**The clinic's limits — placeholders until the operator names the real
-ones.** The clinic takes **12 people a day per plant** and a cell may send
-**2 a day** (`DEFAULT_PER_DAY`, `DEFAULT_PER_CELL`): numbers chosen by the
-build, not given. They are stored as the app setting `med_clinic` and edited
-on «Klinika rejasi»'s capacity chip by the page's admins
-(`PUT /api/med-check/settings`, `page.admin.med-check`, each 1…500). Every
-calendar save is checked against both under an advisory lock, all or nothing
-— a full day refuses the whole save (409 `full`, naming the day and which
-limit). Sending from the floor is never refused: that worker may not work.
+**The clinic has NO daily limit** (the operator, 2026-12-21, asked whether
+the build's placeholders — 12 people a day per plant, 2 a day per cell —
+should stay: «No limitations»). v4.962.0 had them as the setting `med_clinic`
+with `PUT /api/med-check/settings` and a 409 `full` on a save past them; all
+of it went in v4.965.0 (an `app_settings` row named `med_clinic` may stand on
+production — nothing reads it). Any open day takes anybody: a save is refused
+only for a worker out of reach or a closed / past / too-far day.
 
 **«Bugun»** (`GET /api/med-check/today`, `med_plan.today_view`). Insight: at
 08:00 the one problem that cannot wait is a worker at the line without a valid
@@ -195,16 +193,15 @@ within 14 days with no day yet.
 (Monday → Saturday; Sundays never, holidays hatched). Left, **«Rejada yo'q»**:
 the workers this viewer may plan, dated, not at the clinic, with no day from
 today on, whose last day to go falls inside the window or has passed — a
-missed plan says so. Pick one and the days that still have room light up
-(green; amber «muddatdan keyin» past their last day); tap a day to place them.
+missed plan says so. Pick one and every open day lights up (gold; amber
+«muddatdan keyin» past their last day); tap a day to place them.
 A face on a day picks that worker to move or remove. **«Avto reja»** proposes a
-day for every one of them at once: two open days before each last day,
-searching earlier and then later, never past either limit, never on today; a
-late worker gets the first day with room within 14 days (`place_all`) —
-nothing stored, the proposal joins the draft. The draft is the bar under the
+day for every one of them at once: the latest open day on or before two days
+before each last day, never today; a late worker gets the first open day
+(`place_all`) — nothing stored, the proposal joins the draft. The draft is the bar under the
 calendar («N ta o'zgarish saqlanmagan» · «Bekor qilish» / «Saqlash»). Each day
-shows «klinika used/cap» for the plants in scope — everybody's, the clinic
-being one. **«Klinika ro'yxati»** is the Excel list for the clinic: date,
+shows how many go that day for the plants in scope («3 kishi» — everybody's,
+the faces being this viewer's). **«Klinika ro'yxati»** is the Excel list for the clinic: date,
 worker, cell, brigadir, leader, check ends, who planned (≤ 92 days, the reader's
 language, DMed in Telegram, downloaded on the web).
 
@@ -221,11 +218,10 @@ cell today), with their share of all marks. **«Kelgusi 26 hafta»**: 26 equal
 columns, per week the dated workers whose last day to go falls in it — the
 overdue ones (expired, late, not at the clinic) stand in the FIRST week, which
 is when they must go — and a dashed line at the average week (named in the
-subtitle). A week above the capacity the picks can use (the plants' daily
-limit, never more than the cells' own limit allows, × the week's open days)
-is yellow; the capacity is in each column's tooltip. **«To'lqinni tekislash»** shows, without
-storing anything, what sending each over-capacity week's excess up to eight
-weeks earlier would do (gold) and what still would not fit. Below, the ranking
+subtitle); the note under it names the busiest week. With no clinic limit
+there is no «over capacity»: the yellow weeks and **«To'lqinni tekislash»**
+of v4.962.0–v4.964.x (which moved a week's excess over the limit up to eight
+weeks earlier) went with the limits. Below, the ranking
 one level under the deepest pick — brigadirs, a brigadir's leaders, a leader's
 cells — worst valid share first, each with its cells (a cell: its workers) and
 its days without a check; a row opens the level below it.
@@ -243,7 +239,7 @@ heads as `SectionHead flush` (no rule under them), the date line with the gold
 `RankRow` rows with a `note` and a `tail`, headed by `RankHead`. «Bugun» is the
 hero card of workers at the line, then the trip and the next days side by side
 (on a phone: one column, a full-width action per worker); «Klinika rejasi» the
-queue beside day tiles (holidays striped, a day with room lit gold).
+queue beside day tiles (holidays striped, a pickable day lit gold).
 
 **«Ish grafigi» shows the clinic day.** `GET /api/kelish/week` adds a row's
 `clinic` days (`med_plan.clinic_days`, matched to the list's worker by the

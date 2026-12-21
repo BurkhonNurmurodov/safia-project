@@ -11,15 +11,13 @@ app adds the three questions it could not:
   with NO date in Verifix are counted, not listed — they are HR's records to
   fill (the operator separated them on 2026-12-21).
 * **When does each one go?** (`MedPlan`, `calendar`, `place_all`) — ONE
-  planned clinic day per worker, the clinic's day capacity counted per PLANT
-  and «at most N a day from one cell» per cell (`settings`, edited by the
-  page's admins; the defaults `DEFAULT_PER_DAY` / `DEFAULT_PER_CELL` are
-  placeholders until the operator sets the real numbers). «Avto reja» puts
-  each worker `LEAD_DAYS` before their last day to go, earlier if that day is
-  full, later (up to the last day) if every earlier day is; a worker already
-  late goes on the first day with room. A worker sent from «Bugun»'s floor
-  card is planned for today and never refused by a capacity — they may not
-  work, whatever the clinic's queue.
+  planned clinic day per worker. **The clinic has no daily limit** (the
+  operator, 2026-12-21: «No limitations» — the 12-a-day-per-plant and
+  2-a-day-per-cell placeholders of v4.962.0 are gone): any open day may take
+  anybody. «Avto reja» puts each worker `LEAD_DAYS` open days before their
+  last day to go (the latest open day on or before that day), and a worker
+  already late on the first open day. A worker sent from «Bugun»'s floor card
+  is planned for today.
 * **How does it change over time?** (`MedDay`, `record_day`) — Verifix keeps
   only each worker's CURRENT dates, so nothing about past days can be rebuilt;
   every 30 minutes each cell's day is written (the day's last write stands):
@@ -36,71 +34,21 @@ Nothing is sent to anybody: notifications wait for top management's word
 """
 from __future__ import annotations
 
-import json
 import threading
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from typing import Callable, Iterable, Optional
 
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.services import med_check
 
-SETTINGS_KEY = "med_clinic"
-DEFAULT_PER_DAY = 12      # the clinic's people a day, per plant — a placeholder until set
-DEFAULT_PER_CELL = 2      # people a day from one cell — a placeholder until set
-MAX_SETTING = 500
 PLAN_AHEAD_DAYS = 60      # how far ahead a day may be planned
 LEAD_DAYS = 2             # «Avto reja» aims this many days before the last day to go
-LATE_REACH = 14           # a late worker is placed within this many days of the first day
 WEEK_AHEAD = 6            # «Bugun»'s «Kelgusi kunlar»: the next six open days
 SOON_DAYS = 14            # «Bugun»: a worker due within this many days and not planned is counted
 CAL_WEEKS = 3             # «Klinika rejasi»: three weeks, Monday → Saturday
-LOCK_KEY = 7_331_421      # pg_advisory_xact_lock: one capacity check at a time
 ON_SITE = ("inside", "break")
-
-
-def _int(v, default: int) -> int:
-    try:
-        n = int(v)
-    except (TypeError, ValueError):
-        return default
-    return n if 1 <= n <= MAX_SETTING else default
-
-
-# ── the clinic's limits ───────────────────────────────────────────────────────
-
-def settings(db: Session) -> dict:
-    """{"per_cell": n, "per_day": {plant id (str): n}, "default_per_day": n}."""
-    from app.models import AppSetting
-    row = db.get(AppSetting, SETTINGS_KEY)
-    raw: dict = {}
-    if row is not None:
-        try:
-            raw = json.loads(row.value) or {}
-        except (TypeError, ValueError):
-            raw = {}
-    per_day = {str(k): _int(v, DEFAULT_PER_DAY) for k, v in (raw.get("per_day") or {}).items()}
-    return {"per_cell": _int(raw.get("per_cell"), DEFAULT_PER_CELL), "per_day": per_day,
-            "default_per_day": DEFAULT_PER_DAY, "set": bool(raw)}
-
-
-def cap_of(s: dict, factory_id) -> int:
-    return s["per_day"].get(str(factory_id), s["default_per_day"])
-
-
-def save_settings(db: Session, per_cell: int, per_day: dict) -> dict:
-    from app.models import AppSetting
-    value = json.dumps({"per_cell": int(per_cell),
-                        "per_day": {str(k): int(v) for k, v in per_day.items()}})
-    row = db.get(AppSetting, SETTINGS_KEY)
-    if row is None:
-        db.add(AppSetting(key=SETTINGS_KEY, value=value))
-    else:
-        row.value = value
-    db.commit()
-    return settings(db)
 
 
 # ── the calendar ──────────────────────────────────────────────────────────────
@@ -206,7 +154,7 @@ def loads(db: Session, org: dict, lo: date, hi: date,
           exclude: Iterable[str] = ()) -> tuple[Counter, Counter]:
     """(people planned per (plant, day), per (cell, day)) between `lo` and
     `hi` — EVERY standing plan, whoever made it and whoever may see it: the
-    clinic is shared by the whole plant."""
+    calendar shows how many go each day, the clinic being one."""
     from app.models import MedPlan
     skip = set(exclude)
     emps = (org or {}).get("emps") or {}
@@ -225,57 +173,33 @@ def loads(db: Session, org: dict, lo: date, hi: date,
     return plant, cell
 
 
-def place_all(queue: list[tuple], plant_load: Counter, cell_load: Counter,
-              cap: Callable[[object], int], per_cell: int, first: date, until: date,
+def place_all(queue: list[tuple], first: date, until: date,
               open_fn: Callable[[date], bool] = med_check.is_open,
-              lead: int = LEAD_DAYS, late_reach: int = LATE_REACH) -> tuple[dict, list]:
-    """«Avto reja». `queue` = [(employee id, go-by day or None, plant, cell)],
-    most urgent first. Each worker goes `lead` days before their go-by day —
-    the latest open day on or before it with room, then (every earlier day
-    full) the days after it up to the go-by day itself; a worker whose go-by
-    day is before `first` goes on the first day with room within
-    `late_reach`. Nothing after `until`. The loads are counted up as each is
-    placed. Returns ({employee id: day}, [employee ids no day was found for])."""
+              lead: int = LEAD_DAYS) -> tuple[dict, list]:
+    """«Avto reja». `queue` = [(employee id, go-by day or None, …)]. Each
+    worker goes `lead` days before their go-by day — the latest open day on
+    or before it, not before `first`; with none there, the first open day
+    after it up to the go-by day. A worker whose go-by day is before `first`
+    goes on the first open day. Nothing after `until`. The clinic has no daily
+    limit (the operator, 2026-12-21), so nobody waits for room. Returns
+    ({employee id: day}, [employee ids no open day was found for])."""
     out: dict = {}
     left: list = []
-
-    def room(fid, cid, d) -> bool:
-        return plant_load[(fid, d)] < cap(fid) and cell_load[(cid, d)] < per_cell
-
-    for eid, go, fid, cid in queue:
+    for eid, go, *_ in queue:
         if go is None or go < first:
-            end = min(until, first + timedelta(days=late_reach))
-            cands = [first + timedelta(days=i) for i in range((end - first).days + 1)]
+            cands = [first + timedelta(days=i) for i in range((until - first).days + 1)]
         else:
             stop = min(go, until)
             target = max(first, min(stop, go - timedelta(days=lead)))
             back = [target - timedelta(days=i) for i in range((target - first).days + 1)]
             fwd = [target + timedelta(days=i) for i in range(1, (stop - target).days + 1)]
             cands = back + fwd
-        got = next((d for d in cands if open_fn(d) and room(fid, cid, d)), None)
+        got = next((d for d in cands if open_fn(d)), None)
         if got is None:
             left.append(eid)
             continue
         out[eid] = got
-        plant_load[(fid, got)] += 1
-        cell_load[(cid, got)] += 1
     return out, left
-
-
-def over(plant_load: Counter, cell_load: Counter, s: dict,
-         touched: Iterable[tuple]) -> Optional[dict]:
-    """The first (plant, cell, day) of `touched` past a limit — None when all fit."""
-    for fid, cid, d in touched:
-        if plant_load[(fid, d)] > cap_of(s, fid):
-            return {"date": d.isoformat(), "what": "plant", "factory_id": fid, "cap": cap_of(s, fid)}
-        if cell_load[(cid, d)] > s["per_cell"]:
-            return {"date": d.isoformat(), "what": "cell", "cell_id": cid, "cap": s["per_cell"]}
-    return None
-
-
-def lock(db: Session) -> None:
-    """One capacity check-and-write at a time, for the rest of this transaction."""
-    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LOCK_KEY})
 
 
 def put(db: Session, employee_id: str, day: date, next_d: Optional[date], c: dict,
@@ -356,14 +280,14 @@ def calendar(db: Session, start: Optional[date]) -> dict:
                          "code": f.code}
              for f in db.query(Factory).filter(Factory.archived.is_(False)).all()}
     return {"today": now.isoformat(), "start": first.isoformat(), "this_week": monday(now).isoformat(),
-            "days": out, "settings": settings(db), "factories": names,
+            "days": out, "factories": names,
             "lead_days": LEAD_DAYS, "ahead_days": PLAN_AHEAD_DAYS}
 
 
 def trend(db: Session, scope, lo: date, hi: date, plants=None) -> dict:
     """«Tahlil»: per cell in reach, the days kept between `lo` and `hi` —
     people-days at work without a valid check (dated · no date) — and the
-    26 weeks ahead's open days for the capacity line."""
+    26 weeks ahead's weeks."""
     from sqlalchemy import func
     from app.models import MedDay
     from app.services import turnover as tv
@@ -408,7 +332,7 @@ def trend(db: Session, scope, lo: date, hi: date, plants=None) -> dict:
                       "open": sum(1 for d in days if d >= now and med_check.is_open(d))})
     return {"today": now.isoformat(), "from": lo.isoformat(), "to": hi.isoformat(),
             "since": since.isoformat() if since else None,
-            "cells": {str(k): v for k, v in per.items()}, "weeks": weeks, "settings": settings(db)}
+            "cells": {str(k): v for k, v in per.items()}, "weeks": weeks}
 
 
 # ── the daily record ──────────────────────────────────────────────────────────
