@@ -42,7 +42,8 @@ read without that marker (the ten minutes after the deploy) makes the page say
   (calculated from the moon, as on «Oshxona»). **An extra day off the
   government declares for one year is NOT in it** — the operator confirmed
   this list as right on 2026-12-21.
-- **States** (`judge`): `none` (no date — red, counted with expired) ·
+- **States** (`judge`): `none` (no date — may not work, like expired; listed
+  apart since 2026-12-21, see «Sanasi bor · Sanasi yo'q» below) ·
   `expired` (today ≥ `next`) · `late` (the last day to go has passed, the
   check still runs — red) · `soon` (0…`WARN_DAYS` = 5 days left — yellow; the
   operator first said 3, then chose 5) · `ok` · `waiting` / `noresult` (the
@@ -77,10 +78,29 @@ the workers in no cell out.
 
 The go-by day is the page's clock: rows sorted by «Borish muddati» ↑, the
 status reads it in days. Three tiles split the rows that need someone and
-each FILTERS the table (`KPICard` `selected`): **«Yaroqli ko'rik yo'q»** —
-every row with no valid check today (`!valid`, a marked worker included: back
-from the clinic, still may not work) · **«Kechikdi»** — late or no result ·
+each FILTERS the table (`KPICard` `selected`): **«Ko'rik muddati o'tgan»** —
+every dated row with no valid check today (`!valid`, a marked worker included:
+back from the clinic, still may not work; it read «Yaroqli ko'rik yo'q» and
+counted the no-date workers too until 2026-12-21) · **«Kechikdi»** — late or no result ·
 **«5 kun ichida borishi kerak»**. With all three at zero they give way to one
 calm line naming the nearest go-by day. Filters: plant → shift → brigadir →
 cell, and «Joyi» (in a cell / none) where both exist; a name search; paged at
 50. «Qanday hisoblanadi?» holds the rule and the worked example.
+
+**«Sanasi bor · Sanasi yo'q» — workers with no date stand apart (2026-12-21).**
+On production most red rows were workers whose Verifix card carries no
+`next_medical_check_date` at all (749 of 3,123 in the admin's reach on the
+first day), and with the default sort they filled the top of the list and the
+first tile. The operator: «too annoying — put a switch and separate them». So
+a `SegmentedToggle` leads the toolbar (only while both kinds exist in reach;
+a row's kind is `next` present or not), each option carrying its count under
+the filters, and the page opens on **«Sanasi bor»**: tiles, calm line and
+table count only dated workers. **«Sanasi yo'q»** is the list alone — no
+tiles, no «Borish muddati» / «Ko'rik tugaydi» columns (always «—» there), and
+«Holat» shows only the «Klinikaga bordi» mark (a dash for an unmarked row:
+the view itself says «no date»); order: «Natija kelmadi», then unmarked, then
+«Natija kutilmoqda». A marked no-date worker stays in this view, since the
+kind is Verifix's date, not the mark. Nothing in the rule changed: a no-date
+worker still may not work, and the «Qanday hisoblanadi?» dialog says so. The
+switch takes a row of its own below `sm` (`fill`), so the search keeps its
+width; the view is not kept across reloads.

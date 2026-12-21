@@ -5,6 +5,7 @@ import Layout from "../components/layout/Layout";
 import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import SearchInput from "../components/ui/SearchInput";
+import SegmentedToggle from "../components/ui/SegmentedToggle";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
@@ -18,6 +19,7 @@ import CellLink from "../components/ui/CellLink";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
+import useIsMobile from "../hooks/useIsMobile";
 import { PersonLink } from "../components/people/peopleUtil";
 import { useFactoryParams } from "../context/FactoryContext";
 import api from "../utils/api";
@@ -31,9 +33,14 @@ import { day, dayLong, dayShort, fill, useMedCheckT } from "./medCheckText";
  * Insight: an expiry date says when it is too late; a leader needs the day
  * the worker must GO, because the clinic's result takes up to two weeks.
  * Concept: the go-by day is the page's clock. Rows are sorted by it, the
- * status reads it in days, and three tiles name the exceptions — no valid
- * check, late, due within five days — each one filtering the table. When
- * nobody is due, the tiles give way to one calm line naming the nearest date.
+ * status reads it in days, and three tiles name the exceptions — expired,
+ * late, due within five days — each one filtering the table. When nobody is
+ * due, the tiles give way to one calm line naming the nearest date.
+ *
+ * Workers with NO date in Verifix have no clock to read, so they stand apart
+ * behind the «Sanasi bor · Sanasi yo'q» switch (the operator, 2026-12-21: they
+ * drowned the list). Their own view is the list alone — no tiles, no date
+ * columns — and its only status is the «Klinikaga bordi» mark.
  */
 
 const NO_PARAMS = {};
@@ -47,13 +54,18 @@ const BAD = new Set(["none", "expired", "late", "noresult"]);
 // not work until the result is in Verifix), then late, then due soon.
 const TILE_OF = (r) => (!r.valid ? "red" : LATE.has(r.state) ? "late" : r.state === "soon" ? "soon" : null);
 const RANK = { none: 0, expired: 1, noresult: 2, late: 3, soon: 4, ok: 5, waiting: 6 };
+// The «Sanasi yo'q» view: a worker who went and heard nothing first.
+const RANK_NODATE = { noresult: 0, none: 1, waiting: 2 };
+const hasDate = (r) => !!r.next;
 const FAR = "9999-12-31";
 
 const ink = (state) =>
   BAD.has(state) ? "var(--status-bad)" : state === "soon" ? "var(--status-warn)" : "var(--text-3)";
 
-function Status({ r, T, short = false }) {
+function Status({ r, T, short = false, quiet = false }) {
   const s = r.state;
+  // In the «Sanasi yo'q» view every row has no date; saying so on each is noise.
+  if (quiet && s === "none") return <span style={{ color: "var(--text-4)" }}>—</span>;
   let text;
   if (s === "expired") text = T.st.expired;
   else if (s === "none") text = short ? T.st.noneShort : T.st.none;
@@ -93,6 +105,8 @@ export default function MedCheck() {
   const { show: toast, node: toastNode } = useToast();
   const [f, setF] = useState(NO_F);
   const [tile, setTile] = useState(null);
+  const [view, setView] = useState("dated");
+  const phone = useIsMobile();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState({ key: "go", dir: "asc" });
   const [page, setPage] = useState(1);
@@ -177,8 +191,15 @@ export default function MedCheck() {
   ].filter(Boolean);
   const clearAll = () => { setF(NO_F); setTile(null); setQ(""); };
 
+  // ── the view: workers with a date in Verifix, or without one ──
+  const anyDated = rows.some(hasDate);
+  const anyNoDate = rows.some((r) => !hasDate(r));
+  const both = anyDated && anyNoDate;
+  const noDate = both ? view === "none" : anyNoDate && !anyDated;
+  const pickView = (v) => { setView(v); setTile(null); };
+
   // ── the rows in scope (filters), counted by the tiles; then the tile and the search ──
-  const scoped = useMemo(() => rows.filter((r) => {
+  const inScope = useMemo(() => rows.filter((r) => {
     const c = r.cell != null ? cells[r.cell] : null;
     if (f.where === "in" && !c) return false;
     if (f.where === "none" && c) return false;
@@ -187,6 +208,12 @@ export default function MedCheck() {
     if (f.cells.length && !(c && f.cells.includes(c.id))) return false;
     return true;
   }), [rows, cells, f]);
+  const viewCount = useMemo(() => {
+    const n = { dated: 0, none: 0 };
+    for (const r of inScope) n[hasDate(r) ? "dated" : "none"] += 1;
+    return n;
+  }, [inScope]);
+  const scoped = useMemo(() => inScope.filter((r) => hasDate(r) !== noDate), [inScope, noDate]);
   const counts = useMemo(() => {
     const n = { red: 0, late: 0, soon: 0 };
     for (const r of scoped) { const k = TILE_OF(r); if (k) n[k] += 1; }
@@ -210,11 +237,11 @@ export default function MedCheck() {
     find: `${r.name} ${tl(r.name)} ${r.cell != null ? cells[r.cell]?.code ?? "" : ""}`.toLowerCase(),
     go: r.go || "",
     exp: r.exp || "",
-    rank: RANK[r.state] ?? 9,
-  })), [scoped, cells, tl]);
+    rank: (noDate ? RANK_NODATE : RANK)[r.state] ?? 9,
+  })), [scoped, cells, tl, noDate]);
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const list = keyed.filter((k) => (!tile || TILE_OF(k.r) === tile) && (!needle || k.find.includes(needle)));
+    const list = keyed.filter((k) => (noDate || !tile || TILE_OF(k.r) === tile) && (!needle || k.find.includes(needle)));
     const byUrgency = (a, b) => a.rank - b.rank || (a.go || FAR).localeCompare(b.go || FAR) || a.name.localeCompare(b.name);
     if (!sort) return list.sort(byUrgency);
     const m = sort.dir === "asc" ? 1 : -1;
@@ -226,15 +253,15 @@ export default function MedCheck() {
       exp: (a, b) => a.exp.localeCompare(b.exp),
     }[sort.key];
     return list.sort((a, b) => m * cmp(a, b) || byUrgency(a, b));
-  }, [keyed, tile, q, sort]);
+  }, [keyed, tile, q, sort, noDate]);
 
-  const resetKey = JSON.stringify([f, tile, q.trim(), sort, query]);
+  const resetKey = JSON.stringify([f, tile, q.trim(), sort, query, noDate]);
   useEffect(() => { setPage(1); }, [resetKey]);
   const pages = Math.max(1, Math.ceil(shown.length / SIZE));
   const cur = Math.min(page, pages);
   const pageRows = shown.slice((cur - 1) * SIZE, cur * SIZE);
   const anyMark = rows.some((r) => r.mark);
-  const cols = anyMark ? 6 : 5;
+  const cols = (anyMark ? 6 : 5) - (noDate ? 2 : 0);
   const onSort = (k) => setSort((s) => nextSort(s, k));
 
   // ── «Klinikaga bordi» ──
@@ -307,7 +334,7 @@ export default function MedCheck() {
   const soonLabel = fill(T.tSoon, { n: B?.warn_days ?? 5 });
 
   const statusLine = (r) => {
-    if (r.state === "none") return T.mNone;
+    if (r.state === "none") return noDate ? "\u00a0" : T.mNone;
     if (r.state === "waiting") return fill(T.mWait, { visit: dayShort(r.visit?.date, T), by: dayShort(r.result_by, T) });
     if (r.state === "noresult") return fill(T.mNoResult, { visit: dayShort(r.visit?.date, T), n: B?.result_days ?? 14 });
     if (!r.valid) return fill(T.mEnded, { exp: day(r.exp, T) });
@@ -321,6 +348,16 @@ export default function MedCheck() {
     <Layout title={T.title}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
+          {both && !body && (
+            // On a phone the switch takes a row of its own, so the search keeps its width.
+            <SegmentedToggle asTabs fill={phone} value={noDate ? "none" : "dated"} onChange={pickView}
+              options={[
+                { value: "dated", title: T.vDatedTitle,
+                  label: <>{T.vDated} <span className="tabular-nums opacity-70 ml-1">{viewCount.dated}</span></> },
+                { value: "none", title: T.vNoDateTitle,
+                  label: <>{T.vNoDate} <span className="tabular-nums opacity-70 ml-1">{viewCount.none}</span></> },
+              ]} />
+          )}
           <FilterPanel sections={sections} />
           <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-56 max-sm:flex-1 max-sm:w-auto" />
           <div className="ml-auto flex items-center gap-3 min-w-0">
@@ -337,7 +374,7 @@ export default function MedCheck() {
 
         {body ?? (
           <>
-            {calm ? (
+            {noDate ? null : calm ? (
               <div className="rounded-xl p-4 flex items-start gap-3"
                 style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
                 <span className="grid place-items-center w-8 h-8 rounded-lg flex-shrink-0"
@@ -374,7 +411,9 @@ export default function MedCheck() {
                           <div className="flex items-baseline justify-between gap-3">
                             <PersonLink employeeId={r.id} className="text-sm font-medium truncate min-w-0"
                               style={{ color: "var(--text-1)" }}>{name}</PersonLink>
-                            <span className="text-xs flex-shrink-0 max-w-[55%] min-w-0 flex"><Status r={r} T={T} short /></span>
+                            {!(noDate && r.state === "none") && (
+                              <span className="text-xs flex-shrink-0 max-w-[55%] min-w-0 flex"><Status r={r} T={T} short /></span>
+                            )}
                           </div>
                           <div className="mt-1 flex items-baseline justify-between gap-3 text-xs" style={{ color: "var(--text-3)" }}>
                             <span className="truncate min-w-0">{statusLine(r)}</span>
@@ -396,9 +435,9 @@ export default function MedCheck() {
                   <tr>
                     <Th label={T.col.person} k="name" sort={sort} onSort={onSort} />
                     <Th label={T.col.cell} k="cell" sort={sort} onSort={onSort} />
-                    <Th label={T.col.go} k="go" sort={sort} onSort={onSort} />
+                    {!noDate && <Th label={T.col.go} k="go" sort={sort} onSort={onSort} />}
                     <Th label={T.col.state} k="state" sort={sort} onSort={onSort} />
-                    <Th label={T.col.exp} k="exp" sort={sort} onSort={onSort} />
+                    {!noDate && <Th label={T.col.exp} k="exp" sort={sort} onSort={onSort} />}
                     {anyMark && <Th label="" cls="w-10" />}
                   </tr>
                 </thead>
@@ -410,12 +449,14 @@ export default function MedCheck() {
                       </td>
                       <td className="px-3 py-2 tabular-nums max-w-[200px] truncate"
                         title={r.cell == null && r.place ? tx(r.place) : undefined}>{placeOf(r)}</td>
-                      <td className="px-3 py-2 tabular-nums"
-                        style={{ color: r.go && (RED.has(r.state) || r.state === "waiting" || r.state === "noresult") ? "var(--text-3)" : "var(--text-1)" }}>
-                        {day(r.go, T)}
-                      </td>
-                      <td className="px-3 py-2 max-w-[260px]"><Status r={r} T={T} /></td>
-                      <td className="px-3 py-2 tabular-nums"><Ends r={r} T={T} /></td>
+                      {!noDate && (
+                        <td className="px-3 py-2 tabular-nums"
+                          style={{ color: r.go && (RED.has(r.state) || r.state === "waiting" || r.state === "noresult") ? "var(--text-3)" : "var(--text-1)" }}>
+                          {day(r.go, T)}
+                        </td>
+                      )}
+                      <td className="px-3 py-2 max-w-[260px]"><Status r={r} T={T} quiet={noDate} /></td>
+                      {!noDate && <td className="px-3 py-2 tabular-nums"><Ends r={r} T={T} /></td>}
                       {anyMark && (
                         <td className="px-1 py-1 text-center">
                           <ActionMenu items={menu(r)} label={fill(T.rowMenu, { name })} />
