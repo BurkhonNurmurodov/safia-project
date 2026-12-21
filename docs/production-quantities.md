@@ -1686,3 +1686,18 @@ every team of the code, and `sap_freeze.FROZEN` names 19.12 too.
 F00000469 → 60 — `startup.sap_set_abdukarimov_dec20` (flag
 `oneshot:sap_set_abdukarimov_dec20`), every team of each code, and
 `sap_freeze.FROZEN` names 20.12 too.
+
+## An order counted at another team — Raximova Kamola's F00000239 / F00001292 at B8613 (2026-12-21, `services/sap_order_wc.py`)
+
+The operator: Raximova Kamola's «Блинчик мясо» F00000239 and «Блинчик с
+творог» F00001292 stand at her team B8613, but SAP files their orders under
+Kamolova Nargiza's team B1864 — on 21.12 orders 1875492 and 1875493 (step 0020,
+4000 each); «take those to the sap plan for that team for B8613». So
+`sap_order_wc.ORDER_WC` names order → work centre, and `production._scoped_faza`
+rewrites the operation's team before any unit's cut: the order counts ONCE, at
+B8613 (Raximova «SAP reja» 4000 · 4000) and no longer at B1864 (Kamolova 8000 →
+4000, 7500 → 3500). Typed ПЛАН / ФАКТ and the raw «Faza» tab do not move.
+21.12 was re-joined once at the deploy for both units
+(`startup.sap_order_wc_raximova`, flag `oneshot:sap_order_wc_raximova_dec21`,
+DM'd before → after). Another day's orders are one more entry each — the file
+gives no rule that tells her orders from Kamolova's, so it is named per order.

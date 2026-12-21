@@ -67,6 +67,7 @@ from app.services import sap_k3
 from app.services import sap_shift
 from app.services import sap_freeze
 from app.services import wc_off_total
+from app.services import sap_order_wc
 from app.services import idle_source
 from app.services import pp_catalog
 from app.services import pp_uom
@@ -3366,6 +3367,7 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     no known release time is kept."""
     if not products:
         return []
+    faza_ops = sap_order_wc.apply(faza_ops)       # an order pinned to a team
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
               if not sap_k3.is_k3(op.get("name"))} if drop_k3 else set())
     out = []

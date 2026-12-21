@@ -20250,3 +20250,58 @@ def drop_demo_world_schema() -> None:
         print(f"[startup] demo world drop failed: {exc}")
     finally:
         db.close()
+
+
+# ── Orders 1875492 / 1875493 counted at B8613 — Raximova Kamola (2026-12-21) ─
+# `services/sap_order_wc.py` hands the two B1864 orders of F00000239 /
+# F00001292 (4000 each) to her team B8613; this re-joins 21.12 once for her
+# lines and Kamolova Nargiza's B1864 ones, so the day already uploaded reads it
+# (SAP columns only; no typed ПЛАН / ФАКТ moves). DM'd before → after.
+SAP_ORDER_WC_RAXIMOVA_FLAG = "oneshot:sap_order_wc_raximova_dec21"
+
+
+def sap_order_wc_raximova() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPDaily
+    from app.routers.production import _rejoin_lines
+    from app.services import sap_k3
+
+    day = _date(2026, 12, 21)
+    skus = ("F00000239", "F00001292")
+    plan = (("Raximova Kamola", "B8613"), ("Kamolova Nargiza", "B1864"))
+    title = "SAP reja · F00000239 / F00001292 — 1875492 · 1875493 buyurtmalari B8613 ga (Raximova Kamola)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_ORDER_WC_RAXIMOVA_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_ORDER_WC_RAXIMOVA_FLAG).first():
+            db.rollback()
+            return
+        rows = []
+        for who, wc in plan:
+            units = [m for m in db.query(Manager).all() if sap_k3.named(db, m.id, (who,))]
+            if not units:
+                rows.append(("⚠️", who, "bo'lim topilmadi"))
+            for m in units:
+                def read():
+                    return {r.sap_code: (float(r.plan_qty or 0), float(r.actual_qty or 0))
+                            for r in db.query(PPDaily).filter(
+                                PPDaily.manager_id == m.id, PPDaily.date == day,
+                                PPDaily.work_center == wc, PPDaily.sap_code.in_(skus))}
+                before = read()
+                res = _rejoin_lines(db, m.id, {(s, wc) for s in skus}, since=day,
+                                    commit=False, force=True)
+                db.flush()
+                after = read()
+                for s in skus:
+                    b, a = before.get(s, (0, 0)), after.get(s, (0, 0))
+                    rows.append(("📄", f"{m.name} · {s} · {wc}", f"{b[0]:g} → {a[0]:g}"))
+                print(f"[startup] sap order wc {m.name} {wc}: {res} {before} -> {after}")
+        db.add(AppSetting(key=SAP_ORDER_WC_RAXIMOVA_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP reja / fakt; qo'lda kiritilganlar o'zgarmadi", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap order wc raximova failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

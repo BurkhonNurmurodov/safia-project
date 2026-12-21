@@ -1334,6 +1334,8 @@ async def lifespan(app: FastAPI):
     later(sap_set_abdukarimov_dec20)                  # 20 Dec: F00000457 280 · F00000482 180 · F00000469 60 (once)
     from app.startup import s155_a1444_last_step
     later(s155_a1444_last_step)                       # 20 Dec: S00000155 at A1444 — an order on its last step's date (once)
+    from app.startup import sap_order_wc_raximova
+    later(sap_order_wc_raximova)                      # 21 Dec: orders 1875492/1875493 at B8613 (Raximova Kamola, once)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f2329_a2751_own_steps
