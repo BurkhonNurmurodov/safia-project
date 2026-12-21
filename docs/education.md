@@ -362,7 +362,13 @@ handbook INSIDE the app, in the IMS's language and theme.
   (`lookalikes`) or this guide's own in any language, a file material too
   (`files`), `at_most=1`, and when none exists ADDS one in the quality
   department `okk` (`create`). The admins' report names the address it left
-  (the quality guide's). **«Качество и пищевая безопасность» keeps the quality
+  (the quality guide's). **The same day it took the guide's name** (the operator, on the
+  card still titled «НАССР на русско-узбекском»: «nomini ham to'g'irlab
+  yubor»): `startup.haccp_material_rename` (`HACCP_RENAME_FLAG`, after the
+  step above and waiting for its flag) renames a material whose address IS
+  this guide's and whose title is still the old one (either alphabet) to
+  «HACCP: sifat va oziq-ovqat xavfsizligi» — the guide's own Uzbek title, as
+  HR's material carries HR's; a name an admin gave it since is left alone. **«Качество и пищевая безопасность» keeps the quality
   guide** — two materials, two guides. **Credits**: the designer's file
   carries the «Mualliflar» block already (`cr` in `D`, as HR's), with Kaizen's
   rows; its two rows were set to the quality department's, as the quality

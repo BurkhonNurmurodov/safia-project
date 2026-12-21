@@ -18463,6 +18463,10 @@ HACCP_OWN_GUIDE_TITLES = HACCP_GUIDE_TITLES + ("HACCP: sifat va oziq-ovqat xavfs
                                                "НАССР: качество и пищевая безопасность",
                                                "HACCP: quality and food safety")
 HACCP_GUIDE_PATH = "/education/guide/haccp-sifat-va-oziq-ovqat-xavfsizligi"
+# …and the material takes the guide's name (the operator, on the card still
+# titled «НАССР на русско-узбекском»: «nomini ham to'g'irlab yubor»).
+HACCP_RENAME_FLAG = "oneshot:haccp_material_rename_dec21"
+HACCP_MATERIAL_TITLE = "HACCP: sifat va oziq-ovqat xavfsizligi"
 HR_GUIDE_FLAG = "oneshot:hr_guide_link_dec14"
 HR_GUIDE_TITLE = "HR: jamoa va kommunikatsiya"
 HR_GUIDE_TITLES = ("hr: jamoa va kommunikatsiya", "hr jamoa va kommunikatsiya",
@@ -18646,6 +18650,57 @@ def haccp_own_guide_link() -> None:
                              "НАССР на русско-узбекском", "haccp_own_guide_link", at_most=1,
                              lookalikes=True, files=True,
                              create=("okk", "НАССР на русско-узбекском"))
+
+
+def haccp_material_rename() -> None:
+    """The material that opens the HACCP guide takes the guide's own name,
+    «HACCP: sifat va oziq-ovqat xavfsizligi» (2026-12-21, the operator, on the
+    card still titled «НАССР на русско-узбекском»: «nomini ham to'g'irlab
+    yubor»). Only a material whose address IS the HACCP guide's and whose title
+    is still the old one (either alphabet — `_LOOKALIKES`): a name an admin gave
+    it since is left alone. Runs after `haccp_own_guide_link` and waits for its
+    flag (that step points the material first). Once (`HACCP_RENAME_FLAG`)."""
+    from app.models import AssessmentMaterial
+
+    who = "haccp_material_rename"
+    title = "«Materiallar» · HACCP qo'llanmasi — nomi"
+    url = settings.webapp_url.rstrip("/") + HACCP_GUIDE_PATH
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=HACCP_RENAME_FLAG).first():
+            return
+        if not db.query(AppSetting).filter_by(key=HACCP_OWN_GUIDE_FLAG).first():
+            print(f"[startup] {who}: waits for {HACCP_OWN_GUIDE_FLAG}")
+            return
+        key = lambda t: _fold_title((t or "").translate(_LOOKALIKES))  # noqa: E731
+        old = {key(t) for t in HACCP_GUIDE_TITLES}
+        rows = [m for m in db.query(AssessmentMaterial).filter(AssessmentMaterial.url == url).all()
+                if key(m.title) in old]
+        now = datetime.now(timezone.utc)
+        was = [f"#{m.id}: «{m.title}»" for m in rows]
+        for m in rows:
+            m.title = HACCP_MATERIAL_TITLE
+            m.updated_at, m.updated_by = now, f"startup · {who}"
+        db.add(AppSetting(key=HACCP_RENAME_FLAG, value=f"{len(rows)} · {now.isoformat()}"))
+        db.commit()
+        print(f"[startup] {who}: {len(rows)} material(s) renamed → «{HACCP_MATERIAL_TITLE}»")
+        if rows:
+            _dm_report("ok", title,
+                       status=f"{len(rows)} ta material nomi o'zgardi",
+                       rows=[("🏷", "Yangi nomi", HACCP_MATERIAL_TITLE), ("↩️", "Avvalgi nomi", was)],
+                       open=("Ta'lim", "/education"))
+        else:
+            _dm_report("warn", title,
+                       status="HACCP qo'llanmasini ochadigan eski nomli material topilmadi — hech narsa o'zgarmadi",
+                       rows=[("🔗", "Qo'llanma manzili", url)],
+                       notes=[("ℹ️", "Nomini «Ta'lim» → «Materiallar»da «Tahrirlash» orqali o'zgartiring.")],
+                       open=("Ta'lim", "/education"))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] {who} failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
 
 
 def hr_guide_link() -> None:

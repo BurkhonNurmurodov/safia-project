@@ -495,6 +495,8 @@ async def lifespan(app: FastAPI):
     later(hr_guide_link)                  # 14 Dec: «HR: jamoa va kommunikatsiya» material → its guide (added if none)
     from app.startup import haccp_own_guide_link
     later(haccp_own_guide_link)           # 21 Dec: «НАССР на русско-узбекском» → its OWN guide (HACCP)
+    from app.startup import haccp_material_rename
+    later(haccp_material_rename)          # 21 Dec: …and that material takes the guide's name (after the step above)
     from app.startup import sap_page_to_production_app
     later(sap_page_to_production_app)     # 9 Dec: «SAP fayllari» into the Production app of a saved layout
     from app.startup import container_receive_brigadirs
