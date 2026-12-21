@@ -409,3 +409,16 @@ class AripovaLock(unittest.TestCase):
         db = self._db()
         self.assertTrue(sap_qty.manba_hidden(db, 1))
         self.assertFalse(sap_qty.manba_hidden(db, 9))
+
+
+class RaximovaLock(unittest.TestCase):
+    """Raximova Kamola's unit locks from 21 Dec and her «Manba» is withheld,
+    whichever script her unit's name is stored in."""
+
+    def test_both_spellings(self):
+        for name in ("Рахимова Камола", "Raximova Kamola"):
+            db = NS(get=lambda _cls, mid, n=name: NS(name=n) if mid == 10 else None, info={})
+            self.assertEqual(sap_qty.lock_from(db, 10), date(2026, 12, 21), name)
+            self.assertFalse(sap_qty.locks_on(db, 10, date(2026, 12, 20)), name)
+            self.assertTrue(sap_qty.locks_on(db, 10, date(2026, 12, 21)), name)
+            self.assertTrue(sap_qty.manba_hidden(db, 10), name)

@@ -1548,6 +1548,10 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   keep the typed ПЛАН they were read with. Only her lines already marked «SAP»
   lock; her «Qo'lda» and code-less lines stay typed, and only an admin can
   change a mark now.
+- **…and Raximova Kamola's unit, from 2026-12-21 (v4.955.0).** The operator:
+  «can you make same for RAXIMOVA KAMOLA». The same two halves, her own first
+  day in `LOCK_UNIT_FROM`. Named in both spellings (`_RAXIMOVA`): «Рахимова»
+  folds to «rakhimova», «Raximova» to «raximova».
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 
