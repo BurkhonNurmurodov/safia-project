@@ -167,3 +167,11 @@ export const ontimeLink = ({ from, to }) =>
 // no plant.
 export const arcLink = ({ from, to, shift, units }) =>
   `/arc${query({ from: isoDay(from), to: isoDay(to), shift, sups: units })}`;
+
+// «Auditlar» (the technical audit) and «KRU auditlari» on a span and ONE
+// brigadir's unit — the two halves of «Smena hisoboti»' «Audit · KRU» cell
+// (2026-12-21). Each page reads them once, as its first period and filter.
+export const auditsLink = ({ from, to, unit }) =>
+  `/audits${query({ from: isoDay(from), to: isoDay(to), brig: unit })}`;
+export const kruAuditsLink = ({ from, to, unit }) =>
+  `/kru-audits${query({ from: isoDay(from), to: isoDay(to), unit: unit ? `m:${unit}` : null })}`;

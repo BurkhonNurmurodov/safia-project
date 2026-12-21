@@ -87,7 +87,7 @@ import { useCapabilities } from "../../hooks/useCapabilities";
 import { canAccessPage } from "../../config/pages";
 import {
   productionLink, qualityLink, concernsLink, staffLink, monthSpan, QUALITY_UNRESOLVED,
-  CONCERN_OPEN,
+  CONCERN_OPEN, auditsLink, kruAuditsLink,
 } from "../../utils/scopeLinks";
 import { useFactory, useFactoryParams } from "../../context/FactoryContext";
 import { useLang } from "../../context/LangContext";
@@ -96,7 +96,7 @@ import { usePersistentState } from "../../hooks/usePersistentState";
 import useStatusBands from "../../hooks/useStatusBands";
 import {
   loadTone, vypTone, resolvedTone, concernsTone, attTone, toneFill, toneTint,
-  ATT_SEGMENTS, segmentFill,
+  ATT_SEGMENTS, segmentFill, auditTone, AUDIT_BANDS,
 } from "../../utils/statusBands";
 import api from "../../utils/api";
 import { softHyphenate } from "../../utils/personName";
@@ -125,13 +125,16 @@ const SORT_VALUE = {
   quality: (r) => (r.quality_work ?? r.quality_hair)?.value,
   // the column's second lane: the same figure without hair
   qualityNoHair: (r) => (r.quality_work_nohair ?? r.quality)?.value,
+  // «Audit · KRU» (2026-12-21): the technical audit's half, then KRU's
+  audit: (r) => r.audit?.tech?.value,
+  auditKru: (r) => r.audit?.kru?.value,
   concerns: (r) => r.concerns?.open,
 };
 // The first press on a column puts its WORST rows on top: the lowest
 // percentage, the most open concerns. A third press returns to name order.
-const FIRST_DIR = { name: "asc", load: "asc", att: "asc", compl: "asc", quality: "asc", qualityNoHair: "asc", concerns: "desc" };
+const FIRST_DIR = { name: "asc", load: "asc", att: "asc", compl: "asc", quality: "asc", qualityNoHair: "asc", audit: "asc", auditKru: "asc", concerns: "desc" };
 const DEFAULT_SORT = { key: "name", dir: "asc" };
-const COLS = 6;
+const COLS = 7;
 
 const isNum = (v) => typeof v === "number" && !Number.isNaN(v);
 
@@ -393,6 +396,8 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
   const canQuality = may("quality");
   const canConcerns = may("concerns");
   const canStaff = may("staff");
+  const canAudits = may("audits");
+  const canKru = may("kru-audits");
   const qSpan = qAll
     ? { from: data.quality_from, to: data.quality_to }
     : monthSpan(data?.quality_month);
@@ -708,15 +713,91 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
   const splitCell = (r) => splitFig(qualityCell(r), qualityCell(r, true), {
     title: qualityTitle(r), tipNode: qualityTip(r), target: qualityTarget(r),
   });
+  // «Audit · KRU» (the operator, 2026-12-21: «put everyday's Audit scores and
+  // KRU scores of supervisors … in one column like you did on the quality
+  // control»): the same diagonal cell — the technical audit's score of the
+  // brigadir's shift-day top-left, KRU's bottom-right, each on the audit bands
+  // (≥90 · 80–89 · <80, `statusBands.AUDIT_BANDS`). The server counts both
+  // (backend `shift_report.audit_half`); a half with no audit that day is «—».
+  // Each triangle opens its own page on that day and that brigadir.
+  const auditScore = (h) => (h && isNum(h.value) ? `${(h.score ?? h.value * 100).toFixed(1).replace(/\.0$/, "")}%` : "—");
+  const auditLines = (h, kru) => {
+    if (!h || !isNum(h.value)) return [t("overview.sr.audNone")];
+    return [[fill(t("overview.sr.audCount"), { n: h.audits ?? 0 }),
+      kru && h.places ? fill(t("overview.sr.audPlaces"), { n: h.places }) : null].filter(Boolean).join(" · ")];
+  };
+  const auditHalves = (r) => [
+    { k: "tech", lane: t("overview.sr.audTech"), h: r.audit?.tech, kru: false },
+    { k: "kru", lane: t("overview.sr.audKru"), h: r.audit?.kru, kru: true },
+  ];
+  const auditTitle = (r) => auditHalves(r)
+    .flatMap((x) => [`${x.lane}: ${auditScore(x.h)}`, ...auditLines(x.h, x.kru)]).join("\n");
+  const auditTip = (r) => (
+    <div className="whitespace-nowrap">
+      {auditHalves(r).map((x, i) => (
+        <div key={x.k} className={i ? "mt-2 border-t pt-2" : ""} style={{ borderColor: "var(--border)" }}>
+          <div className="flex items-baseline justify-between gap-6">
+            <span className="font-semibold">{x.lane}</span>
+            <span className="text-sm font-bold tabular-nums">{auditScore(x.h)}</span>
+          </div>
+          {auditLines(x.h, x.kru).map((l) => (
+            <div key={l} className="mt-1 font-medium" style={{ color: "var(--text-3)" }}>{l}</div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+  const auditCell = (r, day) => {
+    const tech = r.audit?.tech;
+    const kru = r.audit?.kru;
+    const go = (page) => fill(t("overview.sr.goto"), { page });
+    const halves = [
+      canAudits && day ? { to: auditsLink({ from: day, to: day, unit: r.manager_id }), label: `${t("overview.sr.audTech")}: ${auditScore(tech)}. ${go(t("nav.audits"))}`, page: t("nav.audits") } : null,
+      canKru && day ? { to: kruAuditsLink({ from: day, to: day, unit: r.manager_id }), label: `${t("overview.sr.audKru")}: ${auditScore(kru)}. ${go(t("nav.kruAudits"))}`, page: t("nav.kruAudits") } : null,
+    ];
+    const has = (c) => !!c && isNum(c.value);
+    const both = has(tech) || has(kru);
+    // the tooltip names where each half leads
+    const where = halves.filter(Boolean).map((h, i) => (halves.length > 1 && halves[0] && halves[1]
+      ? `${i ? "↘" : "↖"} ${go(h.page)}` : go(h.page)));
+    const tip = (
+      <>
+        {auditTip(r)}
+        {both && where.map((w) => <div key={w} className="mt-1.5">{w}</div>)}
+      </>
+    );
+    return splitFig(tech, kru, {
+      title: [auditTitle(r), ...(both ? where : [])].join("\n"),
+      tipNode: tip,
+      target: null,
+      tone: auditTone,
+      halves: both ? halves : null,
+    });
+  };
   // The drawing itself, for any two figures — a brigadir's row, or the
   // «O'rtacha» row under the board.
-  const splitFig = (a, b, { title, tipNode, target }) => {
+  // `tone` judges both halves (the quality bands by default); `halves` gives
+  // each triangle a link of its own («Audit · KRU»: the technical audit opens
+  // «Auditlar», KRU «KRU auditlari») in place of the one `target`.
+  const splitFig = (a, b, { title, tipNode, target, tone = resolvedTone, halves = null }) => {
     const has = (c) => !!c && !c.reason && isNum(c.value);
     if (!has(a) && !has(b)) {
-      return figCell(a, resolvedTone, (c) => pctText(c.value), title, target, tipNode);
+      return figCell(a, tone, (c) => pctText(c.value), title, target, tipNode);
     }
-    const fa = has(a) ? toneFill(resolvedTone(a.value)) : null;
-    const fb = has(b) ? toneFill(resolvedTone(b.value)) : null;
+    const fa = has(a) ? toneFill(tone(a.value)) : null;
+    const fb = has(b) ? toneFill(tone(b.value)) : null;
+    // A triangle is a link clipped to its half: the clip is also what the
+    // pointer hits, so the diagonal is where one link ends and the other begins.
+    const CLIP = ["polygon(0 0, 100% 0, 0 100%)", "polygon(100% 0, 100% 100%, 0 100%)"];
+    const halfLinks = halves && halves.map((h, i) => (h ? (
+      <Link
+        key={i}
+        to={h.to}
+        className={`${LINK_CLS} absolute inset-0 z-[1]`}
+        style={{ clipPath: CLIP[i] }}
+        aria-label={h.label}
+      />
+    ) : null));
     const fig = (c, f) => (has(c)
       ? <span style={{ color: f.color }}>{pctText(c.value)}</span>
       : <span style={{ color: "var(--text-4)" }}>—</span>);
@@ -741,6 +822,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
             <span className={`${corner} left-[3px] top-[3px] sm:left-1.5 sm:top-[5px]`}>{fig(a, fa)}</span>
             <span className={`${corner} right-[3px] bottom-[3px] sm:right-1.5 sm:bottom-[5px]`}>{fig(b, fb)}</span>
           </span>
+          {halfLinks}
           {/* holds the row's one-line height */}
           <span className="invisible">0</span>
         </>
@@ -835,6 +917,8 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
       compl: meanOf(list.map((r) => r.compl)).value,
       qa: meanOf(list.map((r) => qualityCell(r))).value,
       qb: meanOf(list.map((r) => qualityCell(r, true))).value,
+      ta: meanOf(list.map((r) => r.audit?.tech)).value,
+      tk: meanOf(list.map((r) => r.audit?.kru)).value,
       conc: c == null ? null : Math.round(c * 10) / 10,
     };
   };
@@ -843,6 +927,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
     att: (v) => segmentFill(v, ATT_SEGMENTS),
     compl: (v) => toneFill(vypTone(v)),
     q: (v) => toneFill(resolvedTone(v)),
+    aud: (v) => toneFill(auditTone(v)),
     conc: (v) => toneFill(concernsTone(v)),
   };
   const avgText = (k, v) => (!isNum(v) ? "—" : k === "conc" ? String(v) : pctText(v));
@@ -864,9 +949,9 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
     );
   };
   // The quality pair as one raised tile cut corner to corner, like its cell.
-  const avgSplit = (qa, qb, big = false) => {
-    const fa = avgPaintOf("q", qa);
-    const fb = avgPaintOf("q", qb);
+  const avgSplit = (qa, qb, big = false, key = "q") => {
+    const fa = avgPaintOf(key, qa);
+    const fb = avgPaintOf(key, qb);
     if (!fa && !fb) return avgDash;
     const fig = (v, f) => (f
       ? <span style={{ color: f.color }}>{pctText(v)}</span>
@@ -930,6 +1015,10 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
         {avgTd(hint, avgTile("att", f.att))}
         {avgTd(hint, avgTile("compl", f.compl))}
         {avgTd(`${qPairTitle(f)}\n${hint}`, avgSplit(f.qa, f.qb))}
+        {avgTd([
+          `${t("overview.sr.audTech")}: ${isNum(f.ta) ? pctText(f.ta) : "—"}`,
+          `${t("overview.sr.audKru")}: ${isNum(f.tk) ? pctText(f.tk) : "—"}`, hint,
+        ].join("\n"), avgSplit(f.ta, f.tk, false, "aud"))}
         {avgTd(hint, avgTile("conc", f.conc))}
       </tr>
     );
@@ -958,7 +1047,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
         <td className="px-2 sm:px-3 py-2.5">
           <SkeletonBlock className={`h-3.5 ${SK_NAME[i % SK_NAME.length]}`} />
         </td>
-        {[0, 1, 2, 3, 4].map((j) => (
+        {[0, 1, 2, 3, 4, 5].map((j) => (
           <td key={j} className="p-0 border" style={RULE}>
             <SkeletonBlock className="h-[36px] w-full" style={{ borderRadius: 0 }} />
           </td>
@@ -1028,6 +1117,9 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
                   «sochsiz» bottom-right (`splitCell`); the hover box carries
                   both halves in full (`qualityTip`). */}
               {splitCell(r)}
+              {/* «Audit · KRU»: the day's technical audit top-left, KRU
+                  bottom-right (`auditCell`). */}
+              {auditCell(r, g.today)}
               {figTd({ tone: concernsTone(open_), target: concernsTarget(r), children: open_ })}
             </tr>
           );
@@ -1078,6 +1170,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
     { key: "att", full: t("overview.sr.colAtt"), short: t("overview.sr.colAttShort"), chips: ATT_LEGEND },
     { key: "compl", full: t("overview.sr.colCompl"), short: t("overview.sr.colComplShort"), chips: toneChips(pctBand(bands.compl)) },
     { key: "quality", full: t("overview.sr.colQuality"), short: t("overview.sr.colQualityShort"), chips: toneChips(pctBand(bands.quality)) },
+    { key: "audit", full: t("overview.sr.colAudit"), short: t("overview.sr.colAuditShort"), chips: toneChips(pctBand(AUDIT_BANDS)) },
     { key: "concerns", full: t("overview.sr.colConcerns"), short: t("overview.sr.colConcernsShort"), chips: toneChips(countBand(bands.concerns)) },
   ];
 
@@ -1142,6 +1235,14 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
                 { k: "quality", full: t("overview.sr.hairWith"), short: t("overview.sr.hairWithShort"), title: t("overview.sr.hairWithHint") },
                 { k: "qualityNoHair", full: t("overview.sr.hairWithout"), short: t("overview.sr.hairWithoutShort"), title: t("overview.sr.hairWithoutHint") },
               ]],
+              ["audit", t("overview.sr.hintAudit"), {
+                full: t("overview.sr.colAudit"), short: t("overview.sr.colAuditShort"),
+                // the day only — the 90px column has no room for «tanlangan kun»
+                cap: single?.today ? ddmm(single.today) : t(todayKey),
+              }, [
+                { k: "audit", full: t("overview.sr.audTech"), short: t("overview.sr.audTechShort"), title: t("overview.sr.audTechHint") },
+                { k: "auditKru", full: t("overview.sr.audKru"), short: t("overview.sr.audKruShort"), title: t("overview.sr.audKruHint") },
+              ]],
               ["concerns", t("overview.sr.hintConcerns"), {
                 full: t("overview.sr.colConcerns"), short: t("overview.sr.colConcernsShort"),
                 cap: t("overview.sr.capConcerns"), capShort: t("overview.sr.capConcernsShort"),
@@ -1200,7 +1301,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
             ))}
           </div>
           {anyPartial && <div>* — {t("overview.sr.partial")}</div>}
-          {(canProd || canStaff || canQuality || canConcerns) && <div>{t("overview.sr.tapHint")}</div>}
+          {(canProd || canStaff || canQuality || canConcerns || canAudits || canKru) && <div>{t("overview.sr.tapHint")}</div>}
           {reasons.length > 0 && (
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               {reasons.map((k) => {

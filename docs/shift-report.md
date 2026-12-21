@@ -892,3 +892,37 @@ badge look above:
 average, we don't need it»). `avgCards` and the keys `overview.sr.avgAll` /
 `overview.sr.avgAllSub` were deleted; each shift's gold «O'rtacha» row is the
 only average on the board, with one shift on screen or two.
+
+## «Audit · KRU» — the day's audit scores in one diagonal cell (2026-12-21)
+
+The operator, on «Smena kunligi»: «add a new column, and here put every day's
+Audit scores and KRU scores of supervisors, they all should be in one column
+like you did on the quality control».
+
+- **One column after «Sifat nazorati %»**, the quality column's diagonal cell
+  (`splitFig`, now given `tone` and `halves`): the **technical audit**'s score
+  top-left, **KRU**'s bottom-right, of the brigadir's SHIFT-DAY — the day the
+  page's stepper picked, else the shift's today (the «Davomat» day; the header
+  prints it). A half with no audit that day is «—»; both empty is a plain «—».
+- **Technical audit** = the day's audits credited to the unit's cells exactly
+  as «Brigadirlar reytingi»' «Texnik audit» credits them
+  (`tech_audit.unit_ratings`), averaged. **KRU** = «KRU auditlari»' own rule
+  (`kru_audits.unit_days`): each production place (cell or the brigadir's room)
+  averages its audits of the day, the brigadir is the plain average of those
+  places; AXO, the other places and a brigadir only Verifix holds are left out;
+  units are Verifix's, as on that page. Both read only what the panel sync kept
+  (every two hours) — no panel call from the board. A failure blanks the
+  column, never the board.
+- **Bands** ≥90 green · 80–89 yellow · <80 red (`statusBands.AUDIT_BANDS`,
+  fixed, not on the bands editor; 80 = the KRU KPI line). Printed in the legend.
+- **Payload**: each row's `audit` = `{"tech": …, "kru": …}`, each
+  `shift_report.audit_half` → `value` (a fraction, like every % here), `score`
+  (0–100, one decimal), `audits`, `places` (KRU). A payload without it draws «—».
+- **Hover box**: per half its name, score, how many audits (and places for
+  KRU), or «Bu kuni audit bo'lmagan». **Each triangle is its own link**
+  (clipped to its half, so the diagonal is the boundary): the technical audit
+  opens «Auditlar» on that day and brigadir (`auditsLink` → `?from&to&brig`),
+  KRU opens «KRU auditlari» (`kruAuditsLink` → `?from&to&unit=m:<id>`); both
+  pages read those once as their first period and filter.
+- Sortable by either half (lanes «audit» / «KRU»); the «O'rtacha» rows average
+  each half over the brigadirs who had an audit that day.

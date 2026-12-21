@@ -86,6 +86,15 @@ class KruAuditsTest(unittest.TestCase):
         self.assertEqual(row["avg"], 86.3)                    # (97 + 92 + 70) ÷ 3
         self.assertEqual([v["score"] for v in row["visits"]], [97.0, 92.0, 70.0])
 
+    def test_a_brigadirs_day_for_the_shift_report(self):
+        # «Smena hisoboti»' «Audit · KRU»: a unit's day = its places' averages
+        # averaged; AXO's 50 on 9422's code is never the brigadir's.
+        U = kru.unit_days(self.db, D1, D2)
+        self.assertEqual(U[(7, date(2026, 12, 3))]["score"], 97.0)
+        self.assertEqual(U[(7, date(2026, 12, 5))]["score"], 100.0)
+        self.assertEqual(U[(9, date(2026, 12, 6))]["score"], 85.0)
+        self.assertNotIn((7, date(2026, 12, 4)), U)
+
     def test_a_100_percent_audit_counts(self):
         A = kru.analysis(self.db, D1, D2, _f())
         row = next(r for r in A["map"] if r["key"] == "c:2811")

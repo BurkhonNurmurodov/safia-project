@@ -143,6 +143,11 @@ export const CONCERN_BANDS = { ok: 5, warn: 20 };
 // moved by an admin from the page's own header like every band here.
 export const ONTIME_BANDS = { ok: 95, warn: 85 };
 export const ontimeTone = (v) => pctTone(v, ACTIVE.ontime);
+// An audit score (the technical audit, KRU) — ≥90 green, 80–89 yellow, below
+// red: 80 is «Brigadirlar KPI»' KRU line and «KRU auditlari»' target. Fixed,
+// like Davomat's family; «Smena hisoboti»' «Audit · KRU» (2026-12-21).
+export const AUDIT_BANDS = Object.freeze({ ok: 90, warn: 80 });
+export const auditTone = (v) => pctTone(v, AUDIT_BANDS);
 export const concernsTone = (n) => {
   if (n === null || n === undefined || Number.isNaN(n)) return null;
   return n <= ACTIVE.concerns.ok ? "ok" : n <= ACTIVE.concerns.warn ? "warn" : "bad";

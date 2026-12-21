@@ -526,6 +526,27 @@ def analysis(db: Session, d1: date, d2: date, f: dict) -> dict:
     }
 
 
+def unit_days(db: Session, d1: date, d2: date) -> dict[tuple[int, date], dict]:
+    """«Smena hisoboti»' «Audit · KRU» column (docs/shift-report.md, 2026-12-21):
+    {(unit id, day): {"score", "audits", "places"}} — a brigadir's KRU score of
+    ONE day by this page's rules: each production place (a cell, a brigadir's
+    room) averages its audits of the day, the brigadir is the plain average of
+    those places. AXO, the other places and a brigadir only Verifix holds (no
+    unit here) are left out. Scores 0–100, unrounded."""
+    P = Places(db, d2)
+    per: dict = defaultdict(lambda: defaultdict(list))
+    for s in _audits(db, d1, d2, {}, P)["places"].values():
+        p = s["place"]
+        if p["kind"] not in ("cell", "room") or p.get("manager_id") is None:
+            continue
+        for v in s["visits"]:
+            if v["score"] is not None:
+                per[(p["manager_id"], v["day"])][p["key"]].append(v["score"])
+    return {k: {"score": mean(sum(x) / len(x) for x in places.values()),
+                "audits": sum(len(x) for x in places.values()), "places": len(places)}
+            for k, places in per.items()}
+
+
 # ── the register ──────────────────────────────────────────────────────────────
 
 def rows(db: Session, d1: date, d2: date, f: dict, q: str = "", sort: str = "day", desc: bool = True,

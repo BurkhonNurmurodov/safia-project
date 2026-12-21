@@ -19,6 +19,7 @@ import { shopLabel } from "../components/audits/auditUtil";
 import { cellLabel } from "../utils/cellName";
 import { givenInitial } from "../utils/personName";
 import api from "../utils/api";
+import { dayParam } from "../utils/scopeLinks";
 import { useAuth } from "../context/AuthContext";
 import { useTranslit } from "../utils/transliterate";
 import { useAuT, fill } from "./auditsText";
@@ -71,9 +72,18 @@ export default function Audits() {
   }, [kindParam, viewParam, navigate]);
 
   const today = localISO(new Date());
-  const [dateFrom, setDateFrom] = useState(monthStart);
-  const [dateTo, setDateTo] = useState(today);
-  const [f, setF] = useState(NO_FILTERS);
+  // A link may open it on a span and one brigadir (`auditsLink` — «Smena
+  // hisoboti»' «Audit · KRU», 2026-12-21): read once, as the first state.
+  const linked = (() => {
+    const a = dayParam(params, "from"), b = dayParam(params, "to");
+    return a && b && a <= b ? [a, b] : null;
+  })();
+  const [dateFrom, setDateFrom] = useState(() => linked?.[0] || monthStart());
+  const [dateTo, setDateTo] = useState(() => linked?.[1] || today);
+  const [f, setF] = useState(() => {
+    const id = Number(params.get("brig"));
+    return Number.isInteger(id) && id > 0 ? { ...NO_FILTERS, manager: [id] } : NO_FILTERS;
+  });
   const [q, setQ] = useState("");
 
   // The server says what this viewer may see: a technologist the technical

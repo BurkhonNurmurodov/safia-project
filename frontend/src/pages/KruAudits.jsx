@@ -17,6 +17,7 @@ import KruAnalysis from "../components/kru/KruAnalysis";
 import { NO_FILTERS, fmtDay, placeLabel, unitLabel } from "../components/kru/kruUtil";
 import { fmtAt } from "./admin/VerifixParity";
 import api from "../utils/api";
+import { dayParam } from "../utils/scopeLinks";
 import { useAuth } from "../context/AuthContext";
 import { useTranslit } from "../utils/transliterate";
 import { useKruT, fill } from "./kruText";
@@ -55,9 +56,18 @@ export default function KruAudits() {
   const setView = (v) => setParams((p) => { const n = new URLSearchParams(p); n.set("v", v); return n; }, { replace: true });
 
   const today = localISO(new Date());
-  const [dateFrom, setDateFrom] = useState(monthStart);
-  const [dateTo, setDateTo] = useState(today);
-  const [f, setF] = useState(NO_FILTERS);
+  // A link may open it on a span and one unit (`kruAuditsLink` — «Smena
+  // hisoboti»' «Audit · KRU», 2026-12-21): read once, as the first state.
+  const linked = (() => {
+    const a = dayParam(params, "from"), b = dayParam(params, "to");
+    return a && b && a <= b ? [a, b] : null;
+  })();
+  const [dateFrom, setDateFrom] = useState(() => linked?.[0] || monthStart());
+  const [dateTo, setDateTo] = useState(() => linked?.[1] || today);
+  const [f, setF] = useState(() => {
+    const u = params.get("unit");
+    return /^m:\d+$/.test(u || "") ? { ...NO_FILTERS, unit: [u] } : NO_FILTERS;
+  });
   const [q, setQ] = useState("");
   const [how, setHow] = useState(false);
   const period = { date_from: dateFrom, date_to: dateTo };

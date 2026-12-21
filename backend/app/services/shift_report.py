@@ -399,12 +399,28 @@ def att_cell(acc: Optional[dict], has_cells: bool) -> dict:
     }
 
 
+def audit_half(scores: Optional[list], audits: Optional[int] = None,
+               places: Optional[int] = None) -> dict:
+    """One half of «Audit · KRU» (2026-12-21): the day's score as a FRACTION,
+    like every % on the board (97.5 → 0.975), with what it is counted from.
+    No audit that day → `value` None and no reason: nothing is missing, the
+    auditors simply did not come."""
+    xs = [float(x) for x in (scores or []) if x is not None]
+    if not xs:
+        return {"value": None, "audits": 0, "places": 0}
+    v = sum(xs) / len(xs)
+    return {"value": round(v / 100, 4), "score": round(v, 1),
+            "audits": audits if audits is not None else len(xs),
+            "places": places}
+
+
 def row(unit, load: dict, compl: dict, quality: dict, open_concerns: int,
         att: Optional[dict] = None, quality_hair: Optional[dict] = None,
         quality_since: Optional[dict] = None,
         quality_work: Optional[dict] = None,
         quality_work_nohair: Optional[dict] = None,
-        quality_box: Optional[dict] = None) -> dict:
+        quality_box: Optional[dict] = None,
+        audit: Optional[dict] = None) -> dict:
     return {
         "manager_id": unit.id,
         "name": unit.name,
@@ -430,4 +446,7 @@ def row(unit, load: dict, compl: dict, quality: dict, open_concerns: int,
         # and what is left from the months before
         "quality_box": quality_box,
         "concerns": {"open": int(open_concerns or 0)},
+        # «Audit · KRU» — the day's technical audit and KRU scores,
+        # {"tech": audit_half, "kru": audit_half}
+        "audit": audit or {"tech": audit_half(None), "kru": audit_half(None)},
     }

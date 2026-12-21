@@ -37,9 +37,9 @@ from app.models import Attendance, LeaderConcern, Manager
 from app.permissions import page_allowed, require_page
 from app.routers import production
 from app.routers.workers import _py_on_leave
-from app.services import (cell_hours, leader_register, live_overview, live_staff,
+from app.services import (cell_hours, kru_audits, leader_register, live_overview, live_staff,
                           quality_attribution, quality_baseline, shared_build,
-                          shift_report,
+                          shift_report, tech_audit,
                           verifix_live, zagruzka_source)
 from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 
@@ -379,6 +379,40 @@ def _compute(db: Session, units: list, note, now, windows, picked=None) -> dict:
         log.exception("shift-report: the actual clock could not be read")
         clocks = {}
 
+    # ── Audit · KRU — each unit's technical audit and KRU scores on its
+    # shift-day (the operator, 2026-12-21: «put everyday's Audit scores and KRU
+    # scores … in one column like the quality control»). The technical audit is
+    # «Brigadirlar reytingi»' «Texnik audit» (`tech_audit.unit_ratings`: the
+    # day's audits of the unit's cells), KRU is «KRU auditlari»' own reading
+    # (`kru_audits.unit_days`: places averaged, then the brigadir). Both read
+    # only what the panel sync KEPT. A failure costs the column, never the board.
+    tech_by: dict = {}
+    kru_by: dict = {}
+    if order:
+        a1 = min(days[s][0] for s in order)
+        a2 = max(days[s][0] for s in order)
+        try:
+            with db.begin_nested():
+                ratings, _missing = tech_audit.unit_ratings(db, a1, a2)
+                for mid, xs in ratings.items():
+                    for d, v in xs:
+                        tech_by.setdefault((mid, d), []).append(v)
+        except Exception:  # noqa: BLE001
+            log.exception("shift-report: the technical audit could not be read")
+            tech_by = {}
+        try:
+            with db.begin_nested():
+                kru_by = kru_audits.unit_days(db, a1, a2)
+        except Exception:  # noqa: BLE001
+            log.exception("shift-report: KRU could not be read")
+            kru_by = {}
+
+    def audit_of(mid: int, day) -> dict:
+        k = kru_by.get((mid, day))
+        return {"tech": shift_report.audit_half(tech_by.get((mid, day))),
+                "kru": shift_report.audit_half([k["score"]], k["audits"], k["places"])
+                if k else shift_report.audit_half(None)}
+
     for s in order:
         today, yesterday = days[s]
         out["shifts"].append({
@@ -404,6 +438,7 @@ def _compute(db: Session, units: list, note, now, windows, picked=None) -> dict:
                      "nohair": shift_report.box_half(q_since_kept.get(m.id), q_past_kept.get(m.id),
                                                      (q_past_open.get(m.id) or {}).get("nohair")
                                                      if q_past_on else None)},
+                    audit_of(m.id, today),
                 )
                 for m in groups[s]
             ],
