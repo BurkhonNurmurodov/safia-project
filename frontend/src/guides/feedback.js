@@ -1,7 +1,8 @@
 // A guide's feedback form — its LAST section, the same in every guide
 // (2026-12-21, the operator: «at the end of each guide website, we should let
 // readers to leave feedback if they wanna suggest or saw some errors, and
-// rating out of 5 star»).
+// rating out of 5 star»; plain feedback — «Fikr», the first and default
+// kind — added the same day: «shunchaki feedback ham bera olishi kk»).
 //
 // ONE block for all the guides, put into each document as it is opened
 // (`withFeedback`, pages/EducationGuide.jsx) — never copied into a guide.html.
@@ -21,10 +22,11 @@
 const T = {
   uz: {
     k: "Fikr-mulohaza", h: "Qoʻllanma sizga foydali boʻldimi?",
-    lead: "Baholang, taklifingizni yoki koʻzingizga tushgan xatoni yozing — mualliflar har birini oʻqib chiqadi.",
+    lead: "Baholang, fikringizni, taklifingizni yoki koʻzingizga tushgan xatoni yozing — mualliflar har birini oʻqib chiqadi.",
     rate: "Bahoingiz", stars: ["Yomon", "Qoniqarsiz", "Oʻrtacha", "Yaxshi", "Aʼlo"], star: "{n} yulduz — {l}",
     had: "Avval {n} ★ qoʻygansiz — oʻzgartirishingiz mumkin.",
-    kind: "Nima haqida?", idea: "Taklif", error: "Xato",
+    kind: "Nima haqida?", comment: "Fikr", idea: "Taklif", error: "Xato",
+    phComment: "Qoʻllanma haqida fikringizni yozing.",
     phIdea: "Qoʻllanmani qanday yaxshilash mumkin?",
     phError: "Xato qayerda? Masalan: boʻlim nomi va nima notoʻgʻri yozilgan.",
     who: "Fikringiz ismingiz bilan yuboriladi.", send: "Yuborish", sending: "Yuborilmoqda…",
@@ -33,10 +35,11 @@ const T = {
   },
   uzc: {
     k: "Фикр-мулоҳаза", h: "Қўлланма сизга фойдали бўлдими?",
-    lead: "Баҳоланг, таклифингизни ёки кўзингизга тушган хатони ёзинг — муаллифлар ҳар бирини ўқиб чиқади.",
+    lead: "Баҳоланг, фикрингизни, таклифингизни ёки кўзингизга тушган хатони ёзинг — муаллифлар ҳар бирини ўқиб чиқади.",
     rate: "Баҳоингиз", stars: ["Ёмон", "Қониқарсиз", "Ўртача", "Яхши", "Аъло"], star: "{n} юлдуз — {l}",
     had: "Аввал {n} ★ қўйгансиз — ўзгартиришингиз мумкин.",
-    kind: "Нима ҳақида?", idea: "Таклиф", error: "Хато",
+    kind: "Нима ҳақида?", comment: "Фикр", idea: "Таклиф", error: "Хато",
+    phComment: "Қўлланма ҳақида фикрингизни ёзинг.",
     phIdea: "Қўлланмани қандай яхшилаш мумкин?",
     phError: "Хато қаерда? Масалан: бўлим номи ва нима нотўғри ёзилган.",
     who: "Фикрингиз исмингиз билан юборилади.", send: "Юбориш", sending: "Юборилмоқда…",
@@ -45,10 +48,11 @@ const T = {
   },
   ru: {
     k: "Обратная связь", h: "Пособие было вам полезно?",
-    lead: "Поставьте оценку, напишите предложение или ошибку, которую заметили, — авторы прочитают каждое.",
+    lead: "Поставьте оценку, напишите отзыв, предложение или ошибку, которую заметили, — авторы прочитают каждое.",
     rate: "Ваша оценка", stars: ["Плохо", "Слабо", "Средне", "Хорошо", "Отлично"], star: "{n} из 5 — {l}",
     had: "Вы уже поставили {n} ★ — оценку можно изменить.",
-    kind: "О чём?", idea: "Предложение", error: "Ошибка",
+    kind: "О чём?", comment: "Отзыв", idea: "Предложение", error: "Ошибка",
+    phComment: "Напишите, что вы думаете о пособии.",
     phIdea: "Как можно улучшить пособие?",
     phError: "Где ошибка? Например: раздел и что написано неверно.",
     who: "Отзыв отправляется с вашим именем.", send: "Отправить", sending: "Отправляем…",
@@ -57,10 +61,11 @@ const T = {
   },
   en: {
     k: "Feedback", h: "Was this guide useful?",
-    lead: "Rate it, and write a suggestion or an error you noticed — the authors read every one.",
+    lead: "Rate it, and share your thoughts, a suggestion or an error you noticed — the authors read every one.",
     rate: "Your rating", stars: ["Poor", "Fair", "Average", "Good", "Excellent"], star: "{n} of 5 — {l}",
     had: "You rated it {n} ★ — you can change it.",
-    kind: "What about?", idea: "Suggestion", error: "Error",
+    kind: "What about?", comment: "Feedback", idea: "Suggestion", error: "Error",
+    phComment: "Tell us what you think of this guide.",
     phIdea: "How could this guide be better?",
     phError: "Where is the error? E.g. the section and what is wrong.",
     who: "Your name is sent with your feedback.", send: "Send", sending: "Sending…",
@@ -108,7 +113,7 @@ const CSS = `<style id="gfb-css">
 [data-theme=light] .gfb-msg[data-tone=ok]{color:#0F6B41}
 .gfb-s:focus-visible,.gfb-kb:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .gfb + .foot{border-top:0}
-@media (max-width:560px){.gfb-s{width:48px;height:48px}.gfb-s svg{width:36px;height:36px}.gfb-kd{justify-self:stretch}.gfb-kb{flex:1}.gfb-go{width:100%;justify-content:center}}
+@media (max-width:560px){.gfb-s{width:48px;height:48px}.gfb-s svg{width:36px;height:36px}.gfb-kd{justify-self:stretch}.gfb-kb{flex:1 1 auto;padding:0 12px}.gfb-go{width:100%;justify-content:center}}
 @media (prefers-reduced-motion:reduce){.gfb *{transition:none!important}}
 </style>`;
 
@@ -126,7 +131,7 @@ const SECTION = `<section class="band gfb" id="gfb" aria-labelledby="gfb-h">
 </div>
 <div class="gfb-sep"></div>
 <span class="gfb-lb" id="gfb-kl" data-t="kind"></span>
-<div class="gfb-kd" role="radiogroup" aria-labelledby="gfb-kl"><button type="button" role="radio" class="gfb-kb" data-k="idea" data-t="idea"></button><button type="button" role="radio" class="gfb-kb" data-k="error" data-t="error"></button></div>
+<div class="gfb-kd" role="radiogroup" aria-labelledby="gfb-kl"><button type="button" role="radio" class="gfb-kb" data-k="comment" data-t="comment"></button><button type="button" role="radio" class="gfb-kb" data-k="idea" data-t="idea"></button><button type="button" role="radio" class="gfb-kb" data-k="error" data-t="error"></button></div>
 <textarea class="gfb-t" rows="4" maxlength="${FEEDBACK_MAX}" aria-labelledby="gfb-kl"></textarea>
 <div class="gfb-row"><span data-t="who"></span><span class="gfb-n" aria-hidden="true"></span></div>
 <div class="gfb-act"><button type="submit" class="btn gfb-go"></button><p class="gfb-msg" role="status" aria-live="polite"></p></div>
@@ -150,7 +155,7 @@ const SCRIPT = `<script id="gfb-js">
       kinds = [].slice.call(box.querySelectorAll('.gfb-kb')), ta = box.querySelector('.gfb-t'),
       sv = box.querySelector('.gfb-sv'), hadEl = box.querySelector('.gfb-had'), cnt = box.querySelector('.gfb-n'),
       go = box.querySelector('.gfb-go'), msgEl = box.querySelector('.gfb-msg');
-  var L = 'uz', rating = null, had = null, touched = false, hover = 0, kind = 'idea',
+  var L = 'uz', rating = null, had = null, touched = false, hover = 0, kind = 'comment',
       busy = false, msg = null, seq = 0, timer = 0, wrote = false;
   try { L = FROM_IMS[localStorage.getItem('lang')] || 'uz'; } catch (e) {}
   function t() { return T[L] || T.uz; }
@@ -172,7 +177,7 @@ const SCRIPT = `<script id="gfb-js">
       var on = b.getAttribute('data-k') === kind;
       b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1;
     });
-    ta.placeholder = kind === 'error' ? x.phError : x.phIdea;
+    ta.placeholder = x[kind === 'error' ? 'phError' : kind === 'idea' ? 'phIdea' : 'phComment'];
     cnt.textContent = ta.value.length + ' / ' + MAX;
     go.textContent = busy ? x.sending : x.send;
     go.disabled = busy;

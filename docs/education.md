@@ -551,7 +551,10 @@ star».
   languages from the same `{source: 'ims', lang}` messages (and a pick on the
   guide's own switch). A new guide gets it with nothing to do.
 - **The form**: 1–5 stars (a radio group, ← → walk it; the word under them —
-  «Yomon … Aʼlo»), «Nima haqida?» — Taklif / Xato — and a box of up to 2,000
+  «Yomon … Aʼlo»), «Nima haqida?» — Fikr / Taklif / Xato, «Fikr» (plain
+  feedback, `comment`) first and picked by default, added the same day on the
+  operator's «shunchaki feedback ham bera olishi kk»; each has its own
+  placeholder — and a box of up to 2,000
   characters, «Yuborish». Either the stars or a text is enough («Yulduzni
   tanlang yoki fikr yozing» otherwise). A reader who rated before sees their
   stars and «Avval 4 ★ qoʻygansiz — oʻzgartirishingiz mumkin». The name goes
@@ -566,7 +569,9 @@ star».
 - **Stored** (`routers/education_guides.py`, keyed by the guide's SLUG — two
   materials may open one guide): `guide_ratings` — ONE per profile per guide,
   changed in place (the profile is `identity.viewer_profile_key`, «tg:<id>»
-  without one); `guide_notes` — every remark, `kind` idea · error, the
+  without one); `guide_notes` — every remark, `kind` comment · idea · error
+  (none sent = comment; `KINDS` and the form's buttons are checked against
+  each other by the tests), the
   language the guide was read in, `done_at` / `done_by`. A send with stars
   and text writes both; without stars the old rating stays.
 - **Who sees what**: everybody who opens the guides (page key
@@ -578,8 +583,8 @@ star».
   fikr», the line and the card's ⋮ «Baholar va fikrlar» open
   `components/education/GuideFeedbackModal.jsx` — the score with how the stars
   fall (`RankRow`, only once somebody rated), Kutmoqda / Koʻrib chiqilgan /
-  Hammasi, each remark with its author's avatar, their own stars, Taklif /
-  Xato, the language read in, «Koʻrib chiqildi» (⋮: back to waiting, delete).
+  Hammasi, each remark with its author's avatar, their own stars, Fikr /
+  Taklif / Xato, the language read in, «Koʻrib chiqildi» (⋮: back to waiting, delete).
 - **Endpoints**: `GET /api/education/guides/{slug}/feedback/me`, `POST
   …/{slug}/feedback` (`rating`, `kind`, `text`, `lang`), `GET
   …/feedback/summary` (`{guides: {slug: {avg, count[, notes, open]}},

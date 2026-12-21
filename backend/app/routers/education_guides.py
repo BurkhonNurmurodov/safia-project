@@ -11,8 +11,9 @@ this API itself: it hands the form to the page around it
 
 - A reader rates a guide 1–5 stars — ONE rating per profile per guide, changed
   in place (`guide_ratings`). The guide's score is the plain mean.
-- A reader writes a remark — a suggestion (`idea`) or an error they saw
-  (`error`) — as many as they like (`guide_notes`), their name attached.
+- A reader writes a remark — plain feedback (`comment`, the form's default),
+  a suggestion (`idea`) or an error they saw (`error`) — as many as they like
+  (`guide_notes`), their name attached. A remark sent with no kind is feedback.
 - Everybody who may open the guides (page key `education-materials`) rates,
   writes and sees each guide's score on its card. The REMARKS are read only by
   the materials' managers (`page.admin.education`, the ones who edit
@@ -38,7 +39,7 @@ from app.routers.assessment import _clean, _iso, _now, _who
 router = APIRouter(prefix="/api/education/guides", tags=["education"])
 PAGE = require_page("education-materials")
 
-KINDS = ("idea", "error")
+KINDS = ("comment", "idea", "error")
 MAX_TEXT = 2000
 LANGS = ("uz", "uz_cyrl", "ru", "en")
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -86,7 +87,7 @@ def send_feedback(slug: str, body: dict = Body(...), db: Session = Depends(get_d
         if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
             _refuse(400, "bad_rating", "A rating is 1 to 5 stars.")
     text = _clean(body.get("text") if isinstance(body.get("text"), str) else "", MAX_TEXT)
-    kind = body.get("kind") or "idea"
+    kind = body.get("kind") or "comment"
     if kind not in KINDS:
         _refuse(400, "bad_kind", "Unknown kind.")
     if rating is None and not text:

@@ -198,7 +198,7 @@ export default function EducationGuide() {
           ref={frame}
           srcDoc={doc}
           title={title}
-          onLoad={post}
+          onLoad={() => post()}
           className="block h-full w-full border-0"
           style={{ background: "transparent" }}
         />

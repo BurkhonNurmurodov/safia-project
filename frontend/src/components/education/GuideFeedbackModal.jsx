@@ -19,6 +19,10 @@ import { Chip, errText, fill, fmtDateTime } from "../assessment/assessmentUtil";
 // traffic-light palette; the gold readers tapped at the end of the guide.
 const STAR = "#F5B14C";
 
+// A remark's kind as its chip names it — plain feedback, a suggestion, an error.
+const KIND_ICON = { comment: MessageSquareText, idea: Lightbulb, error: Bug };
+const KIND_LABEL = { comment: "fbComment", idea: "fbIdea", error: "fbError" };
+
 /** `n` of 5 stars, filled up to the rounded figure. */
 export function Stars({ n, size = 12, label }) {
   const full = Math.round(n || 0);
@@ -142,7 +146,7 @@ export default function GuideFeedbackModal({ slug, title, lang, onClose, T }) {
                               <span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{fmtDateTime(n.created_at)}</span>
                             </div>
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              <Chip icon={n.kind === "error" ? Bug : Lightbulb}>{n.kind === "error" ? T.fbError : T.fbIdea}</Chip>
+                              <Chip icon={KIND_ICON[n.kind] || MessageSquareText}>{T[KIND_LABEL[n.kind]] || T.fbComment}</Chip>
                               {n.lang && T.fbLangs[n.lang] && <Chip icon={Languages} title={T.fbLangTip}>{T.fbLangs[n.lang]}</Chip>}
                             </div>
                             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed" style={{ color: "var(--text-1)" }}>{n.text}</p>

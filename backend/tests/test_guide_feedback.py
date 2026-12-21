@@ -11,7 +11,9 @@ server: ONE rating per reader per guide, changed in place; every remark kept;
 the score is the mean of the readers' ratings; a remark is marked handled and
 back; the reader's own stars ride on each of their remarks.
 """
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 try:
@@ -60,6 +62,13 @@ class RulesTest(unittest.TestCase):
                                  (400, code), body)
         db.add.assert_not_called()
         db.commit.assert_not_called()
+
+    def test_the_form_offers_exactly_the_kinds_the_server_takes(self):
+        # The form's buttons (guides/feedback.js) and KINDS move together:
+        # a button the server refuses would lose a reader's note at «Send».
+        js = (Path(__file__).resolve().parents[2] / "frontend/src/guides/feedback.js").read_text("utf-8")
+        self.assertEqual(tuple(re.findall(r'data-k="([a-z]+)"', js)), r.KINDS)
+        self.assertIn("kind = '" + r.KINDS[0] + "'", js)   # the first button is the default
 
     def test_the_remarks_are_the_managers_alone(self):
         db = mock.MagicMock()
@@ -113,7 +122,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual((d["avg"], d["count"]), (3.5, 2))
         self.assertEqual(d["dist"], {"5": 1, "4": 0, "3": 0, "2": 1, "1": 0})
         self.assertEqual([(n["author"], n["kind"], n["text"], n["lang"], n["rating"]) for n in d["notes"]], [
-            ("Vali", "idea", "Video qoʻshing", None, 2),                 # newest first, trimmed, unknown lang dropped
+            ("Vali", "comment", "Video qoʻshing", None, 2),              # newest first, trimmed, unknown lang dropped, no kind = feedback
             ("Ali", "error", "Rasm xato", "uz", 5),
         ])
 
