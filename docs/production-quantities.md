@@ -1557,6 +1557,10 @@ manual ones». Asked, they chose ПЛАН = the line's «SAP reja», from today.
   (`LOCK_UNITS`, `LOCK_UNIT_FROM` 21 Dec), «Manba» hidden (`MANBA_HIDDEN`) and
   the «SAP reja» mirror (`sap_mirror.UNITS`), so his two load cards agree.
   Named as the code spells him and as the operator did (`_NIYOZOV`).
+- **…and Artikova Masuda's units, both shifts (№2 and №32), from 2026-12-21
+  (v4.972.0).** The operator: «do it For Arikova Masuda» — the same three:
+  lock from 21 Dec, «Manba» hidden, «SAP reja» mirrored (`_ARTIKOVA`; a name
+  match covers both her units, since the shift-2 one carries her name too).
 
 ## «SAP reja» from «Manba» — a trial on four units: Talipova Mamura, Erkanboyev Zafarjon, Abdukarimov Sanjar, Aripova Manzura (2026-12-15)
 

@@ -444,3 +444,17 @@ class NiyozovLock(unittest.TestCase):
             self.assertTrue(sap_qty.locks_on(db, 10, date(2026, 12, 21)), name)
             self.assertTrue(sap_qty.manba_hidden(db, 10), name)
             self.assertTrue(sap_mirror.applies(db, 10, {"role": "supervisor"}), name)
+
+
+class ArtikovaLock(unittest.TestCase):
+    """Artikova Masuda's units (both shifts): locked from 21 Dec, «Manba»
+    withheld, «SAP reja» mirrored — Cyrillic or Latin, with or without a suffix."""
+
+    def test_all_three(self):
+        from app.services import sap_mirror
+        for name in ("Артикова Масуда", "Artikova Masuda", "Artikova Masuda 2-smena"):
+            db = NS(get=lambda _cls, mid, n=name: NS(name=n) if mid == 10 else None, info={})
+            self.assertFalse(sap_qty.locks_on(db, 10, date(2026, 12, 20)), name)
+            self.assertTrue(sap_qty.locks_on(db, 10, date(2026, 12, 21)), name)
+            self.assertTrue(sap_qty.manba_hidden(db, 10), name)
+            self.assertTrue(sap_mirror.applies(db, 10, {"role": "supervisor"}), name)
