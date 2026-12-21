@@ -8,10 +8,11 @@ Open by default to top-managers, shift-managers, brigadirs and leaders
 rulings of 2026-12-21, asked one by one over a design canvas
 (claude.ai artifact `e1b73c1e-16a2-458a-a697-7d394cba1a51`).
 
-**Telegram notifications are ON HOLD.** Nothing is sent to anybody until the
-operator brings top management's permission (the operator: «for now we don't
-need notifications. I'll tell you after getting a permission from the top
-management»). The page is the whole feature until then.
+**Telegram notifications were ON HOLD until 2026-12-21** (the operator: «for
+now we don't need notifications. I'll tell you after getting a permission from
+the top management»). The same day: «Ok now we start building the
+notifications» — see «The shift-start notices» at the end of this file. Until
+the operator approves the message, only the TEST is sent, to the operator.
 
 ### What Verifix gives
 
@@ -268,5 +269,52 @@ folded name, then surname + first name — `kelish.same_person`), and /kelish
 draws a small lime stethoscope in that day's square and «Klinika» in the
 worker's week sheet. Nothing about the list's marks changes.
 
-**Still no Telegram notifications** — the operator's standing word; nothing in
-the app sends one.
+No Telegram notifications came with the app — see «The shift-start notices»
+below for the ones being built.
+
+## The shift-start notices (2026-12-21, v4.971.0 — the message and its TEST only)
+
+The operator's brief, once the hold was lifted: «Everyday, at the start of the
+shift each leader gets a list of approaching med check per workers in their
+cell. Each brigadir receives a list per their cells summed … The message should
+be a rich message». The design was drawn first on the canvas (frames
+«Telegram — lider» / «Telegram — brigadir»); asked to check it on a real phone
+(«Send me test messages through telegram to check»), the message was built and
+sent as a TEST. **Nobody but the tester receives anything yet: there is no
+schedule.** The send at each shift's start waits for the operator's word on the
+message.
+
+- **`services/med_notice.py` decides, `services/med_notice_rich.py` draws**
+  (pure, the `leader_unit_rich` pattern: an `L` dict in four languages, the
+  heading's icon the worst group, a key/value fact table, three columns and
+  short names for a phone, a plain-HTML `classic` fallback). The lists are read
+  off `med_check.board` over every production cell, so the message and the page
+  judge a worker by one rule.
+- **The groups — what to do TODAY** (`med_notice.kind`): 🔴 «Liniyadan
+  chiqarib, klinikaga» — no valid check (a «Klinikaga bordi» worker too, marked
+  ⏳: they may not work while the result is on its way), days since it ended;
+  🟠 «Muddat o'tdi — bugun borsin» — the last day to go has passed, the check
+  still runs (a visit with no result in 14 days joins it), days it has left;
+  🟡 «5 kun ichida borsin» — the last day to go and the days to it («bugun» on
+  the day). Then two COUNTS, never names: «Natija kutilmoqda» (dated workers
+  marked «Klinikaga bordi») and «Verifix'da sanasi yo'q» (no date, marked or not
+  — they stand apart as on the page). A group past `CAP` (15) names its first
+  15 and says «+ yana N xodim».
+- **A leader** gets every worker of the cells they run (`cells.leader_id`,
+  «Boshqaruvchi»); a leader of several cells sees each name's cell code. **A
+  brigadir** gets a tally per cell («Yacheyka · lider» × 🔴 🟠 🟡, «Jami»),
+  then the 🔴 and 🟠 NAMES with their cell, and the 🟡 as one line — the
+  leaders hold those names; six cells of them would run to 40 rows. A leader or
+  brigadir with nobody due is not in the result (nobody is told «nothing»).
+- One button under the message, «Ro'yxatni ochish» → `/med-check/today`
+  («Bugun»), a web_app button like the day digest's.
+- **The test** (`med_notice.send_test_to`): an intro naming whose lists they
+  are, today's richest leader list and brigadir list (every group present
+  first, then the most workers), and a line saying whether each went out as a
+  rich message or as plain text. Two doors: ONCE to the operator at deploy
+  (`med_notice.send_test`, flag `med_notice_test_dm_2026_12_21_v1`, claimed
+  before sending so a blue-green twin sends nothing, production only — ⚠
+  TEMPORARY, delete it and its call in BOTH entrypoints once the flag is set),
+  and `/medtest` in the bot for an admin, any time.
+- Not built: the schedule at each cell's shift start, the «Sozlamalar» switch,
+  the bell entry.

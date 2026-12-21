@@ -1379,6 +1379,10 @@ async def lifespan(app: FastAPI):
     # the operator once, then everyone on his press (⚠ TEMPORARY, with the module).
     from app.services import password_notice_tg
     later(password_notice_tg.send_test)
+    # «Tibbiy ko'rik» shift-start notices: today's real leader and brigadir
+    # lists to the operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
+    from app.services import med_notice
+    later(med_notice.send_test)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

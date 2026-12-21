@@ -6573,6 +6573,20 @@ def _buttontest_cmd(message: types.Message):
     button_test.run(tid, lang)
 
 
+@bot.message_handler(commands=["medtest"])
+def _medtest_cmd(message: types.Message):
+    """«Tibbiy ko'rik» shift-start notices — today's richest leader list and
+    brigadir list, sent to the admin who asks and nobody else
+    (services/med_notice.send_test_to). Admins only: the lists are real."""
+    tid = message.from_user.id
+    lang = _get_lang(tid)
+    if tid not in _admin_ids():
+        bot.send_message(message.chat.id, _msg(lang, "unknown_command"))
+        return
+    from app.services import med_notice
+    med_notice.send_test_to(tid, lang)
+
+
 # ── The call forecast card's old buttons («Tasdiqlash» / «O'zgartirish») ─────
 # Retired the day they shipped (services/forecast_answer). A card sent with
 # them still has them: a tap records nothing, says so, and takes the buttons
