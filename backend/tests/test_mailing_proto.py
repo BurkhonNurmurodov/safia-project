@@ -90,3 +90,55 @@ class Guard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoCheck(unittest.TestCase):
+    """The card's check run by itself (2026-12-21): once when none was ever
+    stored, again after a refused certificate — throttled, never raising."""
+
+    def setUp(self):
+        self._lp, self._rp = M.last_probe, M.run_probe
+        self.stored = None
+        self.runs = 0
+
+        def run(_db):
+            self.runs += 1
+            self.stored = {"at": datetime.now(timezone.utc).isoformat(),
+                           "imap": {"ok": True}, "smtp": {"ok": False}}
+            return self.stored
+
+        M.last_probe = lambda _db: self.stored
+        M.run_probe = run
+
+    def tearDown(self):
+        M.last_probe, M.run_probe = self._lp, self._rp
+
+    def test_first_check_runs_once(self):
+        M.ensure_checked(None)
+        M.ensure_checked(None)
+        self.assertEqual(self.runs, 1)
+        self.assertIs(M.port_ok(None, "smtp"), False)
+        self.assertIs(M.port_ok(None, "imap"), True)
+
+    def test_recheck_is_throttled(self):
+        M.recheck(None)                     # nothing stored → runs
+        M.recheck(None)                     # fresh → skipped
+        self.assertEqual(self.runs, 1)
+        self.stored["at"] = (datetime.now(timezone.utc) - timedelta(seconds=M.RECHECK_S + 5)).isoformat()
+        M.recheck(None)
+        self.assertEqual(self.runs, 2)
+
+    def test_a_failing_check_never_raises(self):
+        class Db:
+            rolled = False
+
+            def rollback(self):
+                Db.rolled = True
+
+        def boom(_db):
+            raise OSError("down")
+
+        M.run_probe = boom
+        M.ensure_checked(Db())
+        self.assertTrue(Db.rolled)
+        self.assertIsNone(M.port_ok(None, "smtp"))   # still never checked

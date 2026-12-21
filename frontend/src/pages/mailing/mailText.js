@@ -66,6 +66,8 @@ const uz = {
     toHint: "Ism yoki manzilni yozing, Enter bilan qo'shing", colleague: "IMSda",
     send: "Yuborish", sent: "Xat yuborildi", cancel: "Bekor qilish", needTo: "Kamida bitta qabul qiluvchi kerak",
     badAddr: "«{a}» — pochta manzili emas", size: "Fayllar jami {s} — chegara {max}",
+    noSend: "Hozircha xat yuborilmaydi — pochta serverining yuborish sertifikati tasdiqlanmagan",
+    noSendWho: "Admin «Pochta serveri» sahifasida tasdiqlashi kerak", openServer: "«Pochta serveri»ni ochish",
   },
   account: {
     menu: "Pochta", refresh: "Yangilash", disconnect: "Pochtani uzish",
@@ -187,6 +189,8 @@ const uz_cyrl = {
     toHint: "Исм ёки манзилни ёзинг, Enter билан қўшинг", colleague: "IMSда",
     send: "Юбориш", sent: "Хат юборилди", cancel: "Бекор қилиш", needTo: "Камида битта қабул қилувчи керак",
     badAddr: "«{a}» — почта манзили эмас", size: "Файллар жами {s} — чегара {max}",
+    noSend: "Ҳозирча хат юборилмайди — почта серверининг юбориш сертификати тасдиқланмаган",
+    noSendWho: "Админ «Почта сервери» саҳифасида тасдиқлаши керак", openServer: "«Почта сервери»ни очиш",
   },
   account: {
     menu: "Почта", refresh: "Янгилаш", disconnect: "Почтани узиш",
@@ -308,6 +312,8 @@ const ru = {
     toHint: "Введите имя или адрес, добавьте клавишей Enter", colleague: "в IMS",
     send: "Отправить", sent: "Письмо отправлено", cancel: "Отмена", needTo: "Нужен хотя бы один получатель",
     badAddr: "«{a}» — не адрес почты", size: "Файлов на {s} — предел {max}",
+    noSend: "Сейчас письма не отправляются — сертификат сервера отправки не подтверждён",
+    noSendWho: "Администратору нужно подтвердить его на странице «Почтовый сервер»", openServer: "Открыть «Почтовый сервер»",
   },
   account: {
     menu: "Почта", refresh: "Обновить", disconnect: "Отключить почту",
@@ -429,6 +435,8 @@ const en = {
     toHint: "Type a name or address, press Enter to add", colleague: "on IMS",
     send: "Send", sent: "Letter sent", cancel: "Cancel", needTo: "Add at least one recipient",
     badAddr: "«{a}» is not an email address", size: "Files total {s} — the limit is {max}",
+    noSend: "Letters can't be sent right now — the mail server's sending certificate is not confirmed",
+    noSendWho: "An admin must confirm it on the «Mail server» page", openServer: "Open «Mail server»",
   },
   account: {
     menu: "Mailbox", refresh: "Refresh", disconnect: "Disconnect mailbox",

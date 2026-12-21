@@ -14,6 +14,7 @@ import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { fmtAt } from "./VerifixParity";
 import { useMailText, fill } from "../mailing/mailText";
+import { QK as MAIL_QK } from "../mailing/mailUtil";
 
 /**
  * «Pochta serveri» — where «Mailing» reaches mail.safiacorp.uz and which
@@ -73,21 +74,24 @@ export default function MailSettings() {
       await api.put("/api/admin/mail", body);
       return api.post("/api/admin/mail/test").then((r) => r.data);
     },
-    onSuccess: (res) => { setDraft(null); qc.setQueryData(QK, res); toast(A.saved, "success"); },
+    onSuccess: (res) => { setDraft(null); fresh(res); toast(A.saved, "success"); },
     onError: (e) => toast(err(e), "error"),
   });
+  // every answer here is a new verdict on the ports — «Pochta»'s own state
+  // (`ready`, `send_ready`) is re-read, so its warning goes once trusted
+  const fresh = (res) => { qc.setQueryData(QK, res); qc.invalidateQueries({ queryKey: MAIL_QK.state }); };
   const check = useMutation({
     mutationFn: () => api.post("/api/admin/mail/test").then((r) => r.data),
-    onSuccess: (res) => qc.setQueryData(QK, res),
+    onSuccess: fresh,
     onError: (e) => toast(err(e), "error"),
   });
   const trust = useMutation({
     mutationFn: (sha256) => api.post("/api/admin/mail/trust", { sha256 }).then((r) => r.data),
-    onSuccess: (res) => { setPin(null); qc.setQueryData(QK, res); },
+    onSuccess: (res) => { setPin(null); fresh(res); },
   });
   const untrust = useMutation({
     mutationFn: (sha256) => api.post("/api/admin/mail/untrust", { sha256 }).then((r) => r.data),
-    onSuccess: (res) => qc.setQueryData(QK, res),
+    onSuccess: fresh,
     onError: (e) => toast(err(e), "error"),
   });
 

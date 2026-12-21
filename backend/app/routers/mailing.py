@@ -25,7 +25,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.capabilities import require_tab
+from app.capabilities import is_admin_or, require_tab, tab_cap
 from app.database import get_db
 from app.identity import viewer_profile_key
 from app.permissions import require_page
@@ -84,8 +84,14 @@ def _ready(db: Session) -> Optional[bool]:
 @router.get("")
 def state(db: Session = Depends(get_db), me: dict = Depends(_me)):
     cfg = mailing.config(db)
+    mailing.ensure_checked(db)       # once, when nobody ever pressed «Tekshirish»
     return {"account": mailing.view(mailing.account(db, me["_pk"])),
             "domain": cfg["domain"], "ready": _ready(db),
+            # sending's own verdict — reading can work while SMTP's
+            # certificate is untrusted (production, 2026-12-21)
+            "send_ready": mailing.port_ok(db, "smtp"),
+            # may open «Pochta serveri» — the page then links there
+            "server_admin": is_admin_or(db, me, tab_cap("mail")),
             "limits": {"recipients": mailing.MAX_RECIPIENTS, "attach_bytes": mailing.MAX_ATTACH_TOTAL,
                        "wait_days": mailing.WAIT_DAYS, "late_hours": mailing.WAIT_LATE_HOURS}}
 

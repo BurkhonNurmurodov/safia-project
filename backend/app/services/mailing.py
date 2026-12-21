@@ -139,6 +139,64 @@ def run_probe(db: Session) -> dict:
     return res
 
 
+# The card's check, run BY ITSELF (2026-12-21). On production nobody had ever
+# pressed «Tekshirish»: the IMAP port's certificate passes the public chain, so
+# people connected and read, while the SMTP port's does not — and the first
+# anyone learned of it was a letter refused at «Yuborish». So the check runs
+# once when none was ever made, and again (at most every RECHECK_S) when a
+# person's connection meets a certificate nobody trusts: the card then already
+# shows that port's certificate and its «Shu sertifikatga ishonish», and the
+# page warns BEFORE a letter is written (`send_ready`). Trusting stays an
+# admin's act — nothing here pins anything.
+RECHECK_S = 600
+_CHECKING = threading.Lock()
+
+
+def _probe_if(db: Session, older_than_s: Optional[float]) -> None:
+    """Run the check when there is none, or (``older_than_s`` given) when the
+    stored one is older than that. One at a time per process; a check already
+    running is not waited for. Never raises — it only reports."""
+    p = last_probe(db)
+    if p:
+        if older_than_s is None:
+            return
+        try:
+            at = datetime.fromisoformat(p.get("at") or "")
+            if (datetime.now(timezone.utc) - at).total_seconds() < older_than_s:
+                return
+        except (TypeError, ValueError):
+            pass
+    if not _CHECKING.acquire(blocking=False):
+        return
+    try:
+        run_probe(db)
+    except Exception:  # noqa: BLE001 — a check that fails must not fail the caller
+        log.warning("mailing: the automatic server check failed", exc_info=True)
+        db.rollback()
+    finally:
+        _CHECKING.release()
+
+
+def ensure_checked(db: Session) -> None:
+    """The first check, made by itself when nobody ever pressed «Tekshirish»."""
+    _probe_if(db, None)
+
+
+def recheck(db: Session) -> None:
+    """A person's connection was refused for its certificate: check again so
+    the card and `send_ready` say so (throttled to RECHECK_S)."""
+    _probe_if(db, RECHECK_S)
+
+
+def port_ok(db: Session, kind: str) -> Optional[bool]:
+    """Whether the last check found ``kind`` ("imap" / "smtp") answering with
+    a trusted certificate; None before any check."""
+    p = last_probe(db)
+    if not p:
+        return None
+    return bool((p.get(kind) or {}).get("ok"))
+
+
 def trust(db: Session, sha256: str) -> dict:
     """Pin a certificate — only one the server presents RIGHT NOW (a fresh
     check), so a stale fingerprint on the card can never be trusted."""
@@ -249,6 +307,8 @@ def connect(db: Session, pk: str, email: str, password: str, *, name: Optional[s
         if exc.code == "auth_failed":
             _record_fail(db, pk)
             db.commit()
+        elif exc.code == "cert_untrusted":
+            recheck(db)
         raise
     P._close(conn)
     acc = account(db, pk) or MailAccount(profile_key=pk)
@@ -318,6 +378,8 @@ def with_imap(db: Session, acc: Optional[MailAccount], fn: Callable[[Any], Any])
                 db.commit()
                 P.POOL.drop(acc.profile_key)
                 raise MailError("reconnect")
+            if exc.code == "cert_untrusted":
+                recheck(db)
             raise
         except (imaplib.IMAP4.abort, OSError) as exc:
             if attempt == 2:
@@ -1112,6 +1174,8 @@ def send(db: Session, acc: MailAccount, *, to: list[str], cc: list[str], subject
         if exc.code == "smtp_auth":
             _record_fail(db, acc.profile_key)
             db.commit()
+        elif exc.code == "cert_untrusted":
+            recheck(db)
         raise
 
     def after(conn):

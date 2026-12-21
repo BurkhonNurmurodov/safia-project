@@ -34,7 +34,8 @@ your app». The defaults are `mail.safiacorp.uz:993` SSL (IMAP) and `:465` SSL
 - `frontend/src/pages/Mailing.jsx` + `pages/mailing/*` — the page;
   `pages/admin/MailSettings.jsx` — the admin card «Pochta serveri».
 - Tables (`create_all`): `mail_accounts` (one per IMS PROFILE), `mail_auth_fails`,
-  `mail_done`. Settings in `app_settings`: `mail_config`, `mail_last_probe`.
+  `mail_done`. Settings in `app_settings`: `mail_server` (the card's settings and
+  pins), `mail_last_probe`.
 
 ### The certificate — pinned by an admin, never skipped
 
@@ -53,10 +54,42 @@ a person's sign-in. Instead:
    its SHA-256 with the stored pins BEFORE any password is sent; no match → the
    ordinary public-chain verification, and failing that, nothing is sent.
 
-Before the pin exists, «Pochta» says the mail is not set up yet (`ready: false`)
-and nobody can connect. A new certificate on the mail server (renewal) shows as
+A port whose certificate passes the public chain needs no pin. `ready` is
+whether the last check found BOTH ports trusted (`null` before any check);
+while it is `false` the connect screen says the mail is not set up yet and
+nobody new can connect. A new certificate on the mail server (renewal) shows as
 «untrusted» again on the card and must be trusted again; an old pin is removed
 with «Ishonchni olib tashlash».
+
+### The check runs by itself, and sending says so before a letter is written (2026-12-21)
+
+On 2026-12-21 the operator's first letter from the IMS was refused with
+«sertifikati tasdiqlanmagan». Production showed why (the report door,
+`mail_last_probe` absent): **nobody had ever pressed «Tekshirish»**, so
+nothing was pinned. The IMAP port's certificate passes the public chain, so
+connecting and reading had worked without anybody looking. The SMTP port's
+does not, and the first anyone heard of it was a letter refused at «Yuborish».
+
+- **The first check is automatic**: `GET /api/mailing` runs it once when no
+  check was ever stored (`mailing.ensure_checked`).
+- **A refused certificate triggers a fresh check**: when a person's IMAP
+  connection, connect or send fails with `cert_untrusted`, the server checks
+  both ports again, at most every 10 minutes (`mailing.recheck`,
+  `RECHECK_S`). The card «Pochta serveri» then already shows the refused
+  port's certificate and its «Shu sertifikatga ishonish».
+- **`send_ready`** (the SMTP port's own verdict) and **`server_admin`** (may
+  open admin tab `mail`) ride on `GET /api/mailing`. While `send_ready` is
+  `false`, both composers (the new letter and the docked reply) warn under the
+  field before anything is typed (`SendNote` in `pages/mailing/MailCompose.jsx`).
+  A viewer who may open the card gets «Pochta serveri»ni ochish» there, and so
+  does a failed send's `cert_untrusted`. Everybody else is told an admin must
+  confirm it.
+- **The letter is not the price of fixing the server**: a new letter is set
+  aside (`parkedLetter`, in memory) when its writer opens the card and comes
+  back open when the mailbox opens again; a reply's text already waits in the
+  reader's `drafts`. Every change on the card re-reads «Pochta»'s state, so the
+  warning goes as soon as the certificate is trusted.
+- **Trusting stays an admin's act**: nothing pins a certificate by itself.
 
 ### A person's mailbox
 

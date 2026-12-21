@@ -16,7 +16,7 @@ import useIsMobile from "../hooks/useIsMobile";
 import MailConnect from "./mailing/MailConnect";
 import MailList from "./mailing/MailList";
 import MailReader from "./mailing/MailReader";
-import MailCompose from "./mailing/MailCompose";
+import MailCompose, { parkedLetter, dropParked } from "./mailing/MailCompose";
 import MailNav from "./mailing/MailNav";
 import { useMailText } from "./mailing/mailText";
 import { QK, mailErr, errCode, folderLabel } from "./mailing/mailUtil";
@@ -117,7 +117,12 @@ function Mailbox({ st, toast, toastNode }) {
   const uid = Number(params.get("m")) || null;
   const [show, setShow] = useState("all");
   const [search, setSearch] = useState("");
-  const [compose, setCompose] = useState(null);
+  // a letter set aside to open «Pochta serveri» comes back open
+  const [compose, setCompose] = useState(() => {
+    const p = parkedLetter();
+    return p ? { key: Date.now(), ...p } : null;
+  });
+  useEffect(() => { dropParked(); }, []);
   const [confirmOff, setConfirmOff] = useState(false);
   const [fillRef, height] = useFillHeight(!phone);
 
@@ -252,7 +257,7 @@ function Mailbox({ st, toast, toastNode }) {
   );
   const reader = uid ? (
     <MailReader key={`${folder}:${uid}`} folder={folder} role={role} uid={uid} me={st.account.email} limits={st.limits}
-      phone={phone} onOpen={openLetter} onMove={moveLetter} onDeleted={closeLetter} onCompose={openCompose} toast={toast} />
+      server={st} phone={phone} onOpen={openLetter} onMove={moveLetter} onDeleted={closeLetter} onCompose={openCompose} toast={toast} />
   ) : (
     <div className="h-full grid place-items-center p-6">
       <EmptyState icon={MailOpen} title={T.read.pick} message={T.read.pickSub} showUploadLink={false} />
@@ -273,7 +278,7 @@ function Mailbox({ st, toast, toastNode }) {
       )}
 
       {compose && (
-        <MailCompose key={compose.key} open onClose={() => setCompose(null)} limits={st.limits} initial={compose} toast={toast} />
+        <MailCompose key={compose.key} open onClose={() => setCompose(null)} limits={st.limits} server={st} initial={compose} toast={toast} />
       )}
       <ConfirmDialog open={confirmOff} tone="danger" title={T.account.disTitle} message={T.account.disText} confirmLabel={T.account.disGo}
         loading={disconnect.isPending} error={disconnect.isError ? mailErr(disconnect.error, T) : null}

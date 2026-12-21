@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive, Trash2, Inbox, MailOpen, ShieldAlert, Paperclip, SendHorizontal, Reply, ReplyAll,
@@ -16,7 +17,7 @@ import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { FileTile } from "../../components/ui/FileIcon";
 import MailBody from "./MailBody";
-import { useSendMail, useAttachments, AttachList } from "./MailCompose";
+import { useSendMail, useAttachments, AttachList, SendNote, sendError } from "./MailCompose";
 import { useMailText, fill } from "./mailText";
 import { QK, mailErr, errCode, useWho, fullTime, rowTime, reSubject, quoteOf, replyTargets } from "./mailUtil";
 
@@ -27,7 +28,7 @@ const peopleLine = (list, who) => (list || []).map((a) => who(a)).join(", ");
 
 /** The letter, read: its header, the earlier letters of its conversation,
  * the body, the files, and a reply box docked under it. */
-export default function MailReader({ folder, role, uid, me, limits, phone, onOpen, onMove, onDeleted, onCompose, toast }) {
+export default function MailReader({ folder, role, uid, me, limits, server, phone, onOpen, onMove, onDeleted, onCompose, toast }) {
   const who = useWho();
   const T = useMailText();
   const qc = useQueryClient();
@@ -218,7 +219,7 @@ export default function MailReader({ folder, role, uid, me, limits, phone, onOpe
       </div>
 
       {role !== "drafts" && role !== "trash" && (
-        <ReplyBox key={`${folder}:${uid}`} msg={msg} folder={folder} me={me} limits={limits} phone={phone} toast={toast} />
+        <ReplyBox key={`${folder}:${uid}`} msg={msg} folder={folder} me={me} limits={limits} server={server} phone={phone} toast={toast} />
       )}
 
       <ConfirmDialog open={confirmForever} tone="danger" title={T.read.foreverTitle} message={T.read.foreverText}
@@ -231,13 +232,14 @@ export default function MailReader({ folder, role, uid, me, limits, phone, onOpe
 /** The reply, docked under the letter: «Javob» / «Hammaga», one growing
  * field, files, send. The original is quoted under the text, as mail
  * clients do; the thread headers are the server's (In-Reply-To). */
-function ReplyBox({ msg, folder, me, limits, phone, toast }) {
+function ReplyBox({ msg, folder, me, limits, server, phone, toast }) {
+  const navigate = useNavigate();
   const T = useMailText();
   const key = `${folder}:${msg.uid}`;
   const [text, setText] = useState(() => drafts.get(key) || "");
   const [mode, setMode] = useState("one");
   const [openAuto, setOpenAuto] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const att = useAttachments(limits?.attach_bytes);
   const area = useRef(null);
 
@@ -261,7 +263,7 @@ function ReplyBox({ msg, folder, me, limits, phone, toast }) {
       att.clear();
       toast(T.reply.sent, "success");
     },
-    onError: (e) => setError(mailErr(e, T)),
+    onError: (e) => setError(sendError(e, T)),
   });
 
   if (msg.auto && !openAuto && !text) {
@@ -275,7 +277,7 @@ function ReplyBox({ msg, folder, me, limits, phone, toast }) {
   const go = () => {
     if (!text.trim() && !att.files.length) return;
     if (!target.to.length || att.over) return;
-    setError("");
+    setError(null);
     send.mutate({
       to: target.to, cc: target.cc, subject: reSubject(msg.subject), text: text.trim() + quoteOf(msg, T),
       files: att.files, reply: { folder, uid: msg.uid },
@@ -307,7 +309,7 @@ function ReplyBox({ msg, folder, me, limits, phone, toast }) {
           className="w-10 h-10 grid place-items-center rounded-xl flex-shrink-0" style={{ color: "var(--text-3)" }}>
           <Paperclip size={18} aria-hidden />
         </button>
-        <textarea ref={area} rows={1} value={text} onChange={(e) => { setText(e.target.value); setError(""); }}
+        <textarea ref={area} rows={1} value={text} onChange={(e) => { setText(e.target.value); setError(null); }}
           placeholder={T.reply.placeholder} aria-label={T.reply.placeholder}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } }}
           className="flex-1 min-w-0 bg-transparent outline-none resize-none py-2 text-[16px] md:text-sm leading-relaxed"
@@ -319,7 +321,10 @@ function ReplyBox({ msg, folder, me, limits, phone, toast }) {
           <SendHorizontal size={17} aria-hidden className={send.isPending ? "animate-pulse" : ""} />
         </button>
       </div>
-      {error && <p className="text-xs mt-1.5" style={{ color: "#ef4444" }} role="alert">{error}</p>}
+      {/* the typed reply waits in `drafts` while «Pochta serveri» is open */}
+      <div className="mt-1.5 empty:hidden">
+        <SendNote error={error} server={server} onOpenServer={() => navigate("/panel/mail")} />
+      </div>
     </div>
   );
 }

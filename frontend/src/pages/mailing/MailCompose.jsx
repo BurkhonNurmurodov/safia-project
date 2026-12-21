@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Paperclip, PenLine, X } from "lucide-react";
+import { Paperclip, PenLine, Server, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import api from "../../utils/api";
 import Modal from "../../components/ui/Modal";
 import Button from "../../components/ui/Button";
@@ -9,7 +10,7 @@ import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import { FileTile, humanSize } from "../../components/ui/FileIcon";
 import { useMarkDraft } from "../../components/ui/dialogLayers";
 import { useMailText, fill } from "./mailText";
-import { QK, EMAIL_RE, mailErr, useWho } from "./mailUtil";
+import { QK, EMAIL_RE, mailErr, errCode, useWho } from "./mailUtil";
 
 const field = "w-full px-3 rounded-xl text-[16px] md:text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
 const fieldStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
@@ -38,13 +39,56 @@ export function useSendMail({ onSent, onError } = {}) {
       if (vars?.reply) qc.invalidateQueries({ queryKey: QK.msg(vars.reply.folder, vars.reply.uid) });
       onSent?.(res, vars);
     },
-    onError,
+    onError: (e, vars) => {
+      // the server has just re-checked its ports — `send_ready` follows
+      if (errCode(e) === "cert_untrusted") qc.invalidateQueries({ queryKey: QK.state });
+      onError?.(e, vars);
+    },
   });
 }
 
+/** A failed send as the composers keep it: its words and its code. */
+export const sendError = (e, T) => ({ text: mailErr(e, T), code: errCode(e) });
+
+/**
+ * Why a letter will not go, under a composer (2026-12-21): the last try's
+ * failure, or — before anybody types — that the server's SENDING certificate
+ * is not trusted (`send_ready` false: reading can work while it is not). For a
+ * viewer who may open «Pochta serveri» (`server_admin`) the way there; for
+ * everybody else who has to act.
+ */
+export function SendNote({ error, server, onOpenServer, align = "left" }) {
+  const T = useMailText();
+  const blocked = server?.send_ready === false;
+  if (!error && !blocked) return null;
+  const cert = error ? error.code === "cert_untrusted" : blocked;
+  const link = cert && server?.server_admin && onOpenServer;
+  const right = align === "right";
+  return (
+    <div className={`flex flex-col gap-1 min-w-0 ${right ? "items-end text-right" : "items-start"}`} role="alert">
+      <p className="text-xs" style={{ color: error ? "#ef4444" : "var(--status-warn)" }}>
+        {error ? error.text : T.compose.noSend}
+        {!error && !server?.server_admin && <span className="block">{T.compose.noSendWho}</span>}
+      </p>
+      {link && (
+        <Button variant="secondary" size="sm" icon={<Server size={13} />} onClick={onOpenServer}>{T.compose.openServer}</Button>
+      )}
+    </div>
+  );
+}
+
+// A new letter set aside while its writer opens «Pochta serveri», handed back
+// when the mailbox opens again (Mailing's Mailbox takes it on mount) — the
+// letter must not be the price of fixing the server.
+// Read in a state initializer (pure: StrictMode calls it twice) and dropped
+// by an effect once the composer holds it.
+let parked = null;
+export const parkedLetter = () => parked;
+export const dropParked = () => { parked = null; };
+
 /** Files picked for a letter: kept in order, the total checked against the limit. */
-export function useAttachments(limit) {
-  const [files, setFiles] = useState([]);
+export function useAttachments(limit, initial) {
+  const [files, setFiles] = useState(() => initial || []);
   const inputRef = useRef(null);
   const total = files.reduce((n, f) => n + f.size, 0);
   const over = limit && total > limit;
@@ -194,25 +238,30 @@ export function AddressField({ label, value, onChange, autoFocus, error }) {
 }
 
 /** «Yangi xat» — a whole new letter. `initial.to` pre-fills a recipient (a mailto: link). */
-export default function MailCompose({ open, onClose, limits, initial, toast }) {
+export default function MailCompose({ open, onClose, limits, server, initial, toast }) {
   const T = useMailText();
+  const navigate = useNavigate();
   const [to, setTo] = useState(initial?.to || []);
-  const [cc, setCc] = useState([]);
-  const [showCc, setShowCc] = useState(false);
+  const [cc, setCc] = useState(initial?.cc || []);
+  const [showCc, setShowCc] = useState(!!initial?.cc?.length);
   const [subject, setSubject] = useState(initial?.subject || "");
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const att = useAttachments(limits?.attach_bytes);
+  const [text, setText] = useState(initial?.text || "");
+  const [error, setError] = useState(null);
+  const att = useAttachments(limits?.attach_bytes, initial?.files);
 
   const send = useSendMail({
     onSent: () => { toast?.(T.compose.sent, "success"); onClose(); },
-    onError: (e) => setError(mailErr(e, T)),
+    onError: (e) => setError(sendError(e, T)),
   });
+  const openServer = () => {
+    parked = { to, cc, subject, text, files: att.files };
+    navigate("/panel/mail");
+  };
   const dirty = !!(to.length || cc.length || subject.trim() || text.trim() || att.files.length);
   const go = () => {
-    if (!to.length && !cc.length) { setError(T.compose.needTo); return; }
+    if (!to.length && !cc.length) { setError({ text: T.compose.needTo }); return; }
     if (att.over) return;
-    setError("");
+    setError(null);
     send.mutate({ to, cc, subject, text, files: att.files });
   };
 
@@ -224,7 +273,7 @@ export default function MailCompose({ open, onClose, limits, initial, toast }) {
           <Button variant="primary" onClick={go} loading={send.isPending} disabled={att.over}>{T.compose.send}</Button>
         </>
       )}>
-      <AddressField label={T.compose.to} value={to} onChange={(v) => { setTo(v); setError(""); }} autoFocus={!to.length} />
+      <AddressField label={T.compose.to} value={to} onChange={(v) => { setTo(v); setError(null); }} autoFocus={!to.length} />
       {showCc ? (
         <AddressField label={T.compose.cc} value={cc} onChange={setCc} />
       ) : (
@@ -242,9 +291,9 @@ export default function MailCompose({ open, onClose, limits, initial, toast }) {
       </FormField>
       {att.picker}
       <AttachList att={att} limit={limits?.attach_bytes} />
-      <div className="flex items-center justify-between gap-2">
-        <Button variant="ghost" icon={<Paperclip size={15} />} onClick={att.open}>{T.reply.attach}</Button>
-        {error && <p className="text-xs text-right" style={{ color: "#ef4444" }} role="alert">{error}</p>}
+      <div className="flex items-start justify-between gap-2">
+        <Button variant="ghost" className="flex-shrink-0 whitespace-nowrap" icon={<Paperclip size={15} />} onClick={att.open}>{T.reply.attach}</Button>
+        <SendNote error={error} server={server} onOpenServer={openServer} align="right" />
       </div>
     </Modal>
   );
