@@ -67,12 +67,15 @@ showed when it was set (`for_next`).
 
 ### Who sees whom
 
-«Xodim kartasi»' reach (`routers/people._scope`): **every working person in
-Verifix** is listed, each placed in the /cells cell of their org unit's code
-(`tv.unit_code` → `tv.cell_map`, an archived cell = none). A cell's workers are
-seen by its leader, its brigadir and the managers over it; a worker in no cell
-only by those who see everybody (admins, top-managers). A plant pick leaves
-the workers in no cell out.
+**Production workers only (2026-12-21, the operator: «Limit the workers to
+only production workers»).** A worker is listed only when their Verifix org
+unit's code is a live /cells cell (`tv.unit_code` → `tv.cell_map`; an archived
+cell = none) — offices, warehouses and every department standing in no cell
+are left out of the board AND refused by the mark and photo doors
+(`routers/med_check._listed`, 404). Until then every working person in
+Verifix was listed, the ones in no cell under a «Joyi» filter. Reach is
+«Xodim kartasi»' (`routers/people._scope`): a cell's workers are seen by its
+leader, its brigadir and the managers over it.
 
 ### The page (`pages/MedCheck.jsx`, words in `pages/medCheckText.js`)
 
@@ -83,9 +86,32 @@ every dated row with no valid check today (`!valid`, a marked worker included:
 back from the clinic, still may not work; it read «Yaroqli ko'rik yo'q» and
 counted the no-date workers too until 2026-12-21) · **«Kechikdi»** — late or no result ·
 **«5 kun ichida borishi kerak»**. With all three at zero they give way to one
-calm line naming the nearest go-by day. Filters: plant → shift → brigadir →
-cell, and «Joyi» (in a cell / none) where both exist; a name search; paged at
-50. «Qanday hisoblanadi?» holds the rule and the worked example.
+calm line naming the nearest go-by day. A name search (it also finds a full
+name and a cell code); paged at 50. «Qanday hisoblanadi?» holds the rule and
+the worked example.
+
+**The app's own filters (2026-12-21).** The scope is the «Liderlar» pages'
+org chain, wired like Quality's: plant → shift (`SegmentedToggle fill`) →
+brigadir → leader → cell, ONE pick each in `FilterPanel` (group «Kim va
+qayerda»), Brigadir and Lider `pinned` on the toolbar. Each level is cut by
+the levels above it and says so (`note` ««X» bo'yicha toraytirildi · N»,
+`empty` with a button widening to the parent); a pick the narrowed list no
+longer offers reads as «all». The picks are remembered per browser
+(`usePersistentState` `medCheck.shift` / `.unit` / `.leader` / `.cell`); the
+board's `cells` carry `leader_id` for the leader level.
+
+**Names and avatars (2026-12-21, the operator: «shorten the names and show the
+avatars per profile as your design showed»).** A row prints surname + first
+name (Verifix's ALL-CAPS names title-cased by `nameCase`); the full name is in
+the row's `title`, the mark dialog's subtitle and the search, and two rows that
+would read alike both print it whole. Each row leads with the worker's
+`ProfileAvatar` — 28px on the table, 32px on a phone card — their Verifix face
+where the org read holds one (`photo` on the row), initials on the name's hue
+otherwise. The face comes through the page's own door
+`GET /api/med-check/photo/{employee_id}?size=96` (`require_page("med-check")`,
+the worker must be on the viewer's board, then `routers.people.photo_response`),
+because a leader holding «Tibbiy ko'rik» need not hold «Xodim kartasi» — the
+pattern of `tech_cells.technologist_photo`.
 
 **«Sanasi bor · Sanasi yo'q» — workers with no date stand apart (2026-12-21).**
 On production most red rows were workers whose Verifix card carries no

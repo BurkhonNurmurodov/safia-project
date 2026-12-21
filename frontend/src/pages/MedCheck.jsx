@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HelpCircle, Users, LayoutGrid, UserCog, Clock3, MapPin, Stethoscope, CheckCircle2, CalendarCheck, CalendarX2 } from "lucide-react";
+import { HelpCircle, Users, LayoutGrid, UserCog, UserRound, Layers, Clock3, Stethoscope, CheckCircle2, CalendarCheck, CalendarX2 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
+import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import SearchInput from "../components/ui/SearchInput";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
@@ -16,10 +16,13 @@ import ActionMenu from "../components/ui/ActionMenu";
 import DateRangePicker from "../components/ui/DateRangePicker";
 import FormField from "../components/ui/FormField";
 import CellLink from "../components/ui/CellLink";
+import ProfileAvatar from "../components/ui/ProfileAvatar";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import useIsMobile from "../hooks/useIsMobile";
+import { usePersistentState } from "../hooks/usePersistentState";
+import { nameCase } from "../utils/personName";
 import { PersonLink } from "../components/people/peopleUtil";
 import { useFactoryParams } from "../context/FactoryContext";
 import api from "../utils/api";
@@ -44,7 +47,6 @@ import { day, dayLong, dayShort, fill, useMedCheckT } from "./medCheckText";
  */
 
 const NO_PARAMS = {};
-const NO_F = { shift: null, units: [], cells: [], where: null };
 const SIZE = 50;
 const RED = new Set(["none", "expired"]);
 const LATE = new Set(["late", "noresult"]);
@@ -100,10 +102,14 @@ function Ends({ r, T }) {
 
 export default function MedCheck() {
   const T = useMedCheckT();
-  const { tl, tx } = useTranslit();
+  const { tl } = useTranslit();
   const qc = useQueryClient();
   const { show: toast, node: toastNode } = useToast();
-  const [f, setF] = useState(NO_F);
+  // The scope picks, remembered like every «Liderlar» page's (Quality's chain).
+  const [shiftPick, setShiftPick] = usePersistentState("medCheck.shift", null);
+  const [unitPick, setUnitPick] = usePersistentState("medCheck.unit", null);
+  const [leadPick, setLeadPick] = usePersistentState("medCheck.leader", null);
+  const [cellPick, setCellPick] = usePersistentState("medCheck.cell", null);
   const [tile, setTile] = useState(null);
   const [view, setView] = useState("dated");
   const phone = useIsMobile();
@@ -130,66 +136,100 @@ export default function MedCheck() {
   const rows = B?.rows || [];
   const today = B?.today;
 
-  // ── the filter zone: plant → shift → brigadir → cell, and «in a cell or not» ──
+  // ── the filter zone: the «Liderlar» pages' chain — plant → shift → brigadir
+  //    → leader → cell, one pick each (Quality's wiring). Every level is cut by
+  //    the levels above it and says so; a pick its list no longer offers reads
+  //    as «all», so a remembered pick from another scope never hides rows. ──
+  const person = (raw) => nameCase(tl(raw || ""));
+  const two = (raw) => person(raw).split(" ").filter(Boolean).slice(0, 2).join(" ");
   const unitList = useMemo(() => Object.values(units).sort((a, b) => (a.name || "").localeCompare(b.name || "")), [units]);
-  const cellList = useMemo(() => Object.values(cells).sort((a, b) => String(a.code).localeCompare(String(b.code))), [cells]);
-  const shifts = useMemo(() => [...new Set(cellList.map((c) => c.shift).filter((s) => s != null))].sort(), [cellList]);
-  const hasNoCell = rows.some((r) => r.cell == null);
-  const hasCell = rows.some((r) => r.cell != null);
-  const unitsIn = (shift) => unitList.filter((u) => shift == null || u.shift === shift);
-  const cellsIn = (shift, us) => cellList.filter((c) => (shift == null || c.shift === shift) && (!us.length || us.includes(c.unit)));
-  const unitName = (id) => tl(units[id]?.name || "—");
-  const cellCode = (id) => cells[id]?.code || String(id);
-  const setShift = (shift) => setF((s) => {
-    const us = s.units.filter((id) => unitsIn(shift).some((u) => u.id === id));
-    return { ...s, shift, units: us, cells: s.cells.filter((id) => cellsIn(shift, us).some((c) => c.id === id)) };
-  });
-  const setUnits = (us) => setF((s) => ({ ...s, units: us, cells: s.cells.filter((id) => cellsIn(s.shift, us).some((c) => c.id === id)) }));
+  const cellList = useMemo(() => Object.values(cells)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })), [cells]);
+  const shifts = useMemo(() => [...new Set(cellList.map((c) => c.shift).filter((x) => x != null))].sort(), [cellList]);
+  const leadersOf = (list) => {
+    const seen = new Map();
+    for (const c of list) if (c.leader_id != null && !seen.has(c.leader_id)) seen.set(c.leader_id, { id: c.leader_id, name: c.leader });
+    return [...seen.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  };
+  const allLeaders = useMemo(() => leadersOf(cellList), [cellList]);
+  const shift = shifts.includes(shiftPick) ? shiftPick : null;
+  const unitOpts = unitList.filter((u) => shift == null || u.shift === shift);
+  const unit = unitOpts.some((u) => u.id === unitPick) ? unitPick : null;
+  const leadOpts = leadersOf(cellList.filter((c) => (shift == null || c.shift === shift) && (unit == null || c.unit === unit)));
+  const lead = leadOpts.some((l) => l.id === leadPick) ? leadPick : null;
+  const cellOpts = cellList.filter((c) => (shift == null || c.shift === shift) && (unit == null || c.unit === unit)
+    && (lead == null || c.leader_id === lead));
+  const cell = cellOpts.some((c) => c.id === cellPick) ? cellPick : null;
+  const unitName = (id) => two(units[id]?.name || "—");
+  const leadName = (id) => two(allLeaders.find((l) => l.id === id)?.name || "—");
+  const setShift = (v) => { setShiftPick(v); setUnitPick(null); setLeadPick(null); setCellPick(null); };
+  const setUnit = (v) => { setUnitPick(v); setLeadPick(null); setCellPick(null); };
+  const setLead = (v) => { setLeadPick(v); setCellPick(null); };
   const factorySection = useFactorySection();
-  const unitOpts = unitsIn(f.shift);
-  const cellOpts = cellsIn(f.shift, f.units);
   const shiftLabel = (v) => fill(T.shiftN, { n: v });
+  // The note names only the NEAREST narrowing level — the control to touch.
+  const chainNote = (parents, n) => {
+    const p = parents.filter(Boolean).pop();
+    return p ? `${fill(T.narrowedBy, { x: p })} · ${n}` : null;
+  };
+  const widenTo = (label, onClick) => (
+    <div className="text-center py-1">
+      <p className="text-xs mb-2" style={{ color: "var(--text-3)" }}>{T.noneInScope}</p>
+      <Button size="sm" variant="secondary" onClick={onClick}>{label}</Button>
+    </div>
+  );
+  const sLabel = shift != null ? shiftLabel(shift) : null;
+  const uLabel = unit != null ? unitName(unit) : null;
+  const lLabel = lead != null ? leadName(lead) : null;
   const sections = [
     factorySection && { ...factorySection, group: T.grpWhere },
     shifts.length > 1 && {
-      key: "shift", icon: Clock3, label: T.fShift, group: T.grpWhere, active: f.shift != null,
-      display: f.shift != null ? shiftLabel(f.shift) : "", onClear: () => setShift(null),
-      render: ({ close } = {}) => (
-        <PickFilter close={close} value={f.shift ?? "__all__"}
-          opts={[{ value: "__all__", label: T.all }, ...shifts.map((v) => ({ value: v, label: shiftLabel(v) }))]}
-          onChange={(v) => setShift(v === "__all__" ? null : v)} />
+      key: "shift", icon: Layers, label: T.fShift, group: T.grpWhere, active: shift != null,
+      display: sLabel || "", onClear: () => setShift(null),
+      render: () => (
+        <SegmentedToggle fill value={shift ?? "all"} onChange={(v) => setShift(v === "all" ? null : v)}
+          options={[["all", T.all], ...shifts.map((v) => [v, shiftLabel(v)])]} />
       ),
     },
     unitList.length > 1 && {
-      key: "units", icon: UserCog, label: T.fUnit, group: T.grpWhere, active: f.units.length > 0,
-      display: f.units.map(unitName).join(", "), onClear: () => setUnits([]),
-      render: () => (
-        <OptsFilter searchable opts={unitOpts.map((u) => u.id)} sel={f.units} labelOf={unitName} onChange={setUnits}
-          note={f.shift != null ? `${shiftLabel(f.shift)} · ${unitOpts.length}` : null} />
+      key: "unit", icon: UserCog, label: T.fUnit, group: T.grpWhere, active: unit != null, pinned: true,
+      display: uLabel || "", onClear: () => setUnit(null),
+      render: ({ close } = {}) => (
+        <PickFilter searchable close={close} value={unit ?? ""}
+          note={chainNote([sLabel], unitOpts.length)}
+          empty={sLabel ? widenTo(T.all, () => setShift(null)) : null}
+          opts={[{ value: "", label: T.allUnits },
+            ...unitOpts.map((u) => ({ value: u.id, label: unitName(u.id), title: person(u.name) }))]}
+          onChange={(v) => setUnit(v === "" ? null : v)} />
+      ),
+    },
+    allLeaders.length > 1 && {
+      key: "leader", icon: UserRound, label: T.fLeader, group: T.grpWhere, active: lead != null, pinned: true,
+      display: lLabel || "", onClear: () => setLead(null),
+      render: ({ close } = {}) => (
+        <PickFilter searchable close={close} value={lead ?? ""}
+          note={chainNote([sLabel, uLabel], leadOpts.length)}
+          empty={uLabel ? widenTo(T.allUnits, () => setUnit(null)) : sLabel ? widenTo(T.all, () => setShift(null)) : null}
+          opts={[{ value: "", label: T.allLeaders },
+            ...leadOpts.map((l) => ({ value: l.id, label: two(l.name), title: person(l.name) }))]}
+          onChange={(v) => setLead(v === "" ? null : v)} />
       ),
     },
     cellList.length > 1 && {
-      key: "cells", icon: LayoutGrid, label: T.fCell, group: T.grpWhere, active: f.cells.length > 0,
-      display: f.cells.map(cellCode).join(", "), onClear: () => setF((s) => ({ ...s, cells: [] })),
-      render: () => (
-        <OptsFilter searchable opts={cellOpts.map((c) => c.id)} sel={f.cells} labelOf={cellCode}
-          onChange={(cs) => setF((s) => ({ ...s, cells: cs }))}
-          note={f.units.length ? `${f.units.map(unitName).join(", ")} · ${cellOpts.length}`
-            : f.shift != null ? `${shiftLabel(f.shift)} · ${cellOpts.length}` : null} />
-      ),
-    },
-    hasNoCell && hasCell && {
-      key: "where", icon: MapPin, label: T.fWhere, group: T.grpWhere, active: f.where != null,
-      display: f.where === "in" ? T.inCells : f.where === "none" ? T.noCell : "",
-      onClear: () => setF((s) => ({ ...s, where: null })),
+      key: "cell", icon: LayoutGrid, label: T.fCell, group: T.grpWhere, active: cell != null,
+      display: cell != null ? String(cells[cell]?.code ?? "") : "", onClear: () => setCellPick(null),
       render: ({ close } = {}) => (
-        <PickFilter close={close} value={f.where ?? "__all__"}
-          opts={[{ value: "__all__", label: T.all }, { value: "in", label: T.inCells }, { value: "none", label: T.noCell }]}
-          onChange={(v) => setF((s) => ({ ...s, where: v === "__all__" ? null : v }))} />
+        <PickFilter searchable close={close} value={cell ?? ""}
+          note={chainNote([sLabel, uLabel, lLabel], cellOpts.length)}
+          empty={lLabel ? widenTo(T.allLeaders, () => setLead(null))
+            : uLabel ? widenTo(T.allUnits, () => setUnit(null)) : null}
+          opts={[{ value: "", label: T.allCells },
+            ...cellOpts.map((c) => ({ value: c.id, label: String(c.code) }))]}
+          onChange={(v) => setCellPick(v === "" ? null : v)} />
       ),
     },
   ].filter(Boolean);
-  const clearAll = () => { setF(NO_F); setTile(null); setQ(""); };
+  const clearAll = () => { setShift(null); setTile(null); setQ(""); };
 
   // ── the view: workers with a date in Verifix, or without one ──
   const anyDated = rows.some(hasDate);
@@ -200,14 +240,14 @@ export default function MedCheck() {
 
   // ── the rows in scope (filters), counted by the tiles; then the tile and the search ──
   const inScope = useMemo(() => rows.filter((r) => {
-    const c = r.cell != null ? cells[r.cell] : null;
-    if (f.where === "in" && !c) return false;
-    if (f.where === "none" && c) return false;
-    if (f.shift != null && c?.shift !== f.shift) return false;
-    if (f.units.length && !(c && f.units.includes(c.unit))) return false;
-    if (f.cells.length && !(c && f.cells.includes(c.id))) return false;
+    const c = cells[r.cell];
+    if (!c) return false;
+    if (shift != null && c.shift !== shift) return false;
+    if (unit != null && c.unit !== unit) return false;
+    if (lead != null && c.leader_id !== lead) return false;
+    if (cell != null && c.id !== cell) return false;
     return true;
-  }), [rows, cells, f]);
+  }), [rows, cells, shift, unit, lead, cell]);
   const viewCount = useMemo(() => {
     const n = { dated: 0, none: 0 };
     for (const r of inScope) n[hasDate(r) ? "dated" : "none"] += 1;
@@ -230,15 +270,30 @@ export default function MedCheck() {
     return best;
   }, [scoped]);
 
+  // Surname + given name, as a leader knows their people; the patronymic comes
+  // back only where two workers on the board would read alike (/kelish's rule).
+  const names = useMemo(() => {
+    const out = {};
+    const seen = {};
+    for (const r of rows) {
+      const full = nameCase(tl(r.name));
+      const short = full.split(" ").filter(Boolean).slice(0, 2).join(" ");
+      out[r.id] = { full, short };
+      seen[short] = (seen[short] || 0) + 1;
+    }
+    for (const id in out) out[id].name = seen[out[id].short] > 1 ? out[id].full : out[id].short;
+    return out;
+  }, [rows, tl]);
   const keyed = useMemo(() => scoped.map((r) => ({
     r,
-    name: tl(r.name),
+    name: names[r.id]?.name || tl(r.name),
+    full: names[r.id]?.full || tl(r.name),
     code: r.cell != null ? String(cells[r.cell]?.code ?? "") : "",
-    find: `${r.name} ${tl(r.name)} ${r.cell != null ? cells[r.cell]?.code ?? "" : ""}`.toLowerCase(),
+    find: `${r.name} ${names[r.id]?.full || tl(r.name)} ${cells[r.cell]?.code ?? ""}`.toLowerCase(),
     go: r.go || "",
     exp: r.exp || "",
     rank: (noDate ? RANK_NODATE : RANK)[r.state] ?? 9,
-  })), [scoped, cells, tl, noDate]);
+  })), [scoped, cells, tl, noDate, names]);
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = keyed.filter((k) => (noDate || !tile || TILE_OF(k.r) === tile) && (!needle || k.find.includes(needle)));
@@ -255,7 +310,7 @@ export default function MedCheck() {
     return list.sort((a, b) => m * cmp(a, b) || byUrgency(a, b));
   }, [keyed, tile, q, sort, noDate]);
 
-  const resetKey = JSON.stringify([f, tile, q.trim(), sort, query, noDate]);
+  const resetKey = JSON.stringify([shift, unit, lead, cell, tile, q.trim(), sort, query, noDate]);
   useEffect(() => { setPage(1); }, [resetKey]);
   const pages = Math.max(1, Math.ceil(shown.length / SIZE));
   const cur = Math.min(page, pages);
@@ -340,9 +395,11 @@ export default function MedCheck() {
     if (!r.valid) return fill(T.mEnded, { exp: day(r.exp, T) });
     return fill(T.mGo, { go: day(r.go, T), exp: day(r.exp, T) });
   };
-  const placeOf = (r) => (r.cell != null
-    ? <CellLink id={r.cell}>{cells[r.cell]?.code}</CellLink>
-    : <span style={{ color: "var(--text-3)" }}>{r.place ? tx(r.place) : T.noCell}</span>);
+  const placeOf = (r) => <CellLink id={r.cell}>{cells[r.cell]?.code}</CellLink>;
+  const avatar = (r, name, size) => (
+    <ProfileAvatar name={name} colorKey={r.name} size={size} className="flex-shrink-0"
+      photoUrl={r.photo ? `/api/med-check/photo/${encodeURIComponent(r.id)}?size=96` : undefined} />
+  );
 
   return (
     <Layout title={T.title}>
@@ -385,7 +442,7 @@ export default function MedCheck() {
                   <div className="text-[15px] font-semibold" style={{ color: "var(--text-1)" }}>{T.calm}</div>
                   <div className="text-xs mt-0.5" style={{ color: "var(--text-3)" }}>
                     {nearest
-                      ? fill(T.calmNext, { name: tl(nearest.name), date: dayShort(nearest.go, T), n: nearest.dgo })
+                      ? fill(T.calmNext, { name: names[nearest.id]?.name || tl(nearest.name), date: dayShort(nearest.go, T), n: nearest.dgo })
                       : T.calmNone}
                   </div>
                 </div>
@@ -404,10 +461,11 @@ export default function MedCheck() {
                 mobileUntil="md"
                 mobile={(
                   <ul>
-                    {pageRows.map(({ r, name }) => (
-                      <li key={r.id} className="flex items-center gap-2 pl-4 pr-1.5 py-2.5"
+                    {pageRows.map(({ r, name, full }) => (
+                      <li key={r.id} className="flex items-center gap-3 pl-4 pr-1.5 py-2.5"
                         style={{ borderTop: "1px solid var(--border)" }}>
-                        <div className="min-w-0 flex-1">
+                        {avatar(r, name, 32)}
+                        <div className="min-w-0 flex-1" title={full}>
                           <div className="flex items-baseline justify-between gap-3">
                             <PersonLink employeeId={r.id} className="text-sm font-medium truncate min-w-0"
                               style={{ color: "var(--text-1)" }}>{name}</PersonLink>
@@ -442,13 +500,15 @@ export default function MedCheck() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pageRows.map(({ r, name }) => (
+                  {pageRows.map(({ r, name, full }) => (
                     <tr key={r.id}>
-                      <td className="px-3 py-2 font-medium max-w-[260px] truncate" title={name}>
-                        <PersonLink employeeId={r.id}>{name}</PersonLink>
+                      <td className="px-3 py-1.5 font-medium max-w-[280px]" title={full}>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {avatar(r, name, 28)}
+                          <PersonLink employeeId={r.id} className="truncate min-w-0">{name}</PersonLink>
+                        </div>
                       </td>
-                      <td className="px-3 py-2 tabular-nums max-w-[200px] truncate"
-                        title={r.cell == null && r.place ? tx(r.place) : undefined}>{placeOf(r)}</td>
+                      <td className="px-3 py-2 tabular-nums">{placeOf(r)}</td>
                       {!noDate && (
                         <td className="px-3 py-2 tabular-nums"
                           style={{ color: r.go && (RED.has(r.state) || r.state === "waiting" || r.state === "noresult") ? "var(--text-3)" : "var(--text-1)" }}>
@@ -479,7 +539,8 @@ export default function MedCheck() {
       </div>
 
       {markFor && (
-        <Modal open onClose={() => setMarkFor(null)} title={T.markTitle} subtitle={tl(markFor.name)}
+        <Modal open onClose={() => setMarkFor(null)} title={T.markTitle}
+          subtitle={`${names[markFor.id]?.full || tl(markFor.name)} · ${cells[markFor.cell]?.code ?? ""}`}
           icon={CalendarCheck} dismissable={!mark.isPending}
           footer={(
             <>
@@ -501,7 +562,7 @@ export default function MedCheck() {
       )}
       {unmarkFor && (
         <ConfirmDialog tone="danger" title={T.unmarkTitle}
-          message={fill(T.unmarkMsg, { name: tl(unmarkFor.name) })}
+          message={fill(T.unmarkMsg, { name: names[unmarkFor.id]?.name || tl(unmarkFor.name) })}
           confirmLabel={T.unmarkOk} cancelLabel={T.cancel}
           loading={unmark.isPending} error={unmarkErr || null}
           onCancel={() => setUnmarkFor(null)} onConfirm={() => unmark.mutate(unmarkFor.id)} />

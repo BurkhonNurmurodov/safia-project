@@ -172,9 +172,12 @@ def place(org: dict, e: dict, cmap: dict) -> tuple[Optional[dict], str]:
 
 
 def board(db: Session, scope, *, plants=None, can_mark: Callable[[Optional[dict]], bool]) -> dict:
-    """Every working employee in the viewer's reach, judged for today. The
-    page filters and counts in the browser: shift, brigadir and cell over
-    `cells` / `units`; a plant pick (`plants`) is applied here."""
+    """Every working PRODUCTION employee in the viewer's reach — a worker who
+    stands in a live /cells cell; offices and departments in no cell are not
+    listed (the operator, 2026-12-21) — judged for today. The page filters and
+    counts in the browser: shift, brigadir, leader and cell over `cells` /
+    `units`; a plant pick (`plants`) is applied here. `photo` says Verifix
+    holds the worker's face, served by `/api/med-check/photo/{id}`."""
     from app.services import turnover as tv
     from app.services import verifix_org
     from app.services.factory_scope import in_plant
@@ -196,30 +199,23 @@ def board(db: Session, scope, *, plants=None, can_mark: Callable[[Optional[dict]
     for eid, e in (org.get("emps") or {}).items():
         if (e.get("status") or "W") != "W":
             continue
-        c, unit_name = place(org, e, cmap)
-        if not scope.covers(c):
-            continue
-        if c is None:
-            if plants is not None:
-                continue
-        elif not in_plant(c["factory_id"], plants):
+        c, _ = place(org, e, cmap)
+        if c is None or not scope.covers(c) or not in_plant(c["factory_id"], plants):
             continue
         next_d = parse(e.get("med_next"))
         v = visits.get(eid)
         seen = standing_visit(v, next_d)
         j = judge(now, next_d, seen)
-        row = {"id": eid, "name": e.get("name") or f"#{eid}", "cell": c["id"] if c else None,
+        row = {"id": eid, "name": e.get("name") or f"#{eid}", "cell": c["id"],
                "next": _iso(next_d), "last": e.get("med_last"), **j,
-               "mark": bool(can_mark(c))}
-        if c is None:
-            row["place"] = unit_name
+               "photo": bool(e.get("photo")), "mark": bool(can_mark(c))}
         if seen is not None:
             row["visit"] = {"date": seen.isoformat(), "by": v.set_by_name}
         rows.append(row)
-        if c is not None and c["id"] not in cells:
+        if c["id"] not in cells:
             cells[c["id"]] = {"id": c["id"], "code": c["code"], "unit": c["manager_id"],
                               "shift": c["shift"], "factory_id": c["factory_id"],
-                              "leader": c.get("leader")}
+                              "leader_id": c.get("leader_id"), "leader": c.get("leader")}
             if c["manager_id"] and c["manager_id"] not in units:
                 units[c["manager_id"]] = {"id": c["manager_id"], "name": c["brigadir"],
                                           "shift": c["shift"], "factory_id": c["factory_id"]}

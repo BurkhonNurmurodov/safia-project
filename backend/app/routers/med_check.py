@@ -5,8 +5,9 @@ Page key `med-check`, open to every production role from the start (the
 operator, 2026-12-21: «Anyone can see on their scope»). The reach is «Xodim
 kartasi»' (`routers/people._scope`): a leader the cells they run or own, a
 brigadir their unit, a shift manager their shift's units, a top-manager
-pinned to a plant that plant, admins and the other top-managers everybody —
-the people in no cell included.
+pinned to a plant that plant, admins and the other top-managers everybody.
+Only PRODUCTION workers are listed — a worker who stands in a live cell; the
+offices and departments in no cell are not (the operator, 2026-12-21).
 
 «Klinikaga bordi» — the one write — is the worker's own leader's, their
 brigadir's and an admin's (`_can_mark`); the managers read.
@@ -14,9 +15,8 @@ brigadir's and an admin's (`_can_mark`); the managers read.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -62,21 +62,40 @@ def board(factory=Depends(factory_scope.plants_query), db: Session = Depends(get
     return med_check.board(db, _scope(db, who, PAGE), plants=plants, can_mark=_marker(db, who))
 
 
-class VisitIn(BaseModel):
-    employee_id: str
-    date: date
-
-
-def _worker(db: Session, who: dict, employee_id: str) -> tuple[dict, Optional[dict]]:
-    """A working person in the stored org the viewer may MARK, with their cell."""
+def _listed(db: Session, who: dict, employee_id: str) -> tuple[dict, dict]:
+    """A worker this viewer's board lists — working, in a live cell, in reach —
+    with their cell; 404 for anybody else."""
     from app.services import verifix_org
     org, _ = verifix_org.stored(db)
     e = ((org or {}).get("emps") or {}).get(str(employee_id))
     if not e or (e.get("status") or "W") != "W":
         _refuse(404, "not_found", "No such worker.")
     c, _ = med_check.place(org, e, tv.cell_map(db))
-    if not _scope(db, who, PAGE).covers(c):
+    if c is None or not _scope(db, who, PAGE).covers(c):
         _refuse(404, "not_found", "No such worker.")
+    return e, c
+
+
+@router.get("/photo/{employee_id}")
+def photo(employee_id: str, size: int = Query(default=96, ge=32, le=960),
+          db: Session = Depends(get_db), who: dict = Depends(require_page(PAGE))):
+    """A listed worker's face — their Verifix photo, the one «Xodim kartasi»
+    shows — for the avatar on their row. This door answers only for the
+    people the viewer's board lists, and opens nothing else of the card
+    (a leader may hold this page without «Xodim kartasi»)."""
+    _listed(db, who, employee_id)
+    from app.routers.people import photo_response
+    return photo_response(db, str(employee_id), size)
+
+
+class VisitIn(BaseModel):
+    employee_id: str
+    date: date
+
+
+def _worker(db: Session, who: dict, employee_id: str) -> tuple[dict, dict]:
+    """A listed worker the viewer may MARK, with their cell."""
+    e, c = _listed(db, who, employee_id)
     if not _marker(db, who)(c):
         _refuse(403, "not_yours", "Only the worker's leader, brigadir or an admin marks a visit.")
     return e, c

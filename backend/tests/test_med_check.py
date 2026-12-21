@@ -95,18 +95,28 @@ class Board(unittest.TestCase):
             def query(self, *a):
                 return Q()
 
-        org = {"med": 1, "divs": {"u1": {"raw_code": None, "name": "HR"}},
-               "emps": {"1": {"name": "A B", "status": "W", "unit": "u1", "med_next": "2026-12-27"},
-                        "2": {"name": "C D", "status": "D", "unit": "u1"}}}
+        from app.services import turnover as tv
+        org = {"med": 1,
+               "divs": {"u1": {"raw_code": "7331", "name": "7331 Qadoqlash"},
+                        "u2": {"raw_code": None, "name": "HR"}},
+               "emps": {"1": {"name": "A B", "status": "W", "unit": "u1", "med_next": "2026-12-27",
+                              "photo": "abc"},
+                        "2": {"name": "C D", "status": "D", "unit": "u1"},
+                        # Production workers only: a department in no cell is not listed.
+                        "3": {"name": "E F", "status": "W", "unit": "u2", "med_next": "2026-12-27"}}}
+        cell = {"id": 5, "code": "7331", "archived": False, "manager_id": 2, "brigadir": "X",
+                "shift": 1, "factory_id": 1, "leader_id": 9, "leader": "L"}
         from unittest import mock
         with mock.patch("app.services.verifix_org.stored", return_value=(org, None)), \
-                mock.patch("app.services.turnover.cell_map", return_value={}), \
+                mock.patch("app.services.turnover.cell_map", return_value={tv.code_key("7331"): cell}), \
                 mock.patch.object(M, "today", return_value=date(2026, 12, 21)):
             out = M.board(DB(), Scope(), can_mark=lambda c: False)
         self.assertTrue(out["ready"])
         self.assertEqual([r["id"] for r in out["rows"]], ["1"])
         r = out["rows"][0]
-        self.assertEqual((r["state"], r["go"], r["place"], r["mark"]), ("late", "2026-12-12", "HR", False))
+        self.assertEqual((r["state"], r["go"], r["cell"], r["photo"], r["mark"]),
+                         ("late", "2026-12-12", 5, True, False))
+        self.assertEqual(out["cells"][5]["leader_id"], 9)
         with mock.patch("app.services.verifix_org.stored", return_value=({**org, "med": None}, None)):
             self.assertFalse(M.board(DB(), Scope(), can_mark=lambda c: False)["ready"])
 
