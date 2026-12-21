@@ -197,6 +197,27 @@ the 11 Sep copy).
   `seat_other_role`). A person can still move it on /cells. The mechanism
   STAYS: a new exception is one more entry.
 
+## A team given to a leader beyond their cells — Eshquvatova Marjona's B0828 (2026-12-21, `services/leader_extra_wc.py`)
+
+A leader's «Zagruzka fayli» is cut to the work centres of the cells they run
+(`cell_lookup.sap_codes_for_leader` / `sap_groups_for_leader`), and a cell
+carries ONE work centre. The operator: «make the B0828 team assign to
+Eshkuvatova Marjona, in her page now has only one team B8613 — make them two in
+her workload file». Production on 21 Dec: she is leader 332 in Raximova
+Kamola's unit 9; her one cell stands at B8613; unit 9 holds 64 active B0828
+lines but NO cell stands at B0828, so no leader saw them.
+
+- `leader_extra_wc.EXTRA` — leader profile id → (unit id, work centre, first
+  day): `332 → (9, B0828, 2026-12-21)`. Both scope functions add it, so her
+  page, its Excel and the automatic checks reading the same scope
+  (`leader_auto`) take B0828 as hers — the whole work centre (group None).
+- Only in THAT unit (a request cut to another unit, or a leader whose cells
+  left it, gets nothing) and only from that day — earlier days read as before.
+- Nothing else moves: no cell, no catalog line, nobody else's scope.
+  Kamolova Nargiza's 3 B0828 lines (unit 17, shift 2) stay hers.
+- Another leader's extra team is one more entry; a cell set up at B0828 with
+  her as «Boshqaruvchi» would make the entry redundant (remove it then).
+
 ## A leader follows the cells they run (`leader_follow`, 2026-10-29)
 
 The floor: after Maksumov Sanjar's and Xakimov Ruslan's units exchanged cells

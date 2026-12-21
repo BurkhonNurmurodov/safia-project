@@ -330,17 +330,22 @@ def sap_codes_for_leader(db: Session, leader_id: int, day=None,
     :func:`leader_cells_in`): a leader whose cells stand in two units reads
     each unit's page with that unit's cells only. Omitted, every cell — as
     before.
+
+    Plus a team named as theirs beyond their cells (`leader_extra_wc`,
+    2026-12-21 — Eshquvatova Marjona's B0828).
     """
+    from app.services import leader_extra_wc
+    extra = leader_extra_wc.codes(db, leader_id, day, unit)
     if unit is not None:
-        return {n for c in leader_cells_in(db, leader_id, unit, day) if (n := _norm(c.sap_code))}
+        return {n for c in leader_cells_in(db, leader_id, unit, day) if (n := _norm(c.sap_code))} | extra
     if day is not None:
-        return {n for c in leader_cells_on(db, leader_id, day) if (n := _norm(c.sap_code))}
+        return {n for c in leader_cells_on(db, leader_id, day) if (n := _norm(c.sap_code))} | extra
     rows = (
         db.query(Cell.sap_code)
         .filter(Cell.leader_id == leader_id, Cell.sap_code.isnot(None))
         .all()
     )
-    return {n for (code,) in rows if (n := _norm(code))}
+    return {n for (code,) in rows if (n := _norm(code))} | extra
 
 
 def sap_groups_for_leader(db: Session, leader_id: int, day=None,
@@ -355,23 +360,25 @@ def sap_groups_for_leader(db: Session, leader_id: int, day=None,
     lone sibling a letter — counts from the move, so a day before it is still
     the old group's. `unit` cuts to the cells standing in that unit, as
     :func:`sap_codes_for_leader` does."""
+    from app.services import leader_extra_wc
+    extra = {(wc, None) for wc in leader_extra_wc.codes(db, leader_id, day, unit)}
     if unit is not None:
         cells = leader_cells_in(db, leader_id, unit, day)
         if day is None:
-            return {(n, c.wc_group or None) for c in cells if (n := _norm(c.sap_code))}
+            return {(n, c.wc_group or None) for c in cells if (n := _norm(c.sap_code))} | extra
         from app.services import cell_links
         return {(n, cell_links.letter_on(c, day) or None)
-                for c in cells if (n := _norm(c.sap_code))}
+                for c in cells if (n := _norm(c.sap_code))} | extra
     if day is not None:
         from app.services import cell_links
         return {(n, cell_links.letter_on(c, day) or None)
-                for c in leader_cells_on(db, leader_id, day) if (n := _norm(c.sap_code))}
+                for c in leader_cells_on(db, leader_id, day) if (n := _norm(c.sap_code))} | extra
     rows = (
         db.query(Cell.sap_code, Cell.wc_group)
         .filter(Cell.leader_id == leader_id, Cell.sap_code.isnot(None))
         .all()
     )
-    return {(n, g or None) for (code, g) in rows if (n := _norm(code))}
+    return {(n, g or None) for (code, g) in rows if (n := _norm(code))} | extra
 
 
 def cells_unit_for_leader(db: Session, leader_id: int | None, day=None) -> int | None:
