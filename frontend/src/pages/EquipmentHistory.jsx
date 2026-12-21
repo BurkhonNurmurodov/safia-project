@@ -88,8 +88,10 @@ export default function EquipmentHistory({ T, machine, onMachine }) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const mName = data?.machine ? tx(data.machine.name) : machine ? `#${machine}` : "";
 
-  const roleOf = (r) => { const k = `roles.${r.actor_role}`; const s = r.actor_role ? t(k) : ""; return s && s !== k ? s : ""; };
-  const who = (r) => (r.actor ? tl(r.actor) : r.source === "system" ? T.hSystem : "—");
+  // a job (the one-shot fills) writes the actor "system" — said in the reader's words, no avatar
+  const isSystem = (r) => !r.actor || r.actor === "system" || r.actor_role === "system";
+  const roleOf = (r) => { if (isSystem(r)) return ""; const k = `roles.${r.actor_role}`; const s = r.actor_role ? t(k) : ""; return s && s !== k ? s : ""; };
+  const who = (r) => (isSystem(r) ? T.hSystem : tl(r.actor));
   const machineOf = (r) => tx(r.machine_now || r.machine || (r.machine_id ? `#${r.machine_id}` : "—"));
   const summary = (r) => (r.kind === "updated"
     ? r.read.map((c) => `${c.label}: ${c.old} → ${c.new}`).join("; ") || "—"
@@ -123,7 +125,7 @@ export default function EquipmentHistory({ T, machine, onMachine }) {
   };
   const Who = ({ r, size = 24 }) => (
     <span className="inline-flex items-center gap-2 min-w-0">
-      {r.actor && <ProfileAvatar name={tl(r.actor)} colorKey={r.actor} profileKey={r.actor_key || undefined} size={size} />}
+      {!isSystem(r) && <ProfileAvatar name={tl(r.actor)} colorKey={r.actor} profileKey={r.actor_key || undefined} size={size} />}
       <span className="truncate">{who(r)}</span>
       {roleOf(r) && <span className="text-xs whitespace-nowrap" style={{ color: "var(--text-3)" }}>{roleOf(r)}</span>}
     </span>
