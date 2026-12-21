@@ -266,7 +266,8 @@ handbook INSIDE the app, in the IMS's language and theme.
   pink tints. The material is moved by `startup.quality_guide_link`
   (`QUALITY_GUIDE_FLAG`): titled «Качество и пищевая безопасность» or the
   guide's title in the other three languages, `at_most=1`.
-- **«НАССР на русско-узбекском» opens the same guide** (2026-12-10). The
+- **«НАССР на русско-узбекском» opened the same guide** (2026-12-10 → 2026-12-21;
+  since 2026-12-21 it opens a guide of its own — «The sixth guide» below). The
   operator sent the quality guide's zip again, byte for byte the same, with
   «buni ham qilib ber "НАССР на русско-узбекском" bosilganda»: a second
   material for the one guide, no second copy of it. `startup.haccp_guide_link`
@@ -346,6 +347,43 @@ handbook INSIDE the app, in the IMS's language and theme.
   (the hero's line changed, the nav lost «Test»). The six questions still
   live in the HR assessment bank (`docs/laboratory.md`) — only the guide's
   copy of them went.
+- **The sixth guide — «HACCP: sifat va oziq-ovqat xavfsizligi»**
+  (`haccp-sifat-va-oziq-ovqat-xavfsizligi`, 2026-12-21; the operator, sending
+  «HACCP__sifat_va_oziq-ovqat_xavfsizligi.zip»: «HACCPga manashuni qo'y»). The
+  designer's HACCP handbook in six sections (quality — its indicators, factors,
+  who answers for it and the cost of brak; food safety — the 200+ diseases and
+  the three hazards; what HACCP is — PRP and the wheel of seven principles;
+  principles 1–3 — hazard analysis, the risk matrix, critical limits with the
+  gauge; principles 4–7 — monitoring, the norm / deviation flow, verification,
+  the two paper journals; CCPs at work — the decision tree and the baking case
+  «KKT 1»). **It is the guide «НАССР на русско-узбекском» opens now**:
+  `startup.haccp_own_guide_link` (`HACCP_OWN_GUIDE_FLAG`) moves that material
+  from the quality guide to this one — the same title in either alphabet
+  (`lookalikes`) or this guide's own in any language, a file material too
+  (`files`), `at_most=1`, and when none exists ADDS one in the quality
+  department `okk` (`create`). The admins' report names the address it left
+  (the quality guide's). **«Качество и пищевая безопасность» keeps the quality
+  guide** — two materials, two guides. **Credits**: the designer's file
+  carries the «Mualliflar» block already (`cr` in `D`, as HR's), with Kaizen's
+  rows; its two rows were set to the quality department's, as the quality
+  guide's («Sifat nazorati boʻlimi mutaxassislari» · «Soy Tatyana
+  Vilgelmovna», in the four languages), and the English name of the second
+  idea-author follows the IMS spelling («Ruziyev Turghun Mukhtor ughli»). Same
+  wiring, tokens and cream light ground as the quality and HR guides (its
+  adapting script grew out of the quality guide's); its own light touches: the
+  hazard cards' titles and icons and the wheel's words take their hue 45 %
+  toward the navy ink, a picked wheel segment and matrix square are ringed in
+  navy, the risk matrix's squares are a deeper green / red under white
+  figures, the cost bar's parts white on a deeper red that still grows part by
+  part (the «no brak» bar stays green), the critical limit's verdict strip a
+  clear mint / rose, the corrective-action numbers and the norm / deviation
+  words the deeper status inks, the decision tree's small labels navy-grey.
+  Pink fills carry white words in both themes (the slogan, the 200+ card, the
+  risk circle, the verdict strip, the CCP step). What stays under 4.5:1 in
+  light is the design's own in both themes: the watermark numbers (`.pn`,
+  `.wn`) and the paper journal's row numbers (`.pf td`). Checked in 4
+  languages × both themes at 1280 / 820 / 390 / 360: no errors, every picture,
+  every reveal, no sideways scroll, every control pressed once.
 - **A new guide**: a folder under `frontend/src/guides/` (its `guide.html`,
   pictures and an `index.js` calling `withPictures` from `guides/srcdoc.js`),
   a row in `GUIDES`, its thumbnails (`node frontend/tools/guides/thumbs.cjs
@@ -446,7 +484,7 @@ mascot `img/crd.jpg`, a byline under the hero's title). It went into
   | Kaizen, Yacheyka | Kaizen boʻlimi mutaxassislari | Xusanov Azimjon Davron oʻgʻli |
   | Mehnat muhofazasi | Mehnatni muhofaza qilish, texnika va yongʻin xavfsizligi boʻlimi mutaxassislari | Shamsiyev Eldar Daniyarovich |
   | HR | HR boʻlimi mutaxassislari | Narzullayeva Nargiza Rustamovna |
-  | Sifat (and «НАССР на русско-узбекском», the same guide) | Sifat nazorati boʻlimi mutaxassislari | Soy Tatyana Vilgelmovna |
+  | Sifat; and from 2026-12-21 HACCP («НАССР на русско-узбекском»'s own guide, set in its designer's `cr`) | Sifat nazorati boʻlimi mutaxassislari | Soy Tatyana Vilgelmovna |
 
   Names were sent in capitals and are written like the other rows (Surname
   Name Patronymic, Cyrillic in Ўз / Ру). **HR keeps its designer's own

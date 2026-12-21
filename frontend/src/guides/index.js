@@ -50,6 +50,15 @@ export const GUIDES = {
     },
     load: () => import("./hr-jamoa-va-kommunikatsiya/index.js"),
   },
+  "haccp-sifat-va-oziq-ovqat-xavfsizligi": {
+    title: {
+      uz: "HACCP: sifat va oziq-ovqat xavfsizligi",
+      uz_cyrl: "HACCP: сифат ва озиқ-овқат хавфсизлиги",
+      ru: "НАССР: качество и пищевая безопасность",
+      en: "HACCP: quality and food safety",
+    },
+    load: () => import("./haccp-sifat-va-oziq-ovqat-xavfsizligi/index.js"),
+  },
 };
 
 export const guidePath = (slug) => `/education/guide/${slug}`;

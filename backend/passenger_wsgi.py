@@ -411,6 +411,8 @@ try:
     haccp_guide_link()
     from app.startup import hr_guide_link
     hr_guide_link()
+    from app.startup import haccp_own_guide_link
+    haccp_own_guide_link()
     from app.startup import sap_page_to_production_app
     sap_page_to_production_app()
     from app.startup import container_receive_brigadirs

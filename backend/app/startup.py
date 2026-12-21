@@ -18455,6 +18455,14 @@ QUALITY_GUIDE_TITLES = ("качество и пищевая безопаснос
 QUALITY_GUIDE_PATH = "/education/guide/sifat-va-oziq-ovqat-xavfsizligi"
 HACCP_GUIDE_FLAG = "oneshot:haccp_ru_uz_guide_link_dec10"
 HACCP_GUIDE_TITLES = ("НАССР на русско-узбекском",)   # «HACCP» in either alphabet — lookalikes=True
+# 21 Dec: the HACCP material gets a guide of its OWN (the operator sent its own
+# site — «HACCPga manashuni qo'y»); «Качество и пищевая безопасность» keeps its.
+HACCP_OWN_GUIDE_FLAG = "oneshot:haccp_own_guide_link_dec21"
+HACCP_OWN_GUIDE_TITLES = HACCP_GUIDE_TITLES + ("HACCP: sifat va oziq-ovqat xavfsizligi",
+                                               "HACCP: сифат ва озиқ-овқат хавфсизлиги",
+                                               "НАССР: качество и пищевая безопасность",
+                                               "HACCP: quality and food safety")
+HACCP_GUIDE_PATH = "/education/guide/haccp-sifat-va-oziq-ovqat-xavfsizligi"
 HR_GUIDE_FLAG = "oneshot:hr_guide_link_dec14"
 HR_GUIDE_TITLE = "HR: jamoa va kommunikatsiya"
 HR_GUIDE_TITLES = ("hr: jamoa va kommunikatsiya", "hr jamoa va kommunikatsiya",
@@ -18623,6 +18631,21 @@ def haccp_guide_link() -> None:
     _point_material_at_guide(HACCP_GUIDE_FLAG, HACCP_GUIDE_TITLES, QUALITY_GUIDE_PATH,
                              "НАССР на русско-узбекском", "haccp_guide_link", at_most=1,
                              lookalikes=True, files=True)
+
+
+def haccp_own_guide_link() -> None:
+    """«НАССР на русско-узбекском» → its OWN guide, «HACCP: sifat va oziq-ovqat
+    xavfsizligi» (2026-12-21, the operator, sending the HACCP site: «HACCPga
+    manashuni qo'y»). Until now it opened the quality guide (`haccp_guide_link`,
+    10 Dec), so the address it leaves is that guide's, named in the report;
+    «Качество и пищевая безопасность» keeps the quality guide. The title in
+    either alphabet (`lookalikes`), or the new guide's own in any language; a
+    FILE material is taken too (`files`, its file kept); none → one is ADDED to
+    the quality department («okk»). One material only."""
+    _point_material_at_guide(HACCP_OWN_GUIDE_FLAG, HACCP_OWN_GUIDE_TITLES, HACCP_GUIDE_PATH,
+                             "НАССР на русско-узбекском", "haccp_own_guide_link", at_most=1,
+                             lookalikes=True, files=True,
+                             create=("okk", "НАССР на русско-узбекском"))
 
 
 def hr_guide_link() -> None:
