@@ -1681,3 +1681,8 @@ A28911; A2891 · A2899), and `sap_freeze.FROZEN` names 18.12 too.
 **…and his 19.12** (2026-12-20): F00000519 854 → 800 (54 was shift 2's) —
 `startup.sap_set_abdukarimov_dec19` (flag `oneshot:sap_set_abdukarimov_dec19`),
 every team of the code, and `sap_freeze.FROZEN` names 19.12 too.
+
+**…and his 20.12** (2026-12-21): F00000457 → 280, F00000482 → 180,
+F00000469 → 60 — `startup.sap_set_abdukarimov_dec20` (flag
+`oneshot:sap_set_abdukarimov_dec20`), every team of each code, and
+`sap_freeze.FROZEN` names 20.12 too.
