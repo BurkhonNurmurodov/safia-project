@@ -1,6 +1,6 @@
-"""A SAP order counts for the shift it was released for (`services/sap_shift`,
-2026-12-16): «Время создания» before 15:00 → shift 1, from 15:00 → shift 2,
-on Abdukarimov Sanjar's unit only.
+"""A SAP order at a team two shifts share counts for the shift of its RELEASE
+BATCH (`services/sap_shift`, 2026-12-21): the due day's morning batch → shift
+2, everything released earlier → shift 1; Niyozov Izzatilla · Olishev Islom.
 
     ./venv/bin/python -m unittest tests.test_sap_shift
 """
@@ -9,68 +9,72 @@ from __future__ import annotations
 import unittest
 from datetime import date, datetime, time
 from io import BytesIO
-from types import SimpleNamespace as NS
 
 from app.services import sap_shift
 
+# 21.12's real releases at B2942 (order number, «Время создания»): an older
+# day's 15:41, the evening before (13:53 · 17:51 · 21:57), the night (02:10),
+# the due day's morning batch (08:31).
+REAL = [("1873758", "15:41"), ("1874901", "13:53"), ("1874971", "17:51"),
+        ("1875296", "21:57"), ("1875303", "21:57"), ("1875618", "02:10"),
+        ("1875936", "08:31"), ("1875942", "08:31")]
 
-class ShiftOf(unittest.TestCase):
-    def test_the_cut_is_15(self):
-        for made, s in (("00:00", 1), ("03:23", 1), ("09:00", 1), ("14:59", 1),
-                        ("15:00", 2), ("17:29", 2), ("21:49", 2), ("23:59", 2)):
-            self.assertEqual(sap_shift.shift_of(made), s, made)
-        for made in (None, "", "x", "25:00"):
-            self.assertIsNone(sap_shift.shift_of(made), made)
 
-    def test_unit_shift(self):
-        units = {3: NS(name="Абдукаримов Санжар", shift=1),
-                 4: NS(name="Abdukarimov Sanjar OF", shift=2),
-                 5: NS(name="Abdukarimov Sanjar", shift=None),
-                 11: NS(name="Talipova Mamura", shift=1)}
-        db = NS(get=lambda _cls, mid: units.get(mid))
-        d = date(2026, 12, 16)
-        self.assertIsNone(sap_shift.unit_shift(db, 3, d))   # taken back: no unit named
-        from unittest import mock
-        with mock.patch.object(sap_shift, "UNITS", ("Abdukarimov Sanjar",)):
-            self._named(db, d)
+def ops(pairs, wc="B2942"):
+    return [{"order": o, "op": "0020", "wc": wc, "plan": 10.0, "made": m} for o, m in pairs]
 
-    def _named(self, db, d):
-        self.assertEqual(sap_shift.unit_shift(db, 3, d), 1)
-        self.assertEqual(sap_shift.unit_shift(db, 4, d), 2)
-        self.assertIsNone(sap_shift.unit_shift(db, 5, d))           # no shift set
-        self.assertIsNone(sap_shift.unit_shift(db, 11, d))          # not named
-        self.assertIsNone(sap_shift.unit_shift(db, 3, date(2026, 12, 15)))
+
+class OrderShifts(unittest.TestCase):
+    def test_the_real_day(self):
+        got = sap_shift.order_shifts(ops(REAL))
+        self.assertEqual({o for o, s in got.items() if s == 2}, {"1875936", "1875942"})
+        self.assertEqual(len(got), len(REAL))
+
+    def test_no_morning_batch_is_all_shift_1(self):
+        got = sap_shift.order_shifts(ops(REAL[:6]))     # the run ends at the night
+        self.assertEqual(set(got.values()), {1})
+        got = sap_shift.order_shifts(ops(REAL[:5]))     # …or at the evening
+        self.assertEqual(set(got.values()), {1})
+
+    def test_one_day_alone_tells_nothing(self):
+        self.assertEqual(sap_shift.order_shifts(ops([("5", "08:00"), ("6", "21:00")])), {})
+
+    def test_unknown_time_or_number_is_left_out(self):
+        got = sap_shift.order_shifts(ops(REAL) + ops([("X1", "08:40"), ("1875950", None)]))
+        self.assertNotIn("X1", got)
+        self.assertNotIn("1875950", got)
+
+    def test_the_order_of_the_list_does_not_matter(self):
+        self.assertEqual(sap_shift.order_shifts(ops(REAL[::-1])),
+                         sap_shift.order_shifts(ops(REAL)))
 
 
 class Fold(unittest.TestCase):
-    OPS = [{"order": "1", "op": "0020", "wc": "A2891", "plan": 20.0, "made": "17:19"},
-           {"order": "2", "op": "0020", "wc": "A2891", "plan": 65.0, "made": "21:49"},
-           {"order": "3", "op": "0020", "wc": "A2891", "plan": 42.0, "made": "04:26"},
-           {"order": "4", "op": "0020", "wc": "A2891", "plan": 7.0}]       # time unknown
-    SKU = {"1": "S00001199", "2": "S00001199", "3": "S00001199", "4": "S00001199"}
-    DELIV = {"1": 1.0, "2": 2.0, "3": 3.0, "4": 4.0}
+    SKU = {o: "F00000257" for o, _m in REAL}
 
-    def _agg(self, shift):
+    def _agg(self, scope, wc="B2942"):
         from app.routers.production import _scoped_faza
         from app.services.pp_calc import faza_quantities
+        deliv = {o: 0.0 for o, _m in REAL}
         return faza_quantities(_scoped_faza(
-            self.OPS, self.SKU, self.DELIV, [object()], {"A2891"}, {"S00001199"},
-            shift=shift))[("S00001199", "A2891")]
+            ops(REAL, wc), self.SKU, deliv, [object()], {wc}, {"F00000257"},
+            shift=scope))[("F00000257", wc)]["plan_qty"]
 
-    def test_each_shift_takes_its_own_orders(self):
-        a = self._agg(None)
-        self.assertEqual((a["plan_qty"], a["actual_qty"]), (134.0, 10.0))
-        a = self._agg(1)
-        self.assertEqual((a["plan_qty"], a["actual_qty"]), (49.0, 7.0))
-        a = self._agg(2)
-        self.assertEqual((a["plan_qty"], a["actual_qty"]), (92.0, 7.0))
+    def test_each_shift_takes_its_own_batch(self):
+        both = frozenset({"B2942"})
+        self.assertEqual(self._agg(None), 80.0)
+        self.assertEqual(self._agg(sap_shift.Scope(1, both)), 60.0)
+        self.assertEqual(self._agg(sap_shift.Scope(2, both)), 20.0)
+
+    def test_a_team_not_shared_keeps_everything(self):
+        self.assertEqual(self._agg(sap_shift.Scope(2, frozenset({"B2942"})), wc="B2948"), 80.0)
 
     def test_stamp_copies(self):
-        ops = [{"order": "1"}, {"order": "9"}]
-        out = sap_shift.stamp(ops, {"1": "04:00"})
+        o = [{"order": "1"}, {"order": "9"}]
+        out = sap_shift.stamp(o, {"1": "04:00"})
         self.assertEqual(out[0]["made"], "04:00")
-        self.assertNotIn("made", ops[0])
-        self.assertIs(out[1], ops[1])
+        self.assertNotIn("made", o[0])
+        self.assertIs(out[1], o[1])
 
 
 class Parser(unittest.TestCase):

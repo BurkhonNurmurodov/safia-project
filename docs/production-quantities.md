@@ -1697,6 +1697,45 @@ F00000469 → 60 — `startup.sap_set_abdukarimov_dec20` (flag
 `oneshot:sap_set_abdukarimov_dec20`), every team of each code, and
 `sap_freeze.FROZEN` names 20.12 too.
 
+## …by its RELEASE BATCH, at the teams a pair shares — Niyozov Izzatilla s1 · Olishev Islom s2 (2026-12-21, `services/sap_shift.py`)
+
+The operator: Niyozov Izzatilla's «Zagruzka fayli» and Olishev Islom's (his
+shift-2 pair) read each other's SAP plan — they share teams (B2942, B2943 …)
+and the фаза file names no shift, so both units were handed every order there.
+Asked to split by release time, the 21.12 files were read first (the report
+door, two SELECTs): the 15:00 clock cut above is BACKWARDS — at B2942/B2943
+most SKUs come as TWO orders, a large one released 21:57 the EVENING BEFORE
+(Булочка с орехом 2720, Ватрушка 1440) and a smaller one released 08:31 ON
+THE DUE DAY (1532, 794); the 08:31 batch reaches Olishev's and the shared teams
+only, never Raximova Kamola's shift-1-only unit, whose orders are ~78 % evening
+releases. The operator: «build it».
+
+- **The rule** (`order_shifts`): an order released ON its due day from 06:00
+  (`MORNING_HOUR`) → shift 2; every other order — the evening before, the
+  night of the due day, any earlier day → shift 1.
+- **The date is read off the order numbers.** The stored заголовок keeps only
+  «Время создания» (HH:MM, index 9). SAP numbers orders in sequence, so the
+  day's orders sorted by number start a new calendar day wherever the clock
+  falls back by more than an hour (`WRAP_MIN`: 21:57 → 02:10). The LAST run is
+  the due day's own releases — unless it holds one from 15:00 (`CUT_HOUR`),
+  then the due day released nothing and every order is shift 1. A day with no
+  fall-back at all, an order with no time or a non-numeric number: kept by both.
+- **Only at the teams BOTH units hold that day** (`Scope.shared` — each unit's
+  work centres ∪ catalog, `_unit_sap_scope`); a team one unit alone holds keeps
+  every order. `PAIRS` names (shift-1 unit, shift-2 unit); another pair is one
+  more entry. From `FROM` = 16.12 (the first day the time was stored).
+- Applied in `_scoped_faza(shift=Scope)` — the upload and the re-join; its plan
+  and its order's «Поставлено» go together, so «SAP reja» and «SAP fakt» lose
+  the same order. Typed ПЛАН/ФАКТ never move; a «Manba» «SAP» line of a locked
+  unit reads «SAP reja» and follows.
+- **21.12 as measured:** at the shared teams shift 1 keeps 38 650, shift 2
+  12 387 (each unit read 51 037 there before).
+- Their days from 16.12 were re-joined once at the deploy
+  (`startup.sap_shift_niyozov_olishev`, flag
+  `oneshot:sap_shift_niyozov_olishev_dec21`, through `_rejoin_lines(force=True)`
+  — the SAP columns only), DM'd before → after per unit.
+- Tests: `tests/test_sap_shift.py` (21.12's real releases as the fixture).
+
 ## An order counted at another team — Raximova Kamola's F00000239 / F00001292 at B8613 (2026-12-21, `services/sap_order_wc.py`)
 
 The operator: Raximova Kamola's «Блинчик мясо» F00000239 and «Блинчик с

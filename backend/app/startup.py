@@ -18774,6 +18774,83 @@ def sap_shift_undo_abdukarimov() -> None:
         db.close()
 
 
+# ── Niyozov Izzatilla s1 · Olishev Islom s2: «SAP reja» split by release batch (2026-12-21)
+# They share teams (B2942, B2943 …) and the фаза file names no shift, so each
+# unit's «SAP reja» carried both shifts' orders. `services/sap_shift.py` now
+# hands an order at a SHARED team to one shift: the due day's morning batch
+# (from 06:00) → shift 2, everything released earlier → shift 1. Their days
+# from `sap_shift.FROM` are re-joined once through `_rejoin_lines(force=True)`
+# — the SAP columns only; no typed ПЛАН/ФАКТ moves — and the DM names each
+# unit's «SAP reja» total at the shared teams before → after.
+SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21"
+
+
+def sap_shift_niyozov_olishev() -> None:
+    from datetime import timedelta as _td
+    from sqlalchemy import func as _f
+    from app.models import Manager, PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog, sap_shift
+
+    title = "SAP reja smenalarga ajratildi: Niyozov Izzatilla · Olishev Islom"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SHIFT_PAIR_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_SHIFT_PAIR_FLAG).first():
+            db.rollback()
+            return
+        names = [n for pair in sap_shift.PAIRS for n in pair]
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if sap_shift.partner_ids(db, m.id)[1]]
+        today = datetime.now(timezone.utc).date() + _td(days=1)
+
+        shared: dict = {}
+        for m in units:
+            d = sap_shift.FROM
+            while d <= today:
+                sc = sap_shift.unit_shift(db, m.id, d)
+                if sc is not None:
+                    shared[(m.id, d)] = sc.shared
+                d += _td(days=1)
+
+        def total(mid) -> float:
+            t = 0.0
+            for (u, d), wcs in shared.items():
+                if u != mid:
+                    continue
+                t += float(db.query(_f.coalesce(_f.sum(PPDaily.plan_qty), 0)).filter(
+                    PPDaily.manager_id == mid, PPDaily.date == d,
+                    PPDaily.work_center.in_(list(wcs))).scalar() or 0)
+            return t
+
+        before = {m.id: total(m.id) for m in units}
+        rows = []
+        for m in units:
+            pairs: set = set()
+            d = sap_shift.FROM
+            while d <= today:
+                pairs |= _sap_pairs(pp_catalog.at(db, m.id, d).lines)
+                d += _td(days=1)
+            res = _rejoin_lines(db, m.id, pairs, since=sap_shift.FROM, commit=False, force=True)
+            print(f"[startup] sap shift pair {m.name} s{m.shift}: {len(pairs)} pairs {res}")
+        db.flush()
+        for m in units:
+            rows.append(("📄", f"{m.name} · {m.shift}-smena",
+                         f"umumiy jamoalarda SAP reja {before[m.id]:,.0f} → {total(m.id):,.0f}"))
+        if not units:
+            rows.append(("⚠️", " · ".join(names), "bo'lim topilmadi"))
+        db.add(AppSetting(key=SAP_SHIFT_PAIR_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="16.12 dan; faqat SAP ustunlari, qo'lda kiritilganlar o'zgarmadi",
+                   rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap shift pair failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── Abdukarimov Sanjar: 17.12 «SAP reja» of four products set by hand (2026-12-18)
 # The operator: the 17.12 file counted the second shift's orders into his plan —
 # F00000479 442 → 400, F00000457 417 → 400, F00000482 187 → 180, F00000519

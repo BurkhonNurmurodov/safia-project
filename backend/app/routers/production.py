@@ -3337,7 +3337,7 @@ def _sap_scope_of(cat) -> tuple:
 def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
                  products, own_wcs: set, catalog_skus: set,
                  exclude: set = frozenset(), drop_k3: bool = False,
-                 shift: Optional[int] = None) -> list[tuple]:
+                 shift=None) -> list[tuple]:
     """Фаза operations cut to one unit and joined to their SKU, ready for
     `pp_calc.faza_quantities`.
 
@@ -3361,13 +3361,15 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     orders alone keeps them (`services/sap_k3.py` — a unit and day it names;
     2026-12-15, Talipova Mamura's).
 
-    `shift` (1 or 2) leaves out an operation whose order SAP released for the
-    other shift — its `made` clock time, before 15:00 = shift 1
-    (`services/sap_shift.py`, 2026-12-16, Abdukarimov Sanjar's). An order with
-    no known release time is kept."""
+    `shift` (a `sap_shift.Scope`) leaves out, at a work centre the unit shares
+    with its other-shift pair, an operation whose order belongs to the other
+    shift by its release batch (`sap_shift.order_shifts` — the due day's
+    morning batch = shift 2, the rest shift 1; 2026-12-21, Niyozov Izzatilla ·
+    Olishev Islom). An order whose shift cannot be told is kept."""
     if not products:
         return []
     faza_ops = sap_order_wc.apply(faza_ops)       # an order pinned to a team
+    by_batch = sap_shift.order_shifts(faza_ops) if shift is not None else {}
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
               if not sap_k3.is_k3(op.get("name"))} if drop_k3 else set())
     out = []
@@ -3382,9 +3384,9 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
         if (drop_k3 and sap_k3.is_k3(op.get("name"))      # a «К3» order beside
                 and (sku, op["wc"]) in plain):              # a plain one (sap_k3)
             continue
-        if shift is not None:                       # released for the other
-            s = sap_shift.shift_of(op.get("made"))  # shift (sap_shift)
-            if s is not None and s != shift:
+        if shift is not None and op["wc"] in shift.shared:   # the other
+            s = by_batch.get(str(op["order"]))               # shift's batch
+            if s is not None and s != shift.shift:          # (sap_shift)
                 continue
         # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
         # handed no step (`pp_calc.LONE_STEP_FROM`)

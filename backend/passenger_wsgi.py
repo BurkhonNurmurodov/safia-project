@@ -1031,6 +1031,8 @@ try:
     sap_k3_talipova_dec15()
     from app.startup import sap_shift_undo_abdukarimov
     sap_shift_undo_abdukarimov()
+    from app.startup import sap_shift_niyozov_olishev
+    sap_shift_niyozov_olishev()
     from app.startup import sap_set_abdukarimov_dec17
     sap_set_abdukarimov_dec17()
     from app.startup import sap_set_abdukarimov_dec18

@@ -54,6 +54,10 @@ Raximova Kamola's shift 1 and 9423 on Olishev Islom's shift 2).
   upload leaves them alone and each brigadir types the half their shift made.
   Splitting the quantity automatically (evenly, or by the typed «Odam soni») is
   a GUESS about who produced what and needs the operator's decision first.
+  **Niyozov Izzatilla s1 · Olishev Islom s2 are split by the order's RELEASE
+  BATCH since 2026-12-21** (`services/sap_shift.py`; record in
+  `docs/production-quantities.md`): at the teams both hold, the due day's
+  morning batch → shift 2, everything released earlier → shift 1.
 - **The whole picture was DMed once** — `services/shared_wc_report.py`, fired by
   `startup.report_shared_work_centers` (rich-message tables, flag
   `shared_work_centers_dm_2026_09_10_v1`) and `…_xlsx` (a four-sheet workbook —

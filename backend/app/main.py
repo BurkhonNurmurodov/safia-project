@@ -1325,6 +1325,9 @@ async def lifespan(app: FastAPI):
     # 16 Dec: the shift-by-release-time rule taken back — Abdukarimov's days restated (once).
     from app.startup import sap_shift_undo_abdukarimov
     later(sap_shift_undo_abdukarimov)
+    # 21 Dec: Niyozov s1 · Olishev s2 — «SAP reja» at shared teams split by release batch (once).
+    from app.startup import sap_shift_niyozov_olishev
+    later(sap_shift_niyozov_olishev)
     # 17 Dec: four of Abdukarimov's 17.12 «SAP reja» set by hand (once; the day frozen).
     from app.startup import sap_set_abdukarimov_dec17
     later(sap_set_abdukarimov_dec17)
