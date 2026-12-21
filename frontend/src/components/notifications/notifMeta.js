@@ -6,7 +6,7 @@
 import {
   ArrowLeftRight, CalendarCheck, CalendarClock, Clock, FileCheck2,
   GraduationCap, ListChecks, ListTodo, Megaphone, MessageSquareWarning,
-  PencilLine, RefreshCcwDot, Scale, Timer, Trash2, UserCog,
+  PencilLine, RefreshCcwDot, Scale, Stethoscope, Timer, Trash2, UserCog,
 } from "lucide-react";
 import { shortPerson } from "../../utils/personName";
 
@@ -14,7 +14,7 @@ import { shortPerson } from "../../utils/personName";
 // page filter both read it.
 export const CATEGORIES = [
   "approvals", "day", "concerns", "tasks", "checklist", "appeals", "idle",
-  "learning", "other",
+  "learning", "medical", "other",
 ];
 
 // A category is told apart by its ICON and never by colour: colour on these
@@ -22,7 +22,7 @@ export const CATEGORIES = [
 export const CATEGORY_ICON = {
   approvals: FileCheck2, day: CalendarCheck, concerns: MessageSquareWarning,
   tasks: ListTodo, checklist: ListChecks, appeals: Scale, idle: Timer,
-  learning: GraduationCap, other: Megaphone,
+  learning: GraduationCap, medical: Stethoscope, other: Megaphone,
 };
 
 // Same order as notif_queue.KIND_ORDER — the page lists its sections so.

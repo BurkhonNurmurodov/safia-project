@@ -1049,6 +1049,10 @@ async def lifespan(app: FastAPI):
     # 30 minutes (services/med_plan.py, mirrored in passenger_wsgi.py).
     from app.services.med_plan import register_jobs as register_med_day_jobs
     run(register_med_day_jobs)
+    # «Tibbiy ko'rik» at the start of each shift: every leader's and brigadir's
+    # list, checked every 5 minutes (services/med_notice.py, mirrored).
+    from app.services.med_notice import register_jobs as register_med_notice_jobs
+    run(register_med_notice_jobs)
     # «Oshxona» history: a year of the factory's attendance as counts, read
     # from Verifix a week at a time, then each new day (mirrored).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs

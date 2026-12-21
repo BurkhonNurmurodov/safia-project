@@ -272,7 +272,7 @@ worker's week sheet. Nothing about the list's marks changes.
 No Telegram notifications came with the app — see «The shift-start notices»
 below for the ones being built.
 
-## The shift-start notices (2026-12-21, v4.971.0 — the message and its TEST only)
+## The shift-start notices (2026-12-21 — the message v4.971.0, the schedule v4.973.0)
 
 The operator's brief, once the hold was lifted: «Everyday, at the start of the
 shift each leader gets a list of approaching med check per workers in their
@@ -280,9 +280,8 @@ cell. Each brigadir receives a list per their cells summed … The message shoul
 be a rich message». The design was drawn first on the canvas (frames
 «Telegram — lider» / «Telegram — brigadir»); asked to check it on a real phone
 («Send me test messages through telegram to check»), the message was built and
-sent as a TEST. **Nobody but the tester receives anything yet: there is no
-schedule.** The send at each shift's start waits for the operator's word on the
-message.
+sent as a TEST. The operator read it on a phone and said «Looks good build it»;
+v4.973.0 sends it at every shift's start (below, «The schedule»).
 
 - **`services/med_notice.py` decides, `services/med_notice_rich.py` draws**
   (pure, the `leader_unit_rich` pattern: an `L` dict in four languages, the
@@ -316,5 +315,42 @@ message.
   before sending so a blue-green twin sends nothing, production only — ⚠
   TEMPORARY, delete it and its call in BOTH entrypoints once the flag is set),
   and `/medtest` in the bot for an admin, any time.
-- Not built: the schedule at each cell's shift start, the «Sozlamalar» switch,
-  the bell entry.
+
+### The schedule (v4.973.0)
+
+The defaults stated to the operator with the message and accepted with it:
+nothing is sent when nobody is due; each list goes at its OWN shift's start;
+each person can switch it off; four languages.
+
+- **When** (`med_notice.sweep`, job `med-check-notice`, every 5 minutes ON THE
+  CLOCK — :00, :05 … — so an 08:00 shift hears at 08:00; registered in BOTH
+  entrypoints and not in the test world's `JOB_ALLOWLIST`): a leader at the
+  EARLIEST start among the live cells they run, a brigadir at the earliest
+  among their unit's cells (`med_notice.starts`) — a cell's own «Smena vaqtlari»
+  clock, else its brigadir's shift default (`cell_hours.resolve`); a cell with
+  neither starts nobody's list. A start is due for `GRACE_MIN` (60) minutes
+  after it (`due_day`, across midnight — a 23:30 start read at 00:10 is the day
+  it started); a server down for longer sends that shift nothing, because a
+  morning list read at noon is noise.
+- **Once** (`med_notice_sends`, unique per kind · target · shift day): the row
+  is CLAIMED before anything is sent, so two workers or a blue-green twin send
+  one notice, and a send that fails is logged and NOT retried. `listed` is the
+  number of workers named; a target with nobody due is claimed with 0 and told
+  nothing. The board is read only when someone is due and unsent, and while the
+  Verifix read it stands on is missing nothing is claimed — the next pass tries.
+- **How** (`med_notice.notify` → `staff.notify_profile`): ONE bell row on the
+  person's profile (`leader:<role_profiles.id>` / `supervisor:<unit id>`) and
+  the rich DM to every holder, each in their own language, `html_fn` = the
+  plain `classic` body when rich is refused, the same «Ro'yxatni ochish»
+  button. Keys `med_check_leader` / `med_check_unit`, ONE bell template for both
+  (`staff._MED_CHECK_STRINGS`): the counts per group and the cells, never the
+  names — a bell read days later must not pass for today's list; an empty group
+  is None and its row drops. Type `warning` when anyone is 🔴, else `info`.
+- **The switch**: a notification category of its own, «Tibbiy ko'rik»
+  (`medical`, prefix `med_check_` in `notification_center`, icon Stethoscope in
+  `notifMeta.js`, `notif.cat.medical`), so «Sozlamalar» → «Telegram xabarlari»
+  silences the DM and the bell page filters it; the bell row opens «Bugun»
+  (`link_for("med_check", "today")`). Ghost mode sends nothing (the claim stays).
+- Tests: `tests/test_med_notice.py` — the due rule, the bell's rows, and
+  (Postgres) the ledger: each target once at its own start, a missing Verifix
+  read waiting for the next pass, a failed send not retried.

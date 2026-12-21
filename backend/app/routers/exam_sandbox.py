@@ -1052,7 +1052,7 @@ def sb_notif_seen(g=Depends(_gate), db: Session = Depends(get_db)):
 
 
 _SB_CATS = ["approvals", "day", "concerns", "tasks", "checklist", "appeals", "idle",
-            "learning", "other"]
+            "learning", "medical", "other"]
 
 
 @router.get("/notifications/prefs")

@@ -5,13 +5,24 @@ The operator's brief (2026-12-21): every day, at the start of the shift, each
 leader gets the list of their cells' workers whose medical check is
 approaching; each brigadir gets the same list summed across their cells.
 
-What is built so far is the MESSAGE and its test: `leader_payload` /
-`unit_payload` (read off `med_check.board`, so the message and the page judge a
-worker by one rule), the renderer `med_notice_rich`, and `send_test_to` —
-one real leader's and one real brigadir's message sent to ONE account (the
-operator once at deploy, `/medtest` in the bot for an admin). NOBODY ELSE
-receives anything: the shift-start schedule waits for the operator's word on
-the message.
+`payloads` reads the lists off `med_check.board`, so the message and the
+page judge a worker by one rule; `med_notice_rich` draws them. The operator
+checked the test on a phone and said «Looks good build it» (2026-12-21):
+
+- `sweep` (every 5 minutes, on the clock) sends each leader their list and
+  each brigadir theirs when THEIR shift starts — the earliest start among
+  their cells (`cell_hours.resolve`: the cell's own clock, else its shift's
+  default) — and at most `GRACE_MIN` after it, so a server that was down at
+  08:00 does not send the morning list at noon;
+- one notice per target per shift day (`MedNoticeSend`, claimed before the
+  send); a target with nobody due is told nothing;
+- each goes through `notify_profile`: one bell row (category «Tibbiy ko'rik»,
+  opening «Bugun») and a DM to every holder in their own language, the rich
+  body first, plain HTML after; the person's «Telegram xabarlari» switch for
+  the category silences the DM, never the bell.
+
+`send_test_to` stays: today's richest leader list and brigadir list to ONE
+account (`/medtest` in the bot, for an admin).
 
 The groups — what the reader must do TODAY:
 
@@ -25,7 +36,9 @@ The groups — what the reader must do TODAY:
 from __future__ import annotations
 
 import logging
+from datetime import date, datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,6 +46,11 @@ from sqlalchemy.orm import Session
 log = logging.getLogger(__name__)
 
 FLAG = "med_notice_test_dm_2026_12_21_v1"
+TASHKENT = ZoneInfo("Asia/Tashkent")
+# A start the sweep missed by more than this is not sent at all: the list is
+# for the start of the shift, and a morning list read at noon is noise.
+GRACE_MIN = 60
+NKEY = {"leader": "med_check_leader", "unit": "med_check_unit"}
 
 
 def kind(r: dict) -> Optional[str]:
@@ -90,13 +108,14 @@ def _fill(p: dict, rows: list[dict], cells: dict) -> dict:
 def payloads(db: Session) -> tuple[dict, dict]:
     """({leader profile id → their payload}, {unit id → the brigadir's}),
     today, over every production cell. A payload with nothing due is left
-    out: nobody is told «nothing»."""
+    out: nobody is told «nothing». (None, None) while the Verifix read the
+    board stands on is not there yet."""
     from app.services import med_check
     from app.services.people import Scope
 
     b = med_check.board(db, Scope(all_=True), can_mark=lambda c: False)
     if not b.get("ready"):
-        return {}, {}
+        return None, None
     cells, units = b["cells"], b["units"]
     by_cell: dict = {}
     for r in b["rows"]:
@@ -211,7 +230,7 @@ def send_test_to(chat: int, lang: str = "uz") -> str:
     w = T.get(lang) or T["uz"]
     with SessionLocal() as db:
         leaders, units = payloads(db)
-    pl, pu = _richest(leaders), _richest(units)
+    pl, pu = _richest(leaders or {}), _richest(units or {})
     if pl is None and pu is None:
         bot.send_message(chat, w["none"])
         return w["none"]
@@ -268,3 +287,157 @@ def send_test() -> None:
         log.exception("MED-NOTICE test failed")
     finally:
         db.close()
+
+
+# ── the schedule: each leader and brigadir at the start of THEIR shift ────────
+
+def _to_min(hhmm: Optional[str]) -> Optional[int]:
+    try:
+        h, m = str(hhmm).split(":")
+        return int(h) * 60 + int(m)
+    except (TypeError, ValueError):
+        return None
+
+
+def starts(db: Session) -> tuple[dict, dict]:
+    """({leader profile id → start minute}, {unit id → start minute}): the
+    earliest shift start among each one's live cells — the cell's own clock,
+    else its brigadir's shift default (`cell_hours`). A cell with neither
+    (no unit, no shift) starts nobody's list."""
+    from app.models import Cell, Manager
+    from app.services import cell_hours
+
+    defs = cell_hours.defaults(db)
+    shift_of = {m.id: m.shift for m in db.query(Manager.id, Manager.shift).all()}
+    lead: dict = {}
+    unit: dict = {}
+    for c in db.query(Cell.id, Cell.manager_id, Cell.leader_id, Cell.shift_start,
+                      Cell.shift_end, Cell.archived_at).all():
+        if c.archived_at is not None or not c.manager_id:
+            continue
+        a, _b, _src = cell_hours.resolve(c.shift_start, c.shift_end,
+                                         shift_of.get(c.manager_id), defs)
+        m = _to_min(a)
+        if m is None:
+            continue
+        unit[c.manager_id] = min(unit.get(c.manager_id, m), m)
+        if c.leader_id:
+            lead[c.leader_id] = min(lead.get(c.leader_id, m), m)
+    return lead, unit
+
+
+def due_day(now: datetime, start_min: int) -> Optional[date]:
+    """The shift day whose start at `start_min` fell within the last
+    `GRACE_MIN` minutes of `now` (Tashkent), or None. Wraps midnight: a
+    23:30 start is still due at 00:10, for the day it started."""
+    now_min = now.hour * 60 + now.minute
+    delta = (now_min - start_min) % 1440
+    if delta >= GRACE_MIN:
+        return None
+    return (now - timedelta(minutes=delta)).date()
+
+
+def _profile(db: Session, kind: str, target_id: int) -> Optional[str]:
+    from app.identity import profile_key
+    if kind == "unit":
+        return profile_key("supervisor", target_id)
+    from app.models import RoleProfile
+    prof = db.get(RoleProfile, target_id)
+    return profile_key(prof.role or "leader", prof.id) if prof is not None else None
+
+
+def params_of(p: dict) -> dict:
+    """The bell row's values: the counts and the cells, never the names (a list
+    read days later must not pass for today's). An empty group is None, so its
+    row drops."""
+    c = p["count"]
+    return {"n": c["red"] + c["late"] + c["soon"], "red": c["red"] or None,
+            "late": c["late"] or None, "soon": c["soon"] or None, "date": p["date"],
+            "cells": " · ".join(str(x["code"]) for x in p["cells"]) or None}
+
+
+def notify(db: Session, kind: str, target_id: int, p: dict) -> set[int]:
+    """One target's notice: the bell row and the DMs (`notify_profile`)."""
+    from app.routers.staff import notify_profile
+    from app.services import med_notice_rich as rich
+
+    key = _profile(db, kind, target_id)
+    if not key:
+        return set()
+    draw = rich.leader_body if kind == "leader" else rich.unit_body
+    return notify_profile(
+        db, key, NKEY[kind], params_of(p), type="warning" if p["count"]["red"] else "info",
+        markup_fn=_markup, rich_fn=lambda lang: draw(p, lang),
+        html_fn=lambda lang: rich.classic(p, lang), subject=("med_check", "today"))
+
+
+def sweep(now: Optional[datetime] = None) -> dict:
+    """Send every list whose shift has just started (see `due_day`). The board
+    is read only when somebody is due and not yet sent."""
+    from app.database import SessionLocal
+    from app.models import MedNoticeSend
+
+    now = now or datetime.now(TASHKENT)
+    res = {"due": 0, "sent": 0, "quiet": 0}
+    with SessionLocal() as db:
+        lead, unit = starts(db)
+        due = [(kind, tid, d)
+               for kind, table in (("leader", lead), ("unit", unit))
+               for tid, m in table.items()
+               if (d := due_day(now, m)) is not None]
+        if not due:
+            return res
+        days = {d for _, _, d in due}
+        done = {(r.kind, r.target_id, r.day) for r in
+                db.query(MedNoticeSend.kind, MedNoticeSend.target_id, MedNoticeSend.day)
+                .filter(MedNoticeSend.day.in_(days)).all()}
+        due = [x for x in due if x not in done]
+        res["due"] = len(due)
+        if not due:
+            return res
+        leaders, units = payloads(db)
+        if leaders is None:
+            return res              # no Verifix read yet: the next pass tries again
+        for kind, tid, d in due:
+            p = (leaders if kind == "leader" else units).get(tid)
+            listed = sum(p["count"].values()) if p else 0
+            try:
+                db.add(MedNoticeSend(kind=kind, target_id=tid, day=d, listed=listed))
+                db.commit()
+            except IntegrityError:
+                db.rollback()       # another worker claimed it
+                continue
+            if p is None:
+                res["quiet"] += 1
+                continue
+            try:
+                notify(db, kind, tid, p)
+                db.commit()
+                res["sent"] += 1
+            except Exception:
+                db.rollback()
+                log.exception("med notice: %s %s failed", kind, tid)
+    return res
+
+
+def _job() -> None:
+    try:
+        res = sweep()
+        if res["due"]:
+            log.info("med notice: %s due, %s sent, %s with nobody due",
+                     res["due"], res["sent"], res["quiet"])
+    except Exception:
+        log.exception("med notice: pass failed")
+
+
+def register_jobs() -> None:
+    """Every 5 minutes on the clock (:00, :05 …), so an 08:00 shift hears at
+    08:00. Mirrored in passenger_wsgi.py."""
+    try:
+        from apscheduler.triggers.cron import CronTrigger
+        from app.scheduler import SCHEDULER_TZ, get_scheduler
+        get_scheduler().add_job(_job, trigger=CronTrigger(minute="*/5", timezone=SCHEDULER_TZ),
+                                id="med-check-notice", replace_existing=True)
+        log.info("med notice: job registered (every 5 min)")
+    except Exception:
+        log.exception("med notice: could not register the job")

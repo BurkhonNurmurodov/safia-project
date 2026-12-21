@@ -7736,3 +7736,21 @@ class MedDay(Base):
     came_expired = Column(Integer, nullable=False, server_default="0")
     came_nodate = Column(Integer, nullable=False, server_default="0")
     at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MedNoticeSend(Base):
+    """One shift-start «Tibbiy ko'rik» notice (services/med_notice.py): a
+    leader's list (`kind` «leader», `target_id` = role_profiles.id) or a
+    brigadir's (`kind` «unit», `target_id` = managers.id) for one shift day.
+    The row is CLAIMED before anything is sent, so a target hears once a day
+    whatever the workers and swaps; `listed` = workers named in it, 0 for a
+    target with nobody due (nothing was sent then)."""
+    __tablename__ = "med_notice_sends"
+    __table_args__ = (UniqueConstraint("kind", "target_id", "day", name="uq_med_notice_send"),)
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(8), nullable=False)
+    target_id = Column(Integer, nullable=False)
+    day = Column(Date, nullable=False, index=True)
+    listed = Column(Integer, nullable=False, server_default="0")
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

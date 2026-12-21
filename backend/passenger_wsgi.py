@@ -1180,6 +1180,9 @@ try:
     # «Tibbiy ko'rik» · «Tahlil»: each cell's medical-check day (mirrors main.py).
     from app.services.med_plan import register_jobs as register_med_day_jobs
     register_med_day_jobs()
+    # «Tibbiy ko'rik» at the start of each shift (mirrors main.py).
+    from app.services.med_notice import register_jobs as register_med_notice_jobs
+    register_med_notice_jobs()
     # «Oshxona» history: a year of attendance counts from Verifix (mirrors main.py).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
     register_kitchen_history_jobs()

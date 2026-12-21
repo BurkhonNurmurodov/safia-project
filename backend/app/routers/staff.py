@@ -153,6 +153,36 @@ _MONTHS = {
     "en": ["January","February","March","April","May","June","July","August","September","October","November","December"],
 }
 
+# «Tibbiy ko'rik» at the start of a shift (services/med_notice.py), the same
+# for a leader and a brigadir: the bell keeps the counts and the cells, the DM
+# carries the names. A group nobody is in is None, and its row drops.
+_MED_CHECK_STRINGS: dict[str, tuple[str, str]] = {
+    "uz": ("Tibbiy ko'rik — {n} xodim",
+           "🔴 Liniyadan chiqarib, klinikaga: {red}\n"
+           "🟠 Muddat o'tdi — bugun borsin: {late}\n"
+           "🟡 Yaqin kunlarda borsin: {soon}\n"
+           "🏭 Yacheykalar: {cells}\n"
+           "📅 {date}"),
+    "uz_cyrl": ("Тиббий кўрик — {n} ходим",
+                "🔴 Линиядан чиқариб, клиникага: {red}\n"
+                "🟠 Муддат ўтди — бугун борсин: {late}\n"
+                "🟡 Яқин кунларда борсин: {soon}\n"
+                "🏭 Ячейкалар: {cells}\n"
+                "📅 {date}"),
+    "ru": ("Медосмотр — {n} сотр.",
+           "🔴 Снять с линии, в клинику: {red}\n"
+           "🟠 Срок прошёл — сегодня: {late}\n"
+           "🟡 В ближайшие дни: {soon}\n"
+           "🏭 Ячейки: {cells}\n"
+           "📅 {date}"),
+    "en": ("Medical check — {n} workers",
+           "🔴 Off the line, to the clinic: {red}\n"
+           "🟠 Deadline passed — go today: {late}\n"
+           "🟡 In the next few days: {soon}\n"
+           "🏭 Cells: {cells}\n"
+           "📅 {date}"),
+}
+
 _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     # A unit changed brigadir (2026-10-24, services/brigadir_change_oct24): to
     # the unit's leaders (`unit` = the unit's OLD name, i.e. the brigadir who
@@ -461,6 +491,8 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
                "▶️ Source: {provider}\n"
                "«{excerpt}»"),
     },
+    "med_check_leader": _MED_CHECK_STRINGS,
+    "med_check_unit": _MED_CHECK_STRINGS,
     "day_closed": {
         "uz": ("Kun yopildi", "Sana: {date} | Yopdi: {closer_name}"),
         "uz_cyrl": ("Кун ёпилди", "Сана: {date} | Ёпди: {closer_name}"),

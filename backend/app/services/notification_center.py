@@ -53,7 +53,7 @@ TZ = ZoneInfo("Asia/Tashkent")
 # something a person can choose between. Order = the order both lists show.
 CATEGORIES = (
     "approvals", "day", "concerns", "tasks", "checklist", "appeals", "idle",
-    "learning", "other",
+    "learning", "medical", "other",
 )
 
 _EXACT = {
@@ -111,6 +111,8 @@ _PREFIX = (
     ("late_proof_", "appeals"),
     ("leader_", "checklist"),
     ("exam_", "learning"),
+    # «Tibbiy ko'rik»'s shift-start lists (services/med_notice.py, 2026-12-21).
+    ("med_check_", "medical"),
 )
 
 
@@ -298,6 +300,8 @@ def link_for(kind: Optional[str], sid: Optional[str]) -> Optional[str]:
         return f"/panel/{sid}"
     if kind == "lesson":
         return "/education"
+    if kind == "med_check" and sid == "today":   # «Tibbiy ko'rik» · «Bugun»
+        return "/med-check/today"
     if kind == "exam":
         return "/exam"
     if kind == "equipment_clean":                # «Uskunalar tozaligi»'s round reminders
