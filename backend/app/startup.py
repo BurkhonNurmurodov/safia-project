@@ -20305,3 +20305,80 @@ def sap_order_wc_raximova() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 21 Dec: cell 8610 «Заг.Чак чак» → Niyozov Izzatilla's unit ──
+# The operator, 2026-12-21: «open new team in the dashboard for Niyazov
+# Izzatulla … for attendance get people from Raximova Kamola from verifix 8610»
+# — cell 8610 leaves Raximova Kamola's unit (№9) for Niyozov Izzatilla's (№10),
+# from that unit's next shift opening (22 Dec, the operator's pick). Done
+# through `cell_register.set_unit`, the one writer the /cells form uses: the
+# move is DATED (every day before stays Raximova's), the live day and the
+# close place 8610's Verifix people in №10 from that day, and its own
+# positions (B0829 · B) follow it (`catalog_follow`). Its «Boshqaruvchi» is
+# left as it is (a pick never follows a unit move).
+NIYOZOV_8610_FLAG = "oneshot:niyozov_8610_from_raximova_dec21"
+
+
+def niyozov_8610_from_raximova() -> None:
+    from app.models import Cell
+    from app.services import action_log, cell_register
+    from app.services.people import fold_name
+
+    title = "8610 · Raximova Kamola → Niyozov Izzatilla"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": NIYOZOV_8610_FLAG})
+        if db.query(AppSetting).filter_by(key=NIYOZOV_8610_FLAG).first():
+            db.rollback()
+            return
+
+        def refuse(why: str) -> None:
+            db.rollback()
+            db.add(AppSetting(key=NIYOZOV_8610_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] Niyozov 8610: nothing done — {why}")
+            _dm_report("warn", title + " — berilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+
+        cell = db.query(Cell).filter(Cell.verifix_code == "8610").first()
+        dst = db.query(Manager).filter(Manager.id == 10).first()
+        src = db.query(Manager).filter(Manager.id == 9).first()
+        if cell is None or cell.archived_at is not None:
+            return refuse("8610 yacheykasi topilmadi yoki arxivda")
+        if dst is None or dst.archived or "niyozov izzatilla" not in fold_name(dst.name).replace("kh", "x"):
+            return refuse(f"№10 bo'lim Niyozov Izzatilla emas: {dst and dst.name}")
+        if cell.manager_id == 10:
+            db.add(AppSetting(key=NIYOZOV_8610_FLAG, value="already in unit 10"))
+            db.commit()
+            return
+        if cell.manager_id != 9 or src is None:
+            return refuse(f"8610 Raximova Kamola (№9) bo'limida emas: unit {cell.manager_id}")
+        by = "system · operator 21.12"
+        try:
+            ev = cell_register.set_unit(db, cell, 10, src="manual", by=by)
+        except cell_register.Refused as exc:
+            return refuse(f"{exc.code}: {exc.message} {exc.params}")
+        eff = ev.effective_from.isoformat() if ev is not None else "—"
+        db.add(AppSetting(key=NIYOZOV_8610_FLAG,
+                          value=f"moved from {eff} · {datetime.now(timezone.utc).isoformat()}"))
+        db.commit()
+        cell_register.after_commit()
+        action_log.record_system(
+            "org", "org.cell_edited",
+            target_kind="cell", target_id=str(cell.id), target_name="8610",
+            unit_id=10, unit_name=dst.name,
+            details=[("from_unit", 9), ("to_unit", 10), ("effective_from", eff)],
+            reason="Operator, 2026-12-21: cell 8610 into Niyozov Izzatilla's unit")
+        print(f"[startup] Niyozov 8610: cell {cell.id} unit 9 → 10 from {eff}")
+        _dm_report("ok", title,
+                   status=f"8610 «Заг.Чак чак» №9 → №10, {eff} dan",
+                   rows=[("👥", "Davomat", ["8610 dagi Verifix xodimlari shu kundan Niyozov bo'limida"]),
+                         ("📦", "Pozitsiyalar", ["8610 ning o'z pozitsiyalari (B0829 · B) u bilan o'tadi"])],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] Niyozov 8610 failed: {exc}")
+        _dm_report("fail", title + " — berilmadi", error=exc)
+    finally:
+        db.close()

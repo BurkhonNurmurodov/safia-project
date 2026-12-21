@@ -424,6 +424,8 @@ async def lifespan(app: FastAPI):
     later(artikova_a1280_from_a1281)         # 17 Dec: her 2nd-shift team A1280 = A1281's lines
     from app.startup import artikova_shift2_unit
     later(artikova_shift2_unit)              # 17 Dec: her shift-2 unit takes A1280
+    from app.startup import niyozov_8610_from_raximova
+    later(niyozov_8610_from_raximova)        # 21 Dec: cell 8610 → Niyozov Izzatilla's unit
     from app.startup import guest_soy_quality
     later(guest_soy_quality)                 # 17 Dec: Soy Tatyana, guest, the Quality app read-only
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into

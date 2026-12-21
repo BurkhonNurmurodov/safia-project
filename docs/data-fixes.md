@@ -1630,3 +1630,25 @@ platform — so everything that reads Verifix has to be told.
   «· 2-smena» on /zagruzka's heatmap and its unit rows (`unit_twins.
   shift_labels`). A Telegram notice addressed to №32's brigadir now reaches her
   login (`identity.notice_holders`, the operator's «route notices to her»).
+
+## Cell 8610 «Заг.Чак чак» to Niyozov Izzatilla's unit (21 Dec, `startup.niyozov_8610_from_raximova`)
+
+The operator, 2026-12-21: «open new team in the dashboard for Niyazov
+Izzatulla … for attendance get people from Raximova Kamola from verifix 8610»,
+then, asked: the cell MOVES (not copied), from 22 Dec. Read off production
+(report door, 21 Dec): Niyozov already heads unit №10 «Niyozov Izzatilla»
+(shift 1, cells 9411–9414, tied to Verifix 3228, «acting»); 8610 sat in
+Raximova Kamola's №9 at work centre B0829, letter B, beside 8222 (letter A, 12
+lines), ~11–14 people a day.
+
+- **The one-shot** (flag `oneshot:niyozov_8610_from_raximova_dec21`, once, both
+  entrypoints): `cell_register.set_unit(8610 → №10)`, the /cells form's own
+  writer — a dated manual event from the units' next opening (22 Dec 08:00).
+  Every day before stays №9's. From 22 Dec the live day and its close place
+  8610's Verifix people in №10, and 8610's own position (B0829 · B, «ПФ Корж
+  для Киш») follows it (`catalog_follow`); 8222's letter-A lines stay on №9,
+  «Туграма чак-чак» among them. Its «Boshqaruvchi» is unchanged. It refuses
+  (and DMs why) if 8610, №9 or №10 are not as read.
+- **Verifix**: unless HR moves 8610's division under Niyozov in Verifix, the
+  sync may queue `brigadir_differs` «8610 → №9» — dismiss it on «Verifix
+  sinxron»; it is never applied by itself.
