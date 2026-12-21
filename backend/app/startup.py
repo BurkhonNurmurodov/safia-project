@@ -20265,6 +20265,75 @@ def guest_med_check_by_phone() -> None:
         db.close()
 
 
+# The operator, the same day, asked whether that guest only views: «Let him
+# mark and plan». `page.admin.med-check` on his profile — the page's one admin
+# power, the «Klinikaga bordi» mark and the clinic plan on ANY worker in reach
+# (`routers/med_check._marker`; every button on the four screens follows the
+# row's `mark`). His sight stays «all», so that is the whole plant. Runs after
+# the step above and waits for it: while that one has no flag, this one sets
+# none either. The login does not change — a profile's grants resolve per
+# request.
+GUEST_MED_MARK_FLAG = "oneshot:guest_med_check_phone_933881591_marks_dec21"
+
+
+def guest_med_check_marks() -> None:
+    from app import capabilities
+    from app.services import api_tokens
+
+    title = "Tibbiy ko'rik · mehmon profili — belgilash va reja"
+    by = "system (one-shot 2026-12-21)"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUEST_MED_MARK_FLAG).first():
+            return
+        first = db.query(AppSetting).filter_by(key=GUEST_MED_FLAG).first()
+        if first is None:
+            return                                # the profile is not made yet: the next start runs both
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": GUEST_MED_MARK_FLAG})
+        if db.query(AppSetting).filter_by(key=GUEST_MED_MARK_FLAG).first():
+            return
+        made = (first.value or "").split(" ")[0]
+        if not made.startswith("guest:"):
+            # nobody was found by the number — that step already told the admins
+            db.add(AppSetting(key=GUEST_MED_MARK_FLAG, value=f"no_change: {first.value}"[:250]))
+            db.commit()
+            return
+        pid = made.split(":", 1)[1]
+        prof = db.get(RoleProfile, int(pid)) if pid.isdigit() else None
+        if prof is None or prof.role != "guest" or prof.ended_on is not None:
+            db.add(AppSetting(key=GUEST_MED_MARK_FLAG, value=f"no_change: {made} is gone"))
+            db.commit()
+            _dm_report("warn", title + " — berilmadi",
+                       status=f"{made} profili topilmadi yoki yopilgan",
+                       notes=[("👉", "«Shaxsiy vakolatlar»da «Tibbiy ko'rik — admin»ni qo'lda bering.")],
+                       open=_REPORT_PERMS)
+            return
+        cap = capabilities.page_admin_cap(GUEST_MED_PAGE)
+        capabilities.apply_profile_perms(db, [made], grants={cap: "all"}, actor_name=by, commit=False)
+        db.flush()
+        held = capabilities.perms_for_profile(db, made).get(cap) or {}
+        if held.get("mode") == "deny":
+            raise RuntimeError(f"{cap} is still denied on {made}")
+        db.add(AppSetting(key=GUEST_MED_MARK_FLAG, value=f"{made} {cap}"))
+        db.commit()
+        api_tokens.forget_access()
+        print(f"[startup] med guest: {made} granted {cap}")
+        _dm_report("ok", title,
+                   status="Endi «Klinikaga bordi»ni belgilaydi va klinika rejasini tuzadi",
+                   rows=[("🪪", "Profil", _report_who(prof)),
+                         ("✅", "Berildi", ["Tibbiy ko'rik — admin: belgilash, «Bugun klinikaga», "
+                                           "klinika rejasi va «Avto reja», butun zavod"])],
+                   notes=[("ℹ️", "Login o'zgarmadi — Burkhonga yuborilgan login va parol bilan kiradi; "
+                                "kirgan bo'lsa, sahifani yangilashi kifoya.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] med guest marks failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── F00002329 at A2751 — each phase line its own step (2026-12-18) ─────────
 # `pp_calc.OWN_STEP_PAIRS`: Мадлен классический в упаковке's 0040 and 0060
 # lines at A2751 (Talipova Mamura's unit) both read the day's SUM of the two

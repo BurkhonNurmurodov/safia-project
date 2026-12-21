@@ -471,6 +471,8 @@ async def lifespan(app: FastAPI):
     later(guest_ibaydullayev_like_erkinov)  # 18 Dec: a guest with Erkinov's permissions, login card to Burkhon
     from app.startup import guest_med_check_by_phone
     later(guest_med_check_by_phone)       # 21 Dec: the worker of +998933881591 — a guest, «Tibbiy ko'rik» only, login card to Burkhon
+    from app.startup import guest_med_check_marks
+    later(guest_med_check_marks)          # 21 Dec: that guest marks visits and plans the clinic too (page.admin.med-check)
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     later(assistant_top_managers)
     later(speech_on_voice_key)
