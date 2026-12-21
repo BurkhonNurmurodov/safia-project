@@ -45,6 +45,23 @@ class RulesTest(unittest.TestCase):
         for route in routes.values():
             self.assertIn(r.PAGE, [d.call for d in route.dependant.dependencies], route.path)
 
+    def test_every_lesson_endpoint_asks_the_lessons_page(self):
+        # A lesson's form is read by whoever opens «Ta'lim» — page key `education`.
+        routes = {(m, route.path): route for route in r.lesson_router.routes for m in route.methods}
+        self.assertEqual(set(routes), {
+            ("GET", "/api/education/lessons/{lesson_id}/feedback/me"),
+            ("POST", "/api/education/lessons/{lesson_id}/feedback"),
+            ("GET", "/api/education/lessons/feedback/summary"), ("GET", "/api/education/lessons/{lesson_id}/feedback"),
+            ("PUT", "/api/education/lessons/feedback/notes/{nid}"),
+            ("DELETE", "/api/education/lessons/feedback/notes/{nid}"),
+        })
+        for route in routes.values():
+            self.assertIn(r.LESSON_PAGE, [d.call for d in route.dependant.dependencies], route.path)
+
+    def test_a_lesson_key_is_never_a_guide_slug(self):
+        self.assertEqual(r.lesson_key(12), "lesson:12")
+        self.assertEqual(_code(r._slug, r.lesson_key(12)), (404, "not_found"))
+
     def test_a_guide_is_named_by_its_slug(self):
         self.assertEqual(r._slug("haccp-sifat-va-oziq-ovqat-xavfsizligi"), "haccp-sifat-va-oziq-ovqat-xavfsizligi")
         for bad in ("", "Bad Slug", "../x", "-x", "x" * 65):
@@ -92,7 +109,7 @@ class FeedbackTest(unittest.TestCase):
     def setUp(self):
         from sqlalchemy import text
         self.db = self.pg.Session()
-        self.db.execute(text("TRUNCATE guide_ratings, guide_notes RESTART IDENTITY"))
+        self.db.execute(text("TRUNCATE guide_ratings, guide_notes, education_lessons RESTART IDENTITY CASCADE"))
         self.db.commit()
         self.who = "top-manager:1"
         p = mock.patch.object(r, "_key", side_effect=lambda db, payload: payload["key"])
@@ -147,6 +164,49 @@ class FeedbackTest(unittest.TestCase):
             self.assertEqual(_code(r.mark_note, first["id"], {"done": True}, db=self.db, payload={}),
                              (404, "not_found"))
             self.assertEqual(len(r.guide_feedback("kundalik-kaizen", db=self.db, payload={})["notes"]), 1)
+
+    def test_a_lesson_has_its_own_feedback_beside_the_guides(self):
+        from app.models import EducationLesson, EducationLessonTarget
+        lesson = EducationLesson(title="SAP", url="https://youtu.be/x", provider="youtube", video_id="x")
+        self.db.add(lesson)
+        self.db.commit()
+        self.db.add(EducationLessonTarget(lesson_id=lesson.id, profile_key="leader:7"))
+        self.db.commit()
+        lid = lesson.id
+        given, stranger = {"key": "leader:7", "full_name": "Lider"}, {"key": "leader:8", "full_name": "Boshqa"}
+
+        def viewer(db, payload):
+            return payload.get("key")
+        with mock.patch.object(r.identity, "viewer_profile_key", side_effect=viewer), \
+                mock.patch.object(r, "_manages", return_value=False):
+            # Only somebody the lesson was given to rates it; an unknown lesson is not found.
+            self.assertEqual(_code(r.lesson_send_feedback, lid, {"rating": 5}, db=self.db, payload=stranger),
+                             (403, "not_your_lesson"))
+            self.assertEqual(_code(r.lesson_send_feedback, lid + 99, {"rating": 5}, db=self.db, payload=given),
+                             (404, "not_found"))
+            self.assertEqual(r.lesson_send_feedback(lid, {"rating": 4, "text": "Ovoz past", "kind": "idea"},
+                                                    db=self.db, payload=given), {"rating": 4})
+            self.assertEqual(r.lesson_my_feedback(lid, db=self.db, payload=given), {"rating": 4})
+            self.assertEqual(r.lessons_feedback_summary(db=self.db, payload=given),
+                             {"lessons": {str(lid): {"avg": 4.0, "count": 1}}, "can_manage": False})
+            self.assertEqual(_code(r.lesson_feedback, lid, db=self.db, payload=given), (403, "admin_only"))
+        self._send("admin:2", "Vali", rating=2, text="Qo'llanma")
+
+        with mock.patch.object(r, "_manages", return_value=True):
+            # Neither side's summary carries the other's rows …
+            self.assertEqual(set(r.feedback_summary(db=self.db, payload={})["guides"]), {"kundalik-kaizen"})
+            self.assertEqual(set(r.lessons_feedback_summary(db=self.db, payload={})["lessons"]), {str(lid)})
+            d = r.lesson_feedback(lid, db=self.db, payload={})
+            self.assertEqual([(n["author"], n["kind"], n["text"], n["rating"]) for n in d["notes"]],
+                             [("Lider", "idea", "Ovoz past", 4)])
+            # … and neither side's doors open the other's remarks.
+            guide_note = r.guide_feedback("kundalik-kaizen", db=self.db, payload={})["notes"][0]["id"]
+            lesson_note = d["notes"][0]["id"]
+            self.assertEqual(_code(r.mark_note, lesson_note, {"done": True}, db=self.db, payload={}), (404, "not_found"))
+            self.assertEqual(_code(r.lesson_delete_note, guide_note, db=self.db, payload={}), (404, "not_found"))
+            self.assertEqual(r.lesson_mark_note(lesson_note, {"done": True}, db=self.db,
+                                                payload={"full_name": "Menejer"})["done_by"], "Menejer")
+            self.assertEqual(r.lessons_feedback_summary(db=self.db, payload={})["lessons"][str(lid)]["open"], 0)
 
 
 if __name__ == "__main__":

@@ -104,6 +104,8 @@ const uz = {
   fbActions: "Amallar: fikr ({who})",
   fbOutOf: "{n} / 5",
   fbLangTip: "Qo'llanma shu tilda o'qilgan",
+  fbEmptyMsgLesson: "Ko'ruvchilar video ostida baho va fikr qoldiradi.",
+  fbLangTipLesson: "Dars shu tilda ko'rilgan",
   fbLangs: { uz: "O'zbekcha", uz_cyrl: "Kirillcha", ru: "Ruscha", en: "Inglizcha" },
   // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
   matHowLearner: "Nomini bosing: brauzerda fayl yuklab olinadi, Telegram ichida bot uni chatingizga yuboradi, havola yangi oynada ochiladi.",
@@ -523,6 +525,8 @@ const uz_cyrl = {
   fbActions: "Амаллар: фикр ({who})",
   fbOutOf: "{n} / 5",
   fbLangTip: "Қўлланма шу тилда ўқилган",
+  fbEmptyMsgLesson: "Кўрувчилар видео остида баҳо ва фикр қолдиради.",
+  fbLangTipLesson: "Дарс шу тилда кўрилган",
   fbLangs: { uz: "Ўзбекча", uz_cyrl: "Кириллча", ru: "Русча", en: "Инглизча" },
   // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
   matHowLearner: "Номини босинг: браузерда файл юклаб олинади, Telegram ичида бот уни чатингизга юборади, ҳавола янги ойнада очилади.",
@@ -935,6 +939,8 @@ const ru = {
   fbActions: "Действия: отзыв от {who}",
   fbOutOf: "{n} из 5",
   fbLangTip: "Пособие читали на этом языке",
+  fbEmptyMsgLesson: "Зрители оставляют оценку и отзыв под видео.",
+  fbLangTipLesson: "Урок смотрели на этом языке",
   fbLangs: { uz: "Узбекский", uz_cyrl: "Узбекский (кириллица)", ru: "Русский", en: "Английский" },
   // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
   matHowLearner: "Нажмите на название: в браузере файл скачается, внутри Telegram бот пришлёт его вам в чат, ссылка откроется в новом окне.",
@@ -1347,6 +1353,8 @@ const en = {
   fbActions: "Actions: remark from {who}",
   fbOutOf: "{n} of 5",
   fbLangTip: "The language the guide was read in",
+  fbEmptyMsgLesson: "Viewers rate the lesson and write under its video.",
+  fbLangTipLesson: "The language the lesson was watched in",
   fbLangs: { uz: "Uzbek", uz_cyrl: "Uzbek (Cyrillic)", ru: "Russian", en: "English" },
   // A learner's view of «Materiallar» on «Ta'lim» (2026-12-07): reads only.
   matHowLearner: "Tap a title: in a browser the file downloads, inside Telegram the bot sends it to your chat, and a link opens in a new window.",

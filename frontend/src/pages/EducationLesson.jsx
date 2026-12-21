@@ -14,6 +14,7 @@ import WatchProgress from "../components/education/WatchProgress";
 import useWatchTracker from "../hooks/useWatchTracker";
 import { lessonDate } from "../components/education/LessonCard";
 import LessonLabel from "../components/education/LessonLabel";
+import LessonFeedback from "../components/education/LessonFeedback";
 
 /**
  * One lesson, playing.
@@ -250,6 +251,13 @@ export default function EducationLesson() {
                   />
                 </button>
               </section>
+            )}
+
+            {/* Its feedback — stars and a note, like every guide's end
+                (2026-12-21). Only for somebody who may watch it: the class it
+                was given to, and its managers. */}
+            {(lesson.assigned || data?.can_manage) && (
+              <LessonFeedback key={lesson.id} lesson={lesson} canManage={!!data?.can_manage} />
             )}
           </div>
 

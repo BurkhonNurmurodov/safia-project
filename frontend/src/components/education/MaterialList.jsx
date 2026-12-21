@@ -27,7 +27,7 @@ import { useLang } from "../../context/LangContext";
 import { useTheme } from "../../context/ThemeContext";
 import { guideSlugOf, guideThumb } from "../../guides";
 import { LessonPoster } from "./VideoEmbed";
-import GuideFeedbackModal, { Stars, fmtAvg } from "./GuideFeedbackModal";
+import GuideFeedbackModal, { FeedbackScore as GuideScore } from "./GuideFeedbackModal";
 
 // A material belongs to one department or to none («Umumiy»): the server's
 // `rules.GENERAL`. Listed first — what everybody reads comes before a
@@ -346,32 +346,6 @@ function GuideCard({ r, slug, menu, score, onFeedback, T }) {
       </Link>
     </article>
   );
-}
-
-/** A guide's score on its card — its stars, the figure and how many rated it
- *  («Hali baho yo'q» before anybody did), plus the remarks waiting for a
- *  manager. One line, its height kept while the score loads, so the card never
- *  grows under the reader. A manager's line is a button opening the remarks. */
-function GuideScore({ score, lang, onOpen, T }) {
-  const body = score === undefined ? null : (
-    <>
-      {score?.count ? (
-        <>
-          <Stars n={score.avg} size={12} label={fill(T.fbOutOf, { n: fmtAvg(score.avg, lang) })} />
-          <span className="font-semibold" style={{ color: "var(--text-1)" }}>{fmtAvg(score.avg, lang)}</span>
-          <span style={{ color: "var(--text-3)" }}>({fill(T.fbRatings, { n: score.count })})</span>
-        </>
-      ) : <span style={{ color: "var(--text-3)" }}>{T.fbNoRating}</span>}
-      {score?.open > 0 && <span className="font-semibold" style={{ color: "var(--brand-text)" }}>· {fill(T.fbNew, { n: score.open })}</span>}
-    </>
-  );
-  const cls = "flex min-h-[18px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums";
-  return onOpen ? (
-    <button type="button" onClick={onOpen} title={T.fbTitle}
-      className={`${cls} relative z-[2] -mx-1 self-start rounded-md px-1 text-left outline-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]`}>
-      {body}
-    </button>
-  ) : <p className={cls}>{body}</p>;
 }
 
 /** The cards' frame while the list loads — the lessons' own skeleton. */

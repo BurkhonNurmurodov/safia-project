@@ -15,6 +15,8 @@ import ConfirmDialog from "../components/ui/ConfirmDialog";
 import { useToast } from "../components/ui/Toast";
 import LessonCard from "../components/education/LessonCard";
 import LessonWizard from "../components/education/LessonWizard";
+import GuideFeedbackModal from "../components/education/GuideFeedbackModal";
+import { useAT } from "../components/assessment/assessmentUtil";
 import WatchReport from "../components/education/WatchReport";
 import MaterialList, { useMaterialFilters, MaterialCardsSkeleton, MAT_ALL, MAT_DEPT_KEY } from "../components/education/MaterialList";
 import { lessonLabels, normLabel } from "../utils/lessonLabels";
@@ -43,7 +45,7 @@ const NO_LABEL = " none";
  * reader without it has the lessons alone — no toggle at all.
  */
 export default function Education() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -65,6 +67,15 @@ export default function Education() {
   });
 
   const canManage = !!data?.can_manage;
+  // Each lesson's stars and the remarks waiting — its managers' (2026-12-21).
+  const T = useAT();
+  const [feedback, setFeedback] = useState(null);
+  const scores = useQuery({
+    queryKey: ["lesson-feedback", "summary"],
+    queryFn: () => api.get("/api/education/lessons/feedback/summary").then((r) => r.data),
+    staleTime: 0,   // a device-kept copy is re-read at once: someone may have rated since
+    enabled: canManage,
+  });
   // «Materiallar» — the server's own answer (`routers/education._sees_materials`),
   // the very rule its endpoints are guarded by.
   const canMaterials = !!data?.can_materials;
@@ -293,12 +304,20 @@ export default function Education() {
                 key={l.id}
                 lesson={l}
                 canManage={canManage}
+                score={scores.data ? (scores.data.lessons?.[String(l.id)] ?? null) : undefined}
+                onFeedback={setFeedback}
+                T={T}
                 onEdit={(x) => setWizard(x)}
                 onArchive={(x) => setConfirm(x)}
                 onRestore={(x) => restore.mutate(x)}
               />
             ))}
           </div>
+        )}
+
+        {feedback && (
+          <GuideFeedbackModal lessonId={feedback.id} title={feedback.title} lang={lang} T={T}
+            onClose={() => setFeedback(null)} />
         )}
 
         {canManage && (

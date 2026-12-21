@@ -1992,6 +1992,7 @@ app.include_router(push.router)
 app.include_router(education.router)
 app.include_router(education_materials.router)   # «Materiallar» (moved from /assessment, 2026-12-07)
 app.include_router(education_guides.router)      # a guide's stars and remarks (2026-12-21)
+app.include_router(education_guides.lesson_router)  # …and every video lesson's (2026-12-21)
 # «Imtihon» — the dashboard exam: the leader/supervisor API, the sandbox the
 # exam pages are rewritten onto, and the admin destination.
 app.include_router(exam.router)

@@ -594,3 +594,42 @@ star».
 - **No Telegram message** to anybody when a remark arrives — the card's
   «yangi fikr» is the only signal. Asking for one is a switch to add, not a
   change to this.
+
+## Every video lesson takes the same feedback (2026-12-21)
+
+The operator, the same day, on a screenshot of the «Ta'lim» grid of SAP
+lessons: «SAP bo'yicha har bir videoda shunaqa rating va what about qismi
+bo'lishi kerak». Built for EVERY lesson (all of them are SAP today; a lesson
+with another label gets the same form).
+
+- **The form** sits under the lesson's player and description on
+  `/education/:id` (`components/education/LessonFeedback.jsx`) — the guide's
+  form in the IMS's own templates: «Dars sizga foydali boʻldimi?», 1–5 stars
+  (a radio group, ← → walk it, the word under them), «Nima haqida?» — Fikr /
+  Taklif / Xato (`SegmentedToggle`, Fikr picked) with a placeholder of its
+  own (an error asks for the video's minute), a note of up to 2,000
+  characters, «Yuborish». Either is enough («Yulduzni tanlang yoki fikr
+  yozing» otherwise); a viewer who rated before sees «Avval 4 ★ …» and their
+  stars; the result is a toast. Its texts are `education.fb.*` in the four
+  languages.
+- **Who**: only somebody who may watch the lesson — the class it was given to
+  (`assigned`) and its managers (`page.admin.education`, who publish lessons).
+  The server applies `mark_seen`'s rule itself (`_lesson`, 403
+  `not_your_lesson`).
+- **Stored in the guides' two tables** under the key «lesson:<id>»
+  (`education_guides.lesson_key`): a colon is no slug character, so a guide's
+  doors never reach a lesson's rows and a lesson's never a guide's — each side's
+  summary leaves the other out and a remark opens only through its own side's
+  `…/feedback/notes/{id}` (404 otherwise). Endpoints, `lesson_router`, page key
+  `education`: `GET /api/education/lessons/{id}/feedback/me`, `POST
+  …/{id}/feedback`, `GET …/lessons/feedback/summary` (`{lessons: {id: {avg,
+  count[, notes, open]}}, can_manage}`), the managers' `GET …/{id}/feedback`,
+  `PUT` / `DELETE …/lessons/feedback/notes/{id}`.
+- **The managers** see the lesson's score on its grid card and above the form
+  («★ 4,0 (1 ta baho) · 3 ta yangi fikr» — `FeedbackScore`, the line the guide
+  cards print, moved into `GuideFeedbackModal.jsx`), and both open «Baholar va
+  fikrlar» — the guides' dialog given `lessonId` (`feedbackSource`). Viewers
+  see no score on the card. The summary is re-read on every open
+  (`staleTime: 0`): the device-kept copy (`offlineCache`) would otherwise show
+  a count from under a minute ago.
+- No Telegram message, as with the guides.

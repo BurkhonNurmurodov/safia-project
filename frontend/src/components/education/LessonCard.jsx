@@ -3,6 +3,7 @@ import { Pencil, Archive, ArchiveRestore, Users, Eye, EyeOff, CheckCircle2 } fro
 import { useLang } from "../../context/LangContext";
 import { LessonPoster, PlayBadge, PROVIDER_META } from "./VideoEmbed";
 import LessonLabel from "./LessonLabel";
+import { FeedbackScore } from "./GuideFeedbackModal";
 
 // uz/uz_cyrl have patchy Intl coverage across the WebViews this runs in, so a
 // failed format falls back rather than throwing inside a render.
@@ -29,7 +30,7 @@ export function lessonDate(iso, lang) {
  * and they are real `<button>`s outside the `<a>`, which is what keeps the
  * markup valid rather than nesting interactives.
  */
-export default function LessonCard({ lesson, canManage, onEdit, onArchive, onRestore }) {
+export default function LessonCard({ lesson, canManage, score, onFeedback, T, onEdit, onArchive, onRestore }) {
   const { t, lang } = useLang();
   const meta = PROVIDER_META[lesson.provider] || {};
   const isNew = lesson.assigned && !lesson.seen;
@@ -119,6 +120,13 @@ export default function LessonCard({ lesson, canManage, onEdit, onArchive, onRes
         <p className="text-[11px]" style={{ color: "var(--text-3)" }}>
           {[lesson.author, lessonDate(lesson.created_at, lang)].filter(Boolean).join(" · ")}
         </p>
+
+        {/* The managers' line: its stars and the remarks waiting, opening
+            them («Baholar va fikrlar», 2026-12-21). */}
+        {canManage && T && (
+          <FeedbackScore score={score} lang={lang} T={T}
+            onOpen={onFeedback ? () => onFeedback(lesson) : undefined} />
+        )}
 
         {canManage && (
           <div className="relative z-[2] mt-1.5 flex items-center gap-1.5 pt-1.5"
