@@ -391,6 +391,8 @@ try:
     guests_cells_dec01()
     from app.startup import guest_ibaydullayev_like_erkinov
     guest_ibaydullayev_like_erkinov()   # 18 Dec: a guest with Erkinov's permissions, login card to Burkhon
+    from app.startup import guest_med_check_by_phone
+    guest_med_check_by_phone()          # 21 Dec: the worker of +998933881591 — a guest, «Tibbiy ko'rik» only
     from app.startup import assistant_top_managers, orb_on_voice_key, speech_on_voice_key
     assistant_top_managers()
     speech_on_voice_key()

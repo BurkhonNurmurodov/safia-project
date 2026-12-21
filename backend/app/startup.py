@@ -20043,6 +20043,228 @@ def guest_soy_quality() -> None:
         db.close()
 
 
+# ── 21 Dec: the Verifix worker of phone +998933881591 — a guest who opens «Tibbiy ko'rik» only ─
+# The operator, 2026-12-21: «Find worker from verifix with this phone number,
+# and create a guest profile for him. Connect his verifix. Give him access to
+# the Med check app, and close anything else. Send me his credential, and I'll
+# share. The credentials: website link, login copiable, password copyable and
+# hidden with spoiler. Number: +998933881591».
+#
+# - Found on production by the PHONE in Verifix's own directory
+#   (`verifix_explore._employees`, read fresh — the stored org read carries no
+#   phones): a number is each «,» / «;» / «/»-separated part of the field,
+#   digits only, matched on its last nine. Exactly ONE working person must
+#   carry it; none, several, or only a dismissed one change nothing and the
+#   admins get the names — once, never again on later starts.
+# - The guest: the live guest already tied to that Verifix person, else a live
+#   guest of the same name not tied to anybody else, else a new one named as
+#   the register spells Verifix (`verifix_org.profile_name`). Tied by hand
+#   (`verifix_sync.tie_by_hand`, as the profile page does) in a savepoint, so a
+#   refusal never loses the profile and is said in the report.
+# - «Tibbiy ko'rik» at «all» (`page.view.med-check` — all four screens): the
+#   page's reach for a guest is the whole plant's production workers
+#   (`people._scope`, `page_scope_is_all`), and he reads — marking a visit,
+#   «Klinika rejasi» edits and the settings stay the page admin's and the
+#   workers' own leaders' and brigadirs'. «close anything else»: a DENY on HIS
+#   profile for every other page his position opens without it — the guest
+#   role's pages, and «Uskunalar tozaligi» should his Verifix tie make him a
+#   machine's responsible person (`own_pages`) — every other entry cleared, a
+#   reused profile's special roles and «API» access dropped. Checked after the
+#   write with `org_chart.resolve_access`; anything still open is in the report.
+# - The login: a password generated here and delivered ONCE, to Burkhon alone,
+#   in the forward-ready card (`_send_login_card` — the site, the login as
+#   tap-to-copy code, the password under a spoiler with its own «copy» button).
+#   No readable copy is kept (docs/web-clients.md). The flag is written in the
+#   same commit and removed again if the card cannot be sent, so the next
+#   start makes a fresh password and tries again; a reused login's old
+#   sign-ins end (`token_version`).
+GUEST_MED_FLAG = "oneshot:guest_med_check_phone_933881591_dec21"
+GUEST_MED_PHONE = "+998933881591"
+GUEST_MED_PAGE = "med-check"
+
+
+def _phone_hits(raw, want: str) -> bool:
+    """True when one of the numbers in a Verifix phone field is `want` (its
+    last nine digits — the operator code and the subscriber number)."""
+    import re
+    tail = re.sub(r"\D", "", want)[-9:]
+    for part in re.split(r"[,;/|\n]+", str(raw or "")):
+        d = re.sub(r"\D", "", part)
+        if len(d) >= 9 and d[-9:] == tail:
+            return True
+    return False
+
+
+def guest_med_check_by_phone() -> None:
+    from app import capabilities, web_auth
+    from app.identity import profile_key
+    from app.models import ApiAccess, SpecialRoleMember, WebCredential
+    from app.permissions import get_page_access
+    from app.services import api_tokens, org_chart, special_roles, verifix_org, verifix_sync
+    from app.services import verifix_explore as vx
+    from app.services.equipment_clean_day import own_pages
+    from app.services.people import fold_name
+
+    title = "Tibbiy ko'rik · mehmon profili (telefon bo'yicha)"
+    by = "system (one-shot 2026-12-21)"
+    masked = "•••• " + GUEST_MED_PHONE[-4:]
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=GUEST_MED_FLAG).first():
+            return
+        db.rollback()                             # no transaction held over the Verifix read
+
+        # ── 1. the person, by phone, in Verifix's own directory ──
+        c = vx.config(db)
+        try:
+            emps, _read = vx._employees(c, vx._deadline(), force=True)
+        except Exception as exc:  # noqa: BLE001 — a kept copy (≤ 7 days) still answers
+            print(f"[startup] med guest: fresh Verifix read failed ({exc}); using the kept one")
+            emps, _read = vx._employees(c, vx._deadline(), force=False)
+        hits = sorted((e for e in emps.values() if _phone_hits(e.get("phone"), GUEST_MED_PHONE)),
+                      key=lambda e: (e.get("status") != "W", e.get("name") or ""))
+        working = [e for e in hits if e.get("status") == "W"]
+
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": GUEST_MED_FLAG})
+        if db.query(AppSetting).filter_by(key=GUEST_MED_FLAG).first():
+            db.rollback()
+            return
+        org, _at = verifix_org.stored(db)
+        jobs = (org or {}).get("jobs") or {}
+        divs = (org or {}).get("divs") or {}
+
+        def describe(e) -> str:
+            job = (jobs.get(e.get("job") or "") or {}).get("name")
+            div = (divs.get(e.get("div") or "") or {}).get("name")
+            return " · ".join(x for x in (e.get("name"), f"Verifix {e.get('id')}", e.get("status"),
+                                          job, div) if x)
+
+        if len(working) != 1:
+            why = ("hech kim topilmadi" if not hits else
+                   "bir nechta ishlayotgan xodim" if len(working) > 1 else
+                   "faqat ishdan bo'shagan xodim")
+            db.add(AppSetting(key=GUEST_MED_FLAG, value=f"no_change: {why}"))
+            db.commit()
+            print(f"[startup] med guest: phone {masked} → {len(hits)} hits, {len(working)} working "
+                  f"of {len(emps)} — nothing changed")
+            _dm_report("warn", title + " — yaratilmadi",
+                       rows=[("📞", "Telefon", masked),
+                             ("🔎", "Verifix'da topildi", [describe(e) for e in hits] or why),
+                             ("📋", "Ko'rib chiqildi", f"{len(emps)} ta xodim")],
+                       notes=[("👉", "Raqamni tekshirib qayta so'rang yoki profilni «Profillar»da "
+                                    "qo'lda yarating.")],
+                       open=_REPORT_PERMS)
+            return
+        e = working[0]
+        vid = str(e["id"])
+        name = verifix_org.profile_name(e.get("name") or "")
+        if not name:
+            raise RuntimeError(f"Verifix {vid} has no name")
+
+        # ── 2. the guest: tied to him already, else his namesake untied, else new ──
+        live = db.query(RoleProfile).filter(RoleProfile.role == "guest",
+                                            RoleProfile.ended_on.is_(None)).order_by(RoleProfile.id)
+        prof = live.filter(RoleProfile.vfx_employee_id == vid).first()
+        if prof is None:
+            want = fold_name(name)
+            prof = next((p for p in live.all() if fold_name(p.name) == want
+                         and p.vfx_employee_id in (None, "", vid)), None)
+        made = prof is None
+        if made:
+            prof = RoleProfile(role="guest", name=name)
+            db.add(prof)
+            db.flush()
+        key = profile_key("guest", prof.id)
+        others = [f"{p.name} · {p.role}:{p.id}" for p in db.query(RoleProfile).filter(
+            RoleProfile.vfx_employee_id == vid, RoleProfile.id != prof.id)]
+
+        # ── 3. his Verifix, by hand — a refusal never loses the profile ──
+        if prof.vfx_employee_id == vid:
+            vfx = f"avvaldan bog'langan · {vid}"
+        else:
+            try:
+                with db.begin_nested():
+                    verifix_sync.tie_by_hand(db, "profile", prof.id, vid, by=by)
+                vfx = f"✅ {e.get('name')} · {vid}"
+            except verifix_sync.Refused as r:
+                vfx = f"bog'lanmadi: {r.message} — profil sahifasida bog'lang"
+        db.flush()
+
+        # ── 4. «Tibbiy ko'rik» whole, read-only; everything else closed ──
+        for m in db.query(SpecialRoleMember).filter_by(profile_key=key).all():
+            db.delete(m)
+        api = db.get(ApiAccess, key)
+        if api is not None:
+            db.delete(api)
+        db.flush()                                # special_roles.for_profile is first read below
+        matrix = get_page_access(db)
+        mine = own_pages(db, key)
+        grants = {capabilities.page_cap(GUEST_MED_PAGE): "all"}
+        baseline = org_chart.page_baseline("guest", matrix, own_pages=mine)
+        denies = sorted(capabilities.page_cap(p) for p in baseline if p != GUEST_MED_PAGE)
+        extra = sorted(set(capabilities.perms_for_profile(db, key)) - set(grants) - set(denies))
+        capabilities.apply_profile_perms(db, [key], grants=grants, denies=denies, revokes=extra,
+                                         actor_name=by, commit=False)
+        db.flush()
+        held = capabilities.perms_for_profile(db, key)
+        opens = [r["page"] for r in org_chart.resolve_access(
+            "guest", matrix,
+            {k: v["scope"] for k, v in held.items() if v["mode"] != "deny"},
+            [k for k, v in held.items() if v["mode"] == "deny"],
+            role_grants=special_roles.for_profile(db, key), own_pages=mine)["pages"]]
+
+        # ── 5. the login, a password made here, delivered once ──
+        had_login = db.query(WebCredential).filter_by(profile_key=key).first() is not None
+        web_auth.ensure_login(db, key)
+        cred = db.query(WebCredential).filter_by(profile_key=key).first()
+        if cred is None:
+            raise RuntimeError(f"no login could be made for {key}")
+        password = web_auth.generate_password()
+        web_auth.set_password(cred, password)
+        cred.enabled = True
+        if had_login:
+            cred.token_version = web_auth.new_token_version()
+        flag = AppSetting(key=GUEST_MED_FLAG, value=f"{key} vfx {vid}")
+        db.add(flag)
+        db.commit()
+        api_tokens.forget_access()
+        print(f"[startup] med guest: {key} {'made' if made else 'reused'} for Verifix {vid}; "
+              f"verifix {vfx}; granted {sorted(grants)}, denied {denies or '—'}, "
+              f"cleared {extra or '—'}; opens {opens}")
+
+        try:
+            _send_login_card(REPORT_CHAT_BURKHON, prof.name, cred.username, password)
+        except Exception:
+            # never delivered: forget the run, so the next start makes a new password and sends it
+            db.query(AppSetting).filter_by(key=GUEST_MED_FLAG).delete()
+            db.commit()
+            raise
+        print(f"[startup] med guest: login card for {cred.username} sent to the operator")
+
+        extra_open = [p for p in opens if p != GUEST_MED_PAGE]
+        _dm_report("ok" if not extra_open else "warn", title,
+                   status=("Profil tayyor, faqat «Tibbiy ko'rik» ochiq, login Burkhonga yuborildi"
+                           if not extra_open else "Profil tayyor, lekin yana sahifalar ochiq qoldi"),
+                   rows=[("📞", "Telefon", masked),
+                         ("👤", "Verifix'dagi xodim", describe(e)),
+                         ("🪪", "Profil", _report_who(prof) + (" · yangi" if made else " · avvaldan bor edi")),
+                         ("🔗", "Verifix", vfx),
+                         ("👁", "Ochiq", ["Tibbiy ko'rik — barcha 4 ekran, butun zavod, faqat ko'rish"]),
+                         ("⚠️", "Hali ham ochiq", extra_open),
+                         ("🚫", "Unga yopildi", denies),
+                         ("🧹", "Olib tashlangan", extra),
+                         ("🧾", "Shu xodimning boshqa profillari", others)],
+                   notes=[("ℹ️", "Login va parol Burkhonga alohida xabarda yuborildi — "
+                                "o'shani xodimga uzatish mumkin.")],
+                   open=_report_open(prof))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] med guest failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── F00002329 at A2751 — each phase line its own step (2026-12-18) ─────────
 # `pp_calc.OWN_STEP_PAIRS`: Мадлен классический в упаковке's 0040 and 0060
 # lines at A2751 (Talipova Mamura's unit) both read the day's SUM of the two
