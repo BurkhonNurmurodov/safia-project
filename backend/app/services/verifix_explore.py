@@ -712,6 +712,20 @@ _photo_lock = threading.Lock()
 _downloads = threading.BoundedSemaphore(6)
 _photo_http: dict[str, Any] = {"key": None, "client": None}
 
+# How long a face asked by a REQUEST waits for one of the six download slots
+# before it is refused as busy (2026-12-21). On 21 Dec the medical-check page
+# asked every listed worker's face at once; each request waited for a slot
+# holding a pooled DB connection inside an open transaction (15 per process)
+# and a server thread (40), so the pool ran dry and every page of the platform
+# stalled until Cloudflare answered 502. A request now gives its connection
+# back before it waits (`photo`), and waits at most this long — a refused face
+# costs the reader an initials circle for a moment, never the platform.
+PHOTO_SLOT_WAIT_S = 3.0
+
+
+class PhotoBusy(Exception):
+    """Every download slot stayed taken for the whole wait."""
+
 
 def _photo_client(c: dict) -> httpx.Client:
     """One pooled client for photo downloads: a page of fifty faces would
@@ -741,12 +755,16 @@ def _allow(*shas: Optional[str]) -> None:
             _ALLOWED.popitem(last=False)
 
 
-def download(c: dict, sha: str) -> Optional[bytes]:
+def download(c: dict, sha: str, wait: Optional[float] = None) -> Optional[bytes]:
     """The bytes Verifix keeps under ``sha``, as stored — None when neither door
-    hands them over. Nothing checks they are an image: the caller decodes."""
+    hands them over. Nothing checks they are an image: the caller decodes.
+    `wait` bounds the wait for a download slot (PhotoBusy past it); None waits
+    as long as it takes — a background job's way, never a request's."""
     if not _SHA.match(sha or ""):
         return None
-    with _downloads:
+    if not _downloads.acquire(timeout=wait):
+        raise PhotoBusy()
+    try:
         cl = _photo_client(c)
         # The photo door the docs name for a mark's photo, then the general file door.
         for path in ("/b/biruni/m:load_image", "/b/biruni/m:download_file_v2"):
@@ -757,6 +775,8 @@ def download(c: dict, sha: str) -> Optional[bytes]:
                 continue
             if res.status_code == 200 and res.content and len(res.content) < 20_000_000:
                 return res.content
+    finally:
+        _downloads.release()
     return None
 
 
@@ -775,7 +795,12 @@ def photo(db: Session, sha: str, size: int) -> bytes:
         if hit is not None:
             _THUMBS.move_to_end((sha, size))
             return hit
-    raw = download(config(db), sha)
+    cfg = config(db)
+    # Give the pooled connection back BEFORE waiting on Verifix (see
+    # PHOTO_SLOT_WAIT_S): the callers are GET doors that write nothing, and
+    # get_db's close would roll this read transaction back anyway.
+    db.rollback()
+    raw = download(cfg, sha, wait=PHOTO_SLOT_WAIT_S)
     if raw is None:
         raise LookupError("not available")
     try:

@@ -73,6 +73,32 @@ export function usePhotoVersions(enabled = true) {
   });
 }
 
+/** `photoUrl` faces (Verifix photos) are asked at most PHOTO_PARALLEL at a
+ *  time per tab (2026-12-21). On 21 Dec the medical-check page asked every
+ *  listed worker's face at once, and that storm emptied the server's database
+ *  pool until the whole platform answered 502. A face the server refuses as
+ *  busy (429) is asked again a few seconds later; the initials stand until
+ *  then. A face whose avatar left the screen before its turn is never asked. */
+const PHOTO_PARALLEL = 4;
+let photoActive = 0;
+const photoQueue = [];
+function photoSlot(signal, run) {
+  return new Promise((resolve, reject) => {
+    const go = () => {
+      if (signal?.aborted) { reject(new Error("aborted")); photoNext(); return; }
+      photoActive += 1;
+      run().then(resolve, reject).finally(() => { photoActive -= 1; photoNext(); });
+    };
+    if (photoActive < PHOTO_PARALLEL) go();
+    else photoQueue.push(go);
+  });
+}
+function photoNext() {
+  if (photoActive < PHOTO_PARALLEL && photoQueue.length) photoQueue.shift()();
+}
+const photoRetry = (n, err) => err?.response?.status === 429 && n < 4;
+const photoRetryDelay = (n) => 3000 * (n + 1) + Math.random() * 2000;
+
 export function nameInitials(name = "") {
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -125,9 +151,9 @@ export default function ProfileAvatar({
   const ver = lookup ? versions?.[profileKey] : photoVer;
   const { data: blob } = useQuery({
     queryKey: photoUrl ? ["avatar-url", photoUrl] : ["avatar", profileKey, ver, s ?? 0],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       (photoUrl
-        ? api.get(photoUrl, { responseType: "blob" })
+        ? photoSlot(signal, () => api.get(photoUrl, { responseType: "blob", signal }))
         : api.get(`/api/profiles/photo/${encodeURIComponent(profileKey)}`, {
           responseType: "blob",
           params: s ? { v: ver, s } : { v: ver },
@@ -135,7 +161,8 @@ export default function ProfileAvatar({
         })).then((r) => r.data),
     enabled: Boolean(photoUrl || (profileKey && ver)),
     staleTime: Infinity,
-    retry: 0,
+    retry: photoUrl ? photoRetry : 0,
+    retryDelay: photoRetryDelay,
   });
 
   const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);

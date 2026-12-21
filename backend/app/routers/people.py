@@ -194,6 +194,11 @@ def photo_response(db: Session, eid: str, size: int) -> Response:
     verifix_explore._allow(sha)
     try:
         data = verifix_explore.photo(db, sha, size)
+    except verifix_explore.PhotoBusy:
+        # Every Verifix download slot is taken: answer now rather than hold a
+        # server thread (`PHOTO_SLOT_WAIT_S`). The avatar asks again later.
+        raise HTTPException(status_code=429, detail={"code": "photo_busy", "message": "Verifix photos are busy, try again shortly."},
+                            headers={"Retry-After": "3"})
     except LookupError:
         _refuse(404, "no_photo", "The photo could not be read.")
     except Exception:  # noqa: BLE001 — Verifix unreachable is a 424, never a 502

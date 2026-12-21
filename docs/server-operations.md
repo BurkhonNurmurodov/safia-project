@@ -1114,3 +1114,38 @@ Consequence to remember: with this in place the site works ONLY through
 Cloudflare — turning the DNS record's proxy off (grey cloud) takes it down for
 everybody until step 2 is undone. Certificate renewal is unaffected: Let's
 Encrypt reaches the challenge through Cloudflare, as it does today.
+
+## A request never holds a DB connection while it waits on another server (2026-12-21)
+
+**What happened.** On 21 Dec, from about 09:45 Tashkent time, the platform
+answered Cloudflare's 502 after ~75 s on every page. The deploy log's session
+read showed 15–16 connections «idle in transaction» for up to 230 s. That is
+the whole pool: `database.engine` keeps SQLAlchemy's default of 5 + 10
+overflow per process. The cause was the medical-check page
+(`/api/med-check/photo/{id}`, v4.960.0). It drew one Verifix face per listed
+worker and asked for all of them at once. Each request opened its transaction
+in the auth checks, read the Verifix card (`app_settings`), and then waited for
+one of the six download slots (`verifix_explore._downloads`) with the
+connection still checked out. The pool ran dry and every other request queued
+for a connection until it timed out. A deploy at 10:09 swapped the worker and
+the site came back, but the next open of the page would have done it again.
+
+**The rule it leaves.** A request that is about to wait on another server
+(Verifix, Telegram, an AI, a sheet) ends its transaction first
+(`db.rollback()` in a door that writes nothing) and bounds its wait. A
+request that cannot get a slot in a few seconds answers at once rather than
+holding a server thread (40 per process).
+
+- `verifix_explore.photo` reads the card, then `db.rollback()`, then
+  `download(cfg, sha, wait=PHOTO_SLOT_WAIT_S)`. That is 3 s for a slot, then
+  `PhotoBusy`, which `people.photo_response` answers as **429 `photo_busy`**
+  with `Retry-After: 3`. It is a 429 and not a 503 because the client reads a
+  5xx as a server outage (`utils/serverRestart.js`, `connectivity.js`). A
+  background job (`verifix_sync`) calls `download` without `wait` and queues
+  as before.
+- `ProfileAvatar` asks for at most 4 `photoUrl` faces at a time per tab
+  (`photoSlot`). A face that is answered 429 is asked again up to four times,
+  a few seconds apart, with the initials showing until then. A face whose
+  avatar left the screen before its turn is never asked. This covers every
+  `photoUrl` caller: «Xodim kartasi», «Tibbiy ko'rik», the assessment and
+  «Texnologlar biriktiruvi».
