@@ -18782,7 +18782,11 @@ def sap_shift_undo_abdukarimov() -> None:
 # from `sap_shift.FROM` are re-joined once through `_rejoin_lines(force=True)`
 # — the SAP columns only; no typed ПЛАН/ФАКТ moves — and the DM names each
 # unit's «SAP reja» total at the shared teams before → after.
-SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21"
+# v2 (v4.962.1): v1's re-join wrote only the products the fold still handed a
+# unit, so a product whose every order went to the other shift (Булочка с
+# сосиской 2050, the Расстегай lines …) kept its old figure on BOTH units;
+# `_rejoin_lines(zero_missing=True)` writes those 0 at the shared teams.
+SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21_v2"
 
 
 def sap_shift_niyozov_olishev() -> None:
@@ -18831,7 +18835,8 @@ def sap_shift_niyozov_olishev() -> None:
             while d <= today:
                 pairs |= _sap_pairs(pp_catalog.at(db, m.id, d).lines)
                 d += _td(days=1)
-            res = _rejoin_lines(db, m.id, pairs, since=sap_shift.FROM, commit=False, force=True)
+            res = _rejoin_lines(db, m.id, pairs, since=sap_shift.FROM, commit=False, force=True,
+                                zero_missing=True)
             print(f"[startup] sap shift pair {m.name} s{m.shift}: {len(pairs)} pairs {res}")
         db.flush()
         for m in units:

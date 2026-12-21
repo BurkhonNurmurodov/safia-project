@@ -3865,7 +3865,8 @@ def _backfill_manager(db, manager_id: int, since: Optional[date] = None) -> dict
 
 
 def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
-                  commit: bool = True, force: bool = False) -> dict:
+                  commit: bool = True, force: bool = False,
+                  zero_missing: bool = False) -> dict:
     """Fill the SAP snapshot for exactly these (SAP code, work centre) pairs on
     every stored date from `since` on, for a unit whose catalog has just gained
     or moved a line. A day before `since` read the catalog it had then
@@ -3898,6 +3899,11 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
     A unit with auto-fill switched off is skipped, the rule `_backfill_manager`
     already applies: the file does not reach it, so neither does this.
 
+    `zero_missing` (a one-shot's): at the teams the unit shares with its
+    other-shift pair (`sap_shift.Scope.shared`), a pair the fold no longer
+    hands the unit reads 0 — without it a product whose every order went to
+    the other shift kept its old figure (2026-12-21, Niyozov · Olishev).
+
     It holds the unit's quantities SHARED (`pp_catalog.NS_QTY`), like every
     quantity writer, and hands it no position that left with a cell
     (`_moved_out_exclude`) — the upload's own rules. `commit` False leaves the
@@ -3927,12 +3933,22 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         if cat is None or sap_freeze.frozen(db, manager_id, day):
             continue
         products, own_wcs, catalog_skus = _sap_scope_of(cat)
+        scope = sap_shift.unit_shift(db, manager_id, day)
         agg = faza_quantities(_scoped_faza(
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
             _moved_out_exclude(db, manager_id, day, products),
-            sap_k3.applies(db, manager_id, day),
-            sap_shift.unit_shift(db, manager_id, day)), day)
+            sap_k3.applies(db, manager_id, day), scope), day)
         n = 0
+        if zero_missing and scope is not None:
+            for row in db.query(PPDaily).filter(
+                    PPDaily.manager_id == manager_id, PPDaily.date == day,
+                    PPDaily.work_center.in_(list(scope.shared))).all():
+                k = (row.sap_code, row.work_center)
+                if k in pairs and k not in agg and (row.plan_qty or row.actual_qty):
+                    row.plan_qty = 0
+                    row.actual_qty = 0
+                    row.sap_by_op = None
+                    n += 1
         for (sap, wc), a in agg.items():
             if (sap, wc) not in pairs:
                 continue

@@ -1734,6 +1734,13 @@ releases. The operator: «build it».
   (`startup.sap_shift_niyozov_olishev`, flag
   `oneshot:sap_shift_niyozov_olishev_dec21`, through `_rejoin_lines(force=True)`
   — the SAP columns only), DM'd before → after per unit.
+- **v2 the same day (v4.962.1):** checked on production after v1, the paired
+  products split exactly (Булочка с орехом 2720 / 1532), but a product whose
+  every order went to shift 1 (Булочка с сосиской 2050, the Расстегай lines)
+  still read its old figure on Olishev's unit too — the re-join writes only
+  what the fold hands a unit. `_rejoin_lines(zero_missing=True)` writes such
+  a pair 0 at the shared teams; restated again (flag `…_dec21_v2`). An upload
+  in mode «both» already restates a day whole, so new days need nothing.
 - Tests: `tests/test_sap_shift.py` (21.12's real releases as the fixture).
 
 ## An order counted at another team — Raximova Kamola's F00000239 / F00001292 at B8613 (2026-12-21, `services/sap_order_wc.py`)
