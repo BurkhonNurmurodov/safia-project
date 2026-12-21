@@ -26,7 +26,12 @@ from sqlalchemy.orm import Session
 # change of 24 Oct) added the same evening — the operator: «next is Erkanboyev
 # Zafar», then Abdukarimov Sanjar's (unit 3): «next is Abdukarimov Sanjar»,
 # then Aripova Manzura's (unit 1): «next is Aripova Manzura».
-UNITS = ("Talipova Mamura", "Erkanboyev Zafarjon", "Abdukarimov Sanjar", "Aripova Manzura")
+# Raximova Kamola's unit (2026-12-21) — her «O'rtacha yuklanish · SAP» read 86 %
+# beside 97 % once her «SAP» lines locked: like Aripova's, her «Qo'lda» lines
+# show their typed ПЛАН as «SAP reja». Both spellings — «Рахимова» folds to
+# «rakhimova», «Raximova» to «raximova».
+UNITS = ("Talipova Mamura", "Erkanboyev Zafarjon", "Abdukarimov Sanjar", "Aripova Manzura",
+         "Raximova Kamola", "Rakhimova Kamola")
 
 
 def applies(db: Session, manager_id, payload) -> bool:

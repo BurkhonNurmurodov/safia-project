@@ -422,3 +422,11 @@ class RaximovaLock(unittest.TestCase):
             self.assertFalse(sap_qty.locks_on(db, 10, date(2026, 12, 20)), name)
             self.assertTrue(sap_qty.locks_on(db, 10, date(2026, 12, 21)), name)
             self.assertTrue(sap_qty.manba_hidden(db, 10), name)
+
+
+class RaximovaMirror(unittest.TestCase):
+    def test_both_spellings(self):
+        from app.services import sap_mirror
+        for name in ("Рахимова Камола", "Raximova Kamola"):
+            db = NS(get=lambda _cls, mid, n=name: NS(name=n) if mid == 10 else None)
+            self.assertTrue(sap_mirror.applies(db, 10, {"role": "supervisor"}), name)

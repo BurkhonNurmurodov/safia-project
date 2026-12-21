@@ -1579,6 +1579,12 @@ this outcome (line A marked «SAP»: ПЛАН 100, SAP reja 120 → stays 120; l
   — the third name in `UNITS`.
 - **…and Aripova Manzura's unit** (v4.879.0, «next is Aripova Manzura») — the
   fourth name in `UNITS`.
+- **…and Raximova Kamola's unit** (v4.956.0, 2026-12-21). Once her «SAP»
+  lines locked (v4.955.0) the operator asked why «O'rtacha yuklanish» read 97 %
+  and «O'rtacha yuklanish · SAP» 86 % — her «Qo'lda» lines still showed the
+  file's number in «SAP reja». She is in `UNITS` now (both spellings), like
+  Aripova Manzura, so the two cards differ only by «Qo'lda» lines nobody typed
+  a ПЛАН for (they keep the file's «SAP reja», ПЛАН 0).
 - **A line nobody typed a ПЛАН for keeps the file's «SAP reja»** (2026-12-17 —
   it read «—»): Aripova Manzura's «Яблочный джем» F00000563 at A0081, «Qo'lda»
   and untyped, showed «—» while the фаза file has order 1869305 for 30 on
