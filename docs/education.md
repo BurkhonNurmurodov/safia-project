@@ -454,3 +454,47 @@ mascot `img/crd.jpg`, a byline under the hero's title). It went into
   changed, and its English names now follow the IMS spelling like the others.
   The three guides' thumbnails were re-shot (the byline is on the hero); HR's
   hero did not change.
+
+## The kaizen and cell guides no longer repeat each other (2026-12-21)
+
+The operator: «remove duplicate data». `kundalik-kaizen` and
+`yacheyka-tashkil-qilish` carried five blocks almost word for word in every
+language (takt 97 %, efficiency 91 %, the express survey 86 %, muda 67 %, the
+graph-process 61 %). Each now lives in ONE guide; the other shows a card
+pointing at it. The other guides share no wording and were left alone (the
+safety ↔ quality guides cover the same topics in different text).
+
+- **Where each block lives**: muda (`f1`), the graph-process (`k1`, the fuller
+  one, with its diagram), takt (`l1`, with its calculator) and efficiency
+  (`f2`, table + formula + calculator) stay in **yacheyka**, with the ids
+  `muda` · `graph` · `takt` · `efficiency`; the express survey stays in
+  **kaizen** (`i6` «every week»), id `survey`. Removed: kaizen's `f1` `d5`
+  `e5` `g5` and yacheyka's `e4` — each keeps ONLY its `h` in `D`, every other
+  string gone in all four languages. Kaizen's seconds unit for the
+  balancing bars (it was read off `e5.rows[0][1]`) is `c5.s` now, same value.
+- **The card** (`xg(x, at)` in each guide's `TPL`): the removed block's own
+  `<h3>`, then a `.card` with `I.book` + the OTHER guide's title, one
+  sentence and a button «Qoʻllanmada ochish» (`data-xg="<slug>"`
+  `data-at="<id>"`); the card's block has the id `x-<id>`. Its texts are
+  `D[l].xg` = `{p, go, t}` (`t` = the other guide's `D[l].title`). Outside the
+  IMS (the file opened on its own) the button is hidden —
+  `html:not([data-framed]) [data-xg]`. Section headers' `secs[n].items` are
+  unchanged: the cards still name their topic.
+- **Guide → IMS**: a tap posts `{source: "safia-guide", guide, at, from}`
+  (`from` = the card's block id). `EducationGuide.jsx` accepts it only for a
+  slug in `GUIDES` and ids matching `/^[\w-]+$/`: it first rewrites THIS
+  entry's address to `…#from` with the raw `history.replaceState` (so the
+  router's location key, and `close()`'s `key !== "default"` test, are
+  untouched), then PUSHES `/education/guide/<guide>#<at>`. So the second
+  guide's ←, Escape and Telegram's Back return to the first, at the card —
+  in a browser, the installed app window (no native back), the Android app
+  and Telegram alike.
+- **IMS → guide**: the page is keyed by its slug (`GuideView key={slug}`), so
+  a move between guides starts it afresh; it reads its hash once and posts
+  `{source: "ims", go}` on `m.ready` and on the frame's `onLoad` (then
+  forgets it). The guide scrolls that block into view at once, and again
+  after `document.fonts.ready` (`scroll-padding-top` keeps it under the
+  sticky header).
+- **Not settled here**: yacheyka's 8th muda reads «Odamlarning qiziqmasligi»
+  (disinterest) in uz but «Незадействованный потенциал людей» / «Unused human
+  potential» in ru / en — a wording for the guide's authors.

@@ -9,10 +9,12 @@ import { hasOpenDialog } from "../components/ui/dialogLayers";
 import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
-import { GUIDES } from "../guides";
+import { GUIDES, guidePath } from "../guides";
 import { openExternal } from "../utils/openLink";
 
 const LANGS = ["uz", "uz_cyrl", "ru", "en"];
+// A block id inside a guide (`#takt`, `#x-survey`) — what a hash may name.
+const BLOCK_ID = /^[\w-]+$/;
 
 /**
  * A «Ta'lim» guide — a whole designed handbook (guides/<slug>/) — as a page
@@ -33,15 +35,30 @@ const LANGS = ["uz", "uz_cyrl", "ru", "en"];
  * IMS is posted into the guide; a pick on the guide's own switches is posted
  * back here and made the IMS's (`setLang` saves it to the profile too, as the
  * header's switch does).
+ *
+ * One guide opens another (2026-12-21, docs/education.md «The kaizen and cell
+ * guides no longer repeat each other»): a card standing for a block kept in
+ * the other guide posts `{guide, at, from}`. This entry's address is first
+ * given `#from` (the raw history call, so the router's key — and `close`'s
+ * test — stay as they are), then the other guide is PUSHED at `#at`; its ←,
+ * Escape and Telegram's Back return to the card. On opening, a hash is posted
+ * into the guide as `{go}`, which scrolls to that block.
  */
 export default function EducationGuide() {
   const { slug } = useParams();
+  // Keyed by the guide, so moving from one guide to another starts afresh.
+  return <GuideView key={slug} slug={slug} />;
+}
+
+function GuideView({ slug }) {
   const guide = Object.hasOwn(GUIDES, slug) ? GUIDES[slug] : null;
   const { t, lang, setLang } = useLang();
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
-  const { pathname, key } = useLocation();
+  const { pathname, key, hash } = useLocation();
   const frame = useRef(null);
+  // The block to show once the guide has drawn — this entry's hash, read once.
+  const goTo = useRef(BLOCK_ID.test(hash.slice(1)) ? hash.slice(1) : null);
   const [doc, setDoc] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -68,10 +85,14 @@ export default function EducationGuide() {
 
   // What the guide must show — read by the message handler at the moment a
   // message arrives, so it never answers with a language from a past render.
-  const now = useRef({ lang, theme, setLang, toggle, close });
-  useEffect(() => { now.current = { lang, theme, setLang, toggle, close }; });
+  const now = useRef({ lang, theme, setLang, toggle, close, navigate });
+  useEffect(() => { now.current = { lang, theme, setLang, toggle, close, navigate }; });
   const post = useCallback(() => frame.current?.contentWindow?.postMessage(
     { source: "ims", lang: now.current.lang, theme: now.current.theme }, "*"), []);
+  const postGo = useCallback(() => {
+    if (goTo.current) frame.current?.contentWindow?.postMessage({ source: "ims", go: goTo.current }, "*");
+  }, []);
+  const onLoad = useCallback(() => { post(); postGo(); goTo.current = null; }, [post, postGo]);
 
   // The IMS → the guide, on every change of either.
   useEffect(() => { post(); }, [post, lang, theme, doc]);
@@ -82,15 +103,20 @@ export default function EducationGuide() {
       const m = e.data;
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       if (!m || m.source !== "safia-guide") return;
-      if (m.ready) post();
+      if (m.ready) { post(); postGo(); }
       if (LANGS.includes(m.lang) && m.lang !== now.current.lang) now.current.setLang(m.lang);
       if ((m.theme === "light" || m.theme === "dark") && m.theme !== now.current.theme) now.current.toggle();
       if (typeof m.open === "string" && /^https?:\/\//i.test(m.open)) openExternal(m.open);
       if (m.close === true && !hasOpenDialog()) now.current.close();
+      if (typeof m.guide === "string" && Object.hasOwn(GUIDES, m.guide)
+          && BLOCK_ID.test(m.at || "") && BLOCK_ID.test(m.from || "")) {
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}#${m.from}`);
+        now.current.navigate(`${guidePath(m.guide)}#${m.at}`);
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [post]);
+  }, [post, postGo]);
 
   // Escape while the focus is outside the frame (the guide answers its own)
   // — only while the guide is the screen, not on the 404 or the failure.
@@ -161,7 +187,7 @@ export default function EducationGuide() {
           ref={frame}
           srcDoc={doc}
           title={title}
-          onLoad={post}
+          onLoad={onLoad}
           className="block h-full w-full border-0"
           style={{ background: "transparent" }}
         />
