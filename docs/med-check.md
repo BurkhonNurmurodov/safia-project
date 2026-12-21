@@ -180,10 +180,9 @@ limit). Sending from the floor is never refused: that worker may not work.
 check. The screen, worst first: **«Ishda, ko'rigi yaroqsiz»** — workers who
 came to work today (the live day's stored Verifix reads, `presence` — the same
 reads /staff and «Oshxona» use, kept a minute) with no valid check and not on
-today's trip, each with **«Klinikaga yuborish»** (`POST /send`: a «floor» plan
-for today; the operator's question of the wording — «take them off the line»
-or «send to the clinic» — was not answered, so the button says only what the
-platform does); no-date workers who came are only counted, with a link to the
+today's trip, each with **«Liniyadan chiqarib, klinikaga»** (`POST /send`: a
+«floor» plan for today; the design canvas's own wording, taken with the design
+on 2026-12-21 — it was «Klinikaga yuborish» in v4.962.0); no-date workers who came are only counted, with a link to the
 register's «Sanasi yo'q» view (`/med-check?v=none`); calm (everybody at work
 is valid, with today's head count) or unknown (no read yet) otherwise.
 **«Bugun klinikaga»** — today's trip, each with **«Bordi»** (the «Klinikaga
@@ -211,20 +210,40 @@ language, DMed in Telegram, downloaded on the web).
 
 **«Tahlil»** (`GET /trend`). Insight: a check is valid six months, so whoever
 went together expires together — the work comes in waves. Three tiles: valid
-share of the dated workers (bar against 95 %), how many are expired or late
-and not at the clinic, and **«Ko'riksiz ishlangan kunlar»** — person-days at
-work without a valid check in the month, read off **`med_days`** (`MedDay`,
-one row per cell per day, written every 30 minutes by the job
+share of the dated workers («N dan V»), **«Ko'riksiz ishlangan kunlar»** —
+person-days at work without a valid check in the month, read off **`med_days`**
+(`MedDay`, one row per cell per day, written every 30 minutes by the job
 `med-check-day`; **kept from 2026-12-21 — nothing before that day exists**,
-the tile says since when). **«Kelgusi 26 hafta»**: per week, the dated workers
-whose last day to go falls in it, the overdue ones as «Hozir», and the
-capacity the picks can use (the plants' daily limit, never more than the
-cells' own limit allows, × the week's open days) as a dashed tick — drawn only
-when it is within the bars' scale. **«To'lqinni tekislash»** shows, without
+the tile says since when) — and **«Oxirgi kunidan keyin borgan»**: the month's
+«Klinikaga bordi» marks whose visit came after the last day to go of the date
+they were for (`trend` → per cell `went` / `went_late`, placed by the worker's
+cell today), with their share of all marks. **«Kelgusi 26 hafta»**: 26 equal
+columns, per week the dated workers whose last day to go falls in it — the
+overdue ones (expired, late, not at the clinic) stand in the FIRST week, which
+is when they must go — and a dashed line at the average week (named in the
+subtitle). A week above the capacity the picks can use (the plants' daily
+limit, never more than the cells' own limit allows, × the week's open days)
+is yellow; the capacity is in each column's tooltip. **«To'lqinni tekislash»** shows, without
 storing anything, what sending each over-capacity week's excess up to eight
 weeks earlier would do (gold) and what still would not fit. Below, the ranking
 one level under the deepest pick — brigadirs, a brigadir's leaders, a leader's
-cells — worst valid share first; a row opens the level below it.
+cells — worst valid share first, each with its cells (a cell: its workers) and
+its days without a check; a row opens the level below it.
+
+**Drawn as the design canvas (2026-12-21, v4.964.0).** The operator, on the
+first build: «I want this actual design you showed me in the platform … use
+our data, but I meant the design itself, the template». So the four screens
+follow the canvas artifact's composition with the platform's templates and
+real data: tiles as `MedTile` (a sentence-case label with a status dot, a
+34px figure and its unit, a note; pressable on «Xodimlar», where each filters
+the list; on a phone the compact row of three — number over label), cell codes
+as chips (`CodeChip`), soft-tinted initials (`MedAvatar`'s `fallback`), card
+heads as `SectionHead flush` (no rule under them), the date line with the gold
+«Qanday hisoblanadi?» above the register's toolbar, and «Tahlil»'s ranking as
+`RankRow` rows with a `note` and a `tail`, headed by `RankHead`. «Bugun» is the
+hero card of workers at the line, then the trip and the next days side by side
+(on a phone: one column, a full-width action per worker); «Klinika rejasi» the
+queue beside day tiles (holidays striped, a day with room lit gold).
 
 **«Ish grafigi» shows the clinic day.** `GET /api/kelish/week` adds a row's
 `clinic` days (`med_plan.clinic_days`, matched to the list's worker by the

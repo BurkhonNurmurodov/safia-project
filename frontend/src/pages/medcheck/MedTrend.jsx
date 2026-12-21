@@ -1,20 +1,19 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock3, Waves, Trophy } from "lucide-react";
+import { Clock3 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import { FilterPanel } from "../../components/ui/ColumnFilter";
 import DateRangePicker from "../../components/ui/DateRangePicker";
 import Button from "../../components/ui/Button";
-import KPICard from "../../components/ui/KPICard";
-import { Meter } from "../../components/ui/Meter";
-import TableCard, { Th, EmptyRow, nextSort, SectionHead } from "../../components/ui/DataTable";
+import { Meter, RankRow, RankHead } from "../../components/ui/Meter";
+import { SectionHead } from "../../components/ui/DataTable";
 import EmptyState from "../../components/ui/EmptyState";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useFactoryParams } from "../../context/FactoryContext";
 import api from "../../utils/api";
 import { dayShort, fill, useMedCheckT } from "../medCheckText";
 import { useMedAppT } from "./medAppText";
-import { addDays, useMedScope } from "./medShared";
+import { addDays, MedTile, useMedScope } from "./medShared";
 
 /**
  * «Tibbiy ko'rik · Tahlil» (services/med_plan.py `trend`, docs/med-check.md
@@ -26,11 +25,13 @@ import { addDays, useMedScope } from "./medShared";
  * bars of who must go, the clinic's capacity on each, and one button that
  * shows what sending the overflow a few weeks earlier would do. Below, who
  * keeps their people valid — one level under the current pick, a row opening
- * the level below it.
+ * the level below it. Laid out as the canvas design's «Tahlil» (2026-12-21):
+ * three tiles, the 26 weeks as equal columns around their average, the
+ * ranking as a list.
  */
 
 const NO_PARAMS = {};
-const WAVE_H = 176;
+const WAVE_H = 180;
 const SHIFT_BACK = 8;
 const VALID_TARGET = 95;
 // Expired or past the last day to go, and not at the clinic yet («Klinikaga
@@ -48,7 +49,6 @@ export default function MedTrend() {
   const query = useFactoryParams(NO_PARAMS);
   const [ym, setYm] = useState(() => new Date().toISOString().slice(0, 7));
   const [smooth, setSmooth] = useState(false);
-  const [sort, setSort] = useState(null);
   const board = useQuery({
     queryKey: ["med-check-board", query],
     queryFn: () => api.get("/api/med-check/board", { params: query }).then((r) => r.data),
@@ -74,11 +74,17 @@ export default function MedTrend() {
   // ── the three tiles ──
   const validN = dated.filter((r) => r.valid).length;
   const validPct = dated.length ? Math.round((validN / dated.length) * 100) : null;
-  const overdue = dated.filter((r) => OVERDUE.has(r.state)).length;
-  const keptDays = useMemo(() => {
-    let n = 0;
-    for (const [cid, v] of Object.entries(R?.cells || {})) if (scope.covers(Number(cid))) n += v.came_expired || 0;
-    return n;
+  // per cell of the period: days at work without a valid check, clinic visits
+  // marked and how many of them came after the last day to go
+  const per = useMemo(() => {
+    const t = { days: 0, went: 0, late: 0 };
+    for (const [cid, v] of Object.entries(R?.cells || {})) {
+      if (!scope.covers(Number(cid))) continue;
+      t.days += v.came_expired || 0;
+      t.went += v.went || 0;
+      t.late += v.went_late || 0;
+    }
+    return t;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [R, cells, scope.shift, scope.unit, scope.lead, scope.cell]);
 
@@ -97,10 +103,12 @@ export default function MedTrend() {
     const perDay = Math.min([...plants].reduce((s, f) => s + capOf(f), 0) || (S?.default_per_day ?? 12),
       (S?.per_cell ?? 2) * Math.max(1, scopeCells.size));
     const col = weeks.map((w) => ({ start: w.start, end: addDays(w.start, 6), n: 0, cap: perDay * w.open, moved: 0 }));
+    // the overdue — expired or past the last day to go — must go THIS week:
+    // they stand in the first column
     let now = 0;
     for (const r of dated) {
       if (r.visit) continue;
-      if (OVERDUE.has(r.state)) { now += 1; continue; }
+      if (OVERDUE.has(r.state)) { now += 1; col[0].n += 1; continue; }
       if (!r.go || r.go < today) continue;
       const i = col.findIndex((c) => r.go >= c.start && r.go <= c.end);
       if (i >= 0) col[i].n += 1;
@@ -128,10 +136,14 @@ export default function MedTrend() {
       }
       rest += Math.max(0, extra);
     }
-    // The bars set the scale, not the capacity: a capacity far above the
-    // demand is simply not drawn — it says there is room.
-    const max = Math.ceil(Math.max(1, now, ...col.map((c, i) => Math.max(c.n, out[i] + moved[i]))) * 1.25);
-    return { col, now, over, peak, moved, out, shifted, rest, max };
+    // The bars set the scale, not the capacity: the capacity is in each
+    // column's tooltip and in the yellow of a week above it.
+    const max = Math.ceil(Math.max(1, ...col.map((c, i) => Math.max(c.n, out[i] + moved[i]))) * 1.15);
+    // the dashed line: the average week; a small scope keeps one decimal, so
+    // a line that is drawn is never called «0»
+    const avgRaw = col.reduce((a, c) => a + c.n, 0) / col.length;
+    const avg = avgRaw >= 10 ? Math.round(avgRaw) : Math.round(avgRaw * 10) / 10;
+    return { col, now, over, peak, moved, out, shifted, rest, max, avg, avgRaw };
   }, [R, today, rows, dated, cells, S]);
 
   // ── the ranking: one level below the deepest pick ──
@@ -147,10 +159,9 @@ export default function MedTrend() {
     for (const r of dated) {
       const k = keyOf(r.cell);
       if (k == null) continue;
-      const x = g.get(k) || { key: k, n: 0, valid: 0, overdue: 0, days: 0, cells: new Set() };
+      const x = g.get(k) || { key: k, n: 0, valid: 0, days: 0, cells: new Set() };
       x.n += 1;
       if (r.valid) x.valid += 1;
-      if (OVERDUE.has(r.state)) x.overdue += 1;
       x.cells.add(r.cell);
       g.set(k, x);
     }
@@ -163,18 +174,8 @@ export default function MedTrend() {
     return [...g.values()].map((x) => ({ ...x, name: nameOf(x.key), pct: x.n ? Math.round((x.valid / x.n) * 100) : null }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, dated, R, cells, T]);
-  const sorted = useMemo(() => {
-    const byWorst = (a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.overdue - a.overdue || a.name.localeCompare(b.name);
-    if (!sort) return [...rank].sort(byWorst);
-    const m = sort.dir === "asc" ? 1 : -1;
-    const cmp = {
-      name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
-      valid: (a, b) => (a.pct ?? -1) - (b.pct ?? -1),
-      overdue: (a, b) => a.overdue - b.overdue,
-      days: (a, b) => a.days - b.days,
-    }[sort.key];
-    return [...rank].sort((a, b) => m * cmp(a, b) || byWorst(a, b));
-  }, [rank, sort]);
+  const sorted = useMemo(() => [...rank].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101)
+    || b.days - a.days || a.name.localeCompare(b.name, undefined, { numeric: true })), [rank]);
   const drill = (x) => {
     if (level === "unit") scope.setUnit(x.key);
     else if (level === "leader" && x.key !== "none") scope.setLead(x.key);
@@ -203,80 +204,91 @@ export default function MedTrend() {
 
   const sinceNote = R?.since && R.since > R.from ? fill(T.daysSince, { since: dayShort(R.since, TM) }) : null;
   const noDateN = rows.length - dated.length;
-  const onSort = (k) => setSort((s) => nextSort(s, k));
-  const tick = (c, i) => {
-    const d = new Date(`${c.start}T00:00:00Z`);
-    const first = i === 0 || d.getUTCDate() <= 7;
-    return first ? TM.mon[d.getUTCMonth()] : "";
-  };
+  const latePct = per.went ? Math.round((per.late / per.went) * 100) : null;
 
-  const waveCard = wave && (
-    <section className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-      <SectionHead icon={Waves} title={T.waveTitle} subtitle={T.waveSub} size="lg"
-        right={wave.over.length > 0 && (
-          <Button size="lg" variant={smooth ? "secondary" : "primary"} onClick={() => setSmooth((s) => !s)}>
-            {smooth ? T.smoothOff : T.smooth}
-          </Button>
-        )} />
-      <div className="px-3 sm:px-6 pt-5 pb-4 overflow-x-auto">
-        <div className="min-w-[560px]">
-          <div className="flex items-end gap-[3px]" style={{ height: WAVE_H }} role="img"
+  const waveCard = wave && (() => {
+    const px = (v) => (v / wave.max) * WAVE_H;
+    const good = !wave.over.length || (smooth && !wave.rest);
+    return (
+      <section className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+        <SectionHead title={T.waveHead} subtitle={fill(T.waveAvg, { n: wave.avg })} size="lg" flush
+          right={wave.over.length > 0 && (
+            <Button size="lg" variant={smooth ? "secondary" : "primary"} onClick={() => setSmooth((v) => !v)}>
+              {smooth ? T.smoothOff : T.smooth}
+            </Button>
+          )} />
+        <div className="px-3 sm:px-6 pb-5 flex flex-col gap-4">
+          <div className="relative flex items-end gap-[2px] sm:gap-1" style={{ height: WAVE_H }} role="img"
             aria-label={wave.over.length ? fill(T.waveOver, { n: wave.over.length, week: dayShort(wave.peak.start, TM), m: wave.peak.n }) : T.waveOk}>
-            <div className="flex flex-col justify-end items-center w-9 flex-shrink-0 mr-2 h-full" title={fill(T.tipNow, { n: wave.now })}>
-              <span className="text-[11px] tabular-nums mb-1 font-semibold" style={{ color: wave.now ? "var(--status-bad)" : "var(--text-4)" }}>{wave.now}</span>
-              <div className="w-full rounded-t-md" style={{ height: `${(wave.now / wave.max) * (WAVE_H - 20)}px`, background: "#ef4444", minHeight: wave.now ? 3 : 0 }} />
-            </div>
+            {wave.avgRaw > 0 && (
+              <span aria-hidden className="absolute left-0 right-0 border-t border-dashed pointer-events-none"
+                style={{ bottom: px(wave.avgRaw), borderColor: "var(--text-4)" }} />
+            )}
             {wave.col.map((c, i) => {
               const n = smooth ? wave.out[i] : c.n;
               const early = smooth ? wave.moved[i] : 0;
               const hot = !smooth && c.n > c.cap;
-              const px = (v) => (v / wave.max) * (WAVE_H - 20);
+              const tip = fill(T.tipWeek, { a: dayShort(c.start, TM), b: dayShort(c.end, TM), n: n + early, cap: c.cap })
+                + (i === 0 && wave.now ? ` · ${T.weekFirst}` : "");
               return (
-                <div key={c.start} className="relative flex-1 min-w-0 h-full flex flex-col justify-end"
-                  title={fill(T.tipWeek, { a: dayShort(c.start, TM), b: dayShort(c.end, TM), n: n + early, cap: c.cap })}>
-                  {c.cap > 0 && c.cap <= wave.max && (
-                    <span aria-hidden className="absolute left-0 right-0 border-t border-dashed"
-                      style={{ bottom: px(c.cap), borderColor: "var(--text-3)", opacity: 0.55 }} />
-                  )}
-                  {early > 0 && <div className="w-full rounded-t-sm" style={{ height: px(early), background: "#C8973F" }} />}
-                  <div className={`w-full ${early ? "" : "rounded-t-sm"}`}
-                    style={{ height: px(n), minHeight: n ? 2 : 0, background: hot ? "#eab308" : "#64748b" }} />
-                </div>
+                <span key={c.start} className="flex-1 min-w-0 h-full flex flex-col justify-end gap-px" title={tip}>
+                  {early > 0 && <span className="rounded-t-[3px]" style={{ height: px(early), background: "#C8973F" }} />}
+                  <span className={early ? "" : "rounded-t-[3px]"}
+                    style={{ height: n ? px(n) : 2, minHeight: n ? 2 : 0, background: !n ? "var(--border)" : hot ? "#eab308" : "#475569" }} />
+                </span>
               );
             })}
           </div>
-          <div className="flex gap-[3px] mt-1.5 text-[11px]" style={{ color: "var(--text-3)" }}>
-            <span className="w-9 flex-shrink-0 mr-2 text-center truncate">{T.waveNow}</span>
-            {wave.col.map((c, i) => <span key={c.start} className="flex-1 min-w-0 whitespace-nowrap overflow-visible">{tick(c, i)}</span>)}
+          <div aria-hidden className="flex gap-[2px] sm:gap-1 -mt-2 text-[11px]" style={{ color: "var(--text-3)" }}>
+            {wave.col.map((c, i) => (
+              <span key={c.start} className="flex-1 min-w-0 whitespace-nowrap overflow-visible">{i % 4 === 0 ? dayShort(c.start, TM) : ""}</span>
+            ))}
+          </div>
+          <div className="flex items-center gap-3.5 rounded-xl px-4 py-3.5"
+            style={{ background: "var(--bg-inner)", border: `1px solid ${good ? "var(--border)" : smooth ? "rgba(200,151,63,0.4)" : "rgba(234,179,8,0.35)"}` }}>
+            <span aria-hidden className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0"
+              style={{ background: good ? "#22c55e" : smooth ? "#C8973F" : "#eab308" }} />
+            <span className="text-sm leading-relaxed min-w-0" style={{ color: "var(--text-1)" }}>
+              {!wave.over.length ? T.waveOk
+                : !smooth ? fill(T.waveOver, { n: wave.over.length, week: dayShort(wave.peak.start, TM), m: wave.peak.n })
+                  : (
+                    <>
+                      {wave.rest ? fill(T.smoothRest, { n: wave.shifted, k: wave.rest }) : fill(T.smoothDone, { n: wave.shifted })}
+                      {" "}<span style={{ color: "var(--text-3)" }}>{T.smoothCost}</span>
+                    </>
+                  )}
+            </span>
           </div>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 pb-3 text-[11px]" style={{ color: "var(--text-3)" }}>
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#ef4444" }} />{T.waveNow}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 border-t border-dashed" style={{ borderColor: "var(--text-3)" }} />{T.waveCap}</span>
-        {smooth && <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: "#C8973F" }} />{T.waveMoved}</span>}
-      </div>
-      <div className="mx-4 sm:mx-6 mb-5 flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
-        style={{ background: "var(--bg-inner)", border: `1px solid ${wave.over.length && !(smooth && !wave.rest) ? "rgba(234,179,8,0.45)" : "var(--border)"}` }}>
-        <span aria-hidden className="w-2.5 h-2.5 rounded-[3px] mt-1.5 flex-shrink-0"
-          style={{ background: !wave.over.length || (smooth && !wave.rest) ? "#22c55e" : "#eab308" }} />
-        <span className="min-w-0" style={{ color: "var(--text-2)" }}>
-          {!wave.over.length ? T.waveOk
-            : !smooth ? fill(T.waveOver, { n: wave.over.length, week: dayShort(wave.peak.start, TM), m: wave.peak.n })
-              : (
-                <>
-                  {wave.rest ? fill(T.smoothRest, { n: wave.shifted, k: wave.rest }) : fill(T.smoothDone, { n: wave.shifted })}
-                  <span className="block text-xs mt-1" style={{ color: "var(--text-3)" }}>{T.smoothCost}</span>
-                </>
-              )}
-        </span>
-      </div>
+      </section>
+    );
+  })();
+
+  const rankCard = level && (
+    <section className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+      <RankHead title={rankTitle} bar={T.colValid} tail={T.colDays} />
+      {sorted.length ? (
+        <ul>
+          {sorted.map((x) => {
+            const can = !(level === "leader" && x.key === "none");
+            return (
+              <RankRow key={x.key} label={x.name}
+                note={level === "cell" ? fill(T.draftWho, { n: x.n }) : fill(T.cellsN, { n: x.cells.size })}
+                value={x.pct} valueText={x.pct == null ? "—" : `${x.pct} %`} color={bandInk(x.pct)}
+                tail={<span style={{ color: x.days ? "var(--status-bad)" : "var(--text-3)" }}>{x.days}</span>}
+                onClick={can ? () => drill(x) : undefined} title={can ? fill(T.drill, { name: x.name }) : undefined} />
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="px-5 py-6 text-sm text-center" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>{T.rankEmpty}</p>
+      )}
     </section>
   );
 
   return (
     <Layout title={TM.title} subtitle={T.tTrend}>
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           <DateRangePicker month dateFrom={`${ym}-01`} dateTo={`${ym}-28`}
             setDateFrom={(iso) => setYm(String(iso).slice(0, 7))} setDateTo={() => {}}
@@ -285,56 +297,20 @@ export default function MedTrend() {
         </div>
         {body ?? (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <KPICard size="lg" label={T.validTitle} value={validPct ?? "—"} unit={validPct != null ? "%" : undefined}
-                valueColor={validPct != null ? bandInk(validPct) : undefined}
-                sub={<>{fill(T.validSub, { v: validN, n: dated.length })}{noDateN ? ` · ${fill(T.nodateNote, { n: noDateN })}` : ""}</>}>
-                <Meter value={validPct} target={VALID_TARGET} color={bandInk(validPct)} label={`${validPct ?? 0}%`} />
-              </KPICard>
-              <KPICard label={T.overdueTitle} value={overdue} unit={T.people} sub={T.overdueSub}
-                valueColor={overdue ? "var(--status-bad)" : undefined} />
-              <KPICard label={T.daysTitle} value={keptDays} unit={T.daysUnit} sub={sinceNote || undefined}
-                valueColor={keptDays ? "var(--status-bad)" : undefined} />
+            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+              <MedTile label={T.validTitle} value={validPct ?? "—"} unit={validPct != null ? "%" : undefined}
+                sub={<>{fill(T.validOf, { n: dated.length, v: validN })}{noDateN ? ` · ${fill(T.nodateNote, { n: noDateN })}` : ""}</>}>
+                <Meter value={validPct} color={bandInk(validPct)} label={`${validPct ?? 0}%`} />
+              </MedTile>
+              <MedTile label={T.daysTitle} value={per.days} unit={T.daysUnit}
+                ink={per.days ? "var(--status-bad)" : undefined}
+                sub={sinceNote ? `${T.daysSub} · ${sinceNote}` : T.daysSub} />
+              <MedTile label={T.lateTitle} value={per.late} unit={T.unitPeople}
+                ink={per.late ? "var(--status-warn)" : undefined}
+                sub={latePct != null ? fill(T.lateSub, { p: latePct }) : T.lateNone} />
             </div>
             {waveCard}
-            {level && (
-              <TableCard icon={Trophy} title={rankTitle} right={<span className="tabular-nums">{sorted.length}</span>}>
-                <thead>
-                  <tr>
-                    <Th label={T.colName} k="name" sort={sort} onSort={onSort} />
-                    <Th label={T.colValid} k="valid" sort={sort} onSort={onSort} cls="w-[40%]" />
-                    <Th label={T.colOverdue} k="overdue" sort={sort} onSort={onSort} cls="text-right" />
-                    <Th label={T.colDays} k="days" sort={sort} onSort={onSort} cls="text-right" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sorted.map((x) => {
-                    const can = !(level === "leader" && x.key === "none");
-                    return (
-                      <tr key={x.key} onClick={can ? () => drill(x) : undefined}
-                        className={can ? "cursor-pointer" : ""} title={can ? fill(T.drill, { name: x.name }) : undefined}>
-                        <td className="px-3 py-2 font-medium max-w-[240px] truncate">
-                          {can ? (
-                            <button type="button" className="truncate max-w-full text-left" onClick={(e) => { e.stopPropagation(); drill(x); }}>
-                              {x.name}
-                            </button>
-                          ) : x.name}
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-3">
-                            <div className="flex-1 min-w-[80px]"><Meter value={x.pct} color={bandInk(x.pct)} height={5} label={`${x.pct}%`} /></div>
-                            <span className="w-11 text-right tabular-nums font-semibold" style={{ color: bandInk(x.pct) }}>{x.pct == null ? "—" : `${x.pct}%`}</span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums" style={{ color: x.overdue ? "var(--status-bad)" : "var(--text-3)" }}>{x.overdue}</td>
-                        <td className="px-3 py-2 text-right tabular-nums" style={{ color: x.days ? "var(--text-1)" : "var(--text-3)" }}>{x.days}</td>
-                      </tr>
-                    );
-                  })}
-                  {!sorted.length && <EmptyRow colSpan={4}><span className="text-sm" style={{ color: "var(--text-3)" }}>{T.rankEmpty}</span></EmptyRow>}
-                </tbody>
-              </TableCard>
-            )}
+            {rankCard}
           </>
         )}
       </div>

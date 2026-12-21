@@ -1,22 +1,22 @@
 import { useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, Users, CalendarDays, CalendarX2, ChevronRight, Hourglass } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock3, CalendarX2, Hourglass } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import { FilterPanel } from "../../components/ui/ColumnFilter";
 import Button from "../../components/ui/Button";
 import ActionMenu from "../../components/ui/ActionMenu";
-import CellLink from "../../components/ui/CellLink";
 import EmptyState from "../../components/ui/EmptyState";
 import { SectionHead } from "../../components/ui/DataTable";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { PersonLink } from "../../components/people/peopleUtil";
 import { useFactoryParams } from "../../context/FactoryContext";
+import useIsMobile from "../../hooks/useIsMobile";
 import api from "../../utils/api";
 import { day, dayLong, dayShort, fill, useMedCheckT } from "../medCheckText";
 import { useMedAppT } from "./medAppText";
-import { MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
+import { CodeChip, MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
 
 /**
  * «Tibbiy ko'rik · Bugun» — the medical check app's first screen
@@ -32,11 +32,14 @@ import { MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
 
 const NO_PARAMS = {};
 const card = { background: "var(--bg-card)", border: "1px solid var(--border)" };
+const RED_EDGE = "rgba(239,68,68,0.35)";
+const GREEN_EDGE = "rgba(34,197,94,0.3)";
 
-function PersonRow({ r, name, full, line, lineInk, action, menu }) {
+/** One person on a card, as the design draws it: face, name over a quiet
+ *  line, the cell's chip, then whatever the row offers. */
+function PersonRow({ r, name, full, line, lineInk, extra, action, menu }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 sm:px-5 py-2.5 min-h-[60px]"
-      style={{ borderTop: "1px solid var(--border)" }}>
+    <li className="flex items-center gap-3 px-5 min-h-[60px] py-2" style={{ borderTop: "1px solid var(--border)" }}>
       <MedAvatar r={r} name={name} size={32} />
       <div className="min-w-0 flex-1" title={full}>
         <div className="truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>
@@ -44,9 +47,10 @@ function PersonRow({ r, name, full, line, lineInk, action, menu }) {
         </div>
         <div className="truncate text-xs mt-0.5" style={{ color: lineInk || "var(--text-3)" }}>{line}</div>
       </div>
-      <span className="text-xs tabular-nums flex-shrink-0"><CellLink id={r.cell}>{r.code}</CellLink></span>
+      <CodeChip id={r.cell} code={r.code} />
+      {extra}
+      {action}
       {menu}
-      {action && <div className="max-sm:w-full max-sm:pl-11 flex-shrink-0">{action}</div>}
     </li>
   );
 }
@@ -55,7 +59,7 @@ export default function MedToday() {
   const TM = useMedCheckT();
   const T = useMedAppT();
   const qc = useQueryClient();
-  const navigate = useNavigate();
+  const phone = useIsMobile();
   const { show: toast, node: toastNode } = useToast();
   const query = useFactoryParams(NO_PARAMS);
   const res = useQuery({
@@ -123,18 +127,20 @@ export default function MedToday() {
   });
   const busy = (m, r) => m.isPending && m.variables?.id === r.id;
 
-  const live = D?.live_at ? fill(T.liveAt, { at: new Date(D.live_at).toTimeString().slice(0, 5) }) : null;
+  const liveClock = D?.live_at ? new Date(D.live_at).toTimeString().slice(0, 5) : null;
+  const live = liveClock ? fill(T.liveAt, { at: liveClock }) : null;
+  const presentCells = new Set((D?.present_in || []).filter((c) => scope.covers(c))).size;
 
   // ── the body ──
   let body = null;
   if (res.isLoading) {
     body = (
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7 space-y-4">
-          <SkeletonBlock className="h-56 rounded-2xl" />
-          <SkeletonBlock className="h-40 rounded-2xl" />
+      <div className="space-y-5">
+        <SkeletonBlock className="h-56 rounded-2xl" />
+        <div className="grid gap-5 lg:grid-cols-2">
+          <SkeletonBlock className="h-48 rounded-2xl" />
+          <SkeletonBlock className="h-48 rounded-2xl" />
         </div>
-        <SkeletonBlock className="lg:col-span-5 h-64 rounded-2xl" />
       </div>
     );
   } else if (res.isError) {
@@ -144,129 +150,138 @@ export default function MedToday() {
     body = <EmptyState icon={Clock3} title={TM.notReady} message={TM.notReadyMsg} showUploadLink={false} height="h-72" />;
   }
 
-  const floorLine = (r) => (r.came && r.in
-    ? fill(T.floorLine, { date: dayShort(r.exp, TM), at: r.in })
-    : fill(T.floorLineNight, { date: dayShort(r.exp, TM) }));
+  const why = (r) => fill(T.whyExp, { date: dayShort(r.exp, TM) });
+  const inLine = (r) => (r.came && r.in ? fill(T.inAt, { at: r.in }) : T.inNight);
   const tripLine = (r) => {
     if (r.visit) return [T.wentDone, "var(--text-3)"];
     if (r.plan.source === "floor") return [T.tripFloor, "var(--status-bad)"];
     if (r.dgo != null && r.dgo < 0) return [fill(T.lateBy, { n: -r.dgo }), "var(--status-bad)"];
-    return [fill(T.goBy, { date: day(r.go, TM) }), "var(--text-3)"];
+    if (r.go === today) return [T.lastToday, "var(--status-warn)"];
+    return [fill(T.lastDay, { date: day(r.go, TM) }), "var(--text-3)"];
   };
+  const tripMenu = (r) => (r.mark && !r.visit ? (
+    <ActionMenu label={nm(r)} items={[{ key: "unplan", label: T.unplan, icon: CalendarX2, tone: "danger",
+      onSelect: () => unplan.mutate(r) }]} />
+  ) : null);
+  const wentMark = (
+    <span className="inline-flex items-center gap-1.5 h-[34px] text-[13px] flex-shrink-0" style={{ color: "var(--text-2)" }}>
+      <Check size={15} strokeWidth={2.6} aria-hidden style={{ color: "var(--status-ok)" }} />{T.went}
+    </span>
+  );
+  const nodateFoot = nodateN > 0 && (
+    <div className="flex items-center gap-3 px-5 py-3 text-xs" style={{ borderTop: "1px solid var(--border)", color: "var(--text-3)" }}>
+      <span className="min-w-0 flex-1">{fill(T.nodateIn, { n: nodateN })}</span>
+      <Link to="/med-check?v=none" className="cell-link flex-shrink-0">{T.nodateLink}</Link>
+    </div>
+  );
+  const heroEdge = floor.length ? RED_EDGE : D?.live_at ? GREEN_EDGE : "var(--border)";
 
+  // ── a computer: the design's «Bugun» ──
   const hero = (
-    <section className="rounded-2xl overflow-hidden" aria-labelledby="mt-floor"
-      style={{ ...card, ...(floor.length ? { borderColor: "rgba(239,68,68,0.35)" } : {}) }}>
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-1 px-4 sm:px-5 pt-4 pb-3.5">
-        <div className="min-w-[200px] flex-1">
-          <h2 id="mt-floor" className="text-[13px] font-medium" style={{ color: "var(--text-3)" }}>{T.floorTitle}</h2>
-          {floor.length > 0 && (
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-[40px] leading-none font-semibold tabular-nums" style={{ color: "var(--status-bad)" }}>
-                {floor.length}
-              </span>
-              <span className="text-[15px]" style={{ color: "var(--text-3)" }}>{T.people}</span>
-            </div>
+    <section className="rounded-2xl overflow-hidden" aria-labelledby="mt-floor" style={{ ...card, borderColor: heroEdge }}>
+      <div className="flex flex-wrap items-end gap-4 px-5 pt-5 pb-[18px]">
+        <div className="flex flex-col gap-1.5 flex-1 min-w-[240px]">
+          <h2 id="mt-floor" className="text-[13px] font-medium" style={{ color: "var(--text-2)" }}>{T.floorTitle}</h2>
+          {floor.length > 0 ? (
+            <span className="text-[40px] leading-[1.1] font-semibold tabular-nums tracking-tight" style={{ color: "var(--status-bad)" }}>
+              {floor.length}
+              <span className="text-[15px] font-medium ml-2 tracking-normal" style={{ color: "var(--text-3)" }}>{T.heroUnit}</span>
+            </span>
+          ) : D?.live_at ? (
+            <span className="flex items-center gap-2.5 text-[22px] font-semibold" style={{ color: "var(--status-ok)" }}>
+              <CheckCircle2 size={24} strokeWidth={2.4} aria-hidden />{T.floorCalm}
+            </span>
+          ) : (
+            <span className="flex items-center gap-2.5 text-[18px] font-semibold" style={{ color: "var(--text-2)" }}>
+              <Hourglass size={20} aria-hidden />{T.floorUnknown}
+            </span>
           )}
         </div>
-        {floor.length > 0 && <span className="text-xs max-sm:hidden" style={{ color: "var(--text-3)" }}>{T.floorSub}</span>}
+        <span className="text-xs" style={{ color: "var(--text-3)" }}>
+          {D?.live_at ? fill(T.heroSub, { n: presentN, c: presentCells }) : T.floorUnknownSub}
+        </span>
       </div>
-      {floor.length > 0 ? (
+      {floor.length > 0 && (
         <ul>
           {floor.map((r) => (
-            <PersonRow key={r.id} r={r} name={nm(r)} full={full(r)} line={floorLine(r)} lineInk="var(--status-bad)"
+            <PersonRow key={r.id} r={r} name={nm(r)} full={full(r)} line={why(r)}
+              extra={<span className="w-24 text-[13px] tabular-nums flex-shrink-0" style={{ color: "var(--text-2)" }}>{inLine(r)}</span>}
               action={r.mark && (
-                <Button variant="danger" tint size="lg" className="max-sm:w-full" loading={busy(send, r)}
-                  onClick={() => send.mutate(r)}>{T.send}</Button>
+                <Button variant="danger" tint size="md" loading={busy(send, r)} onClick={() => send.mutate(r)}>{T.send}</Button>
               )} />
           ))}
         </ul>
-      ) : !D?.live_at ? (
-        <div className="flex items-start gap-3 px-4 sm:px-5 pb-4">
-          <span className="grid place-items-center w-9 h-9 rounded-xl flex-shrink-0"
-            style={{ background: "rgba(148,163,184,0.14)", color: "var(--text-3)" }}>
-            <Hourglass size={17} aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[15px] font-semibold" style={{ color: "var(--text-1)" }}>{T.floorUnknown}</div>
-            <div className="text-xs mt-0.5" style={{ color: "var(--text-3)" }}>{T.floorUnknownSub}</div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-start gap-3 px-4 sm:px-5 pb-4">
-          <span className="grid place-items-center w-9 h-9 rounded-xl flex-shrink-0"
-            style={{ background: "rgba(34,197,94,0.12)", color: "var(--status-ok)" }}>
-            <CheckCircle2 size={18} aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[15px] font-semibold" style={{ color: "var(--text-1)" }}>{T.floorCalm}</div>
-            <div className="text-xs mt-0.5" style={{ color: "var(--text-3)" }}>{fill(T.floorCalmSub, { n: presentN })}</div>
-          </div>
-        </div>
       )}
-      {nodateN > 0 && (
-        <div className="flex items-center gap-3 px-4 sm:px-5 py-3 text-xs" style={{ borderTop: "1px solid var(--border)", color: "var(--text-3)" }}>
-          <span className="min-w-0 flex-1">{fill(T.nodateIn, { n: nodateN })}</span>
-          <Link to="/med-check?v=none" className="cell-link flex-shrink-0">{T.nodateLink}</Link>
-        </div>
-      )}
+      {nodateFoot}
     </section>
   );
 
   const tripCard = (
-    <section className="rounded-2xl overflow-hidden" style={card}>
-      <SectionHead icon={Users} title={T.tripTitle}
-        right={trip.length ? <span className="tabular-nums">{tripDone} / {trip.length}</span> : null} />
+    <section className="rounded-2xl overflow-hidden" aria-labelledby="mt-trip" style={card}>
+      <SectionHead flush title={<span id="mt-trip">{T.tripTitle}</span>}
+        right={trip.length ? (
+          <span className="text-[13px] tabular-nums" style={{ color: "var(--text-3)" }}>
+            {fill(T.tripCount, { done: tripDone, n: trip.length })}
+          </span>
+        ) : null} />
       {trip.length ? (
-        <ul className="-mt-px">
+        <ul>
           {trip.map((r) => {
             const [line, ink] = tripLine(r);
-            const canAct = r.mark && !r.visit;
             return (
               <PersonRow key={r.id} r={r} name={nm(r)} full={full(r)} line={line} lineInk={ink}
-                menu={canAct ? (
-                  <ActionMenu label={nm(r)} items={[{ key: "unplan", label: T.unplan, icon: CalendarX2, tone: "danger",
-                    onSelect: () => unplan.mutate(r) }]} />
-                ) : null}
-                action={canAct ? (
-                  <Button variant="primary" tint size="lg" className="max-sm:w-full" loading={busy(went, r)}
-                    onClick={() => went.mutate(r)}>{T.went}</Button>
-                ) : r.visit ? (
-                  <CheckCircle2 size={18} aria-hidden style={{ color: "var(--status-ok)" }} className="max-sm:hidden" />
-                ) : null} />
+                action={r.mark && !r.visit ? (
+                  <Button variant="primary" tint size="md" loading={busy(went, r)} onClick={() => went.mutate(r)}>{T.went}</Button>
+                ) : r.visit ? wentMark : null}
+                menu={tripMenu(r)} />
             );
           })}
         </ul>
       ) : (
-        <div className="px-5 py-8 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.tripEmpty}</div>
+        <div className="px-5 pb-8 pt-4 text-center text-sm" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>{T.tripEmpty}</div>
       )}
     </section>
   );
 
-  const nextCard = (
-    <section className="rounded-2xl overflow-hidden" style={card}>
-      <SectionHead icon={CalendarDays} title={T.nextTitle}
-        right={(
-          <Link to="/med-check/plan" className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: "var(--brand-text)" }}>
-            {T.openPlan}<ChevronRight size={14} aria-hidden />
-          </Link>
-        )} />
-      <div className="grid grid-cols-3 gap-2 p-3 sm:p-4">
-        {week.map((d) => {
-          const list = byDay[d] || [];
+  // Today first — gold-edged — then the next open days, six in all.
+  const days = today ? [today, ...week.filter((d) => d !== today)].slice(0, 6) : week.slice(0, 6);
+  const onDay = (d) => (d === today ? trip : byDay[d] || []);
+  const dueText = (
+    <p className="text-[13px]" style={{ color: "var(--text-2)" }}>
+      {dueN > 0 ? fill(T.dueLine, { d: D?.soon_days ?? 14 }).split("{who}").map((part, i) => (
+        <span key={i}>
+          {i > 0 && <span className="font-semibold tabular-nums" style={{ color: "var(--status-warn)" }}>{fill(T.draftWho, { n: dueN })}</span>}
+          {part}
+        </span>
+      )) : fill(T.dueNone, { d: D?.soon_days ?? 14 })}
+    </p>
+  );
+  const weekCard = (
+    <section className="rounded-2xl overflow-hidden" aria-labelledby="mt-week" style={card}>
+      <SectionHead flush title={<span id="mt-week">{T.nextTitle}</span>} right={(
+        <Link to="/med-check/plan" className="inline-flex items-center gap-1.5 text-[13px] font-medium" style={{ color: "var(--brand-text)" }}>
+          {T.openPlan}<ArrowRight size={14} aria-hidden />
+        </Link>
+      )} />
+      <div className="px-5 pb-5 flex flex-col gap-3.5">
+      <div className="grid grid-cols-3 gap-2.5">
+        {days.map((d) => {
+          const list = onDay(d);
+          const now = d === today;
           return (
-            <Link key={d} to="/med-check/plan" className="press flex flex-col gap-2.5 rounded-xl px-3 py-3 min-w-0"
-              style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}
+            <Link key={d} to="/med-check/plan" className="press flex flex-col gap-2.5 rounded-xl px-3 py-3.5 min-w-0"
+              style={{ background: now ? "var(--bg-accent)" : "var(--bg-inner)",
+                border: `1px solid ${now ? "rgba(200,151,63,0.55)" : "var(--border)"}` }}
               title={list.map(nm).join(", ") || T.nextNone}>
               <span className="flex items-baseline justify-between gap-1.5 text-xs">
-                <span className="font-semibold" style={{ color: "var(--text-2)" }}>{TM.wd[new Date(`${d}T00:00:00Z`).getUTCDay()]}</span>
+                <span className="font-semibold" style={{ color: now ? "var(--brand-text)" : "var(--text-2)" }}>{TM.wd[new Date(`${d}T00:00:00Z`).getUTCDay()]}</span>
                 <span className="tabular-nums truncate" style={{ color: "var(--text-3)" }}>{dayShort(d, TM)}</span>
               </span>
-              <span className="flex items-center justify-between gap-1.5 min-h-[24px]">
+              <span className="flex items-center justify-between gap-1.5 min-h-[22px]">
                 <span className="flex min-w-0">
-                  {list.slice(0, 3).map((r, i) => (
-                    <span key={r.id} className="rounded-full" style={{ marginLeft: i ? -6 : 0, boxShadow: "0 0 0 2px var(--bg-inner)" }}>
-                      <MedAvatar r={r} name={nm(r)} size={22} />
+                  {list.slice(0, 4).map((r, k) => (
+                    <span key={r.id} style={{ marginLeft: k ? -6 : 0 }}>
+                      <MedAvatar r={r} name={nm(r)} size={22} ring={now ? "var(--bg-accent)" : "var(--bg-inner)"} />
                     </span>
                   ))}
                 </span>
@@ -278,44 +293,141 @@ export default function MedToday() {
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 text-[13px]" style={{ borderTop: "1px solid var(--border)" }}>
-        {dueN > 0 ? (
-          <>
-            <span className="min-w-0 flex-1" style={{ color: "var(--text-2)" }}>
-              {T.dueLine.split("{n}").map((part, i) => (
-                <span key={i}>
-                  {i > 0 && <span className="font-semibold tabular-nums" style={{ color: "var(--status-warn)" }}>{dueN}</span>}
-                  {fill(part, { d: D?.soon_days ?? 14 })}
-                </span>
-              ))}
-            </span>
-            <Button size="md" variant="secondary" onClick={() => navigate("/med-check/plan")}>{T.dueAct}</Button>
-          </>
-        ) : (
-          <span style={{ color: "var(--text-3)" }}>{fill(T.dueNone, { d: D?.soon_days ?? 14 })}</span>
-        )}
+      {dueText}
       </div>
+    </section>
+  );
+
+  // ── a phone: the design's phone «Bugun» ──
+  const phoneHero = floor.length > 0 ? (
+    <section className="rounded-2xl p-4 flex flex-col gap-3.5" aria-labelledby="mt-floor-p" style={{ ...card, borderColor: "rgba(239,68,68,0.4)" }}>
+      {floor.length > 1 && (
+        <h2 id="mt-floor-p" className="flex items-baseline gap-2 text-[13px] font-medium" style={{ color: "var(--text-2)" }}>
+          {T.floorTitle}<span className="text-base font-semibold tabular-nums" style={{ color: "var(--status-bad)" }}>{floor.length}</span>
+        </h2>
+      )}
+      {floor.map((r, k) => (
+        <div key={r.id} className={`flex flex-col gap-3.5 ${k ? "pt-3.5" : ""}`} style={k ? { borderTop: "1px solid var(--border)" } : undefined}>
+          <div className="flex items-center gap-3 min-w-0">
+            <MedAvatar r={r} name={nm(r)} size={36} />
+            <div className="min-w-0 flex-1">
+              <div id={floor.length === 1 ? "mt-floor-p" : undefined} className="text-base font-semibold truncate" style={{ color: "var(--text-1)" }}>
+                {floor.length === 1 ? fill(T.floorIsIn, { name: nm(r) }) : <PersonLink employeeId={r.id}>{nm(r)}</PersonLink>}
+              </div>
+              <div className="text-[13px] mt-0.5 truncate" style={{ color: "var(--status-bad)" }}>
+                {why(r)} · {inLine(r)} · {r.code}
+              </div>
+            </div>
+          </div>
+          {r.mark && (
+            <Button variant="danger" tint size="lg" className="w-full h-11 text-[15px]" loading={busy(send, r)}
+              onClick={() => send.mutate(r)}>{T.send}</Button>
+          )}
+        </div>
+      ))}
+      {nodateN > 0 && (
+        <div className="flex items-center gap-3 text-xs pt-3" style={{ borderTop: "1px solid var(--border)", color: "var(--text-3)" }}>
+          <span className="min-w-0 flex-1">{fill(T.nodateIn, { n: nodateN })}</span>
+          <Link to="/med-check?v=none" className="cell-link flex-shrink-0">{T.nodateLink}</Link>
+        </div>
+      )}
+    </section>
+  ) : (
+    <section className="rounded-2xl p-4 flex flex-col gap-3" style={{ ...card, borderColor: D?.live_at ? GREEN_EDGE : "var(--border)" }}>
+      <div className="flex items-center gap-3">
+        {D?.live_at
+          ? <CheckCircle2 size={28} strokeWidth={2.2} aria-hidden style={{ color: "var(--status-ok)" }} className="flex-shrink-0" />
+          : <Hourglass size={26} aria-hidden style={{ color: "var(--text-3)" }} className="flex-shrink-0" />}
+        <div className="min-w-0">
+          <div className="text-base font-semibold" style={{ color: "var(--text-1)" }}>{D?.live_at ? T.calmPhone : T.floorUnknown}</div>
+          <div className="text-[13px] mt-0.5" style={{ color: "var(--text-2)" }}>
+            {D?.live_at ? fill(T.calmPhoneSub, { n: presentN, live }) : T.floorUnknownSub}
+          </div>
+        </div>
+      </div>
+      {nodateN > 0 && (
+        <div className="flex items-center gap-3 text-xs pt-3" style={{ borderTop: "1px solid var(--border)", color: "var(--text-3)" }}>
+          <span className="min-w-0 flex-1">{fill(T.nodateIn, { n: nodateN })}</span>
+          <Link to="/med-check?v=none" className="cell-link flex-shrink-0">{T.nodateLink}</Link>
+        </div>
+      )}
+    </section>
+  );
+  const phoneTrip = (
+    <section className="rounded-2xl px-4 py-3.5 flex flex-col gap-3" aria-labelledby="mt-trip-p" style={card}>
+      <div className="flex items-center">
+        <h2 id="mt-trip-p" className="flex-1 text-xs font-semibold uppercase tracking-[0.07em]" style={{ color: "var(--text-2)" }}>{T.tripTitle}</h2>
+        <span className="text-[13px] tabular-nums" style={{ color: "var(--text-3)" }}>{trip.length ? fill(T.tripCount, { done: tripDone, n: trip.length }) : ""}</span>
+      </div>
+      {trip.length ? trip.map((r) => {
+        const [line, ink] = tripLine(r);
+        return (
+          <div key={r.id} className="flex flex-col gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <MedAvatar r={r} name={nm(r)} size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[15px] font-medium truncate" style={{ color: "var(--text-1)" }}><PersonLink employeeId={r.id}>{nm(r)}</PersonLink></div>
+                <div className="text-[13px] mt-0.5 truncate" style={{ color: ink }}>{line}</div>
+              </div>
+              {tripMenu(r)}
+            </div>
+            {r.mark && !r.visit ? (
+              <Button variant="primary" size="lg" className="w-full h-11 text-[15px]" loading={busy(went, r)} onClick={() => went.mutate(r)}>{T.went}</Button>
+            ) : r.visit ? (
+              <span className="flex items-center justify-center gap-2 h-11 rounded-xl text-sm" style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
+                <Check size={16} strokeWidth={2.6} aria-hidden style={{ color: "var(--status-ok)" }} />{T.wentDone}
+              </span>
+            ) : null}
+          </div>
+        );
+      }) : <p className="text-sm py-2" style={{ color: "var(--text-3)" }}>{T.tripEmpty}</p>}
+    </section>
+  );
+  const nextList = days.filter((d) => d !== today).flatMap((d) => (byDay[d] || []).map((r) => ({ d, r }))).slice(0, 6);
+  const phoneNext = (
+    <section className="rounded-2xl px-4 pt-1.5 pb-1" aria-labelledby="mt-next-p" style={card}>
+      <h2 id="mt-next-p" className="text-xs font-semibold uppercase tracking-[0.07em] pt-2.5 pb-1.5" style={{ color: "var(--text-2)" }}>{T.nextTitle}</h2>
+      {nextList.length ? nextList.map(({ d, r }) => (
+        <div key={r.id} className="flex items-center gap-3 min-h-[48px]" style={{ borderTop: "1px solid var(--border)" }}>
+          <span className="w-14 text-[13px] tabular-nums flex-shrink-0" style={{ color: "var(--text-2)" }}>
+            {TM.wd[new Date(`${d}T00:00:00Z`).getUTCDay()]}, {Number(d.slice(8))}
+          </span>
+          <span className="flex-1 min-w-0 truncate text-sm" style={{ color: "var(--text-1)" }}>{nm(r)}</span>
+        </div>
+      )) : (
+        <p className="text-sm py-3" style={{ color: "var(--text-3)", borderTop: "1px solid var(--border)" }}>{T.nextNone}</p>
+      )}
+      <div className="py-3 text-[13px]" style={{ borderTop: "1px solid var(--border)" }}>{dueText}</div>
     </section>
   );
 
   return (
     <Layout title={TM.title} subtitle={T.tToday}>
-      <div className="space-y-4">
+      <div className="flex flex-col gap-5 max-sm:gap-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <FilterPanel sections={scope.sections} />
-          <span className="sm:ml-auto max-sm:w-full text-xs truncate" style={{ color: "var(--text-3)" }}>
-            {today ? dayLong(today, TM) : " "}{D?.ready ? ` · ${live || T.liveNone}` : ""}
-          </span>
         </div>
-        {body ?? (
-          <div className="grid gap-4 lg:grid-cols-12 items-start">
-            <div className="lg:col-span-7 space-y-4 min-w-0">
-              {hero}
+        <p className="text-[13px] -mt-1.5" style={{ color: "var(--text-3)" }}>
+          {today ? dayLong(today, TM) : " "}{D?.ready ? ` · ${live || T.liveNone}` : ""}
+        </p>
+        {body ?? (phone ? (
+          <>
+            {phoneHero}
+            {phoneTrip}
+            {phoneNext}
+            <Link to="/med-check" className="flex items-center justify-center gap-1.5 h-11 text-sm font-medium" style={{ color: "var(--brand-text)" }}>
+              {T.allWorkers}<ArrowRight size={14} aria-hidden />
+            </Link>
+          </>
+        ) : (
+          <>
+            {hero}
+            <div className="grid gap-5 items-start" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
               {tripCard}
+              {weekCard}
             </div>
-            <div className="lg:col-span-5 min-w-0">{nextCard}</div>
-          </div>
-        )}
+          </>
+        ))}
       </div>
       {toastNode}
     </Layout>

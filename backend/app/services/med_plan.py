@@ -368,7 +368,8 @@ def trend(db: Session, scope, lo: date, hi: date, plants=None) -> dict:
     from app.models import MedDay
     from app.services import turnover as tv
     from app.services.factory_scope import in_plant
-    cells = {c["id"]: c for c in tv.cell_map(db).values()}
+    cmap = tv.cell_map(db)
+    cells = {c["id"]: c for c in cmap.values()}
     per: dict[int, dict] = {}
     for r in db.query(MedDay).filter(MedDay.day >= lo, MedDay.day <= hi).all():
         c = cells.get(r.cell_id)
@@ -378,6 +379,24 @@ def trend(db: Session, scope, lo: date, hi: date, plants=None) -> dict:
         a["came_expired"] += r.came_expired or 0
         a["came_nodate"] += r.came_nodate or 0
         a["days"] += 1
+    # Who went to the clinic in the period, and how many of them after their
+    # last day to go (`go_by` of the date the mark was made for) — the mark
+    # stands one per worker, so a worker counts once.
+    from app.models import MedVisit
+    from app.services import verifix_org
+    org, _ = verifix_org.stored(db)
+    emps = (org or {}).get("emps") or {}
+    for v in db.query(MedVisit).filter(MedVisit.visit_date >= lo, MedVisit.visit_date <= hi).all():
+        e = emps.get(v.employee_id)
+        if not e:
+            continue
+        c, _ = med_check.place(org, e, cmap)
+        if c is None or not scope.covers(c) or not in_plant(c["factory_id"], plants):
+            continue
+        a = per.setdefault(c["id"], {"came_expired": 0, "came_nodate": 0, "days": 0})
+        a["went"] = a.get("went", 0) + 1
+        if v.for_next and v.visit_date > med_check.go_by(v.for_next):
+            a["went_late"] = a.get("went_late", 0) + 1
     since = db.query(func.min(MedDay.day)).scalar()
     now = med_check.today()
     w0 = monday(now)

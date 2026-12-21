@@ -9,13 +9,11 @@ import SegmentedToggle from "../components/ui/SegmentedToggle";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import KPICard from "../components/ui/KPICard";
 import TableCard, { Th, EmptyRow, nextSort } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
 import ActionMenu from "../components/ui/ActionMenu";
 import DateRangePicker from "../components/ui/DateRangePicker";
 import FormField from "../components/ui/FormField";
-import CellLink from "../components/ui/CellLink";
 import EmptyState from "../components/ui/EmptyState";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
@@ -26,7 +24,7 @@ import api from "../utils/api";
 import { useTranslit } from "../utils/transliterate";
 import { day, dayLong, dayShort, fill, useMedCheckT } from "./medCheckText";
 import { useMedAppT } from "./medcheck/medAppText";
-import { MedAvatar, useMedNames, useMedScope } from "./medcheck/medShared";
+import { CodeChip, MedAvatar, MedTile, useMedNames, useMedScope } from "./medcheck/medShared";
 
 /**
  * «Tibbiy ko'rik» — when each worker must go for the medical check
@@ -268,11 +266,13 @@ export default function MedCheck() {
     body = <EmptyState icon={Users} title={T.nobody} message={T.nobodyMsg} showUploadLink={false} height="h-72" />;
   }
 
-  const tileProps = (k, label, sub, color) => ({
-    label, sub: <span className="max-sm:hidden">{sub}</span>, value: counts[k], unit: T.people, pressable: true, selected: tile === k,
-    valueColor: counts[k] ? color : undefined,
+  // the design's tiles: a dot and the label, the count, its note — each one a
+  // filter of the list (`on` while it is)
+  const tileProps = (k, label, sub, color, dot) => ({
+    label, sub, value: counts[k], unit: T.people, on: tile === k, compact: phone,
+    ink: counts[k] ? color : phone ? undefined : "var(--text-3)", dot: counts[k] ? dot : "var(--text-4)",
     ariaLabel: fill(T.tileAria, { label, n: counts[k] }),
-    onValueClick: () => setTile((t) => (t === k ? null : k)),
+    onClick: () => setTile((t) => (t === k ? null : k)),
   });
   const whenSoon = soonNext == null ? T.tSoonNone
     : soonNext === 0 ? T.today : soonNext === 1 ? T.tomorrow
@@ -286,7 +286,7 @@ export default function MedCheck() {
     if (!r.valid) return fill(T.mEnded, { exp: day(r.exp, T) });
     return fill(T.mGo, { go: day(r.go, T), exp: day(r.exp, T) });
   };
-  const placeOf = (r) => <CellLink id={r.cell}>{cells[r.cell]?.code}</CellLink>;
+  const placeOf = (r) => <CodeChip id={r.cell} code={cells[r.cell]?.code} />;
   const avatar = (r, name, size) => <MedAvatar r={r} name={name} size={size} />;
   // «Klinika rejasi»: the day a worker is planned to go, while it still stands.
   const planOf = (r) => (r.plan?.date && !r.visit && r.plan.date >= (today || "") ? fill(TA.inPlan, { date: dayShort(r.plan.date, T) }) : null);
@@ -294,6 +294,17 @@ export default function MedCheck() {
   return (
     <Layout title={T.title} subtitle={TA.tWorkers}>
       <div className="space-y-3">
+        {/* the day and the reading it is drawn from, the method one tap away */}
+        <div className="flex items-center justify-between gap-3 min-h-[20px]">
+          <p className="m-0 text-xs sm:text-[13px] truncate min-w-0" style={{ color: "var(--text-3)" }}>
+            {today ? dayLong(today, T) : " "}
+            {B?.at && <span className="max-sm:hidden">{` · ${fill(T.fresh, { at: new Date(B.at).toTimeString().slice(0, 5) })}`}</span>}
+          </p>
+          <button type="button" onClick={() => setHow(true)}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-medium flex-shrink-0" style={{ color: "var(--brand-text)" }}>
+            <HelpCircle size={15} aria-hidden />{T.how}
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {both && !body && (
             // On a phone the switch takes a row of its own, so the search keeps its width.
@@ -306,17 +317,7 @@ export default function MedCheck() {
               ]} />
           )}
           <FilterPanel sections={sections} />
-          <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-56 max-sm:flex-1 max-sm:w-auto" />
-          <div className="ml-auto flex items-center gap-3 min-w-0">
-            <span className="text-xs truncate max-sm:hidden" style={{ color: "var(--text-3)" }}>
-              {today ? dayLong(today, T) : " "}
-              {B?.at ? ` · ${fill(T.fresh, { at: new Date(B.at).toTimeString().slice(0, 5) })}` : ""}
-            </span>
-            <Button size="lg" variant="ghost" onClick={() => setHow(true)} icon={<HelpCircle size={15} />}
-              aria-label={T.how} className="flex-shrink-0">
-              <span className="hidden sm:inline">{T.how}</span>
-            </Button>
-          </div>
+          <SearchInput value={q} onChange={setQ} placeholder={T.search} className="w-56 max-sm:flex-1 max-sm:min-w-[160px] max-sm:w-auto" />
         </div>
 
         {body ?? (
@@ -338,10 +339,11 @@ export default function MedCheck() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                <KPICard {...tileProps("red", T.tNone, T.tNoneSub, "var(--status-bad)")} />
-                <KPICard {...tileProps("late", T.tLate, T.tLateSub, "var(--status-bad)")} />
-                <KPICard {...tileProps("soon", soonLabel, fill(T.tSoonNext, { when: whenSoon }), "var(--status-warn)")} />
+              <div className={phone ? "grid grid-cols-3 gap-2" : "grid gap-4"}
+                style={phone ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+                <MedTile {...tileProps("red", T.tNone, T.tNoneSub, "var(--status-bad)", "#ef4444")} />
+                <MedTile {...tileProps("late", T.tLate, T.tLateSub, "var(--status-bad)", "#ef4444")} />
+                <MedTile {...tileProps("soon", soonLabel, fill(T.tSoonNext, { when: whenSoon }), "var(--status-warn)", "#eab308")} />
               </div>
             )}
 

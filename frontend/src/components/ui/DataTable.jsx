@@ -44,7 +44,10 @@ const STICK_TO_MAIN = { top: "calc(var(--main-pad, 0px) * -1)" };
 // «this button is not working properly»). It answers with a wash instead, and
 // its focus ring is drawn INSIDE it — the card clips anything outside
 // (`.sec-fold` in index.css).
-export function SectionHead({ icon: Icon, title, subtitle, right, size = "sm", color, open, onToggle }) {
+// `flush` drops the rule under the head and gives it the roomier 52px band —
+// for a card whose rows each carry their own top rule (the «Tibbiy ko'rik»
+// app's cards), where a rule under the head would double the first one.
+export function SectionHead({ icon: Icon, title, subtitle, right, size = "sm", color, open, onToggle, flush = false }) {
   const lg = size === "lg";
   const ident = `flex ${color && !subtitle ? "items-center" : "items-start"} min-w-0 ${lg ? "gap-3" : "gap-2"}`;
   const Wrap = onToggle ? "button" : "div";
@@ -57,8 +60,8 @@ export function SectionHead({ icon: Icon, title, subtitle, right, size = "sm", c
       }
     : { className: ident };
   return (
-    <div className={`flex items-center justify-between gap-2 flex-wrap ${lg ? "px-3 sm:px-6 py-3.5 sm:py-4" : "px-4 py-2.5"}`}
-      style={{ borderBottom: "1px solid var(--border)" }}>
+    <div className={`flex items-center justify-between gap-2 flex-wrap ${lg ? "px-3 sm:px-6 py-3.5 sm:py-4" : flush ? "px-5 min-h-[52px] py-2" : "px-4 py-2.5"}`}
+      style={flush ? undefined : { borderBottom: "1px solid var(--border)" }}>
       {/* The icon sits on the TITLE's line, whatever the subtitle under it
           does — centred on the whole block, a subtitle that wraps left it
           beside the subtitle instead. */}

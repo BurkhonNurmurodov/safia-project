@@ -14,7 +14,9 @@ import { ChevronRight } from "lucide-react";
  *   RankRow    one row of a RANKING card: its name, a bar against the list's
  *              own top, its figure and a quiet note — the whole row a button
  *              that opens what it ranks («Auditlar», «Nuqsonlar» · «Tahlil»),
- *              or a still row when it opens nothing (no `onClick`)
+ *              or a still row when it opens nothing (no `onClick`); with a
+ *              `tail` column and a `note` line under the name it is headed by
+ *              RankHead («Tibbiy ko'rik» · «Tahlil»)
  *
  * All presentational: labels and colours come from the caller. A FILL takes a
  * raw hue (a bar is not text); INK on the card takes a `--status-*` /
@@ -135,12 +137,42 @@ export function FigureList({ rows, empty }) {
 // `stack` gives the label a line of its own below sm, the bar and the figure
 // under it — for names that must read whole on a phone (2026-12-10, what the AI
 // found on «Uskunalar tozaligi»); sm+ is unchanged.
-export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false }) {
+// The columns of a ranking with a `tail` — name · bar · figure · tail ·
+// chevron — fixed widths, so every row (each its own grid) and `RankHead`
+// above them line up.
+const TAIL_GRID = "grid-cols-[minmax(0,1fr)_44px_44px_56px_14px] gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_64px_92px_14px] sm:gap-4";
+
+export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false, note, tail }) {
   const pick = pressed !== undefined;
   // no `onClick` and no `pressed`: a row that only READS — no button, no chevron
   // (what the AI found on «Uskunalar tozaligi» · «Tahlil», which opens nothing)
   const still = !onClick && !pick;
   const Row = still ? "div" : "button";
+  // `tail` (a node, the caller's own ink) is a column of its own after the
+  // figure, headed by `RankHead`; `note` a muted line under the name — the
+  // «Tibbiy ko'rik» · «Tahlil» ranking (2026-12-21): «4 yacheyka» under a
+  // brigadir, the days without a check in the tail. Without them the row is
+  // the one above, unchanged.
+  if (tail !== undefined || note !== undefined) {
+    return (
+      <li>
+        <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
+          className={`w-full grid ${TAIL_GRID} items-center px-4 sm:px-5 min-h-[52px] py-2 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
+          style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
+          <span className="flex flex-col gap-0.5 min-w-0">
+            <span className="truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>{label}</span>
+            {note && <span className="truncate text-xs" style={{ color: "var(--text-3)" }}>{note}</span>}
+          </span>
+          <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
+            <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value || 0))}%`, background: color }} />
+          </span>
+          <span className="text-sm font-semibold tabular-nums text-right whitespace-nowrap" style={{ color: "var(--text-1)" }}>{valueText}</span>
+          <span className="text-sm tabular-nums text-right whitespace-nowrap">{tail}</span>
+          {!pick && !still ? <ChevronRight size={14} className="flex-shrink-0" style={{ color: "var(--text-4)" }} /> : <span />}
+        </Row>
+      </li>
+    );
+  }
   return (
     <li>
       <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
@@ -157,5 +189,21 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
         </span>
       </Row>
     </li>
+  );
+}
+
+// The head of a ranking whose rows carry a `tail`: its title (what is ranked,
+// small capitals) over the names, then each column's name over that column —
+// `bar` over the bars, `tail` over the tails. Not an <li>: put it above the <ul>.
+export function RankHead({ title, bar, figure, tail }) {
+  const lbl = "text-[11px] sm:text-xs leading-tight min-w-0";
+  return (
+    <div className={`grid ${TAIL_GRID} items-center px-4 sm:px-5 min-h-[48px] py-2`}>
+      <h2 className="m-0 text-xs font-semibold uppercase tracking-[0.07em] truncate" style={{ color: "var(--text-3)" }}>{title}</h2>
+      <span className={`${lbl} max-sm:invisible truncate`} style={{ color: "var(--text-3)" }}>{bar}</span>
+      <span className={`${lbl} text-right truncate`} style={{ color: "var(--text-3)" }}>{figure}</span>
+      <span className={`${lbl} text-right`} style={{ color: "var(--text-3)" }}>{tail}</span>
+      <span />
+    </div>
   );
 }

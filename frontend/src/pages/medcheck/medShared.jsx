@@ -4,7 +4,8 @@ import { PickFilter } from "../../components/ui/ColumnFilter";
 import { useFactorySection } from "../../components/ui/FactorySelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import Button from "../../components/ui/Button";
-import ProfileAvatar from "../../components/ui/ProfileAvatar";
+import ProfileAvatar, { nameHue, nameInitials } from "../../components/ui/ProfileAvatar";
+import CellLink from "../../components/ui/CellLink";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { nameCase } from "../../utils/personName";
 import { useTranslit } from "../../utils/transliterate";
@@ -156,11 +157,71 @@ export function useMedNames(rows) {
   }, [rows, tl]);
 }
 
-/** A worker's avatar: their Verifix face where it exists, else initials. */
-export function MedAvatar({ r, name, size = 28, className = "" }) {
+/** A worker's avatar: their Verifix face where it exists, else their initials
+ *  in a soft tint of their own hue — the app's design (the canvas), so a row
+ *  of faces reads calm and only the status colours stand out. `ring` is the
+ *  outline an overlapping stack draws around each face. */
+export function MedAvatar({ r, name, size = 28, className = "", ring }) {
+  const h = nameHue(r.name || name || "");
+  const style = ring ? { boxShadow: `0 0 0 2px ${ring}` } : undefined;
+  const soft = (
+    <span aria-hidden className={`chat-ink rounded-full flex items-center justify-center font-semibold flex-shrink-0 select-none ${className}`}
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)),
+        background: `hsla(${h}, 70%, 55%, 0.17)`, "--ink": `hsl(${h}, 72%, 58%)`, ...style }}>
+      {nameInitials(name || "")}
+    </span>
+  );
   return (
-    <ProfileAvatar name={name} colorKey={r.name} size={size} className={`flex-shrink-0 ${className}`}
+    <ProfileAvatar name={name} colorKey={r.name} size={size} className={`flex-shrink-0 ${className}`} style={style}
+      fallback={soft}
       photoUrl={r.photo ? `/api/med-check/photo/${encodeURIComponent(r.id)}?size=96` : undefined} />
+  );
+}
+
+/** A cell's code as the design draws it: a small chip on the inner surface,
+ *  the code itself THE pressable cell reference (`CellLink`). */
+export function CodeChip({ id, code, small = false }) {
+  return (
+    <span className={`inline-flex items-center flex-shrink-0 rounded-md font-semibold tabular-nums ${small ? "px-1.5 text-[11px] leading-[18px]" : "px-2 py-0.5 text-xs"}`}
+      style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" }}>
+      <CellLink id={id}>{code}</CellLink>
+    </span>
+  );
+}
+
+/** One figure of the app's tiles (the design's): a sentence-case label, the
+ *  number large with its unit quiet beside it, and a line — or a bar — under
+ *  it. `dot` puts a status dot before the label; `onClick` makes the tile a
+ *  filter (`on` = the filter it stands for is applied). */
+export function MedTile({ label, value, unit, ink, dot, children, sub, onClick, on, ariaLabel, compact = false }) {
+  const Tag = onClick ? "button" : "div";
+  const frame = {
+    type: onClick ? "button" : undefined, onClick, "aria-pressed": onClick ? !!on : undefined, "aria-label": ariaLabel,
+    style: { background: on ? "var(--bg-accent)" : "var(--bg-card)", border: `1px solid ${on ? "var(--brand)" : "var(--border)"}` },
+  };
+  // `compact` — a phone's row of three: the number over its label, no unit,
+  // no note (the canvas design's «Xodimlar» on a phone)
+  if (compact) {
+    return (
+      <Tag {...frame} className="rounded-[14px] p-3 min-h-[96px] flex flex-col gap-1 text-left min-w-0">
+        <span className="text-[26px] leading-[1.1] font-semibold tabular-nums" style={{ color: ink || "var(--text-3)" }}>{value}</span>
+        <span className="text-xs leading-snug" style={{ color: value ? "var(--text-2)" : "var(--text-3)" }}>{label}</span>
+      </Tag>
+    );
+  }
+  return (
+    <Tag {...frame} className="rounded-2xl px-5 py-[18px] flex flex-col gap-2 text-left min-w-0">
+      <span className="flex items-center gap-2 text-[13px] font-medium min-w-0" style={{ color: "var(--text-3)" }}>
+        {dot && <span aria-hidden className="w-[7px] h-[7px] rounded-full flex-shrink-0" style={{ background: dot }} />}
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="text-[34px] leading-[1.15] font-semibold tabular-nums tracking-tight" style={{ color: ink || "var(--text-1)" }}>
+        {value}
+        {unit && <span className="text-sm font-medium ml-1.5" style={{ color: "var(--text-3)" }}>{unit}</span>}
+      </span>
+      {children}
+      {sub && <span className="text-xs" style={{ color: "var(--text-3)" }}>{sub}</span>}
+    </Tag>
   );
 }
 

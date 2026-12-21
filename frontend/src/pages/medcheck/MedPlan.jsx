@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CalendarX2, Clock3, FileSpreadsheet, Sparkles, Users, X, Settings2 } from "lucide-react";
+import { CalendarX2, Clock3, Download, Sparkles, X, Settings2 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import { FilterPanel } from "../../components/ui/ColumnFilter";
 import Button from "../../components/ui/Button";
@@ -19,7 +19,7 @@ import api from "../../utils/api";
 import { exportXlsx } from "../../utils/exportXlsx";
 import { day, dayShort, fill, useMedCheckT } from "../medCheckText";
 import { useMedAppT } from "./medAppText";
-import { MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
+import { CodeChip, MedAvatar, errCode, useMedNames, useMedScope } from "./medShared";
 
 /**
  * «Tibbiy ko'rik · Klinika rejasi» (services/med_plan.py, docs/med-check.md
@@ -215,7 +215,7 @@ export default function MedPlan() {
   const queueLine = (r) => {
     if (r.plan?.date && r.plan.date < today) return [fill(T.missed, { date: dayShort(r.plan.date, TM) }), "var(--status-bad)"];
     if (r.dgo != null && r.dgo < 0) return [fill(T.lateBy, { n: -r.dgo }), "var(--status-bad)"];
-    return [fill(T.goBy, { date: day(r.go, TM) }), r.dgo <= (B?.warn_days ?? 5) ? "var(--status-warn)" : "var(--text-3)"];
+    return [fill(T.lastShort, { date: day(r.go, TM) }), r.dgo <= (B?.warn_days ?? 5) ? "var(--status-warn)" : "var(--text-3)"];
   };
 
   // ── the page ──
@@ -234,50 +234,54 @@ export default function MedPlan() {
     body = <EmptyState icon={Clock3} title={TM.notReady} message={TM.notReadyMsg} showUploadLink={false} height="h-72" />;
   }
 
-  const capChip = (text) => (
-    <button type="button" disabled={!C?.can_settings} onClick={() => setSetOpen(true)}
-      className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs ${C?.can_settings ? "" : "press-none"}`}
-      style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-2)", cursor: C?.can_settings ? "pointer" : "default" }}>
-      {text}
-    </button>
-  );
+  // The design's chips: a quiet word, the number bold.
+  const bold = (text, n) => text.split("{n}").map((part, i) => (
+    <span key={i}>{i > 0 && <b className="font-semibold" style={{ color: "var(--text-1)" }}>{n}</b>}{part}</span>
+  ));
+  const chipCls = "inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-[9px] text-xs tabular-nums whitespace-nowrap";
+  const chipStyle = { background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" };
+  const capChip = (text) => (C?.can_settings ? (
+    <button type="button" onClick={() => setSetOpen(true)} className={chipCls} style={chipStyle} title={T.settings}>{text}</button>
+  ) : <span className={chipCls} style={chipStyle}>{text}</span>);
 
   const queueCard = (
-    <section className="rounded-2xl overflow-hidden lg:sticky lg:top-4" style={card}>
-      <SectionHead icon={Users} title={T.queueTitle} right={<span className="tabular-nums">{queue.length}</span>} />
+    <section className="rounded-2xl lg:sticky lg:top-4" aria-labelledby="mp-queue" style={card}>
+      <SectionHead flush title={<span id="mp-queue">{T.queueTitle}</span>}
+        right={<span className="text-[13px] tabular-nums" style={{ color: "var(--text-3)" }}>{queue.length}</span>} />
       {queue.length ? (
-        <>
-          <div className="px-3 pt-3">
+        <div className="px-2.5 pb-3">
+          <div className="px-2.5 pb-2.5">
             <Button variant="primary" size="lg" className="w-full justify-center" icon={<Sparkles size={15} />}
               loading={auto.isPending} onClick={() => auto.mutate()}>{T.auto}</Button>
           </div>
-          <ul className="p-2 max-h-[60vh] lg:max-h-[calc(100vh-260px)] overflow-y-auto">
+          <ul className="max-h-[60vh] lg:max-h-[calc(100vh-300px)] overflow-y-auto">
             {queue.map((r) => {
               const [line, ink] = queueLine(r);
               const on = picked === r.id;
               return (
                 <li key={r.id}>
                   <button type="button" onClick={() => pick(r.id)} aria-pressed={on}
-                    className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left min-h-[52px]"
-                    style={{ background: on ? "rgba(200,151,63,0.14)" : "transparent",
-                      boxShadow: on ? "inset 0 0 0 1px rgba(200,151,63,0.55)" : "none" }}>
-                    <MedAvatar r={r} name={nm(r)} size={30} />
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left min-h-[52px]"
+                    style={{ background: on ? "var(--bg-accent)" : "transparent", border: `1px solid ${on ? "var(--brand)" : "transparent"}` }}>
+                    <MedAvatar r={r} name={nm(r)} size={28} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium" style={{ color: "var(--text-1)" }}>{nm(r)}</span>
                       <span className="block truncate text-xs mt-0.5" style={{ color: ink }}>{line}</span>
                     </span>
-                    <span className="text-xs tabular-nums flex-shrink-0" style={{ color: "var(--text-3)" }}>{cells[r.cell]?.code}</span>
+                    <CodeChip small id={null} code={cells[r.cell]?.code} />
                   </button>
                 </li>
               );
             })}
           </ul>
-        </>
-      ) : (
-        <div className="px-4 py-8 text-center">
-          <div className="text-sm font-medium" style={{ color: "var(--text-1)" }}>{T.queueEmpty}</div>
-          <div className="text-xs mt-1" style={{ color: "var(--text-3)" }}>{fill(T.queueEmptySub, { until: day(last, TM) })}</div>
+          <p className="mx-2.5 mt-1.5 text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
+            {pr ? fill(T.pickTipOn, { name: nm(pr) }) : T.pickTip}
+          </p>
         </div>
+      ) : (
+        <p className="px-5 pt-1 pb-5 text-[13px] leading-relaxed" style={{ color: "var(--text-2)" }}>
+          {T.queueEmpty}. {fill(T.queueEmptySub, { until: day(last, TM) })}
+        </p>
       )}
     </section>
   );
@@ -293,18 +297,18 @@ export default function MedPlan() {
     const full = used >= capScope;
     const wd = TM.wd[new Date(`${d.date}T00:00:00Z`).getUTCDay()];
     return (
-      <div key={d.date} className="relative flex flex-col gap-2 rounded-xl p-2.5 min-h-[112px] min-w-0"
+      <div key={d.date} className="relative flex flex-col gap-2 rounded-xl p-2.5 min-h-[116px] min-w-0"
         style={{
-          background: off ? "repeating-linear-gradient(135deg, var(--bg-inner) 0 6px, transparent 6px 12px)" : "var(--bg-inner)",
-          border: `1px solid ${can ? (after ? "rgba(234,179,8,0.55)" : "rgba(34,197,94,0.55)") : isToday ? "rgba(200,151,63,0.55)" : "var(--border)"}`,
-          opacity: dim || (d.past && !pr) ? 0.45 : 1,
+          background: off ? "repeating-linear-gradient(135deg, var(--bg-inner) 0 8px, var(--bg-card) 8px 16px)" : can ? "var(--bg-accent)" : "var(--bg-inner)",
+          border: `1px solid ${can ? (after ? "rgba(234,179,8,0.6)" : "rgba(200,151,63,0.7)") : isToday ? "rgba(200,151,63,0.55)" : "var(--border)"}`,
+          opacity: dim ? 0.4 : d.past && !pr ? 0.45 : 1,
         }}>
-        <div className="flex items-baseline justify-between gap-1 text-xs">
-          <span className="font-semibold tabular-nums whitespace-nowrap flex-shrink-0" style={{ color: isToday ? "var(--brand-text)" : "var(--text-1)" }}>
-            <span className="lg:hidden">{wd}, </span>{dayShort(d.date, TM)}
+        <div className="flex items-baseline justify-between gap-1">
+          <span className="text-[13px] font-semibold tabular-nums whitespace-nowrap flex-shrink-0" style={{ color: isToday ? "var(--brand-text)" : "var(--text-1)" }}>
+            <span className="lg:hidden">{wd}, </span>{d.date.slice(0, 7) === first?.slice(0, 7) ? Number(d.date.slice(8)) : dayShort(d.date, TM)}
           </span>
-          <span className="truncate min-w-0" style={{ color: "var(--text-3)" }}>
-            {off ? (d.holiday ? T.holiday : "") : isToday ? TM.today : ""}
+          <span className="text-[11px] truncate min-w-0" style={{ color: "var(--text-3)" }}>
+            {off ? (d.holiday ? T.holiday : "") : isToday ? T.today : ""}
           </span>
         </div>
         {after && <div className="-mt-1.5 text-[11px] truncate" style={{ color: "var(--status-warn)" }}>{T.afterGo}</div>}
@@ -317,9 +321,9 @@ export default function MedPlan() {
                   <button key={r.id} type="button" title={`${nm(r)} · ${cells[r.cell]?.code ?? ""}`}
                     aria-label={`${nm(r)} · ${dayShort(d.date, TM)}`}
                     disabled={!r.mark || !!pr} onClick={() => pick(r.id)}
-                    className="rounded-full press-none"
-                    style={{ boxShadow: isDraft ? "0 0 0 2px var(--brand)" : picked === r.id ? "0 0 0 2px var(--text-2)" : "none" }}>
-                    <MedAvatar r={r} name={nm(r)} size={24} />
+                    className="rounded-full press-none">
+                    <MedAvatar r={r} name={nm(r)} size={24}
+                      ring={isDraft ? "var(--brand)" : picked === r.id ? "var(--text-2)" : undefined} />
                   </button>
                 );
               })}
@@ -328,9 +332,9 @@ export default function MedPlan() {
               )}
             </div>
             <div className="mt-auto">
-              <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--border)" }}>
-                <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round((used / capScope) * 100))}%`,
-                  background: full ? "#eab308" : "#64748b" }} />
+              <div className="h-1 rounded-sm overflow-hidden" style={{ background: "var(--border-md)" }}>
+                <div className="h-full" style={{ width: `${Math.min(100, Math.round((used / capScope) * 100))}%`,
+                  background: used >= capScope - 1 ? "#eab308" : "#64748b" }} />
               </div>
               <div className="text-[11px] mt-1 tabular-nums" style={{ color: full ? "var(--status-warn)" : "var(--text-3)" }}>
                 {fill(T.capOf, { n: used, cap: capScope })}
@@ -374,19 +378,26 @@ export default function MedPlan() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <FilterPanel sections={scope.sections} />
-          {S && capChip(<>{C?.can_settings && <Settings2 size={13} aria-hidden />}{fill(T.cap, { n: capScope })}</>)}
-          {S && <span className="max-sm:hidden">{capChip(fill(T.capCell, { n: perCell }))}</span>}
-          <Button size="lg" variant="success" tint className="ml-auto" icon={<FileSpreadsheet size={15} />}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {first && last && (
+            <span className={`${chipCls} max-sm:hidden`} style={chipStyle}>
+              <b className="font-semibold" style={{ color: "var(--text-1)" }}>{dayShort(first, TM)} – {dayShort(last, TM)}</b>
+            </span>
+          )}
+          {S && capChip(bold(T.cap, capScope))}
+          {S && <span className="max-sm:hidden">{capChip(bold(T.capCell, perCell))}</span>}
+          <Button size="lg" variant="secondary" className="ml-auto" icon={<Download size={16} />}
             loading={xl} disabled={!last} onClick={excel}>
             <span className="max-sm:hidden">{T.excel}</span>
           </Button>
         </div>
         {body ?? (
-          <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
+          <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
             {queueCard}
             <section ref={calRef} aria-label={T.tPlan} className="space-y-2 min-w-0 scroll-mt-4">
               {pickBar}
-              <div className="hidden lg:grid grid-cols-6 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>
+              <div className="hidden lg:grid grid-cols-6 gap-2 px-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--text-3)" }}>
                 {days.slice(0, 6).map((d) => <span key={d.date}>{TM.wd[new Date(`${d.date}T00:00:00Z`).getUTCDay()]}</span>)}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -394,14 +405,13 @@ export default function MedPlan() {
               </div>
               {draftN > 0 && (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
-                  style={{ ...card, borderColor: "rgba(200,151,63,0.45)" }}>
-                  <span className="min-w-0 flex-1 text-sm">
-                    <span className="font-semibold" style={{ color: "var(--text-1)" }}>{fill(T.draftN, { n: draftN })}</span>
-                    <span className="max-sm:block" style={{ color: "var(--text-3)" }}> · {T.draftHint}</span>
+                  style={{ ...card, borderColor: "rgba(200,151,63,0.4)" }}>
+                  <span className="min-w-[220px] flex-1 text-sm">
+                    <b className="font-semibold" style={{ color: "var(--text-1)" }}>{fill(T.draftWho, { n: draftN })}</b>{" "}
+                    <span style={{ color: "var(--text-2)" }}>{T.draftLine}</span>
                   </span>
                   <Button size="lg" variant="secondary" onClick={() => { setDraft({}); setPicked(null); }}>{T.cancel}</Button>
-                  <Button size="lg" variant="primary" icon={<CalendarDays size={15} />} loading={save.isPending}
-                    onClick={() => save.mutate()}>{T.save}</Button>
+                  <Button size="lg" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{T.save}</Button>
                 </div>
               )}
             </section>
