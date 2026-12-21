@@ -1752,6 +1752,11 @@ releases. The operator: «build it».
   run's START (before 12:00). At B2942, by order: shift 1 ≈ 19.6–21.8 k every
   day (the evening batch), shift 2 6.7–19.4 k (16 and 21.12 were uploaded in
   the morning, before the afternoon batches). Restated again (flag `…_v3`).
+- **v4 (v4.965.1, the same afternoon):** after v3, 20.12 split but 17–19.12 still gave
+  shift 2 nothing. The runs were read over the WHOLE plant's orders of the day,
+  whose odd releases broke them; they are now read over the orders at the
+  shared teams alone (`_scoped_faza`), which split every day 16–21.12 when
+  checked against the stored files. Restated again (flag `…_v4`).
 - Tests: `tests/test_sap_shift.py` (21.12's real releases as the fixture).
 
 ## An order counted at another team — Raximova Kamola's F00000239 / F00001292 at B8613 (2026-12-21, `services/sap_order_wc.py`)

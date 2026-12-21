@@ -3369,7 +3369,8 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     if not products:
         return []
     faza_ops = sap_order_wc.apply(faza_ops)       # an order pinned to a team
-    by_batch = sap_shift.order_shifts(faza_ops) if shift is not None else {}
+    by_batch = (sap_shift.order_shifts([op for op in faza_ops if op["wc"] in shift.shared])
+                if shift is not None else {})   # the shared teams' own releases
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
               if not sap_k3.is_k3(op.get("name"))} if drop_k3 else set())
     out = []

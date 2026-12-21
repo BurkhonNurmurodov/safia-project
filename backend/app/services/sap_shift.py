@@ -24,7 +24,9 @@ The stored заголовок keeps the release TIME only («Время созд
 not its date. SAP numbers orders in sequence, so the date is read off the
 ORDER NUMBERS (`order_shifts`): the day's orders sorted by number, a new
 calendar day begins wherever the clock falls back by more than `WRAP_MIN`
-(21:57 → 02:09). The LAST such run is the due day's own releases when it
+(21:57 → 02:09) — read over the orders at the SHARED teams alone (v3:
+read over the whole plant's day, 17–19.12 still came out all shift 1). The
+LAST such run is the due day's own releases when it
 STARTS before `DAY_START_BEFORE` (12:00) — the due day's run opens with the
 night or morning release (00:41 … 09:52 on 16–21.12), while a run opening in
 the afternoon is the day before's. Every due-day release from 06:00 is shift

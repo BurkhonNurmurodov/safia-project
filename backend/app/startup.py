@@ -18814,7 +18814,10 @@ def sap_shift_undo_abdukarimov() -> None:
 # a run holding a release from 15:00 for the day before. The due day's run is
 # now told by where it STARTS (before 12:00) and all its releases from 06:00 are
 # shift 2's (`sap_shift.order_shifts`).
-SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21_v3"
+# v4 (v4.965.1): v3 split 20.12 but 17–19.12 still read shift 2 = 0 — the runs were read
+# over the whole plant's orders of the day; they are now read over the orders
+# at the shared teams alone, which split every day 16–21.12 in the check.
+SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21_v4"
 
 
 def sap_shift_niyozov_olishev() -> None:
