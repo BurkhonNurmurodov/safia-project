@@ -18809,7 +18809,12 @@ def sap_shift_undo_abdukarimov() -> None:
 # unit, so a product whose every order went to the other shift (Булочка с
 # сосиской 2050, the Расстегай lines …) kept its old figure on BOTH units;
 # `_rejoin_lines(zero_missing=True)` writes those 0 at the shared teams.
-SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21_v2"
+# v3 (v4.964.1): 17–20.12 still gave shift 2 nothing — those days' files hold
+# the due day's afternoon releases too (13:28, 17:23, 18:37), and the rule took
+# a run holding a release from 15:00 for the day before. The due day's run is
+# now told by where it STARTS (before 12:00) and all its releases from 06:00 are
+# shift 2's (`sap_shift.order_shifts`).
+SAP_SHIFT_PAIR_FLAG = "oneshot:sap_shift_niyozov_olishev_dec21_v3"
 
 
 def sap_shift_niyozov_olishev() -> None:

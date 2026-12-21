@@ -24,11 +24,15 @@ The stored заголовок keeps the release TIME only («Время созд
 not its date. SAP numbers orders in sequence, so the date is read off the
 ORDER NUMBERS (`order_shifts`): the day's orders sorted by number, a new
 calendar day begins wherever the clock falls back by more than `WRAP_MIN`
-(21:57 → 02:09). The LAST such run is the due day's own releases — but only
-when it holds nothing from `CUT_HOUR` on (an evening release is never the due
-day's: a morning upload cannot hold one). An order with no known time or a
-number that is not a number is KEPT, as is every order of a day with no
-fallback in its clock (nothing tells its days apart).
+(21:57 → 02:09). The LAST such run is the due day's own releases when it
+STARTS before `DAY_START_BEFORE` (12:00) — the due day's run opens with the
+night or morning release (00:41 … 09:52 on 16–21.12), while a run opening in
+the afternoon is the day before's. Every due-day release from 06:00 is shift
+2's — the morning batch and the later ones (13:28, 17:23 top-ups, 18:37 on
+17–20.12): an order released that afternoon for the same day can only be made
+by the evening shift. An order with no known time or a number that is not a
+number is KEPT, as is every order of a day with no fallback in its clock
+(nothing tells its days apart).
 
 Only on the work centres BOTH units of a pair hold that day (`Scope.shared`);
 a team one unit alone holds keeps every order. From `FROM` (the first day the
@@ -48,7 +52,7 @@ from app.services.sap_k3 import named
 PAIRS: tuple = (("Niyozov Izzatilla", "Olishev Islom"),)
 FROM = date(2026, 12, 16)
 MORNING_HOUR = 6       # the due day's releases from 06:00 → shift 2
-CUT_HOUR = 15          # a run holding a release from 15:00 is not the due day's
+DAY_START_BEFORE = 12  # the last run is the due day's when it starts before 12:00
 WRAP_MIN = 60          # the clock falling back by more than this = a new day
 
 
@@ -87,7 +91,7 @@ def order_shifts(ops: list[dict]) -> dict:
     if len(runs) < 2:
         return {}
     last = runs[-1]
-    due_day = not any(m >= CUT_HOUR * 60 for _o, m in last)
+    due_day = min(m for _o, m in last) < DAY_START_BEFORE * 60
     out = {o: 1 for run in runs[:-1] for o, _m in run}
     for o, m in last:
         out[o] = 2 if due_day and m >= MORNING_HOUR * 60 else 1

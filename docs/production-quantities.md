@@ -1711,15 +1711,19 @@ only, never Raximova Kamola's shift-1-only unit, whose orders are ~78 % evening
 releases. The operator: «build it».
 
 - **The rule** (`order_shifts`): an order released ON its due day from 06:00
-  (`MORNING_HOUR`) → shift 2; every other order — the evening before, the
-  night of the due day, any earlier day → shift 1.
+  (`MORNING_HOUR`) → shift 2 — the morning batch and the later ones (13:28,
+  the 17:23 top-ups, 18:37 on 17–20.12: an order released that afternoon for
+  the same day only the evening shift can make); every other order — the
+  evening before, the night of the due day, any earlier day → shift 1.
 - **The date is read off the order numbers.** The stored заголовок keeps only
   «Время создания» (HH:MM, index 9). SAP numbers orders in sequence, so the
   day's orders sorted by number start a new calendar day wherever the clock
   falls back by more than an hour (`WRAP_MIN`: 21:57 → 02:10). The LAST run is
-  the due day's own releases — unless it holds one from 15:00 (`CUT_HOUR`),
-  then the due day released nothing and every order is shift 1. A day with no
-  fall-back at all, an order with no time or a non-numeric number: kept by both.
+  the due day's own releases when it STARTS before 12:00 (`DAY_START_BEFORE` —
+  it opens with the night or morning release, 00:41 … 09:52 on 16–21.12);
+  starting later it is the day before's, and every order is shift 1. A day with
+  no fall-back at all, an order with no time or a non-numeric number: kept by
+  both.
 - **Only at the teams BOTH units hold that day** (`Scope.shared` — each unit's
   work centres ∪ catalog, `_unit_sap_scope`); a team one unit alone holds keeps
   every order. `PAIRS` names (shift-1 unit, shift-2 unit); another pair is one
@@ -1741,6 +1745,13 @@ releases. The operator: «build it».
   what the fold hands a unit. `_rejoin_lines(zero_missing=True)` writes such
   a pair 0 at the shared teams; restated again (flag `…_dec21_v2`). An upload
   in mode «both» already restates a day whole, so new days need nothing.
+- **v3 the same day (v4.964.1):** after v2, 17–20.12 gave Olishev 0 at the
+  shared teams — those days' files (re-uploaded later) hold the due day's
+  afternoon releases too, and v1's guard «a last run holding a release from
+  15:00 is the day before's» swallowed the whole due day. The guard is now the
+  run's START (before 12:00). At B2942, by order: shift 1 ≈ 19.6–21.8 k every
+  day (the evening batch), shift 2 6.7–19.4 k (16 and 21.12 were uploaded in
+  the morning, before the afternoon batches). Restated again (flag `…_v3`).
 - Tests: `tests/test_sap_shift.py` (21.12's real releases as the fixture).
 
 ## An order counted at another team — Raximova Kamola's F00000239 / F00001292 at B8613 (2026-12-21, `services/sap_order_wc.py`)

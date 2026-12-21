@@ -36,6 +36,17 @@ class OrderShifts(unittest.TestCase):
         got = sap_shift.order_shifts(ops(REAL[:5]))     # …or at the evening
         self.assertEqual(set(got.values()), {1})
 
+    def test_the_due_days_later_releases_are_shift_2(self):
+        # 17.12: the due day's run goes on past the morning batch — 13:28,
+        # 17:23 top-ups, 18:37 — all made by the evening shift.
+        day = [("1870275", "13:56"), ("1870463", "22:36"), ("1870798", "00:41"),
+               ("1871291", "07:25"), ("1871377", "13:28"), ("1871474", "17:23"),
+               ("1871711", "18:37")]
+        got = sap_shift.order_shifts(ops(day))
+        self.assertEqual({o for o, s in got.items() if s == 2},
+                         {"1871291", "1871377", "1871474", "1871711"})
+        self.assertEqual(got["1870798"], 1)       # the night release
+
     def test_one_day_alone_tells_nothing(self):
         self.assertEqual(sap_shift.order_shifts(ops([("5", "08:00"), ("6", "21:00")])), {})
 
