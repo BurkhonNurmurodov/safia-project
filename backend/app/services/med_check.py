@@ -29,7 +29,7 @@ THE RULE (the operator's rulings of 2026-12-21, asked one by one):
   8 Mar, 21 Mar, 9 May, 1 Sep, 1 Oct, 8 Dec — and the first days of both
   Eids, calculated from the moon by `kitchen_forecast.calculated` (it matches
   every decree of 2024–2026). An extra day off the government declares for
-  one year is not in it; the operator was told so.
+  one year is not in it — the operator confirmed the list (2026-12-21).
 
 THE DATA is the stored Verifix org (`verifix_org.stored`, re-read every ten
 minutes by the sync's job): its working employees, each placed in the

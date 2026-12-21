@@ -40,8 +40,8 @@ read without that marker (the ten minutes after the deploy) makes the page say
 - **Holidays** (`holidays`): 1 Jan, 8 Mar, 21 Mar, 9 May, 1 Sep, 1 Oct,
   8 Dec, and the first days of both Eids from `kitchen_forecast.calculated`
   (calculated from the moon, as on «Oshxona»). **An extra day off the
-  government declares for one year is NOT in it** — an assumption the
-  operator is to confirm.
+  government declares for one year is NOT in it** — the operator confirmed
+  this list as right on 2026-12-21.
 - **States** (`judge`): `none` (no date — red, counted with expired) ·
   `expired` (today ≥ `next`) · `late` (the last day to go has passed, the
   check still runs — red) · `soon` (0…`WARN_DAYS` = 5 days left — yellow; the
