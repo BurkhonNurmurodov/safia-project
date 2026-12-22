@@ -725,3 +725,31 @@ One Verifix person may now be tied to several rows **by hand**, one per role:
 - **Automatic ties stay one person, one row**: the tie run, `_gone_leader`
   and `create_leader` still skip anyone tied to anything. A second row is
   always a person's decision.
+
+## A guest's position and department come from Verifix (`profile_post`, 2026-12-22)
+
+The operator, on «Maxsus rollar»: «right now I am manually adding the position
+and department of profiles in special roles. Could you take these 2 info from
+Verifix and put that for the profiles in Guests». The special roles typed for
+it carry no permission («HR Specialist · 0 ta vakolat»).
+
+- **Where**: Profiles → «Mehmonlar», two columns «Lavozimi» and «Bo'limi»
+  after the name (searched, sorted, in the column picker; two lines on the
+  phone card), and the line under the name on a guest's profile page.
+- **Read, never stored**: `services/profile_post.posts` reads the org the sync
+  keeps (`verifix_org.stored`, re-read every 10 minutes) while
+  `GET /api/profiles/admin/list` is built (`post` on each guest). A job changed
+  in Verifix shows by itself; nothing can be typed over it.
+- **Who the guest is**: the profile's tie; a guest tied to nobody is matched by
+  NAME, either word order, and only where ONE working person answers. That is
+  not a tie and nothing is tied by it; the hover says «ism bo'yicha topildi,
+  bog'lanmagan». A guest untied by hand is never matched.
+- **«—» says why on hover** (on a phone, in the position's place): several
+  workers of that name · dismissed · not found · untied by hand · Verifix not
+  read yet. The way out is naming the person on «Verifix sinxron».
+- **The department is `division_id`** (what «Oshxona» counts by); the org unit
+  stands in where there is none, and is in the hover where it differs. A coded
+  cell is its code. A tied person who left keeps the last job, dimmed.
+- **Left alone**: the special roles already made, their chips, and the header's
+  label (a special role's name, else «Mehmon»).
+- `tests/test_profile_post.py` pins it.

@@ -1991,7 +1991,7 @@ function bindState(item) {
 function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
   const { auth } = useAuth();
   const { t, reloadTranslations } = useLang();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
   const qc = useQueryClient();
   const toast = useToast();
   const { bus, dirty, busy } = useSaveHub();
@@ -2072,6 +2072,9 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
     ptype === "leader" && item.supervisor ? tl(item.supervisor) : null,
     shift != null ? `${t("profile.shift")} ${shift}` : null,
     ptype === "supervisor" ? `Verifix ${item.id}` : null,
+    // A guest's position and department, as Verifix lists them.
+    ptype === "guest" ? tx(item.post?.job) : null,
+    ptype === "guest" ? tx(item.post?.dept) : null,
   ].filter(Boolean).join(" · ");
 
   return (
