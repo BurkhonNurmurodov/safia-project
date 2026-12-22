@@ -54,6 +54,51 @@ class ForeignFreeze(unittest.TestCase):
             db.rollback()
             db.close()
 
+    def test_a_copy_already_loaded_reads_the_new_one(self):
+        """The row is HELD here: whether the session still has it otherwise
+        depends on when the garbage collector last ran."""
+        from app.services import foreign_objects as fo
+        db = self.pg.Session()
+        try:
+            self._add(db, "2026-10-05", "7417")
+            fo.freeze(db, self.OCT)
+            held = fo.frozen(db, self.OCT)
+            self.assertEqual([x["raw_code"] for x in held.rows], ["7417"])
+            self._add(db, "2026-10-30", "9122")
+            fo.freeze(db, self.OCT, keep=True)                       # kept: the same copy
+            self.assertEqual([x["raw_code"] for x in fo.frozen(db, self.OCT).rows], ["7417"])
+            fo.freeze(db, self.OCT)
+            self.assertEqual([x["raw_code"] for x in fo.frozen(db, self.OCT).rows], ["9122", "7417"])
+            self.assertEqual([x["raw_code"] for x in held.rows], ["9122", "7417"])
+        finally:
+            db.rollback()
+            db.close()
+
+    def test_the_callers_own_changes_survive_a_freeze(self):
+        """`turnover.close` marks its month closed, freezes, and only then
+        flushes: the freeze neither writes nor drops what is pending."""
+        from app.models import TurnoverMonth
+        from app.services import foreign_objects as fo
+        db = self.pg.Session()
+        try:
+            db.add(TurnoverMonth(month=self.OCT, status="captured"))
+            db.flush()
+            row = db.get(TurnoverMonth, self.OCT)
+            fo.freeze(db, self.OCT)
+            held = fo.frozen(db, self.OCT)
+            row.status = "closed"
+            for keep in (True, False):
+                fo.freeze(db, self.OCT, keep=keep)
+                self.assertIn(row, db.dirty)
+                self.assertEqual(row.status, "closed")
+            db.flush()
+            db.expire(row)
+            self.assertEqual(row.status, "closed")
+            self.assertIsNotNone(held.frozen_at)
+        finally:
+            db.rollback()
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -156,12 +156,20 @@ def freeze(db: Session, m: date, at: Optional[datetime] = None, keep: bool = Fal
     """Take month `m`'s complaints as the register holds them now. `keep`
     leaves a copy already taken alone — a month's close (`turnover.close`,
     also under «Sabablar» and the page's own re-close, which must not move
-    this KPI); the button takes it again (`kpi_recalc`)."""
+    this KPI); the button takes it again (`kpi_recalc`).
+
+    The upsert goes past the session's own objects, so a copy this session has
+    already loaded is expired and `frozen` reads the row as it now stands.
+    That ONE row only: `turnover.close` calls this with its own changes not yet
+    flushed, and `expire_all` would throw them away."""
     ins = pg_insert(ForeignMonth).values(month=m, frozen_at=at or now_aware(),
                                          sync=sync_info(db), rows=complaints_of(db, m))
     db.execute(ins.on_conflict_do_nothing(index_elements=["month"]) if keep else
                ins.on_conflict_do_update(index_elements=["month"], set_={
                    k: ins.excluded[k] for k in ("frozen_at", "sync", "rows")}))
+    loaded = db.identity_map.get(db.identity_key(ForeignMonth, m))
+    if loaded is not None:
+        db.expire(loaded)
 
 
 def _in_scope(cell: dict, scope: dict) -> bool:
