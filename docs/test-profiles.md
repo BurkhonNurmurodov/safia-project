@@ -160,15 +160,13 @@ parts», so the test brigadir and leader behave like real ones on camera:
   process decides per update (`route`, mode `all`, no query for an account
   holding no test profile) and posts a test update whole to the test process
   (`test_world_proc.forward_raw`), which handles it in mode `test`: a button
-  that names its record goes to that record's world (`lt:` carries the leader
-  profile, `crv:` the unit, `fr:` / `nm:` a sign-in request), a message while a
-  checklist capture is open follows the capture, anything else follows the
-  account's ACTIVE profile. A capture is keyed by account, so a switch of world
-  drops the other world's open one (as a fresh /tasks does). A photo proof's
-  relay to the archive channel is allowed — that chat, media only.
-  Buttons with no record (`eq:`, `ap:`, …) follow the active profile: be
-  switched into the test profile while recording. **A broadcast never does** —
-  the next section.
+  that names its record goes to that record's world, a message while a
+  checklist capture is open follows the capture, what only the real world has
+  stays there (the next two sections), anything else follows the account's
+  ACTIVE profile — be switched into the test profile while recording. A
+  capture is keyed by account, so a switch of world drops the other world's
+  open one (as a fresh /tasks does). A photo proof's relay to the archive
+  channel is allowed — that chat, media only.
 - **The reminders** (`test_world_proc.JOB_ALLOWLIST`). While a test plant
   exists its process is ALWAYS up — the real worker starts it at boot and
   restarts it within a minute (`start_keeper`) — and runs, in mode `test`, ONLY
@@ -188,6 +186,40 @@ parts», so the test brigadir and leader behave like real ones on camera:
 real people: Telegram only to accounts holding a test profile (and the archive
 channel for media), the AI providers, nothing else.
 
+### A button goes where its record lives, whichever profile is active (2026-12-22)
+
+Found while fixing the broadcast below, then asked for by the operator («Fix
+other bot buttons»). With a test profile left active a tap on any REAL card was
+handled in the test process, where the record is hidden: an admin pressing
+«Tasdiqlash» read «Bu so'rov allaqachon ko'rib chiqilgan» while the request
+stayed pending. `test_world_bot` now places every button:
+
+- **by its record** (`ROWS`, `_row_is_test` — the row is read for the same
+  columns that hide it, `test_world.links`): every approval card
+  (`ap:<kind>:…`, a registration included), a container request to accept
+  (`cac:`), the sign-in questions (`fr:` / `nm:`), the old late-proof /
+  objection / forecast cards (`lp:` `ad:` `fa:`). `lt:` carries the leader
+  profile, `crv:` and `fc:` the unit;
+- **always real** (`REAL_BUTTONS`): the broadcast (`bc:`), the sign-in guard's
+  alert (`sg:`), the ops door (`oq:`), claiming an admin profile (`areg:`), the
+  sign-up language (`lang:`), three one-off operator cards (`pn:` `acr:` `mrr:`);
+- **a registration whole**: its form and contact buttons, and a number typed
+  while it waits for the contact — a test profile is attached by an admin,
+  never registered for;
+- **`eq:` by a mark**: a list of machines names no record, so the test process
+  adds `:t` to its own buttons (`mark`); one without it is real.
+
+A record that is gone (a won admin claim, a card from before a rebuild) still
+follows the active profile: both sides answer «already reviewed». **A button
+outside the checklist no longer drops an open capture** — approving a card must
+not cost anybody the photos they are sending. **A new button must be placed**:
+`tests/test_test_world_bot.py` reads every prefix the bot answers and every
+approval kind and fails on one that is not.
+
+What still follows the active profile, by design: the COMMANDS other than
+/broadcast (/pending, /adminreg, /forecast …) and the pages a card's «open»
+button leads to — switch back to your own profile for those.
+
 ### A broadcast is always the real world's (2026-12-22)
 
 Shahzoda Maxmurova holds «Xabarnoma» on her own profile (a guest's position
@@ -199,7 +231,7 @@ leader, and her last broadcast that worked (5 Dec) was older than the test
 profiles.
 
 - **The bot's whole /broadcast runs in the real process whichever profile is
-  active** (`test_world_bot._is_broadcast`): the command, its `bc:` buttons,
+  active** (`test_world_bot._only_real`): the command, its `bc:` buttons,
   and a message while a draft is being composed (before an open checklist
   capture, as the bot's own handlers order it; the capture is left standing).
 - **So do the picker's two requests** (`test_world_proc._bot_broadcast`):

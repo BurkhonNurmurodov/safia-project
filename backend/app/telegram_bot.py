@@ -4331,7 +4331,8 @@ def _eq_cmd(message: types.Message):
 def _eq_callback(call: types.CallbackQuery):
     """`eq:list:<page>` redraws the list in place (its own ↻ and ‹ ›);
     `eq:new` — «Ro'yxat» under a reminder or a verdict — sends it as a new
-    message, so the notice it hangs on stays as it was sent."""
+    message, so the notice it hangs on stays as it was sent. A last field `t`
+    is the test world's mark, read by the router only (test_world_bot.MARK)."""
     from app.services import equipment_clean_chat
     tid = call.from_user.id
     parts = call.data.split(":")
