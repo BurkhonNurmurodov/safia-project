@@ -165,10 +165,13 @@ which stays open.
 The operator: «how we can make this a new app and add new features? Use your
 full creativity» — then, on the design canvas's four screens, «Build all
 four». The page became an app of its own on the launcher, **«Tibbiy ko'rik»**
-(`APPS` id `medcheck`, hue lime, nav group `medcheck`), with four screens, all
-on the one page key `med-check` (whoever opens the register opens all of
-them). **Three since the same afternoon**: «Klinika rejasi» was taken out
-(below).
+(nav group `medcheck`), with four screens, all on the one page key `med-check`
+(whoever opens the register opens all of them). **Three since the same
+afternoon**: «Klinika rejasi» was taken out (below). **A menu tab of the HR app
+since 2026-12-22** (the operator: «Move Kitchen and Med check pages to HR app»)
+— the three screens, their routes, access and notices unchanged, the tile gone;
+a role without the launcher keeps the «Tibbiy ko'rik» group in its sidebar
+(`docs/navigation-and-shell.md`).
 
 | Screen | Route | File |
 |---|---|---|
@@ -181,10 +184,7 @@ the register's chain moved there, same remembered keys `medCheck.shift|unit|
 leader|cell`, so a pick made on one screen holds on the others), the short
 names (`useMedNames`) and the avatar (`MedAvatar`). Their words are
 `pages/medcheck/medAppText.js` in the four languages. A leader's flat phone
-menu names each with the app («Tibbiy ko'rik: bugun» …, `keyFor`). **A stored
-launcher layout wins over the code**: where the operator has saved one on the
-org chart, the three new screens appear where the code puts them and «Xodimlar»
-stays where the layout had «Tibbiy ko'rik» — move them on «Ilovalar».
+menu names each with the group («Tibbiy ko'rik: bugun» …, `keyFor`).
 
 **Today's clinic trip — `med_plans` (`MedPlan`, `services/med_plan.py`).** One
 row per worker: the day they go (`plan_date`), the Verifix `next` it was made

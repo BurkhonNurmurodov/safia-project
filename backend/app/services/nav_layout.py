@@ -193,10 +193,11 @@ def counts(layout: Optional[dict]) -> tuple:
     return len(apps), tabs, pages
 
 
-def move_screen(layout: dict, path: str, app_id: str) -> Optional[dict]:
-    """``layout`` with ``path`` taken from wherever it sits and put LAST among
-    app ``app_id``'s own screens — ``None`` when the layout has no such app
-    (the operator removed it; a one-shot does not re-make it)."""
+def move_screen(layout: dict, path: str, app_id: str, after: tuple = ()) -> Optional[dict]:
+    """``layout`` with ``path`` taken from wherever it sits and put among app
+    ``app_id``'s own screens — right behind the last of ``after`` found there,
+    else LAST. ``None`` when the layout has no such app (the operator removed
+    it; a one-shot does not re-make it)."""
     if not any(a["id"] == app_id for a in layout["apps"]):
         return None
     drop = lambda pages: [p for p in pages if p != path]  # noqa: E731
@@ -204,9 +205,43 @@ def move_screen(layout: dict, path: str, app_id: str) -> Optional[dict]:
     for a in layout["apps"]:
         a = {**a, "pages": drop(a["pages"]), "tabs": [{**t, "pages": drop(t["pages"])} for t in a["tabs"]]}
         if a["id"] == app_id:
-            a["pages"].append(path)
+            at = max((i + 1 for i, p in enumerate(a["pages"]) if p in after), default=len(a["pages"]))
+            a["pages"].insert(at, path)
         apps.append(a)
     return {**layout, "apps": apps, "loose": drop(layout.get("loose") or [])}
+
+
+def move_tab(layout: dict, tab: dict, app_id: str, before: Optional[str] = None) -> Optional[dict]:
+    """``layout`` with menu tab ``tab`` (its ``pages`` taken from wherever they
+    sit) in app ``app_id`` — ahead of its tab ``before``, else last. A tab of the
+    same id is replaced, and what else it held comes along. ``None`` when the
+    layout has no such app, as for :func:`move_screen`."""
+    if not any(a["id"] == app_id for a in layout["apps"]):
+        return None
+    held = [p for a in layout["apps"] for t in a["tabs"] if t["id"] == tab["id"] for p in t["pages"]]
+    pages = tab["pages"] + [p for p in held if p not in tab["pages"]]
+    drop = lambda ps: [p for p in ps if p not in pages]  # noqa: E731
+    apps = []
+    for a in layout["apps"]:
+        a = {**a, "pages": drop(a["pages"]),
+             "tabs": [{**t, "pages": drop(t["pages"])} for t in a["tabs"] if t["id"] != tab["id"]]}
+        if a["id"] == app_id:
+            at = next((i for i, t in enumerate(a["tabs"]) if t["id"] == before), len(a["tabs"]))
+            a["tabs"].insert(at, {**tab, "pages": pages})
+        apps.append(a)
+    return {**layout, "apps": apps, "loose": drop(layout.get("loose") or [])}
+
+
+def fold_app(layout: dict, app_id: str, into: str) -> dict:
+    """``layout`` without app ``app_id`` — whatever it still holds goes to the
+    end of app ``into`` (the org chart's own rule for removing an app: a screen
+    is never lost). Unchanged when either app is not there."""
+    gone = next((a for a in layout["apps"] if a["id"] == app_id), None)
+    if gone is None or app_id == into or not any(a["id"] == into for a in layout["apps"]):
+        return layout
+    return {**layout, "apps": [
+        {**a, "pages": a["pages"] + gone["pages"], "tabs": a["tabs"] + gone["tabs"]} if a["id"] == into else a
+        for a in layout["apps"] if a["id"] != app_id]}
 
 
 def save(db, raw: Any) -> Optional[dict]:

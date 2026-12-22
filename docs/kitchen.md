@@ -10,10 +10,12 @@ page answers how many people are at work right now. **Not confirmed with the
 operator**: if «kitchen» meant something else, the numbers stand and only the
 names change.
 
-- **The app** is `kitchen` in `config/navLinks.js` `APPS` (`ChefHat`, hue `red`,
-  after automation), a one-page app. The page is «Ishdagilar soni» at
-  `/kitchen`, page key `kitchen`, **admin-only until opened on the org chart's
-  «Ilovalar»**; for a role without the launcher its row sits in the People group.
+- **Where it sits**: a screen of the HR app since 2026-12-22 (the operator:
+  «Move Kitchen and Med check pages to HR app» — it was the one-page «Oshxona»
+  app until then; record in `docs/navigation-and-shell.md`). The page is
+  «Ishdagilar soni» at `/kitchen`, page key `kitchen`, **admin-only until opened
+  on the org chart's «Ilovalar»**; for a role without the launcher its row sits
+  in the People group. The header search still finds it as «Oshxona».
 - **Counts and department names only — never a person**, so the page may be
   opened to a kitchen role without showing anybody's attendance.
 - **Who is counted: everybody in the Verifix organization** the platform is

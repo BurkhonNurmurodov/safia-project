@@ -52,6 +52,13 @@ export const builtinTab = (id) => BUILTIN_TAB.get(id);
 // folders). Without this a saved layout would pin the old sidebar for good.
 const RETIRED_TABS = new Set(["daily", "people", "tools", "danger"]);
 
+// Apps the code used to ship, dropped the same way: «Oshxona» and «Tibbiy
+// ko'rik», both in the HR app since 2026-12-22 (the operator). The server moved
+// them in the saved layout once (`startup.kitchen_medcheck_into_hr`); this
+// answers for a layout read before that, or saved from a tab opened before it —
+// their screens must land in HR, never under a tile named by a bare id.
+const RETIRED_APPS = new Set(["kitchen", "medcheck"]);
+
 // What the code ships, in the stored shape — the sidebar's own seating rule:
 // a link sits in the section it names, else in the one carrying its nav
 // group's id, else in the app's first.
@@ -118,7 +125,7 @@ function build(src) {
   const appIds = new Set();
   const tabIds = new Set([TOP]);
   for (const a of src.apps) {
-    if (!a || typeof a.id !== "string" || !a.id || appIds.has(a.id)) continue;
+    if (!a || typeof a.id !== "string" || !a.id || appIds.has(a.id) || RETIRED_APPS.has(a.id)) continue;
     appIds.add(a.id);
     const app = makeApp(a.id, a);
     app.tabs[0].links = take(a.pages);

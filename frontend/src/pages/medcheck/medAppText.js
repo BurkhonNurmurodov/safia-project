@@ -1,4 +1,4 @@
-// «Tibbiy ko'rik» as an app — the words of «Bugun», «Xodimlar» and
+// «Tibbiy ko'rik» — the words of «Bugun», «Xodimlar» and
 // «Tahlil» in the four platform languages (docs/med-check.md «The app»).
 // The page's own words stay in ../medCheckText.js; `fill`, `day`, `dayShort`
 // come from there.

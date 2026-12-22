@@ -427,6 +427,8 @@ try:
     haccp_material_rename()
     from app.startup import sap_page_to_production_app
     sap_page_to_production_app()
+    from app.startup import kitchen_medcheck_into_hr
+    kitchen_medcheck_into_hr()
     from app.startup import container_receive_brigadirs
     container_receive_brigadirs()
     from app.startup import container_flow_managers_alerts_on

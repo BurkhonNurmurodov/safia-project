@@ -21095,6 +21095,78 @@ def artikova_s129_dec20() -> None:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] artikova s129 20.12 failed: {exc}")
+
+
+# ── 22 Dec: «Oshxona» and «Tibbiy ko'rik» into the HR app (docs/navigation-and-shell.md) ──
+# The operator, 2026-12-22: «Move Kitchen and Med check pages to HR app. Make
+# sure the people with access to that pages doesn't lose or some problem doesn't
+# happen to them». The code's default seats them there (config/navLinks.js); a
+# layout saved on the org chart names every screen's place, so it is moved too:
+# «Ishdagilar soni» among HR's own screens, behind the last of the attendance
+# ones, the medical check's three as a menu tab ahead of «Verifix (test)», and
+# the two old apps are taken away —
+# anything else the operator had put in them goes to HR with them, never lost.
+# What is in HR already stays where it is. Access is untouched: it is the page
+# keys' and the grants', and a layout says nothing of it.
+#
+# The menu tab carries its name and icon in the layout: a tab opened before this
+# deploy reads the new layout within minutes and does not know `medcheck` as a
+# menu tab — without them it would print the bare id until its next reload.
+KITCHEN_MED_TO_HR_FLAG = "oneshot:kitchen_medcheck_into_hr_dec22"
+KITCHEN_SCREEN = "/kitchen"
+KITCHEN_BEHIND = ("/workers/attendance", "/workers/movements", "/workers/composition", "/doc-audit", "/staff")
+MED_CHECK_TAB = {
+    "id": "medcheck",
+    "label": {"uz": "Tibbiy ko'rik", "uz_cyrl": "Тиббий кўрик", "ru": "Медосмотр", "en": "Medical check"},
+    "icon": "Stethoscope",
+    "pages": ["/med-check/today", "/med-check", "/med-check/trend"],
+}
+
+
+def _kitchen_medcheck_into_hr(layout: dict):
+    """The stored layout with both moved into HR, or None when it has no HR app."""
+    from app.services import nav_layout
+    hr = next((a for a in layout["apps"] if a["id"] == "hr"), None)
+    if hr is None:
+        return None
+    there = set(hr["pages"]).union(*(t["pages"] for t in hr["tabs"]))
+    if KITCHEN_SCREEN not in there:
+        layout = nav_layout.move_screen(layout, KITCHEN_SCREEN, "hr", after=KITCHEN_BEHIND)
+    if not there.issuperset(MED_CHECK_TAB["pages"]):
+        layout = nav_layout.move_tab(layout, MED_CHECK_TAB, "hr", before="verifix")
+    for old in ("kitchen", "medcheck"):
+        layout = nav_layout.fold_app(layout, old, "hr")
+    return layout
+
+
+def kitchen_medcheck_into_hr() -> None:
+    from app.services import nav_layout
+
+    title = "«Oshxona» va «Tibbiy ko'rik» — HR ilovasida"
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=KITCHEN_MED_TO_HR_FLAG).first():
+            return
+        db.add(AppSetting(key=KITCHEN_MED_TO_HR_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        stored = nav_layout.get(db)
+        moved = _kitchen_medcheck_into_hr(stored) if stored else None
+        if moved is not None:
+            nav_layout.save(db, moved)       # commits the flag with the layout
+        else:
+            db.commit()
+        what = ("Saqlangan tuzilmada ko'chirildi, ikki eski ilova olib tashlandi" if moved is not None
+                else "Saqlangan tuzilma yo'q — kod joylashuvi kuchda" if stored is None
+                else "Saqlangan tuzilmada HR ilovasi yo'q — tuzilma o'zgartirilmadi")
+        print(f"[startup] kitchen + med check → HR app: {what}")
+        ok = stored is None or moved is not None
+        _dm_report("ok" if ok else "warn", title, status=what,
+                   rows=[("🍽", "Ishdagilar soni", "HR — ilovaning o'z ekranlari qatorida" if ok else None),
+                         ("🩺", "Bugun · Xodimlar · Tahlil", "HR — «Tibbiy ko'rik» menyu tabida" if ok else None)],
+                   notes=[("🔐", "Hech kimning ruxsati va sahifa manzillari o'zgarmadi.")],
+                   open=("Ilovalar tuzilmasi", "/panel/orgchart?v=apps"))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] kitchen + med check → HR app failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()

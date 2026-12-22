@@ -56,6 +56,12 @@ export const ALL_LINKS = [
   // /downtime page reads, so it sits beside it in Production, not in the lab.
   { to: "/idle-cell", page: "idle-cell", key: "nav.idleCell",   icon: Timer, group: "prod" },
   { to: "/staff",    page: "staff",    key: "nav.staff",           icon: Fingerprint, group: "people" },
+  // «Ishdagilar soni» — how many people are at work in the factory right now,
+  // read from Verifix (services/kitchen.py): counts only, for the kitchen that
+  // cooks for them. Admin-only until opened on the Access tab. A People page:
+  // on the launcher that is the HR app (2026-12-22, the operator — it was the
+  // «Oshxona» app from 2026-11-12, and the search still finds it by that name).
+  { to: "/kitchen", page: "kitchen", key: "nav.kitchen", find: "apps.kitchen", icon: ChefHat, group: "people" },
   { to: "/daily",    page: "daily",    key: "nav.daily",           icon: CalendarCheck, group: "prod" },
   { to: "/shift-daily", page: "shift-daily", key: "nav.shiftDaily", icon: ClipboardList, group: "prod" },
   { to: "/production", page: "production", key: "nav.production",    icon: Factory, group: "prod" },
@@ -134,14 +140,17 @@ export const ALL_LINKS = [
   { to: "/kelish", page: "kelish", key: "nav.kelish", icon: UserCheck, group: "leaders" },
   // «Tibbiy ko'rik» — when each worker must go for the medical check, read
   // off Verifix (2026-12-21, docs/med-check.md). Every production role, each
-  // on their own reach. An app of its own since the same day (the operator:
-  // «make this a new app»): «Bugun», «Xodimlar» (the register,
-  // pages/MedCheck.jsx), «Tahlil» — all three on the page key `med-check`
-  // («Klinika rejasi» went on 2026-12-21: «This page isn't needed»). A
-  // leader's flat phone menu names each with the app (`keyFor`).
-  { to: "/med-check/today", page: "med-check", key: "nav.medToday", keyFor: { leader: "nav.medTodayLeader" }, icon: Sun, group: "medcheck" },
-  { to: "/med-check", page: "med-check", key: "nav.medWorkers", keyFor: { leader: "nav.medWorkersLeader" }, icon: Users, group: "medcheck" },
-  { to: "/med-check/trend", page: "med-check", key: "nav.medTrend", keyFor: { leader: "nav.medTrendLeader" }, icon: ChartSpline, group: "medcheck" },
+  // on their own reach. Three screens since the same day: «Bugun»,
+  // «Xodimlar» (the register, pages/MedCheck.jsx), «Tahlil» — all on the page
+  // key `med-check` («Klinika rejasi» went on 2026-12-21: «This page isn't
+  // needed»). On the launcher a menu tab of the HR app (2026-12-22, the
+  // operator: «Move Kitchen and Med check pages to HR app» — an app of its own
+  // for a day); everybody else keeps the group. A leader's flat phone menu
+  // names each with the group (`keyFor`). `find`: one more name the header
+  // search finds a page by — «Bugun» alone says nothing of the medical check.
+  { to: "/med-check/today", page: "med-check", key: "nav.medToday", keyFor: { leader: "nav.medTodayLeader" }, find: "nav.medCheck", icon: Sun, group: "medcheck" },
+  { to: "/med-check", page: "med-check", key: "nav.medWorkers", keyFor: { leader: "nav.medWorkersLeader" }, find: "nav.medCheck", icon: Users, group: "medcheck" },
+  { to: "/med-check/trend", page: "med-check", key: "nav.medTrend", keyFor: { leader: "nav.medTrendLeader" }, find: "nav.medCheck", icon: ChartSpline, group: "medcheck" },
   // «Tasker natijalari» — a Tasker department's КРУ score day by day over a
   // month (pages/TaskerResults.jsx, 2026-12-02). Admin-only until granted.
   { to: "/tasker-results", page: "tasker-results", key: "nav.taskerResults", icon: ChartSpline, group: "leaders" },
@@ -203,11 +212,6 @@ export const ALL_LINKS = [
   // top managers, admins, and every person a machine names as «Mas'ul shaxs».
   { to: "/equipment-clean", page: "equipment-clean", key: "nav.equipmentClean", icon: SprayCan, group: "quality", app: "automation" },
   { to: "/ovens", page: "ovens", key: "nav.ovens", icon: CookingPot, group: "lab", app: "automation" },
-  // «Ishdagilar soni» — how many people are at work in the factory right now,
-  // read from Verifix (services/kitchen.py): counts only, for the kitchen that
-  // cooks for them. Admin-only until opened on the Access tab. On the launcher
-  // it is the «Oshxona» app; for anybody else it sits with the People pages.
-  { to: "/kitchen", page: "kitchen", key: "nav.kitchen", icon: ChefHat, group: "people", app: "kitchen" },
   // «API» — a person's own tokens for the external read API and its manual
   // (routers/api_tokens.py). Admin-only until opened on the Access tab.
   { to: "/tokens", page: "api", key: "nav.api", icon: KeyRound, group: "lab" },
@@ -296,9 +300,10 @@ export const NAV_GROUPS = [
 // top-manager's only the apps holding a page they may open
 // (hooks/useLauncher.js) — and while one is open the sidebar lists only its
 // pages. An app is a nav group by default; ARC, the overview (with the reports,
-// the activity page and the Cells group), HR (with the People and Verifix groups), Kaizen,
-// automation and the kitchen are apps of their own (a link's `app`, or its
-// group's entry in `GROUP_APP`).
+// the activity page and the Cells group), HR (with the People, medical-check and
+// Verifix groups), Kaizen and automation are apps of their own (a link's `app`,
+// or its group's entry in `GROUP_APP`). An app taken out of this list goes into
+// `RETIRED_APPS` (utils/navLayout.js) — a saved layout still names it.
 // `hue` picks the tile's colour pair in index.css (`[data-app-hue]`).
 // The assistant has no tile: the header's button already opens it everywhere.
 export const APPS = [
@@ -310,14 +315,19 @@ export const APPS = [
   // The people glyph, not the group's crown (2026-11-15, the operator) — the
   // People tile that wore it is gone; the grouped sidebar keeps the crown.
   { id: "leaders",   labelKey: "navgrp.leaders",    icon: UsersRound,      hue: "violet" },
-  // HR — the People group's pages (2026-11-15, `GROUP_APP`), then the monthly
-  // KPIs, the leaders' and the brigadirs' (2026-11-03), then «Nomzodlarni
-  // baholash» (2026-11-20, out of the Laboratory).
+  // HR — the People group's pages (2026-11-15, `GROUP_APP`; the kitchen's
+  // «Ishdagilar soni» with them since 2026-12-22), the monthly KPIs, the
+  // leaders' and the brigadirs' (2026-11-03), and «Nomzodlarni baholash»
+  // (2026-11-20, out of the Laboratory).
   // `sections`: its own pages flush under the app's name (`top` — headerless,
-  // no divider), then «Verifix (test)» as a folder holding that group's pages
-  // (the sidebar seats a link by its `group` where a section carries that id).
+  // no divider), then two folders, each holding the group of its id:
+  // «Tibbiy ko'rik» (2026-12-22, the operator) and «Verifix (test)».
   { id: "hr",        labelKey: "apps.hr",           icon: BriefcaseBusiness, hue: "fuchsia",
-    sections: [{ id: "top" }, { id: "verifix", labelKey: "navgrp.verifix", icon: ScanFace }] },
+    sections: [
+      { id: "top" },
+      { id: "medcheck", labelKey: "apps.medCheck", icon: Stethoscope },
+      { id: "verifix", labelKey: "navgrp.verifix", icon: ScanFace },
+    ] },
   { id: "quality",   labelKey: "navgrp.quality",    icon: BadgeCheck,      hue: "emerald" },
   // «Projects & Tasks» (2026-11-15, the operator — named «Kaizen» for an
   // hour that day; the id stays `kaizen`): «Kaizen loyihalari», «Notion
@@ -334,9 +344,6 @@ export const APPS = [
   // it was «Avtomatika» because the long word breaks mid-word on a 360px
   // phone's tile; do not shorten it back unasked).
   { id: "automation", labelKey: "apps.automation",  icon: Cpu,             hue: "amber" },
-  // «Oshxona» — the kitchen's app (2026-11-12, the operator): the people at
-  // work in the factory now. Its tile shows to whoever may open `kitchen`.
-  { id: "kitchen",   labelKey: "apps.kitchen",      icon: ChefHat,         hue: "red" },
   // «Konteynerlar» (2026-11-14, the operator): the containers' own app — the
   // TV board out of Production, and the AXO → Logistics → Leader flow. Yellow:
   // the containers themselves are («сарик контенер»), and its look-alikes
@@ -351,10 +358,6 @@ export const APPS = [
   // mailing») — each person's own @safiacorp.uz mailbox. Cyan: free, and the
   // colour of a letter's envelope tab in the design.
   { id: "mailing",   labelKey: "apps.mailing",      icon: Mail,            hue: "cyan" },
-  // «Tibbiy ko'rik» (2026-12-21, the operator: «make this a new app») — who
-  // must go for the medical check, the clinic's days, the wave ahead. Lime:
-  // free, and no neighbour wears it.
-  { id: "medcheck",  labelKey: "apps.medCheck",     icon: Stethoscope,     hue: "lime" },
   // Its pages come from config/adminNav.js; inside it the sidebar groups them
   // by `sections` (the six admin groups) instead of listing one flat column.
   { id: "admin",     labelKey: "nav.admin",         icon: Settings,        hue: "slate", sections: ADMIN_GROUPS },
@@ -375,9 +378,9 @@ export const ADMIN_PAGE_LINKS = ADMIN_NAV.map((n) => ({
 // the operator: «Cells also should be in Overview. People app's screens
 // should be in HR app») — a new page of such a group follows it by itself.
 // The sidebar's grouped register (everybody without the launcher) is untouched.
-// «Verifix (test)» joined HR the same day — there as a folder of its own
-// (the HR app's `sections`).
-const GROUP_APP = { cells: "overview", people: "hr", verifix: "hr" };
+// «Verifix (test)» joined HR the same day, «Tibbiy ko'rik» on 2026-12-22 —
+// each there as a folder of its own (the HR app's `sections`).
+const GROUP_APP = { cells: "overview", people: "hr", verifix: "hr", medcheck: "hr" };
 
 export const appOf = (link) => link.app ?? GROUP_APP[link.group] ?? link.group;
 

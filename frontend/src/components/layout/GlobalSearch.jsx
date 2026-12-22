@@ -143,9 +143,9 @@ export default function GlobalSearch({ drawer = false, onPick }) {
         return [{
           id: `p:${to}`, kind: "page", to, Icon: l.icon, label, sort: label,
           sub: groupLabel[l.group] || "",
-          terms: label === own
-            ? [searchFold(label), searchFold(l.to.replace(/[/-]/g, " "))]
-            : [searchFold(label), searchFold(own), searchFold(l.to.replace(/[/-]/g, " "))],
+          // `find`: another name people know the page by (config/navLinks.js).
+          terms: [label, ...(label === own ? [] : [own]), ...(l.find ? [t(l.find)] : []), l.to.replace(/[/-]/g, " ")]
+            .map(searchFold),
         }];
       });
   }, [t, lang, leaderPhone, isAdmin, auth?.role, access, capPages, deniedPages]); // eslint-disable-line react-hooks/exhaustive-deps

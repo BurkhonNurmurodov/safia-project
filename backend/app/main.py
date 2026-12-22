@@ -505,6 +505,8 @@ async def lifespan(app: FastAPI):
     later(haccp_material_rename)          # 21 Dec: …and that material takes the guide's name (after the step above)
     from app.startup import sap_page_to_production_app
     later(sap_page_to_production_app)     # 9 Dec: «SAP fayllari» into the Production app of a saved layout
+    from app.startup import kitchen_medcheck_into_hr
+    later(kitchen_medcheck_into_hr)       # 22 Dec: «Oshxona» and «Tibbiy ko'rik» into the HR app of a saved layout
     from app.startup import container_receive_brigadirs
     later(container_receive_brigadirs)
     from app.startup import container_flow_managers_alerts_on

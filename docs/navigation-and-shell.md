@@ -139,11 +139,10 @@ untouched.
   Laboratory) holds «Pechlar», moved out of the Laboratory app by its
   `app: "automation"` — page access unchanged, so the tile shows to admins
   only until `ovens` is opened on the org chart's «Ilovalar», and for everybody else the
-  page stays in the Laboratory group; «Oshxona» (2026-11-12 — `kitchen`,
-  `ChefHat`, hue `red`, after automation) holds «Ishdagilar soni»
-  (docs/kitchen.md; for everybody else the row sits in the People group);
+  page stays in the Laboratory group; **«Oshxona» and «Tibbiy ko'rik» were apps
+  of their own until 2026-12-22** and are in the HR app since (below);
   «Konteynerlar» (2026-11-14, the operator — `containers`, `Package`, hue
-  `yellow`, after the kitchen) holds the «Konteynerlar» TV board, moved out of
+  `yellow`, after automation) holds the «Konteynerlar» TV board, moved out of
   the Production app by its `app: "containers"` (page access unchanged; for
   everybody else the row stays in the Production group), the admin-only
   «Konteyner berish» and, from 2026-11-21, the logistics people's own row
@@ -165,6 +164,32 @@ untouched.
   had a twin NEXT to the tile. ARC is the repair department: its icon (tile and sidebar
   row) is `Repair` in `navLinks.js`, a wrench crossed with a screwdriver drawn
   on lucide's grid with `createLucideIcon` — plain `Wrench` is «Perenaladka».
+- **«Oshxona» and «Tibbiy ko'rik» moved into the HR app** (2026-12-22, v4.980.0,
+  the operator: «Move Kitchen and Med check pages to HR app. Make sure the
+  people with access to that pages doesn't lose or some problem doesn't happen
+  to them»). «Ishdagilar soni» (`/kitchen`) is one of HR's own screens, behind
+  the attendance ones; the medical check's «Bugun · Xodimlar · Tahlil» are a
+  MENU TAB «Tibbiy ko'rik» there, ahead of «Verifix (test)» — flat among HR's
+  screens, «Bugun» and «Xodimlar» would not say of what. Their two tiles are
+  gone. What was kept whole for the people who use them:
+  - Page keys, grants, denies, routes and the Telegram notices' links are
+    untouched, and so is the sidebar of every role without the launcher (the
+    row in the People group, the «Tibbiy ko'rik» group). Only admins' and
+    top-managers' tiles changed; whoever opens one of these pages gets the HR
+    tile by it, even with no other HR page.
+  - The layout saved on the org chart was moved once
+    (`startup.kitchen_medcheck_into_hr`, through `nav_layout.move_screen` /
+    `move_tab` / `fold_app`); a screen the operator had put in HR by hand
+    stayed where it was, and anything else in the two apps went along.
+  - `RETIRED_APPS` (`utils/navLayout.js`) drops the two apps from any layout
+    that still names them (one read before the move, or saved from an old open
+    tab) — their screens then sit where the code puts them. **An app taken out
+    of `APPS` goes into that set**, or a saved layout draws it as a tile named
+    by its bare id. The menu tab's name and icon are stored WITH the layout, so
+    a tab opened before the deploy names it too.
+  - The header search finds the pages by the names people know: a link's
+    `find` (`config/navLinks.js`) is one more i18n key it answers to —
+    «Oshxona» → «Ishdagilar soni», «Tibbiy ko'rik» → its three screens.
 - **The launcher's structure is a layout** (2026-11-15, the operator — the
   org chart's «Ilovalar» view, `docs/org-chart.md`). Everything above —
   `APPS`, a link's `app`, `GROUP_APP`, an app's `sections` — is now the
