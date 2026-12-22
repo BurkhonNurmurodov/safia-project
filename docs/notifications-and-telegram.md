@@ -415,3 +415,31 @@ its recipients (`staff.notify_profile`, `staff._notify_all_parties`,
 cards); sign-in, passwords and every «who IS this profile» question keep
 `profile_holders`. Details: `docs/staff-live.md`, «A brigadir with a unit on
 each shift switches between them».
+
+## The bot's /broadcast takes a rich message (tables, headings) (2026-12-22)
+
+Since 18 July the bot answered such a message with «Kengaytirilgan
+(jadval/sarlavhali) xabarlarni bot orqali tarqatib bo'lmaydi». The operator,
+on a screenshot of it: «Who decided that?» — nobody had; it was an assumption
+in the code (that a copy loses the tables, that a received message cannot be
+rebuilt), and Bot API 10.2 had already ended the second half. «Allow rich
+broadcasts.»
+
+- **Captured like every other kind**: the pinned telebot cannot parse
+  `rich_message`, so the webhook hands the RAW message to
+  `telegram_bot.handle_incoming_rich_message`, which puts it through the same
+  `_bc_take` as text and media — the same review step, picker, pin and record.
+  Outside a /broadcast being composed it is left alone, as before.
+- **Sent as a COPY** (`copyMessage`, whose documented exceptions do not name
+  rich messages). **Only when Telegram refuses the copy** is it rebuilt from
+  its blocks (`routers/broadcast._send_captured` → `services/rich_copy.to_input`,
+  `sendRichMessage`): never for a blocked bot, a missing chat, a flood wait, a
+  message its author has deleted, or a timeout (the copy may have landed).
+- The blocks wait on the draft (`broadcast_drafts.rich_message`), and an edit of
+  the message renews them until it is sent.
+- **Telegram was not reachable while this was built**: that a copy keeps the
+  tables is Telegram's documentation, not something seen here. `copyMessage`
+  answers with an id alone, so a copy that lost them would look sent — the first
+  one goes to its author only. If it ever does lose them, `_send_captured`
+  should rebuild first and copy second.
+- `tests/test_broadcast_rich.py` pins it.

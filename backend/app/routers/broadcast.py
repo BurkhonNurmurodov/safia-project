@@ -42,7 +42,7 @@ from pydantic import BaseModel
 from app.capabilities import account_cap_scope, caller_caps, require_tab, tab_cap
 from app.routers.admin import oauth2_scheme
 from app.scheduler import schedule_at, schedule_interval, unschedule
-from app.services import action_log
+from app.services import action_log, rich_copy
 from app.upload_guard import validate_broadcast_media
 
 logger = logging.getLogger(__name__)
@@ -831,6 +831,31 @@ def _tg_copy(chat_id: int, from_chat_id: int, message_ids: list[int]):
     return _tg_api("copyMessages",
                    {"chat_id": chat_id, "from_chat_id": from_chat_id,
                     "message_ids": json.dumps(sorted(set(message_ids)))})
+
+
+# Refusals that are about the RECIPIENT, or about a message its author has since
+# deleted: rebuilding the message changes neither.
+_NOT_THE_MESSAGE_RE = re.compile(
+    r"not found|deactivated|MESSAGE_ID_INVALID|PEER_ID_INVALID|USER_ID_INVALID", re.IGNORECASE)
+
+
+def _send_captured(chat_id: int, from_chat_id: int, message_ids: list[int],
+                   rich: dict | None):
+    """One /broadcast message to one recipient: a copy — and a RICH message
+    (tables, headings) that Telegram refuses to copy is sent rebuilt from its
+    own blocks. Only on a plain refusal of the message: a timeout is no answer
+    (the copy may have landed), and a blocked bot or a flood wait would refuse
+    the rebuilt message too."""
+    try:
+        return _tg_copy(chat_id, from_chat_id, message_ids)
+    except RuntimeError as e:
+        why = str(e)
+        if not rich or not why.startswith("Bad Request") or _NOT_THE_MESSAGE_RE.search(why):
+            raise
+        logger.warning("Copy of a rich message refused (%s) — sent rebuilt from its blocks", why)
+        return _tg_api("sendRichMessage",
+                       {"chat_id": chat_id,
+                        "rich_message": json.dumps(rich_copy.to_input(rich))})
 
 
 # ── Background sender ─────────────────────────────────────────────────────────
@@ -1705,13 +1730,14 @@ def send_draft(
         raise HTTPException(status_code=422, detail="No deliverable recipients selected")
 
     from_chat_id = draft.from_chat_id
+    rich = draft.rich_message
     sent = 0
     failed_names: list[str] = []
     failures: list[list] = []
     pin_failures: list[list] = []
     for tid, name in recipients.items():
         try:
-            copied = _tg_copy(tid, from_chat_id, message_ids)
+            copied = _send_captured(tid, from_chat_id, message_ids, rich)
             sent += 1
         except Exception as e:
             failed_names.append(name)

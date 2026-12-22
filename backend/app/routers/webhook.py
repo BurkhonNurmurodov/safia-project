@@ -158,10 +158,12 @@ def _process(update: telebot.types.Update, data: dict, scope=None) -> None:
 
     # Rich messages (Bot API 10.1+) carry a `rich_message` field the pinned
     # telebot can't parse — content_type=None → matches no handler → silently
-    # dropped. Detect it from the raw update and reply gracefully if an admin
-    # is mid-/broadcast (see handle_incoming_rich_message).
-    msg = data.get("message") or data.get("edited_message")
-    if isinstance(msg, dict) and "rich_message" in msg and handle_incoming_rich_message(msg):
+    # dropped. Read from the raw update, it is taken into a /broadcast being
+    # composed (see handle_incoming_rich_message).
+    edited = "message" not in data
+    msg = data.get("edited_message" if edited else "message")
+    if (isinstance(msg, dict) and "rich_message" in msg
+            and handle_incoming_rich_message(msg, edited)):
         return
 
     logger.info("Update %s — %s", update.update_id, _describe(update))

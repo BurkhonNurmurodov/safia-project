@@ -3672,6 +3672,10 @@ class BroadcastDraft(Base):
     message_ids       = Column(JSONB, nullable=False, default=list)              # captured message id(s), in order
     media_group_id    = Column(String, nullable=True)                            # set when the draft is an album
     preview_text      = Column(Text, nullable=True)                             # first text/caption, for the history row
+    # The captured message's `rich_message` as Telegram sent it (tables, headings —
+    # Bot API 10.1+), NULL for any other kind. The message is still COPIED; this
+    # is what it is rebuilt from if Telegram refuses the copy (services/rich_copy).
+    rich_message      = Column(JSONB, nullable=True)
     warn_message_id   = Column(BigInteger, nullable=True)                        # bot message edited through the flow
     status            = Column(String, nullable=False, default="awaiting_message")
     created_at        = Column(DateTime(timezone=True), server_default=func.now())

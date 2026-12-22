@@ -631,6 +631,19 @@ def add_broadcast_pin_columns() -> None:
         db.close()
 
 
+def add_broadcast_draft_rich_column() -> None:
+    """The blocks of a rich message captured by the bot's /broadcast (idempotent)."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE broadcast_drafts ADD COLUMN IF NOT EXISTS rich_message JSONB"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] broadcast_drafts rich column migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_action_log_undo_column() -> None:
     """`action_logs.undo_of` — the row a reversal takes back (idempotent).
 

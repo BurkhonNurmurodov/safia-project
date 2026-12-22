@@ -27,7 +27,7 @@ from app.reg_token import make_reg_token
 from app.services import (
     action_log, android_release, hr_contact, leader_ai, leader_auto, leader_cells,
     leader_checklist, leader_close, leader_late_proof, leader_load, leader_proof,
-    leader_tasks, tg_later,
+    leader_tasks, rich_copy, tg_later,
 )
 from app.services.leader_tasks import (
     channel_chat_id, compute_completion, config_name, effective_date,
@@ -172,7 +172,7 @@ _MESSAGES = {
             "❌ Bu ism allaqachon band.\n"
             "Boshqa ism bilan qayta ro'yxatdan o'ting: /start"
         ),
-        "bc_prompt":         "📢 Tarqatiladigan xabarni yuboring — matn, media yoki albom bo'lishi mumkin.",
+        "bc_prompt":         "📢 Tarqatiladigan xabarni yuboring — matn (jadval va sarlavhali ham), media yoki albom bo'lishi mumkin.",
         "bc_warn": (
             "⚠️ Xabarni diqqat bilan tekshiring. Xatolar bo'lsa, davom etishdan "
             "oldin uni tahrirlang (yoki qayta yuboring).\n\n"
@@ -188,12 +188,6 @@ _MESSAGES = {
         "bc_result":         "✅ Xabar yuborildi: {sent}/{total}",
         "bc_result_failed":  "❌ {failed} ta qabul qiluvchiga yetkazilmadi.",
         "bc_result_pinned":  "📌 Chatda qadaldi: {pinned}/{sent}",
-        "bc_rich_unsupported": (
-            "⚠️ Kengaytirilgan (jadval/sarlavhali) xabarlarni bot orqali "
-            "tarqatib bo'lmaydi. Buning uchun web-paneldagi «Broadcast» "
-            "bo'limining «Kengaytirilgan» rejimidan foydalaning.\n\n"
-            "Oddiy matn, media yoki albom yuborishingiz mumkin."
-        ),
         "file_id_reply":     "📎 <b>{kind}</b>{size}\n<code>{fid}</code>\n\nNusxalash uchun bosing.",
         "custom_emoji_reply": "🎨 <b>Premium emoji</b>\n{list}\n\nID ni nusxalash uchun ustiga bosing.",
     },
@@ -283,7 +277,7 @@ _MESSAGES = {
             "❌ Бу исм аллақачон банд.\n"
             "Бошқа исм билан қайта рўйхатдан ўтинг: /start"
         ),
-        "bc_prompt":         "📢 Тарқатиладиган хабарни юборинг — матн, медиа ёки альбом бўлиши мумкин.",
+        "bc_prompt":         "📢 Тарқатиладиган хабарни юборинг — матн (жадвал ва сарлавҳали ҳам), медиа ёки альбом бўлиши мумкин.",
         "bc_warn": (
             "⚠️ Хабарни диққат билан текширинг. Хатолар бўлса, давом этишдан "
             "олдин уни таҳрирланг (ёки қайта юборинг).\n\n"
@@ -299,12 +293,6 @@ _MESSAGES = {
         "bc_result":         "✅ Хабар юборилди: {sent}/{total}",
         "bc_result_failed":  "❌ {failed} та қабул қилувчига етказилмади.",
         "bc_result_pinned":  "📌 Чатда қадалди: {pinned}/{sent}",
-        "bc_rich_unsupported": (
-            "⚠️ Кенгайтирилган (жадвал/сарлавҳали) хабарларни бот орқали "
-            "тарқатиб бўлмайди. Бунинг учун веб-панелдаги «Broadcast» "
-            "бўлимининг «Кенгайтирилган» режимидан фойдаланинг.\n\n"
-            "Оддий матн, медиа ёки альбом юборишингиз мумкин."
-        ),
         "file_id_reply":     "📎 <b>{kind}</b>{size}\n<code>{fid}</code>\n\nНусхалаш учун босинг.",
         "custom_emoji_reply": "🎨 <b>Premium emoji</b>\n{list}\n\nID ни нусхалаш учун устига босинг.",
     },
@@ -397,7 +385,7 @@ _MESSAGES = {
             "❌ Это имя уже занято.\n"
             "Зарегистрируйтесь заново с другим именем: /start"
         ),
-        "bc_prompt":         "📢 Отправьте сообщение для рассылки — текст, медиа или альбом.",
+        "bc_prompt":         "📢 Отправьте сообщение для рассылки — текст (можно с таблицами и заголовками), медиа или альбом.",
         "bc_warn": (
             "⚠️ Внимательно проверьте сообщение. Если есть ошибки, отредактируйте "
             "его (или отправьте заново) перед продолжением.\n\n"
@@ -413,12 +401,6 @@ _MESSAGES = {
         "bc_result":         "✅ Сообщение отправлено: {sent}/{total}",
         "bc_result_failed":  "❌ Не доставлено получателям: {failed}.",
         "bc_result_pinned":  "📌 Закреплено в чате: {pinned}/{sent}",
-        "bc_rich_unsupported": (
-            "⚠️ Расширенные сообщения (с таблицами/заголовками) нельзя "
-            "рассылать через бота. Для этого используйте режим «Расширенный» "
-            "в разделе «Broadcast» веб-панели.\n\n"
-            "Вы можете отправить обычный текст, медиа или альбом."
-        ),
         "file_id_reply":     "📎 <b>{kind}</b>{size}\n<code>{fid}</code>\n\nНажмите, чтобы скопировать.",
         "custom_emoji_reply": "🎨 <b>Премиум эмодзи</b>\n{list}\n\nНажмите на ID, чтобы скопировать.",
     },
@@ -511,7 +493,7 @@ _MESSAGES = {
             "❌ This name is already taken.\n"
             "Please register again with a different name: /start"
         ),
-        "bc_prompt":         "📢 Send the message to broadcast — text, media, or an album.",
+        "bc_prompt":         "📢 Send the message to broadcast — text (tables and headings too), media, or an album.",
         "bc_warn": (
             "⚠️ Review the message carefully. If there are mistakes, edit it "
             "(or resend) before continuing.\n\n"
@@ -527,11 +509,6 @@ _MESSAGES = {
         "bc_result":         "✅ Message sent: {sent}/{total}",
         "bc_result_failed":  "❌ Not delivered to {failed} recipient(s).",
         "bc_result_pinned":  "📌 Pinned in chat: {pinned}/{sent}",
-        "bc_rich_unsupported": (
-            "⚠️ Rich messages (tables/headings) can't be broadcast via the bot. "
-            "Use the web panel's Broadcast → Rich mode for that.\n\n"
-            "You can send plain text, media, or an album."
-        ),
         "file_id_reply":     "📎 <b>{kind}</b>{size}\n<code>{fid}</code>\n\nTap to copy.",
         "custom_emoji_reply": "🎨 <b>Premium emoji</b>\n{list}\n\nTap an ID to copy.",
     },
@@ -2221,7 +2198,7 @@ def _pending_list(tid: int):
 
 
 # ── /broadcast: admin free-form broadcast (copy-to-recipients) ────────────────
-# The admin sends any message (text / media / album); we remember its message
+# The admin sends any message (text / rich / media / album); we remember its message
 # id(s) and, after a review step, copy them to the recipients they pick in a
 # mini-app. State lives in the broadcast_drafts table, one row per admin.
 
@@ -2278,34 +2255,43 @@ def _bc_active(tid: int) -> bool:
         return True
 
 
-def handle_incoming_rich_message(msg: dict) -> bool:
-    """Called from the webhook (raw update) when a message carries a
-    ``rich_message`` field (Bot API 10.1+). The pinned telebot can't parse that
-    field, so such a message gets content_type=None and matches no handler —
-    it would be silently dropped. We can't re-broadcast a rich message anyway
-    (copyMessage doesn't carry the rich layer, and a received RichMessage has
-    no html/markdown to re-send), so if the sender is an admin mid-/broadcast
-    we reply that rich isn't supported here and point them at the web tab.
+def handle_incoming_rich_message(msg: dict, edited: bool = False) -> bool:
+    """Called from the webhook with the RAW message when it carries a
+    ``rich_message`` field (Bot API 10.1+ — tables, headings). The pinned
+    telebot can't parse that field, so such a message has content_type=None and
+    matches no handler; while a /broadcast is being composed it is captured
+    here, exactly as `_broadcast_capture` captures every other kind.
+
+    Its blocks are kept on the draft as well: the message is copied to each
+    recipient like any other, and rebuilt from them only if Telegram refuses
+    the copy (`routers/broadcast._send_captured`). An EDIT of the captured
+    message renews them, at any step before the send — the copy reads the
+    message as it stands, so the rebuilt one must say the same.
 
     Returns True when it has fully handled the update (the webhook then skips
     normal dispatch); False to let telebot process it as usual."""
     try:
         tid = int((msg.get("from") or {}).get("id") or 0)
         chat_id = int((msg.get("chat") or {}).get("id") or 0)
+        message_id = int(msg.get("message_id") or 0)
     except (TypeError, ValueError):
         return False
-    if not tid or not chat_id:
+    rich = msg.get("rich_message")
+    if not tid or not chat_id or not message_id or not isinstance(rich, dict):
         return False
-    # Log the raw shape once so we can confirm on prod what a rich update
-    # actually contains (e.g. whether it ships a plain-text fallback).
-    logger.info("Rich message received (tid=%s): fields=%s", tid, sorted(msg.keys()))
+    if edited:
+        with SessionLocal() as db:
+            d = db.query(BroadcastDraft).filter_by(admin_telegram_id=tid).first()
+            if (not d or d.status == "sent" or d.from_chat_id != chat_id
+                    or message_id not in (d.message_ids or [])):
+                return False
+            d.rich_message = rich
+            d.preview_text = rich_copy.plain(rich)[:200] or d.preview_text
+            db.commit()
+        return True
     if not _bc_active(tid):
         return False  # not composing a broadcast — leave it to normal dispatch
-    lang = _get_lang(tid)
-    try:
-        bot.send_message(chat_id, _msg(lang, "bc_rich_unsupported"))
-    except Exception:
-        logger.warning("Failed to send rich-unsupported notice to %s", tid, exc_info=True)
+    _bc_take(tid, chat_id, message_id, None, rich_copy.plain(rich), rich)
     return True
 
 
@@ -2368,21 +2354,27 @@ def _broadcast_capture(message: types.Message):
     each album item to a worker thread, so the right to POST the warning is
     claimed atomically (NULL→0, row-locked, one winner across threads AND
     processes); every other item just edits it with the new collected count."""
-    tid = message.from_user.id
-    lang = _get_lang(tid)
-    mgid = message.media_group_id
+    _bc_take(message.from_user.id, message.chat.id, message.message_id,
+             message.media_group_id, (message.text or message.caption or "").strip())
 
+
+def _bc_take(tid: int, chat_id: int, message_id: int, mgid: str | None,
+             cap: str, rich: dict | None = None) -> None:
+    """One message into the draft, and its review warning — for a message
+    telebot parsed (`_broadcast_capture`) and for a rich one it cannot
+    (`handle_incoming_rich_message`, which passes its blocks)."""
+    lang = _get_lang(tid)
     with SessionLocal() as db:
         d = db.query(BroadcastDraft).filter_by(admin_telegram_id=tid).first()
         if not d:
             return
         if mgid and d.media_group_id == mgid and d.message_ids:
-            d.message_ids = list(d.message_ids) + [message.message_id]  # same album → append
+            d.message_ids = list(d.message_ids) + [message_id]  # same album → append
         else:
-            d.message_ids = [message.message_id]                        # new message/album → replace
+            d.message_ids = [message_id]                        # new message/album → replace
             d.media_group_id = mgid
-        d.from_chat_id = message.chat.id
-        cap = (message.text or message.caption or "").strip()
+        d.from_chat_id = chat_id
+        d.rich_message = rich
         if cap:
             d.preview_text = cap[:200]
         d.status = "awaiting_continue"
