@@ -371,13 +371,14 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
     audits: x.kru.audits, pct: x.kru.value, verdict: x.kru.pass == null ? -1 : x.kru.pass ? 1 : 0,
   })[k]);
   const passed = list.filter((x) => x.kru.pass).length;
+  const judged = list.filter((x) => x.kru.pass != null).length;   // a cell of theirs was audited
   const notes = notesOf(data, T);
   const open = (k) => { const b = byKey.get(k); if (b) onOpen(b, "kru"); };
   const head = (n) => (
     <ViewHead value={view} onChange={setView} ariaLabel={T.krTitle} right={<Count>{n0(n)}</Count>}
       options={[["brigadirs", T.vBrigadirs], ["cells", T.vCells]]} />
   );
-  const red = (c) => (c.audits ? undefined : "var(--status-bad)");
+  const ink = (c) => (c.audits ? undefined : "var(--text-3)");       // no audit: not counted, not a failure
 
   const card = view === "cells" ? (
     <TableCard head={head(cells.length)}
@@ -385,7 +386,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
         <MobileRow key={`${c.bkey}-${c.key}`} onClick={() => open(c.bkey)}
           title={<span className="tabular-nums">{c.code || "—"}</span>} sub={nameOf(c.bkey)}
           foot={c.audits ? `${T.colAudits} ${n0(c.audits)} · ${T.colMin} ${pct1(c.min)} · ${T.colMax} ${pct1(c.max)}` : T.krNoAudit}
-          right={<span className="text-sm font-semibold tabular-nums" style={{ color: red(c) }}>{pct1(c.pct)}</span>} />
+          right={<span className="text-sm font-semibold tabular-nums" style={{ color: ink(c) }}>{pct1(c.pct)}</span>} />
       )) : nothingRow(T.nothing)}>
       <thead>
         <tr>
@@ -402,11 +403,11 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
           <tr key={`${c.bkey}-${c.key}`} className="cursor-pointer" onClick={() => open(c.bkey)}>
             <td className="px-3 py-2 tabular-nums">{c.id ? <CellLink id={c.id}>{c.code}</CellLink> : (c.code || "—")}</td>
             <td className="px-3 py-2 max-w-[280px] truncate" style={MUTED}>{nameOf(c.bkey)}</td>
-            <td className="px-3 py-2 text-right tabular-nums" style={{ color: red(c) }}>{n0(c.audits)}</td>
+            <td className="px-3 py-2 text-right tabular-nums" style={{ color: ink(c) }}>{n0(c.audits)}</td>
             <td className="px-3 py-2 text-right tabular-nums">{c.audits ? pct1(c.min) : "—"}</td>
             <td className="px-3 py-2 text-right tabular-nums">{c.audits ? pct1(c.max) : "—"}</td>
             <td className="px-3 py-2 text-right tabular-nums font-semibold" title={c.audits ? undefined : T.krNoAudit}
-              style={{ color: red(c) }}>{pct1(c.pct)}</td>
+              style={{ color: ink(c) }}>{pct1(c.pct)}</td>
           </tr>
         ))}
       </tbody>
@@ -437,11 +438,10 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
             <td className="px-3 py-2 max-w-[320px]"><NameCell x={x} T={T} tl={tl} /></td>
             <td className="px-3 py-2 text-center" style={MUTED}>{shiftOf(x, T)}</td>
             <td className="px-3 py-2 text-right tabular-nums">{n0(x.kru.cells)}</td>
-            <td className="px-3 py-2 text-right tabular-nums"
-              style={{ color: x.kru.audited < x.kru.cells ? "var(--status-bad)" : undefined }}>{n0(x.kru.audited)}</td>
+            <td className="px-3 py-2 text-right tabular-nums">{n0(x.kru.audited)}</td>
             <td className="px-3 py-2 text-right tabular-nums">{n0(x.kru.audits)}</td>
             <td className="px-3 py-2 text-right tabular-nums font-semibold"
-              title={x.kru.value == null ? T.krNoCells : undefined}>{pct1(x.kru.value)}</td>
+              title={x.kru.value != null ? undefined : x.kru.cells ? T.krNoneAudited : T.krNoCells}>{pct1(x.kru.value)}</td>
             <td className="px-3 py-1.5 text-center"><Verdict x={x.kru} T={T} /></td>
           </tr>
         ))}
@@ -451,7 +451,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
 
   return (
     <>
-      <Summary value={n0(passed)} label={fill(T.krSum, { of: n0(list.length) })}
+      <Summary value={n0(passed)} label={fill(T.krSum, { of: n0(judged) })}
         meta={[
           ruleTextOf(data?.rule, "kru", T),
           monthMeta(data, T),

@@ -46,7 +46,7 @@ const PLACES = new Set(["mentoring", "payout"]);
 // reads WRONG, not merely old: on 16 Dec 2026 October's KRU tab said «not read
 // yet» off an answer saved before the KRU rule existed, while October's audits
 // had been read on 3 Dec. Bump it whenever `brigadirs_kpi.board` changes shape.
-const SHAPE = "v2";
+const SHAPE = "v3";   // v3 (22 Dec 2026): an unaudited cell has no KRU figure — v2 kept it at 0
 
 export default function BrigadirsKpi() {
   const { t, lang } = useLang();

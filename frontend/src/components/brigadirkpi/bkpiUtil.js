@@ -31,12 +31,13 @@ export const GATE_INK = { pass: GREEN, fail: RED, nodata: SLATE };
 
 // A brigadir's result group: every counted gate passed · some · none (and at
 // least one failed) · no figure on any counted gate. The board's tiles press
-// «all» and «none».
+// «all» and «none». KRU with none of the brigadir's cells audited is no gate of
+// theirs (the server leaves it out of the result — `of` is 3).
 
 export function groupOf(row, live) {
-  const states = live.map((k) => gateOf(row, k, live));
+  const states = live.map((k) => gateOf(row, k, live)).filter((s, i) => !(live[i] === "kru" && s === "nodata"));
   const passed = states.filter((s) => s === "pass").length;
-  if (live.length && passed === live.length) return "all";
+  if (states.length && passed === states.length) return "all";
   if (passed > 0) return "some";
   return states.includes("fail") ? "none" : "nodata";
 }
@@ -66,14 +67,12 @@ export const ruleTextOf = (rule, key, T) => {
 
 // The scale a strip and a gauge are drawn on — taken from the RULE, never from
 // the month's values, so a dot sits in the same place every month. Turnover
-// runs 0 → twice its maximum (at least 100%); OKK runs from 20 points under
-// its minimum (in tens, at most 50) to 100; KRU the whole 0 → 100, since an
-// unaudited cell counts 0% and pulls a brigadir far below the line. A value
-// past either end is pinned to it and says so.
+// runs 0 → twice its maximum (at least 100%); OKK and KRU run from 20 points
+// under their minimum (in tens, at most 50) to 100. A value past either end is
+// pinned to it and says so.
 export function domainOf(rule, key) {
   const t = thresholdOf(rule, key);
   if (key === "turnover") return [0, Math.max(100, Math.ceil((t * 2) / 10) * 10)];
-  if (key === "kru") return [0, 100];
   return [Math.max(0, Math.min(50, Math.floor((t - 20) / 10) * 10)), 100];
 }
 

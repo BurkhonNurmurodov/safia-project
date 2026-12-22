@@ -153,7 +153,7 @@ function KruPart({ T, row, data }) {
       <Headline value={k.value} x={k} T={T} lines={[
         fill(T.threshold, { rule: ruleTextOf(data?.rule, "kru", T) }),
         k.cells ? fill(T.bdKrFacts, { c: n0(k.cells), a: n0(k.audited), n: n0(k.audits) }) : T.krNoCells,
-        k.audited < k.cells ? T.krZeroNote : null,
+        !k.cells ? null : !k.audited ? T.krNoneAudited : k.audited < k.cells ? T.krSkipNote : null,
       ]} />
       <Section icon={LayoutGrid} title={T.cellsOf} count={n0(cells.length)}>
         {cells.length === 0 ? <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.krNoCells}</p> : (
@@ -165,7 +165,7 @@ function KruPart({ T, row, data }) {
                 <td className="px-3 py-1.5 text-right tabular-nums">{c.min == null ? "—" : pct1(c.min)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{c.max == null ? "—" : pct1(c.max)}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums font-semibold"
-                  style={{ color: c.audits ? undefined : "var(--status-bad)" }}
+                  style={{ color: c.audits ? undefined : "var(--text-3)" }}
                   title={c.audits ? undefined : T.krNoAudit}>{pct1(c.pct)}</td>
               </tr>
             ))}

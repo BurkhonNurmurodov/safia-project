@@ -1463,17 +1463,15 @@ so a value saved under the July rule cannot bend this one.
   the audit KPI's rule (`tech_audit.division_keys`); AXO's areas are nobody's,
   and on one cell a date with one score is ONE audit (KRU writes a department's
   audit onto a row per cell). A cell's month = the average of its audits (two
-  decimals, as the panel prints). A brigadir = the PLAIN average of ALL their
-  cells, **a cell with no KRU audit counting 0 %** (the operator's pick of
-  three: skip it · yes · 0 %). Their cells = the cells their turnover counts
-  (somebody working there or leaving it that month) plus any cell KRU audited;
-  archived and KPI-off cells are out — a cell of nobody is not one KRU could
-  audit, and counting it 0 % would only punish an empty register row.
-  **YES at 80.0 % or above.** No cell → no figure (NO). A month the panel was
+  decimals, as the panel prints). A brigadir = the PLAIN average of their
+  AUDITED cells (since 2026-12-22, the section «An unaudited cell is not
+  counted» below; for its first six days the rule counted a cell with no KRU
+  audit as 0 %, the operator's pick of three then: skip it · yes · 0 %).
+  Their cells = the cells their turnover counts (somebody working there or
+  leaving it that month) plus any cell KRU audited; archived and KPI-off cells
+  are out. **YES at 80.0 % or above.** A month the panel was
   never read (or its login refused) leaves KRU uncounted for everybody
   (`kpis[].live` false, the tab says why) rather than 0 % everywhere.
-  Consequence to know: early in a month most cells have no KRU audit yet, so
-  the running figure starts low and climbs as KRU audits.
 - **DKK — the quality register's ЖАЛОБЫ** (the key stays `okk`; the label is
   «DKK»): every record of the month, **every source** (production, guest,
   store — the operator's pick over guest + store only) and **hair included**,
@@ -1486,8 +1484,33 @@ so a value saved under the July rule cannot bend this one.
   passes), KRU is a gate on the board, the ring and the ranking, its tab lists
   each brigadir's cells · audited cells · audits · figure, and a row's dialog
   has a KRU part — each cell, its audits, lowest, highest and its month (an
-  unaudited cell red at 0 %). The workbook's KRU column carries the figure.
+  unaudited cell «—»). The workbook's KRU column carries the figure.
   Tested by `tests/test_brigadirs_kpi_rule.py`.
+
+## «Brigadirlar KPI» — an unaudited cell is not counted in KRU (2026-12-22)
+
+The operator, after the list of cells no KRU audit reached in October,
+November and December: «Do not count 0 on the cells without any audit in a
+month anywhere. First report me where do you score 0 on these cells.» Told the
+three places (KRU here · the leaders' total on «Liderlar KPI» · a fine on a
+cell with no technical audit, «Jarimalar»), they answered «Fix only 1 for
+now» — this one. The other two stand as they were ruled.
+
+- **A cell with no KRU audit in the month has no figure** (`_kru_cell` `pct`
+  None, «—» on the page) and is not in its brigadir's average (`_kru_of`). An
+  audit that scored 0 % is still a real 0.
+- **A brigadir with no audited cell at all**: KRU is left out of their result —
+  the criteria passed ÷ the other three (`of` = 3 on the row, «2 / 3»,
+  0 · 33 · 67 %) — never a «no». The row, the panel and the KRU tab say why
+  (`krNoneAudited`); «Hammasidan o'tdi» judges them by the criteria they have.
+  Places go by the result in % (`_place`), no longer by the count of yeses.
+- **Every month moves**, October and November too: nothing here is stored.
+- **Known, told to the operator before the change**: with the zeros nobody
+  passed KRU (10–79 %); without them all 20 shift brigadirs with an audited
+  cell pass 80 % in each of the three months (80–97 %), so KRU as it stands
+  separates nobody. The line (`kru.min`) is theirs to move.
+- The gauge's scale for KRU starts at 50 % like DKK's (it ran from 0 only
+  because the zeros pulled brigadirs there). `SHAPE` is «v3».
 
 ## «Brigadirlar KPI» looks like «Liderlar KPI» (`/brigadirs-kpi`, 2026-12-16)
 

@@ -90,7 +90,7 @@ function GateBlock({ k, row, prevRow, data, live, T, on, setActive, onOpen }) {
   }
   let why = null;
   if (state === "nodata") {
-    why = k === "turnover" ? (row.turnover ? T.noPeople : T.tvPast) : k === "kru" ? T.krNoCells : T.noRecords;
+    why = k === "turnover" ? (row.turnover ? T.noPeople : T.tvPast) : k === "kru" ? (row.kru?.cells ? T.krNoneAudited : T.krNoCells) : T.noRecords;
   } else if (state === "pending") {
     const r = rule[k];
     why = k === "kru" ? T.krNotRead
@@ -172,8 +172,8 @@ export default function BkpiPanel({ row, prevRow, data, live, T, onOpen }) {
           <p className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>{fill(T.bdRingCap, { n: passed, of: row.of ?? 4, pct: row.pct ?? 0 })}</p>
           {prevPassed != null && (
             <p className="text-xs mt-1 inline-flex items-center gap-1.5" style={{ color: "var(--text-3)" }}>
-              {fill(T.bdPrevResult, { n: prevPassed, of: row.of ?? 4 })}
-              <Delta d={passed - prevPassed} title={T.bdVsPrev} />
+              {fill(T.bdPrevResult, { n: prevPassed, of: prevRow.of ?? 4 })}
+              {(prevRow.of ?? 4) === (row.of ?? 4) && <Delta d={passed - prevPassed} title={T.bdVsPrev} />}
             </p>
           )}
         </div>

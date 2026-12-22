@@ -1,5 +1,6 @@
 """«Brigadirlar KPI» (`/brigadirs-kpi`) — the brigadirs' monthly KPI: four
-yes / no criteria at 25% each, the result = the criteria passed × 25%.
+yes / no criteria at 25% each, the result = the criteria passed × 25% (÷ 3
+for a brigadir KRU audited nothing of, see KRU below).
 
 Built on 2026-11-02 from HR's July 2026 workbook; **the rule is the operator's
 of 2026-12-16** («Ok, now we build Brigadirs' KPI. They have 4 categories.
@@ -21,11 +22,14 @@ sum»), which replaced the July one. What this module answers:
   panel prints), placed on cells by the technologists' audit rule
   (`tech_audit.division_keys`; AXO's areas on no cell, one date and one score
   on a cell = one audit — KRU's own reading, `tasker_results.by_cell`). A
-  brigadir's figure = the plain average over ALL their cells, **a cell with
-  no KRU audit in the month counting as 0 %** (the operator, 2026-12-16).
-  Their cells = the cells their turnover counts (somebody working there or
-  leaving it that month) plus any cell KRU audited; archived and KPI-off
-  cells are out. YES at `kru.min` (80) or above. No cell → no figure (no).
+  brigadir's figure = the plain average of their AUDITED cells: **a cell with
+  no KRU audit in the month has no figure and is not in it** (the operator,
+  2026-12-22: «Do not count 0 on the cells without any audit in a month» — it
+  reversed their 0 % of 2026-12-16). Their cells = the cells their turnover
+  counts (somebody working there or leaving it that month) plus any cell KRU
+  audited; archived and KPI-off cells are out. YES at `kru.min` (80) or
+  above. **No audited cell at all → KRU is left out of that brigadir's
+  result**: the criteria passed ÷ the three others (`of`), never a «no».
   A month the panel was never read leaves KRU uncounted (`kpis[].live`).
 * **DKK (ДКК — the quality department's ЖАЛОБЫ)** — every record of the
   month's quality register (`для свода`, every source: production, guest,
@@ -83,7 +87,7 @@ DEFAULT_RULE = {
     "okk": {"min": 90.0, "skip_hair": False, "no_records": "pass"},
     # Murabbiylik samaradorligi — not described yet; its line is a place-holder.
     "mentoring": {"min": 80.0},
-    # «Min is 80%. If p >= 80% yes» — an unaudited cell counts 0 %.
+    # «Min is 80%. If p >= 80% yes» — over the audited cells only.
     "kru": {"min": 80.0},
 }
 RESOLVED = "done"
@@ -263,19 +267,20 @@ def _kru_month(db: Session, m: date, cmap: dict) -> tuple[dict, dict[str, list[d
 
 
 def _kru_cell(key: str, c: dict, audits: list[dict]) -> dict:
-    """One cell's KRU month: the average of its audits, 0 % with none (the
-    operator, 2026-12-16: an unaudited cell counts as 0 %)."""
+    """One cell's KRU month: the average of its audits, None with none."""
     vals = [a["rating"] for a in audits]
     avg = tech_audit.mean1(vals)
     return {"key": key, "code": c.get("code"), "id": c.get("id"), "audits": len(vals),
-            "avg": avg, "pct": avg if avg is not None else 0.0,
+            "pct": avg,
             "min": min(vals) if vals else None, "max": max(vals) if vals else None}
 
 
 def _kru_of(cells: list[dict], r: dict) -> dict:
-    """A brigadir's KRU: the plain average of their cells' months (`_kru_cell`)."""
-    value = round1(sum(c["pct"] for c in cells) / len(cells)) if cells else None
-    return {"value": value, "cells": len(cells), "audited": sum(1 for c in cells if c["audits"]),
+    """A brigadir's KRU: the plain average of their AUDITED cells' months
+    (`_kru_cell`); an unaudited cell is not in it, none audited → no figure."""
+    pcts = [c["pct"] for c in cells if c["pct"] is not None]
+    value = round1(sum(pcts) / len(pcts)) if pcts else None
+    return {"value": value, "cells": len(cells), "audited": len(pcts),
             "audits": sum(c["audits"] for c in cells),
             "pass": None if value is None else value >= r["min"]}
 
@@ -284,10 +289,10 @@ def _place(rows: list[dict]) -> None:
     """Each row's place by its result, best first. Places never skip a
     number (1, 1, 2 — the leaders' rule, 2026-11-30): brigadirs on the same
     result share one."""
-    levels = sorted({x["passed"] for x in rows}, reverse=True)
+    levels = sorted({x["pct"] for x in rows}, reverse=True)
     at = {v: i + 1 for i, v in enumerate(levels)}
     for x in rows:
-        x["rank"] = at[x["passed"]]
+        x["rank"] = at[x["pct"]]
 
 
 def _quality_rows(db: Session, m: date) -> list:
@@ -434,10 +439,10 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
             "description": _cut(q.description, 220), "action": _cut(q.action, 220),
         })
 
-    # ── KRU: the KRU department's audits, per cell, every cell counted ──────
+    # ── KRU: the KRU department's audits, per cell ──────────────────────────
     # A brigadir's cells are those their turnover counts (somebody working or
     # leaving there this month — a cell of nobody is not a cell KRU could audit)
-    # plus every cell KRU did audit; an unaudited one counts 0 %.
+    # plus every cell KRU did audit; an unaudited one is listed, not counted.
     cmap = turnover.cell_map(db, d)
     kru_src, kru_per = _kru_month(db, m, cmap)
     kru_live = bool(kru_src.get("ok"))
@@ -515,13 +520,16 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         tvr = _turnover_of(cells_of.get(bkey, []), mult, r["turnover"]) if have_tv else None
         okr = _okk_of(okk_counts.get(bkey, {}), r["okk"])
         krr = _kru_of(list(kru_cells.get(bkey, {}).values()), r["kru"]) if kru_live else None
-        # Each yes is 25 %, each no — and a criterion not counted — 0 %.
+        # Each yes is 25 %, each no — and a criterion not counted — 0 %. KRU
+        # with none of the brigadir's cells audited is no «no»: it is left out
+        # and the result is over the other three.
         passed = sum(1 for x in (tvr, okr, krr) if x and x["pass"])
+        of = CRITERIA - (1 if krr and krr["value"] is None else 0)
         rows.append({
             "key": bkey, **ident,
             "cell_count": live_cells.get(bkey, 0),
             "turnover": tvr, "okk": okr, "mentoring": None, "kru": krr,
-            "passed": passed, "of": CRITERIA, "pct": round(passed / CRITERIA * 100),
+            "passed": passed, "of": of, "pct": round(passed / of * 100),
             "payout": None, "_seen": seen,
         })
     _place(rows)
@@ -559,7 +567,7 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         },
         "kru": {
             "source": kru_src,
-            "cells": {k: sorted(v.values(), key=lambda c: (c["pct"], c["code"] or ""))
+            "cells": {k: sorted(v.values(), key=lambda c: (c["pct"] is None, c["pct"] or 0, c["code"] or ""))
                       for k, v in kru_cells.items() if k in shown},
         },
         "notes": {
