@@ -29,7 +29,7 @@ from typing import Optional
 
 from telebot import types
 
-from app import tg_buttons
+from app import test_world_bot, tg_buttons
 from app.config import settings
 from app.models import Admin, Equipment, EquipmentCheck
 from app.services import equipment_clean_day as ecd
@@ -111,8 +111,9 @@ def _cam(text: str, eid: int, shift: int, cam: bool = False) -> types.InlineKeyb
 
 
 def _list_btn(lang: str) -> types.InlineKeyboardButton:
-    # «new»: the list is sent under the notice, which stays as it was sent
-    return types.InlineKeyboardButton(_t(lang, "list"), callback_data="eq:new")
+    # «new»: the list is sent under the notice, which stays as it was sent. The
+    # data names no record, so it says which world sent it (test_world_bot.mark).
+    return types.InlineKeyboardButton(_t(lang, "list"), callback_data=f"eq:new{test_world_bot.mark()}")
 
 
 def account_vids(db, tid: int) -> set[str]:
@@ -171,11 +172,12 @@ def render(items: list[dict], lang: str, page: int = 0, waiting: int = 0):
     for i in owed[page * PER_PAGE:(page + 1) * PER_PAGE]:
         text = _label(i, lang, two)
         kb.add(_cam(text, i["id"], i["shift"]) if i["status"] in _OPEN else tg_buttons.disabled(text))
+    world = test_world_bot.mark()
     if pages > 1:
-        turn = lambda mark, to: (types.InlineKeyboardButton(mark, callback_data=f"eq:list:{to}")  # noqa: E731
+        turn = lambda mark, to: (types.InlineKeyboardButton(mark, callback_data=f"eq:list:{to}{world}")  # noqa: E731
                                  if 0 <= to < pages else tg_buttons.disabled("·"))
         kb.row(turn("‹", page - 1), tg_buttons.disabled(f"{page + 1} / {pages}"), turn("›", page + 1))
-    kb.add(types.InlineKeyboardButton(_t(lang, "refresh"), callback_data=f"eq:list:{page}"))
+    kb.add(types.InlineKeyboardButton(_t(lang, "refresh"), callback_data=f"eq:list:{page}{world}"))
     return "\n".join(lines), kb
 
 

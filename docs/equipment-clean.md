@@ -705,8 +705,9 @@ send from** (`services/equipment_clean_chat.py`).
   clock (`equipment_rounds`).
 - Callbacks: `eq:list:<page>` (the list's own ↻ and ‹ ›, edited in place) and
   `eq:new` («Ro'yxat» under a notice — a new message, the notice stays as it
-  was sent). Handlers `_eq_cmd` / `_eq_callback` in `telegram_bot.py`, beside
-  `/tasks`. Tests: `tests/test_equipment_clean_chat.py`.
+  was sent); the test world's process adds `:t` to both
+  (`test_world_bot.mark`). Handlers `_eq_cmd` / `_eq_callback` in
+  `telegram_bot.py`, beside `/tasks`. Tests: `tests/test_equipment_clean_chat.py`.
 
 ### Default round times — and the rounds' own shift clock (2026-12-16)
 

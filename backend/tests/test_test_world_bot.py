@@ -7,6 +7,8 @@ it decides nothing and reads nothing. The Postgres half runs with
 """
 from __future__ import annotations
 
+import pathlib
+import re
 import unittest
 from unittest import mock
 
@@ -72,7 +74,27 @@ class InertWithoutTheWorld(unittest.TestCase):
         self.assertTrue(test_world_bot._named_record(f"crv:5:{TEST_UNIT}", the))
         self.assertFalse(test_world_bot._named_record("crv:5:101", the))
         self.assertIsNone(test_world_bot._named_record("lt:noop", the))
-        self.assertIsNone(test_world_bot._named_record("eq:list:0", the))
+        self.assertTrue(test_world_bot._named_record(f"fc:{TEST_UNIT}:-", the))
+        self.assertFalse(test_world_bot._named_record("fc:101:2026-12-23", the))
+        # a list of machines names no record: the child marks its own
+        self.assertTrue(test_world_bot._named_record("eq:list:0:t", the))
+        self.assertTrue(test_world_bot._named_record("eq:new:t", the))
+        self.assertFalse(test_world_bot._named_record("eq:list:0", the))
+        self.assertFalse(test_world_bot._named_record("eq:new", the))
+
+    def test_the_child_marks_its_equipment_buttons(self):
+        from app.services import equipment_clean_chat as chat
+        items = [{"id": i, "shift": 1, "round": 1, "rounds": [1], "status": "none", "name": f"M{i:02d}"}
+                 for i in range(chat.PER_PAGE + 1)]
+
+        def sent():
+            _, kb = chat.render(items, "uz")
+            rows = kb.keyboard + chat.reminder_kb([("M", 1, 1)], "uz").keyboard
+            return [b.callback_data for r in rows for b in r if getattr(b, "callback_data", None)]
+        with test_world.using(test_world.REAL):
+            self.assertEqual(sent(), ["eq:list:1", "eq:list:0", "eq:new"])
+        with test_world.using(test_world.TEST):
+            self.assertEqual(sent(), ["eq:list:1:t", "eq:list:0:t", "eq:new:t"])
 
     def test_a_broadcast_step_stays_real_without_a_look_at_the_profile(self):
         """22 Dec 2026: Shahzoda Maxmurova holds «Xabarnoma» on a real profile;
@@ -85,6 +107,51 @@ class InertWithoutTheWorld(unittest.TestCase):
             self.assertFalse(test_world_bot.route(_cb(HOLDER, "bc:cont")))
             self.assertFalse(test_world_bot.route(_cb(HOLDER, "bc:cancel")))
         eng.connect.assert_not_called()
+
+    def test_what_belongs_to_no_profile_stays_real(self):
+        the = test_world.Ids(plants=(2,), units=(TEST_UNIT,), profiles=(12,), tids=(HOLDER,))
+        with mock.patch.object(test_world, "ids", return_value=the), \
+                mock.patch("app.database.engine") as eng:
+            for d in ("oq:a:abc", "oq:door:off", "sg:b:4", "areg:3", "lang:ru",
+                      "pn:all", "acr:apply:1", "mrr:all:1"):
+                self.assertFalse(test_world_bot.route(_cb(HOLDER, d)), d)
+            for part in ({"contact": {"phone_number": "998", "user_id": HOLDER}},
+                         {"web_app_data": {"data": "{}", "button_text": "x"}}):
+                up = _photo(HOLDER)
+                up["message"].update(part)
+                self.assertFalse(test_world_bot.route(up), part)
+        eng.connect.assert_not_called()
+
+
+class EveryButtonIsPlaced(unittest.TestCase):
+    """A button this module does not know follows the active profile — the bug
+    of 22 Dec 2026 (an approval card answered «already reviewed» and nothing
+    was approved). So a new one must be placed: REAL_BUTTONS, ROWS, or a rule of
+    its own in `_named_record`."""
+
+    def test_every_prefix_the_bot_answers(self):
+        app = pathlib.Path(test_world_bot.__file__).parent
+        answered = set()
+        for f in app.rglob("*.py"):
+            for line in re.findall(r"@bot\.callback_query_handler\((.*)\)", f.read_text(encoding="utf-8")):
+                found = (re.findall(r'startswith\("(\w+):"\)', line)
+                         or re.findall(r'"(\w+)"', line.partition(" in (")[2]))
+                self.assertTrue(found, f"{f.name}: cannot read the prefix of {line}")
+                answered.update(found)
+        self.assertGreaterEqual(len(answered), 18)
+        placed = (test_world_bot.REAL_BUTTONS | {k.partition(":")[0] for k in test_world_bot.ROWS}
+                  | {"lt", "crv", "fc", "eq"})
+        self.assertEqual(answered, placed)
+
+    def test_every_approval_kind(self):
+        from app.approvals import _CODE_KIND
+        self.assertEqual({k[3:] for k in test_world_bot.ROWS if k.startswith("ap:")},
+                         set(_CODE_KIND) | {"reg"})
+
+    def test_every_row_can_tell_its_world(self):
+        for table, column, _ in test_world_bot.ROWS.values():
+            ties = [k for _, k in test_world.links()[table] if k != "emp"]
+            self.assertTrue(ties, table)
 
 
 class BroadcastPickerStaysReal(unittest.TestCase):
@@ -188,7 +255,7 @@ class RoutesByTheActingProfile(unittest.TestCase):
     def test_active_test_profile_goes_to_the_child(self):
         self._active(2)
         self.assertTrue(test_world_bot.route(_cmd(HOLDER)))
-        self.assertTrue(test_world_bot.route(_cb(HOLDER, "eq:list:0")))
+        self.assertTrue(test_world_bot.route(_cb(HOLDER, "lt:noop")))
         self.assertTrue(test_world_bot.route(_photo(HOLDER)))
 
     def test_switched_back_stays_real(self):
@@ -230,6 +297,96 @@ class RoutesByTheActingProfile(unittest.TestCase):
             self.assertTrue(test_world_bot.route(_cb(HOLDER, "nm:999")))  # unknown → active
         finally:
             self._sql("DELETE FROM signin_requests")
+
+    # what a button's data starts with → the column tying the row it names to a
+    # world, and that column's value on a real row and on a test one
+    _TIED = {
+        "lp:ok": ("leader_id", 11, 12),
+        "ad:ok": ("leader_id", 11, 12),
+        "cac": ("created_key", "guest:5", "leader:12"),
+        "fa:ok": ("manager_id", 101, TEST_UNIT),
+        "fr:y": ("profile_key", "leader:11", "leader:12"),
+        "nm": ("profile_key", "leader:11", "leader:12"),
+        "ap:reg:a": ("role_id", 101, TEST_UNIT),
+        "ap:er:a": ("manager_id", 101, TEST_UNIT),
+        "ap:eb:r": ("manager_id", 101, TEST_UNIT),
+        "ap:hr:a": ("manager_id", 101, TEST_UNIT),
+        "ap:lv:a": ("manager_id", 101, TEST_UNIT),
+        "ap:lb:r": ("manager_id", 101, TEST_UNIT),
+        "ap:ll:a": ("leader_profile_id", 11, 12),
+        "ap:ld:a": ("leader_id", 11, 12),
+    }
+
+    def _put(self, table, **vals):
+        """One row, every other required column filled with something."""
+        from app.database import Base
+        from sqlalchemy import Boolean, Date, DateTime, Integer
+        for col in Base.metadata.tables[table].columns:
+            if col.nullable or col.name in vals or col.server_default is not None:
+                continue
+            t = col.type
+            vals[col.name] = (False if isinstance(t, Boolean) else 1 if isinstance(t, Integer)
+                              else "2026-12-21" if isinstance(t, (Date, DateTime))
+                              else "{}" if "JSON" in str(t) else "x")
+        self._sql(f"INSERT INTO {table} ({', '.join(vals)}) VALUES ({', '.join(':' + k for k in vals)})", **vals)
+
+    def test_a_card_goes_where_its_record_lives(self):
+        """Whichever profile is active: a real approval is decided on the real
+        side, a card of the test world on the test side."""
+        key = {d: ":".join(d.split(":")[:2 if d.startswith("ap:") else 1]) for d in self._TIED}
+        self.assertEqual(set(key.values()), set(test_world_bot.ROWS))         # none left out
+        own = {"leader_late_proofs": "day_id", "leader_ai_disputes": "ref"}   # unique per row
+        for ref in (900, 901):
+            self._put("leader_task_days", id=ref, leader_id=11, date=f"2026-12-{ref - 880}")
+        self.addCleanup(self._sql, "DELETE FROM leader_task_days WHERE id IN (900, 901)")
+        for start, (tie, real, test) in self._TIED.items():
+            table, column, _ = test_world_bot.ROWS[key[start]]
+            try:
+                for ref, val, is_test in ((900, real, False), (901, test, True)):
+                    row = {"id": ref, tie: val}
+                    if column != "id":
+                        row[column] = f"b{ref}"
+                    if table in own:
+                        row[own[table]] = ref
+                    if table == "telegram_user_roles":
+                        row["role"] = "leader"
+                    self._put(table, **row)
+                    data = f"{start}:{row[column]}"
+                    for active in (1, 2):
+                        self._active(active)
+                        self.assertIs(test_world_bot.route(_cb(HOLDER, data)), is_test, (data, active))
+                self._active(2)
+                self.assertTrue(test_world_bot.route(_cb(HOLDER, f"{start}:999")), start)  # gone → active
+            finally:
+                self._sql(f"DELETE FROM {table} WHERE id IN (900, 901)")
+
+    def test_a_card_costs_nobody_their_open_capture(self):
+        self._active(2)
+        self._capture(12)
+        self._put("edit_requests", id=900, manager_id=101)
+        try:
+            self.assertFalse(test_world_bot.route(_cb(HOLDER, "ap:er:a:900")))
+            self.assertFalse(test_world_bot.route(_cb(HOLDER, "eq:new")))
+            self.assertEqual(self._sql("SELECT count(*) FROM leader_task_captures").scalar(), 1)
+            self.assertTrue(test_world_bot.route(_photo(HOLDER)))     # the photos still land there
+        finally:
+            self._sql("DELETE FROM edit_requests WHERE id = 900")
+
+    def test_a_number_typed_for_a_registration_stays_real(self):
+        self._active(2)
+        self._sql("INSERT INTO telegram_user_roles (id, telegram_id, role, role_id, full_name, status)"
+                  " VALUES (900, :t, 'admin', 3, 'Free Admin', 'pending')", t=HOLDER)
+        try:
+            self.assertFalse(test_world_bot.route(_cmd(HOLDER, "901234567")))
+            self.assertTrue(test_world_bot.route(_cmd(HOLDER, "/tasks")))
+            self._capture(12)                                         # a checklist reason comes first
+            self.assertTrue(test_world_bot.route(_cmd(HOLDER, "sabab")))
+            self._sql("DELETE FROM leader_task_captures")
+            self._sql("UPDATE telegram_users SET phone = '+1' WHERE telegram_id = :t", t=HOLDER)
+            self.assertTrue(test_world_bot.route(_cmd(HOLDER, "901234567")))
+        finally:
+            self._sql("DELETE FROM telegram_user_roles WHERE id = 900")
+            self._sql("UPDATE telegram_users SET phone = NULL WHERE telegram_id = :t", t=HOLDER)
 
     def test_photos_follow_the_open_capture(self):
         self._active(1)
