@@ -183,6 +183,36 @@ _MED_CHECK_STRINGS: dict[str, tuple[str, str]] = {
            "📅 {date}"),
 }
 
+# The guest's daily «Tibbiy ko'rik» message (services/med_notice.py, 09:00): the
+# counts alone, worded for a bell read later in the day — «this morning», never
+# «now». `floor` None = the morning's attendance was not read, and its row drops.
+_MED_CHECK_GUEST_STRINGS: dict[str, tuple[str, str]] = {
+    "uz": ("Tibbiy ko'rik — kunlik hisobot",
+           "🔴 Ertalab ishda edi, ko'rigi yaroqsiz: {floor}\n"
+           "🔴 Ko'rigi yaroqsiz, jami: {red}\n"
+           "🟠 Muddat o'tdi — bugun borsin: {late}\n"
+           "🟡 Yaqin kunlarda borsin: {soon}\n"
+           "📅 {date}"),
+    "uz_cyrl": ("Тиббий кўрик — кунлик ҳисобот",
+                "🔴 Эрталаб ишда эди, кўриги яроқсиз: {floor}\n"
+                "🔴 Кўриги яроқсиз, жами: {red}\n"
+                "🟠 Муддат ўтди — бугун борсин: {late}\n"
+                "🟡 Яқин кунларда борсин: {soon}\n"
+                "📅 {date}"),
+    "ru": ("Медосмотр — отчёт за день",
+           "🔴 Утром на работе с истёкшим осмотром: {floor}\n"
+           "🔴 Осмотр истёк, всего: {red}\n"
+           "🟠 Срок прошёл — сегодня: {late}\n"
+           "🟡 В ближайшие дни: {soon}\n"
+           "📅 {date}"),
+    "en": ("Medical check — daily report",
+           "🔴 At work this morning with an expired check: {floor}\n"
+           "🔴 Expired, total: {red}\n"
+           "🟠 Deadline passed — go today: {late}\n"
+           "🟡 In the next few days: {soon}\n"
+           "📅 {date}"),
+}
+
 _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     # A unit changed brigadir (2026-10-24, services/brigadir_change_oct24): to
     # the unit's leaders (`unit` = the unit's OLD name, i.e. the brigadir who
@@ -493,6 +523,7 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "med_check_leader": _MED_CHECK_STRINGS,
     "med_check_unit": _MED_CHECK_STRINGS,
+    "med_check_guest": _MED_CHECK_GUEST_STRINGS,
     "day_closed": {
         "uz": ("Kun yopildi", "Sana: {date} | Yopdi: {closer_name}"),
         "uz_cyrl": ("Кун ёпилди", "Сана: {date} | Ёпди: {closer_name}"),

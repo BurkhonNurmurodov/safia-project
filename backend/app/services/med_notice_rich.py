@@ -18,6 +18,9 @@ worker; a brigadir's tallies each cell, names the 🔴 and 🟠 workers only and
 leaves the 🟡 names with the leaders — six cells of names would run to 40 rows.
 
 Three columns and short names, as in the day digest: it is read on a phone.
+
+The GUEST's message (`guest_body`, 2026-12-22) is the plant in one screen: the
+workers inside now whose check has ended, by name, then a tally per brigadir.
 """
 from __future__ import annotations
 
@@ -33,6 +36,9 @@ ICON = {"red": "🔴", "late": "🟠", "soon": "🟡"}
 # More than this many names in one group and the rest are a «+ N more» line:
 # a message stays readable and inside what Telegram takes.
 CAP = 15
+# The guest's table names this many brigadirs, the worst first, and folds the
+# rest into one row with their sums. One left over is named, not folded.
+UNITS_CAP = 8
 
 _MONTHS = {
     "uz": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust",
@@ -75,6 +81,19 @@ L = {
         "soon_line": "🟡 {n} xodim {d} kun ichida borishi kerak — ro'yxati liderlarda.",
         "quote": "Klinikaga borgan xodimni ilovada «Klinikaga bordi» deb belgilang — u ro'yxatdan chiqadi.",
         "btn": "Ro'yxatni ochish",
+        "g_red": "Tibbiy ko'rik — {n} xodim ishda, ko'rigi yaroqsiz",
+        "g_ok": "Tibbiy ko'rik — ko'rigi tugagan xodim ishda yo'q",
+        "g_blind": "Tibbiy ko'rik — {n} xodimning ko'rigi yaroqsiz",
+        "g_day": "Kun", "g_total": "Yaroqsiz, jami", "g_yday": "kecha {n}",
+        "g_worked": "Kecha ko'riksiz ishladi", "g_went": "Kecha klinikaga bordi",
+        "g_floor": "Hozir ishda — klinikaga",
+        "g_away": "Ko'rigi yaroqsiz {n} xodim hozir ishda emas.",
+        "g_nolive": "⚠️ Kim ishda ekani noma'lum: bugungi davomat hali o'qilmagan.",
+        "g_units": "Brigadirlar bo'yicha", "g_unit": "Brigadir", "g_nounit": "Brigadiri yo'q",
+        "g_more": "+ yana {n} brigada",
+        "g_legend": "🔴 ko'rigi yaroqsiz · 🟠 bugun borsin · 🟡 {d} kun ichida",
+        "g_overdue": "⏳ Natija kutilmoqda: {n} xodim, {m} tasi {d} kundan oshdi",
+        "g_nodate_in": "Verifix'da sanasi yo'q: {n} xodim, {m} tasi hozir ishda",
     },
     "uz_cyrl": {
         "title": "Тиббий кўрик — {n} ходим",
@@ -93,6 +112,19 @@ L = {
         "soon_line": "🟡 {n} ходим {d} кун ичида бориши керак — рўйхати лидерларда.",
         "quote": "Клиникага борган ходимни иловада «Клиникага борди» деб белгиланг — у рўйхатдан чиқади.",
         "btn": "Рўйхатни очиш",
+        "g_red": "Тиббий кўрик — {n} ходим ишда, кўриги яроқсиз",
+        "g_ok": "Тиббий кўрик — кўриги тугаган ходим ишда йўқ",
+        "g_blind": "Тиббий кўрик — {n} ходимнинг кўриги яроқсиз",
+        "g_day": "Кун", "g_total": "Яроқсиз, жами", "g_yday": "кеча {n}",
+        "g_worked": "Кеча кўриксиз ишлади", "g_went": "Кеча клиникага борди",
+        "g_floor": "Ҳозир ишда — клиникага",
+        "g_away": "Кўриги яроқсиз {n} ходим ҳозир ишда эмас.",
+        "g_nolive": "⚠️ Ким ишда экани номаълум: бугунги давомат ҳали ўқилмаган.",
+        "g_units": "Бригадирлар бўйича", "g_unit": "Бригадир", "g_nounit": "Бригадири йўқ",
+        "g_more": "+ яна {n} бригада",
+        "g_legend": "🔴 кўриги яроқсиз · 🟠 бугун борсин · 🟡 {d} кун ичида",
+        "g_overdue": "⏳ Натижа кутилмоқда: {n} ходим, {m} таси {d} кундан ошди",
+        "g_nodate_in": "Verifix'да санаси йўқ: {n} ходим, {m} таси ҳозир ишда",
     },
     "ru": {
         "title": "Медосмотр — {n} сотр.",
@@ -111,6 +143,19 @@ L = {
         "soon_line": "🟡 {n} сотр. должны пройти в ближайшие {d} дн. — список у лидеров.",
         "quote": "Когда сотрудник сходил в клинику, отметьте в приложении «Был в клинике» — он уйдёт из списка.",
         "btn": "Открыть список",
+        "g_red": "Медосмотр — {n} сотр. на работе без действующего осмотра",
+        "g_ok": "Медосмотр — с истёкшим осмотром на работе никого нет",
+        "g_blind": "Медосмотр — {n} сотр. без действующего осмотра",
+        "g_day": "День", "g_total": "Осмотр истёк, всего", "g_yday": "вчера {n}",
+        "g_worked": "Вчера без осмотра", "g_went": "Вчера в клинике",
+        "g_floor": "Сейчас на работе — в клинику",
+        "g_away": "Сотр. с истёкшим осмотром не на работе сейчас: {n}.",
+        "g_nolive": "⚠️ Кто на работе, неизвестно: сегодняшняя посещаемость ещё не прочитана.",
+        "g_units": "По бригадирам", "g_unit": "Бригадир", "g_nounit": "Без бригадира",
+        "g_more": "+ ещё бригад: {n}",
+        "g_legend": "🔴 осмотр истёк · 🟠 пройти сегодня · 🟡 в ближайшие {d} дн.",
+        "g_overdue": "⏳ Ждут результата: {n} сотр., из них дольше {d} дн.: {m}",
+        "g_nodate_in": "Нет даты в Verifix: {n} сотр., из них сейчас на работе: {m}",
     },
     "en": {
         "title": "Medical check — {n} workers",
@@ -129,6 +174,19 @@ L = {
         "soon_line": "🟡 {n} workers must go within {d} days — the leaders have the names.",
         "quote": "Once a worker has been to the clinic, mark «Went to the clinic» in the app — they leave the list.",
         "btn": "Open the list",
+        "g_red": "Medical check — {n} at work without a valid check",
+        "g_ok": "Medical check — nobody at work with an expired check",
+        "g_blind": "Medical check — {n} without a valid check",
+        "g_day": "Day", "g_total": "Expired, total", "g_yday": "yesterday {n}",
+        "g_worked": "Yesterday, no check", "g_went": "Yesterday, at clinic",
+        "g_floor": "At work now — to the clinic",
+        "g_away": "With an expired check and not at work now: {n}.",
+        "g_nolive": "⚠️ Who is at work is not known: today's attendance has not been read yet.",
+        "g_units": "By brigadir", "g_unit": "Brigadir", "g_nounit": "No brigadir",
+        "g_more": "+ {n} more units",
+        "g_legend": "🔴 expired · 🟠 go today · 🟡 within {d} days",
+        "g_overdue": "⏳ Awaiting result: {n}, {m} of them over {d} days",
+        "g_nodate_in": "No date in Verifix: {n}, {m} of them at work now",
     },
 }
 
@@ -160,12 +218,14 @@ def short_date(iso: str | None, lang: str) -> str:
     return f"{m} {d.day}" if lang == "en" else f"{d.day} {m}"
 
 
-def day_line(iso: str, shift, lang: str) -> str:
-    """«Seshanba, 22 dekabr · 1-smena» — the day the list is for."""
+def day_line(iso: str, shift, lang: str, short: bool = False) -> str:
+    """«Seshanba, 22 dekabr · 1-smena» — the day the list is for. `short`
+    («22 dek») where the row's label is already long."""
     t = t_of(lang)
     d = date.fromisoformat(iso)
     wd = (_WEEKDAYS.get(lang) or _WEEKDAYS["uz"])[d.weekday()]
-    m = (_MONTHS.get(lang) or _MONTHS["uz"])[d.month - 1]
+    months = _SHORT if short else _MONTHS
+    m = (months.get(lang) or months["uz"])[d.month - 1]
     out = f"{wd}, {m} {d.day}" if lang == "en" else f"{wd}, {d.day} {m}"
     if shift is not None:
         out += f" · {t['shift'].format(n=shift)}"
@@ -322,6 +382,8 @@ def unit_body(p: dict, lang: str = "uz") -> str:
 def classic(p: dict, lang: str = "uz") -> str:
     """The plain HTML a client without rich messages gets: the same groups as
     bullet lines."""
+    if p.get("kind") == "guest":
+        return guest_classic(p, lang)
     t = t_of(lang)
     unit = p.get("kind") == "unit"
     keys = ("red", "late") if unit else ("red", "late", "soon")
@@ -356,3 +418,141 @@ def classic(p: dict, lang: str = "uz") -> str:
         lines.append("")
         lines += [x.replace("<p>", "").replace("</p>", "") for x in extra]
     return "\n".join(lines)
+
+
+# ── the guest's daily message ─────────────────────────────────────────────────
+
+def _guest_head(p: dict, t: dict) -> str:
+    """The heading's words. Nobody with an ended check at all is a calm day even
+    when today's attendance is not read."""
+    if p["floor"]:
+        return f"🔴 {t['g_red'].format(n=len(p['floor']))}"
+    if p["floor"] is None and p["count"]["red"]:
+        return f"🔴 {t['g_blind'].format(n=p['count']['red'])}"
+    return f"🟢 {t['g_ok']}"
+
+
+def _guest_facts(p: dict, t: dict) -> list[tuple[str, str, str]]:
+    """(icon, label, value) — yesterday's figures only where yesterday was kept."""
+    def n(v: int) -> str:
+        return str(v) if v else "—"
+    y = p.get("yday")
+    total = n(p["count"]["red"])
+    out = [("🔴", t["g_total"], (total, t["g_yday"].format(n=y["red"]) if y else ""))]
+    if y:
+        out.append(("🌙", t["g_worked"], (n(y["worked"]), "")))
+    out.append(("🏥", t["g_went"], (n(p["went"]), "")))
+    return out
+
+
+def _guest_units(p: dict, t: dict, lang: str) -> tuple[list[tuple[str, dict]], dict | None]:
+    """([(label, tally)…], the folded rest's sums or None)."""
+    rows = p["units"]
+    shown = names([u["name"] or "" for u in rows], lang)
+    label = [shown.get(u["name"] or "", "") or t["g_nounit"] for u in rows]
+    twice = Counter(label)          # one brigadir may run a unit on each shift
+    named = [(f"{x} · {t['shift'].format(n=u['shift'])}" if twice[x] > 1 and u.get("shift") else x, u)
+             for x, u in zip(label, rows)]
+    if len(named) <= UNITS_CAP + 1:
+        return named, None
+    rest = named[UNITS_CAP:]
+    return named[:UNITS_CAP], {"n": len(rest), **{k: sum(u[k] for _, u in rest)
+                                                 for k in ("red", "late", "soon")}}
+
+
+def _guest_tail(p: dict, t: dict) -> list[str]:
+    out = []
+    if p["waiting"]:
+        out.append(t["g_overdue"].format(n=p["waiting"], m=p["overdue"], d=p["result_days"])
+                   if p["overdue"] else t["waiting"].format(n=p["waiting"]))
+    if p["nodate"]:
+        out.append(t["g_nodate_in"].format(n=p["nodate"], m=p["nodate_in"])
+                   if p["nodate_in"] else t["nodate"].format(n=p["nodate"]))
+    return out
+
+
+def _guest_note(p: dict, t: dict) -> str | None:
+    """The one sentence under the facts when nobody is listed: today's
+    attendance is unread, or where the workers with an ended check are."""
+    if p["floor"] is None and p["count"]["red"]:
+        return t["g_nolive"]
+    if not p["floor"] and p["away"]:
+        return t["g_away"].format(n=p["away"])
+    return None
+
+
+def guest_body(p: dict, lang: str = "uz") -> str:
+    """The guest's message: who is at work now without a valid check, by name,
+    then each brigadir's tally over the whole plant."""
+    t = t_of(lang)
+    facts = [(f"📅 {_esc(t['g_day'])}", _esc(day_line(p["date"], None, lang, short=True)))]
+    for icon, label, (v, note) in _guest_facts(p, t):
+        facts.append((f"{icon} {_esc(label)}", f"<b>{_esc(v)}</b>" + (f" · {_esc(note)}" if note else "")))
+    parts = [f"<h3>{_esc(_guest_head(p, t))}</h3>", _facts(facts)]
+    note = _guest_note(p, t)
+    if note:
+        parts.append(f"<p>{_esc(note)}</p>")
+    floor = p["floor"] or []
+    if floor:
+        shown = names([r["name"] for r in floor], lang)
+        parts.append(f"<h4>🔴 {_esc(t['g_floor'])} · {len(floor)}</h4>")
+        parts.append(_table([(t["th_worker"], "left"), (t["th_cell"], "left"), (t["th_ago"], "right")],
+                            [[_who(r, shown, False), _code(r.get("cell")) or "—",
+                              f"<b>{_esc(days(r['ago'], lang))}</b>"] for r in floor[:CAP]]))
+        if len(floor) > CAP:
+            parts.append(f"<p>{_esc(t['more'].format(n=len(floor) - CAP))}</p>")
+    named, rest = _guest_units(p, t, lang)
+    if named:
+        def n(v: int) -> str:
+            return str(v) if v else "—"
+
+        def row(label: str, u: dict, b: str = "{}") -> list[str]:
+            return [b.format(label)] + [b.format(n(u[k])) for k in ("red", "late", "soon")]
+        trs = [row(_esc(x), u) for x, u in named]
+        if rest:
+            trs.append(row(_esc(t["g_more"].format(n=rest["n"])), rest))
+        trs.append(row(_esc(t["total"]), p["count"], "<b>{}</b>"))
+        parts += [f"<h4>{_esc(t['g_units'])}</h4>",
+                  _table([(t["g_unit"], "left")] + [(ICON[k], "right") for k in ("red", "late", "soon")], trs),
+                  f"<p>{_esc(t['g_legend'].format(d=p['warn_days']))}</p>"]
+    parts += [f"<p>{_esc(x)}</p>" for x in _guest_tail(p, t)]
+    return "\n".join(parts)
+
+
+def guest_classic(p: dict, lang: str = "uz") -> str:
+    """The same message as plain HTML lines."""
+    t = t_of(lang)
+    lines = [f"<b>{_esc(_guest_head(p, t))}</b>", _esc(day_line(p["date"], None, lang)), ""]
+    lines += [f"{icon} {_esc(label)}: <b>{_esc(v)}</b>" + (f" · {_esc(note)}" if note else "")
+              for icon, label, (v, note) in _guest_facts(p, t)]
+    note = _guest_note(p, t)
+    if note:
+        lines += ["", _esc(note)]
+    floor = p["floor"] or []
+    if floor:
+        shown = names([r["name"] for r in floor], lang)
+        lines += ["", f"<b>🔴 {_esc(t['g_floor'])} · {len(floor)}</b>"]
+        for r in floor[:CAP]:
+            cell = f" · {_esc(r['cell'])}" if r.get("cell") else ""
+            lines.append(f"• {_who(r, shown, False)}{cell} — {_esc(days(r['ago'], lang))}")
+        if len(floor) > CAP:
+            lines.append(_esc(t["more"].format(n=len(floor) - CAP)))
+    named, rest = _guest_units(p, t, lang)
+    if named:
+        def tally(u: dict) -> str:
+            return " ".join(f"{ICON[k]} {u[k]}" for k in ("red", "late", "soon") if u[k])
+        lines += ["", f"<b>{_esc(t['g_units'])}</b>"]
+        lines += [f"• {_esc(x)} — {tally(u)}" for x, u in named]
+        if rest:
+            lines.append(f"{_esc(t['g_more'].format(n=rest['n']))} — {tally(rest)}")
+        lines += [f"<b>{_esc(t['total'])}: {tally(p['count'])}</b>",
+                  _esc(t["g_legend"].format(d=p["warn_days"]))]
+    tail = _guest_tail(p, t)
+    if tail:
+        lines += [""] + [_esc(x) for x in tail]
+    return "\n".join(lines)
+
+
+def body(p: dict, lang: str = "uz") -> str:
+    """The rich body of any notice, by whose it is."""
+    return {"leader": leader_body, "unit": unit_body, "guest": guest_body}[p["kind"]](p, lang)

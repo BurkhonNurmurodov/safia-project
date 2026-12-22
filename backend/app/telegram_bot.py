@@ -6568,9 +6568,10 @@ def _buttontest_cmd(message: types.Message):
 
 @bot.message_handler(commands=["medtest"])
 def _medtest_cmd(message: types.Message):
-    """«Tibbiy ko'rik» shift-start notices — today's richest leader list and
-    brigadir list, sent to the admin who asks and nobody else
-    (services/med_notice.send_test_to). Admins only: the lists are real."""
+    """«Tibbiy ko'rik» notices — today's richest leader list and brigadir list,
+    then the guest's 09:00 message, sent to the admin who asks and nobody else
+    (services/med_notice.send_test_to, send_guest_test_to). Admins only: the
+    lists are real."""
     tid = message.from_user.id
     lang = _get_lang(tid)
     if tid not in _admin_ids():
@@ -6578,6 +6579,7 @@ def _medtest_cmd(message: types.Message):
         return
     from app.services import med_notice
     med_notice.send_test_to(tid, lang)
+    med_notice.send_guest_test_to(tid, lang)
 
 
 # ── The call forecast card's old buttons («Tasdiqlash» / «O'zgartirish») ─────

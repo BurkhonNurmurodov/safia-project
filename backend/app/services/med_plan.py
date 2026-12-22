@@ -27,8 +27,7 @@ A trip, like a «Klinikaga bordi» mark, belongs to the `next` date Verifix
 showed when it was made (`for_next`): a new date — the result came — retires
 it without anybody's hand.
 
-Nothing is sent to anybody: notifications wait for top management's word
-(the operator, 2026-12-21).
+The Telegram messages about these people are `med_notice`'s.
 """
 from __future__ import annotations
 
@@ -155,6 +154,14 @@ def put(db: Session, employee_id: str, day: date, next_d: Optional[date], c: dic
 
 # ── the screens ───────────────────────────────────────────────────────────────
 
+def on_floor(r: dict, p: Optional[dict], today_iso: str) -> bool:
+    """A board row that is at work today without a valid check — dated or not —
+    and not already on today's clinic trip (that worker is listed there). `p`
+    is their `presence` entry. «Bugun»'s floor card and the guest's 09:00
+    message (`med_notice.guest_payload`) both ask here."""
+    return bool(p) and not r["valid"] and (r.get("plan") or {}).get("date") != today_iso
+
+
 def today_view(db: Session, scope, *, plants=None, can_mark) -> dict:
     """«Bugun»: the board's rows that matter today — at work without a valid
     check, sent to the clinic today, or due within `SOON_DAYS` — each with
@@ -173,18 +180,16 @@ def today_view(db: Session, scope, *, plants=None, can_mark) -> dict:
         if p is not None:
             present_in.append(r["cell"])
         trip = (r.get("plan") or {}).get("date") == t_iso
-        # On the floor = at work today without a valid check and not already
-        # on today's trip (a worker sent to the clinic is listed there instead).
-        on_floor = p is not None and not r["valid"] and not trip
-        if on_floor and not r["next"]:
+        floor = on_floor(r, p, t_iso)
+        if floor and not r["next"]:
             nodate_in.append(r["cell"])
-            on_floor = False
-        due = bool(not on_floor and not trip and r["next"] and not r.get("visit")
+            floor = False
+        due = bool(not floor and not trip and r["next"] and not r.get("visit")
                    and r["dgo"] is not None and r["dgo"] <= SOON_DAYS)
-        if on_floor or trip or due:
+        if floor or trip or due:
             rows.append({**r, "in": p["in"] if p else None, "here": bool(p and p["here"]),
                          "came": bool(p and p["came"]),
-                         "floor": on_floor, "due": due})
+                         "floor": floor, "due": due})
     return {**head, "rows": rows, "nodate_in": nodate_in, "present_in": present_in,
             "live_at": live_at.isoformat() if live_at else None}
 

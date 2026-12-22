@@ -22,7 +22,14 @@ checked the test on a phone and said «Looks good build it» (2026-12-21):
   the category silences the DM, never the bell.
 
 `send_test_to` stays: today's richest leader list and brigadir list to ONE
-account (`/medtest` in the bot, for an admin).
+account (`/medtest` in the bot, for an admin; the guest's message follows).
+
+**The guest's message, every day at 09:00** (2026-12-22, docs/med-check.md
+«The guest's daily message»): the page's guest profile watches the whole
+plant and has no shift of their own, so they get ONE message about all of it —
+who is at work now without a valid check, then a tally per brigadir
+(`guest_payload`, `guest_sweep`). Sent on calm days and Sundays too. OFF until
+`GUEST_FROM` names its first day.
 
 The groups — what the reader must do TODAY:
 
@@ -45,12 +52,25 @@ from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
 
-FLAG = "med_notice_test_dm_2026_12_21_v1"
+FLAG = "med_notice_guest_test_dm_2026_12_22_v1"
 TASHKENT = ZoneInfo("Asia/Tashkent")
 # A start the sweep missed by more than this is not sent at all: the list is
 # for the start of the shift, and a morning list read at noon is noise.
 GRACE_MIN = 60
-NKEY = {"leader": "med_check_leader", "unit": "med_check_unit"}
+NKEY = {"leader": "med_check_leader", "unit": "med_check_unit", "guest": "med_check_guest"}
+
+# ── the guest's daily message (2026-12-22) ──
+# The first day it goes to the guest. None = switched OFF: the operator sees
+# the test on a phone first (`send_test`, `/medtest`) and names the day.
+GUEST_FROM: Optional[date] = None
+GUEST_AT = 9 * 60          # 09:00 Tashkent, every day
+GUEST_PAGE = "med-check"
+# Who is at work is read off the live day; a read older than this says nothing
+# about «now», and the message must not call an unread morning a calm one.
+LIVE_MAX_MIN = 60
+# …so an unread morning waits this long for the read before the message goes
+# out saying that it is not known.
+GUEST_WAIT_MIN = 30
 
 
 def kind(r: dict) -> Optional[str]:
@@ -151,6 +171,102 @@ def payloads(db: Session) -> tuple[dict, dict]:
     return out_l, out_u
 
 
+# ── the guest: the whole plant, once a day ────────────────────────────────────
+
+def guests(db: Session) -> list:
+    """The guest profiles that read the WHOLE plant's «Tibbiy ko'rik» right now
+    (`page.view.med-check` at «all», the page not denied). Read live, so taking
+    the page away stops the message with it."""
+    from app.capabilities import caps_for_profile, denied_pages_for_profile
+    from app.identity import profile_key
+    from app.models import RoleProfile
+
+    out = []
+    for g in (db.query(RoleProfile).filter(RoleProfile.role == "guest", RoleProfile.ended_on.is_(None))
+              .order_by(RoleProfile.id).all()):
+        key = profile_key("guest", g.id)
+        if (caps_for_profile(db, key).get(f"page.view.{GUEST_PAGE}") == "all"
+                and GUEST_PAGE not in denied_pages_for_profile(db, key)):
+            out.append(g)
+    return out
+
+
+def _live_known(db: Session, now: datetime) -> bool:
+    """Has TODAY's attendance been read within `LIVE_MAX_MIN`?"""
+    from app.services import verifix_live as vl
+    row = vl._row(db, vl._day_key(now.date()))
+    if row is None or not row.data or row.read_at is None:
+        return False
+    at = row.read_at if row.read_at.tzinfo else row.read_at.replace(tzinfo=TASHKENT)
+    return now - at <= timedelta(minutes=LIVE_MAX_MIN)
+
+
+def guest_payload(db: Session, now: Optional[datetime] = None) -> Optional[dict]:
+    """The guest's message for today, over every production cell; None while the
+    Verifix read the board stands on is not there yet.
+
+    `floor` — the workers INSIDE now whose check has ended, not on today's
+    clinic trip; None = not known (today's attendance is not read). `away` —
+    the rest of the ended ones, not at work now. `units` — each brigadir's
+    tally, worst first (a cell with no brigadir is a row of its own, name
+    None). `yday` — yesterday's day record: how many had no valid check, and
+    how many of them worked; the second shift, absent at 09:00, is read there.
+    A worker with no date in Verifix is counted, never listed."""
+    from sqlalchemy import func
+    from app.models import MedDay, MedVisit
+    from app.services import med_check, med_plan
+    from app.services.people import Scope
+
+    now = now or datetime.now(TASHKENT)
+    b = med_check.board(db, Scope(all_=True), can_mark=lambda c: False)
+    if not b.get("ready"):
+        return None
+    cells, units = b["cells"], b["units"]
+    live = _live_known(db, now)
+    pres = med_plan.presence(db)[0] if live else {}
+
+    floor, per = [], {}
+    count = {"red": 0, "late": 0, "soon": 0}
+    waiting = overdue = nodate = nodate_in = away = 0
+    for r in b["rows"]:
+        k = kind(r)
+        at_work = pres.get(r["id"])
+        here = bool(at_work and at_work["here"])
+        if k == "nodate":
+            nodate += 1
+            nodate_in += here
+            continue
+        if r.get("state") in ("waiting", "noresult"):
+            waiting += 1
+            overdue += r["state"] == "noresult"
+        if k not in count:
+            continue
+        count[k] += 1
+        c = cells.get(r["cell"]) or {}
+        per.setdefault(c.get("unit"), {"red": 0, "late": 0, "soon": 0})[k] += 1
+        if k == "red":
+            if not here:
+                away += 1
+            elif med_plan.on_floor(r, at_work, b["today"]):
+                floor.append(_item(r, c.get("code"), k))
+    floor.sort(key=lambda x: (-x["ago"], x["name"]))
+
+    rows = [{"name": (units.get(u) or {}).get("name"), "shift": (units.get(u) or {}).get("shift"), **n}
+            for u, n in per.items()]
+    rows.sort(key=lambda x: (-x["red"], -x["late"], -x["soon"], x["name"] or "~"))
+
+    yday = date.fromisoformat(b["today"]) - timedelta(days=1)
+    n, red, worked = (db.query(func.count(MedDay.cell_id), func.sum(MedDay.dated - MedDay.valid),
+                               func.sum(MedDay.came_expired)).filter(MedDay.day == yday).one())
+    went = db.query(func.count(MedVisit.id)).filter(MedVisit.visit_date == yday).scalar() or 0
+    return {"kind": "guest", "date": b["today"], "warn_days": b.get("warn_days", med_check.WARN_DAYS),
+            "result_days": b.get("result_days", med_check.RESULT_DAYS),
+            "floor": floor if live else None, "away": away, "count": count, "units": rows,
+            "waiting": waiting, "overdue": overdue, "nodate": nodate, "nodate_in": nodate_in,
+            "yday": {"red": int(red or 0), "worked": int(worked or 0)} if n else None,
+            "went": int(went)}
+
+
 # ── the test: one real leader's and one real brigadir's message, to ONE account ──
 
 T = {
@@ -209,7 +325,7 @@ def send_one(chat: int, p: dict, lang: str) -> str:
     from app.services import med_notice_rich as rich
     from app.telegram_bot import send_tg_notification
 
-    body = rich.leader_body(p, lang) if p["kind"] == "leader" else rich.unit_body(p, lang)
+    body = rich.body(p, lang)
     shape = {"kind": None}
     ok = send_tg_notification(
         chat, rich.t_of(lang)["title"].format(n=sum(p["count"].values())), "",
@@ -253,11 +369,78 @@ def send_test_to(chat: int, lang: str = "uz") -> str:
     return summary
 
 
+# What the test says around the guest's message, and who it would go to.
+TG = {
+    "uz": {"intro": ("🧪 Mehmonning kunlik xabari — sinov. Quyidagi xabar bugungi haqiqiy ma'lumot "
+                     "bilan, mehmon uni har kuni 09:00 da oladigan ko'rinishda. Unga hech narsa yuborilmadi."),
+           "sent": "Natija: {a}.", "none": "Verifix hali o'qilmagan — xabar tuzilmadi.",
+           "off": "Mehmonga yuborish hali yoqilmagan.", "on": "Mehmonga {d} dan boshlab yuboriladi.",
+           "to": "Kimga boradi:", "linked": "Telegram ulangan",
+           "unlinked": "Telegram ulanmagan — xabar faqat ilovadagi qo'ng'iroqchada chiqadi",
+           "nobody": "⚠️ Bu sahifani butun zavod bo'yicha ko'radigan mehmon profili topilmadi — xabar hech kimga bormaydi."},
+    "uz_cyrl": {"intro": ("🧪 Меҳмоннинг кунлик хабари — синов. Қуйидаги хабар бугунги ҳақиқий маълумот "
+                          "билан, меҳмон уни ҳар куни 09:00 да оладиган кўринишда. Унга ҳеч нарса юборилмади."),
+                "sent": "Натижа: {a}.", "none": "Verifix ҳали ўқилмаган — хабар тузилмади.",
+                "off": "Меҳмонга юбориш ҳали ёқилмаган.", "on": "Меҳмонга {d} дан бошлаб юборилади.",
+                "to": "Кимга боради:", "linked": "Telegram уланган",
+                "unlinked": "Telegram уланмаган — хабар фақат иловадаги қўнғироқчада чиқади",
+                "nobody": "⚠️ Бу саҳифани бутун завод бўйича кўрадиган меҳмон профили топилмади — хабар ҳеч кимга бормайди."},
+    "ru": {"intro": ("🧪 Ежедневное сообщение гостю — тест. Сообщение ниже собрано на сегодняшних реальных "
+                     "данных: таким гость будет получать его каждый день в 09:00. Гостю ничего не отправлено."),
+           "sent": "Итог: {a}.", "none": "Verifix ещё не прочитан — сообщение не собрано.",
+           "off": "Отправка гостю пока не включена.", "on": "Гостю отправляется с {d}.",
+           "to": "Кому придёт:", "linked": "Telegram привязан",
+           "unlinked": "Telegram не привязан — сообщение появится только в колокольчике приложения",
+           "nobody": "⚠️ Не найден гостевой профиль, который видит эту страницу по всему заводу — сообщение никому не придёт."},
+    "en": {"intro": ("🧪 The guest's daily message — a test. The message below is built on today's real data, "
+                     "as the guest would get it every day at 09:00. Nothing was sent to them."),
+           "sent": "Result: {a}.", "none": "Verifix is not read yet — no message was built.",
+           "off": "Sending to the guest is not switched on yet.", "on": "It goes to the guest from {d}.",
+           "to": "Who gets it:", "linked": "Telegram linked",
+           "unlinked": "no Telegram linked — it would only show in the app's bell",
+           "nobody": "⚠️ No guest profile sees this page for the whole plant — the message would reach nobody."},
+}
+
+
+def send_guest_test_to(chat: int, lang: str = "uz") -> str:
+    """The guest's message on today's data, sent to `chat` alone, then a line
+    saying how it went out, who it would go to and whether their Telegram is
+    linked to the profile."""
+    from app.database import SessionLocal
+    from app.identity import notice_holders, profile_key
+    from app.telegram_bot import bot
+    from app.translit import transliterate
+
+    w, t = TG.get(lang) or TG["uz"], T.get(lang) or T["uz"]
+    with SessionLocal() as db:
+        p = guest_payload(db)
+        to = [(g.name, bool(notice_holders(db, profile_key("guest", g.id)))) for g in guests(db)]
+    bot.send_message(chat, w["intro"])
+    if p is None:
+        res = w["none"]
+    else:
+        try:
+            res = w["sent"].format(a=t[send_one(chat, p, lang)])
+        except Exception:
+            log.exception("med notice: the guest test failed")
+            res = w["sent"].format(a=t["failed"])
+    lines = [res, w["on"].format(d=GUEST_FROM.strftime("%d.%m.%Y")) if GUEST_FROM else w["off"]]
+    if to:
+        lines += [w["to"]] + [f"• {transliterate(n or '', lang) or '—'} — {w['linked' if ok else 'unlinked']}"
+                              for n, ok in to]
+    else:
+        lines.append(w["nobody"])
+    summary = "\n".join(lines)
+    bot.send_message(chat, summary)
+    return summary
+
+
 def send_test() -> None:
-    """Boot step (⚠ TEMPORARY, 2026-12-21): the test to the operator, ONCE —
-    the flag is claimed before anything is sent, so a second worker of a
-    blue-green swap sends nothing. Production only. Delete this function and
-    its calls in BOTH entrypoints once the flag is set; `/medtest` stays."""
+    """Boot step (⚠ TEMPORARY, 2026-12-22): the guest's message to the operator,
+    ONCE — the flag is claimed before anything is sent, so a second worker of a
+    blue-green swap sends nothing. Production only. (On 2026-12-21 it carried
+    the leader's and the brigadir's.) Delete this function and its calls in
+    BOTH entrypoints once the guest's message is running; `/medtest` stays."""
     from app.config import settings
     from app.database import SessionLocal
     from app.models import AppSetting
@@ -277,7 +460,7 @@ def send_test() -> None:
         from app.startup import REPORT_CHAT_BURKHON
         from app.telegram_bot import _get_lang
         chat = REPORT_CHAT_BURKHON
-        out = send_test_to(chat, _get_lang(chat) or "uz")
+        out = send_guest_test_to(chat, _get_lang(chat) or "uz")
         row = db.query(AppSetting).filter_by(key=FLAG).first()
         row.value = f"sent: {out}"[:250]
         db.commit()
@@ -351,6 +534,9 @@ def params_of(p: dict) -> dict:
     read days later must not pass for today's). An empty group is None, so its
     row drops."""
     c = p["count"]
+    if p["kind"] == "guest":
+        return {"floor": None if p["floor"] is None else len(p["floor"]), "red": c["red"] or None,
+                "late": c["late"] or None, "soon": c["soon"] or None, "date": p["date"]}
     return {"n": c["red"] + c["late"] + c["soon"], "red": c["red"] or None,
             "late": c["late"] or None, "soon": c["soon"] or None, "date": p["date"],
             "cells": " · ".join(str(x["code"]) for x in p["cells"]) or None}
@@ -364,10 +550,11 @@ def notify(db: Session, kind: str, target_id: int, p: dict) -> set[int]:
     key = _profile(db, kind, target_id)
     if not key:
         return set()
-    draw = rich.leader_body if kind == "leader" else rich.unit_body
+    # The guest hears every day: a warning only when somebody is at work now.
+    bad = p["floor"] if kind == "guest" else p["count"]["red"]
     return notify_profile(
-        db, key, NKEY[kind], params_of(p), type="warning" if p["count"]["red"] else "info",
-        markup_fn=_markup, rich_fn=lambda lang: draw(p, lang),
+        db, key, NKEY[kind], params_of(p), type="warning" if bad else "info",
+        markup_fn=_markup, rich_fn=lambda lang: rich.body(p, lang),
         html_fn=lambda lang: rich.classic(p, lang), subject=("med_check", "today"))
 
 
@@ -420,7 +607,56 @@ def sweep(now: Optional[datetime] = None) -> dict:
     return res
 
 
+def guest_sweep(now: Optional[datetime] = None) -> dict:
+    """The guest's message, once a day from 09:00 (`due_day`'s grace after it),
+    from `GUEST_FROM` on. Unlike a leader's list it goes on a calm day too: a
+    daily message that stops arriving reads as a fault. An unread morning waits
+    `GUEST_WAIT_MIN` for the attendance, then goes out saying so."""
+    from app.database import SessionLocal
+    from app.models import MedNoticeSend
+
+    now = now or datetime.now(TASHKENT)
+    res = {"due": 0, "sent": 0}
+    d = due_day(now, GUEST_AT)
+    if GUEST_FROM is None or d is None or d < GUEST_FROM:
+        return res
+    with SessionLocal() as db:
+        done = {t for (t,) in db.query(MedNoticeSend.target_id)
+                .filter(MedNoticeSend.kind == "guest", MedNoticeSend.day == d).all()}
+        ids = [g.id for g in guests(db) if g.id not in done]
+        res["due"] = len(ids)
+        if not ids:
+            return res
+        p = guest_payload(db, now)
+        if p is None:
+            return res
+        waited = now.hour * 60 + now.minute - GUEST_AT
+        if p["floor"] is None and waited < GUEST_WAIT_MIN:
+            return res
+        for gid in ids:
+            try:
+                db.add(MedNoticeSend(kind="guest", target_id=gid, day=d, listed=len(p["floor"] or [])))
+                db.commit()
+            except IntegrityError:
+                db.rollback()       # another worker claimed it
+                continue
+            try:
+                notify(db, "guest", gid, p)
+                db.commit()
+                res["sent"] += 1
+            except Exception:
+                db.rollback()
+                log.exception("med notice: guest %s failed", gid)
+    return res
+
+
 def _job() -> None:
+    try:
+        res = guest_sweep()
+        if res["due"]:
+            log.info("med notice: the guest's message — %s due, %s sent", res["due"], res["sent"])
+    except Exception:
+        log.exception("med notice: the guest's pass failed")
     try:
         res = sweep()
         if res["due"]:

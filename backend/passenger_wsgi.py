@@ -1090,7 +1090,7 @@ try:
     equipment_clean_day.tie_named_at_boot()
     from app.services import password_notice_tg
     password_notice_tg.send_test()
-    # «Tibbiy ko'rik» shift-start notices: the test to the operator once (⚠ TEMPORARY).
+    # «Tibbiy ko'rik»: the guest's 09:00 message to the operator once (⚠ TEMPORARY).
     from app.services import med_notice
     med_notice.send_test()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.

@@ -1074,7 +1074,8 @@ async def lifespan(app: FastAPI):
     from app.services.med_plan import register_jobs as register_med_day_jobs
     run(register_med_day_jobs)
     # «Tibbiy ko'rik» at the start of each shift: every leader's and brigadir's
-    # list, checked every 5 minutes (services/med_notice.py, mirrored).
+    # list, and the guest's message at 09:00, checked every 5 minutes
+    # (services/med_notice.py, mirrored).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     run(register_med_notice_jobs)
     # «Oshxona» history: a year of the factory's attendance as counts, read
@@ -1409,8 +1410,8 @@ async def lifespan(app: FastAPI):
     # the operator once, then everyone on his press (⚠ TEMPORARY, with the module).
     from app.services import password_notice_tg
     later(password_notice_tg.send_test)
-    # «Tibbiy ko'rik» shift-start notices: today's real leader and brigadir
-    # lists to the operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
+    # «Tibbiy ko'rik»: the guest's 09:00 message on today's data to the
+    # operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
     from app.services import med_notice
     later(med_notice.send_test)
 

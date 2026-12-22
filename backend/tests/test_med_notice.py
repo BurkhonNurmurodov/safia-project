@@ -239,3 +239,208 @@ class Sweep(unittest.TestCase):
             res = N.sweep(_at(8, 0))
         self.assertEqual(res["sent"], 1)
         self.assertEqual(self.sent, [("leader", 5)])
+
+
+# ── the guest's message, every day at 09:00 (2026-12-22) ──────────────────────
+
+LANGS = ("uz", "uz_cyrl", "ru", "en")
+
+
+def _guest(**kw):
+    """A payload as `guest_payload` builds it."""
+    p = {"kind": "guest", "date": NOW.isoformat(), "warn_days": M.WARN_DAYS, "result_days": M.RESULT_DAYS,
+         "floor": [{"name": "Aliyev Sardor", "cell": "7331", "exp": "2026-12-08", "go": None,
+                    "ago": 14, "left": 0, "waiting": False}],
+         "away": 2, "count": {"red": 3, "late": 1, "soon": 1},
+         "units": [{"name": "Rahimova Nodira", "shift": 1, "red": 3, "late": 1, "soon": 0},
+                   {"name": None, "shift": None, "red": 0, "late": 0, "soon": 1}],
+         "waiting": 2, "overdue": 0, "nodate": 2, "nodate_in": 1,
+         "yday": {"red": 4, "worked": 2}, "went": 1}
+    p.update(kw)
+    return p
+
+
+class GuestMessage(unittest.TestCase):
+    def test_every_language_renders_rich_and_plain(self):
+        for lang in LANGS:
+            for p in (_guest(), _guest(floor=[]), _guest(floor=None), _guest(yday=None, went=0)):
+                rich, plain = R.body(p, lang), R.classic(p, lang)
+                self.assertNotIn("{", rich + plain, lang)
+                self.assertNotIn("None", rich + plain, lang)
+                self.assertNotIn("<table", plain)
+
+    def test_the_heading_says_who_is_at_work(self):
+        self.assertTrue(R.body(_guest()).startswith("<h3>🔴 Tibbiy ko'rik — 1 xodim ishda"))
+        calm = R.body(_guest(floor=[]))
+        self.assertTrue(calm.startswith("<h3>🟢 "))
+        self.assertIn("2 xodim hozir ishda emas", calm)
+
+    def test_an_unread_morning_is_never_called_calm(self):
+        for lang in LANGS:
+            body = R.body(_guest(floor=None), lang)
+            self.assertTrue(body.startswith("<h3>🔴 "), lang)
+            self.assertIn("⚠️", body)
+        # …unless nobody's check has ended at all: then there is nothing to ask.
+        self.assertTrue(R.body(_guest(floor=None, count={"red": 0, "late": 1, "soon": 1})).startswith("<h3>🟢 "))
+
+    def test_yesterday_drops_where_no_day_was_kept(self):
+        self.assertIn("kecha 4", R.body(_guest()))
+        body = R.body(_guest(yday=None))
+        self.assertNotIn("kecha 4", body)
+        self.assertNotIn("🌙", body)
+
+    def test_units_fold_past_the_cap_and_still_add_up(self):
+        def units(n):
+            return [{"name": f"Unit{i} Boss{i}", "shift": 1, "red": 1, "late": 2, "soon": 0} for i in range(n)]
+        nine = R.body(_guest(units=units(R.UNITS_CAP + 1)))
+        self.assertNotIn("brigada", nine)                     # one over: named, never folded
+        body = R.body(_guest(units=units(R.UNITS_CAP + 4), count={"red": 12, "late": 24, "soon": 0}))
+        self.assertIn("+ yana 4 brigada</td><td align=\"right\">4</td><td align=\"right\">8</td>", body)
+        self.assertIn("<b>12</b>", body)
+
+    def test_one_brigadir_on_both_shifts_is_told_apart(self):
+        twin = [{"name": "Artikova Masuda", "shift": s, "red": 1, "late": 0, "soon": 0} for s in (1, 2)]
+        body = R.body(_guest(units=twin))
+        self.assertIn("A. Masuda · 1-smena", body)
+        self.assertIn("A. Masuda · 2-smena", body)
+
+    def test_long_floor_is_capped_and_escaped(self):
+        one = _guest()["floor"][0]
+        body = R.body(_guest(floor=[dict(one, name=f"Worker{i} <X>") for i in range(R.CAP + 3)]))
+        self.assertIn("+ yana 3 xodim", body)
+        self.assertNotIn("<X>", body)
+
+    def test_the_bell(self):
+        from app.routers import staff
+        from app.services import notification_center as nc
+        self.assertEqual(nc.category_of("med_check_guest"), "medical")
+        for lang in LANGS:
+            _, body = staff._mk_notif("med_check_guest", N.params_of(_guest()), lang)
+            self.assertEqual(len(body.split("\n")), 5, lang)
+            _, calm = staff._mk_notif("med_check_guest", N.params_of(_guest(floor=[])), lang)
+            self.assertIn(": 0", calm)                        # a calm day says 0 …
+            _, blind = staff._mk_notif("med_check_guest", N.params_of(_guest(floor=None)), lang)
+            self.assertEqual(len(blind.split("\n")), 4)       # … an unread one says nothing
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class GuestDay(unittest.TestCase):
+    """The payload read off a real database, and the once-a-day send."""
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = ScratchDB()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pg.drop()
+
+    def setUp(self):
+        from sqlalchemy import text
+        from app.models import MedDay, MedVisit, ProfilePermission, RoleProfile
+        self.db = self.pg.Session()
+        self.addCleanup(self.db.close)
+        self.db.execute(text("TRUNCATE med_notice_sends, med_days, med_visits, profile_permissions, "
+                             "role_profiles RESTART IDENTITY CASCADE"))
+        people = [("guest", "Whole Plant"), ("guest", "No Page"), ("guest", "Own Sight"),
+                  ("guest", "Blocked"), ("guest", "Left"), ("top-manager", "Not A Guest")]
+        for i, (role, name) in enumerate(people, 1):
+            self.db.add(RoleProfile(id=i, role=role, name=name,
+                                    ended_on=date(2026, 12, 1) if name == "Left" else None))
+        cap = "page.view.med-check"
+        for key, scope, mode in (("guest:1", "all", "grant"), ("guest:3", "own", "grant"),
+                                 ("guest:4", "all", "deny"), ("guest:5", "all", "grant"),
+                                 ("top-manager:6", "all", "grant")):
+            self.db.add(ProfilePermission(profile_key=key, capability=cap, scope=scope, mode=mode))
+        yday = NOW - timedelta(days=1)
+        self.db.add_all([
+            MedDay(day=yday, cell_id=1, workers=9, dated=8, valid=5, came=6, came_expired=2, came_nodate=1),
+            MedDay(day=yday, cell_id=2, workers=4, dated=4, valid=3, came=3, came_expired=1, came_nodate=0),
+            MedDay(day=NOW, cell_id=1, workers=9, dated=9, valid=0, came=9, came_expired=9, came_nodate=0),
+            MedVisit(employee_id="7", visit_date=date(2026, 12, 18)),
+            MedVisit(employee_id="8", visit_date=yday), MedVisit(employee_id="9", visit_date=yday)])
+        self.db.commit()
+        rows = [dict(r) for r in ROWS]
+        rows[1]["plan"] = {"date": NOW.isoformat(), "source": "floor"}      # sent to the clinic today
+        rows.append(_row("10", "Late Result", 3, date(2026, 12, 15), visit=date(2026, 12, 1)))
+        cells = {**CELLS, 3: {"id": 3, "code": "9422", "unit": None}}
+        self.board = {"today": NOW.isoformat(), "ready": True, "rows": rows, "cells": cells,
+                      "units": {10: {"id": 10, "name": "Rahimova Nodira", "shift": 1}},
+                      "result_days": M.RESULT_DAYS, "warn_days": M.WARN_DAYS}
+        here = {"in": "08:00", "here": True, "came": True}
+        self.pres = {"1": here, "2": here, "3": here, "5": here, "10": {**here, "here": False}}
+        self.live, self.sent = True, []
+        for target, value in (
+            ("app.database.SessionLocal", self.pg.Session),
+            ("app.services.med_check.board", lambda *a, **k: self.board),
+            ("app.services.med_plan.presence", lambda db: (self.pres, None)),
+            ("app.services.med_notice._live_known", lambda db, now: self.live),
+            ("app.services.med_notice.notify", lambda db, kind, tid, p: self.sent.append((kind, tid, p))),
+            ("app.services.med_notice.GUEST_FROM", NOW),
+        ):
+            p = mock.patch(target, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_who_hears_is_who_reads_the_whole_plant(self):
+        self.assertEqual([g.name for g in N.guests(self.db)], ["Whole Plant"])
+
+    def test_the_payload(self):
+        p = N.guest_payload(self.db, _at(9, 0))
+        # 1 is at work; 2 is on today's clinic trip; 7 and 10 are not inside.
+        self.assertEqual([r["name"] for r in p["floor"]], ["Toshmatova Dilnoza"])
+        self.assertEqual(p["away"], 2)
+        self.assertEqual(p["count"], {"red": 4, "late": 1, "soon": 1})
+        self.assertEqual([(u["name"], u["red"], u["late"], u["soon"]) for u in p["units"]],
+                         [("Rahimova Nodira", 3, 1, 1), (None, 1, 0, 0)])
+        self.assertEqual((p["waiting"], p["overdue"]), (3, 1))        # 7, 8 and the late 10
+        self.assertEqual((p["nodate"], p["nodate_in"]), (2, 1))
+        self.assertEqual((p["yday"], p["went"]), ({"red": 4, "worked": 3}, 2))
+        # The table's rows add up to its total, the cell with no brigadir included.
+        for k, v in p["count"].items():
+            self.assertEqual(sum(u[k] for u in p["units"]), v)
+
+    def test_unread_attendance_names_nobody(self):
+        self.live = False
+        p = N.guest_payload(self.db, _at(9, 0))
+        self.assertIsNone(p["floor"])
+        self.assertEqual(p["nodate_in"], 0)
+
+    def test_once_a_day_at_nine(self):
+        self.assertEqual(N.guest_sweep(_at(8, 55))["sent"], 0)
+        self.assertEqual(N.guest_sweep(_at(9, 0))["sent"], 1)
+        self.assertEqual(N.guest_sweep(_at(9, 5)), {"due": 0, "sent": 0})
+        self.assertEqual(N.guest_sweep(_at(10, 0, day=23))["sent"], 0)      # an hour late: not sent
+        self.assertEqual(N.guest_sweep(_at(9, 0, day=24))["sent"], 1)
+        self.assertEqual([(k, t) for k, t, _ in self.sent], [("guest", 1), ("guest", 1)])
+
+    def test_an_unread_morning_waits_then_goes(self):
+        self.live = False
+        self.assertEqual(N.guest_sweep(_at(9, 0))["sent"], 0)
+        self.assertEqual(N.guest_sweep(_at(9, 25))["sent"], 0)
+        self.assertEqual(N.guest_sweep(_at(9, 30))["sent"], 1)
+        self.assertIsNone(self.sent[0][2]["floor"])
+
+    def test_switched_off_sends_nothing(self):
+        with mock.patch("app.services.med_notice.GUEST_FROM", None):
+            self.assertEqual(N.guest_sweep(_at(9, 0)), {"due": 0, "sent": 0})
+        with mock.patch("app.services.med_notice.GUEST_FROM", NOW + timedelta(days=1)):
+            self.assertEqual(N.guest_sweep(_at(9, 0)), {"due": 0, "sent": 0})
+        self.assertEqual(self.sent, [])
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class LiveKnown(unittest.TestCase):
+    def test_only_a_fresh_read_of_today_counts(self):
+        from app.models import LiveVerifixRead
+        pg = ScratchDB()
+        self.addCleanup(pg.drop)
+        with pg.Session() as db:
+            now = _at(9, 0)
+            self.assertFalse(N._live_known(db, now))
+            db.add(LiveVerifixRead(key="day:2026-12-21", data={"emps": {}}, read_at=now))
+            db.commit()
+            self.assertFalse(N._live_known(db, now))          # yesterday's read says nothing of today
+            db.add(LiveVerifixRead(key="day:2026-12-22", data={"emps": {}}, read_at=now - timedelta(minutes=2)))
+            db.commit()
+            self.assertTrue(N._live_known(db, now))
+            self.assertFalse(N._live_known(db, now + timedelta(minutes=70)))

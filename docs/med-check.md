@@ -310,11 +310,10 @@ v4.973.0 sends it at every shift's start (below, «The schedule»).
 - **The test** (`med_notice.send_test_to`): an intro naming whose lists they
   are, today's richest leader list and brigadir list (every group present
   first, then the most workers), and a line saying whether each went out as a
-  rich message or as plain text. Two doors: ONCE to the operator at deploy
-  (`med_notice.send_test`, flag `med_notice_test_dm_2026_12_21_v1`, claimed
-  before sending so a blue-green twin sends nothing, production only — ⚠
-  TEMPORARY, delete it and its call in BOTH entrypoints once the flag is set),
-  and `/medtest` in the bot for an admin, any time.
+  rich message or as plain text — `/medtest` in the bot for an admin, any time.
+  It also went ONCE to the operator at the deploy of 21 Dec (flag
+  `med_notice_test_dm_2026_12_21_v1`); that boot step (`med_notice.send_test`)
+  now carries the guest's message instead (below).
 
 ### The schedule (v4.973.0)
 
@@ -354,3 +353,55 @@ each person can switch it off; four languages.
 - Tests: `tests/test_med_notice.py` — the due rule, the bell's rows, and
   (Postgres) the ledger: each target once at its own start, a missing Verifix
   read waiting for the next pass, a failed send not retried.
+
+### The guest's daily message (2026-12-22 — built and tested, not yet switched on)
+
+The operator: «we've given access to one guest profile for medical check pages …
+we need to design a daily notifications for him (Everyday at 9:00AM UTC+5)».
+Drawn first on the canvas (frames «Telegram — mehmon, oddiy kun» / «xavfsiz
+kun»), then «Build and test on me». A guest runs no cells and has no shift, so
+`sweep` never reached them.
+
+**It is OFF: `med_notice.GUEST_FROM` is None.** The operator reads the test on a
+phone first; switching it on is that one constant, set to the first day it goes.
+
+- **Who** (`med_notice.guests`): every standing guest profile that holds
+  `page.view.med-check` at «all» — read live at 09:00, so taking the page away
+  stops the message with it; one with «own» sight, a denied page or an
+  `ended_on` gets none. On production that is the one profile
+  `startup.guest_med_check_by_phone` made (`docs/data-fixes.md`); a second guest
+  given the page for the whole plant would hear too.
+- **What** (`guest_payload` → `med_notice_rich.guest_body`, over every
+  production cell): the heading says how many are AT WORK NOW without a valid
+  check; the facts — expired in all beside yesterday's figure, how many worked
+  yesterday without a check (the second shift is not in yet at 09:00, so it is
+  read there), how many went to the clinic yesterday (`MedVisit.visit_date`);
+  the workers inside now by name, longest expired first; the tally per brigadir
+  (🔴 🟠 🟡, the 8 worst named and the rest folded into one row with their sums —
+  `UNITS_CAP`; one brigadir on both shifts carries the shift; a cell with no
+  brigadir is a row of its own); then the counts awaiting a result and with no
+  date in Verifix, with how many of those are at work.
+- **«At work now»** is `med_plan.on_floor` (the rule «Bugun»'s floor card reads)
+  narrowed to people INSIDE at that minute: «Bugun» keeps on its card somebody
+  who came today and has left, so it can show one more.
+- **It is sent every day**, Sundays and calm days too — a daily message that
+  stops arriving reads as a fault. On a calm day the heading is green, «ko'rigi
+  tugagan xodim ishda yo'q» (the canvas said «ishdagilarning ko'rigi joyida»,
+  which is not known for the workers with no date).
+- **An unread morning is never called calm** (`_live_known`): with no read of
+  TODAY's attendance in the last 60 minutes the message waits 30 minutes for
+  one, then goes out saying who is at work is not known.
+- **When and once** (`guest_sweep`, the same 5-minute job): from 09:00 Tashkent
+  within `GRACE_MIN`, claimed in `med_notice_sends` as kind «guest».
+- **The bell** is `med_check_guest`, category «Tibbiy ko'rik»: the counts only,
+  worded «ertalab» since it is read later in the day.
+- **The test** (`send_guest_test_to`): the message on today's data to ONE
+  account, then a line saying how it went out, who it would go to and whether
+  their Telegram is linked — with none linked the message only shows in the
+  app's bell. ONCE to the operator at deploy (`send_test`, flag
+  `med_notice_guest_test_dm_2026_12_22_v1`, production only — ⚠ TEMPORARY,
+  delete it and its call in BOTH entrypoints once the message is running), and
+  after the two lists on `/medtest`.
+- Tests: `tests/test_med_notice.py` — the four languages, the heading, the
+  folded table adding up, the unread morning, who hears, and the once-a-day
+  ledger (Postgres).
