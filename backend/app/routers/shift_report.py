@@ -380,7 +380,9 @@ def _compute(db: Session, units: list, note, now, windows, picked=None) -> dict:
         clocks = {}
 
     # ── Audit · KRU — each unit's technical audit and KRU scores on its
-    # shift-day (the operator, 2026-12-21: «put everyday's Audit scores and KRU
+    # day BEFORE the board's, «Plan bajarish %»'s day (the operator, 2026-12-22:
+    # «for today's page load yesterday's KRU and audit» — today's audits are
+    # still being made) (the column: the operator, 2026-12-21: «put everyday's Audit scores and KRU
     # scores … in one column like the quality control»). The technical audit is
     # «Brigadirlar reytingi»' «Texnik audit» (`tech_audit.unit_ratings`: the
     # day's audits of the unit's cells), KRU is «KRU auditlari»' own reading
@@ -389,8 +391,8 @@ def _compute(db: Session, units: list, note, now, windows, picked=None) -> dict:
     tech_by: dict = {}
     kru_by: dict = {}
     if order:
-        a1 = min(days[s][0] for s in order)
-        a2 = max(days[s][0] for s in order)
+        a1 = min(days[s][1] for s in order)
+        a2 = max(days[s][1] for s in order)
         try:
             with db.begin_nested():
                 ratings, _missing = tech_audit.unit_ratings(db, a1, a2)
@@ -438,7 +440,7 @@ def _compute(db: Session, units: list, note, now, windows, picked=None) -> dict:
                      "nohair": shift_report.box_half(q_since_kept.get(m.id), q_past_kept.get(m.id),
                                                      (q_past_open.get(m.id) or {}).get("nohair")
                                                      if q_past_on else None)},
-                    audit_of(m.id, today),
+                    audit_of(m.id, yesterday),
                 )
                 for m in groups[s]
             ],

@@ -716,7 +716,7 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
   // «Audit · KRU» (the operator, 2026-12-21: «put everyday's Audit scores and
   // KRU scores of supervisors … in one column like you did on the quality
   // control»): the same diagonal cell — the technical audit's score of the
-  // brigadir's shift-day top-left, KRU's bottom-right, each on the audit bands
+  // day BEFORE the board's (2026-12-22, «Plan bajarish %»'s day) top-left, KRU's bottom-right, each on the audit bands
   // (≥90 · 80–89 · <80, `statusBands.AUDIT_BANDS`). The server counts both
   // (backend `shift_report.audit_half`); a half with no audit that day is «—».
   // Each triangle opens its own page on that day and that brigadir.
@@ -1117,9 +1117,9 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
                   «sochsiz» bottom-right (`splitCell`); the hover box carries
                   both halves in full (`qualityTip`). */}
               {splitCell(r)}
-              {/* «Audit · KRU»: the day's technical audit top-left, KRU
+              {/* «Audit · KRU»: the day before's technical audit top-left, KRU
                   bottom-right (`auditCell`). */}
-              {auditCell(r, g.today)}
+              {auditCell(r, g.yesterday)}
               {figTd({ tone: concernsTone(open_), target: concernsTarget(r), children: open_ })}
             </tr>
           );
@@ -1237,8 +1237,8 @@ export default function ShiftReportTable({ shift = null, date = null, pageReady 
               ]],
               ["audit", t("overview.sr.hintAudit"), {
                 full: t("overview.sr.colAudit"), short: t("overview.sr.colAuditShort"),
-                // the day only — the 90px column has no room for «tanlangan kun»
-                cap: single?.today ? ddmm(single.today) : t(todayKey),
+                // the day only — the 90px column has no room for «oldingi kun»
+                cap: single?.yesterday ? ddmm(single.yesterday) : t(prevKey),
               }, [
                 { k: "audit", full: t("overview.sr.audTech"), short: t("overview.sr.audTechShort"), title: t("overview.sr.audTechHint") },
                 { k: "auditKru", full: t("overview.sr.audKru"), short: t("overview.sr.audKruShort"), title: t("overview.sr.audKruHint") },

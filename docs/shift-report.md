@@ -901,9 +901,10 @@ like you did on the quality control».
 
 - **One column after «Sifat nazorati %»**, the quality column's diagonal cell
   (`splitFig`, now given `tone` and `halves`): the **technical audit**'s score
-  top-left, **KRU**'s bottom-right, of the brigadir's SHIFT-DAY — the day the
-  page's stepper picked, else the shift's today (the «Davomat» day; the header
-  prints it). A half with no audit that day is «—»; both empty is a plain «—».
+  top-left, **KRU**'s bottom-right, of the day BEFORE the board's
+  day — «Plan bajarish %»'s day, printed in the header (2026-12-22, the
+  operator: «for today's page load yesterday's KRU and audit»; it was the
+  board's own day for its first evening, empty until the auditors had been). A half with no audit that day is «—»; both empty is a plain «—».
 - **Technical audit** = the day's audits credited to the unit's cells exactly
   as «Brigadirlar reytingi»' «Texnik audit» credits them
   (`tech_audit.unit_ratings`), averaged. **KRU** = «KRU auditlari»' own rule
