@@ -20893,3 +20893,93 @@ def niyozov_8610_from_raximova() -> None:
         _dm_report("fail", title + " — berilmadi", error=exc)
     finally:
         db.close()
+
+
+# ── Niyozov Izzatilla: B2943 takes B2942's 22.12 ПЛАН, «Qo'lda» (2026-12-22) ─
+# The operator: «Niyozov Izzatulla's workload file for B2942 — SAP plan and
+# manual which I wrote right now — make this plan the same for B2943, whose SAP
+# codes are the same, and change the source to manual». Each B2942 line's ПЛАН
+# as the page shows it on 22.12 (a «SAP» line its «SAP reja», a «Qo'lda» line
+# its typed number — read through `_build_dashboard` itself) is TYPED on the
+# B2943 line of the same SAP code (same name first, then the same place among
+# that code's lines, else B2942's only line of the code), and every SAP-coded
+# B2943 line is switched to «Qo'lda» from 22.12 (`sap_qty.set_line` off), so the
+# typed number is what the page and the загрузка read. B2942 is not touched;
+# ФАКТ is not touched; code-less lines are left alone. Once.
+NIYOZOV_B2943_FLAG = "oneshot:niyozov_b2943_from_b2942_dec22"
+
+
+def niyozov_b2943_from_b2942() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPLineDaily
+    from app.routers.production import _build_dashboard
+    from app.services import pp_catalog, sap_k3, sap_qty
+    from app.services.pp_calc import is_local_key
+
+    day = _date(2026, 12, 22)
+    src_wc, dst_wc = "B2942", "B2943"
+    title = "B2943 ← B2942 reja 22.12, manba «Qo'lda» (Niyozov Izzatilla)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": NIYOZOV_B2943_FLAG})
+        if db.query(AppSetting).filter_by(key=NIYOZOV_B2943_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all()
+                 if sap_k3.named(db, m.id, ("Niyozov Izzatilla", "Niyozov Izzatulla"))]
+        rows = []
+        for m in units:
+            dash = _build_dashboard(db, m.id, day, rows_only=True)
+            all_rows = dash.get("rows") or []
+            src = [r for r in all_rows if (r.get("work_center") or "") == src_wc]
+            dst = [r for r in all_rows if (r.get("work_center") or "") == dst_wc]
+            if not src or not dst:
+                continue
+            by_key: dict = {}
+            for r in src:
+                by_key.setdefault(r["qty_key"], []).append(r)
+            dst_seen: dict = {}
+            pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+            for r in dst:
+                qk, lk = r["qty_key"], r.get("line_key") or ""
+                if is_local_key(qk):
+                    continue
+                i = dst_seen.get(qk, 0)
+                dst_seen[qk] = i + 1
+                cand = by_key.get(qk) or []
+                pick = next((s for s in cand if (s.get("name") or "") == (r.get("name") or "")), None)
+                if pick is None and i < len(cand):
+                    pick = cand[i]
+                if pick is None and len(cand) == 1:
+                    pick = cand[0]
+                # «Qo'lda» from 22.12 — whether or not B2942 has the code
+                switched = sap_qty.set_line(db, m.id, dst_wc, qk, lk, False, day)
+                if pick is None:
+                    rows.append(("⚠️", f"{qk} · {dst_wc}",
+                                 "B2942 da yo'q — reja o'zgarmadi" + (", Qo'lda" if switched else "")))
+                    continue
+                val = float(pick.get("plan_qty") or 0)
+                ld = db.query(PPLineDaily).filter_by(
+                    manager_id=m.id, date=day, qty_key=qk, work_center=dst_wc, line_key=lk).first()
+                was = float(r.get("plan_qty") or 0)
+                if ld is None:
+                    ld = PPLineDaily(manager_id=m.id, date=day, qty_key=qk,
+                                     work_center=dst_wc, line_key=lk)
+                    db.add(ld)
+                ld.plan_override = val
+                rows.append(("📄", f"{qk} · {(r.get('name') or '')[:28]}",
+                             f"{was:g} → {val:g}" + (" · Qo'lda" if switched else "")))
+                print(f"[startup] niyozov b2943 {m.name} {qk} {lk}: {was:g} -> {val:g} "
+                      f"(src {'SAP' if pick.get('sap_locked') else 'typed'}, switched={switched})")
+        if not rows:
+            rows.append(("⚠️", "Niyozov Izzatilla · 22.12", "B2942 / B2943 qatorlari topilmadi"))
+        db.add(AppSetting(key=NIYOZOV_B2943_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        sap_qty.forget_caches()
+        _dm_report("ok", title, status="B2942 o'zgarmadi; FAKT o'zgarmadi", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] niyozov b2943 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

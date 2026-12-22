@@ -1708,3 +1708,22 @@ Ibaydullayev step):
   `no_change` → it ends quietly; a profile gone → the admins are told to give
   «Tibbiy ko'rik — admin» by hand. The login is unchanged — a profile's grants
   resolve per request, so a refresh is enough.
+
+## Niyozov Izzatilla's B2943 takes B2942's 22.12 plan, «Qo'lda» (`startup.niyozov_b2943_from_b2942`, 2026-12-22)
+
+The operator: «Niyozov Izzatulla's workload file for B2942 — SAP plan and
+manual which I wrote right now — make this plan the same for B2943, whose SAP
+codes are the same, and change the source to manual». Once, on deploy:
+
+- Each B2942 line's ПЛАН for 22.12 is read as the page shows it
+  (`_build_dashboard` — a «SAP» line its «SAP reja», a «Qo'lda» line its typed
+  number) and TYPED (`pp_line_daily.plan_override`) on the B2943 line of the
+  same SAP code: same name first, then the same place among that code's lines,
+  else B2942's only line of the code.
+- Every SAP-coded B2943 line is switched to «Qo'lda» from 22.12
+  (`sap_qty.set_line` off — the era closes at 21.12), so the typed number is
+  what the page and the загрузка read; on his unit a «SAP» line would read the
+  file instead (`LOCK_UNITS`).
+- B2942, ФАКТ and code-less lines are not touched; a B2943 code B2942 lacks is
+  switched but keeps its plan, and the DM report names it. Later edits on
+  B2942 do not follow — it is a copy of 22.12 as it stood at the deploy.
