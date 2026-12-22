@@ -7351,6 +7351,19 @@ class HubComment(Base):
     author = Column(JSONB, nullable=False)             # {"name": …}
     text = Column(Text, nullable=False)
     at = Column(String(40), nullable=False)
+    # When it was saved HERE (`at` is the writer's clock). NULL = saved before
+    # 2026-12-22, when «new» began to be told apart: such a comment is never new.
+    added_at = Column(DateTime(timezone=True), nullable=True, default=func.now())
+
+
+class HubCommentRead(Base):
+    """How many of a task's comments one PROFILE has seen — other people's,
+    `added_at` set. Comments are add-only, so what is past that count is new."""
+    __tablename__ = "hub_comment_reads"
+
+    task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), primary_key=True)
+    profile_key = Column(String, primary_key=True)
+    seen = Column(Integer, nullable=False)
 
 
 class HubFile(Base):

@@ -16062,6 +16062,22 @@ def add_tech_room_columns() -> None:
         db.close()
 
 
+def add_hub_comment_added_at() -> None:
+    """2026-12-22: ``hub_comments.added_at`` — when a comment was saved here, so
+    «Hub vazifalari» can mark the new ones. No DEFAULT in the DDL: the comments
+    already here stay NULL and are never called new. ``hub_comment_reads``
+    comes from ``create_all``. On the ORM model, so it runs before any request."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE hub_comments ADD COLUMN IF NOT EXISTS added_at TIMESTAMPTZ"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] hub_comments.added_at migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def seed_tech_rooms() -> None:
     """The cooling rooms the operator sends one at a time (from 2026-12-16;
     `services/tech_rooms.SEED`): each room is made once and then its door

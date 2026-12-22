@@ -17,12 +17,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.capabilities import page_admin
 from app.database import get_db
 from app.identity import viewer_profile_key
-from app.models import HubComment, HubFile, HubHistory, HubOutbox, HubTask
+from app.models import HubComment, HubCommentRead, HubFile, HubHistory, HubOutbox, HubTask
 from app.permissions import require_page
 from app.services import action_log, hub_engine, hub_local, hub_sender, hub_sync
 from app.services import hub_rules as rules
@@ -69,6 +70,34 @@ def _sync_of(row: HubTask, state: Optional[str]) -> str:
     return state or ("synced" if row.hub_id else "sending")
 
 
+def _others(q, me: str):
+    """Of the comments in `q`, those that can be NEW to `me`: somebody else's,
+    saved here since `added_at` is kept (docs/hub-sync.md, «Izohlar»)."""
+    return q.filter(HubComment.added_at.isnot(None), HubComment.author["key"].astext.is_distinct_from(me))
+
+
+def new_comments(db: Session, ids: list[int], me: Optional[str]) -> dict[int, int]:
+    """task id → how many of its comments this profile has not seen."""
+    if not ids or not me:
+        return {}
+    seen = dict(db.query(HubCommentRead.task_id, HubCommentRead.seen)
+                .filter(HubCommentRead.profile_key == me, HubCommentRead.task_id.in_(ids)).all())
+    rows = _others(db.query(HubComment.task_id, func.count(HubComment.id)), me) \
+        .filter(HubComment.task_id.in_(ids)).group_by(HubComment.task_id)
+    return {tid: n - seen.get(tid, 0) for tid, n in rows if n > seen.get(tid, 0)}
+
+
+def mark_seen(db: Session, task_id: int, me: Optional[str], n: int) -> None:
+    """`me` was just shown `n` comments of others. Never goes back: a slower
+    answer of a second tab may land after a newer one."""
+    if not me or not n:
+        return
+    ins = insert(HubCommentRead).values(task_id=task_id, profile_key=me, seen=n)
+    db.execute(ins.on_conflict_do_update(index_elements=["task_id", "profile_key"], set_={"seen": ins.excluded.seen},
+                                         where=HubCommentRead.seen < ins.excluded.seen))
+    db.commit()
+
+
 # ── reads ─────────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -79,6 +108,7 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
     sync = _sync(db, ids)
     comments = dict(db.query(HubComment.task_id, func.count(HubComment.id))
                     .filter(HubComment.task_id.in_(ids)).group_by(HubComment.task_id).all()) if ids else {}
+    new = new_comments(db, ids, viewer_profile_key(db, payload))
     files = dict(db.query(HubFile.task_id, func.count(HubFile.id))
                  .filter(HubFile.task_id.in_(ids), HubFile.removed_at.is_(None))
                  .group_by(HubFile.task_id).all()) if ids else {}
@@ -92,7 +122,8 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
             "coowners": [p["name"] for p in (f.get("coowners") or []) if (p or {}).get("name")],
             "due": f.get("due"), "archived": bool(f.get("archived")),
             "updated": hub_engine._later(r.created_wire, *r.fat.values()),
-            "comments": comments.get(r.id, 0), "files": files.get(r.id, 0),
+            "comments": comments.get(r.id, 0), "new_comments": new.get(r.id, 0),
+            "files": files.get(r.id, 0),
             "sync": _sync_of(r, sync.get(r.id)),
         })
     return {"tasks": out, "is_admin": page_admin(db, payload, PAGE)}
@@ -139,11 +170,15 @@ def get_comments(task_id: int, db: Session = Depends(get_db), payload: dict = De
     me = viewer_profile_key(db, payload)
     rows = hub_engine._by_at([{"c": c, "at": c.at} for c in db.query(HubComment)
                               .filter(HubComment.task_id == task_id)])
-    return [{"id": x["c"].id, "author_name": (x["c"].author or {}).get("name") or "—", "text": x["c"].text,
-             "created_at": x["c"].at, "edited_at": None,
-             "is_own": bool(me) and (x["c"].author or {}).get("key") == me,
-             "author_key": (x["c"].author or {}).get("key"), "can_edit": False,
-             "kind": "result" if x["c"].text.startswith("Результат:") else None} for x in rows]
+    out = [{"id": x["c"].id, "author_name": (x["c"].author or {}).get("name") or "—", "text": x["c"].text,
+            "created_at": x["c"].at, "edited_at": None,
+            "is_own": bool(me) and (x["c"].author or {}).get("key") == me,
+            "author_key": (x["c"].author or {}).get("key"), "can_edit": False,
+            "kind": "result" if x["c"].text.startswith("Результат:") else None} for x in rows]
+    # Read by the person themselves only — an admin looking in as them (`imp`) reads nothing for them.
+    if not payload.get("imp"):
+        mark_seen(db, task_id, me, sum(1 for x in rows if x["c"].added_at and (x["c"].author or {}).get("key") != me))
+    return out
 
 
 @router.get("/{task_id}/files/{file_id}")

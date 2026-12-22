@@ -319,6 +319,9 @@ async def lifespan(app: FastAPI):
     # 16 Dec: «Sovutish kameralari» — a reading's copied range and a room's photo.
     from app.startup import add_tech_room_columns
     run(add_tech_room_columns)
+    # 22 Dec: when a Hub comment was saved here — what «new» on /hub-tasks counts from
+    from app.startup import add_hub_comment_added_at
+    run(add_hub_comment_added_at)
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)

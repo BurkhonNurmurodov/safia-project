@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Archive, ArchiveRestore, ArrowLeft, CheckCircle2, ClipboardList, CloudOff, History,
+  AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ClipboardList, CloudOff, History,
   MessageSquare, Paperclip, Pencil, RefreshCw, RotateCw, ShieldAlert, Trash2,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
@@ -26,7 +26,7 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { saveBlob } from "../utils/exportXlsx";
 import api from "../utils/api";
-import { useHubTasksText, fill, errText, useFmt, inputCls, inputStyle } from "./hubTasksText";
+import { useHubTasksText, fill, errText, useFmt, threadKinds, inputCls, inputStyle } from "./hubTasksText";
 import { HubTaskForm, PriorityText, StatusChip, SyncChip } from "./hubTasksShared";
 
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
@@ -341,7 +341,7 @@ export default function HubTaskDetail() {
                 <div className="flex flex-col flex-1 min-h-0 mt-2 -mx-4 -mb-4">
                   <CommentsThread endpoint={`/api/hub-tasks/${id}/comments`} queryKey={["hub-task-comments", String(id)]}
                     refreshKeys={[["hub-tasks"], key]} canComment={editable} emptyText={T.noComments}
-                    kinds={{ result: { label: T.result, color: "#22c55e", Icon: CheckCircle2 } }} />
+                    kinds={threadKinds(T)} pollMs={60_000} />
                 </div>
               </div>
 

@@ -21,8 +21,9 @@ import { useToast } from "../components/ui/Toast";
 import { usePersistentState } from "../hooks/usePersistentState";
 import api from "../utils/api";
 import {
-  useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday,
+  useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday, threadKinds,
 } from "./hubTasksText";
+import CommentsModal, { CommentsButton } from "../components/ui/CommentsModal";
 import { HubTaskForm, PriorityFlag, StatusChip, SyncChip } from "./hubTasksShared";
 
 const PAGE_SIZE = 200;
@@ -32,14 +33,16 @@ const STATUS_ORDER = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
 // Cards below lg; the owner and the co-owners only from xl (the filter and the
 // search cover them between), so the task stays the widest column beside the
 // pinned sidebar.
-const COLS = [["number", "w-[148px]"], ["title", ""], ["status", "w-[140px]"],
-  ["owner", "w-[17%]"], ["coowners", "w-[21%]"], ["due", "w-[140px]"]];
+const COLS = [["number", "w-[140px]"], ["title", ""], ["comments", "w-[112px]"], ["status", "w-[140px]"],
+  ["owner", "w-[15%]"], ["coowners", "w-[16%]"], ["due", "w-[132px]"]];
 const XL_ONLY = new Set(["owner", "coowners"]);
 const colCls = (k) => (XL_ONLY.has(k) ? "hidden xl:table-cell" : "");
 const coowners = (t) => (t.coowners || []).join(", ");
 const SORT_KEY = {
   number: (t) => t.number, title: (t) => t.title, status: (t) => STATUS_ORDER[t.status], owner: (t) => t.owner,
   coowners, due: (t) => t.due,
+  // The first click brings the new ones up, then the longest threads.
+  comments: (t) => (t.comments ? -(t.new_comments * 1e5 + t.comments) : null),
 };
 // The sort taken off by a third header click. Kept as a value, not null: null
 // would drop the stored pick and the page would reopen sorted by due.
@@ -74,12 +77,15 @@ export default function HubTasks() {
   const [sort, setSort] = usePersistentState("hub-tasks.sort", { key: "due", dir: "asc" });
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [thread, setThread] = useState(null);   // the task whose comments are open
 
   const listQ = useQuery({
     queryKey: ["hub-tasks"],
     queryFn: () => api.get("/api/hub-tasks").then((r) => r.data),
-    // While a change is still on its way to the Hub, its mark is worth refreshing.
-    refetchInterval: (query) => (query.state.data?.tasks || []).some((t) => t.sync === "sending") ? 10_000 : false,
+    // While a change is still on its way to the Hub, its mark is worth refreshing;
+    // otherwise once a minute, so a new comment shows on a list left open.
+    refetchInterval: (query) => (query.state.data?.tasks || []).some((t) => t.sync === "sending") ? 10_000 : 60_000,
+    refetchOnMount: "always",   // back from a task: its comments are read now
   });
   const tasks = listQ.data?.tasks;
   const pending = listQ.isPending;
@@ -152,11 +158,12 @@ export default function HubTasks() {
   });
 
   const open = (t) => (e) => {
-    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    // A key pressed on the row's own comments button is that button's.
+    if (e.type === "keydown" && (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " "))) return;
     e.preventDefault();
     nav(`/hub-tasks/${t.id}`);
   };
-  const LABEL = { number: T.cNumber, title: T.cTask, status: T.cStatus, owner: T.cOwner, coowners: T.fCoowners, due: T.cDue };
+  const LABEL = { number: T.cNumber, title: T.cTask, status: T.cStatus, owner: T.cOwner, coowners: T.fCoowners, due: T.cDue, comments: T.cComments };
   // A synced task carries no mark: only one still on its way, refused or gone.
   const syncMark = (t) => (t.sync === "synced" ? null : <SyncChip T={T} sync={t.sync} iconOnly />);
   const dueText = (t) => {
@@ -185,6 +192,7 @@ export default function HubTasks() {
       case "title": return title(t, "font-medium");
       case "status": return <StatusChip T={T} status={t.status} />;
       case "due": return dueText(t);
+      case "comments": return <CommentsButton count={t.comments} unread={t.new_comments} label={T.cComments} onClick={() => setThread(t)} />;
       case "coowners": return coowners(t) || "—";
       default: return t[k] || "—";
     }
@@ -237,9 +245,12 @@ export default function HubTasks() {
                       {title(t, "flex-1 font-semibold")}
                       <span className="flex-shrink-0 text-xs" style={{ color: "var(--text-2)" }}><StatusChip T={T} status={t.status} /></span>
                     </span>
-                    <span className="flex justify-between gap-3 text-xs mt-1" style={{ color: "var(--text-3)" }}>
+                    <span className="flex items-center justify-between gap-3 text-xs mt-1 min-h-[26px]" style={{ color: "var(--text-3)" }}>
                       <span className="truncate min-w-0">{t.number} · {t.owner || "—"}</span>
-                      {dueText(t)}
+                      <span className="flex items-center gap-2 flex-shrink-0">
+                        {t.comments > 0 && <CommentsButton count={t.comments} unread={t.new_comments} label={T.cComments} />}
+                        {dueText(t)}
+                      </span>
                     </span>
                   </button>
                 ))}
@@ -260,7 +271,7 @@ export default function HubTasks() {
                 <tr key={t.id} tabIndex={0} role="button" onClick={open(t)} onKeyDown={open(t)}
                   className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
                   {COLS.map(([k]) => (
-                    <td key={k} className={`px-3 py-2.5 truncate ${colCls(k)}`}
+                    <td key={k} className={`px-3 truncate ${k === "comments" ? "py-1.5" : "py-2.5"} ${colCls(k)}`}
                       title={k === "title" ? t.title : k === "owner" ? t.owner || undefined
                         : k === "coowners" ? (t.coowners || []).join("\n") || undefined : undefined}>
                       {cell(t, k)}
@@ -277,6 +288,13 @@ export default function HubTasks() {
         </>
       )}
 
+      {thread && (
+        <CommentsModal endpoint={`/api/hub-tasks/${thread.id}/comments`} queryKey={["hub-task-comments", String(thread.id)]}
+          refreshKeys={[["hub-tasks"], ["hub-task", String(thread.id)]]} kinds={threadKinds(T)} pollMs={60_000}
+          title={T.cComments} subtitle={`${thread.number} · ${thread.title}`}
+          canComment={thread.sync !== "deleted_in_hub" && thread.sync !== "gone_in_hub"}
+          onClose={() => { setThread(null); qc.invalidateQueries({ queryKey: ["hub-tasks"] }); }} />
+      )}
       {creating && (
         <HubTaskForm T={T} task={null} onClose={() => setCreating(false)}
           onSave={(body) => create.mutate(body)} saving={create.isPending} />

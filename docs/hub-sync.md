@@ -164,7 +164,7 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   rejected sit on none) and every task by status (from md; on a phone the
   status split took the first screen and stays a filter) — each part a filter, each
   counted under every OTHER filter, so a part says what picking it leaves.
-  The table: number (led by a sync mark only when sending / not sent /
+  The table («Izohlar» came later, below): number (led by a sync mark only when sending / not sent /
   deleted in the Hub — nothing when synced; a column of its own stood empty) · task (a flag for high / critical) · status ·
   owner · co-owners («Hamijrochilar», 2026-12-14 — the operator: «show them
   too, as a column of their own»; joined with commas, cut with «…», each name
@@ -178,6 +178,19 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   column. By due, a closed task follows every open one. Fixed layout, scrolls with the page,
   never sideways: cards below lg, the owner and co-owner columns from xl (beside the pinned
   sidebar a 1024px screen leaves a ~720px card); 200 a page.
+- **«Izohlar» — which tasks have comments, and which have NEW ones**
+  (2026-12-22, the operator: «we must see in this view whether there is a
+  comment and whether a new one came»): a column after the task (`CommentsButton`
+  — the size, and a solid gold «+2» for the unseen; the same mark on a phone card
+  that has comments), pressed → the thread in `CommentsModal`, without leaving
+  the list. The first click on its header brings the new ones up. **New =
+  somebody else's comment this PROFILE has not opened** — in that dialog or on
+  the task's page: `GET …/{id}/comments` records how many were shown
+  (`hub_comment_reads`, a COUNT, since comments are add-only), an admin looking
+  in as somebody (`imp`) records nothing. It counts by when a comment was saved
+  HERE (`hub_comments.added_at`), never by its own `at`, which a late delivery
+  leaves in the past; the comments saved before 22 Dec have none and are never
+  new. The list re-reads itself every minute.
 - **What a task must carry, and which tasks go at all** (2026-12-10, the Hub's
   partner rules for «Новая задача»; the operator chose «refuse to create it»):
   a NEW task needs a title, department, owner and reviewer, and a due date when

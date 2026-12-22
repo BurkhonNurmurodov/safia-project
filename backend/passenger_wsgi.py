@@ -287,6 +287,8 @@ try:
     add_cell_bolim_column()
     from app.startup import add_tech_room_columns
     add_tech_room_columns()
+    from app.startup import add_hub_comment_added_at
+    add_hub_comment_added_at()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
     from app.startup import add_equipment_check_round_column

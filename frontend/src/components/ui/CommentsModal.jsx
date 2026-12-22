@@ -162,6 +162,8 @@ export default function CommentsModal({
   // passed through) — the task chats since 2026-11-15.
   attachments = false,
   filesEndpoint,
+  kinds,
+  pollMs,
 }) {
   const { t } = useLang();
   return (
@@ -176,7 +178,7 @@ export default function CommentsModal({
     >
       <CommentsThread endpoint={endpoint} queryKey={queryKey}
         refreshKeys={refreshKeys} canComment={canComment}
-        attachments={attachments} filesEndpoint={filesEndpoint} />
+        attachments={attachments} filesEndpoint={filesEndpoint} kinds={kinds} pollMs={pollMs} />
     </Modal>
   );
 }
@@ -942,24 +944,31 @@ export function CommentsThread({
  * CommentsButton — the table-cell trigger: a compact pill carrying the thread
  * size, gold once the thread has anything in it. Same cell on every page that
  * grows a Comments column, so the badge always reads the same way.
+ *   unread – messages the reader has not seen: a solid gold «+2» beside the size
+ *   without onClick it is a still mark, for a card that is itself a button
  */
-export function CommentsButton({ count = 0, onClick, label }) {
+export function CommentsButton({ count = 0, unread = 0, onClick, label }) {
+  const { t } = useLang();
+  const said = [label, unread ? t("ui.comments.unread").replace("{n}", unread) : ""].filter(Boolean).join(" · ") || undefined;
+  const Tag = onClick ? "button" : "span";
   return (
-    <button
-      type="button"
-      onClick={(e) => { e.stopPropagation(); onClick?.(); }}
-      title={label}
-      aria-label={label}
-      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] max-md:text-xs font-medium transition-colors hover:border-[var(--brand)]"
+    <Tag
+      {...(onClick ? { type: "button", onClick: (e) => { e.stopPropagation(); onClick(); }, "aria-label": said && `${said} (${count || 0})` } : {})}
+      title={said}
+      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] max-md:text-xs font-medium transition-colors ${onClick ? "hover:border-[var(--brand)]" : ""}`}
       style={{
         background: "var(--bg-card)",
-        border: "1px solid var(--border-md)",
+        border: `1px solid ${unread ? "var(--brand)" : "var(--border-md)"}`,
         color: count ? "var(--brand-text)" : "var(--text-3)",
       }}
     >
       <MessageSquare size={12} />
       <span className="tabular-nums">{count || 0}</span>
-    </button>
+      {unread > 0 && (
+        <span className="tabular-nums font-semibold inline-flex items-center h-3.5 rounded-full px-1.5 -mr-1 leading-none"
+          style={{ background: "var(--brand)", color: "var(--on-brand)" }}>+{unread}</span>
+      )}
+    </Tag>
   );
 }
 

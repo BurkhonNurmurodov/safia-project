@@ -3,9 +3,13 @@
 // food-safety Hub (docs/hub-sync.md). Statuses, priorities and repeat schedules
 // are the contract's codes; the Hub's own Russian labels are the `ru` set.
 import { useMemo } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { useLang } from "../context/LangContext";
 import { RED, AMBER } from "../utils/statusBands";
 import { FOLD_COLOR } from "../utils/chartPalette";
+
+// A submitted result travels as a «Результат: …» comment: a tag of its own in the thread.
+export const threadKinds = (T) => ({ result: { label: T.result, color: "#22c55e", Icon: CheckCircle2 } });
 
 export const fill = (s, vars) =>
   String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
@@ -40,7 +44,7 @@ const uz = {
   uploading: "Hubga yuborilmoqda", uploadFailed: "Hubga yuborilmadi", noFiles: "Fayl yo'q",
   removeFile: "Faylni o'chirish", removeFileQ: "Fayl o'chirilsinmi?",
   removeFileMsg: "Fayl Hubda ham o'chiriladi va qaytib kelmaydi.", reason: "Sabab",
-  comments: "Muhokama", noComments: "Hali izoh yo'q", history: "Tarix",
+  comments: "Muhokama", cComments: "Izohlar", noComments: "Hali izoh yo'q", history: "Tarix",
   archiveIt: "Arxivlash", unarchiveIt: "Arxivdan chiqarish", deleteIt: "O'chirish",
   deleteQ: "Vazifa o'chirilsinmi?",
   deleteMsg: "Vazifa IMSdan o'chiriladi, Hubda esa arxivga o'tadi. Buni qaytarib bo'lmaydi.",
@@ -94,7 +98,7 @@ const uz_cyrl = {
   uploading: "Hubга юборилмоқда", uploadFailed: "Hubга юборилмади", noFiles: "Файл йўқ",
   removeFile: "Файлни ўчириш", removeFileQ: "Файл ўчирилсинми?",
   removeFileMsg: "Файл Hubда ҳам ўчирилади ва қайтиб келмайди.", reason: "Сабаб",
-  comments: "Муҳокама", noComments: "Ҳали изоҳ йўқ", history: "Тарих",
+  comments: "Муҳокама", cComments: "Изоҳлар", noComments: "Ҳали изоҳ йўқ", history: "Тарих",
   archiveIt: "Архивлаш", unarchiveIt: "Архивдан чиқариш", deleteIt: "Ўчириш",
   deleteQ: "Вазифа ўчирилсинми?",
   deleteMsg: "Вазифа IMSдан ўчирилади, Hubда эса архивга ўтади. Буни қайтариб бўлмайди.",
@@ -148,7 +152,7 @@ const ru = {
   uploading: "Отправляется в Hub", uploadFailed: "Не отправлен в Hub", noFiles: "Файлов нет",
   removeFile: "Удалить файл", removeFileQ: "Удалить файл?",
   removeFileMsg: "Файл удалится и в Hub и не вернётся.", reason: "Причина",
-  comments: "Обсуждение", noComments: "Комментариев пока нет", history: "История",
+  comments: "Обсуждение", cComments: "Комментарии", noComments: "Комментариев пока нет", history: "История",
   archiveIt: "В архив", unarchiveIt: "Из архива", deleteIt: "Удалить",
   deleteQ: "Удалить задачу?",
   deleteMsg: "Задача удалится из IMS, а в Hub перейдёт в архив. Это нельзя отменить.",
@@ -202,7 +206,7 @@ const en = {
   uploading: "Sending to the Hub", uploadFailed: "Not sent to the Hub", noFiles: "No files",
   removeFile: "Remove the file", removeFileQ: "Remove the file?",
   removeFileMsg: "The file is removed in the Hub too and does not come back.", reason: "Reason",
-  comments: "Discussion", noComments: "No comments yet", history: "History",
+  comments: "Discussion", cComments: "Comments", noComments: "No comments yet", history: "History",
   archiveIt: "Archive", unarchiveIt: "Unarchive", deleteIt: "Delete",
   deleteQ: "Delete the task?",
   deleteMsg: "The task is erased from the IMS and archived in the Hub. This cannot be undone.",
