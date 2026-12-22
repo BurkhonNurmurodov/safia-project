@@ -14,9 +14,10 @@ namesakes are nobody. A match by name is not a tie: it is said as such on the
 page, and «Verifix sinxron» is where a person ties the right one.
 
 THE DEPARTMENT is the employee's `division_id`, what Verifix itself files as
-one and what «Oshxona» counts by; `org_unit_id`, the seat, stands in for it
-where there is none and is given beside it where it says more. A seat that is a
-coded cell is its CODE, like everywhere on the platform.
+one and what «Oshxona» counts by, by its NAME — never its code: many plain
+departments carry one («0006» is «Отдел инвентаря производство»). `org_unit_id`,
+the seat, stands in for a department that has no name of its own, and is given
+beside it where it says more; a seat that is a coded cell is its CODE.
 """
 from __future__ import annotations
 
@@ -53,6 +54,12 @@ def _people_index(org: dict, at) -> tuple:
     return val
 
 
+def _dept_name(divs: dict, did: Optional[str]) -> Optional[str]:
+    """A division's name without the code in front; None when it is only a number."""
+    d = divs.get(did or "") or {}
+    return verifix_org.vx_name(d.get("name"), d.get("raw_code") or "")
+
+
 def _place(divs: dict, did: Optional[str]) -> Optional[str]:
     d = divs.get(did or "") or {}
     return d.get("raw_code") or d.get("name") or None
@@ -65,9 +72,11 @@ def post_of(org: dict, eid: str) -> Optional[dict]:
         return None
     divs = org.get("divs") or {}
     job = ((org.get("jobs") or {}).get(e.get("job") or "") or {}).get("name")
-    dept, seat = _place(divs, e.get("div")), _place(divs, e.get("unit"))
-    return {"name": e.get("name"), "job": job or None, "dept": dept or seat,
-            "seat": seat if dept and seat != dept else None,
+    div, unit = e.get("div"), e.get("unit")
+    own, seat = _dept_name(divs, div), _place(divs, unit)
+    dept = own or _dept_name(divs, unit) or _place(divs, div) or seat
+    return {"name": e.get("name"), "job": job or None, "dept": dept,
+            "seat": seat if own and unit != div and seat != dept else None,
             "left": (e.get("dismissed") or True) if e.get("status") == "D" else None}
 
 

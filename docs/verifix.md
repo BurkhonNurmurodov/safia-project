@@ -747,8 +747,12 @@ it carry no permission («HR Specialist · 0 ta vakolat»).
 - **«—» says why on hover** (on a phone, in the position's place): several
   workers of that name · dismissed · not found · untied by hand · Verifix not
   read yet. The way out is naming the person on «Verifix sinxron».
-- **The department is `division_id`** (what «Oshxona» counts by); the org unit
-  stands in where there is none, and is in the hover where it differs. A coded
+- **The department is `division_id`** (what «Oshxona» counts by), printed by its
+  NAME, never its code (2026-12-22: the first version printed «0006» for
+  «Отдел инвентаря производство» — a plain department may carry a code too;
+  the operator: «but there is a department name»). A division named by a number
+  alone gives way to the org unit's name; the org unit also stands in where
+  there is no division, and is in the hover where it differs — there a coded
   cell is its code. A tied person who left keeps the last job, dimmed.
 - **Left alone**: the special roles already made, their chips, and the header's
   label (a special role's name, else «Mehmon»).

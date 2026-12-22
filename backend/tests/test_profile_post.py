@@ -16,7 +16,9 @@ def _emp(eid, name, job="j1", div="d1", unit="d1", status="W", **kw):
 ORG = {
     "divs": {"d1": {"id": "d1", "name": "HR департамент"},
              "d2": {"id": "d2", "name": "Отдел обучения"},
-             "c1": {"id": "c1", "name": "7416 Цех", "raw_code": "7416"}},
+             "c1": {"id": "c1", "name": "7416 Цех", "raw_code": "7416"},
+             "k6": {"id": "k6", "name": "Отдел инвентаря производство", "raw_code": "0006"},
+             "n1": {"id": "n1", "name": "111", "raw_code": "111"}},
     "jobs": {"j1": {"id": "j1", "name": "Специалист"}, "j2": {"id": "j2", "name": "Инженер"}},
     "emps": {e["id"]: e for e in [
         _emp("1", "SHERKULOVA NAFISA ALISHER QIZI", unit="d2"),
@@ -24,6 +26,9 @@ ORG = {
         _emp("3", "OMONOV SARDOR ALI O'G'LI"), _emp("4", "OMONOV SARDOR VALI O'G'LI"),
         _emp("5", "KARIMOV OLIM", status="D", dismissed="2026-11-01"),
         _emp("6", "RAHIMOV JASUR", div="", unit="c1"),
+        _emp("7", "AYUPOV ASOMIDDIN", div="k6", unit="k6"),
+        _emp("8", "TOSHEV BEK", div="n1", unit="d2"), _emp("9", "TOSHEV ANVAR", div="n1", unit="n1"),
+        _emp("10", "SODIQOV ALI", unit="c1"),
     ]},
 }
 
@@ -54,10 +59,18 @@ class Posts(unittest.TestCase):
         self.assertEqual({k: v["why"] for k, v in got.items()},
                          {1: "ambiguous", 2: "not_working", 3: "not_working", 4: "not_found", 5: "untied"})
 
-    def test_a_tied_leaver_says_so_and_a_cell_is_its_code(self):
+    def test_a_tied_leaver_says_so(self):
         got = self._posts((1, "Karimov Olim", "5"), (2, "Rahimov Jasur", None))
         self.assertEqual(got[1]["left"], "2026-11-01")
-        self.assertEqual((got[2]["dept"], got[2]["seat"]), ("7416", None))
+        self.assertEqual((got[2]["dept"], got[2]["seat"]), ("Цех", None))
+
+    def test_a_department_is_its_name_never_its_code(self):
+        got = self._posts((1, "a", "7"), (2, "b", "8"), (3, "c", "9"), (4, "d", "10"))
+        self.assertEqual([(got[i]["dept"], got[i]["seat"]) for i in (1, 2, 3, 4)],
+                         [("Отдел инвентаря производство", None),   # coded, and named
+                          ("Отдел обучения", None),                 # named by a number: its seat
+                          ("111", None),                            # nothing better anywhere
+                          ("HR департамент", "7416")])              # a cell seat stays its code
 
     def test_a_cut_read_says_no_read(self):
         with mock.patch.object(profile_post.verifix_org, "stored", return_value=(None, None)):
