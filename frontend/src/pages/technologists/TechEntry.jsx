@@ -30,7 +30,7 @@ function EntryForm({ meta, standards, toast }) {
           <Clock4 size={13} style={{ color: "var(--text-3)" }} />{fill(T.nowSlot, { slot: meta.now.slot })}
         </span>} />
       <div className="p-4 space-y-4">
-        <ReadingFields f={f} known={standards?.places} onSetStandard={setStdFor} />
+        <ReadingFields f={f} known={standards?.places} rooms={standards?.ranges} onSetStandard={setStdFor} />
         <div className="flex justify-end">
           <Button size="lg" onClick={f.submit} loading={f.busy}>{T.submit}</Button>
         </div>

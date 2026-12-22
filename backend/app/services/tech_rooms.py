@@ -9,9 +9,9 @@ number on its door sign («0.11»), the cell that works it (its Verifix code,
 and its photos.
 
 The operator's rulings, 16 Dec:
-  * the list stands ALONE: the «Yangi o'lchov» form's camera field is not fed
-    from it (still free text, its suggestions still the cameras the journal
-    and the standards hold);
+  * the list stood ALONE until 22 Dec; since then the «Yangi o'lchov» form
+    PICKS a room from it (one pick fills the whole place), and a camera that
+    is not on the list is still typed by hand;
   * a room's range JUDGES its readings: a reading at a room's place is off only
     outside `low` … `high` (`technologists.bounds`), copied onto the reading at
     save (`standard_low` / `standard_high`) like a single standard, so a later

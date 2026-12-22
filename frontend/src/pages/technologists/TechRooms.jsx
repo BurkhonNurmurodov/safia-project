@@ -3,8 +3,8 @@
  * the plant's cooling rooms: each room's door number, its place (department ·
  * block · floor · name), the cell that works it, the RANGE it must hold and
  * its photo, with the last reading taken there. A room's range judges the
- * readings at its place from the moment it is saved; the list does NOT feed
- * the «Yangi o'lchov» form (the operator's call). A manager —
+ * readings at its place from the moment it is saved, and «Yangi o'lchov» picks
+ * its camera from this list (2026-12-22). A manager —
  * `page.admin.technologists` — adds, edits and removes rooms; everybody else
  * holding the page reads. docs/technologists.md.
  */
