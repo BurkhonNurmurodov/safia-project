@@ -203,6 +203,9 @@ stayed pending. `test_world_bot` now places every button:
 - **always real** (`REAL_BUTTONS`): the broadcast (`bc:`), the sign-in guard's
   alert (`sg:`), the ops door (`oq:`), claiming an admin profile (`areg:`), the
   sign-up language (`lang:`), three one-off operator cards (`pn:` `acr:` `mrr:`);
+- **the admins' commands** (`REAL_COMMANDS`): /pending, /adminreg, /opsdoor,
+  /medtest, /buttontest beside /broadcast — /pending answered «no requests
+  waiting» while one was;
 - **a registration whole**: its form and contact buttons, and a number typed
   while it waits for the contact — a test profile is attached by an admin,
   never registered for;
@@ -212,13 +215,14 @@ stayed pending. `test_world_bot` now places every button:
 A record that is gone (a won admin claim, a card from before a rebuild) still
 follows the active profile: both sides answer «already reviewed». **A button
 outside the checklist no longer drops an open capture** — approving a card must
-not cost anybody the photos they are sending. **A new button must be placed**:
-`tests/test_test_world_bot.py` reads every prefix the bot answers and every
-approval kind and fails on one that is not.
+not cost anybody the photos they are sending. **A new button or command must be
+placed**: `tests/test_test_world_bot.py` reads every button prefix, command and
+approval kind the bot answers and fails on one that is not.
 
-What still follows the active profile, by design: the COMMANDS other than
-/broadcast (/pending, /adminreg, /forecast …) and the pages a card's «open»
-button leads to — switch back to your own profile for those.
+What still follows the active profile, by design: the commands a leader or
+brigadir uses (/tasks, /uskunalar, /ojidaniya, /forecast, /start, /register) and
+the pages a card's «open» button leads to — switch back to your own profile for
+those.
 
 ### A broadcast is always the real world's (2026-12-22)
 
