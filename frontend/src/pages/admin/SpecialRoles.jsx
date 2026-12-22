@@ -20,6 +20,7 @@ import { useTranslit } from "../../utils/transliterate";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { ROLE_LABEL_KEYS } from "../../config/pages";
 import { capName, capHint } from "../../utils/capLabel";
+import { searchFold, matchScore } from "../../utils/searchFold";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
 import Button from "../../components/ui/Button";
 import Modal from "../../components/ui/Modal";
@@ -150,9 +151,12 @@ export default function SpecialRoles({ focus = null }) {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return roles;
+    // Either alphabet, like the profile picker (utils/searchFold.js).
+    const folded = searchFold(q);
+    const hit = (text) => text.toLowerCase().includes(q) || matchScore(folded, [searchFold(text)]) > 0;
     return roles.flatMap((r) => {
-      if (tx(r.name).toLowerCase().includes(q)) return [r];
-      const members = r.members.filter((m) => personName(m).toLowerCase().includes(q));
+      if (hit(tx(r.name))) return [r];
+      const members = r.members.filter((m) => hit(personName(m)));
       return members.length ? [{ ...r, members }] : [];
     });
   }, [roles, search, tx, tl]); // eslint-disable-line react-hooks/exhaustive-deps

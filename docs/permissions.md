@@ -237,6 +237,12 @@ pickers — `docs/plan-custom-roles.md`'s larger redesign is still only a plan).
   an admin's view of another profile reads `/admin/special-roles`. Only the
   LABEL changes: the role itself, its tab, its pages and everything aimed at
   it stay the category's.
+- **The profile picker and the tab's search match either alphabet**
+  (2026-12-22: «when I search a profile of Nafisa why it is not appearing» —
+  on the Russian UI the profile is drawn «Нафиса Шеркулова», its saved Russian
+  spelling, and «Nafi» was compared with that text alone). Every searchable
+  `StyledSelect` now also compares through `utils/searchFold.js`, the header
+  search's rule; it only ever adds matches.
 - **Not built**: special roles for one LOGIN (they go to the position, as the
   Profiles page does); deny inside a role.
 - `tests/test_special_roles.py` pins it.

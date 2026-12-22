@@ -4,6 +4,7 @@ import { ChevronDown, Check, Minus, Trash2, Search, Plus } from "lucide-react";
 import { useLang } from "../../context/LangContext";
 import { useMarkDraft } from "./dialogLayers";
 import useLeaveRef from "../../hooks/useLeaveRef";
+import { searchFold, matchScore } from "../../utils/searchFold";
 
 /**
  * Styled custom select — dropdown is rendered via createPortal so it is never
@@ -34,8 +35,9 @@ import useLeaveRef from "../../hooks/useLeaveRef";
  *                  selecting the option (optional)
  *   removeTitle  – tooltip text for the remove button (optional)
  *   searchable   – boolean; renders a filter box pinned to the top of the
- *                  dropdown and narrows the list by label as you type. Use for
- *                  long option lists (optional)
+ *                  dropdown and narrows the list by label as you type, in either
+ *                  alphabet and any word order («Nafi» finds «Нафиса» —
+ *                  utils/searchFold.js). Use for long option lists (optional)
  *   searchPlaceholder – placeholder text for the search box (optional)
  *   onQuery      – (query: string) => void; SERVER-SIDE search for a list too
  *                  long to hold (thousands of workers): the box's text goes to
@@ -116,8 +118,12 @@ export default function StyledSelect({
   // label when it is a string, else the `title` a node label should carry.
   const q = query.trim().toLowerCase();
   const plain = (o) => String((typeof o.label === "string" ? o.label : o.title) ?? "");
+  // The text as typed, or the same words in the other alphabet: a name is drawn
+  // in the UI's language, so «Nafi» must still find «Нафиса».
+  const folded = searchable && q && !onQuery ? searchFold(q) : "";
   const shown = searchable && q && !onQuery
-    ? opts.filter((o) => plain(o).toLowerCase().includes(q))
+    ? opts.filter((o) => plain(o).toLowerCase().includes(q)
+        || matchScore(folded, [searchFold(plain(o))]) > 0)
     : opts;
 
   // Multi mode keeps the selection as an array; single mode as before.
