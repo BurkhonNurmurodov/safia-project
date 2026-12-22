@@ -41,7 +41,9 @@ export default function BroadcastReceivers() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["broadcast-recipients"],
-    queryFn: () => api.get("/api/broadcast/recipients").then((r) => r.data),
+    // `bot`: the bot's picker lists real people even while a TEST profile is
+    // active (backend test_world_proc._bot_broadcast).
+    queryFn: () => api.get("/api/broadcast/recipients", { params: { bot: 1 } }).then((r) => r.data),
   });
 
   const groups = useMemo(

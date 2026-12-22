@@ -10,6 +10,12 @@ holding a test profile).
 
 :func:`route` decides, in this order — the first rule that speaks wins:
 
+0. **A broadcast is the real world's, whichever profile is active**
+   (2026-12-22): the /broadcast command, its ``bc:`` buttons, and a message
+   while its draft is being composed. It goes to real people by a grant the
+   person holds on a REAL profile, which the child cannot see — there the
+   command answered «press /start». The recipient picker and its send stay in
+   the real process too (``test_world_proc._bot_broadcast``).
 1. **A button that names its record.** Every ``lt:`` button (the checklist)
    carries the leader PROFILE id in its third field, and the containers'
    «Hammasi keldi» (``crv:<request>:<unit>``) its brigadir UNIT: such a button
@@ -41,6 +47,7 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import text
+from telebot.util import extract_command
 
 from app import test_world
 
@@ -110,6 +117,18 @@ def _active_is_test(c, tid: int, the: test_world.Ids) -> bool:
             or (row[3] is not None and row[3] in the.keys))
 
 
+def _is_broadcast(tid: int, kind: str, data: str) -> bool:
+    """Is this update a step of the bot's /broadcast? A message is one while a
+    draft is being composed — before an open checklist capture, the order the
+    bot's own handlers claim it in (`telegram_bot._broadcast_capture`)."""
+    if kind == "command":
+        return extract_command(data) == "broadcast"
+    if kind == "callback":
+        return data.startswith("bc:")
+    from app.telegram_bot import _bc_active
+    return _bc_active(tid)
+
+
 def route(update: dict) -> bool:
     """Does this update belong to the test-world child? Read in mode ``all``;
     never raises (a failure answers False — the real process handles it as it
@@ -121,6 +140,8 @@ def route(update: dict) -> bool:
     if tid is None or tid not in the.tids or kind == "other":
         return False
     try:
+        if _is_broadcast(tid, kind, data):
+            return False
         from app.database import engine
         with test_world.using(test_world.ALL), engine.connect() as c:
             cap = c.execute(text("SELECT leader_id FROM leader_task_captures"

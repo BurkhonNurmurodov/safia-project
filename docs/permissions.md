@@ -72,7 +72,8 @@ THE name of a capability, wherever one is printed), so they need no
 - **The bot's `/broadcast` follows `admin.tab.broadcast` too** (2026-11-26 —
   it had stayed on the admins table, so a guest given «Xabarnoma» got
   «Boshlash uchun /start ni bosing»): `telegram_bot._may_broadcast`, the same
-  answer `verify_broadcast_admin` gives the recipient picker — an admin, or
+  answer `verify_broadcast_admin` gives the recipient picker (also while a
+  TEST profile is active — `docs/test-profiles.md`, 2026-12-22) — an admin, or
   the grant on the account or any profile it holds. The journal names such a
   draft by the grant (`via_capability`), never as an admin's.
 - **…and the bot's command menu shows `/broadcast` to whoever may use it**

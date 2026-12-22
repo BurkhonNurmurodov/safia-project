@@ -5,7 +5,8 @@ Real-worker side — `TestWorldMiddleware`, the OUTERMOST layer of the app:
 
 * a request whose bearer token is a TEST profile's (`test_world.is_test_payload`)
   is forwarded whole to a child process over a Unix socket private to this
-  worker — except the sign-in paths (`/api/auth/…`), which stay here;
+  worker — except the sign-in paths (`/api/auth/…`) and the bot's /broadcast
+  picker (`_bot_broadcast`), which stay here;
 * a sign-in path runs in mode `all` when the caller holds a test profile (its
   token, its Telegram account, or the username of a test login), so the
   account's ordinary profile switcher lists the test profile beside its own.
@@ -97,6 +98,20 @@ def _tid_of(init_data: str) -> int | None:
         return int(((parsed or {}).get("user") or {}).get("id") or 0) or None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _bot_broadcast(scope) -> bool:
+    """Is this the recipient picker the bot's /broadcast opened (its list or
+    its send)? A broadcast goes to real people by a grant on a REAL profile, so
+    it runs here whichever profile is active — like the command itself
+    (`test_world_bot.route`). It opens nothing: the endpoints ask
+    `verify_broadcast_admin` as for anybody. The «Xabarnoma» admin tab reads
+    the same list without ``bot`` and stays the test world's."""
+    path = scope["path"]
+    if path == "/api/broadcast/send-draft":
+        return True
+    return (path == "/api/broadcast/recipients"
+            and "bot" in parse_qs((scope.get("query_string") or b"").decode("latin-1")))
 
 
 def _test_usernames() -> set[str]:
@@ -407,7 +422,8 @@ class TestWorldMiddleware:
                 test_world.reset_mode(tok)
             return
         claims = _claims(scope)
-        if claims is not None and test_world.is_test_payload(claims):
+        if (claims is not None and test_world.is_test_payload(claims)
+                and not _bot_broadcast(scope)):
             body = await _read_body(receive)
             if body is None:
                 await _answer(send, 413, "body_too_large")

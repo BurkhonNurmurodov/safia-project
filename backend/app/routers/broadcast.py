@@ -31,6 +31,7 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.orm import Session
 from telebot.apihelper import ApiTelegramException
 
+from app import test_world
 from app.config import settings
 from app.database import SessionLocal, get_db
 from app.models import (
@@ -1724,7 +1725,7 @@ def send_draft(
     total = len(recipients)
     failed = len(failed_names)
 
-    from app.telegram_bot import admin_profile_name, notify_broadcast_result
+    from app.telegram_bot import _bc_actor, admin_profile_name, notify_broadcast_result
     row = Broadcast(
         sender_telegram_id=admin_tid,
         sender_name=admin_profile_name(admin_tid),
@@ -1757,6 +1758,8 @@ def send_draft(
         except Exception:
             logger.warning("Broadcast result edit failed for admin %s", admin_tid, exc_info=True)
 
+    if test_world.is_test_payload(payload):
+        action_log.act_as_account(db, admin_tid, **_bc_actor(admin_tid))
     action_log.enrich(
         target_kind="broadcast", target_id=row.id,
         details=[("audience", _audience(list(recipients.values()))),

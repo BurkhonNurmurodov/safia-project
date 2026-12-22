@@ -166,8 +166,9 @@ parts», so the test brigadir and leader behave like real ones on camera:
   account's ACTIVE profile. A capture is keyed by account, so a switch of world
   drops the other world's open one (as a fresh /tasks does). A photo proof's
   relay to the archive channel is allowed — that chat, media only.
-  Buttons with no record (`eq:`, `ap:`, `bc:`, …) follow the active profile: be
-  switched into the test profile while recording.
+  Buttons with no record (`eq:`, `ap:`, …) follow the active profile: be
+  switched into the test profile while recording. **A broadcast never does** —
+  the next section.
 - **The reminders** (`test_world_proc.JOB_ALLOWLIST`). While a test plant
   exists its process is ALWAYS up — the real worker starts it at boot and
   restarts it within a minute (`start_keeper`) — and runs, in mode `test`, ONLY
@@ -186,6 +187,30 @@ parts», so the test brigadir and leader behave like real ones on camera:
 `tests/test_test_world_guard.py`) is what keeps every one of these away from
 real people: Telegram only to accounts holding a test profile (and the archive
 channel for media), the AI providers, nothing else.
+
+### A broadcast is always the real world's (2026-12-22)
+
+Shahzoda Maxmurova holds «Xabarnoma» on her own profile (a guest's position
+grant) and both test profiles. With the test leader left active, her
+/broadcast went to the test process, where a real profile's grants are hidden,
+and the bot answered «Boshlash uchun /start ni bosing» — read on production
+through the report door: the grant was whole, the active profile was the test
+leader, and her last broadcast that worked (5 Dec) was older than the test
+profiles.
+
+- **The bot's whole /broadcast runs in the real process whichever profile is
+  active** (`test_world_bot._is_broadcast`): the command, its `bc:` buttons,
+  and a message while a draft is being composed (before an open checklist
+  capture, as the bot's own handlers order it; the capture is left standing).
+- **So do the picker's two requests** (`test_world_proc._bot_broadcast`):
+  `GET /api/broadcast/recipients?bot=1` and `POST /api/broadcast/send-draft` —
+  the mini-app signs in as the active profile, so without this the picker
+  would answer 403. Who may is still `verify_broadcast_admin`'s answer.
+- «Jurnal» names such a send by the ACCOUNT, as a bot tap is named
+  (`action_log.act_as_account`), never by the invented test person.
+- The «Xabarnoma» ADMIN TAB under a test profile stays the test world's: it
+  lists and reaches only the accounts holding a test profile.
+- `tests/test_test_world_bot.py` pins it.
 
 ### What is still not there
 

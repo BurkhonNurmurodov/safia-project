@@ -921,6 +921,25 @@ _ENRICHABLE = (
 )
 
 
+def act_as_account(db, telegram_id: int, actor_role: Optional[str] = None,
+                   via_capability: Optional[str] = None) -> None:
+    """Name THIS request's row by the Telegram account, as a bot tap is named
+    (:func:`record`) — for a real action taken while a TEST profile is active,
+    whose invented person must not be recorded as having done it. Never raises;
+    a no-op outside a recorded request."""
+    row = _pending.get()
+    if row is None:
+        return
+    try:
+        from app.models import TelegramUser
+        u = db.query(TelegramUser).filter_by(telegram_id=telegram_id).first()
+        row.update(actor_name=(u and (u.tg_name or u.username)) or str(telegram_id),
+                   actor_role=actor_role, actor_profile_key=None,
+                   via_capability=via_capability, _payload=None)
+    except Exception:
+        logger.debug("action_log.act_as_account failed", exc_info=True)
+
+
 def enrich(**kw) -> None:
     """Add meaning to THIS request's log row, from inside the handler.
 

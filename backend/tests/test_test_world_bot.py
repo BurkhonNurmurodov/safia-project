@@ -74,6 +74,50 @@ class InertWithoutTheWorld(unittest.TestCase):
         self.assertIsNone(test_world_bot._named_record("lt:noop", the))
         self.assertIsNone(test_world_bot._named_record("eq:list:0", the))
 
+    def test_a_broadcast_step_stays_real_without_a_look_at_the_profile(self):
+        """22 Dec 2026: Shahzoda Maxmurova holds «Xabarnoma» on a real profile;
+        with a test profile active the bot answered /broadcast «press /start»."""
+        the = test_world.Ids(plants=(2,), units=(TEST_UNIT,), profiles=(12,), tids=(HOLDER,))
+        with mock.patch.object(test_world, "ids", return_value=the), \
+                mock.patch("app.database.engine") as eng:
+            for t in ("/broadcast", "/broadcast@safia_ims_bot", "/broadcast now"):
+                self.assertFalse(test_world_bot.route(_cmd(HOLDER, t)), t)
+            self.assertFalse(test_world_bot.route(_cb(HOLDER, "bc:cont")))
+            self.assertFalse(test_world_bot.route(_cb(HOLDER, "bc:cancel")))
+        eng.connect.assert_not_called()
+
+
+class BroadcastPickerStaysReal(unittest.TestCase):
+    """The recipient list and the send of the bot's /broadcast run in the real
+    process whichever profile the token names; nothing else of it does."""
+
+    def _forwarded(self, method, path, query=b"", role="leader", unit=TEST_UNIT):
+        import asyncio
+        from app import test_world_proc as twp
+        the = test_world.Ids(plants=(2,), units=(TEST_UNIT,), profiles=(12,), tids=(HOLDER,))
+        app, fwd = mock.AsyncMock(), mock.AsyncMock()
+        scope = {"type": "http", "method": method, "path": path, "query_string": query, "headers": []}
+        claims = {"sub": str(HOLDER), "role": role, "role_id": unit}
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+        with mock.patch.object(test_world, "ids", return_value=the), \
+                mock.patch.object(twp, "_claims", return_value=claims), \
+                mock.patch.object(twp, "_forward", fwd):
+            asyncio.run(twp.TestWorldMiddleware(app)(scope, receive, mock.AsyncMock()))
+        self.assertEqual(app.await_count + fwd.await_count, 1)
+        return fwd.await_count == 1
+
+    def test_only_the_bots_picker(self):
+        self.assertFalse(self._forwarded("GET", "/api/broadcast/recipients", b"bot=1"))
+        self.assertFalse(self._forwarded("POST", "/api/broadcast/send-draft"))
+        # the «Xabarnoma» tab under a test profile: the test world's, as before
+        self.assertTrue(self._forwarded("GET", "/api/broadcast/recipients"))
+        self.assertTrue(self._forwarded("POST", "/api/broadcast/send"))
+        self.assertTrue(self._forwarded("GET", "/api/broadcast/history"))
+        self.assertTrue(self._forwarded("GET", "/api/tasks", b"bot=1"))
+        self.assertFalse(self._forwarded("GET", "/api/tasks", unit=101))
+
 
 @unittest.skipUnless(SERVER, "SAFIA_TEST_PG is not set")
 class RoutesByTheActingProfile(unittest.TestCase):
@@ -107,10 +151,14 @@ class RoutesByTheActingProfile(unittest.TestCase):
             db.close()
         cls._engine = mock.patch("app.database.engine", cls.pg.engine)
         cls._engine.start()
+        from app import telegram_bot
+        cls._sessions = mock.patch.object(telegram_bot, "SessionLocal", cls.pg.Session)
+        cls._sessions.start()
         test_world.invalidate()
 
     @classmethod
     def tearDownClass(cls):
+        cls._sessions.stop()
         cls._engine.stop()
         test_world.invalidate()
         cls.pg.drop()
@@ -118,6 +166,7 @@ class RoutesByTheActingProfile(unittest.TestCase):
     def setUp(self):
         test_world.ids(force=True)
         self._sql("DELETE FROM leader_task_captures")
+        self._sql("DELETE FROM broadcast_drafts")
 
     def _sql(self, q, **kw):
         from sqlalchemy import text
@@ -190,6 +239,52 @@ class RoutesByTheActingProfile(unittest.TestCase):
         self._active(2)
         self._capture(11)
         self.assertFalse(test_world_bot.route(_photo(HOLDER)))
+
+    def _draft(self, status, minutes_old=0):
+        self._sql("DELETE FROM broadcast_drafts")
+        self._sql("INSERT INTO broadcast_drafts (admin_telegram_id, token, from_chat_id, message_ids,"
+                  " status, updated_at) VALUES (:t, 'tok', :t, '[]', :s,"
+                  " now() - make_interval(mins => :m))", t=HOLDER, s=status, m=minutes_old)
+
+    def test_the_message_of_an_open_broadcast_stays_real(self):
+        self._active(2)
+        self._draft("awaiting_message")
+        self.assertFalse(test_world_bot.route(_photo(HOLDER)))
+        self.assertFalse(test_world_bot.route(_cmd(HOLDER, "Ertaga yig'ilish")))
+        self._draft("awaiting_continue")
+        self.assertFalse(test_world_bot.route(_photo(HOLDER)))
+        self.assertTrue(test_world_bot.route(_cmd(HOLDER, "/tasks")))     # its own command
+        self._draft("awaiting_recipients")                                # picked: composing is over
+        self.assertTrue(test_world_bot.route(_photo(HOLDER)))
+        self._draft("awaiting_message", minutes_old=31)                   # abandoned
+        self.assertTrue(test_world_bot.route(_photo(HOLDER)))
+
+    def test_a_broadcast_leaves_the_open_capture_alone(self):
+        self._active(2)
+        self._capture(12)
+        self._draft("awaiting_message")
+        self.assertFalse(test_world_bot.route(_cmd(HOLDER, "/broadcast")))
+        self.assertFalse(test_world_bot.route(_photo(HOLDER)))
+        self.assertEqual(self._sql("SELECT count(*) FROM leader_task_captures").scalar(), 1)
+
+    def test_the_grant_on_a_real_profile_counts_while_a_test_one_is_active(self):
+        """The whole of 22 Dec: the grant sits on the real profile, the test
+        leader is active — the real process says yes, the child could not."""
+        from app import telegram_bot as tb
+        from app.capabilities import tab_cap
+        self._active(2)
+        self._sql("UPDATE telegram_user_roles SET profile_key = 'leader:11' WHERE id = 1")
+        self._sql("INSERT INTO profile_permissions (profile_key, capability, scope, mode)"
+                  " VALUES ('leader:11', :c, 'all', 'grant')", c=tab_cap("broadcast"))
+        try:
+            self.assertFalse(test_world_bot.route(_cmd(HOLDER, "/broadcast")))
+            with test_world.using(test_world.REAL):
+                self.assertTrue(tb._may_broadcast(HOLDER))
+            with test_world.using(test_world.TEST):
+                self.assertFalse(tb._may_broadcast(HOLDER))
+        finally:
+            self._sql("DELETE FROM profile_permissions")
+            self._sql("UPDATE telegram_user_roles SET profile_key = NULL WHERE id = 1")
 
     def test_the_other_world_drops_the_open_capture(self):
         self._active(1)
