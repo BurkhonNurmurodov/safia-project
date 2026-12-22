@@ -108,6 +108,15 @@ class InertWithoutTheWorld(unittest.TestCase):
             self.assertFalse(test_world_bot.route(_cb(HOLDER, "bc:cancel")))
         eng.connect.assert_not_called()
 
+    def test_the_admins_commands_stay_real(self):
+        """/pending said «no requests waiting» while one was."""
+        the = test_world.Ids(plants=(2,), units=(TEST_UNIT,), profiles=(12,), tids=(HOLDER,))
+        with mock.patch.object(test_world, "ids", return_value=the), \
+                mock.patch("app.database.engine") as eng:
+            for t in ("/pending", "/pending@safia_ims_bot", "/adminreg", "/opsdoor", "/medtest", "/buttontest"):
+                self.assertFalse(test_world_bot.route(_cmd(HOLDER, t)), t)
+        eng.connect.assert_not_called()
+
     def test_what_belongs_to_no_profile_stays_real(self):
         the = test_world.Ids(plants=(2,), units=(TEST_UNIT,), profiles=(12,), tids=(HOLDER,))
         with mock.patch.object(test_world, "ids", return_value=the), \
@@ -142,6 +151,16 @@ class EveryButtonIsPlaced(unittest.TestCase):
         placed = (test_world_bot.REAL_BUTTONS | {k.partition(":")[0] for k in test_world_bot.ROWS}
                   | {"lt", "crv", "fc", "eq"})
         self.assertEqual(answered, placed)
+
+    def test_every_command_the_bot_answers(self):
+        """Real only, or one a leader / brigadir uses as the profile they are on."""
+        by_profile = {"start", "register", "android", "tasks", "uskunalar", "ojidaniya", "forecast"}
+        app = pathlib.Path(test_world_bot.__file__).parent
+        answered = set()
+        for f in app.rglob("*.py"):
+            for cmds in re.findall(r"message_handler\(commands=\[(.*?)\]", f.read_text(encoding="utf-8")):
+                answered.update(re.findall(r'"(\w+)"', cmds))
+        self.assertEqual(answered, test_world_bot.REAL_COMMANDS | by_profile)
 
     def test_every_approval_kind(self):
         from app.approvals import _CODE_KIND
@@ -254,7 +273,8 @@ class RoutesByTheActingProfile(unittest.TestCase):
 
     def test_active_test_profile_goes_to_the_child(self):
         self._active(2)
-        self.assertTrue(test_world_bot.route(_cmd(HOLDER)))
+        for t in ("/tasks", "/start", "/uskunalar", "/ojidaniya", "/forecast", "/register", "/pendings"):
+            self.assertTrue(test_world_bot.route(_cmd(HOLDER, t)), t)
         self.assertTrue(test_world_bot.route(_cb(HOLDER, "lt:noop")))
         self.assertTrue(test_world_bot.route(_photo(HOLDER)))
 

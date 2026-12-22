@@ -17,7 +17,8 @@ holding a test profile).
      person holds on a REAL profile, which the child cannot see — there the
      command answered «press /start». The recipient picker and its send stay in
      the real process too (``test_world_proc._bot_broadcast``);
-   - the buttons of :data:`REAL_BUTTONS`, whose subject belongs to no profile;
+   - the admins' other commands (:data:`REAL_COMMANDS`) and the buttons of
+     :data:`REAL_BUTTONS`, whose subject belongs to no profile;
    - a registration's two reply buttons (the form sent back, the contact
      shared): a test profile is attached by an admin, never registered for.
 1. **A button that names its record** goes to the world that record lives in,
@@ -37,8 +38,9 @@ holding a test profile).
    identity, anybody else's the first approved profile — routers/auth.py):
    a test profile → the child.
 
-**A new button must be placed in one of these** — ``tests/test_test_world_bot.py``
-reads every prefix the bot answers and fails on one this module does not know.
+**A new button or command must be placed in one of these** —
+``tests/test_test_world_bot.py`` reads every one the bot answers and fails on
+one that is not.
 
 An account holding no test profile is decided from :func:`test_world.ids`
 alone, without a query, and everything is inert while no test plant exists.
@@ -62,6 +64,11 @@ from telebot.util import extract_command
 from app import test_world
 
 log = logging.getLogger("app.test_world")
+
+# Commands about the real world only: /broadcast, and the admins' own — the
+# registrations waiting, claiming an admin profile, the ops door, and two that
+# send an admin real people's lists to look at.
+REAL_COMMANDS = frozenset({"broadcast", "pending", "adminreg", "opsdoor", "medtest", "buttontest"})
 
 # Buttons whose subject belongs to no profile, so to no test one: the broadcast,
 # the sign-in guard's alert to an admin, the ops door, claiming an admin
@@ -192,7 +199,7 @@ def _only_real(tid: int, kind: str, data: str) -> bool:
     if kind == "signup":
         return True
     if kind == "command":
-        return extract_command(data) == "broadcast"
+        return extract_command(data) in REAL_COMMANDS
     if kind == "callback":
         return data.split(":", 1)[0] in REAL_BUTTONS
     from app.telegram_bot import _bc_active
