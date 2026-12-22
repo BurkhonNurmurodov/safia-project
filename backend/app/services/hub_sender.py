@@ -342,7 +342,8 @@ def _replay(client, base, key, oid: int) -> str:
 
 def task_comments(db, task_id: int) -> list[dict]:
     return hub_engine._by_at([{"id": c.id, "author": hub_engine.author_out(c.author), "text": c.text, "at": c.at}
-                              for c in db.query(HubComment).filter(HubComment.task_id == task_id)])
+                              for c in db.query(HubComment).filter(HubComment.task_id == task_id,
+                                                                   HubComment.deleted_at.is_(None))])
 
 
 # ── admins ────────────────────────────────────────────────────────────────────

@@ -16,10 +16,11 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.identity import viewer_profile_key
-from app.models import HubComment, HubFile, HubHistory, HubMarker, HubOutbox, HubTask
+from app.models import HubComment, HubCommentRead, HubFile, HubHistory, HubMarker, HubOutbox, HubTask
 from app.services import hub_engine
 from app.services import hub_rules as rules
 from app.services.hub_sync import TITLES
@@ -214,6 +215,82 @@ def comment(db: Session, payload: dict, task_id: int, text: str) -> HubTask:
     c = {"id": str(uuid.uuid4()), "author": {"name": who["name"]}, "text": text, "at": at}
     _apply(db, row, _event(row, "comment.added", {"comment": c}, who, at), who)
     return row
+
+
+# The contract has no event for an edited or a deleted comment (its comments are
+# «only added»), so neither is SENT: a comment still waiting in the outbox goes
+# with the new text, or not at all; one the Hub already holds stays there as it was.
+
+def waiting_comments(db: Session, task_id: int) -> dict[str, HubOutbox]:
+    """comment id → its outbox item not delivered yet."""
+    rows = db.query(HubOutbox).filter(HubOutbox.task_id == task_id, HubOutbox.kind == "event",
+                                      HubOutbox.event["type"].astext == "comment.added",
+                                      HubOutbox.state.in_(("pending", "failed")))
+    return {o.event["data"]["comment"]["id"]: o for o in rows}
+
+
+def maybe_in_hub(o: HubOutbox | None) -> bool:
+    """Does the Hub hold the comment as first sent? A try that got no clear
+    answer (a timeout, a 5xx) may have been saved there."""
+    return o is None or (o.attempts > 0 and not 400 <= (o.last_status or 0) < 500)
+
+
+def is_result(c: HubComment) -> bool:
+    """A submitted result («Результат: …») — part of the task's record, not a message."""
+    return c.text.startswith(rules.RESULT_PREFIX.strip())
+
+
+def _own_comment(db: Session, row: HubTask, who: dict, comment_id: str) -> HubComment:
+    c = db.get(HubComment, comment_id)
+    if c is None or c.task_id != row.id or c.deleted_at is not None:
+        raise LookupError("comment")
+    if not who["key"] or (c.author or {}).get("key") != who["key"]:
+        raise Refused("not_yours")
+    if is_result(c):
+        raise Refused("result_locked")
+    return c
+
+
+def edit_comment(db: Session, payload: dict, task_id: int, comment_id: str, text: str) -> HubTask:
+    row = _row(db, task_id)
+    who = actor(db, payload)
+    c = _own_comment(db, row, who, comment_id)
+    if c.text == text:
+        return row
+    if text.startswith(rules.RESULT_PREFIX.strip()):      # it would turn into a result
+        raise Refused("result_locked")
+    c.text, c.edited_at = text, datetime.now(timezone.utc)
+    o = waiting_comments(db, row.id).get(c.id)
+    if o is not None:
+        o.event = {**o.event, "data": {"comment": {**o.event["data"]["comment"], "text": text}}}
+    _log_comment(db, row, who, "comment.edited", c.id)
+    return row
+
+
+def delete_comment(db: Session, payload: dict, task_id: int, comment_id: str) -> HubTask:
+    row = _row(db, task_id)
+    who = actor(db, payload)
+    c = _own_comment(db, row, who, comment_id)
+    if c.added_at is not None:
+        # «New» is a COUNT per reader: whoever had seen this one has seen one fewer now.
+        for r in db.query(HubCommentRead).filter(HubCommentRead.task_id == row.id,
+                                                 HubCommentRead.profile_key != who["key"]).with_for_update():
+            upto = db.query(func.count(HubComment.id)).filter(
+                HubComment.task_id == row.id, HubComment.deleted_at.is_(None), HubComment.added_at <= c.added_at,
+                HubComment.author["key"].astext.is_distinct_from(r.profile_key)).scalar()
+            if r.seen >= upto:
+                r.seen -= 1
+    c.text, c.deleted_at = "", datetime.now(timezone.utc)
+    o = waiting_comments(db, row.id).get(c.id)
+    if o is not None:
+        o.state = "dropped"
+    _log_comment(db, row, who, "comment.deleted", c.id)
+    return row
+
+
+def _log_comment(db: Session, row: HubTask, who: dict, type_: str, comment_id: str) -> None:
+    db.add(HubHistory(task_id=row.id, type=type_, origin="partner", actor=_public(who),
+                      at=stamp({}, ()), data={"commentId": comment_id}))
 
 
 def set_archived(db: Session, payload: dict, task_id: int, archived: bool) -> HubTask:

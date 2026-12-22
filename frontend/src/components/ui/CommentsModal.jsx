@@ -97,6 +97,10 @@ import { useTranslit } from "../../utils/transliterate";
  *   filesEndpoint       – GET {…}/{id} streams one file; POST {…}/{id}/send
  *   kinds, roleLabel    – how server kinds and author roles are named
  *   placeholder, emptyText
+ *   changeNote          – (message, "edit" | "delete") → a sentence to know before
+ *                         changing it (another system keeps the old text), or
+ *                         null: under the edit field, and as the delete
+ *                         question's text in place of the usual one
  *   pollMs              – re-read the thread on this interval (a live chat)
  *   beforeComposer      – a node drawn after the newest message and before the
  *                         composer: the action the conversation is waiting on
@@ -164,6 +168,7 @@ export default function CommentsModal({
   filesEndpoint,
   kinds,
   pollMs,
+  changeNote,
 }) {
   const { t } = useLang();
   return (
@@ -178,7 +183,8 @@ export default function CommentsModal({
     >
       <CommentsThread endpoint={endpoint} queryKey={queryKey}
         refreshKeys={refreshKeys} canComment={canComment}
-        attachments={attachments} filesEndpoint={filesEndpoint} kinds={kinds} pollMs={pollMs} />
+        attachments={attachments} filesEndpoint={filesEndpoint} kinds={kinds} pollMs={pollMs}
+        changeNote={changeNote} />
     </Modal>
   );
 }
@@ -249,6 +255,7 @@ export function CommentsThread({
   mentionNames = null,
   mentionField = "mentions",
   mentionRoleLabel,
+  changeNote,
 }) {
   const { auth } = useAuth();
   const { t, lang } = useLang();
@@ -670,6 +677,9 @@ export function CommentsThread({
                 className="w-full rounded-xl px-3 py-2 text-sm outline-none resize-none border border-[var(--border-md)] focus:border-[var(--brand)] transition-colors"
                 style={{ background: "var(--bg-card)", color: "var(--text-1)" }}
               />
+              {changeNote?.(c, "edit") && (
+                <p className="m-0 mt-1 text-xs" style={{ color: "var(--text-2)" }}>{changeNote(c, "edit")}</p>
+              )}
               <div className="flex justify-end gap-2 mt-1.5">
                 <Button size="sm" variant="secondary" onClick={stopEdit}>{t("ui.comments.cancel")}</Button>
                 <Button size="sm" variant="primary" loading={editMutation.isPending}
@@ -927,7 +937,7 @@ export function CommentsThread({
         open={!!toDelete}
         tone="danger"
         title={t("ui.comments.deleteTitle")}
-        message={t("ui.comments.deleteBody")}
+        message={(toDelete && changeNote?.(toDelete, "delete")) || t("ui.comments.deleteBody")}
         confirmLabel={t("ui.comments.delete")}
         loading={deleteMutation.isPending}
         error={deleteMutation.isError ? errText(deleteMutation.error) : null}

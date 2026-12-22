@@ -21,7 +21,7 @@ import { useToast } from "../components/ui/Toast";
 import { usePersistentState } from "../hooks/usePersistentState";
 import api from "../utils/api";
 import {
-  useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday, threadKinds,
+  useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday, threadKinds, threadChangeNote,
 } from "./hubTasksText";
 import CommentsModal, { CommentsButton } from "../components/ui/CommentsModal";
 import { HubTaskForm, PriorityFlag, StatusChip, SyncChip } from "./hubTasksShared";
@@ -290,7 +290,8 @@ export default function HubTasks() {
 
       {thread && (
         <CommentsModal endpoint={`/api/hub-tasks/${thread.id}/comments`} queryKey={["hub-task-comments", String(thread.id)]}
-          refreshKeys={[["hub-tasks"], ["hub-task", String(thread.id)]]} kinds={threadKinds(T)} pollMs={60_000}
+          refreshKeys={[["hub-tasks"], ["hub-task", String(thread.id)]]} kinds={threadKinds(T)}
+          changeNote={threadChangeNote(T)} pollMs={60_000}
           title={T.cComments} subtitle={`${thread.number} · ${thread.title}`}
           canComment={thread.sync !== "deleted_in_hub" && thread.sync !== "gone_in_hub"}
           onClose={() => { setThread(null); qc.invalidateQueries({ queryKey: ["hub-tasks"] }); }} />

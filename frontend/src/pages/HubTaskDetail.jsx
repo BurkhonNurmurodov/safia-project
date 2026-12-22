@@ -26,7 +26,7 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { saveBlob } from "../utils/exportXlsx";
 import api from "../utils/api";
-import { useHubTasksText, fill, errText, useFmt, threadKinds, inputCls, inputStyle } from "./hubTasksText";
+import { useHubTasksText, fill, errText, useFmt, threadKinds, threadChangeNote, inputCls, inputStyle } from "./hubTasksText";
 import { HubTaskForm, PriorityText, StatusChip, SyncChip } from "./hubTasksShared";
 
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
@@ -341,7 +341,7 @@ export default function HubTaskDetail() {
                 <div className="flex flex-col flex-1 min-h-0 mt-2 -mx-4 -mb-4">
                   <CommentsThread endpoint={`/api/hub-tasks/${id}/comments`} queryKey={["hub-task-comments", String(id)]}
                     refreshKeys={[["hub-tasks"], key]} canComment={editable} emptyText={T.noComments}
-                    kinds={threadKinds(T)} pollMs={60_000} />
+                    kinds={threadKinds(T)} changeNote={threadChangeNote(T)} pollMs={60_000} />
                 </div>
               </div>
 

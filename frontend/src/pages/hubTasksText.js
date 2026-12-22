@@ -11,6 +11,11 @@ import { FOLD_COLOR } from "../utils/chartPalette";
 // A submitted result travels as a «Результат: …» comment: a tag of its own in the thread.
 export const threadKinds = (T) => ({ result: { label: T.result, color: "#22c55e", Icon: CheckCircle2 } });
 
+// What the writer must know before changing a comment the Hub already holds: the
+// Hub takes no edit or deletion of one (docs/hub-sync.md).
+export const threadChangeNote = (T) => (c, action) =>
+  (c.in_hub ? (action === "delete" ? T.commentDeleteNote : T.commentEditNote) : null);
+
 export const fill = (s, vars) =>
   String(s ?? "").replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
 
@@ -45,6 +50,8 @@ const uz = {
   removeFile: "Faylni o'chirish", removeFileQ: "Fayl o'chirilsinmi?",
   removeFileMsg: "Fayl Hubda ham o'chiriladi va qaytib kelmaydi.", reason: "Sabab",
   comments: "Muhokama", cComments: "Izohlar", noComments: "Hali izoh yo'q", history: "Tarix",
+  commentEditNote: "Matn faqat IMSda o'zgaradi — Hubda avvalgisi qoladi.",
+  commentDeleteNote: "Xabar faqat IMSdan o'chiriladi — Hubda qoladi. Uni qaytarib bo'lmaydi.",
   archiveIt: "Arxivlash", unarchiveIt: "Arxivdan chiqarish", deleteIt: "O'chirish",
   deleteQ: "Vazifa o'chirilsinmi?",
   deleteMsg: "Vazifa IMSdan o'chiriladi, Hubda esa arxivga o'tadi. Buni qaytarib bo'lmaydi.",
@@ -54,7 +61,7 @@ const uz = {
   hResult: "Natija", measures: "Tuzatuvchi choralar", urgent: "Shoshilinch", yes: "Ha",
   ev: {
     "task.created": "Yaratildi", "task.updated": "O'zgartirildi", "task.status_changed": "Holat o'zgardi",
-    "comment.added": "Izoh qo'shildi", "file.added": "Fayl qo'shildi", "file.upload": "Fayl yuklandi",
+    "comment.added": "Izoh qo'shildi", "comment.edited": "Izoh o'zgartirildi", "comment.deleted": "Izoh o'chirildi", "file.added": "Fayl qo'shildi", "file.upload": "Fayl yuklandi",
     "file.removed": "Fayl o'chirildi", "task.archived": "Arxivlandi", "task.unarchived": "Arxivdan chiqarildi",
     "task.deleted": "Hubda o'chirildi", "pull.created": "Tekshiruvda olindi", "pull.repaired": "Tekshiruvda tuzatildi",
   },
@@ -99,6 +106,8 @@ const uz_cyrl = {
   removeFile: "Файлни ўчириш", removeFileQ: "Файл ўчирилсинми?",
   removeFileMsg: "Файл Hubда ҳам ўчирилади ва қайтиб келмайди.", reason: "Сабаб",
   comments: "Муҳокама", cComments: "Изоҳлар", noComments: "Ҳали изоҳ йўқ", history: "Тарих",
+  commentEditNote: "Матн фақат IMSда ўзгаради — Hubда аввалгиси қолади.",
+  commentDeleteNote: "Хабар фақат IMSдан ўчирилади — Hubда қолади. Уни қайтариб бўлмайди.",
   archiveIt: "Архивлаш", unarchiveIt: "Архивдан чиқариш", deleteIt: "Ўчириш",
   deleteQ: "Вазифа ўчирилсинми?",
   deleteMsg: "Вазифа IMSдан ўчирилади, Hubда эса архивга ўтади. Буни қайтариб бўлмайди.",
@@ -108,7 +117,7 @@ const uz_cyrl = {
   hResult: "Натижа", measures: "Тузатувчи чоралар", urgent: "Шошилинч", yes: "Ҳа",
   ev: {
     "task.created": "Яратилди", "task.updated": "Ўзгартирилди", "task.status_changed": "Ҳолат ўзгарди",
-    "comment.added": "Изоҳ қўшилди", "file.added": "Файл қўшилди", "file.upload": "Файл юкланди",
+    "comment.added": "Изоҳ қўшилди", "comment.edited": "Изоҳ ўзгартирилди", "comment.deleted": "Изоҳ ўчирилди", "file.added": "Файл қўшилди", "file.upload": "Файл юкланди",
     "file.removed": "Файл ўчирилди", "task.archived": "Архивланди", "task.unarchived": "Архивдан чиқарилди",
     "task.deleted": "Hubда ўчирилди", "pull.created": "Текширувда олинди", "pull.repaired": "Текширувда тузатилди",
   },
@@ -153,6 +162,8 @@ const ru = {
   removeFile: "Удалить файл", removeFileQ: "Удалить файл?",
   removeFileMsg: "Файл удалится и в Hub и не вернётся.", reason: "Причина",
   comments: "Обсуждение", cComments: "Комментарии", noComments: "Комментариев пока нет", history: "История",
+  commentEditNote: "Текст изменится только в IMS — в Hub останется прежний.",
+  commentDeleteNote: "Сообщение удалится только из IMS — в Hub оно останется. Восстановить его будет нельзя.",
   archiveIt: "В архив", unarchiveIt: "Из архива", deleteIt: "Удалить",
   deleteQ: "Удалить задачу?",
   deleteMsg: "Задача удалится из IMS, а в Hub перейдёт в архив. Это нельзя отменить.",
@@ -162,7 +173,7 @@ const ru = {
   hResult: "Результат", measures: "Корректирующие меры", urgent: "Срочно", yes: "Да",
   ev: {
     "task.created": "Создана", "task.updated": "Изменена", "task.status_changed": "Статус изменён",
-    "comment.added": "Комментарий", "file.added": "Файл добавлен", "file.upload": "Файл загружен",
+    "comment.added": "Комментарий", "comment.edited": "Комментарий изменён", "comment.deleted": "Комментарий удалён", "file.added": "Файл добавлен", "file.upload": "Файл загружен",
     "file.removed": "Файл удалён", "task.archived": "В архиве", "task.unarchived": "Из архива",
     "task.deleted": "Удалена в Hub", "pull.created": "Получена при сверке", "pull.repaired": "Исправлена при сверке",
   },
@@ -207,6 +218,8 @@ const en = {
   removeFile: "Remove the file", removeFileQ: "Remove the file?",
   removeFileMsg: "The file is removed in the Hub too and does not come back.", reason: "Reason",
   comments: "Discussion", cComments: "Comments", noComments: "No comments yet", history: "History",
+  commentEditNote: "The text changes in the IMS only — the Hub keeps the old one.",
+  commentDeleteNote: "It is removed from the IMS only — the Hub keeps it. This cannot be undone.",
   archiveIt: "Archive", unarchiveIt: "Unarchive", deleteIt: "Delete",
   deleteQ: "Delete the task?",
   deleteMsg: "The task is erased from the IMS and archived in the Hub. This cannot be undone.",
@@ -216,7 +229,7 @@ const en = {
   hResult: "Result", measures: "Corrective measures", urgent: "Urgent", yes: "Yes",
   ev: {
     "task.created": "Created", "task.updated": "Edited", "task.status_changed": "Status changed",
-    "comment.added": "Comment", "file.added": "File added", "file.upload": "File uploaded",
+    "comment.added": "Comment", "comment.edited": "Comment edited", "comment.deleted": "Comment deleted", "file.added": "File added", "file.upload": "File uploaded",
     "file.removed": "File removed", "task.archived": "Archived", "task.unarchived": "Unarchived",
     "task.deleted": "Deleted in the Hub", "pull.created": "Received by the nightly check", "pull.repaired": "Repaired by the nightly check",
   },

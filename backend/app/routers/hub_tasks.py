@@ -73,7 +73,7 @@ def _sync_of(row: HubTask, state: Optional[str]) -> str:
 def _others(q, me: str):
     """Of the comments in `q`, those that can be NEW to `me`: somebody else's,
     saved here since `added_at` is kept (docs/hub-sync.md, «Izohlar»)."""
-    return q.filter(HubComment.added_at.isnot(None), HubComment.author["key"].astext.is_distinct_from(me))
+    return q.filter(HubComment.added_at.isnot(None), HubComment.deleted_at.is_(None), HubComment.author["key"].astext.is_distinct_from(me))
 
 
 def new_comments(db: Session, ids: list[int], me: Optional[str]) -> dict[int, int]:
@@ -107,7 +107,7 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
     ids = [r.id for r in rows]
     sync = _sync(db, ids)
     comments = dict(db.query(HubComment.task_id, func.count(HubComment.id))
-                    .filter(HubComment.task_id.in_(ids)).group_by(HubComment.task_id).all()) if ids else {}
+                    .filter(HubComment.task_id.in_(ids), HubComment.deleted_at.is_(None)).group_by(HubComment.task_id).all()) if ids else {}
     new = new_comments(db, ids, viewer_profile_key(db, payload))
     files = dict(db.query(HubFile.task_id, func.count(HubFile.id))
                  .filter(HubFile.task_id.in_(ids), HubFile.removed_at.is_(None))
@@ -169,12 +169,20 @@ def get_task(task_id: int, db: Session = Depends(get_db), payload: dict = Depend
 def get_comments(task_id: int, db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
     me = viewer_profile_key(db, payload)
     rows = hub_engine._by_at([{"c": c, "at": c.at} for c in db.query(HubComment)
-                              .filter(HubComment.task_id == task_id)])
+                              .filter(HubComment.task_id == task_id, HubComment.deleted_at.is_(None))])
+    task = db.get(HubTask, task_id)
+    open_ = task is not None and not task.deleted_in and not task.hub_refused_at
+    waiting = hub_local.waiting_comments(db, task_id)
+
+    def mine(c):
+        return bool(me) and (c.author or {}).get("key") == me
+
     out = [{"id": x["c"].id, "author_name": (x["c"].author or {}).get("name") or "—", "text": x["c"].text,
-            "created_at": x["c"].at, "edited_at": None,
-            "is_own": bool(me) and (x["c"].author or {}).get("key") == me,
-            "author_key": (x["c"].author or {}).get("key"), "can_edit": False,
-            "kind": "result" if x["c"].text.startswith("Результат:") else None} for x in rows]
+            "created_at": x["c"].at, "edited_at": x["c"].edited_at,
+            "is_own": mine(x["c"]),
+            "author_key": (x["c"].author or {}).get("key"), "can_edit": open_ and mine(x["c"]) and not hub_local.is_result(x["c"]),
+            "in_hub": hub_local.maybe_in_hub(waiting.get(x["c"].id)),
+            "kind": "result" if hub_local.is_result(x["c"]) else None} for x in rows]
     # Read by the person themselves only — an admin looking in as them (`imp`) reads nothing for them.
     if not payload.get("imp"):
         mark_seen(db, task_id, me, sum(1 for x in rows if x["c"].added_at and (x["c"].author or {}).get("key") != me))
@@ -292,6 +300,34 @@ def add_comment(task_id: int, body: CommentIn, db: Session = Depends(get_db),
         db.rollback()
         _refused(exc)
     _note(row, "commented")
+    _done(db, row, payload)
+    return {"ok": True}
+
+
+@router.put("/{task_id}/comments/{comment_id}")
+def edit_comment(task_id: int, comment_id: str, body: CommentIn, db: Session = Depends(get_db),
+                 payload: dict = Depends(require_page(PAGE))):
+    if not body.text.strip():
+        raise HTTPException(status_code=400, detail="empty")
+    try:
+        row = hub_local.edit_comment(db, payload, task_id, comment_id, body.text.strip())
+    except (hub_local.Refused, LookupError) as exc:
+        db.rollback()
+        _refused(exc)
+    _note(row, "comment_edited")
+    _done(db, row, payload)
+    return {"ok": True}
+
+
+@router.delete("/{task_id}/comments/{comment_id}")
+def delete_comment(task_id: int, comment_id: str, db: Session = Depends(get_db),
+                   payload: dict = Depends(require_page(PAGE))):
+    try:
+        row = hub_local.delete_comment(db, payload, task_id, comment_id)
+    except (hub_local.Refused, LookupError) as exc:
+        db.rollback()
+        _refused(exc)
+    _note(row, "comment_deleted")
     _done(db, row, payload)
     return {"ok": True}
 

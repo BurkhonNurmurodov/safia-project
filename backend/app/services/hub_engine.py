@@ -235,7 +235,8 @@ def _by_at(items: list[dict]) -> list[dict]:
 def full_task(db: Session, row: HubTask) -> dict:
     f = rules.with_defaults(row.fields, row.kind)
     comments = _by_at([{"id": c.id, "author": author_out(c.author), "text": c.text, "at": c.at}
-                       for c in db.query(HubComment).filter(HubComment.task_id == row.id)])
+                       for c in db.query(HubComment).filter(HubComment.task_id == row.id,
+                                                            HubComment.deleted_at.is_(None))])
     files = _by_at([x.meta for x in db.query(HubFile).filter(HubFile.task_id == row.id,
                                                              HubFile.removed_at.is_(None))])
     decisions = _by_at([d.data for d in db.query(HubDecision).filter(HubDecision.task_id == row.id)])

@@ -186,11 +186,26 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   the list. The first click on its header brings the new ones up. **New =
   somebody else's comment this PROFILE has not opened** — in that dialog or on
   the task's page: `GET …/{id}/comments` records how many were shown
-  (`hub_comment_reads`, a COUNT, since comments are add-only), an admin looking
+  (`hub_comment_reads`, a COUNT), an admin looking
   in as somebody (`imp`) records nothing. It counts by when a comment was saved
   HERE (`hub_comments.added_at`), never by its own `at`, which a late delivery
   leaves in the past; the comments saved before 22 Dec have none and are never
   new. The list re-reads itself every minute.
+- **Editing and deleting one's own comment** (2026-12-22, the operator: «I have
+  to be able to edit or delete my messages»): the pencil and the bin on a
+  message the PROFILE wrote (`PUT` / `DELETE …/{id}/comments/{cid}`), on the
+  task's page and in the list's dialog — nobody else's, an admin included, none
+  on a task the Hub deleted, and never on a «Результат: …», which is the
+  submitted result. **The change stays in the IMS**: contract v5's comments are
+  «only added», with no event for either, so nothing is sent — a comment still
+  waiting in the outbox goes with the new text or not at all, one the Hub holds
+  stays there as first sent, and the form says so (`in_hub`, `changeNote` of
+  `CommentsThread`). A deleted comment keeps its row, emptied (`deleted_at`):
+  its id stays in `commentIds` and among the known ids, or the nightly pull
+  would bring it back; it is in no list, count or full Task. Whoever had seen
+  it has their `hub_comment_reads` count lowered by one, so the next new comment
+  is still called new. For the Hub to follow, the contract needs two new events
+  — the Hub team's word first (`tests/test_hub_comment_edits.py`).
 - **What a task must carry, and which tasks go at all** (2026-12-10, the Hub's
   partner rules for «Новая задача»; the operator chose «refuse to create it»):
   a NEW task needs a title, department, owner and reviewer, and a due date when

@@ -7343,7 +7343,9 @@ class HubTask(Base):
 
 
 class HubComment(Base):
-    """Add-only, merged by its UUID."""
+    """Merged by its UUID, add-only in the contract. Its writer may edit or
+    delete it HERE (docs/hub-sync.md, «Editing and deleting one's own comment»):
+    a deleted one keeps its row, emptied, so the pull never brings it back."""
     __tablename__ = "hub_comments"
 
     id = Column(String(36), primary_key=True)
@@ -7354,11 +7356,14 @@ class HubComment(Base):
     # When it was saved HERE (`at` is the writer's clock). NULL = saved before
     # 2026-12-22, when «new» began to be told apart: such a comment is never new.
     added_at = Column(DateTime(timezone=True), nullable=True, default=func.now())
+    edited_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class HubCommentRead(Base):
     """How many of a task's comments one PROFILE has seen — other people's,
-    `added_at` set. Comments are add-only, so what is past that count is new."""
+    `added_at` set, not deleted. What is past that count is new; a deleted one
+    is taken off the count of whoever had seen it (`hub_local.delete_comment`)."""
     __tablename__ = "hub_comment_reads"
 
     task_id = Column(Integer, ForeignKey("hub_tasks.id", ondelete="CASCADE"), primary_key=True)

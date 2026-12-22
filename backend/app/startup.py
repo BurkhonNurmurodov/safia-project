@@ -16078,6 +16078,22 @@ def add_hub_comment_added_at() -> None:
         db.close()
 
 
+def add_hub_comment_edits() -> None:
+    """2026-12-22: ``hub_comments.edited_at`` / ``deleted_at`` — a person edits
+    or deletes their own comment on «Hub vazifalari». On the ORM model, so it
+    runs before any request."""
+    db = SessionLocal()
+    try:
+        for col in ("edited_at", "deleted_at"):
+            db.execute(text(f"ALTER TABLE hub_comments ADD COLUMN IF NOT EXISTS {col} TIMESTAMPTZ"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] hub_comments edit columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def seed_tech_rooms() -> None:
     """The cooling rooms the operator sends one at a time (from 2026-12-16;
     `services/tech_rooms.SEED`): each room is made once and then its door

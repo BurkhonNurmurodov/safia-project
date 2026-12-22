@@ -620,6 +620,8 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("POST",),   "/api/hub-tasks/{}/files",                   "collab", "hub_task.file_added"),
     (("POST",),   "/api/hub-tasks/{}/status",                  "collab", "hub_task.status_changed"),
     (("POST",),   "/api/hub-tasks/{}/comments",                "collab", "hub_task.commented"),
+    (("PUT",),    "/api/hub-tasks/{}/comments/{}",             "collab", "hub_task.comment_edited"),
+    (("DELETE",), "/api/hub-tasks/{}/comments/{}",             "collab", "hub_task.comment_deleted"),
     (("POST",),   "/api/hub-tasks/{}/archive",                 "collab", "hub_task.archived"),
     (("POST",),   "/api/hub-tasks/{}/delete",                  "collab", "hub_task.deleted"),
     (("PATCH",),  "/api/hub-tasks/{}",                         "collab", "hub_task.updated"),
