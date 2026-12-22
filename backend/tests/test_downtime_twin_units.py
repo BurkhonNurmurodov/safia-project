@@ -17,8 +17,9 @@ except ImportError:  # run from inside tests/
 
 from sqlalchemy import text
 
-from app.models import Cell, CellOjidaniyaInterval, Factory, Manager, PPWorkCenterDaily
-from app.routers import downtime
+from app.models import (Attendance, Cell, CellOjidaniyaInterval, Factory, Manager,
+                        PPWorkCenterDaily)
+from app.routers import brigadirs, downtime
 from app.services import ojidaniya_matrix
 
 ADMIN = {"role": "admin", "role_id": None, "telegram_id": 1}
@@ -96,6 +97,22 @@ class TwinUnits(unittest.TestCase):
         by_cat = {c["name"]: {s["manager_id"]: s["total"] for s in c["sups"] if s["total"]}
                   for c in out["cats"]}
         self.assertEqual(by_cat, {"Cat A": {2: 80.0}, "Cat B": {32: 30.0}})
+
+    def test_the_zagruzka_charges_each_unit_its_own_ojidaniya(self):
+        # `build_metrics_list` kept the figure by NAME too: on the 10th the
+        # shift-2 unit has nobody, and its 0 replaced the shift-1 unit's 60.
+        for mid, d in ((2, 10), (2, 11), (32, 10), (32, 11)):
+            self.db.add(Attendance(manager_id=mid, date=date(2026, 12, d), worker_name="W",
+                                   job_title="Кондитер", hours_worked=8))
+        self.db.commit()
+        ms = brigadirs.build_metrics_list(self.db, date(2026, 12, 10), date(2026, 12, 11),
+                                          None, None, require_closed=False)
+        self.assertEqual({(m.manager_id, m.date): m.equip_downtime for m in ms},
+                         {(2, "10.12.2026"): 60.0, (2, "11.12.2026"): 20.0,
+                          (32, "10.12.2026"): 0.0, (32, "11.12.2026"): 30.0})
+        first = next(m for m in ms if (m.manager_id, m.date) == (2, "11.12.2026"))
+        self.assertEqual(first.downtime_by_cat.get("Cat A"), 20.0)
+        self.assertFalse(first.downtime_by_cat.get("Cat B"))
 
 
 if __name__ == "__main__":

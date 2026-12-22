@@ -126,24 +126,26 @@ def build_metrics_list(
     # The Ojidaniya-only categories are already out of `total` (dropped
     # before the union) and are stripped from the breakdown here, exactly as
     # the sheet rows above.
+    #
+    # Keyed by unit ID, never by name: one person may run a unit on each shift
+    # (`unit_twins`), and under one name the second unit's figure — a 0 on a day
+    # it did not work — overwrote the first's (Artikova Masuda, 2026-12).
+    unit_dt: dict[tuple[int, str], tuple[float, dict]] = {}
     units = idle_source.cell_units(db)
     switched, lo = idle_source.switched_in_range(
         units, (m.id for m in managers), date_from, date_to)
     if switched:
         derived = idle_source.unit_downtime(db, switched, lo, date_to)
-        by_id = {m.id: m for m in managers}
         for mid in switched:
-            name = by_id[mid].name
             for d_str in all_dates:
                 d_obj = datetime.strptime(d_str, "%d.%m.%Y").date()
                 if not idle_source.uses_cells(units, mid, d_obj):
                     continue
                 row = derived.get((mid, d_obj.isoformat()))
-                dt_total.setdefault(name, {})[d_str] = float(row["total"]) if row else 0.0
-                dt_by_cat.setdefault(name, {})[d_str] = (
+                unit_dt[(mid, d_str)] = (
+                    float(row["total"]) if row else 0.0,
                     {k: v for k, v in row["by_category"].items()
-                     if k not in OJIDANIYA_ONLY_CATS}
-                    if row else {}
+                     if k not in OJIDANIYA_ONLY_CATS} if row else {},
                 )
 
     # ── The two загрузка inputs from the «Zagruzka fayli» page ─────────────
@@ -221,6 +223,11 @@ def build_metrics_list(
                 actual = actual_data.get(mgr.name, {}).get(d_str, 0.0)
                 hc = hc_data.get(mgr.name, {}).get(d_str, 0.0)
 
+            idle = unit_dt.get((mgr.id, d_str))
+            if idle is None:                 # a day still on the sheet
+                idle = (dt_total.get(mgr.name, {}).get(d_str, 0.0),
+                        dt_by_cat.get(mgr.name, {}).get(d_str, {}))
+
             m = compute_metrics(
                 manager_id=mgr.id,
                 manager_name=mgr.name,
@@ -230,8 +237,8 @@ def build_metrics_list(
                 prod_plan=plan,
                 prod_actual=actual,
                 official_hc=hc,
-                equip_downtime=dt_total.get(mgr.name, {}).get(d_str, 0.0),
-                downtime_by_cat=dt_by_cat.get(mgr.name, {}).get(d_str, {}),
+                equip_downtime=idle[0],
+                downtime_by_cat=idle[1],
                 hc_required=on_prod,
                 basis="production" if on_prod else "sheet",
             )

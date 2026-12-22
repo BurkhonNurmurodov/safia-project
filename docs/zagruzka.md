@@ -782,3 +782,12 @@ and pending markers, and in `aggregate_units` (`/api/brigadirs`, the heatmap's
 `units=1`), which the page's row → unit map is built from, so a click still
 opens the right unit. Every other unit's label is its name.
 
+**The unit's ojidaniya is kept by unit id too (2026-12-22).**
+`brigadirs.build_metrics_list` kept each unit's cell-derived ojidaniya in a map
+keyed by the NAME, so the shift-2 unit's figure (a 0 on every day it did not
+work) replaced the shift-1 unit's: Artikova Masuda's shift-1 row was charged 0
+minutes on every day of December while her cells had waiting filed. It is keyed
+by (unit id, day) now; days still on the sheet keep the name key. Nothing else
+in the formula changed — the ×0.85 (perenaladka) was discussed the same day and
+the operator left it as it is.
+
