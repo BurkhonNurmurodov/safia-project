@@ -21,6 +21,7 @@ import { fmtDuration } from "../../utils/formatters";
 import api from "../../utils/api";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
+import { taskNo } from "../../utils/taskNo";
 
 /**
  * «Norozliklar» and «Kechikkan isbotlar» — the two appeal queues on /leaders,
@@ -262,7 +263,7 @@ export function AppealRow({ it, kind, cat, first }) {
   // The leader reads only their own appeals, so a «leader» author is the
   // reader: «Siz», never their own name. Anybody else by surname.
   const who = last ? (last.role === "leader" ? N.you : (tl(last.author) || "").split(/\s+/)[0]) : "";
-  const name = taskTitle(it, lang, cat) || fill(N.taskN, { n: it.taskId });
+  const name = taskTitle(it, lang, cat) || fill(N.taskN, { n: taskNo(it.taskId) });
   return (
     <button type="button"
       onClick={() => nav(`/leaders/appeal/${late ? "late" : "dispute"}/${it.id}`)}
@@ -636,7 +637,7 @@ export default function AppealQueue({ thread, scope, onClearScope }) {
 
                     <div className="mt-2 flex items-start gap-2 text-[13px]">
                       <span className="text-[11px] font-bold tabular-nums flex-shrink-0 mt-0.5"
-                        style={{ color: "var(--text-4)" }}>№{it.taskId}</span>
+                        style={{ color: "var(--text-4)" }}>№{taskNo(it.taskId)}</span>
                       <span className="font-semibold leading-snug" style={{ color: "var(--text-2)" }}>
                         {taskTitle(it, lang, cat) || "—"}
                       </span>

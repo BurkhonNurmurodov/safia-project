@@ -11008,6 +11008,61 @@ def _leader_auto_t4_job(shift: int) -> None:
         db.close()
 
 
+# ── Uchtepa's 14th task «Nuqsonlar» (2026-12-23) ─────────────────────────────
+#
+# TEMPORARY. `services/leader_auto_defects.py` is the rollout; `leader_auto`'s
+# `defects` check is the feature and STAYS.
+
+LEADER_AUTO_DEFECTS_FLAG = "leader_auto_defects_2026_12_23_v1"
+
+
+def register_leader_auto_defects() -> None:
+    """Switch it on once, right after the boot that brings it. Everything it
+    writes counts from 23 December, so the shift running now sees nothing."""
+    import html
+    from app.services import action_log, leader_auto_defects as d14, leader_tasks
+    esc = lambda v: html.escape(str(v), quote=False)        # noqa: E731
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=LEADER_AUTO_DEFECTS_FLAG).first():
+            return
+        if not d14.live(db):
+            return
+        out = d14.apply(db)
+        db.add(AppSetting(key=LEADER_AUTO_DEFECTS_FLAG,
+                          value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        action_log.record_system(
+            "leader_config", "ltask.auto_applied", db=db,
+            details=[("tasks", f"#{out['task_id']}"), ("check", d14.CHECK),
+                     ("units", len(out["units"]))])
+        db.commit()
+        print(f"[startup] #14 defects check applied: {out}")
+        text = ("⚙️ <b>№14 «Nuqsonlarni kiritish» yoqildi — Uchtepa, 23.12.2026 dan</b>\n"
+                f"{d14.POINTS} ball «SOP standarti»dan olindi. Tekshiruv har brigadaning "
+                "o'z vaqtida:\n"
+                + esc("\n".join(f"{s}-smena · {n} — {h}" for n, s, h in out["units"].values())))
+        odd = [f"{n} — {a} → {b}" for n, a, b in out["sop"] if (a, b) != (10, 5)]
+        if odd:
+            text += "\n⚠️ «SOP standarti» bali 10 bo'lmaganlar: " + esc(", ".join(odd[:15]))
+        if out["leaders"]:
+            text += "\nO'z soati bor liderlar: " + esc(", ".join(out["leaders"][:15]))
+        if out["skipped"]:
+            text += ("\n⚠️ Vazifalarni bittalab yopmaydigan brigadalar o'tkazilmadi: "
+                     + esc(", ".join(out["skipped"][:15])))
+        if leader_tasks.task_no(out["task_id"]) != d14.NO:
+            text += f"\n⚠️ Vazifa raqami №{out['task_id']} bo'lib chiqdi, №{d14.NO} emas."
+        _t11_dm(text)
+    except Exception as exc:
+        print(f"[startup] #14 defects check FAILED: {exc}")
+        db.rollback()
+        _t11_dm("\U0001F6D1 <b>№14 «Nuqsonlarni kiritish» o'rnatilmadi</b>\n"
+                "Keyingi qayta ishga tushishda takrorlanadi.\n"
+                f"<pre>{esc(str(exc)[:600])}</pre>")
+    finally:
+        db.close()
+
+
 def seed_ai_features() -> None:
     """From 2026-10-19 every feature that calls an AI is told on the admin
     «AI kalitlari» tab which key and model it runs on (services/ai_features).

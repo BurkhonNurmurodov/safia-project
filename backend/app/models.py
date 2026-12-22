@@ -7078,8 +7078,9 @@ class DefectRow(Base):
 
 class DefectCount(Base):
     """How much of one defect one cell's line had on one day, in the line's own
-    unit («O'lchov birligi»). No row = 0 (the operator: empty always means 0),
-    so a cleared value is a deleted row."""
+    unit («O'lchov birligi»). A typed 0 is stored — it is the leader's answer
+    «none today» (checklist task «Nuqsonlar», 2026-12-22); a cleared value is a
+    deleted row."""
     __tablename__ = "defect_counts"
     __table_args__ = (
         UniqueConstraint("cell_id", "qty_key", "work_center", "line_key", "defect_id", "date",

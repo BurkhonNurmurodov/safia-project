@@ -16,6 +16,7 @@ import { showReason } from "../../utils/leaderReason";
 import { autoResultLines } from "../../utils/autoResult";
 import StaffListAtCheckButton, { hasStaffList } from "./StaffListAtCheck";
 import api from "../../utils/api";
+import { taskNo } from "../../utils/taskNo";
 
 /**
  * ONE submitted leader-day, opened from the admin «Liderlar kunlik vazifalari»
@@ -136,7 +137,7 @@ function TaskRow({ task, uid, lang, T, onPhoto, onReopen, onWipe, busy }) {
       style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
       <div className="flex items-start gap-2">
         <span className="text-[11px] font-semibold shrink-0 mt-0.5"
-          style={{ color: "var(--text-4)" }}>{task.id}</span>
+          style={{ color: "var(--text-4)" }}>{taskNo(task.id)}</span>
         <span className="text-xs font-medium flex-1 min-w-0" style={{ color: "var(--text-1)" }}>
           {name}
         </span>

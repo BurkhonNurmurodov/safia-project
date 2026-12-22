@@ -22,6 +22,7 @@ import {
   C_BAD, C_WARN, GROUP_OF, STATE_LOOK, KIND_ICON, groupOfTask, leftText, urgency, rowMeta,
   clock, disputeChip, lateChip, cameraPath, ink,
 } from "./checklistShared";
+import { taskNo } from "../../utils/taskNo";
 
 /**
  * «Bugun» — the leader's own day, on a phone (the leader-phone redesign,
@@ -324,7 +325,7 @@ export default function BugunDay({ view, T, now, onOpen, onFinish, onCloseDay })
   }, [view, perTask]);
   const { next, later, missed, rejected, system, closed, left, total } = parts;
 
-  const name = (t) => pick(t.name, lang) || `№${t.id}`;
+  const name = (t) => pick(t.name, lang) || `№${taskNo(t.id)}`;
   const running = view.running;
 
   // ── the next task ──────────────────────────────────────────────────────────

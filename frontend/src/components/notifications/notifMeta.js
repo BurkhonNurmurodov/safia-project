@@ -9,6 +9,7 @@ import {
   PencilLine, RefreshCcwDot, Scale, Stethoscope, Timer, Trash2, UserCog,
 } from "lucide-react";
 import { shortPerson } from "../../utils/personName";
+import { taskNo } from "../../utils/taskNo";
 
 // Same order as notification_center.CATEGORIES — the settings list and the
 // page filter both read it.
@@ -187,7 +188,7 @@ export function queueText(item, { t, tl, tx, lang }) {
       title = fmt(t("notif.q.dispute"), { leader: tl(f.leader || "—") });
       sub = f.stage === "admin" ? t("notif.q.stageAdmin") : t("notif.q.stageSupervisor");
       quote = f.reason ? tx(f.reason) : "";
-      push(pick(f.task, lang) ? `№${f.task_id} ${pick(f.task, lang)}` : "");
+      push(pick(f.task, lang) ? `№${taskNo(f.task_id)} ${pick(f.task, lang)}` : "");
       push(tl(f.unit));
       push(fmtDate(f.date));
       break;
@@ -195,7 +196,7 @@ export function queueText(item, { t, tl, tx, lang }) {
       title = fmt(t("notif.q.lateProof"), { leader: tl(f.leader || "—") });
       sub = f.late_min != null ? fmt(t("notif.q.lateBy"), { t: lateText(f.late_min, t) }) : "";
       quote = f.reason ? tx(f.reason) : "";
-      push(pick(f.task, lang) ? `№${f.task_id} ${pick(f.task, lang)}` : "");
+      push(pick(f.task, lang) ? `№${taskNo(f.task_id)} ${pick(f.task, lang)}` : "");
       push(tl(f.unit));
       push(fmtDate(f.date));
       break;

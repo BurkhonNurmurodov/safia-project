@@ -221,6 +221,11 @@ date bound).
   OLD hours from a day before the first checklist day, then the NEW hours from
   the day they really started.
 - **Never delete a row** — every boot re-derives against them.
+- **A WEIGHT can be dated too** (2026-12-22, first for «SOP standarti» 10 → 5
+  from 23 December): `date_weight` writes the change at a unit or a leader and
+  its record, `weight_on` reads the weight of a day. The leader's own config and
+  the score after a ruling (`routers/leaders._apply_overlays`) read it; the
+  editor on `/panel/ltasks` still changes a weight for every day at once.
 
 ## Temporary task hours (`leader_temp_hours`, from 28 Sep 2026)
 

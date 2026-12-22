@@ -32,7 +32,7 @@ from app.services import (
     action_log, leader_ai, leader_appeal_chat, leader_bot, leader_cells,
     leader_cutoffs, leader_dispute, leader_exclusions, leader_follow, leader_late_proof,
     leader_load,
-    leader_register, leader_reports, leader_unit_report)
+    leader_register, leader_reports, leader_rule_eras, leader_unit_report)
 from app.services.name_map import (
     _name_tokens,
     leader_is,
@@ -1657,9 +1657,28 @@ def _apply_overlays(db: Session, data: list[dict], narrow: bool = True) -> None:
             overrides.setdefault(o.uid, {})[o.task_id] = o
     if not rejected and not overrides:
         return
-    weights = leader_ai.task_weights(db)
+    base = leader_ai.task_weights(db)
+    # A bot day of a unit whose weight of a task was changed from a day on
+    # (`leader_rule_eras.date_weight`) is ruled on at the weight it was asked at.
+    dated = leader_rule_eras.unit_weights(db)
+    unit_of: dict[str, int] = {}
+    if dated:
+        first = min(f for hist in dated.values() for f, _w in hist)
+        ids = [int(u[4:]) for u in {r["uid"] for r in data if str(r["date"])[:10] >= first
+                                    and (r["uid"] in rejected or r["uid"] in overrides)}
+               if u.startswith("bot-") and u[4:].isdigit()]
+        for k in range(0, len(ids), 1000):
+            unit_of.update({f"bot-{i}": mid for i, mid in db.query(
+                LeaderTaskDay.id, LeaderTaskDay.manager_id)
+                .filter(LeaderTaskDay.id.in_(ids[k:k + 1000])).all()})
 
     for row in data:
+        weights = base
+        mid = unit_of.get(row["uid"])
+        if mid is not None:
+            own = {tid: w for (m, tid), hist in dated.items() if m == mid
+                   for f, w in hist if str(row["date"])[:10] >= f}
+            weights = {**base, **own} if own else base
         hit = rejected.get(row["uid"]) or set()
         ovs = overrides.get(row["uid"]) or {}
         if not hit and not ovs:

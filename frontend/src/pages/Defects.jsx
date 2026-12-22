@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import ReactApexChart from "react-apexcharts";
-import { ArrowUpDown, BarChart3, CalendarDays, ClipboardList, Layers, LayoutGrid, Package, PartyPopper, TriangleAlert, UserCog } from "lucide-react";
+import { ArrowRight, ArrowUpDown, BarChart3, CalendarDays, Check, CircleDashed, ClipboardList, Layers, LayoutGrid, Package, PartyPopper, TriangleAlert, UserCog } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import TableCard, { EmptyRow, SectionHead } from "../components/ui/DataTable";
 import ActionMenu from "../components/ui/ActionMenu";
@@ -86,6 +86,19 @@ const niceRoof = (top, whole) => {
   return { roof: Math.round(ticks * step * 1000) / 1000, ticks };
 };
 
+// Is this SKU — or this whole cell — answered for today? A typed number (0
+// too) is the answer, an empty line is not; blank where nothing is owed.
+// Always the same width, so a name never shifts when its mark appears.
+function Filled({ T, ok }) {
+  const Icon = ok ? Check : CircleDashed;
+  return (
+    <span className="inline-flex w-4 shrink-0 justify-center" title={ok == null ? undefined : ok ? T.filled : T.notFilled}>
+      {ok != null && <Icon size={14} strokeWidth={2.5} style={{ color: ok ? "var(--status-ok)" : "var(--status-warn)" }}
+        aria-label={ok ? T.filled : T.notFilled} />}
+    </span>
+  );
+}
+
 const errText = (T, e) => {
   const raw = e?.response?.data?.detail_raw;
   const code = raw?.code;
@@ -147,6 +160,28 @@ export default function Defects() {
     qc.invalidateQueries({ queryKey: ["defects-week", cellId, skuId] });
     qc.invalidateQueries({ queryKey: ["defects-month", cellId, skuId] });
     qc.invalidateQueries({ queryKey: ["defects-overview"] });
+    qc.invalidateQueries({ queryKey: ["defects-skus", cellId] });
+    qc.invalidateQueries({ queryKey: ["defects-cells"] });
+  };
+
+  // ── what today still has no number for (2026-12-22): every SKU that works
+  // today wants one on at least one of its defects — what the leaders' «№14»
+  // task is checked on at the shift's end (`defects.progress`, server-side).
+  const owed = skus.filter((s) => s.filled != null);
+  const nDone = owed.filter((s) => s.filled).length;
+  const at = owed.findIndex((s) => s.id === skuId);
+  const nextSku = [...owed.slice(at + 1), ...owed.slice(0, at + 1)].find((s) => !s.filled && s.id !== skuId) || null;
+  const nextCell = cells.find((c) => c.id !== cellId && c.left > 0) || null;
+  const [jump, setJump] = useState(null);          // the cell opened by «next»: its first empty SKU follows
+  useEffect(() => {
+    if (jump == null || jump !== cellId || !skusQ.data || skusQ.isPlaceholderData) return;
+    setJump(null);
+    const first = skusQ.data.skus.find((s) => s.filled === false);
+    if (first) setSkuPick(first.id);
+  }, [jump, cellId, skusQ.data, skusQ.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goNext = () => {
+    if (nextSku) setSkuPick(nextSku.id);
+    else if (nextCell) { setCellPick(nextCell.id); setSkuPick(null); setJump(nextCell.id); }
   };
 
   // ── three tabs (2026-12-02): «Kiritish» is the sheet, exactly as it was;
@@ -230,6 +265,7 @@ export default function Defects() {
         searchable close={close} value={cellId}
         opts={cells.map((c) => ({ value: c.id, title: cellName(c), label: (
           <span className="inline-flex items-center gap-2 min-w-0">
+            {c.left != null && <Filled T={T} ok={c.left === 0} />}
             <span className="font-mono font-semibold">{c.code}</span>
             {c.leader && <span className="truncate" style={{ color: "var(--text-3)" }}>{tl(c.leader)}</span>}
           </span>
@@ -249,6 +285,7 @@ export default function Defects() {
           searchable close={close} value={skuId}
           opts={skus.map((s) => ({ value: s.id, title: `${skuOf(s)} ${s.sap_code || ""}`, label: (
             <span className="inline-flex items-center gap-2 min-w-0">
+              {owed.length > 0 && <Filled T={T} ok={s.filled} />}
               <span className="truncate">{skuOf(s)}</span>
               {s.sap_code && <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--text-3)" }}>{s.sap_code}</span>}
             </span>
@@ -411,6 +448,9 @@ export default function Defects() {
         {input && phone && <PhonePickers T={T} t={t} lang={lang} fac={cellsQ.data?.scope?.kind === "all" ? fac : null}
           cells={cells} cellId={cellId} cellName={cellName} skus={cell ? skus : []} skuId={skuId} skuOf={skuOf}
           onCell={(v) => { setCellPick(v); setSkuPick(null); }} onSku={setSkuPick} />}
+        {input && cell?.can_edit && !week && owed.length > 0 && (
+          <TodayBar T={T} done={nDone} total={owed.length} nextSku={nextSku} nextCell={nextCell} onNext={goNext} />
+        )}
         {input ? body : tab === "register" ? (
           <DefectsRegister q={ovQ} T={T} t={t} tl={tl} tx={tx} num={num} pct={pct}
             filtered={filtered} onClearAll={clearAll} onOpen={(r) => openSheet(r.cell_id, r.sku, r.date)} />
@@ -423,6 +463,30 @@ export default function Defects() {
       </div>
       {toast.node}
     </Layout>
+  );
+}
+
+// Today's progress over the cell's SKUs, and the way to the next one with no
+// number. Its height never changes: the button only fades out when nothing is
+// left, so a typed number does not move the sheet under the hand.
+function TodayBar({ T, done, total, nextSku, nextCell, onNext }) {
+  const all = done === total;
+  const more = nextSku || nextCell;
+  return (
+    <div className="rounded-2xl px-4 py-3 flex items-center gap-3 max-sm:flex-wrap"
+      style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+      <div className="flex-1 min-w-0 max-sm:basis-full" role="status">
+        <p className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+          <Filled T={T} ok={all} />
+          {fill(T.todayDone, { a: done, b: total })}
+        </p>
+        <p className="mt-0.5 pl-6 text-xs" style={{ color: "var(--text-3)" }}>{T.zeroHint}</p>
+      </div>
+      <Button variant="secondary" size="lg" icon={ArrowRight} disabled={!more} onClick={onNext}
+        className={`max-sm:w-full max-sm:h-11 ${more ? "" : "invisible"}`}>
+        {nextSku || !nextCell ? T.nextSku : fill(T.nextCell, { code: nextCell.code })}
+      </Button>
+    </div>
   );
 }
 
@@ -454,7 +518,8 @@ function PhonePickers({ T, t, lang, fac, cells, cellId, cellName, skus, skuId, s
               <FormField label={T.fCell}>
                 <StyledSelect value={cellId} placeholder={T.fCell} triggerClassName={big} ariaLabel={T.fCell}
                   searchable={cells.length > 8} searchPlaceholder={T.fCell}
-                  options={cells.map((c) => ({ value: c.id, label: cellName(c), short: c.code }))} onChange={onCell} />
+                  options={cells.map((c) => ({ value: c.id, title: cellName(c), short: c.code,
+                    label: <span className="flex items-center gap-2 min-w-0">{c.left != null && <Filled T={T} ok={c.left === 0} />}<span className="truncate">{cellName(c)}</span></span> }))} onChange={onCell} />
               </FormField>
             </div>
           )}
@@ -463,7 +528,8 @@ function PhonePickers({ T, t, lang, fac, cells, cellId, cellName, skus, skuId, s
               <FormField label={T.fSku}>
                 <StyledSelect value={skuId} placeholder={T.fSku} triggerClassName={big} ariaLabel={T.fSku}
                   searchable={skus.length > 8} searchPlaceholder={T.fSku}
-                  options={skus.map((s) => ({ value: s.id, label: skuOf(s) }))} onChange={onSku} />
+                  options={skus.map((s) => ({ value: s.id, title: skuOf(s), short: skuOf(s),
+                    label: <span className="flex items-center gap-2 min-w-0">{skus.some((x) => x.filled != null) && <Filled T={T} ok={s.filled} />}<span className="truncate">{skuOf(s)}</span></span> }))} onChange={onSku} />
               </FormField>
             </div>
           )}
@@ -530,7 +596,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
     qc.setQueryData(qKey, (old) => old && {
       ...old,
       rows: old.rows.map((r) => (r.defect_id !== row.defect_id ? r : {
-        ...r, values: value ? { ...r.values, [day]: value } : Object.fromEntries(Object.entries(r.values).filter(([k]) => k !== day)),
+        ...r, values: value != null ? { ...r.values, [day]: value } : Object.fromEntries(Object.entries(r.values).filter(([k]) => k !== day)),
       })),
     });
     api.put("/api/defects/count", { cell_id: cellId, sku: skuId, defect_id: row.defect_id, date: day, value })
@@ -607,7 +673,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
             title: d.today ? T.today : ddmm(d.date) }))} />
       )}
       {rows.length === 0 ? (
-        <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>{T.noRows}</div>
+        <div className="py-6 text-center text-sm" style={{ color: "var(--text-3)" }}>{data.can_edit && isThisWeek ? T.noRowsEdit : T.noRows}</div>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => {
@@ -683,7 +749,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow colSpan={days.length + 2 + (canMenu ? 1 : 0)}>
-            <span style={{ color: "var(--text-3)" }}>{T.noRows}</span>
+            <span style={{ color: "var(--text-3)" }}>{data.can_edit && isThisWeek ? T.noRowsEdit : T.noRows}</span>
           </EmptyRow>}
           {rows.map((r, ri) => {
             const hue = hueOf(r.code);
@@ -710,7 +776,7 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
                     />
                   );
                 })}
-                <td className="px-2 py-2 text-center tabular-nums font-semibold">{r.total ? num(r.total, dec) : "—"}</td>
+                <td className="px-2 py-2 text-center tabular-nums font-semibold">{Object.keys(r.values).length ? num(r.total, dec) : "—"}</td>
                 {canMenu && (
                   <td className="px-1 text-center">
                     <ActionMenu items={items} label={fill(T.menu, { name: tx(r.name) })} />

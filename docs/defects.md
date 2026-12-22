@@ -50,8 +50,10 @@ The operator's rulings, asked one by one on 2026-11-30:
   stood. Closed is closed for admins too; reopening on /staff reopens it here.
 - **Counts are in the line's own unit** («O'lchov birligi») — kg and litr take
   one decimal, dona, qozon and an unstated unit whole numbers (refused
-  otherwise). **Empty always means 0**: a cleared value is a deleted
-  `defect_counts` row. Typed like «Zagruzka fayli» (`components/ui/QtyCell.jsx`,
+  otherwise). **An empty cell and a typed 0 are two things since 2026-12-22**
+  (before it «empty always meant 0»): a typed 0 is STORED — «looked, none» —
+  and a cleared value is a deleted `defect_counts` row, i.e. not answered. The
+  brak figures add up the same either way. Typed like «Zagruzka fayli» (`components/ui/QtyCell.jsx`,
   moved out of `Production.jsx` unchanged).
 - **The three bottom rows**: «Brak» (the day's sum), «Ishlab chiqarildi» (the
   line's **ФАКТ** — the operator's answer, against the paper's «план» row) and
@@ -94,6 +96,47 @@ The operator's rulings, asked one by one on 2026-11-30:
   after the five job entries (`leaderPhoneMenu`), not as a job of its own.
 - Writes are in the «Jurnal» (`defects.count_set`, `row_added`, `row_removed`,
   `rows_ordered`, `name_edited`).
+
+## The leaders' checklist task №14 «Nuqsonlarni kiritish» — Uchtepa (from 2026-12-23)
+
+Filling this page is the Uchtepa leaders' 14th checklist task, 5 points, taken
+out of «SOP standarti» (10 → 5). The operator, 2026-12-22: «if we don't make it
+mandatory they might just ignore and never fill them» — and there are days with
+no defects at all, so a zero has to be SAID. Their rulings:
+
+- **They type the zeros; nothing is prefilled** (a «no defects today» button was
+  offered and refused). **Every SKU wants at least one defect line with a typed
+  number** — 0 counts, an empty line does not, and a line merely added does not.
+- **Every cell that worked**: all the leader's cells, each SKU with a ПЛАН or a
+  ФАКТ that day. A cell that did not work owes nothing; a leader none of whose
+  cells worked is passed.
+- **Checked at the shift's end like «Obxod tsexa»** (task 4): each brigade's own
+  closing hour, a night never past 08:00, a leader's earlier hour honoured.
+  Both shifts from the checklist day 23 December.
+
+How it is built:
+
+- `defects.progress(db, cells, day)` is the ONE reading of «answered»: the check
+  (`leader_auto` `defects`, code `defects_empty`), the ✓ marks in the SKU and
+  cell pickers (`/skus` `filled`, `/cells` `left`) and the strip over the sheet
+  («Bugun raqam yozilgan SKUlar: 1 / 4», «Keyingi SKU») all use it.
+- **A typed 0 is an answer, not a defect**: `overview` leaves it out of the
+  register and the counts.
+- **The points move by DATE** — `leader_rule_eras.date_weight` / `weight_on`
+  (`docs/checklist.md`, «A change of a task's hours counts FROM A DAY»): a day
+  before 23 December keeps «SOP standarti» at 10.
+- **Its database id is 17, its number is 14** — Almaty's own tasks hold 14–16.
+  `leader_tasks.TASK_NO` and `frontend/src/utils/taskNo.js` are the two halves
+  of the one map; every screen and message prints a number through `task_no` /
+  `taskNo`, never the id.
+- The rollout is `services/leader_auto_defects.py`, run once by
+  `startup.register_leader_auto_defects` (flag `leader_auto_defects_2026_12_23_v1`)
+  with a DM of what it set. Almaty and Keles are untouched; **an Uchtepa unit
+  added later starts with the task off** — switch it on at `/panel/ltasks` and
+  take the 5 points from «SOP standarti» there too.
+- Two known limits: a leader can type 0 where there was brak (the check knows
+  only that a number was typed), and a brigadir who closes the day before the
+  shift's end locks the page for its leaders.
 
 ## «Kiritish» · «Ro'yxat» · «Tahlil» — the page in three tabs (2026-12-02)
 

@@ -28,6 +28,7 @@ import useLeaderPhone from "../hooks/useLeaderPhone";
 import useIsMobile from "../hooks/useIsMobile";
 import { useTaskCatalog, taskTitle } from "../components/leaders/appealTask";
 import { shortDate } from "../components/leaders/natijaText";
+import { taskNo } from "../utils/taskNo";
 
 /**
  * One appeal's CHAT — `/leaders/appeal/:kind/:id` (kind = dispute | late), and
@@ -487,7 +488,7 @@ function Header({ T, item, late, onBack, lang, tl, idRef, turn, onToRuling, repo
         {!own && (
         <div className="mt-3 flex items-start gap-2.5 rounded-xl px-3 py-2.5" style={{ background: "var(--bg-inner)" }}>
           <span className="text-[12px] font-bold tabular-nums flex-shrink-0 mt-[2px]" style={{ color: "var(--text-3)" }}>
-            №{item.taskId}
+            №{taskNo(item.taskId)}
           </span>
           <span className="text-[14px] font-semibold leading-snug" style={{ color: "var(--text-1)" }}>
             {taskName || T.task}
@@ -635,7 +636,7 @@ function AppealView({ thread, path, id, onCompact }) {
     subtitle: shortDate(it.date, lang),
   } : {
     title: twoWords(tl(it.leader)) || T.titleDispute,
-    subtitle: [`№${it.taskId}`, tName, day(it.date).slice(0, 5)].filter(Boolean).join(" · "),
+    subtitle: [`№${taskNo(it.taskId)}`, tName, day(it.date).slice(0, 5)].filter(Boolean).join(" · "),
   }) : null), [it, tl, lang, T, own, tName]);
   useCompactTitle(idRef, compact, onCompact, !!it);
 
@@ -904,7 +905,7 @@ function NewObjection({ uid, taskId, onCompact }) {
     subtitle: shortDate(rep.date, lang),
   } : {
     title: twoWords(tl(rep.leader)) || T.titleNew,
-    subtitle: [`№${task.id}`, pick(task.name, lang), day(rep.date).slice(0, 5)].filter(Boolean).join(" · "),
+    subtitle: [`№${taskNo(task.id)}`, pick(task.name, lang), day(rep.date).slice(0, 5)].filter(Boolean).join(" · "),
   }) : null), [rep, task, tl, lang, T, own]);
   useCompactTitle(idRef, compact, onCompact, !!(rep && task));
 

@@ -176,7 +176,8 @@ LATE_GRACE = timedelta(minutes=5)
 # `LeaderTaskDef.auto_check`. A value not in here is a misconfiguration and
 # `is_auto` answers False for it, so the task stays an ordinary proof task
 # instead of becoming one nobody on earth can answer.
-CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list", "tasker_kru")
+CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list", "tasker_kru",
+          "defects")
 
 # A check that joined after `AUTO_FROM` judges nothing before its own first day.
 # Same reasoning as the floor itself: the config chain is not versioned, so an
@@ -188,14 +189,17 @@ CHECKS = ("plan_staffing", "concerns", "plan_pct", "staff_list", "tasker_kru")
 # of 5 Oct 2026 and shift 2's night of 5→6 Oct (whose checklist day is the 5th).
 # `tasker_kru` (#4, obxod) — read from Tasker's КРУ cards from shift 1's day of
 # 3 Dec 2026 and shift 2's night of 3→4 Dec (the operator, 2026-12-02).
-CHECK_FROM = {"staff_list": "2026-10-05", "tasker_kru": "2026-12-03"}
+# `defects` («Nuqsonlar», the Uchtepa plant) — from the day of 23 Dec 2026 on
+# both shifts (the operator, 2026-12-22).
+CHECK_FROM = {"staff_list": "2026-10-05", "tasker_kru": "2026-12-03",
+              "defects": "2026-12-23"}
 
 # Checks asked at the LEADER's own hour when it comes before the unit's — the
 # end of the leader's own task window (the operator, 2026-12-02: «Take
 # everyone's own time»). Every other check keeps `_unit_due`'s one hour per
 # unit. Only ever EARLIER: a leader window ending later than the unit's hour
 # changes nothing.
-OWN_HOUR = frozenset({"tasker_kru"})
+OWN_HOUR = frozenset({"tasker_kru", "defects"})
 
 # Outcomes. `passed` / `failed` move the score; `skipped` never does — it means
 # this module declined to answer, and something else owns the day.
@@ -797,6 +801,33 @@ def _check_tasker_kru(ctx: _Ctx, target: float | None) -> Verdict:
     return Verdict(PASSED if ok else FAILED, "ok" if ok else "kru_missing", facts)
 
 
+def _check_defects(ctx: _Ctx, target: float | None) -> Verdict:
+    """«Nuqsonlar» filled at the end of the shift (the operator, 2026-12-22):
+    EVERY SKU that EVERY one of the leader's cells worked on that day — a ПЛАН
+    or a ФАКТ on «Zagruzka fayli» — carries at least one defect with a typed
+    number. A typed 0 is the answer «none today»; an empty line is no answer,
+    which is the whole point: a day without defects and a day nobody looked
+    must not read alike. A cell that did not work owes nothing, and with none
+    that worked the task passes. `defects.progress` is the one reading — the
+    page marks the same SKUs."""
+    from app.services import defects
+    ctx.require_settled()
+    got = defects.progress(ctx.db, ctx.cells, _as_date(ctx.date))
+    items, missing = [], 0
+    for c in ctx.cells:
+        skus = got.get(c.id) or []
+        if not skus:
+            continue
+        left = [s["name"] for s in skus if not s["filled"]]
+        missing += len(left)
+        items.append({"cell": cell_label(c), "owed": len(skus),
+                      "done": len(skus) - len(left), "missing": left[:12]})
+    facts = {"defects": items,
+             "checked": ctx.due.astimezone(TASHKENT).isoformat(timespec="minutes")}
+    return Verdict(FAILED if missing else PASSED,
+                   "defects_empty" if missing else "ok", facts)
+
+
 def _check_staff_list(ctx: _Ctx, target: float | None) -> Verdict:
     """#11 «Ish grafigi» — every worker on the staff list of EVERY one of the
     leader's cells that has a plan today is marked «Keladi» or «Kelmaydi»
@@ -1306,6 +1337,7 @@ _RUNNERS = {
     "concerns": _check_concerns,
     "staff_list": _check_staff_list,
     "tasker_kru": _check_tasker_kru,
+    "defects": _check_defects,
 }
 
 
@@ -1702,11 +1734,15 @@ _WHY = {
     "not_filled": "«Ish grafigi»da hamma xodim belgilanmagan",
     "kru_missing": "Tasker'da tekshirilmagan KRU kartochkalari bor",
     "no_department": "Yacheykangiz Tasker bo'limiga bog'lanmagan — adminlarga murojaat qiling",
+    "defects_empty": "«Nuqsonlar»da raqam yozilmagan SKU bor",
 }
 
 
 def _facts_line(v: Verdict) -> str:
     f = v.facts or {}
+    if "defects" in f:
+        return "; ".join(f"{x['cell']}: {x['done']} / {x['owed']} SKU"
+                         for x in f["defects"]) or "—"
     if "kru" in f:
         return "; ".join(
             f"{x['department']}: " + (", ".join(x["missing"][:6])
@@ -1996,7 +2032,7 @@ def measured(db: Session, leader_id: int, date: str, task_id: int,
 _RESULT_KEYS = ("lines", "with_plan", "cells", "untyped", "filled", "target",
                 "pct", "by_cell", "best", "best_pct", "found", "from", "to",
                 "checked_at", "late_by_min", "days", "lists", "no_plan", "empty",
-                "checked", "granted", "kru", "cells_unmapped")
+                "checked", "granted", "kru", "cells_unmapped", "defects")
 
 
 def results_for(db: Session, entry_ids) -> dict[int, dict]:
@@ -2088,6 +2124,17 @@ def result_lines(facts: dict | None, lang: str = "uz",
                                            cards=", ".join(map(str, d["missing"]))))
         if f.get("cells_unmapped"):
             out.append(L["kru_unmapped"].format(codes=", ".join(map(str, f["cells_unmapped"][:8]))))
+    if isinstance(f.get("defects"), list):
+        for d in f["defects"]:
+            if not isinstance(d, dict):
+                continue
+            out.append(L["defects"].format(cell=d.get("cell"), a=d.get("done"), b=d.get("owed")))
+            if d.get("missing"):
+                more = int(d.get("owed") or 0) - int(d.get("done") or 0) - len(d["missing"])
+                out.append(L["defects_miss"].format(names=", ".join(map(str, d["missing"])))
+                           + (f" +{more}" if more > 0 else ""))
+        if not f["defects"]:
+            out.append(L["defects_none"])
     if f.get("late_by_min"):
         out.append(L["late"].format(n=f["late_by_min"]))
     return out
@@ -2225,6 +2272,9 @@ _RESULT_TEXT = {
            "concerns": "Yozilgan xavotirlar: {n} ta ({frm} – {to})",
            "kru": "Tasker'da tekshirilmagan ({dept}): {cards}",
            "kru_unmapped": "Tasker bo'limiga bog'lanmagan yacheykalar: {codes}",
+           "defects": "Nuqsonlar kiritilgan SKUlar ({cell}): {a} / {b}",
+           "defects_miss": "Raqam yozilmagan: {names}",
+           "defects_none": "Yacheykalar bu kuni ishlamagan — to'ldiriladigan SKU yo'q",
            "late": "Tekshiruv {n} daqiqa kechikib o'tkazilgan",
            "kelish_noplan": "Rejasi yo'q, tekshirilmadi: {codes}",
            "kelish_empty": "Ro'yxati bo'sh, tekshirilmadi: {codes}",
@@ -2250,6 +2300,9 @@ _RESULT_TEXT = {
                 "concerns": "Ёзилган хавотирлар: {n} та ({frm} – {to})",
                 "kru": "Таскерда текширилмаган ({dept}): {cards}",
                 "kru_unmapped": "Таскер бўлимига боғланмаган ячейкалар: {codes}",
+                "defects": "Нуқсонлар киритилган SKUлар ({cell}): {a} / {b}",
+                "defects_miss": "Рақам ёзилмаган: {names}",
+                "defects_none": "Ячейкалар бу куни ишламаган — тўлдириладиган SKU йўқ",
                 "late": "Текширув {n} дақиқа кечикиб ўтказилган",
                 "kelish_noplan": "Режаси йўқ, текширилмади: {codes}",
                 "kelish_empty": "Рўйхати бўш, текширилмади: {codes}",
@@ -2275,6 +2328,9 @@ _RESULT_TEXT = {
            "concerns": "Записано обеспокоенностей: {n} ({frm} – {to})",
            "kru": "Не проверено в Tasker ({dept}): {cards}",
            "kru_unmapped": "Ячейки без отдела в Tasker: {codes}",
+           "defects": "SKU с внесёнными дефектами ({cell}): {a} / {b}",
+           "defects_miss": "Нет числа: {names}",
+           "defects_none": "Ячейки в этот день не работали — заполнять было нечего",
            "late": "Проверка прошла с опозданием на {n} мин",
            "kelish_noplan": "Нет плана, не проверялись: {codes}",
            "kelish_empty": "Список пуст, не проверялись: {codes}",
@@ -2300,6 +2356,9 @@ _RESULT_TEXT = {
            "concerns": "Concerns written: {n} ({frm} – {to})",
            "kru": "Not inspected in Tasker ({dept}): {cards}",
            "kru_unmapped": "Cells with no Tasker department: {codes}",
+           "defects": "SKUs with defects entered ({cell}): {a} / {b}",
+           "defects_miss": "No number: {names}",
+           "defects_none": "The cells did not work that day — there was nothing to fill",
            "late": "The check ran {n} min late",
            "kelish_noplan": "No plan, not checked: {codes}",
            "kelish_empty": "Empty list, not checked: {codes}",

@@ -239,6 +239,35 @@ class DefectsTest(unittest.TestCase):
         self.assertEqual(R.get_overview(date_from=None, date_to=None, factory=None, shift=None,
                                         unit=[], cell=[], defect=[], db=self.db, payload=leader)["rows"], [])
 
+    def test_a_typed_zero_is_an_answer(self):
+        """The leaders' checklist (2026-12-22): every SKU the cell worked on
+        wants a typed number, 0 included; an empty line is no answer."""
+        from app.services import defects as S
+        R = self.R
+        skus = {s["name"]: s for s in self.call(R.list_skus, cell=self.cell.id, day=None)["skus"]}
+        self.assertEqual([s["filled"] for s in skus.values()], [False, False])
+        sku, kg = skus["Эклер"]["id"], skus["Хамир"]["id"]
+        put = lambda s, i, v: self.call(R.put_count, R.CountIn(
+            cell_id=self.cell.id, sku=s, defect_id=i, date=D.isoformat(), value=v))
+        done = lambda d=D: {s["name"]: s["filled"] for s in S.progress(self.db, [self.cell], d)[self.cell.id]}
+        one = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=sku, name="Катта"))["defect"]["id"]
+        two = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=sku, name="Кичик"))["defect"]["id"]
+        self.assertEqual(done(), {"Эклер": False, "Хамир": False})          # a line alone is not one
+        self.assertEqual(put(sku, one, 0)["value"], 0)
+        self.assertEqual(done(), {"Эклер": True, "Хамир": False})           # one line is enough
+        row = self.call(R.get_week, cell=self.cell.id, sku=sku, day=None)["rows"][0]
+        self.assertEqual(row["values"], {D.isoformat(): 0})
+        # «none today» is no defect: not on the register, not in the counts of one
+        put(sku, two, 3)
+        ov = S.overview(self.db, [self.cell], D, D, {self.cell.id: D}, None)
+        self.assertEqual([float(x.value) for x in ov["counts"]], [3.0])
+        put(sku, two, None)
+        self.assertEqual(done()["Эклер"], True)
+        put(sku, one, None)                                                 # a blank clears it
+        self.assertEqual(done()["Эклер"], False)
+        self.assertEqual(done(D + timedelta(days=1)), {})                   # did not work: owes nothing
+        self.assertIsNotNone(kg)
+
     def test_rename_is_admins_and_unique(self):
         R = self.R
         sku = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"][0]["id"]

@@ -1,4 +1,4 @@
-/* What an AUTOMATIC check (#1, #4, #8, #9, #11 — services/leader_auto.py) found at its
+/* What an AUTOMATIC check (#1, #4, #8, #9, #11, «Nuqsonlar» — services/leader_auto.py) found at its
  * hour, as plain lines in the reader's language.
  *
  * The reason sentinel (`__auto__|HH:MM|code`, utils/leaderReason.js) says WHEN
@@ -24,6 +24,9 @@ const T_ALL = {
     concerns: "Yozilgan xavotirlar: {n} ta ({from} – {to})",
     kru: "Tasker'da tekshirilmagan ({dept}): {cards}",
     kruUnmapped: "Tasker bo'limiga bog'lanmagan yacheykalar: {codes}",
+    defects: "Nuqsonlar kiritilgan SKUlar ({cell}): {a} / {b}",
+    defectsMiss: "Raqam yozilmagan: {names}",
+    defectsNone: "Yacheykalar bu kuni ishlamagan — to'ldiriladigan SKU yo'q",
     late: "Tekshiruv {n} daqiqa kechikib o'tkazilgan",
     kelishNoPlan: "Rejasi yo'q, tekshirilmadi: {codes}",
     kelishEmpty: "Ro'yxati bo'sh, tekshirilmadi: {codes}",
@@ -51,6 +54,9 @@ const T_ALL = {
     concerns: "Ёзилган хавотирлар: {n} та ({from} – {to})",
     kru: "Таскерда текширилмаган ({dept}): {cards}",
     kruUnmapped: "Таскер бўлимига боғланмаган ячейкалар: {codes}",
+    defects: "Нуқсонлар киритилган SKUлар ({cell}): {a} / {b}",
+    defectsMiss: "Рақам ёзилмаган: {names}",
+    defectsNone: "Ячейкалар бу куни ишламаган — тўлдириладиган SKU йўқ",
     late: "Текширув {n} дақиқа кечикиб ўтказилган",
     kelishNoPlan: "Режаси йўқ, текширилмади: {codes}",
     kelishEmpty: "Рўйхати бўш, текширилмади: {codes}",
@@ -78,6 +84,9 @@ const T_ALL = {
     concerns: "Записано обеспокоенностей: {n} ({from} – {to})",
     kru: "Не проверено в Tasker ({dept}): {cards}",
     kruUnmapped: "Ячейки без отдела в Tasker: {codes}",
+    defects: "SKU с внесёнными дефектами ({cell}): {a} / {b}",
+    defectsMiss: "Нет числа: {names}",
+    defectsNone: "Ячейки в этот день не работали — заполнять было нечего",
     late: "Проверка прошла с опозданием на {n} мин",
     kelishNoPlan: "Нет плана, не проверялись: {codes}",
     kelishEmpty: "Список пуст, не проверялись: {codes}",
@@ -105,6 +114,9 @@ const T_ALL = {
     concerns: "Concerns written: {n} ({from} – {to})",
     kru: "Not inspected in Tasker ({dept}): {cards}",
     kruUnmapped: "Cells with no Tasker department: {codes}",
+    defects: "SKUs with defects entered ({cell}): {a} / {b}",
+    defectsMiss: "No number: {names}",
+    defectsNone: "The cells did not work that day — there was nothing to fill",
     late: "The check ran {n} min late",
     kelishNoPlan: "No plan, not checked: {codes}",
     kelishEmpty: "Empty list, not checked: {codes}",
@@ -242,6 +254,18 @@ export function autoResultLines(facts, lang) {
     if (Array.isArray(f.cells_unmapped) && f.cells_unmapped.length) {
       out.push(put(T.kruUnmapped, { codes: codes(f.cells_unmapped) }));
     }
+  }
+  // «Nuqsonlar» (`leader_auto._check_defects`): per cell, the SKUs with a typed
+  // number of those it worked on, then the ones with none.
+  if (Array.isArray(f.defects)) {
+    for (const d of f.defects) {
+      if (!d || typeof d !== "object") continue;
+      out.push(put(T.defects, { cell: d.cell, a: d.done, b: d.owed }));
+      const miss = Array.isArray(d.missing) ? d.missing : [];
+      const more = d.owed - d.done - miss.length;
+      if (miss.length) out.push(put(T.defectsMiss, { names: miss.join(", ") }) + (more > 0 ? ` +${more}` : ""));
+    }
+    if (!f.defects.length) out.push(T.defectsNone);
   }
   if (f.late_by_min) out.push(put(T.late, { n: f.late_by_min }));
   return out;

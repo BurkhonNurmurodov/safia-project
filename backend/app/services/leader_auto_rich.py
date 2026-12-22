@@ -65,6 +65,7 @@ PAGE = {
     "plan_pct": "/production",
     "concerns": "/concerns",
     "staff_list": "/kelish",
+    "defects": "/defects",
 }
 
 _WD = {
@@ -505,6 +506,96 @@ for _lang, _words in _STAFF_LIST.items():
     L[_lang]["common"]["btn_kelish"] = _BTN_KELISH[_lang]
 
 
+# «Nuqsonlar» (from 2026-12-23, the Uchtepa plant). Page names: `nav.defects`.
+_DEFECTS = {
+    "uz": {
+        "where": "«Nuqsonlar» → «Kiritish»",
+        "row": "{a} / {b} SKU",
+        "gap_none": "Yacheykalaringiz bugun ishlamayapti — to'ldiriladigan SKU yo'q.",
+        "gap_missing": "Hali raqam yozilmagan: {names}.",
+        "gap_ok": "✅ Hamma SKU to'ldirilgan.",
+        "steps": [
+            "«Nuqsonlar» sahifasini oching va yacheykangizni tanlang.",
+            ("Bugun ishlagan har bir SKUni oching va nuqsonlar sonini yozing. "
+             "Nuqson bo'lmasa — 0 yozing."),
+            ("Har bir SKUda kamida bitta qatorda raqam bo'lsin. Bo'sh qator "
+             "javob emas."),
+            "Ishlagan har bir yacheykangizda shunday qiling — {time} gacha.",
+        ],
+    },
+    "uz_cyrl": {
+        "where": "«Нуқсонлар» → «Киритиш»",
+        "row": "{a} / {b} SKU",
+        "gap_none": "Ячейкаларингиз бугун ишламаяпти — тўлдириладиган SKU йўқ.",
+        "gap_missing": "Ҳали рақам ёзилмаган: {names}.",
+        "gap_ok": "✅ Ҳамма SKU тўлдирилган.",
+        "steps": [
+            "«Нуқсонлар» саҳифасини очинг ва ячейкангизни танланг.",
+            ("Бугун ишлаган ҳар бир SKUни очинг ва нуқсонлар сонини ёзинг. "
+             "Нуқсон бўлмаса — 0 ёзинг."),
+            ("Ҳар бир SKUда камида битта қаторда рақам бўлсин. Бўш қатор "
+             "жавоб эмас."),
+            "Ишлаган ҳар бир ячейкангизда шундай қилинг — {time} гача.",
+        ],
+    },
+    "ru": {
+        "where": "«Браки» → «Ввод»",
+        "row": "{a} / {b} SKU",
+        "gap_none": "Ваши ячейки сегодня не работают — заполнять нечего.",
+        "gap_missing": "Пока без числа: {names}.",
+        "gap_ok": "✅ Все SKU заполнены.",
+        "steps": [
+            "Откройте страницу «Браки» и выберите свою ячейку.",
+            ("Откройте каждый SKU, который работал сегодня, и впишите количество "
+             "дефектов. Если дефектов нет — впишите 0."),
+            ("В каждом SKU должно быть число хотя бы в одной строке. Пустая "
+             "строка — не ответ."),
+            "Так — в каждой вашей работавшей ячейке, до {time}.",
+        ],
+    },
+    "en": {
+        "where": "«Defects» → «Input»",
+        "row": "{a} / {b} SKUs",
+        "gap_none": "Your cells are not working today — there is nothing to fill.",
+        "gap_missing": "Still without a number: {names}.",
+        "gap_ok": "✅ Every SKU is filled.",
+        "steps": [
+            "Open «Defects» and pick your cell.",
+            ("Open every SKU that worked today and type the number of defects. "
+             "If there were none, type 0."),
+            ("Every SKU needs a number on at least one line. An empty line is "
+             "not an answer."),
+            "Do this for each of your cells that worked, by {time}.",
+        ],
+    },
+}
+_BTN_DEFECTS = {"uz": "Nuqsonlarni ochish", "uz_cyrl": "Нуқсонларни очиш",
+                "ru": "Открыть «Браки»", "en": "Open «Defects»"}
+for _lang, _words in _DEFECTS.items():
+    L[_lang]["defects"] = _words
+    L[_lang]["common"]["btn_defects"] = _BTN_DEFECTS[_lang]
+
+
+def _defects_rows(f: dict, t: dict) -> tuple[list[tuple[str, str]], str]:
+    """The «Nuqsonlar» state block: per cell that worked, how many of its SKUs
+    have a number, and the ones that still have none."""
+    items = [d for d in (f.get("defects") or []) if isinstance(d, dict)]
+    rows, names = [], []
+    for d in items[:10]:
+        full = d.get("done") == d.get("owed")
+        rows.append((str(d.get("cell") or "—"),
+                     ("✅ " if full else "") + "<b>"
+                     + _esc(t["row"].format(a=d.get("done"), b=d.get("owed"))) + "</b>"))
+    for d in items:
+        names += [str(n) for n in (d.get("missing") or [])]
+    if not items:
+        return rows, t["gap_none"]
+    if names:
+        return rows, t["gap_missing"].format(
+            names=", ".join(names[:8]) + (" …" if len(names) > 8 else ""))
+    return rows, t["gap_ok"]
+
+
 def _staff_rows(f: dict, t: dict, hhmm: str) -> tuple[list[tuple[str, str]], str]:
     """#11's state block: one row per cell the check will read, with the list
     it will judge and how much of it is marked."""
@@ -657,6 +748,8 @@ def _state_rows(check: str, snap: dict, t: dict, c: dict, hhmm: str
         return rows, t["gap_ok"].format(time=hhmm)
     if check == "staff_list":
         return _staff_rows(f, t, hhmm)
+    if check == "defects":
+        return _defects_rows(f, t)
     if check == "concerns":
         n = int(f.get("found") or 0)
         rows = [(t["found"], f"<b>{n}</b> {_esc(c['pcs'])}".strip())]
@@ -706,7 +799,7 @@ def body(check: str, *, task_id: int, task_name: str, due: datetime,
         f"<h3>{_esc(c['h3'].format(time=hhmm))}</h3>",
         f"<p><b>{_esc(c['left'].format(mins=_mins_left(due, now)))}</b></p>",
         "<table bordered striped>\n"
-        f"<tr><td>📋 {_esc(c['task'])}</td><td>№{task_id} · {_esc(task_name)}</td></tr>\n"
+        f"<tr><td>📋 {_esc(c['task'])}</td><td>№{leader_tasks.task_no(task_id)} · {_esc(task_name)}</td></tr>\n"
         f"<tr><td>🕐 {_esc(c['when'])}</td><td><b>{_esc(_when(due, hhmm, lang))}</b></td></tr>\n"
         f"<tr><td>📍 {_esc(c['where'])}</td><td>{_esc(t['where'])}</td></tr>\n"
         f"<tr><td>🤖 {_esc(c['who'])}</td><td>{_esc(c['who_v'])}</td></tr>\n"
@@ -744,7 +837,7 @@ def classic(check: str, *, task_id: int, task_name: str, due: datetime,
     rows, gap = _state_rows(check, snap, t, c, hhmm)
     lines = [f"<b>⏰ {_esc(c['title'].format(time=hhmm))}</b> · "
              f"{_esc(c['left'].format(mins=_mins_left(due, now)))}",
-             f"📋 <b>{_esc(c['task'])}:</b> №{task_id} · {_esc(task_name)}",
+             f"📋 <b>{_esc(c['task'])}:</b> №{leader_tasks.task_no(task_id)} · {_esc(task_name)}",
              f"🕐 <b>{_esc(c['when'])}:</b> {_esc(_when(due, hhmm, lang))}",
              f"📍 <b>{_esc(c['where'])}:</b> {_esc(t['where'])}",
              f"🤖 <b>{_esc(c['who'])}:</b> {_esc(c['who_v'])}",
@@ -766,7 +859,8 @@ def markup(check: str, lang: str = "uz"):
     c = _t(lang)["common"]
     page = PAGE.get(check, "/production")
     label = (c["btn_concerns"] if page == "/concerns"
-             else c["btn_kelish"] if page == "/kelish" else c["btn_production"])
+             else c["btn_kelish"] if page == "/kelish"
+             else c["btn_defects"] if page == "/defects" else c["btn_production"])
     kb = types.InlineKeyboardMarkup()
     kb.add(types.InlineKeyboardButton(
         label, web_app=types.WebAppInfo(url=page_url(check))))

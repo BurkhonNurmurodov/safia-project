@@ -28,6 +28,8 @@ import {
 } from "./checklistShared";
 import { put, errText } from "./checklistText";
 import { useBugunT } from "./bugunText";
+import { taskNo } from "../../utils/taskNo";
+import { autoResultLines } from "../../utils/autoResult";
 
 // On a phone (below md) the sheet leads with what the task asks for — the
 // leader-phone redesign, 2026-11-20 (plan D2, C4–C6, C9): a camera task opens
@@ -226,8 +228,12 @@ function Fact({ icon: Icon, label, value, color }) {
   );
 }
 
+// What the button to an automatic check's own page says.
+const AUTO_PAGE = { "/concerns": "nav.concerns", "/kelish": "nav.kelish", "/defects": "nav.defects" };
+
 /** What an automatic check would read RIGHT NOW — asked when the sheet opens. */
 function AutoLive({ view, task, T }) {
+  const { lang } = useLang();
   const { data, isLoading, isError } = useQuery({
     queryKey: ["cl-auto-live", view.leader?.id, task.id, view.cell],
     queryFn: () => api.get("/api/leader-checklist/auto-live", {
@@ -255,6 +261,9 @@ function AutoLive({ view, task, T }) {
   } else if (data.check === "concerns") {
     const n = Number(f.found ?? 0);
     lines.push([n > 0 ? C_OK : C_BAD, put(T.lvConcerns, { n })]);
+  } else if (data.check === "defects") {
+    autoResultLines({ defects: f.defects }, lang)
+      .forEach((l) => lines.push([data.code === "ok" ? C_OK : C_BAD, l]));
   }
   return (
     <div className="rounded-xl px-3 py-2.5 space-y-1.5" style={{ background: "var(--bg-inner)" }}>
@@ -349,7 +358,7 @@ function LateSheet({ view, task, T, onClose, onView, toast }) {
     <Modal open zIndex={60} onClose={() => onClose(false)} dismissable={!have && !reason}
       title={T.lateT}
       // Which task (C5): «№2» alone named nothing on a phone.
-      subtitle={phone ? `№${task.id} · ${pick(task.name, lang) || ""}` : `№${task.id}`}
+      subtitle={phone ? `№${taskNo(task.id)} · ${pick(task.name, lang) || ""}` : `№${taskNo(task.id)}`}
       icon={<Timer size={18} />}
       footer={phone ? (
         <Button size="lg" className="w-full" onClick={send} disabled={!ok} loading={busy}>{T.lateSend}</Button>
@@ -409,7 +418,7 @@ export default function ChecklistTaskSheet({
   const qc = useQueryClient();
   const rights = view.rights || {};
   const perTask = !!view.perTask;
-  const name = pick(task.name, lang) || `№${task.id}`;
+  const name = pick(task.name, lang) || `№${taskNo(task.id)}`;
   const isDraft = task.state === "draft";
   const isOpen = task.state === "open";
   const timeUp = isOpen && task.pastDue && perTask;
@@ -685,7 +694,7 @@ export default function ChecklistTaskSheet({
   return (
     <>
       <Modal open onClose={() => onClose()} dismissable={!dirty && !busy} maxWidth="max-w-lg"
-        title={`№${task.id} · ${name}`}
+        title={`№${taskNo(task.id)} · ${name}`}
         subtitle={[kindLabel, task.weight ? `${T.ruleWeight} ${task.weight}%` : null].filter(Boolean).join(" · ")}
         icon={<KindIcon size={18} />} footer={footer}>
         {/* A phone, a task to answer now: the answer is the first thing on the
@@ -835,7 +844,7 @@ export default function ChecklistTaskSheet({
             {view.isToday && isOpen && <AutoLive view={view} task={task} T={T} />}
             {task.auto?.page && (
               <Button size="lg" variant="secondary" tint className="w-full max-md:h-11" onClick={() => nav(task.auto.page)}>
-                <ExternalLink size={14} /> {t(task.auto.page === "/concerns" ? "nav.concerns" : "nav.production")}
+                <ExternalLink size={14} /> {t(AUTO_PAGE[task.auto.page] || "nav.production")}
               </Button>
             )}
           </Section>

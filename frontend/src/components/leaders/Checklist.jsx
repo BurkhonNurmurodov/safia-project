@@ -25,6 +25,7 @@ import {
   C_OK, C_BAD, C_WARN, C_WAIT, GROUP_OF, groupOfTask, KIND_ICON, DISPUTE_OPEN, leftText,
   urgency, disputeChip, lateChip, rowMeta, clock, STATE_LOOK, filedByLeader,
 } from "./checklistShared";
+import { taskNo } from "../../utils/taskNo";
 
 /**
  * The «Chek-list» tab of /leaders — ONE leader's checklist, ONE day.
@@ -255,7 +256,7 @@ function Summary({ view, counts, T, isLeader, nm, now, onOpen }) {
               </span>
             </span>
             <span className="block text-[13px] font-semibold" style={{ color: "var(--text-1)" }}>
-              {put(T.nextLine, { id: next.id, time: next.closesAt })}
+              {put(T.nextLine, { id: taskNo(next.id), time: next.closesAt })}
             </span>
             {/* The task's name on a line of its own: sharing one truncated line
                 with the number and the hour left a phone «№9 · 22:00 · Smen…»,
@@ -334,10 +335,10 @@ function TaskRow({ task, T, now, onOpen, rights, perTask }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1.5">
             <span className="text-[11px] max-md:text-[12px] font-bold tabular-nums flex-shrink-0" style={{ color: "var(--text-4)" }}>
-              №{task.id}
+              №{taskNo(task.id)}
             </span>
             <span className="text-[14px] font-semibold leading-snug" style={{ color: "var(--text-1)" }}>
-              {pick(task.name, lang) || `№${task.id}`}
+              {pick(task.name, lang) || `№${taskNo(task.id)}`}
             </span>
           </span>
           <span className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-snug" style={{ color: meta.color }}>
@@ -503,8 +504,8 @@ export default function Checklist({
     if (was.key === key && view.isToday) {
       for (const t of view.tasks) {
         if (was.states[t.id] !== "pending" || t.state === "pending") continue;
-        if (t.state === "passed") { toast.success(put(T.tPassed, { id: t.id })); haptic("success"); }
-        else if (t.state === "rejected") { toast.error(put(T.tRejected, { id: t.id })); haptic("error"); }
+        if (t.state === "passed") { toast.success(put(T.tPassed, { id: taskNo(t.id) })); haptic("success"); }
+        else if (t.state === "rejected") { toast.error(put(T.tRejected, { id: taskNo(t.id) })); haptic("error"); }
       }
     }
     prev.current = { key, states: Object.fromEntries(view.tasks.map((t) => [t.id, t.state])) };

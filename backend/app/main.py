@@ -188,6 +188,7 @@ async def lifespan(app: FastAPI):
         register_leader_auto_sep20,
         register_leader_auto_t11,
         register_leader_auto_t4,
+        register_leader_auto_defects,
         open_kelish_page,
         report_auto_schema,
         add_pp_product_auto_fill,
@@ -1330,6 +1331,9 @@ async def lifespan(app: FastAPI):
     # switched in its gap. Delete with `startup.register_leader_auto_t4` + its
     # job and `services/leader_auto_t4.py` once both shift flags are set.
     later(register_leader_auto_t4)
+    # Uchtepa's 14th task «Nuqsonlar» from 23 Dec 2026, once (flag) — delete with
+    # `startup.register_leader_auto_defects` and services/leader_auto_defects.py.
+    later(register_leader_auto_defects)
     # ⚠ TEMPORARY one-shot (2026-09-18) — publish the new leader INSTRUCTIONS
     # early so leaders can read them and prepare. Descriptions only: nothing
     # they are scored by changes until the two passes above fire on the 19th.

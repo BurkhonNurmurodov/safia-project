@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections import Counter
 from html import escape
 
+from app.services import leader_tasks
 from app.services.leader_unit_report import NO_SCORE
 from app.translit import transliterate
 
@@ -327,7 +328,7 @@ def body(p: dict, lang: str = "ru", diff: list[dict] | None = None,
         parts.append(f"<h4>❌ {_esc(t['rejected_head'])}</h4>")
         for r in flagged:
             tasks = "\n".join(
-                f"<li>№{tk['id']} · {_esc(_pick(tk.get('name'), lang) or '—')}</li>"
+                f"<li>№{leader_tasks.task_no(tk['id'])} · {_esc(_pick(tk.get('name'), lang) or '—')}</li>"
                 for tk in r["rejectedTasks"])
             parts.append(f"<p><b>{who(r['leader'])}</b>{code(r.get('cell'))}</p>\n"
                          f"<ul>\n{tasks}\n</ul>")
@@ -344,7 +345,7 @@ def body(p: dict, lang: str = "ru", diff: list[dict] | None = None,
             for tk in r["autoTasks"]:
                 mark = f"✅ {t['auto_pass']}" if tk.get("done") else f"✖️ {t['auto_fail']}"
                 lines = leader_auto.result_lines(tk.get("facts") or {}, lang)
-                items.append(f"<li><b>№{tk['id']} · {_esc(_pick(tk.get('name'), lang) or '—')}</b> — {mark}"
+                items.append(f"<li><b>№{leader_tasks.task_no(tk['id'])} · {_esc(_pick(tk.get('name'), lang) or '—')}</b> — {mark}"
                              + "".join(f"<br/>{_esc(x)}" for x in lines) + "</li>")
             parts.append(f"<p><b>{who(r['leader'])}</b>{code(r.get('cell'))}</p>\n"
                          f"<ul>\n" + "\n".join(items) + "\n</ul>")
@@ -404,7 +405,7 @@ def classic_lines(p: dict) -> str:
         where = f" · {r['cell']}" if r.get("cell") else ""
         score = ("—" if r["state"] in NO_SCORE or r["score"] is None
                  else f"{r['score']}%")
-        tasks = (" (" + ", ".join(f"№{tk['id']}" for tk in r["rejectedTasks"]) + ")"
+        tasks = (" (" + ", ".join(f"№{leader_tasks.task_no(tk['id'])}" for tk in r["rejectedTasks"]) + ")"
                  if r["state"] == "rejected" and r["rejectedTasks"] else "")
         out.append(f"{ICON[r['state']]} {r['leader']}{where} — {score}{tasks}")
     return "\n".join(out)

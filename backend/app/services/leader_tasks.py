@@ -252,6 +252,18 @@ def _fill_names(names: dict | None) -> dict[str, str]:
     return {l: (src[l] or fallback) for l in _LANGS}
 
 
+# The number a LEADER sees beside a task, where it is not its id. «Nuqsonlar»
+# is the Uchtepa checklist's 14th task (the operator, 2026-12-22) while its id
+# is 17 — 14–16 are the Almaty plant's own tasks. The browser's twin is
+# `frontend/src/utils/taskNo.js`; change both together.
+TASK_NO = {17: 14}
+
+
+def task_no(task_id):
+    """The number printed for a task («№14») — its id unless `TASK_NO` says."""
+    return TASK_NO.get(task_id, task_id)
+
+
 def create_task(db: Session, *, names: dict, note: dict | None = None,
                 criteria: str | None = None, description: str | None = None,
                 default_weight: int = 0, default_min_media: int = 1,
@@ -1063,11 +1075,19 @@ def effective_leader_config(db: Session, prof, shift: int | None = None,
                                               leader_id=prof.id)
         enabled = s.enabled if s else def_enabled(td)
         min_media = s.min_media if s else def_min_media(td)
-        weight = s.weight if s else td.default_weight
+        weight = td.default_weight
+        if s:
+            # The unit's own row, or another shift's standard in its place
+            # (services/leader_shift), whose weights are nobody's history.
+            weight = (leader_rule_eras.weight_on(eras, "unit", prof.manager_id,
+                                                 td.id, s.weight, day)
+                      if getattr(s, "manager_id", None) == prof.manager_id else s.weight)
         if r:
             enabled = r.enabled if r.enabled is not None else enabled
             min_media = r.min_media if r.min_media is not None else min_media
-            weight = r.weight if r.weight is not None else weight
+            own_weight = leader_rule_eras.weight_on(eras, "leader", prof.id,
+                                                    td.id, r.weight, day)
+            weight = own_weight if own_weight is not None else weight
         names = {}
         for l in _LANGS:
             names[l] = (

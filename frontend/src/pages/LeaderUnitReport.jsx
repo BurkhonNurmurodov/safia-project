@@ -15,6 +15,7 @@ import { useLang } from "../context/LangContext";
 import DayReportView, { scoreColor, hexA, fill, Pill } from "../components/leaders/DayReportView";
 import { VERIFY } from "../components/leaders/verifyState";
 import api from "../utils/api";
+import { taskNo } from "../utils/taskNo";
 
 /**
  * One brigadir's whole day — `/leaders/unit-report/:mid/:date`.
@@ -150,7 +151,7 @@ function LeaderRow({ r, T, open, onToggle }) {
   const hasReport = !!r.uid;
   const scored = r.score != null && !NO_SCORE.has(r.state);
   const bad = r.state === "rejected" || r.state === "missing";
-  const nums = (r.rejectedTasks || []).map((t) => `№${t.id}`).join(", ");
+  const nums = (r.rejectedTasks || []).map((t) => `№${taskNo(t.id)}`).join(", ");
   const detail = r.state === "rejected"
     ? `${fill(T.s_rejected, { n: r.counts?.rejected ?? (r.rejectedTasks || []).length })}${nums ? ` · ${nums}` : ""}`
     : r.state === "verified"

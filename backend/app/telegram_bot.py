@@ -3603,6 +3603,7 @@ _AUTO_WHY = {
            "no_data": "ma\u2019lumot o\u2018qilmadi",
            "not_filled": "\u00abIsh grafigi\u00bb to\u2018liq belgilanmagan",
            "kru_missing": "Tasker\u2019da tekshirilmagan KRU kartochkalari bor",
+           "defects_empty": "«Nuqsonlar»da raqam yozilmagan SKU bor",
            "no_department": "yacheyka Tasker bo\u2018limiga bog\u2018lanmagan"},
     "uz_cyrl": {"ok": "ҳаммаси жойида", "no_plan": "бугунга режа киритилмаган",
                 "no_staffing": "одамлар сони киритилмаган",
@@ -3614,6 +3615,7 @@ _AUTO_WHY = {
                 "no_data": "маълумот ўқилмади",
                 "not_filled": "«Иш графиги» тўлиқ белгиланмаган",
                 "kru_missing": "Таскерда текширилмаган КРУ карточкалари бор",
+                "defects_empty": "«Нуқсонлар»да рақам ёзилмаган SKU бор",
                 "no_department": "ячейка Таскер бўлимига боғланмаган"},
     "ru": {"ok": "всё на месте", "no_plan": "план на сегодня не внесён",
            "no_staffing": "количество людей не внесено",
@@ -3625,6 +3627,7 @@ _AUTO_WHY = {
            "no_data": "данные не прочитаны",
            "not_filled": "«График работы» отмечен не полностью",
            "kru_missing": "в Tasker есть непроверенные карточки КРУ",
+           "defects_empty": "в «Браках» есть SKU без числа",
            "no_department": "ячейка не привязана к отделу Tasker"},
     "en": {"ok": "everything in place", "no_plan": "no plan entered for today",
            "no_staffing": "headcount not entered",
@@ -3636,6 +3639,7 @@ _AUTO_WHY = {
            "no_data": "the data could not be read",
            "not_filled": "the «Work schedule» is not fully marked",
            "kru_missing": "some KRU cards were not inspected in Tasker",
+           "defects_empty": "«Defects» has SKUs with no number",
            "no_department": "the cell has no Tasker department"},
 }
 

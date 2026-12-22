@@ -34,6 +34,10 @@ the leader's `LeaderTaskEntry` itself and closes the task.
   the unit level only): a check is a statement about a shift, and two leaders of
   one brigade asked at two hours could not be compared. `leader_auto_rollout.leader_overrides_left`
   names any that exist rather than letting them sit unread.
+- **`defects` (№14, Uchtepa only, from 23 December 2026)**: every SKU each of the
+  leader's cells worked on wants a typed number on «Nuqsonlar», 0 included; asked
+  at the brigade's own closing hour like `tasker_kru` (`OWN_HOUR`). The record is
+  `docs/defects.md`, «The leaders' checklist task №14».
 - **Nothing is re-measured.** The plan and the percentage come from
   `routers/production._build_dashboard` — the function `GET /api/production/dashboard`
   itself calls — narrowed by the leader's own `sap_codes_for_leader` /

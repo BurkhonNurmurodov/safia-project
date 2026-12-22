@@ -136,10 +136,12 @@ def _open_days(db: Session, c, days) -> dict:
 @router.get("/cells")
 def list_cells(factory=Depends(plants_query), db: Session = Depends(get_db),
                payload: dict = Depends(require_page(PAGE))):
-    """Every cell the caller may open — the page's cell filter."""
+    """Every cell the caller may open — the page's cell filter. A LEADER's and
+    a brigadir's cells also say how many of today's SKUs still have no number
+    (`left`, `defects.progress`); a manager's list of the whole plant does not."""
     ctx = _viewer(db, payload)
     now = live_overview.now_local()
-    q = (db.query(Cell.id, Cell.verifix_code, Cell.manager_id, Cell.leader_id)
+    q = (db.query(Cell)
          .filter(cell_archive.alive_clause(now.date()), Cell.sap_code.isnot(None), Cell.sap_code != ""))
     fac = None
     if ctx["read_all"] or ctx["edit_all"]:
@@ -167,12 +169,21 @@ def list_cells(factory=Depends(plants_query), db: Session = Depends(get_db),
     lids = {c.leader_id for c in cells if c.leader_id}
     leaders = dict(db.query(RoleProfile.id, RoleProfile.name)
                    .filter(RoleProfile.id.in_(lids)).all()) if lids else {}
+    left: dict = {}
+    if kind != "all":
+        by_day: dict = {}
+        for c in cells:
+            m = mgrs.get(c.manager_id)
+            by_day.setdefault(_today(db, m.shift if m else None), []).append(c)
+        for d, group in by_day.items():
+            left.update({cid: sum(1 for s in skus if not s["filled"])
+                         for cid, skus in defects.progress(db, group, d).items()})
     rows = []
     for c in cells:
         m = mgrs.get(c.manager_id)
         rows.append({"id": c.id, "code": c.verifix_code, "unit_id": c.manager_id,
                      "unit": m.name if m else None, "shift": m.shift if m else None,
-                     "leader": leaders.get(c.leader_id),
+                     "leader": leaders.get(c.leader_id), "left": left.get(c.id),
                      "can_edit": _can_edit(ctx, c.manager_id, c.leader_id)})
     return {"scope": {"kind": kind, "factory": fac},
             "cells": sorted(rows, key=lambda r: r["code"] or "")}
@@ -182,11 +193,17 @@ def list_cells(factory=Depends(plants_query), db: Session = Depends(get_db),
 def list_skus(cell: int, day: Optional[str] = Query(None, alias="date"),
               db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
     """The cell's SKUs for the week holding `date` (the cell's today when none):
-    the lines with a ПЛАН or a ФАКТ on any of its days."""
+    the lines with a ПЛАН or a ФАКТ on any of its days. `filled` is about the
+    cell's TODAY — True / False for an SKU that works today (a typed number on
+    at least one of its defects, 0 included — `defects.progress`), absent for
+    one that does not."""
     x = _cell(db, payload, cell)
-    days = defects.week_of(_day(day, x["today"]))
-    return {"week": [d.isoformat() for d in days], "today": x["today"].isoformat(),
-            "skus": defects.listed(defects.cell_lines(db, x["c"], days), days)}
+    today = x["today"]
+    days = defects.week_of(_day(day, today))
+    now = {s["id"]: s["filled"] for s in defects.progress(db, [x["c"]], today)[x["c"].id]}
+    return {"week": [d.isoformat() for d in days], "today": today.isoformat(),
+            "skus": [{**s, **({"filled": now[s["id"]]} if s["id"] in now else {})}
+                     for s in defects.listed(defects.cell_lines(db, x["c"], days), days)]}
 
 
 def _row_out(names: dict, defect_id: int, rows, cnt: dict, days, today) -> dict:
@@ -399,7 +416,8 @@ class CountIn(BaseModel):
 @router.put("/count")
 def put_count(body: CountIn, db: Session = Depends(get_db),
               payload: dict = Depends(require_page(PAGE))):
-    """Type one defect's count on one day; a blank or 0 clears it."""
+    """Type one defect's count on one day. A 0 is an answer and is kept; a
+    blank clears it."""
     x = _cell(db, payload, body.cell_id, edit=True)
     ident, c, today = _sku(body.sku), x["c"], x["today"]
     d = _day(body.date, today)
@@ -424,7 +442,7 @@ def put_count(body: CountIn, db: Session = Depends(get_db),
                    DefectCount.work_center == ident[1], DefectCount.line_key == ident[2],
                    DefectCount.defect_id == body.defect_id, DefectCount.date == d).first())
     before = float(row.value) if row else None
-    if not v:
+    if v is None:
         if row:
             db.delete(row)
     else:
@@ -439,8 +457,8 @@ def put_count(body: CountIn, db: Session = Depends(get_db),
     action_log.enrich(target_kind="cell", target_id=c.id, target_name=c.verifix_code,
                       unit_id=c.manager_id, day=d,
                       details=[("cell", c.verifix_code), ("sku", rec["name"]), ("defect", name)],
-                      changes=[("value", "—" if before is None else before, "—" if not v else v)])
-    return {"ok": True, "value": v or None}
+                      changes=[("value", "—" if before is None else before, "—" if v is None else v)])
+    return {"ok": True, "value": v}
 
 
 class RowIn(BaseModel):

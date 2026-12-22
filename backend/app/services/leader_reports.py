@@ -711,7 +711,7 @@ def send_for_uid(db: Session, uid: str, key: str | None = None) -> bool:
     # reference the leader sees on their own checklist. The names are one tap
     # away, on the page the button opens. EVERY rejected task, whichever judge
     # refused it — the same `rejected_by` the count beside it is made of.
-    numbers = ", ".join(f"№{t['id']}" for t in report["tasks"] if t.get("rejected_by"))
+    numbers = ", ".join(f"№{leader_tasks.task_no(t['id'])}" for t in report["tasks"] if t.get("rejected_by"))
 
     led = db.query(LeaderDayReport).filter_by(report_key=key).first()
     # A PARKED row is a placeholder, not a send: a day that was voided and has

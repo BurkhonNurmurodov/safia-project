@@ -38,6 +38,12 @@ default); `record` keeps the value it replaced as a `LeaderTaskRuleChange` row,
 and `levels` reads that old value back — at ALL three levels, the leader's
 included — for a day before it. A write with no day (a code pass) is not
 recorded and, as before, counts for every day.
+
+A WEIGHT can be dated the same way (2026-12-22: 5 of «SOP standarti»'s 10
+points moved to the new «Nuqsonlar» task from 23 December) — `date_weight`
+writes it, `weight_on` reads it back for a day before it. It is not one of
+FIELDS: `levels` answers the date rule, and an era's frozen row carries no
+weight. An admin's own weight edit stays undated.
 """
 from __future__ import annotations
 
@@ -161,6 +167,51 @@ def record(db: Session, row, values: dict, *, task_id: int, from_day,
                 task_id=task_id, level=level, scope_id=scope, field=f,
                 before=old, after=new, from_day=str(from_day)[:10], by=by))
     _forget()
+
+
+def date_weight(db: Session, row, new: int, *, task_id: int, from_day: str,
+                before: int, manager_id: int | None = None,
+                leader_id: int | None = None, by: str | None = None) -> bool:
+    """Set one unit's or leader's weight of a task from `from_day` on; every
+    day before it keeps `before`. False when it already is `new`. Does not
+    commit."""
+    if int(row.weight if row.weight is not None else before) == int(new):
+        return False
+    db.add(LeaderTaskRuleChange(
+        task_id=task_id, level="leader" if leader_id is not None else "unit",
+        scope_id=leader_id if leader_id is not None else manager_id,
+        field="weight", before=int(before), after=int(new),
+        from_day=str(from_day)[:10], by=by))
+    row.weight = int(new)
+    _forget()
+    return True
+
+
+def weight_on(eras: dict | None, level: str, scope_id: int | None, task_id: int,
+              weight, day):
+    """`weight` as that level held it on `day` (`date_weight`)."""
+    ch = getattr(eras, "changes", None)
+    if not ch or not day:
+        return weight
+    hist = (ch.get((level, scope_id, task_id)) or {}).get("weight") or ()
+    for start, before in hist:
+        if str(day)[:10] >= start:
+            break
+        weight = before
+    return weight
+
+
+def unit_weights(db: Session) -> dict:
+    """``{(unit id, task id): [(from_day, weight), …]}`` — every dated unit
+    weight, oldest first: what the register's rulings weigh a task by from that
+    day on, in place of the global catalog's weight (`routers.leaders`)."""
+    out: dict = {}
+    for c in (db.query(LeaderTaskRuleChange)
+              .filter(LeaderTaskRuleChange.field == "weight",
+                      LeaderTaskRuleChange.level == "unit")
+              .order_by(LeaderTaskRuleChange.id).all()):
+        out.setdefault((c.scope_id, c.task_id), []).append((c.from_day, int(c.after or 0)))
+    return out
 
 
 class _Over:

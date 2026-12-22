@@ -19,7 +19,10 @@ storage, `routers/defects.py` decides who may see and change what.
   a line's numbers here are the numbers on its row there.
 * **A row stands from the day it is added** (`DefectRow`, from the cell's
   today on) and a removal ends it before today: neither touches a past day.
-* **Empty means 0** — a cleared value is a deleted `DefectCount`.
+* **A typed 0 is an ANSWER and is stored** (2026-12-22); a cleared value is a
+  deleted `DefectCount`. The figures still read an empty line as 0, but the
+  leaders' checklist does not: :func:`progress` counts an SKU as filled only
+  when at least one of its defects carries a typed number that day.
 """
 from __future__ import annotations
 
@@ -159,6 +162,27 @@ def worked(rec: dict, d: date) -> bool:
     return plan > 0 or fact > 0
 
 
+def progress(db: Session, cells: Iterable, day: date) -> dict[int, list[dict]]:
+    """``{cell id: [{id, name, op, sap_code, filled}]}`` — every SKU the cell
+    worked on `day` (:func:`worked`), and whether at least ONE of its defects
+    carries a typed number that day. A typed 0 counts, an empty line does not
+    (the operator, 2026-12-22). THE one answer for the leaders' checklist
+    (`leader_auto`, check `defects`) and for the marks on «Kiritish»; a cell
+    that did not work has an empty list and owes nothing."""
+    cells = list(cells)
+    lines = cells_lines(db, cells, [day])
+    typed = set()
+    if cells:
+        typed = {(r.cell_id, (r.qty_key, r.work_center, r.line_key)) for r in
+                 db.query(DefectCount.cell_id, DefectCount.qty_key, DefectCount.work_center,
+                          DefectCount.line_key)
+                 .filter(DefectCount.cell_id.in_([c.id for c in cells]),
+                         DefectCount.date == day).distinct().all()}
+    return {c.id: [{**s, "filled": (c.id, parse_sku(s["id"])) in typed}
+                   for s in listed(lines.get(c.id, {}), [day])]
+            for c in cells}
+
+
 def listed(lines: dict[tuple, dict], days: Iterable[date]) -> list[dict]:
     """The SKU filter: the lines with a plan or a fact on any of `days`, named
     by SKU, then operation (or Трудоемкость) where the cell has the same SKU
@@ -263,7 +287,8 @@ def overview(db: Session, cells: list, lo: date, hi: date, today_of: dict,
     «Tahlil» draws. `today_of` = {cell id: that cell's today}: no day past it
     is read. `only` = the defect ids kept (None = every defect).
 
-    * ``counts`` — every stored count, one per line, defect and day.
+    * ``counts`` — every stored count above 0, one per line, defect and day
+      (a typed 0 says «none»: it is no defect to list or to count).
     * ``lines``  — per (cell, SKU line) standing in the period: the sheet's own
       :func:`figures` over its days, so a line's % here is its «Hafta» / «Oy» %
       on the sheet for the same days.
@@ -299,12 +324,13 @@ def overview(db: Session, cells: list, lo: date, hi: date, today_of: dict,
             continue
         key = (x.cell_id, (x.qty_key, x.work_center, x.line_key))
         cnt.setdefault(key, {})[(x.defect_id, x.date)] = float(x.value)
-        counts.append(x)
+        if x.value > 0:
+            counts.append(x)
     keys = set(span) | set(cnt)
     if not keys:
         return out
 
-    firsts = [r.from_date for k in span for r in span[k]] + [x.date for x in counts]
+    firsts = [r.from_date for k in span for r in span[k]] + [d for v in cnt.values() for _i, d in v]
     start = max(lo, min(firsts))
     end = min(hi, max(today_of.get(cid, hi) for cid, _i in keys))
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)] if start <= end else []

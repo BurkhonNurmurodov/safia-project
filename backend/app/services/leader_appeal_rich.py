@@ -247,7 +247,8 @@ def _spec(thread: str, row, nkey: str, params: dict, lang: str, *,
     task = str(vals.get("task") or "—")
     task_id = getattr(row, "task_id", None)
     if task_id:
-        task = f"№{int(task_id)} · {task}"
+        from app.services import leader_tasks
+        task = f"№{leader_tasks.task_no(int(task_id))} · {task}"
     rows.append(("📋", t["task"], task))
     if fam == FILED:
         if thread == "late" and vals.get("deadline"):

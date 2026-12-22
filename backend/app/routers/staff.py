@@ -1331,6 +1331,32 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
                "2. Mark every worker on the list «Coming» or «Not coming» — in each of your cells that has a plan.\n"
                "At {time} the system checks the list itself — no photo needed."),
     },
+    "leader_auto_soon_defects": {
+        "uz": ("Avtomatik tekshiruv: {time}",
+               "📋 Vazifa: {task}\n🕐 Tekshiruv: {time} · {date}\n"
+               "📍 Qayerda: «Nuqsonlar» sahifasi\n"
+               "1. Ishlagan har bir yacheykangizni va undagi har bir SKUni oching.\n"
+               "2. Kamida bitta qatorga nuqsonlar sonini yozing. Nuqson bo'lmasa — 0. Bo'sh qator javob emas.\n"
+               "Tizim {time} da o'zi tekshiradi — rasm yubormaysiz."),
+        "uz_cyrl": ("Автоматик текширув: {time}",
+                    "📋 Вазифа: {task}\n🕐 Текширув: {time} · {date}\n"
+                    "📍 Қаерда: «Нуқсонлар» саҳифаси\n"
+                    "1. Ишлаган ҳар бир ячейкангизни ва ундаги ҳар бир SKUни очинг.\n"
+                    "2. Камида битта қаторга нуқсонлар сонини ёзинг. Нуқсон бўлмаса — 0. Бўш қатор жавоб эмас.\n"
+                    "Тизим {time} да ўзи текширади — расм юбормайсиз."),
+        "ru": ("Автоматическая проверка: {time}",
+               "📋 Задача: {task}\n🕐 Проверка: {time} · {date}\n"
+               "📍 Где: страница «Браки»\n"
+               "1. Откройте каждую свою работавшую ячейку и каждый её SKU.\n"
+               "2. Впишите количество дефектов хотя бы в одну строку. Нет дефектов — впишите 0. Пустая строка — не ответ.\n"
+               "В {time} система проверит сама — фото не нужно."),
+        "en": ("Automatic check at {time}",
+               "📋 Task: {task}\n🕐 Check: {time} · {date}\n"
+               "📍 Where: the «Defects» page\n"
+               "1. Open each of your cells that worked, and every SKU in it.\n"
+               "2. Type the number of defects on at least one line. No defects — type 0. An empty line is not an answer.\n"
+               "At {time} the system checks it itself — no photo needed."),
+    },
     # `{facts}` is one line for #1 / #8 / #9 and several labelled lines for
     # #11 (`leader_auto.staff_list_lines`), so it sits under the reason.
     "leader_auto_passed": {
