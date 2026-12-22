@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen, MessageSquareText } from "lucide-react";
+import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen, MessageSquareText, Users } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -27,6 +27,7 @@ import { useLang } from "../../context/LangContext";
 import { useTheme } from "../../context/ThemeContext";
 import { guideSlugOf, guideThumb } from "../../guides";
 import { LessonPoster } from "./VideoEmbed";
+import AudiencePicker, { StepRail, useAudience } from "./AudiencePicker";
 import GuideFeedbackModal, { FeedbackScore as GuideScore } from "./GuideFeedbackModal";
 
 // A material belongs to one department or to none («Umumiy»): the server's
@@ -41,6 +42,29 @@ const inputCls = "w-full rounded-xl px-3 py-2 text-base sm:text-sm outline-none"
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
 const MB = 1024 * 1024;
+
+// Admins see every material whatever is picked, so the tree does not offer
+// them (the hint under it says so): a tick that changes nothing is no choice.
+const NO_ADMINS = ["admin"];
+
+/** Who sees a material, as the managers read it: the profiles picked for it,
+ *  or — nobody picked yet — the ones «Materiallar» itself is open to. */
+const audienceOf = (r, defaults) => (r.targeted ? r.targets : defaults) || [];
+const audienceText = (n, T) => (n ? fill(T.matAudN, { n }) : T.matAudNone);
+
+/** «Kimga ko'rinadi» on a card, a row and a phone's row — the managers'. It
+ *  opens the picker. `short` is the bare count under a header that names it. */
+function AudienceTag({ n, onOpen, short = false, className = "", T }) {
+  const text = audienceText(n, T);
+  return (
+    <button type="button" onClick={onOpen} title={T.matAudTip} aria-label={`${text} — ${T.matAudTip}`}
+      className={`relative z-[2] -mx-1 inline-flex min-h-[20px] max-w-full items-center gap-1.5 rounded-md px-1 text-left tabular-nums outline-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)] ${className}`}
+      style={{ color: n ? "var(--text-2)" : "var(--text-3)" }}>
+      <Users size={12} className="flex-shrink-0" aria-hidden="true" />
+      <span className="truncate">{short ? (n || T.matAudOnlyAdmins) : text}</span>
+    </button>
+  );
+}
 
 /** The browser's own key for one upload in pieces — 32 hex digits. */
 function uploadKey() {
@@ -99,8 +123,16 @@ function DeptSelect({ value, onChange, T }) {
  * `partBytes`, sent one request each and completed at the end — the bot API
  * hands back no single file over 20 MB, and one long request for a big file
  * is the kind a phone line drops.
+ *
+ * TWO steps, like a video lesson (2026-12-22): what the material is, then who
+ * sees it — the picker opens on whoever «Materiallar» is open to, and an
+ * audience nobody changed is not sent: the material then goes on following the
+ * page. The upload runs on the first step, where the files are listed.
  */
-function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLinked, T }) {
+function AddModal({ startDept, wholeMb, maxMb, partBytes, defaults, onClose, onDone, onLinked, T }) {
+  const { t } = useLang();
+  const [step, setStep] = useState(0);
+  const audience = useAudience({ initial: defaults, skipRoles: NO_ADMINS });
   const [mode, setMode] = useState("file");   // file | link
   const [dept, setDept] = useState(startDept);
   const [title, setTitle] = useState("");
@@ -110,7 +142,10 @@ function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLin
   const link = mode === "link";
   const addLink = useMutation({
     mutationFn: () => api.post("/api/education/materials/link",
-      { url: url.trim(), title: title.trim(), department: dept, note: note.trim() }).then((r) => r.data),
+      {
+        url: url.trim(), title: title.trim(), department: dept, note: note.trim(),
+        ...(audience.changed ? { targets: audience.keys() } : {}),
+      }).then((r) => r.data),
     onSuccess: () => onLinked(),
     onError: (e) => setLinkErr(e),
   });
@@ -131,6 +166,8 @@ function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLin
   const run = async () => {
     if (!ready.length || busy) return;
     setBusy(true);
+    setStep(0);   // each file's progress is under the files
+    const targets = audience.changed ? audience.keys() : null;
     const entries = fs.begin(ready.map((s) => s.file));
     let ok = 0;
     const meta = { department: dept, note: note.trim(), title: entries.length === 1 ? title.trim() : "" };
@@ -152,12 +189,15 @@ function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLin
             }, (e) => fs.patch(id, { progress: Math.min(99, Math.floor(((from + (e.loaded || 0)) * 100) / file.size)) }));
           }
           fs.patch(id, { status: "processing", progress: 100 });
-          await api.post("/api/education/materials/complete", { upload: key, name: file.name, size: file.size, ...meta });
+          await api.post("/api/education/materials/complete", {
+            upload: key, name: file.name, size: file.size, ...meta, ...(targets ? { targets } : {}),
+          });
         } else {
           const fd = new FormData();
           fd.append("department", meta.department);
           if (meta.note) fd.append("note", meta.note);
           if (meta.title) fd.append("title", meta.title);
+          if (targets) fd.append("targets", JSON.stringify(targets));
           fd.append("files", file, file.name);
           await api.post("/api/education/materials", fd, {
             onUploadProgress: (e) => {
@@ -177,19 +217,28 @@ function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLin
     onDone(ok, entries.length - ok);
   };
 
+  const canNext = link ? !!url.trim() && !!title.trim() : ready.length > 0;
   return (
     <Modal open onClose={busy ? null : onClose} title={T.matAdd} subtitle={link ? T.matLinkSub : T.matUploadSub}
       icon={link ? <Link2 size={18} /> : <Upload size={18} />} maxWidth="max-w-xl" dismissable={!busy}
-      dirty={!busy && (staged.length > 0 || !!title.trim() || !!note.trim() || !!url.trim())}
+      dirty={!busy && (staged.length > 0 || !!title.trim() || !!note.trim() || !!url.trim() || audience.changed)}
       footer={(
-        <>
+        <div className="flex w-full items-center gap-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>{!link && fs.states.length && !staged.length ? T.close : T.cancel}</Button>
-          {link
-            ? <Button icon={Plus} onClick={() => { setLinkErr(null); addLink.mutate(); }}
-                disabled={!url.trim() || !title.trim()} loading={addLink.isPending}>{T.matAddBtn}</Button>
-            : <Button icon={Upload} onClick={run} disabled={!ready.length} loading={busy}>{T.matUploadBtn}</Button>}
-        </>
+          <div className="ml-auto flex items-center gap-2">
+            {step === 1 && <Button variant="ghost" onClick={() => setStep(0)} disabled={addLink.isPending}>{t("education.wizard.back")}</Button>}
+            {step === 0 && !busy
+              ? <Button onClick={() => setStep(1)} disabled={!canNext}>{t("education.wizard.next")}</Button>
+              : link
+                ? <Button icon={Plus} onClick={() => { setLinkErr(null); addLink.mutate(); }}
+                    disabled={!canNext} loading={addLink.isPending}>{T.matAddBtn}</Button>
+                : <Button icon={Upload} onClick={run} disabled={!canNext} loading={busy}>{T.matUploadBtn}</Button>}
+          </div>
+        </div>
       )}>
+      <StepRail step={step} steps={[T.matStepWhat, T.matAudience]} />
+      {step === 1 ? <AudiencePicker audience={audience} hint={T.matAudHint} /> : (
+      <>
       <SegmentedToggle fill value={mode} onChange={(m) => { if (!busy && !addLink.isPending) setMode(m); }} ariaLabel={T.matAdd}
         options={[
           { value: "file", label: <><Upload size={13} aria-hidden="true" />{T.matModeFile}</> },
@@ -240,15 +289,21 @@ function AddModal({ startDept, wholeMb, maxMb, partBytes, onClose, onDone, onLin
           placeholder={T.matNotePh} rows={3} maxLength={1000}
           className={`${inputCls} resize-y disabled:opacity-50`} style={inputStyle} />
       </FormField>
+      </>
+      )}
       {link && linkErr && <div role="alert" className="text-xs" style={{ color: "var(--status-bad)" }}>{errText(linkErr, T)}</div>}
     </Modal>
   );
 }
 
-/** Rename a material, move it to another department, rewrite its note. A
+/** Rename a material, move it to another department, rewrite its note — and,
+ *  on the second view, choose who sees it (`startView="audience"`: «Kimga
+ *  ko'rinadi» on the row's ⋮ and on its count). Both save with one press. A
  *  file is shown, never replaced — a new version is a new upload; a link's
  *  address is a field like the rest. */
-function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
+function EditModal({ row, startView = "details", defaults, opening, onOpen, onClose, onSaved, T }) {
+  const [view, setView] = useState(startView);
+  const audience = useAudience({ initial: row.targeted ? row.targets : defaults, skipRoles: NO_ADMINS });
   const [dept, setDept] = useState(row.department);
   const [title, setTitle] = useState(row.title);
   const [note, setNote] = useState(row.note || "");
@@ -256,18 +311,28 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
   const [err, setErr] = useState(null);
   const save = useMutation({
     mutationFn: () => api.put(`/api/education/materials/${row.id}`,
-      { department: dept, title, note, ...(row.url ? { url: url.trim() } : {}) }).then((r) => r.data),
+      {
+        department: dept, title, note, ...(row.url ? { url: url.trim() } : {}),
+        ...(audience.changed ? { targets: audience.keys() } : {}),
+      }).then((r) => r.data),
     onSuccess: () => { onSaved(); onClose(); },
     onError: (e) => setErr(e),
   });
   return (
-    <Modal open onClose={onClose} title={T.matEditTitle} icon={<Pencil size={18} />} maxWidth="max-w-xl"
+    <Modal open onClose={onClose} title={T.matEditTitle} subtitle={row.title} icon={<Pencil size={18} />} maxWidth="max-w-xl"
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
           <Button onClick={() => { setErr(null); save.mutate(); }} disabled={!title.trim() || (!!row.url && !url.trim())} loading={save.isPending}>{T.save}</Button>
         </>
       )}>
+      <SegmentedToggle fill asTabs value={view} onChange={setView} ariaLabel={T.matEditTitle}
+        options={[
+          { value: "details", label: T.matStepWhat },
+          { value: "audience", label: <><Users size={13} aria-hidden="true" />{T.matAudience}</> },
+        ]} />
+      {view === "audience" ? <AudiencePicker audience={audience} hint={T.matAudHint} /> : (
+      <>
       {row.url ? (
         <FormField label={T.matUrl} required hint={T.matUrlHint}>
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={T.matUrlPh}
@@ -291,6 +356,8 @@ function EditModal({ row, opening, onOpen, onClose, onSaved, T }) {
         <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={T.matNotePh}
           rows={3} maxLength={1000} className={`${inputCls} resize-y`} style={inputStyle} />
       </FormField>
+      </>
+      )}
       {err && <div role="alert" className="text-xs" style={{ color: "var(--status-bad)" }}>{errText(err, T)}</div>}
     </Modal>
   );
@@ -312,9 +379,10 @@ const guideOf = (r) => (r.url ? guideSlugOf(appPath(r.url)) : null);
  *
  * Under it the guide's score from its readers (2026-12-21, `score` — the
  * stars they leave at the guide's end); to the materials' managers also the
- * remarks waiting, and the line opens them (`onFeedback`).
+ * remarks waiting, and the line opens them (`onFeedback`). Under that, to the
+ * managers, how many profiles see it — the line opens the picker (`audience`).
  */
-function GuideCard({ r, slug, menu, score, onFeedback, T }) {
+function GuideCard({ r, slug, menu, score, onFeedback, audience, T }) {
   const { lang } = useLang();
   const { theme } = useTheme();
   const { tl } = useTranslit();
@@ -338,6 +406,7 @@ function GuideCard({ r, slug, menu, score, onFeedback, T }) {
           </p>
           {r.note && <p className="edu-clamp-2 text-xs" style={{ color: "var(--text-2)" }}>{r.note}</p>}
           <GuideScore score={score} lang={lang} onOpen={onFeedback} T={T} />
+          {audience}
         </div>
         <div className="relative z-[2] -mt-1">{menu(r)}</div>
       </div>
@@ -403,11 +472,15 @@ export function useMaterialFilters(dept, setDept) {
  * baholash» until 2026-12-07, a view of «Ta'lim» since (the operator: «The
  * materials tab … should be moved to Education»), READ by everybody who opens
  * «Ta'lim» from the same day («yes learners should see») — narrowed to admins
- * and top-managers on 2026-12-10 (page key `education-materials`); a guide's
- * link is a card (`GuideCard`). A reader opens,
- * downloads and sends a material to themselves; `canManage` (the lessons'
- * managers — the server's own rule, `routers/education_materials.py`) adds
- * «Material qo'shish», «Tahrirlash» and «O'chirish». Its words stay in
+ * and top-managers on 2026-12-10 (page key `education-materials`), and chosen
+ * PER MATERIAL since 2026-12-22 («I should be able to select to whom they are
+ * gonna be visible like we do with videos»): the profiles picked for it, or the
+ * page's own readers while nobody picked (`services/material_audience.py` — the
+ * list the server sends is already the reader's). A guide's link is a card
+ * (`GuideCard`). A reader opens, downloads and sends a material to themselves;
+ * `canManage` (the lessons' managers — the server's own rule,
+ * `routers/education_materials.py`) adds «Material qo'shish», «Kimga
+ * ko'rinadi», «Tahrirlash» and «O'chirish». Its words stay in
  * `assessmentText.js`, beside the five departments they name.
  *
  * The search box, the «Bo'lim» filter and the add button are the PAGE's, on
@@ -436,7 +509,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   const uploading = adding;
   const setUploading = (v) => onAdding?.(v);
   const [sort, setSort] = useState({ k: "dept", d: "asc" });
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState(null);   // {row, view} — «details» or «audience»
   const [removing, setRemoving] = useState(null);
   const [removeErr, setRemoveErr] = useState(null);
   const [opening, setOpening] = useState(null);   // the row whose file is on its way
@@ -464,6 +537,14 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   const maxMb = lim.material_max_mb || wholeMb;
   const partBytes = lim.material_part_bytes || 0;
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+  // Who «Materiallar» is open to — a material nobody was picked for shows them.
+  const defaults = list.data?.default_targets;
+  // (A list kept on the device from before has no `default_targets`: no count
+  // until the server's answer, never a wrong one.)
+  const audienceTag = (r, props) => canManage && (r.targeted || defaults) && (
+    <AudienceTag n={audienceOf(r, defaults).length} T={T} {...props}
+      onOpen={() => setEditing({ row: r, view: "audience" })} />
+  );
 
   const remove = useMutation({
     mutationFn: (row) => api.delete(`/api/education/materials/${row.id}`).then((r) => r.data),
@@ -549,7 +630,8 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         key: "send", label: T.matSend, icon: Send, onSelect: () => openFile(r, "send"),
         disabled: r.sendable === false, title: r.sendable === false ? fill(T.matBigOpen, { mb: wholeMb }) : undefined,
       },
-      canManage && { key: "edit", label: T.edit, icon: Pencil, onSelect: () => setEditing(r) },
+      canManage && { key: "audience", label: T.matAudience, icon: Users, onSelect: () => setEditing({ row: r, view: "audience" }) },
+      canManage && { key: "edit", label: T.edit, icon: Pencil, onSelect: () => setEditing({ row: r, view: "details" }) },
       canManage && { key: "delete", tone: "danger", label: T.deleteA, icon: Trash2, onSelect: () => { setRemoveErr(null); setRemoving(r); } },
     ]} />
   );
@@ -604,6 +686,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
               <MatDeptChip dept={r.department} T={T} />
               <span className="tabular-nums">{r.url ? r.name : humanSize(r.size)}</span>
               <span className="tabular-nums">{fmtDate(r.created_at)}</span>
+              {audienceTag(r, { short: true, className: "py-1" })}
             </div>
             {r.note && <p className="mt-1.5 text-xs whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{r.note}</p>}
           </div>
@@ -620,6 +703,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {cards.map(([r, slug]) => (
             <GuideCard key={r.id} r={r} slug={slug} menu={menu} T={T} score={scoreOf(slug)}
+              audience={audienceTag(r, { className: "self-start text-[11px]" })}
               onFeedback={manages ? () => setFeedback({ slug, title: r.title }) : undefined} />
           ))}
         </div>
@@ -628,15 +712,17 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
       <TableCard icon={FolderOpen} title={T.tabMaterials}
         right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: tableRows.length })}</span> : null}
         footer={how}
-        mobile={mobile} fixed minWidth={640}>
+        mobile={mobile} fixed minWidth={canManage ? 780 : 640}>
         <colgroup>
-          <col style={{ width: 170 }} /><col /><col style={{ width: 96 }} />
-          <col style={{ width: 108 }} /><col style={{ width: 56 }} />
+          <col style={{ width: 170 }} /><col />
+          {canManage && <col style={{ width: 150 }} />}
+          <col style={{ width: 96 }} /><col style={{ width: 108 }} /><col style={{ width: 56 }} />
         </colgroup>
         <thead>
           <tr>
             <Th label={T.colDept} k="dept" sort={sort} onSort={onSort} />
             <Th label={T.colMaterial} k="title" sort={sort} onSort={onSort} />
+            {canManage && <Th label={T.matAudience} />}
             <Th label={T.colSize} k="size" sort={sort} onSort={onSort} align="right" />
             <Th label={T.colAdded} k="added" sort={sort} onSort={onSort} />
             <Th label="" />
@@ -645,10 +731,10 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         <tbody>
           {list.isLoading ? (
             [...Array(5)].map((_, i) => (
-              <tr key={i}><td colSpan={5} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
+              <tr key={i}><td colSpan={canManage ? 6 : 5} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
             ))
           ) : empty ? (
-            <tr><td colSpan={5}>{emptyNode}</td></tr>
+            <tr><td colSpan={canManage ? 6 : 5}>{emptyNode}</td></tr>
           ) : tableRows.map((r) => (
             <tr key={r.id}>
               <td className="px-3 py-2"><MatDeptChip dept={r.department} T={T} /></td>
@@ -664,6 +750,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
                   </span>
                 </span>
               </td>
+              {canManage && <td className="px-3 py-2">{audienceTag(r, { short: true })}</td>}
               <td className="px-3 py-2 text-right tabular-nums">{humanSize(r.size) || "—"}</td>
               <td className="px-3 py-2 tabular-nums" title={r.created_by ? fill(T.matAddedBy, { who: r.created_by }) : ""}>{fmtDate(r.created_at)}</td>
               <td className="px-2 py-1 text-center">{menu(r)}</td>
@@ -673,7 +760,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
       </TableCard>
       )}
       {canManage && uploading && (
-        <AddModal T={T} wholeMb={wholeMb} maxMb={maxMb} partBytes={partBytes}
+        <AddModal T={T} wholeMb={wholeMb} maxMb={maxMb} partBytes={partBytes} defaults={defaults}
           onLinked={() => { refresh(); setUploading(false); toast.success(T.matLinkAdded); }}
           startDept={fDept === ALL ? GENERAL : fDept}
           onClose={() => setUploading(false)}
@@ -684,7 +771,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
           }} />
       )}
       {canManage && editing && (
-        <EditModal row={editing} T={T} opening={opening} onOpen={openFile} onClose={() => setEditing(null)}
+        <EditModal row={editing.row} startView={editing.view} defaults={defaults} T={T} opening={opening} onOpen={openFile} onClose={() => setEditing(null)}
           onSaved={() => { refresh(); toast.success(T.saved); }} />
       )}
       {canManage && removing && (

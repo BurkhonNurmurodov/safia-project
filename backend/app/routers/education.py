@@ -206,15 +206,13 @@ def _is_admin(db: Session, payload: dict) -> bool:
 
 
 def _sees_materials(db: Session, payload: dict) -> bool:
-    """May the caller open «Materiallar» (and the guides it opens)? The page key
-    `education-materials` the materials' endpoints are guarded by — admins and
-    top-managers by default (2026-12-10), a manager through
-    `page.admin.education`. Sent as `can_materials`, so the page draws the tab
-    only for whoever the server will serve it to."""
-    from app.capabilities import caller_denied_pages, capability_pages
-    from app.permissions import get_page_access, role_can_access
-    return role_can_access(payload.get("role"), ["education-materials"], get_page_access(db),
-                           capability_pages(db, payload), caller_denied_pages(db, payload))
+    """Is «Materiallar» the caller's to open? Whoever holds the page key
+    `education-materials`, was picked for at least one material, or manages
+    them — `services/material_audience`, the rule its endpoints read by. Sent
+    as `can_materials`, so the page draws the tab only for whoever the server
+    will serve it to."""
+    from app.services import material_audience
+    return material_audience.Reader(db, payload).sees_any
 
 
 def _require_admin(db: Session, payload: dict) -> None:

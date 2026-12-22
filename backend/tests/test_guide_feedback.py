@@ -34,10 +34,11 @@ def _code(fn, *a, **kw):
 
 class RulesTest(unittest.TestCase):
     def test_every_endpoint_asks_the_guides_page(self):
-        # The guides themselves open behind `education-materials` in the
-        # browser (App.jsx); their feedback asks the same key, on every route.
+        # Every route asks for the pages; WHICH guide is open to the caller is
+        # asked per guide (`_guide` — `AudienceTest` in test_education_materials).
         routes = {(m, route.path): route for route in r.router.routes for m in route.methods}
         self.assertEqual(set(routes), {
+            ("GET", "/api/education/guides/access"),
             ("GET", "/api/education/guides/{slug}/feedback/me"), ("POST", "/api/education/guides/{slug}/feedback"),
             ("GET", "/api/education/guides/feedback/summary"), ("GET", "/api/education/guides/{slug}/feedback"),
             ("PUT", "/api/education/guides/feedback/notes/{nid}"), ("DELETE", "/api/education/guides/feedback/notes/{nid}"),
@@ -70,7 +71,8 @@ class RulesTest(unittest.TestCase):
     def test_a_form_is_checked_before_anything_is_stored(self):
         db = mock.MagicMock()
         payload = {"sub": "5", "full_name": "Oʻquvchi"}
-        with mock.patch.object(r, "_key", return_value="top-manager:3"):
+        with mock.patch.object(r, "_key", return_value="top-manager:3"), \
+                mock.patch.object(r.material_audience, "opens_guide", return_value=True):
             for body, code in (({"rating": 0}, "bad_rating"), ({"rating": 6}, "bad_rating"),
                                ({"rating": 4.5}, "bad_rating"), ({"rating": True}, "bad_rating"),
                                ({"rating": "5"}, "bad_rating"), ({"text": "x", "kind": "bug"}, "bad_kind"),
@@ -119,9 +121,12 @@ class FeedbackTest(unittest.TestCase):
         self.db.execute(text("TRUNCATE guide_ratings, guide_notes, education_lessons RESTART IDENTITY CASCADE"))
         self.db.commit()
         self.who = "top-manager:1"
-        p = mock.patch.object(r, "_key", side_effect=lambda db, payload: payload["key"])
-        p.start()
-        self.addCleanup(p.stop)
+        everything = mock.Mock(manages=False, holds=True)   # every guide is open to these readers
+        for p in (mock.patch.object(r, "_key", side_effect=lambda db, payload: payload["key"]),
+                  mock.patch.object(r.material_audience, "opens_guide", return_value=True),
+                  mock.patch.object(r.material_audience, "Reader", return_value=everything)):
+            p.start()
+            self.addCleanup(p.stop)
 
     def tearDown(self):
         self.db.close()

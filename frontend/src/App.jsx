@@ -945,8 +945,9 @@ function AppWithLang() {
             <Route path="/education" element={<AuthGate><RequirePage page="education"><Education /></RequirePage></AuthGate>} />
             <Route path="/education/:id" element={<AuthGate><RequirePage page="education"><EducationLesson /></RequirePage></AuthGate>} />
             {/* A guide — a designed handbook a «Materiallar» link opens in the app.
-                Behind «Materiallar»'s own key: admins and top-managers (2026-12-10). */}
-            <Route path="/education/guide/:slug" element={<AuthGate><RequirePage page="education-materials"><EducationGuide /></RequirePage></AuthGate>} />
+                It follows the audience of the materials that open it, so the page
+                asks the server itself (2026-12-22) — no page key could answer. */}
+            <Route path="/education/guide/:slug" element={<AuthGate><EducationGuide /></AuthGate>} />
             {/* «Imtihon» — the dashboard exam a leader sits; a supervisor reads their unit. */}
             <Route path="/exam" element={<AuthGate><RequirePage page="exam"><Exam /></RequirePage></AuthGate>} />
             {/* Safia Honors — gamification design preview, admin-only demo (no page-access key). */}

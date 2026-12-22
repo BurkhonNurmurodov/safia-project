@@ -1,17 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link2, Users, Check, AlertTriangle, Loader2 } from "lucide-react";
+import { Link2, Check, AlertTriangle, Loader2 } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
-import { useTranslit } from "../../utils/transliterate";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
-import SearchInput from "../ui/SearchInput";
 import RichTextEditor from "../ui/RichTextEditor";
-import CheckboxTree, { collectLeafKeys } from "../ui/CheckboxTree";
-import { buildRecipientGroups, profileTargetKey, profileKeyOf, isProfileTarget }
-  from "../../utils/broadcastTree";
+import AudiencePicker, { StepRail, useAudience } from "./AudiencePicker";
 import { LessonPoster, PROVIDER_META } from "./VideoEmbed";
 import { LessonLabelPicker } from "./LessonLabel";
 import { normLabel } from "../../utils/lessonLabels";
@@ -30,7 +26,6 @@ const STEPS = ["details", "audience"];
  */
 export default function LessonWizard({ open, lesson, labels = [], onClose, onSubmit, saving, error }) {
   const { t } = useLang();
-  const { tl } = useTranslit();
   const editing = !!lesson;
 
   const [step, setStep] = useState(0);
@@ -38,8 +33,8 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState({ html: "", text: "" });
   const [label, setLabel] = useState("");
-  const [picked, setPicked] = useState([]);
-  const [filter, setFilter] = useState("");
+  const audience = useAudience({ open, initial: lesson?.targets });
+  const setPicked = audience.setSelected;
   const [touchedUrl, setTouchedUrl] = useState(false);
   // The editor is uncontrolled (contenteditable); remounting it is the only way
   // to re-seed it, so the key changes when a different lesson is opened.
@@ -53,15 +48,14 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
     if (seeded.current === sig) return;
     seeded.current = sig;
     setStep(0);
-    setFilter("");
     setTouchedUrl(false);
     setUrl(lesson?.url || "");
     setTitle(lesson?.title || "");
     setDesc({ html: lesson?.description_html || "", text: lesson?.description_text || "" });
     setLabel(lesson?.label || "");
-    setPicked((lesson?.targets || []).map(profileTargetKey));
+    setPicked(null);   // back to the lesson's own audience
     setEditorKey((k) => k + 1);
-  }, [open, lesson]);
+  }, [open, lesson, setPicked]);
   useEffect(() => { if (!open) seeded.current = null; }, [open]);
 
   // ── the link, resolved by the SERVER ─────────────────────────────────────
@@ -94,36 +88,8 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
   const urlPrivate = urlOk && resolved?.access === "restricted";
   const urlBad = debounced.length > 3 && !resolving && resolved && !resolved.ok;
 
-  // ── the audience tree ────────────────────────────────────────────────────
-  const { data: recip, isLoading: treeLoading } = useQuery({
-    queryKey: ["education-recipients"],
-    queryFn: () => api.get("/api/education/recipients").then(r => r.data),
-    enabled: open,
-    staleTime: 5 * 60_000,
-  });
-
-  // `only: true` makes the PROFILE the selectable leaf and drops its Telegram
-  // accounts from the tree — the shape the Permissions tab uses. That is the
-  // whole difference from the broadcast picker next door: a lesson is addressed
-  // to a POST, so listing logins underneath would offer a target this feature
-  // cannot write to.
-  const groups = useMemo(() => buildRecipientGroups(
-    recip?.tree, t, tl, t("education.wizard.noHolders"),
-    undefined,
-    (p) => ({ only: true, hint: (p.users || []).length ? undefined : t("education.wizard.unclaimed") }),
-  ), [recip, t, tl]);
-
-  const allKeys = useMemo(() => collectLeafKeys(groups), [groups]);
-  // A saved target whose profile has since been deleted must not drive a tree
-  // that cannot show it — the same reconciliation the Permissions picker makes.
-  const selected = useMemo(() => {
-    const ok = new Set(allKeys);
-    return picked.filter((k) => ok.has(k));
-  }, [picked, allKeys]);
-
-  const count = selected.length;
   const canNext = title.trim().length > 0 && urlOk;
-  const canPublish = canNext && count > 0;
+  const canPublish = canNext && audience.count > 0;
 
   const submit = () => {
     if (!canPublish) return;
@@ -135,7 +101,7 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
       // Always sent — "" clears it. (A body WITHOUT `label` leaves the stored
       // one alone; that is for tabs opened before labels existed.)
       label: normLabel(label),
-      targets: selected.filter(isProfileTarget).map(profileKeyOf),
+      targets: audience.keys(),
     });
   };
 
@@ -174,38 +140,7 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
       footer={footer}
       bodyClassName="px-5 py-4 space-y-4"
     >
-      {/* Step rail. Named steps, not dots: "1 of 2" says how long this is, the
-          names say what is still coming. */}
-      <ol className="flex items-center gap-2" aria-label={t("education.wizard.steps")}>
-        {STEPS.map((s, i) => {
-          const done = i < step;
-          const now = i === step;
-          return (
-            <li key={s} className="flex flex-1 items-center gap-2">
-              <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                style={{
-                  background: now || done ? "var(--brand)" : "var(--bg-inner)",
-                  color: now || done ? "#fff" : "var(--text-3)",
-                  border: `1px solid ${now || done ? "var(--brand)" : "var(--border)"}`,
-                }}
-              >
-                {done ? <Check size={13} aria-hidden /> : i + 1}
-              </span>
-              <span
-                className="truncate text-xs font-medium"
-                style={{ color: now ? "var(--text-1)" : "var(--text-3)" }}
-                aria-current={now ? "step" : undefined}
-              >
-                {t(`education.wizard.step.${s}`)}
-              </span>
-              {i < STEPS.length - 1 && (
-                <span className="h-px flex-1" style={{ background: "var(--border)" }} />
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      <StepRail step={step} steps={STEPS.map((s) => t(`education.wizard.step.${s}`))} />
 
       {step === 0 ? (
         <div className="space-y-4">
@@ -328,55 +263,8 @@ export default function LessonWizard({ open, lesson, labels = [], onClose, onSub
           </FormField>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchInput
-              value={filter}
-              onChange={setFilter}
-              placeholder={t("education.wizard.searchProfiles")}
-              className="min-w-[200px] flex-1"
-            />
-            <span
-              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium"
-              style={{
-                background: count ? "color-mix(in srgb, var(--brand) 12%, transparent)" : "var(--bg-inner)",
-                border: `1px solid ${count ? "var(--brand)" : "var(--border)"}`,
-                color: count ? "var(--brand)" : "var(--text-3)",
-              }}
-            >
-              <Users size={13} aria-hidden />
-              {t("education.wizard.selectedN").replace("{n}", count)}
-            </span>
-            {count > 0 && (
-              <Button variant="ghost" size="md" onClick={() => setPicked([])}>
-                {t("education.wizard.clear")}
-              </Button>
-            )}
-          </div>
-
-          <div
-            className="max-h-[46vh] overflow-y-auto rounded-xl p-1"
-            style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}
-          >
-            {treeLoading ? (
-              <p className="px-3 py-6 text-center text-xs" style={{ color: "var(--text-3)" }}>
-                {t("education.loading")}
-              </p>
-            ) : (
-              <CheckboxTree
-                groups={groups}
-                selected={selected}
-                onChange={setPicked}
-                filter={filter}
-                emptyText={t("education.wizard.noMatch")}
-              />
-            )}
-          </div>
-
-          <p className="text-[11px]" style={{ color: "var(--text-3)" }}>
-            {editing ? t("education.wizard.editAudienceHint") : t("education.wizard.audienceHint")}
-          </p>
-        </div>
+        <AudiencePicker audience={audience}
+          hint={editing ? t("education.wizard.editAudienceHint") : t("education.wizard.audienceHint")} />
       )}
 
       {error && (

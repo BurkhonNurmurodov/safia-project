@@ -164,6 +164,7 @@ try:
         add_assessment_answer_columns,
         add_assessment_ticket_numbers,
         add_assessment_material_links,
+        add_assessment_material_audience,
         seed_hr_kaizen_questions,
         archive_sample_questions,
         seed_tb_safety_questions,
@@ -675,6 +676,7 @@ try:
     add_assessment_ticket_numbers()
     add_assessment_position()
     add_assessment_material_links()
+    add_assessment_material_audience()
     seed_hr_kaizen_questions()
     archive_sample_questions()
     seed_tb_safety_questions()

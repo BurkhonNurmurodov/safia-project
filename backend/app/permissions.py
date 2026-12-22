@@ -305,6 +305,9 @@ DEFAULT_PAGE_ACCESS = {
     # access for materials for everyone except admins and top management»).
     # A page key of its own so it is opened per role on the Access tab or per
     # person; `page.admin.education` (the materials' managers) opens it too.
+    # Since 2026-12-22 it answers only for a material NOBODY chose an audience
+    # for: a chosen one is shown to exactly the profiles picked
+    # (services/material_audience.py).
     "education-materials": ["top-manager"],
     # «Imtihon» — the dashboard exam. Leaders sit it; a supervisor reads their
     # unit's results on the same page. Admins assign from /panel/exam.

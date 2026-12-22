@@ -12,7 +12,9 @@ address and nothing else — opened, sent as a message, its address editable;
 everybody who opens «Materiallar» lists, opens and sends a material to
 themselves; adding, editing and deleting are its managers' alone. Who opens
 «Materiallar» at all needs no database either: admins and top-managers by
-default (2026-12-10), the materials' managers through `page.admin.education`.
+default (2026-12-10), the materials' managers through `page.admin.education` —
+and, since 2026-12-22, whoever an admin picked for a material
+(`AudienceTest`, `services/material_audience.py`).
 """
 import asyncio
 import io
@@ -29,6 +31,7 @@ from fastapi import HTTPException
 
 from app.services import action_log
 from app.services import assessment as rules
+from app.services.material_audience import Reader
 
 
 class WhoReadsTest(unittest.TestCase):
@@ -43,7 +46,9 @@ class WhoReadsTest(unittest.TestCase):
             deps = {id(d.call) for d in route.dependant.dependencies}
             self.assertIn(id(r.PAGE), deps, route.path)
         cells = [c.cell_contents for c in (r.PAGE.__closure__ or ()) if isinstance(c.cell_contents, list)]
-        self.assertEqual(cells, [["education-materials"]])
+        # «Ta'lim» is enough at the door since 2026-12-22: a reader picked for a
+        # material holds no page key, and each read asks per material.
+        self.assertEqual(cells, [["education-materials", "education"]])
 
     def test_admins_and_top_managers_only_by_default(self):
         from app.permissions import DEFAULT_PAGE_ACCESS, PAGE_KEYS, TOGGLEABLE_ROLES, role_can_access
@@ -178,6 +183,13 @@ class StreamPartsTest(unittest.TestCase):
         self.assertTrue(pieces["B"].closed)
 
 
+def _reader(manages=False, holds=False, mine=()):
+    """`material_audience.Reader` for a caller of known powers."""
+    out = Reader.__new__(Reader)
+    out.manages, out.holds, out.mine = manages, manages or holds, set(mine)
+    return out
+
+
 class _Upload:
     """What `appeal_body` hands over for one file of a multipart body."""
     def __init__(self, name: str, data: bytes = b"x"):
@@ -205,11 +217,12 @@ class MaterialsTest(unittest.TestCase):
         from app.routers import education_materials as r
         self.r = r
         self.db = self.pg.Session()
-        self.db.execute(text("TRUNCATE assessment_material_parts, assessment_materials RESTART IDENTITY"))
+        self.db.execute(text("TRUNCATE assessment_material_parts, assessment_materials RESTART IDENTITY CASCADE"))
         self.db.commit()
         self.admin = {"sub": "1", "full_name": "Admin"}
         # A piece is 4 bytes here, so a ten-byte «file» is three of them.
         for p in (mock.patch.object(r, "_is_admin", return_value=True),
+                  mock.patch.object(r.audience, "Reader", return_value=_reader(manages=True)),
                   mock.patch.object(r, "relay_uploads", side_effect=_relay),
                   mock.patch.object(r.leader_appeal_chat, "relay_file",
                                     side_effect=lambda data, name: (f"TG:{name}:{data.decode()}", 7)),
@@ -436,7 +449,8 @@ class MaterialsTest(unittest.TestCase):
         # themselves; adding, editing and deleting stay the managers'.
         mid = self._add(["a.pdf"], title="Qo'llanma")["rows"][0]["id"]
         learner = {"sub": "5", "full_name": "Lider"}
-        with mock.patch.object(self.r, "_is_admin", return_value=False):
+        with mock.patch.object(self.r, "_is_admin", return_value=False), \
+                mock.patch.object(self.r.audience, "Reader", return_value=_reader(holds=True)):
             self.assertEqual([m["title"] for m in self.r.list_materials(db=self.db, payload=learner)["rows"]],
                              ["Qo'llanma"])
             with mock.patch("app.routers.leader_tasks._stream_tg_file", return_value="STREAM"):
@@ -453,6 +467,172 @@ class MaterialsTest(unittest.TestCase):
                 self.assertEqual(self._refused("admin_only", call).status_code, 403)
         rows = self.r.list_materials(db=self.db, payload=self.admin)["rows"]
         self.assertEqual([(m["title"], m["department"]) for m in rows], [("Qo'llanma", rules.GENERAL)])
+
+
+GUIDE = "https://production.safiacorporate.uz/education/guide/kundalik-kaizen"
+
+
+class GuideOfTest(unittest.TestCase):
+    def test_a_links_guide_is_read_off_its_address(self):
+        from app.services.material_audience import guide_slug
+        self.assertEqual(guide_slug(GUIDE), "kundalik-kaizen")
+        self.assertEqual(guide_slug(GUIDE + "/?x=1#muda"), "kundalik-kaizen")
+        for other in (None, "", "https://youtu.be/abc", "https://x.uz/education/12", "https://x.uz/a/education/guide/b"):
+            self.assertIsNone(guide_slug(other), other)
+
+
+@unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
+class AudienceTest(unittest.TestCase):
+    """2026-12-22, the operator: «I should be able to select to whom they are
+    gonna be visible like we do with videos»."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pg = ScratchDB()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pg.drop()
+
+    def setUp(self):
+        from sqlalchemy import text
+        from app.models import Manager, RoleProfile
+        from app.routers import education_guides, education_materials as r
+        from app.services import material_audience as a
+        self.r, self.a, self.g = r, a, education_guides
+        self.db = self.pg.Session()
+        self.db.execute(text("TRUNCATE assessment_materials, role_profiles, managers, profile_permissions, "
+                             "guide_ratings RESTART IDENTITY CASCADE"))
+        self.db.add(Manager(id=5, name="Brigadir", shift=1))
+        self.db.flush()
+        for pid, role in ((1, "top-manager"), (2, "top-manager"), (3, "shift-manager"), (4, "guest"), (9, "admin")):
+            self.db.add(RoleProfile(id=pid, role=role, name=f"{role} {pid}"))
+        self.db.add(RoleProfile(id=7, role="leader", name="Lider", manager_id=5))
+        self.db.commit()
+        # A session names its profile outright; who holds what is read live.
+        p = mock.patch.object(a, "viewer_profile_key", side_effect=lambda db, payload: payload.get("key"))
+        p.start()
+        self.addCleanup(p.stop)
+        self.admin = {"sub": "1", "role": "admin", "key": "admin:9", "full_name": "Admin"}
+        self.top, self.top2 = ({"sub": str(10 + i), "role": "top-manager", "role_id": i, "key": f"top-manager:{i}",
+                                "full_name": "Top"} for i in (1, 2))
+        self.leader = {"sub": "7", "role": "leader", "role_id": 5, "key": "leader:7", "full_name": "Lider"}
+
+    def tearDown(self):
+        self.db.close()
+
+    def _link(self, title, url="https://drive.google.com/a", **body):
+        return self.r.add_material_link(body={"url": url, "title": title, **body}, db=self.db, payload=self.admin)["id"]
+
+    def _sees(self, who):
+        self.db.expire_all()
+        return {m["title"] for m in self.r.list_materials(db=self.db, payload=who)["rows"]}
+
+    def _code(self, fn, *a, **kw):
+        with self.assertRaises(HTTPException) as ctx:
+            fn(*a, **kw)
+        return ctx.exception.status_code, ctx.exception.detail["code"]
+
+    def test_unchosen_is_the_page_keys_and_chosen_is_exactly_the_picked(self):
+        self._link("Eski")
+        mid = self._link("Liderlarga", targets=["leader:7", "leader:7", "garbage"])
+        self._link("Hech kimga", targets=[])
+        self.assertEqual(self._sees(self.admin), {"Eski", "Liderlarga", "Hech kimga"})
+        self.assertEqual(self._sees(self.top), {"Eski"})          # a top-manager not picked does not see it
+        self.assertEqual(self._sees(self.leader), {"Liderlarga"})  # picked, with no page key
+        # …and the same answer on every other door
+        self.assertEqual(self._code(self.r.send_material, mid, db=self.db, payload=self.top), (403, "not_your_material"))
+        self.assertEqual(self._code(self.r.material_file, mid, db=self.db, payload=self.top), (403, "not_your_material"))
+        self.assertEqual(self._code(self.r.material_file, mid, db=self.db, payload=self.leader), (409, "is_link"))
+        # the tab is there for a leader only once something is theirs
+        from app.routers.education import _sees_materials
+        self.assertTrue(_sees_materials(self.db, self.leader))
+        self.assertFalse(_sees_materials(self.db, {**self.leader, "key": "leader:8"}))
+
+    def test_only_managers_are_told_who_sees_what(self):
+        self._link("Eski")
+        self._link("Liderlarga", targets=["leader:7"])
+        out = self.r.list_materials(db=self.db, payload=self.admin)
+        self.assertEqual([(m["title"], m["targeted"], m["targets"]) for m in out["rows"]],
+                         [("Liderlarga", True, ["leader:7"]), ("Eski", False, [])])
+        self.assertEqual(out["default_targets"], ["top-manager:1", "top-manager:2"])
+        mine = self.r.list_materials(db=self.db, payload=self.leader)
+        self.assertNotIn("default_targets", mine)
+        self.assertFalse({"targets", "targeted"} & set(mine["rows"][0]))
+
+    def test_an_edit_changes_the_audience_only_when_it_sends_one(self):
+        mid = self._link("Qo'llanma")
+        edit = lambda **body: self.r.edit_material(mid, body=body, db=self.db, payload=self.admin)
+        edit(title="Yangi nom")
+        self.assertEqual(self._sees(self.top), {"Yangi nom"})      # still nobody chosen
+        edit(targets=["top-manager:2", "leader:7"])
+        self.assertEqual((self._sees(self.top), self._sees(self.top2), self._sees(self.leader)),
+                         (set(), {"Yangi nom"}, {"Yangi nom"}))
+        edit(title="Nomi", targets=["top-manager:1", "leader:7"])
+        self.assertEqual((self._sees(self.top), self._sees(self.top2), self._sees(self.leader)),
+                         ({"Nomi"}, set(), {"Nomi"}))
+        edit(note="izoh")
+        self.assertEqual(self._sees(self.leader), {"Nomi"})
+        self.assertEqual(self._code(self.r.edit_material, mid, body={"targets": "x"}, db=self.db, payload=self.admin),
+                         (400, "bad_targets"))
+        self.r.delete_material(mid, db=self.db, payload=self.admin)   # the audience goes with it
+        self.assertEqual(self._sees(self.leader), set())
+
+    def test_every_way_of_adding_takes_an_audience(self):
+        with mock.patch.object(self.r, "relay_uploads", side_effect=_relay):
+            self.r.add_materials(parsed={"fields": {"targets": '["leader:7"]'}, "files": [_Upload("a.pdf"), _Upload("b.pdf")]},
+                                 db=self.db, payload=self.admin)
+        with mock.patch.object(rules, "MATERIAL_PART_BYTES", 4), \
+                mock.patch.object(self.r.leader_appeal_chat, "relay_file", return_value=("TG", 7)):
+            key = "c" * 32
+            self.r.add_material_part(parsed={"fields": {"upload": key, "seq": "1", "name": "v.mp4"},
+                                             "files": [_Upload("v.part", b"abc")]}, db=self.db, payload=self.admin)
+            self.r.complete_material(body={"upload": key, "name": "v.mp4", "size": 3, "targets": ["leader:7"]},
+                                     db=self.db, payload=self.admin)
+        self.assertEqual(self._sees(self.leader), {"a", "b", "v"})
+        self.assertEqual(self._sees(self.top), set())
+
+    def test_a_page_switched_off_stays_off_for_a_picked_profile(self):
+        from app.models import ProfilePermission
+        self._link("Eski")
+        self._link("Tanlangan", targets=["top-manager:1", "top-manager:2"])
+        self.db.add(ProfilePermission(profile_key="top-manager:1", capability="page.view.education-materials", mode="deny"))
+        self.db.commit()
+        self.assertEqual(self._sees(self.top), set())
+        self.assertEqual(self._sees(self.top2), {"Eski", "Tanlangan"})
+        self.assertEqual(self.a.default_keys(self.db), ["top-manager:2"])
+
+    def test_a_guide_opens_to_whoever_sees_a_material_that_opens_it(self):
+        g, KZ = self.g, "kundalik-kaizen"
+        # no material opens it: the page key's, as before audiences
+        self.assertEqual(g.guide_access(db=self.db, payload=self.top), {"guides": {}, "other": True})
+        self.assertEqual(g.guide_access(db=self.db, payload=self.leader), {"guides": {}, "other": False})
+        self._link("Kaizen", url=GUIDE, targets=["leader:7"])
+        self.assertEqual(g.guide_access(db=self.db, payload=self.leader), {"guides": {KZ: True}, "other": False})
+        self.assertEqual(g.guide_access(db=self.db, payload=self.top), {"guides": {KZ: False}, "other": True})
+        self.assertTrue(g.guide_access(db=self.db, payload=self.admin)["guides"][KZ])
+        with mock.patch.object(g, "_key", side_effect=lambda db, payload: payload["key"]):
+            self.assertEqual(g.send_feedback(KZ, {"rating": 5}, db=self.db, payload=self.leader), {"rating": 5})
+            self.assertEqual(self._code(g.send_feedback, KZ, {"rating": 1}, db=self.db, payload=self.top),
+                             (403, "not_your_material"))
+            self.assertEqual(self._code(g.my_feedback, KZ, db=self.db, payload=self.top), (403, "not_your_material"))
+        self.assertEqual(set(g.feedback_summary(db=self.db, payload=self.leader)["guides"]), {KZ})
+        self.assertEqual(g.feedback_summary(db=self.db, payload=self.top)["guides"], {})
+        # a second material opening the same guide opens it to its readers too
+        self._link("Kaizen — hammaga", url=GUIDE)
+        self.assertTrue(g.guide_access(db=self.db, payload=self.top)["guides"][KZ])
+
+    def test_the_audience_column_is_added_to_a_table_from_before_it(self):
+        from sqlalchemy import text
+        from app import startup
+        self._link("Eski")
+        self.db.execute(text("ALTER TABLE assessment_materials DROP COLUMN targeted"))
+        self.db.commit()
+        for _ in range(2):          # idempotent
+            with mock.patch.object(startup, "SessionLocal", self.pg.Session):
+                startup.add_assessment_material_audience()
+        self.assertEqual(self._sees(self.top), {"Eski"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6153,6 +6153,24 @@ class AssessmentMaterial(Base):
     created_by    = Column(String, nullable=True)
     updated_at    = Column(DateTime(timezone=True), nullable=True)
     updated_by    = Column(String, nullable=True)
+    # True once an admin chose who sees it (`AssessmentMaterialTarget`); False =
+    # whoever holds the page key `education-materials` (services/material_audience.py)
+    targeted      = Column(Boolean, nullable=False, default=False, server_default="false")
+
+
+class AssessmentMaterialTarget(Base):
+    """One PROFILE a material is shown to (2026-12-22, the operator: «I should
+    be able to select to whom they are gonna be visible like we do with
+    videos») — `EducationLessonTarget`'s twin. Read only while the material is
+    `targeted`: then its audience is exactly these rows, none meaning nobody
+    but the managers."""
+    __tablename__ = "assessment_material_targets"
+    __table_args__ = (UniqueConstraint("material_id", "profile_key", name="uq_assessment_material_target"),)
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    material_id = Column(Integer, ForeignKey("assessment_materials.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    profile_key = Column(String(80), nullable=False, index=True)   # identity.profile_key — «leader:12»
 
 
 class AssessmentMaterialPart(Base):

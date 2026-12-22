@@ -14,8 +14,9 @@ this API itself: it hands the form to the page around it
 - A reader writes a remark — plain feedback (`comment`, the form's default),
   a suggestion (`idea`) or an error they saw (`error`) — as many as they like
   (`guide_notes`), their name attached. A remark sent with no kind is feedback.
-- Everybody who may open the guides (page key `education-materials`) rates,
-  writes and sees each guide's score on its card. The REMARKS are read only by
+- Everybody who may open the guide (`services/material_audience.opens_guide` —
+  the audience of the materials that open it, since 2026-12-22) rates, writes
+  and sees its score on its card. The REMARKS are read only by
   the materials' managers (`page.admin.education`, the ones who edit
   «Materiallar»), who mark each one handled.
 
@@ -45,9 +46,11 @@ from app.database import get_db
 from app.models import EducationLesson, GuideNote, GuideRating
 from app.permissions import require_page
 from app.routers.assessment import _clean, _iso, _now, _who
+from app.services import material_audience
 
 router = APIRouter(prefix="/api/education/guides", tags=["education"])
-PAGE = require_page("education-materials")
+# «Ta'lim» or «Materiallar»: WHICH guide opens is asked per guide (`_guide`).
+PAGE = require_page("education-materials", "education")
 lesson_router = APIRouter(prefix="/api/education/lessons", tags=["education"])
 LESSON_PAGE = require_page("education")
 
@@ -71,6 +74,14 @@ def _slug(value: str) -> str:
     if not _SLUG.match(value or ""):
         _refuse(404, "not_found", "Unknown guide.")
     return value
+
+
+def _guide(db: Session, payload: dict, slug: str) -> str:
+    """The guide's slug, for a reader one of its materials is shown to."""
+    slug = _slug(slug)
+    if not material_audience.opens_guide(db, payload, slug):
+        _refuse(403, "not_your_material", "This guide is not open to you.")
+    return slug
 
 
 def _manages(db: Session, payload: dict) -> bool:
@@ -194,23 +205,37 @@ def _delete(db: Session, payload: dict, nid: int, lessons: bool) -> dict:
 
 # ── a guide's ────────────────────────────────────────────────────────────────
 
+@router.get("/access")
+def guide_access(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """Which guides the caller may open: `guides` — each one a material opens,
+    by its materials' audiences; `other` — any guide no material opens. What
+    the guide's page and every link to a guide ask before they open one (a
+    guide itself is a static file of the bundle)."""
+    reader = material_audience.Reader(db, payload)
+    return {"guides": material_audience.guides(db, reader), "other": reader.holds}
+
+
 @router.get("/{slug}/feedback/me")
 def my_feedback(slug: str, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """What this reader has given the guide so far — the form opens on it."""
-    return _mine(db, _slug(slug), _key(db, payload))
+    return _mine(db, _guide(db, payload, slug), _key(db, payload))
 
 
 @router.post("/{slug}/feedback")
 def send_feedback(slug: str, body: dict = Body(...), db: Session = Depends(get_db),
                   payload: dict = Depends(PAGE)):
     """The guide's form, sent (`_send`)."""
-    return _send(db, payload, _slug(slug), body)
+    return _send(db, payload, _guide(db, payload, slug), body)
 
 
 @router.get("/feedback/summary")
 def feedback_summary(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
-    """Every guide's score for the cards (`_scores`)."""
+    """The score of every guide the caller may open, for the cards (`_scores`)."""
     out, manages = _scores(db, payload, lessons=False)
+    if not manages:
+        reader = material_audience.Reader(db, payload)
+        open_ = material_audience.guides(db, reader)
+        out = {slug: v for slug, v in out.items() if open_.get(slug, reader.holds)}
     return {"guides": out, "can_manage": manages}
 
 

@@ -41,8 +41,9 @@ const NO_LABEL = " none";
  * download, send to themselves (the operator the same day: «yes learners
  * should see»). Since 2026-12-10 «Materiallar» is the admins' and the
  * top-managers' (page key `education-materials`, opened to anybody else on the
- * Access tab or by a grant): the server says who in `can_materials`, and a
- * reader without it has the lessons alone — no toggle at all.
+ * Access tab or by a grant) — and, since 2026-12-22, anybody's a material was
+ * shared with by name («Kimga ko'rinadi»): the server says who in
+ * `can_materials`, and a reader without it has the lessons alone — no toggle.
  */
 export default function Education() {
   const { t, lang } = useLang();
@@ -214,8 +215,7 @@ export default function Education() {
             «Materiallar». Search is always
             inline — a filter that narrows what is on screen must never be
             behind a button. The view toggle is drawn for a manager and for
-            whoever may open «Materiallar» (admins and top-managers since
-            2026-12-10); a reader with the lessons alone has nothing to switch.
+            whoever has a material to read; a reader with the lessons alone has nothing to switch.
             «Hisobot» carries its own toolbar. */}
         <div className="flex flex-wrap items-center gap-2">
           {!isReport && (

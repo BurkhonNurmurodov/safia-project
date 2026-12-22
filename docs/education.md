@@ -100,7 +100,8 @@ uploads in pieces, links, sending through the bot, is `docs/laboratory.md`
   list, the file (`GET …/{id}/file`) and «Telegramga yuborish», which puts it
   into the reader's OWN chat with the bot and nobody else's. Adding (a file,
   its pieces, a link), editing and deleting stay the managers' (403
-  `admin_only`). **A material has no audience of its own**, unlike a lesson
+  `admin_only`). (Since 2026-12-22 a material HAS an audience — «A material's
+  audience» below.) **A material had no audience of its own**, unlike a lesson
   (a lesson is addressed to profiles — `routers/education.py`'s docstring): every
   material is every reader's, so nothing uploaded there may be meant for
   managers' eyes only. `MaterialList`'s `canManage` (the page's `can_manage`,
@@ -399,6 +400,10 @@ handbook INSIDE the app, in the IMS's language and theme.
 
 ## «Materiallar» — admins and top-managers only; a guide is a card (2026-12-10)
 
+(Since 2026-12-22 an admin picks each material's readers; the page key below
+is what a material nobody was picked for still follows, and a guide's route no
+longer asks it — «A material's audience» below.)
+
 Two asks the same day, with a screenshot of the table of five guide links:
 «bular kak pdfday turmasligi kerak endi, saytni previewsi yoki hero qismi
 thumbnailday turishi, va pastida title va boshqa ma'lumotlari videonikiday
@@ -582,8 +587,9 @@ star».
   buttons, that list, the page's line and the server's `KINDS` together. Notes
   sent in those days stay `idea` — nothing tells a «Fikr» from a «Taklif»
   among them.
-- **Who sees what**: everybody who opens the guides (page key
-  `education-materials`) rates, writes and sees each guide's score on its
+- **Who sees what**: everybody who may open the guide (page key
+  `education-materials`; since 2026-12-22 the audience of the materials that
+  open it) rates, writes and sees each guide's score on its
   card in «Materiallar» (`GuideScore` in `MaterialList.jsx` — «★ 4,6 (12 ta
   baho)», «Hali baho yoʻq» before anybody did; the line keeps its height while
   it loads). The REMARKS are the materials' managers' (`page.admin.education`
@@ -683,3 +689,52 @@ card, no link between the two.
   «Oziq-ovqat xavfsizligi») cover the same ground — quality indicators and
   factors, who answers for quality, defects; dangerous food and the hazard
   groups. The operator named HACCP only.
+
+## A material's audience — who sees each one (2026-12-22)
+
+The operator, on the guides' cards in «Materiallar»: «I should be able to
+select to whom they are gonna be visible like we do with videos». Every
+material — a guide's card, a file, a link — has an AUDIENCE of profiles, picked
+with the video lessons' own tree.
+
+- **One rule, one file: `services/material_audience.py`** (`Reader.sees`):
+  - *picked* (`assessment_materials.targeted`) — exactly the profiles in
+    `assessment_material_targets` see it, **a top-manager who was not picked
+    included in «nobody else»**, as with a lesson. An empty list is an answer
+    too: only the admins see it;
+  - *nobody picked yet* — whoever holds the page key `education-materials`
+    (top-managers by default). Every material was this on the day it shipped,
+    so nothing changed for anybody until an admin picked;
+  - the materials' managers (admins, `page.admin.education`) see every one,
+    always — so the picker leaves the «Adminlar» branch out and says why;
+  - a profile whose page `education-materials` an admin switched OFF on
+    «Shaxsiy vakolatlar» sees none, picked or not.
+- **Every read asks it**: the list is the reader's own, `…/{id}/file` and
+  `…/{id}/send` refuse with `not_your_material`, and `can_materials` (does
+  «Ta'lim» draw the tab at all) is `Reader.sees_any` — a leader picked for one
+  file gets the tab with that one file on it.
+- **A guide follows the materials that open it**: seeing ONE of them opens
+  `/education/guide/<slug>`, its feedback included; a guide no material opens
+  is still the page key's. So the route lost its page key: `EducationGuide`
+  asks `GET /api/education/guides/access` (`hooks/useGuideAccess.js`; the
+  attestation page's guide links ask it too) and says «Bu qo'llanma sizga
+  ochilmagan» to anybody else. Browser-side only, as before — a guide is a
+  static chunk with no data behind it.
+- **Where it is picked** — ONE picker with the lessons,
+  `components/education/AudiencePicker.jsx` (`useAudience`, `StepRail`; taken
+  out of `LessonWizard`, which uses it now): «Material qo'shish» has two steps,
+  the material and «Kimga ko'rinadi»; «Tahrirlash» has the two as views; the ⋮
+  «Kimga ko'rinadi» and the count itself open the second at once. The managers
+  read the count on every card («Kimga ko'rinadi: 12 ta profil», «… faqat
+  adminlar»), in the table's column and on a phone's row.
+- **The picker opens on the truth**: a material nobody was picked for shows
+  today's readers ticked (`default_targets`, sent to managers with the list),
+  and `targets` is sent only when the ticks CHANGED — saving a title leaves the
+  material following the page. A body without `targets` leaves the audience
+  alone; `[]` empties it.
+- **Nobody is messaged** when picked — a lesson DMs its class, a material does
+  not; the hint under the tree says so. Asked for or not, it is a switch to
+  add, not a change to this.
+- The Jurnal's row for an added / edited material carries how many profiles it
+  is for, added and removed. `tests/test_education_materials.py`
+  (`AudienceTest`, `GuideOfTest`), `tests/test_guide_feedback.py`.

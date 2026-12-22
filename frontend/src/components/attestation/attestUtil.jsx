@@ -1,7 +1,7 @@
 import { Check, X, Minus, CircleDashed, BookOpen } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { guidePath } from "../../guides";
-import { useCanOpen } from "../people/peopleUtil";
+import { useGuideAccess } from "../../hooks/useGuideAccess";
 
 // learn's seven sections, in the order the page prints them.
 export const SECTIONS = ["kaizen", "food_safety", "labour_safety", "corporate_culture", "sap", "management", "work_standard"];
@@ -44,10 +44,10 @@ export function StateMark({ v, T }) {
  *  when the section has no guide or the viewer cannot open the guides. */
 export function GuideLink({ section, T, quiet = false }) {
   const navigate = useNavigate();
-  const can = useCanOpen("education-materials");
+  const { can } = useGuideAccess();
   const slug = GUIDES[section];
   // `quiet`: nothing at all where there is no guide (a heading's end), «—» in a table cell
-  if (!slug || !can) return quiet ? null : <span style={{ color: "var(--text-4)" }}>—</span>;
+  if (!slug || !can(slug)) return quiet ? null : <span style={{ color: "var(--text-4)" }}>—</span>;
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); navigate(guidePath(slug)); }}
       className="inline-flex items-center gap-1 cell-link" title={T.section[section]}>

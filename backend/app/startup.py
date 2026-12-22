@@ -11078,6 +11078,20 @@ def add_assessment_material_links() -> None:
     _ensure_columns(_ASSESSMENT_MATERIAL_LINK_DDL, "assessment_materials.url")
 
 
+_ASSESSMENT_MATERIAL_AUDIENCE_DDL = (
+    ("assessment_materials", (("targeted", "BOOLEAN NOT NULL DEFAULT false"),), None),
+)
+
+
+def add_assessment_material_audience() -> None:
+    """2026-12-22: a material may carry an audience of its own
+    (`AssessmentMaterial.targeted` + `assessment_material_targets`, the table
+    from `create_all`). false = whoever holds the page key, as every material
+    was. Pure DDL, idempotent, no flag; FATAL on failure — every read of
+    «Materiallar» selects the column."""
+    _ensure_columns(_ASSESSMENT_MATERIAL_AUDIENCE_DDL, "assessment_materials.targeted")
+
+
 _ASSESSMENT_TICKET_DDL = (
     ("assessments", (("ticket_no", "INTEGER"),), None),
 )

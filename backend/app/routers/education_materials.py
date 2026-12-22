@@ -23,11 +23,20 @@ management»): every endpoint here asks the page key `education-materials`
 (`permissions.DEFAULT_PAGE_ACCESS` — the top-manager role; admins always), so
 the Access tab or a personal grant opens it to anybody else. The materials'
 managers hold it through `page.admin.education`
-(`capabilities.ADMIN_PAGE_ALSO_OPENS`). The guides those materials open
-(`/education/guide/…`) are behind the same key in the browser.
+(`capabilities.ADMIN_PAGE_ALSO_OPENS`).
+
+**Each material has its own audience** (2026-12-22, the operator: «I should be
+able to select to whom they are gonna be visible like we do with videos»): the
+profiles an admin picks (`targets`), and nobody else but the managers. One
+nobody picked for is read by the page key's holders, as above. The rule — for
+the list, the file, «send it to me» and the guides the materials open — is
+`services/material_audience`; a picked reader needs no page key, so the reads
+are open to whoever opens «Ta'lim» and each is asked per material (`_readable`).
+Picking somebody tells them nothing: no notification, no Telegram message.
 """
 from __future__ import annotations
 
+import json
 import mimetypes
 import re
 from datetime import timedelta
@@ -46,10 +55,11 @@ from app.routers.leaders import appeal_body, relay_uploads
 from app.services import action_log
 from app.services import assessment as rules
 from app.services import leader_appeal_chat
+from app.services import material_audience as audience
 
 router = APIRouter(prefix="/api/education/materials", tags=["education"])
-MATERIALS_PAGE = "education-materials"
-PAGE = require_page(MATERIALS_PAGE)
+MATERIALS_PAGE = audience.PAGE
+PAGE = require_page(MATERIALS_PAGE, "education")
 
 
 def _is_admin(db: Session, payload: dict) -> bool:
@@ -82,15 +92,55 @@ def _require_admin(db: Session, payload: dict) -> None:
 MAX_MATERIAL_FILES = 10   # one request; `relay_uploads` holds the same line
 
 
-def _m_dict(m: AssessmentMaterial) -> dict:
-    """`url`: a link material's address (None for a file). `sendable`: the bot
-    can put it into a chat — a link, or a file kept as ONE archive document.
-    A file kept in pieces is downloaded in a browser only."""
+def _m_dict(m: AssessmentMaterial, targets: Optional[list[str]] = None) -> dict:
+    """`targeted` / `targets`: whether an audience was chosen and who is in it —
+    sent to the managers alone (`targets` not None), like a lesson's. `url`: a
+    link material's address (None for a file). `sendable`: the bot can put it
+    into a chat — a link, or a file kept as ONE archive document. A file kept
+    in pieces is downloaded in a browser only."""
     return {"id": m.id, "department": m.department or rules.GENERAL, "title": m.title,
             "note": m.note, "name": m.name, "mime": m.mime, "size": m.size,
             "url": m.url, "sendable": bool(m.file_id or m.url),
             "created_at": _iso(m.created_at), "created_by": m.created_by,
-            "updated_at": _iso(m.updated_at), "updated_by": m.updated_by}
+            "updated_at": _iso(m.updated_at), "updated_by": m.updated_by,
+            **({} if targets is None else {"targeted": bool(m.targeted), "targets": targets})}
+
+
+def _m_targets(value) -> Optional[list[str]]:
+    """The audience a form sends — a list of profile keys, or that list as JSON
+    in a multipart field. None (not sent) = leave it as it is; `[]` = nobody
+    but the managers."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            value = None
+    if not isinstance(value, list):
+        _refuse(400, "bad_targets", "The audience is a list of profiles.")
+    from app.routers.education import _clean_targets   # the lessons' own reading of a picked audience
+    return _clean_targets(value)
+
+
+def _address(db: Session, m: AssessmentMaterial, keys: Optional[list[str]]) -> list[tuple]:
+    """Store a sent audience; its lines for the Jurnal (none when none was
+    sent or it changed nothing)."""
+    if keys is None:
+        return []
+    chosen = bool(m.targeted)
+    added, removed = audience.set_targets(db, m, keys)
+    if chosen and not added and not removed:
+        return []
+    return [("audience", len(keys)), ("added", added), ("removed", removed)]
+
+
+def _readable(db: Session, payload: dict, mid: int) -> AssessmentMaterial:
+    """A material, for somebody it is shown to."""
+    m = _material(db, mid)
+    if not audience.Reader(db, payload).sees(m):
+        _refuse(403, "not_your_material", "This material is not open to you.")
+    return m
 
 
 _UPLOAD_KEY = re.compile(r"^[0-9a-f]{32}$")
@@ -120,10 +170,16 @@ def _m_department(value) -> Optional[str]:
 
 @router.get("")
 def list_materials(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
-    """Every preparation material, newest first — to everybody who may open
-    «Materiallar» (admins and top-managers by default; only managers write)."""
+    """The preparation materials shown to the caller, newest first — every one
+    to the managers, with its audience and, as `default_targets`, who sees a
+    material no audience was chosen for."""
+    reader = audience.Reader(db, payload)
     rows = db.query(AssessmentMaterial).order_by(AssessmentMaterial.id.desc()).all()
-    return {"rows": [_m_dict(m) for m in rows], "meta": rules.meta()}
+    if not reader.manages:
+        return {"rows": [_m_dict(m) for m in rows if reader.sees(m)], "meta": rules.meta()}
+    who = audience.targets(db, [m.id for m in rows])
+    return {"rows": [_m_dict(m, who.get(m.id, [])) for m in rows], "meta": rules.meta(),
+            "default_targets": audience.default_keys(db)}
 
 
 @router.post("")
@@ -132,8 +188,9 @@ def add_materials(parsed: dict = Depends(appeal_body), db: Session = Depends(get
     """Upload materials — every file of the multipart body is one row, under
     the `department` and `note` sent with it. A `title` is taken only when
     exactly ONE file is sent (it could name no file in particular otherwise);
-    a file with none is called by its own name. Every file is checked and
-    stored BEFORE any row is written, so a refused file adds nothing."""
+    a file with none is called by its own name. `targets` is who they are shown
+    to (`_m_targets`). Every file is checked and stored BEFORE any row is
+    written, so a refused file adds nothing."""
     _require_admin(db, payload)
     fields = parsed.get("fields") or {}
     uploads = list(parsed.get("files") or [])
@@ -143,6 +200,7 @@ def add_materials(parsed: dict = Depends(appeal_body), db: Session = Depends(get
         _refuse(400, "too_many_files", f"At most {MAX_MATERIAL_FILES} files at once.")
     dept = _m_department(fields.get("department"))
     note = _clean(fields.get("note"), rules.MAX_MATERIAL_NOTE) or None
+    keys = _m_targets(fields.get("targets"))
     title = _clean(fields.get("title"), rules.MAX_MATERIAL_TITLE)
     if title and len(uploads) > 1:
         _refuse(400, "title_one", "A title goes with one file at a time.")
@@ -158,12 +216,15 @@ def add_materials(parsed: dict = Depends(appeal_body), db: Session = Depends(get
                                file_id=f["file_id"], tg_message_id=f["message_id"],
                                created_by=_who(payload)) for f in stored]
     db.add_all(rows)
+    db.flush()
+    for m in rows:
+        said = _address(db, m, keys)
     db.commit()
     action_log.enrich(target_kind="assessment_material",
                       target_id=str(rows[0].id) if len(rows) == 1 else None,
                       target_name=rows[0].title if len(rows) == 1 else None,
                       details=[("department", dept or rules.GENERAL), ("added", len(rows)),
-                               ("files", ", ".join(m.name for m in rows))])
+                               ("files", ", ".join(m.name for m in rows)), *said[:1]])
     return {"added": len(rows), "rows": [_m_dict(m) for m in rows]}
 
 
@@ -229,6 +290,7 @@ def complete_material(body: dict = Body(...), db: Session = Depends(get_db),
     if size > rules.MAX_MATERIAL_MB * 1024 * 1024:
         _refuse(413, "file_too_big", f"The file is larger than {rules.MAX_MATERIAL_MB} MB.")
     dept = _m_department(body.get("department"))
+    keys = _m_targets(body.get("targets"))
     name = leader_appeal_chat.safe_name(body.get("name"))
     parts = (db.query(AssessmentMaterialPart)
              .filter(AssessmentMaterialPart.upload == key).order_by(AssessmentMaterialPart.seq).all())
@@ -245,6 +307,7 @@ def complete_material(body: dict = Body(...), db: Session = Depends(get_db),
     db.flush()
     for p in parts:
         p.material_id = m.id
+    said = _address(db, m, keys)
     # Pieces of uploads nobody completed — a closed tab, a lost connection.
     db.query(AssessmentMaterialPart).filter(
         AssessmentMaterialPart.material_id.is_(None),
@@ -252,7 +315,7 @@ def complete_material(body: dict = Body(...), db: Session = Depends(get_db),
     db.commit()
     action_log.enrich(target_kind="assessment_material", target_id=str(m.id), target_name=m.title,
                       details=[("department", dept or rules.GENERAL), ("added", 1), ("files", m.name),
-                               ("size", size), ("parts", len(parts))])
+                               ("size", size), ("parts", len(parts)), *said[:1]])
     return _m_dict(m)
 
 
@@ -268,30 +331,34 @@ def add_material_link(body: dict = Body(...), db: Session = Depends(get_db),
                       payload: dict = Depends(PAGE)):
     """A material that is a LINK — a video or a file kept on a drive: `url`
     (http / https), a `title` (required: a link has no name of its own to fall
-    back on), and the `department` / `note` a file takes. Nothing is fetched
-    or stored but the address."""
+    back on), and the `department` / `note` / `targets` a file takes. Nothing
+    is fetched or stored but the address."""
     _require_admin(db, payload)
     url, host = _m_url(body.get("url"))
     title = _clean(body.get("title"), rules.MAX_MATERIAL_TITLE)
     if not title:
         _refuse(400, "title_required", "The material needs a title.")
     dept = _m_department(body.get("department"))
+    keys = _m_targets(body.get("targets"))
     m = AssessmentMaterial(department=dept, title=" ".join(title.split()),
                            note=_clean(body.get("note"), rules.MAX_MATERIAL_NOTE) or None,
                            name=host[:255], url=url, file_id="", created_by=_who(payload))
     db.add(m)
+    db.flush()
+    said = _address(db, m, keys)
     db.commit()
     action_log.enrich(target_kind="assessment_material", target_id=str(m.id), target_name=m.title,
-                      details=[("department", dept or rules.GENERAL), ("added", 1), ("link", host)])
+                      details=[("department", dept or rules.GENERAL), ("added", 1), ("link", host), *said[:1]])
     return _m_dict(m)
 
 
 @router.put("/{mid}")
 def edit_material(mid: int, body: dict = Body(...), db: Session = Depends(get_db),
                   payload: dict = Depends(PAGE)):
-    """Rename a material, move it to another department, rewrite its note. A
-    file itself is never replaced — a new version is a new upload; a LINK's
-    address may be changed (`url`), and only a link has one."""
+    """Rename a material, move it to another department, rewrite its note,
+    choose who sees it (`targets`; a key left out is left alone). A file itself
+    is never replaced — a new version is a new upload; a LINK's address may be
+    changed (`url`), and only a link has one."""
     _require_admin(db, payload)
     m = _material(db, mid)
     dept = _m_department(body["department"]) if "department" in body else m.department
@@ -299,6 +366,7 @@ def edit_material(mid: int, body: dict = Body(...), db: Session = Depends(get_db
     if not title:
         _refuse(400, "title_required", "The material needs a title.")
     note = (_clean(body["note"], rules.MAX_MATERIAL_NOTE) or None) if "note" in body else m.note
+    keys = _m_targets(body.get("targets"))
     url, name = m.url, m.name
     if "url" in body and body["url"] != m.url:
         if not m.url:
@@ -309,11 +377,12 @@ def edit_material(mid: int, body: dict = Body(...), db: Session = Depends(get_db
                                          ("title", m.title, title), ("note", m.note, note),
                                          ("link", m.url, url)) if o != n]
     m.department, m.title, m.note, m.url, m.name = dept, title, note, url, name
-    if changes:
+    said = _address(db, m, keys)
+    if changes or said:
         m.updated_at, m.updated_by = _now(), _who(payload)
     db.commit()
     action_log.enrich(target_kind="assessment_material", target_id=str(m.id), target_name=m.title,
-                      changes=changes)
+                      changes=changes, details=said)
     return _m_dict(m)
 
 
@@ -336,8 +405,9 @@ def delete_material(mid: int, db: Session = Depends(get_db), payload: dict = Dep
 def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """The file itself, always as a DOWNLOAD behind `nosniff` — an uploaded
     page or SVG must never run in our own origin. One archive document, or the
-    pieces of a file too big to be one, in order. Every reader of «Materiallar»."""
-    m = _material(db, mid)
+    pieces of a file too big to be one, in order. Whoever the material is
+    shown to."""
+    m = _readable(db, payload, mid)
     if m.url:
         _refuse(409, "is_link", "This material is a link — open it instead.")
     from app.routers.leader_tasks import _stream_tg_file, _stream_tg_parts
@@ -357,9 +427,9 @@ def send_material(mid: int, db: Session = Depends(get_db), payload: dict = Depen
     """Put the file into the caller's own Telegram chat, under its title and
     note — a mini app's WebView has no downloads folder, and a chat is where a
     file is forwarded to a candidate from. A link material goes as a message:
-    its title, its note, the address. Every reader of «Materiallar», into their own
-    chat only — nothing here sends to anybody else."""
-    m = _material(db, mid)
+    its title, its note, the address. Whoever the material is shown to, into
+    their own chat only — nothing here sends to anybody else."""
+    m = _readable(db, payload, mid)
     if not m.file_id and not m.url:
         _refuse(409, "too_big_to_send", "The bot cannot send a file this large — download it in a browser.")
     tid = _tg(payload)

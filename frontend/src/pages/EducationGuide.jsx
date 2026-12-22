@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, WifiOff } from "lucide-react";
+import { BookOpen, Lock, WifiOff } from "lucide-react";
 import { useTelegramBack } from "../hooks/useTelegramBack";
 import Layout from "../components/layout/Layout";
 import ErrorScreen from "../components/ui/ErrorScreen";
@@ -10,6 +10,7 @@ import { hasOpenDialog } from "../components/ui/dialogLayers";
 import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
+import { useGuideAccess } from "../hooks/useGuideAccess";
 import { GUIDES } from "../guides";
 import { withFeedback, FEEDBACK_MAX, FEEDBACK_KINDS } from "../guides/feedback";
 import api from "../utils/api";
@@ -41,6 +42,10 @@ const LANGS = ["uz", "uz_cyrl", "ru", "en"];
  * 2026-12-21): the reader's stars and remarks are handed here and sent with
  * the reader's session — the frame never calls the API — and the answer goes
  * back in on the same message as the language (`fb`, `fbDone`).
+ *
+ * Who may open it is the server's answer (`useGuideAccess`, 2026-12-22): a
+ * guide follows the audience of the materials that open it, so the route has
+ * no page key of its own.
  */
 export default function EducationGuide() {
   const { slug } = useParams();
@@ -54,12 +59,14 @@ export default function EducationGuide() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const qc = useQueryClient();
+  const access = useGuideAccess();
+  const allowed = guide ? access.can(slug) : null;
 
   // What this reader already gave the guide — the form opens on their stars.
   const mine = useQuery({
     queryKey: ["guide-feedback-me", slug],
     queryFn: () => api.get(`/api/education/guides/${slug}/feedback/me`).then((r) => r.data),
-    enabled: !!guide,
+    enabled: allowed === true,
     staleTime: 60_000,
   });
 
@@ -68,13 +75,13 @@ export default function EducationGuide() {
   useActivityPing(pathname);
 
   useEffect(() => {
-    if (!guide) return undefined;
+    if (!guide || allowed === false) return undefined;
     let live = true;
     guide.load()
       .then((m) => { if (live) setDoc(withFeedback(m.default)); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [guide, attempt]);
+  }, [guide, allowed, attempt]);
 
   // Back to the page the guide was opened from; a guide opened from outside
   // the app (the first entry of its history) goes to «Ta'lim».
@@ -130,8 +137,9 @@ export default function EducationGuide() {
   }, [post, sendFeedback]);
 
   // Escape while the focus is outside the frame (the guide answers its own)
-  // — only while the guide is the screen, not on the 404 or the failure.
-  const full = !!guide && !failed;
+  // — only while the guide is the screen, not on the 404 or a refusal.
+  const unanswered = allowed == null && access.failed;
+  const full = !!guide && !failed && !unanswered && allowed !== false;
   useEffect(() => {
     if (!full) return undefined;
     const onKey = (e) => {
@@ -162,7 +170,22 @@ export default function EducationGuide() {
   }
 
   const title = guide.title[lang] || guide.title.uz;
-  if (failed) {
+  if (allowed === false) {
+    return (
+      <Layout title={title}>
+        <ErrorScreen
+          inline
+          tone="neutral"
+          code="403"
+          icon={Lock}
+          title={t("education.guide.closed")}
+          message={t("education.guide.closedMsg")}
+          action={{ label: t("education.backToList"), onClick: () => navigate("/education") }}
+        />
+      </Layout>
+    );
+  }
+  if (failed || unanswered) {
     return (
       <Layout title={title}>
         <ErrorScreen
@@ -171,7 +194,7 @@ export default function EducationGuide() {
           icon={WifiOff}
           title={t("education.guide.failed")}
           message={t("education.guide.failedMsg")}
-          action={{ label: t("common.retry"), onClick: () => { setFailed(false); setAttempt((n) => n + 1); } }}
+          action={{ label: t("common.retry"), onClick: () => { if (unanswered) access.retry(); setFailed(false); setAttempt((n) => n + 1); } }}
           secondary={{ label: t("education.backToList"), onClick: () => navigate("/education") }}
         />
       </Layout>
@@ -191,7 +214,7 @@ export default function EducationGuide() {
         paddingRight: "var(--tg-safe-right, 0px)",
       }}
     >
-      {doc == null ? (
+      {doc == null || !allowed ? (
         <SkeletonBlock className="h-full w-full" style={{ borderRadius: 0 }} />
       ) : (
         <iframe
