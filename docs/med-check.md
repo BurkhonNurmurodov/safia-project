@@ -354,7 +354,7 @@ each person can switch it off; four languages.
   (Postgres) the ledger: each target once at its own start, a missing Verifix
   read waiting for the next pass, a failed send not retried.
 
-### The guest's daily message (2026-12-22 — built and tested, not yet switched on)
+### The guest's daily message (2026-12-22; sent from 23 December)
 
 The operator: «we've given access to one guest profile for medical check pages …
 we need to design a daily notifications for him (Everyday at 9:00AM UTC+5)».
@@ -362,8 +362,9 @@ Drawn first on the canvas (frames «Telegram — mehmon, oddiy kun» / «xavfsiz
 kun»), then «Build and test on me». A guest runs no cells and has no shift, so
 `sweep` never reached them.
 
-**It is OFF: `med_notice.GUEST_FROM` is None.** The operator reads the test on a
-phone first; switching it on is that one constant, set to the first day it goes.
+**It is ON from 23 December 2026, 09:00** (`med_notice.GUEST_FROM`): the operator
+got the test on a phone on the 22nd and answered «Start tomorrow 09:00». That one
+constant is the switch — None turns it off.
 
 - **Who** (`med_notice.guests`): every standing guest profile that holds
   `page.view.med-check` at «all» — read live at 09:00, so taking the page away

@@ -28,8 +28,8 @@ account (`/medtest` in the bot, for an admin; the guest's message follows).
 «The guest's daily message»): the page's guest profile watches the whole
 plant and has no shift of their own, so they get ONE message about all of it —
 who is at work now without a valid check, then a tally per brigadir
-(`guest_payload`, `guest_sweep`). Sent on calm days and Sundays too. OFF until
-`GUEST_FROM` names its first day.
+(`guest_payload`, `guest_sweep`). Sent on calm days and Sundays too, from
+`GUEST_FROM` on.
 
 The groups — what the reader must do TODAY:
 
@@ -60,9 +60,9 @@ GRACE_MIN = 60
 NKEY = {"leader": "med_check_leader", "unit": "med_check_unit", "guest": "med_check_guest"}
 
 # ── the guest's daily message (2026-12-22) ──
-# The first day it goes to the guest. None = switched OFF: the operator sees
-# the test on a phone first (`send_test`, `/medtest`) and names the day.
-GUEST_FROM: Optional[date] = None
+# The first day it goes to the guest — named by the operator on 2026-12-22,
+# after the test on their phone. None = switched OFF.
+GUEST_FROM: Optional[date] = date(2026, 12, 23)
 GUEST_AT = 9 * 60          # 09:00 Tashkent, every day
 GUEST_PAGE = "med-check"
 # Who is at work is read off the live day; a read older than this says nothing
