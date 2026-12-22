@@ -1727,3 +1727,12 @@ codes are the same, and change the source to manual». Once, on deploy:
 - B2942, ФАКТ and code-less lines are not touched; a B2943 code B2942 lacks is
   switched but keeps its plan, and the DM report names it. Later edits on
   B2942 do not follow — it is a copy of 22.12 as it stood at the deploy.
+
+## Artikova Masuda's S00000129 at A2731 — 20.12 ПЛАН and ФАКТ 1008 (`startup.artikova_s129_dec20`, 2026-12-22)
+
+The operator, on «Блек форест тарталетка Корж» (Faza 0020; the page read ПЛАН
+1 728, ФАКТ 1 440): both should be 1008, for 20.12 (first said as 21.12, then
+corrected). Once, on deploy (flag `oneshot:artikova_s00000129_a2731_dec20`):
+that one line's typed ПЛАН and ФАКТ (`pp_line_daily`). Her ПЛАН locks to the
+file only from 21.12, so 20.12 is typed. «SAP reja» / «SAP fakt» keep the
+file's numbers; no other line or day moves.

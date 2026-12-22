@@ -21033,3 +21033,68 @@ def niyozov_b2943_from_b2942() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── Artikova Masuda: S00000129 at A2731, 20.12 ПЛАН and ФАКТ 1008 (2026-12-22) ─
+# The operator, on «Блек форест тарталетка Корж» (Faza 0020, read 1 728 / 1 440):
+# «for team A2731 S00000129 should be 1008 … for fact and plan too» — 20.12. Her
+# ПЛАН locks to the file only from 21.12 (`sap_qty.LOCK_UNIT_FROM`), so both are
+# TYPED numbers of that one line (`pp_line_daily`); «SAP reja» / «SAP fakt» and
+# every other line and day are not touched. Read back through the page's own
+# `_build_dashboard` before the commit — anything but 1008 / 1008 writes nothing.
+ARTIKOVA_S129_FLAG = "oneshot:artikova_s00000129_a2731_dec20"
+
+
+def artikova_s129_dec20() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPLineDaily
+    from app.routers.production import _build_dashboard
+    from app.services import pp_catalog, sap_k3, sap_qty
+
+    day, sku, wc, qty = _date(2026, 12, 20), "S00000129", "A2731", 1008
+    title = "S00000129 · A2731 — 20.12 REJA va FAKT 1008 (Artikova Masuda)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_S129_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_S129_FLAG).first():
+            db.rollback()
+            return
+
+        def lines(mid) -> list:
+            return [r for r in _build_dashboard(db, mid, day, rows_only=True).get("rows") or []
+                    if r.get("qty_key") == sku and (r.get("work_center") or "") == wc]
+
+        found = [(m, r) for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if sap_k3.named(db, m.id, ("Artikova Masuda",)) for r in lines(m.id)]
+        if len(found) > 1:      # the operator's line is the one of labor 78.4
+            found = [(m, r) for m, r in found if abs(float(r.get("labor_time") or 0) - 78.4) < 0.06]
+        if len(found) != 1:
+            raise RuntimeError(f"1 ta qator kutilgan edi, topildi: {len(found)}")
+        m, r = found[0]
+        lk = r.get("line_key") or ""
+        was = (float(r.get("plan_qty") or 0), float(r.get("actual_qty") or 0))
+        pp_catalog.lock(db, [m.id], ns=pp_catalog.NS_QTY, shared=True)
+        ld = db.query(PPLineDaily).filter_by(
+            manager_id=m.id, date=day, qty_key=sku, work_center=wc, line_key=lk).first()
+        if ld is None:
+            ld = PPLineDaily(manager_id=m.id, date=day, qty_key=sku, work_center=wc, line_key=lk)
+            db.add(ld)
+        ld.plan_override = qty
+        ld.actual_override = qty
+        db.flush()
+        now = next(((float(x.get("plan_qty") or 0), float(x.get("actual_qty") or 0))
+                    for x in lines(m.id) if (x.get("line_key") or "") == lk), None)
+        if now != (qty, qty):
+            raise RuntimeError(f"sahifa {now} o'qidi, 1008 / 1008 emas")
+        db.add(AppSetting(key=ARTIKOVA_S129_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        sap_qty.forget_caches()
+        print(f"[startup] artikova s129 20.12 {m.name}: {was} -> {now}")
+        _dm_report("ok", title, status="Faqat shu qator; SAP reja / fakt o'zgarmadi",
+                   rows=[("📄", "REJA", f"{was[0]:g} → {qty}"), ("📄", "FAKT", f"{was[1]:g} → {qty}")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] artikova s129 20.12 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

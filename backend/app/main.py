@@ -430,6 +430,8 @@ async def lifespan(app: FastAPI):
     later(niyozov_8610_from_raximova)        # 21 Dec: cell 8610 → Niyozov Izzatilla's unit
     from app.startup import niyozov_b2943_from_b2942
     later(niyozov_b2943_from_b2942)          # 22 Dec: B2943 takes B2942's 22.12 ПЛАН, «Qo'lda» (once)
+    from app.startup import artikova_s129_dec20
+    later(artikova_s129_dec20)   # 20 Dec: her S00000129 at A2731, ПЛАН / ФАКТ 1008 (once)
     from app.startup import guest_soy_quality
     later(guest_soy_quality)                 # 17 Dec: Soy Tatyana, guest, the Quality app read-only
     # 24 Nov: four brigadirs' plan and headcount carried 23 → 24 Nov, into
