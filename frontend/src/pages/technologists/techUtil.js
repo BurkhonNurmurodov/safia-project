@@ -87,6 +87,9 @@ export const monthLabel = (t, month) => (month ? `${t(`cal.m${Number(month.slice
 export const monthOf = (iso) => (iso || "").slice(0, 7);
 export const placeKey = (p) => (p ? [p.department, p.block, p.floor, p.camera].join("|") : "");
 
+/** The four fields that name a place, out of any record that carries them. */
+export const placeOf = (r) => ({ department: r.department, block: r.block, floor: r.floor, camera: r.camera });
+
 /** The place a reading or a standard is at, as one line. */
 export function usePlace() {
   const T = useT();

@@ -560,8 +560,8 @@ def _standard_out(s: TechCameraStandard) -> dict:
 
 @router.get("/standards")
 def list_standards(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
-    """Every camera's standard, and every place the journal has seen (the
-    entry form's camera suggestions)."""
+    """Every camera's standard, every place the journal has seen, and the
+    cooling rooms the entry form picks from."""
     me = _me(db, payload)
     rows = (db.query(TechCameraStandard)
             .order_by(TechCameraStandard.department, TechCameraStandard.block,
@@ -569,13 +569,14 @@ def list_standards(db: Session = Depends(get_db), payload: dict = Depends(requir
     seen = _owned(db.query(TechMeasurement.department, TechMeasurement.block, TechMeasurement.floor,
                            TechMeasurement.camera), me, TechMeasurement.owner_key).distinct().all()
     places = sorted({tuple(r) for r in seen} | {(s.department, s.block, s.floor, s.camera) for s in rows})
-    # The cooling rooms' ranges (2026-12-16): the entry form shows the range a
-    # typed place is judged by. NOT added to `places` — the operator kept the
-    # camera field's suggestions as they were.
+    # The cooling rooms with their ranges: the entry form PICKS a room from
+    # them (2026-12-22, reversing 16 Dec's «the list stands alone») and shows
+    # the range it is judged by. Not in `places`, which are the free-text ones.
     ranges = [{"department": r.department, "block": r.block, "floor": r.floor, "camera": r.camera,
-               "low": _num(r.low), "high": _num(r.high)}
-              for r in db.query(TechRoom.department, TechRoom.block, TechRoom.floor, TechRoom.camera,
-                                TechRoom.low, TechRoom.high).all()]
+               "number": r.number, "cell_code": r.cell_code, "low": _num(r.low), "high": _num(r.high)}
+              for r in db.query(TechRoom).order_by(
+                  TechRoom.block, TechRoom.floor, TechRoom.number.nulls_last(),
+                  TechRoom.department, TechRoom.camera).all()]
     return {"standards": [_standard_out(s) for s in rows], "manager": me["manager"], "ranges": ranges,
             "places": [{"department": p[0], "block": p[1], "floor": p[2], "camera": p[3]} for p in places]}
 

@@ -282,9 +282,10 @@ class JournalTest(unittest.TestCase):
                          ("0.11", "8011", 2.0, 4.0, None))
         self.refused("duplicate_room", RR.create_room,
                      {"fields": {**place, "low": "0", "high": "1"}, "files": []}, payload=ADMIN)
-        # the entry form learns the range; the camera suggestions stay as they were
+        # the entry form picks the room from the register, with its range
         std = R.list_standards(db=self.db, payload=TECH)
-        self.assertEqual(std["ranges"], [{**place, "low": 2.0, "high": 4.0}])
+        self.assertEqual(std["ranges"], [{**place, "number": "0.11", "cell_code": "8011",
+                                          "low": 2.0, "high": 4.0}])
         self.assertEqual(std["places"], [])
         # a reading at the room is judged by its range, the edges inside
         reading = lambda **o: {"fields": {**place, "date": "2026-12-04", "slot": "08:00",

@@ -45,7 +45,7 @@ function EditModal({ reading, meta, standards, toast, onClose }) {
         <Button onClick={f.submit} loading={f.busy}>{T.saveBtn}</Button>
       </>}>
       {reading.files?.length > 0 && <StoredFiles files={reading.files} toast={toast} />}
-      <ReadingFields f={f} known={standards?.places} onSetStandard={setStdFor} />
+      <ReadingFields f={f} known={standards?.places} rooms={standards?.ranges} onSetStandard={setStdFor} />
       {stdFor && <StandardModal place={stdFor} known={standards?.places} toast={toast} onClose={() => setStdFor(null)} />}
     </Modal>
   );

@@ -46,8 +46,8 @@ page key `technologists`.
   department for the first cooling room), from 18 Dec `meat` («Гўшт
   маҳсулотлари» / «Мясные продукты», the freezer 0.12's) and `pizza` («П/ф
   пицца и самса», the freezer 0.10's), blocks `A` · `B` (printed «Б» in ru / uz_cyrl, as the source app wrote
-  it), floors `0 · 1 · 2`. A camera is free text (≤ 80), picked from the
-  cameras known at that place or typed new.
+  it), floors `0 · 1 · 2`. A camera is PICKED from the cooling rooms' register
+  (from 22 Dec, below) or, when it is not on it, typed (free text, ≤ 80).
 - **A temperature** is −100…100 with at most one decimal; a comma is a point.
   On a phone the sign is its own toggle (iOS's decimal keypad has no minus) and
   starts on «−» for a camera whose standard is below zero.
@@ -275,9 +275,9 @@ row «Sovutish kameralari» (icon `Refrigerator`, after «Kamera standartlari»)
 
 **The operator's rulings, 16 Dec** (asked before building):
 
-- **The list stands ALONE.** «Yangi o'lchov»'s camera field is NOT fed from it
-  — still free text, its suggestions still the cameras the journal and the
-  standards hold. So a reading belongs to a room only when its department ·
+- **The list stood ALONE until 22 Dec** («Yangi o'lchov»'s camera field was
+  free text only) — REVERSED: «marazilka tanlanadigan bo'lishi kk». The form
+  now picks its room from this list, see «Picking the room» below. A reading belongs to a room only when its department ·
   block · floor · camera are the room's EXACTLY (the camera name as typed).
 - **A room's range judges its readings.** A room carries `low` … `high` (the
   sticker's «+2 +4»); a reading at its place is fine inside it, the edges
@@ -293,6 +293,23 @@ row «Sovutish kameralari» (icon `Refrigerator`, after «Kamera standartlari»)
 - **«0.11» is the room's number, «8011» the cell that works it** — printed as
   a `CellLink` to `/cells/:id` when the code names an ACTIVE cell, as plain
   text otherwise.
+
+**Picking the room (2026-12-22)** — on «Yangi o'lchov» and in the journal's
+correction dialog (`techShared.PlaceFields` given `rooms`, which are
+`GET /standards`' `ranges` — now with `number` and `cell_code`):
+
+- The camera field comes FIRST and lists every room of the register under
+  «Blok · qavat» captions, each as «1.14 · Морозильная камера №12» with its
+  department under it; the search takes the number, the name, the department
+  and the cell code. ONE pick fills department, block and floor, and the room's
+  range shows at once. Options are keyed by the whole place — rooms share names.
+- A department with a single room picks that room; one with several brings
+  its own rooms to the top. Moving a picked room's department, block or floor
+  by hand clears the camera unless a room of that name stands there.
+- A camera that is NOT on the register is still typed («+ «…»»). The offer to
+  write a new one is hidden while the search matches a room's number,
+  department or cell, so «1.14» never becomes a camera called «1.14».
+- The room form and the standard dialog keep the plain fields (no `rooms`).
 
 **The data** — `tech_rooms` (department, block, floor, camera, `number`,
 `cell_code`, `low`, `high`, `version`, who changed it last; one room per place,

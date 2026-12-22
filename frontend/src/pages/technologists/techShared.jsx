@@ -22,7 +22,7 @@ import { saveBlob } from "../../utils/exportXlsx";
 import api from "../../utils/api";
 import {
   API, BLOCKS, DEPTS, FLOORS, HUE, KIND_HUE, MAX_BYTES, MAX_FILES, SLOTS, STATE_HUE, STATUS_HUE, asNum,
-  errorText, fill, fmtDate, fmtStd, inputCls, inputStyle, redInk, useBlobUrl, usePlace, useT, useTechRefresh,
+  errorText, fill, fmtDate, fmtStd, inputCls, inputStyle, placeKey, placeOf, redInk, useBlobUrl, usePlace, useT, useTechRefresh,
 } from "./techUtil";
 
 export function Chip({ hue, children, title }) {
@@ -157,32 +157,96 @@ export function TempField({ value, onChange, label, error, hint, required = true
 // ── the place fields ──────────────────────────────────────────────────────────
 
 /** department · block · floor · camera — the camera picked from those known
- * at the place, or a new one typed. */
-export function PlaceFields({ place, setPlace, known, errors = {} }) {
+ * at the place, or a new one typed.
+ *
+ * `rooms` (the reading form, 2026-12-22) is the «Sovutish kameralari» register:
+ * the camera field comes FIRST and offers every room of the plant, and one pick
+ * fills the whole place. A department with a single room picks it too. A camera
+ * that is not on the register is still typed by hand. */
+export function PlaceFields({ place, setPlace, known, rooms, errors = {} }) {
   const T = useT();
   const P = usePlace();
-  const set = (patch) => setPlace({ ...place, ...patch });
+  const register = !!rooms?.length;
+  const at = (r, p) => placeKey(r) === placeKey(p);
+  const picked = (rooms || []).some((r) => at(r, place));
+
+  const set = (patch) => {
+    const next = { ...place, ...patch };
+    if (!register || "camera" in patch) { setPlace(next); return; }
+    const own = rooms.filter((r) => r.department === next.department);
+    if ("department" in patch && own.length === 1) { setPlace(placeOf(own[0])); return; }
+    // The room's name belongs to the room: moved off its place, it names nothing.
+    if (picked && !rooms.some((r) => at(r, next))) next.camera = "";
+    setPlace(next);
+  };
+
   const cams = useMemo(() => {
-    const at = (known || []).filter((p) => p.department === place.department && p.block === place.block
+    const here = (known || []).filter((p) => p.department === place.department && p.block === place.block
       && p.floor === place.floor).map((p) => p.camera);
-    if (place.camera && !at.includes(place.camera)) at.push(place.camera);
-    return [...new Set(at)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (place.camera && !here.includes(place.camera)) here.push(place.camera);
+    return [...new Set(here)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [known, place]);
+
+  // Every option is a whole PLACE: the rooms share names («Морозильная камера»).
+  const options = useMemo(() => {
+    const room = (r, group) => {
+      const name = [r.number, P.camera(r.camera)].filter(Boolean).join(" · ");
+      const dept = P.dept(r.department);
+      return {
+        value: placeKey(r), group, short: name,
+        title: [name, dept, r.cell_code].filter(Boolean).join(" · "),
+        label: <>
+          <span className="block truncate font-medium">{name}</span>
+          <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{dept}</span>
+        </>,
+      };
+    };
+    const list = rooms || [];
+    const taken = new Set(list.map(placeKey));
+    // A department chosen first brings its own rooms to the top.
+    const own = place.department && !place.camera ? list.filter((r) => r.department === place.department) : [];
+    return [
+      ...own.map((r) => room(r, P.dept(r.department))),
+      ...cams.map((c) => ({ ...place, camera: c })).filter((p) => !taken.has(placeKey(p)))
+        .map((p) => ({ value: placeKey(p), label: P.camera(p.camera), group: register ? T.typedCams : undefined })),
+      ...list.filter((r) => !own.includes(r))
+        .map((r) => room(r, `${T.block} ${P.block(r.block)} · ${P.floor(r.floor)}`)),
+    ];
+  }, [rooms, cams, place, P, T, register]);
+
+  // A search that found a room (its number, department, cell) never offers to
+  // write the same text as a new camera.
+  const createLabel = (q) => {
+    const low = q.toLowerCase();
+    if (!low || cams.some((c) => c.toLowerCase() === low)) return null;
+    if ((rooms || []).some((r) => [r.number, r.cell_code, P.dept(r.department)]
+      .some((v) => v && v.toLowerCase().includes(low)))) return null;
+    return `+ «${q}»`;
+  };
+
+  const camera = (
+    <FormField label={T.camera} required error={errors.camera}>
+      <StyledSelect value={place.camera ? placeKey(place) : ""} searchable creatable
+        placeholder={register ? T.cameraPick : T.cameraPh}
+        searchPlaceholder={register ? T.cameraFind : T.cameraPh}
+        options={options} createLabel={createLabel}
+        onCreate={(q) => q && set({ camera: q.split(/\s+/).filter(Boolean).join(" ").slice(0, 80) })}
+        onChange={(v) => {
+          const r = (rooms || []).find((x) => placeKey(x) === v);
+          if (r) setPlace(placeOf(r));
+          else set({ camera: cams.find((c) => placeKey({ ...place, camera: c }) === v) || "" });
+        }} />
+    </FormField>
+  );
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {register && camera}
       <FormField label={T.dept} required error={errors.department}>
         <StyledSelect value={place.department} placeholder={T.dept}
           options={DEPTS.map((d) => ({ value: d, label: P.dept(d) }))}
           onChange={(v) => set({ department: v })} />
       </FormField>
-      <FormField label={T.camera} required error={errors.camera}>
-        <StyledSelect value={place.camera} placeholder={T.cameraPh} searchable creatable
-          searchPlaceholder={T.cameraPh}
-          options={cams.map((c) => ({ value: c, label: P.camera(c) }))}
-          createLabel={(q) => (q && !cams.some((c) => c.toLowerCase() === q.toLowerCase()) ? `+ «${q}»` : null)}
-          onCreate={(q) => set({ camera: q.split(/\s+/).filter(Boolean).join(" ").slice(0, 80) })}
-          onChange={(v) => set({ camera: v })} />
-      </FormField>
+      {!register && camera}
       <FormField label={T.block} required>
         <SegmentedToggle fill value={place.block} onChange={(v) => set({ block: v })}
           options={BLOCKS.map((b) => [b, P.block(b)])} ariaLabel={T.block} />
@@ -361,13 +425,13 @@ function FormHead({ n, children }) {
 }
 
 /** The form's fields, laid out — `f` is `useReadingForm`'s answer (techUtil). */
-export function ReadingFields({ f, known, onSetStandard, sections = true }) {
+export function ReadingFields({ f, known, rooms, onSetStandard, sections = true }) {
   const T = useT();
   return (
     <div className="space-y-4">
       <div className="space-y-3">
         {sections && <FormHead n="01">{T.secPlace}</FormHead>}
-        <PlaceFields place={f.place} setPlace={f.setPlace} known={known} errors={f.errors} />
+        <PlaceFields place={f.place} setPlace={f.setPlace} known={known} rooms={rooms} errors={f.errors} />
       </div>
       <div className="space-y-3">
         {sections && <FormHead n="02">{T.secTime}</FormHead>}
@@ -394,7 +458,7 @@ export function ReadingFields({ f, known, onSetStandard, sections = true }) {
         <div className="flex flex-wrap items-center gap-2 text-xs rounded-xl px-3 py-2"
           style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
           <Thermometer size={14} style={{ color: "var(--text-3)" }} />
-          {f.bounds != null ? <span>{fill(T.stdIs, { v: fmtStd(f.std) })}</span> : <span>{T.stdNone}</span>}
+          {f.bounds != null ? <span>{fill(T.stdIs, { v: fmtStd(f.std) })}</span> : <span>{f.place.camera ? T.stdNone : T.cameraPick}</span>}
           {f.bounds == null && f.place.department && f.place.camera && onSetStandard && (
             <Button size="sm" variant="secondary" className="ml-auto" onClick={() => onSetStandard({ ...f.place })}>{T.stdSet}</Button>
           )}
