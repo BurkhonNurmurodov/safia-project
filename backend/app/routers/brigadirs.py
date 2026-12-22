@@ -275,7 +275,12 @@ def list_all_managers(db: Session = Depends(get_db), payload: dict = Depends(req
     if plant is not None:
         q = q.filter(Manager.id.in_(plant or [factory_scope.NO_UNIT]))
     rows = q.order_by(Manager.name).all()
-    return [{"manager_id": r.id, "name": r.name, "shift": r.shift,
+    # `label` is what a picker prints: the name, with the shift on it for a
+    # person who runs a unit on each (two options must not read the same).
+    # `name` stays the bare name — pages match rows by it.
+    labels = unit_twins.shift_labels(db)
+    return [{"manager_id": r.id, "name": r.name, "label": labels.get(r.id, r.name),
+             "shift": r.shift,
              "factory_id": r.factory_id, "zagruzka_on": bool(r.zagruzka_on)}
             for r in rows]
 

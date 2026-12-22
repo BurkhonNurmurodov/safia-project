@@ -41,7 +41,7 @@ from typing import Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.models import Cell, CellOjidaniyaInterval, Manager, RoleProfile
-from app.services import cell_archive, cell_links, idle_intervals, idle_source
+from app.services import cell_archive, cell_links, idle_intervals, idle_source, unit_twins
 from app.services.sheets_reader import OJIDANIYA_ONLY_CATS
 
 GRAINS = ("cell", "unit", "event")
@@ -111,6 +111,7 @@ def build(db: Session, manager_ids: Iterable[int], date_from: date, date_to: dat
     grain = grain if grain in GRAINS else "cell"
     ids = [int(m) for m in manager_ids]
     managers = {m.id: m for m in db.query(Manager).filter(Manager.id.in_(ids)).all()} if ids else {}
+    labels = unit_twins.shift_labels(db) if ids else {}    # a person's two units, told apart
     empty = {"grain": grain, "points": [], "sheet_days": 0, "capped": 0,
              "totals": {"minutes": 0, "unplaced": 0, "person_min": 0.0, "points": 0}}
     if not managers:
@@ -188,7 +189,7 @@ def build(db: Session, manager_ids: Iterable[int], date_from: date, date_to: dat
                 "key": f"e{e.id}",
                 "id": e.id,
                 "manager_id": mid,
-                "manager": managers[mid].name,
+                "manager": labels.get(mid, managers[mid].name),
                 "cell_id": c.id,
                 "code": c.verifix_code,
                 "leader": leaders.get(c.leader_id),
@@ -230,7 +231,7 @@ def build(db: Session, manager_ids: Iterable[int], date_from: date, date_to: dat
             else:
                 mid, cat = key
                 o.update({"key": f"u{mid}|{cat}"})
-            o.update({"manager_id": mid, "manager": managers[mid].name,
+            o.update({"manager_id": mid, "manager": labels.get(mid, managers[mid].name),
                       "shift": managers[mid].shift, "category": cat})
             points.append(o)
         points.sort(key=lambda p: -p["person_min"])

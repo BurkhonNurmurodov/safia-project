@@ -845,10 +845,20 @@ export default function IdleCell() {
   // A unit whose загрузка is switched off is not offered (a locked viewer keeps their own).
   const supervisors = useMemo(
     () => (supData ?? []).filter((s) => locked || s.zagruzka_on !== false), [supData, locked]);
+  // A locked viewer has no shift filter, so one left in this browser by another
+  // profile must not narrow their list.
   const shiftSupervisors = useMemo(
-    () => supervisors.filter((s) => shiftTab === "all" || s.shift === shiftTab),
-    [supervisors, shiftTab],
+    () => supervisors.filter((s) => locked || shiftTab === "all" || s.shift === shiftTab),
+    [supervisors, shiftTab, locked],
   );
+  // A brigadir with a unit on EACH shift (backend `unit_twins` — Artikova
+  // Masuda, whose night team A1280 is a unit of its own): the server lists both,
+  // and «1-smena / 2-smena» beside the day picks which one the page works on.
+  // Named by shift; by the brigadir where two of them share one.
+  const ownUnits = locked && supervisors.length > 1 ? supervisors : [];
+  const unitLabel = (s) =>
+    [1, 2].includes(s.shift) && ownUnits.filter((o) => o.shift === s.shift).length === 1
+      ? t(`idleCell.shift${s.shift}`) : tl(s.name);
 
   // `isPending`, never `isFetching`: a BACKGROUND refetch must leave the list
   // standing. Swapping it for skeletons unmounts every CellCard, and `open`
@@ -868,10 +878,10 @@ export default function IdleCell() {
   // "no brigadir picked" as ALL brigadirs rather than an empty page.
   const factCells = useMemo(() => {
     let list = factAll.map(asIdleCell);
-    if (shiftTab !== "all") list = list.filter((c) => c.shift === shiftTab);
+    if (!locked && shiftTab !== "all") list = list.filter((c) => c.shift === shiftTab);
     if (supervisorId != null) list = list.filter((c) => c.manager_id === supervisorId);
     return list;
-  }, [factAll, shiftTab, supervisorId]);
+  }, [factAll, shiftTab, supervisorId, locked]);
 
   // All tabs feed the same leader → cell chain below.
   const cells = isPeren ? factCells : (cellsData?.cells ?? []);
@@ -961,7 +971,10 @@ export default function IdleCell() {
     // viewer whose scope IS one unit, where it would be the same list under a
     // word implying breadth they do not have. So a locked viewer adopts on
     // every tab; an admin keeps «all» there.
-    const only = (!isPeren || locked) && shiftSupervisors.length === 1 ? shiftSupervisors[0].id : null;
+    // Two units of one's own: open on the profile's, never on «pick one».
+    const only = locked && shiftSupervisors.length > 1
+      ? (shiftSupervisors.find((s) => s.id === auth?.role_id) || shiftSupervisors[0]).id
+      : (!isPeren || locked) && shiftSupervisors.length === 1 ? shiftSupervisors[0].id : null;
     if (supervisorId === only) return;
     setSupervisorId(only);
     setLeaderId("");
@@ -1078,6 +1091,11 @@ export default function IdleCell() {
             refuses a future date, so a row filed there could never be locked
             with its day. The API refuses one too — this is the poka-yoke. */}
         <DayStepper value={date} onChange={setDate} />
+        {ownUnits.length > 1 && <SegmentedToggle
+          value={supervisorId}
+          onChange={(v) => { setSupervisorId(v); setLeaderId(""); setSelectedCellIds([]); }}
+          options={ownUnits.map((s) => [s.id, unitLabel(s)])}
+        />}
         {!locked && <StyledSelect
           value={supervisorId != null ? String(supervisorId) : ""}
           onChange={(v) => { setSupervisorId(v ? Number(v) : null); setLeaderId(""); setSelectedCellIds([]); }}

@@ -50,7 +50,7 @@ from app.database import get_db
 from app.models import Cell, CellOjidaniyaInterval, IdleCategorySolution, Manager
 from app.capabilities import page_admin
 from app.permissions import _oauth2, require_page
-from app.services import action_log, idle_intervals, idle_scope
+from app.services import action_log, idle_intervals, idle_scope, unit_twins
 from app.services.factory_scope import empty_scope, plants_query, scoped_manager_ids
 
 router = APIRouter(prefix="/api/idle-solutions", tags=["idle-solutions"])
@@ -232,13 +232,25 @@ def _may_write(db: Session, payload: dict, category: str) -> bool:
     return bool(viewer and owner and viewer == owner)
 
 
-def _own_unit(payload: dict, manager_id: List[int]) -> List[int]:
-    """A supervisor (brigadir) reads ONLY their own unit's problems — whatever
-    brigadirs they pick; a supervisor with no unit reads nothing."""
+def _own_unit(db: Session, payload: dict, manager_id: List[int]) -> List[int]:
+    """A supervisor (brigadir) reads ONLY their own unit's problems — both units
+    of one who runs a unit on each shift (`unit_twins`) — whatever brigadirs
+    they pick; a supervisor with no unit reads nothing."""
     if payload.get("role") == "supervisor":
         mine = payload.get("role_id")
-        return [mine] if mine is not None else [-1]
+        return unit_twins.with_twins(db, [mine]) if mine is not None else [-1]
     return manager_id
+
+
+def _authors(db: Session, payload: dict, viewer: Optional[str]) -> set:
+    """The profile keys whose answers are this reader's own: their profile and,
+    for a brigadir with a unit on each shift, the other unit's — one person,
+    who writes from one login about both units."""
+    out = {viewer} if viewer else set()
+    if payload.get("role") == "supervisor" and payload.get("role_id"):
+        out |= {identity.profile_key("supervisor", u)
+                for u in unit_twins.with_twins(db, [payload["role_id"]])}
+    return out
 
 
 def _scope_units(db: Session, payload: dict, shift: Optional[int],
@@ -423,7 +435,7 @@ def _plan_stops(db: Session, plans: list, unit_ids: set, in_view: set) -> dict[i
 def waiting(db: Session, payload: dict, today: Optional[date] = None, *,
             shift: Optional[int] = None, manager_id: Optional[List[int]] = None,
             factory: Optional[int] = None, read: Optional[tuple] = None,
-            since: Optional[date] = None) -> Optional[dict]:
+            since: Optional[date] = None, only: Optional[int] = None) -> Optional[dict]:
     """What waits on THIS reader — the page's «Sizni kutmoqda» list, the number
     on the menu row and the daily reminder are this one answer.
 
@@ -444,7 +456,8 @@ def waiting(db: Session, payload: dict, today: Optional[date] = None, *,
     The filters are the page's own (an owner narrowing to one brigadir narrows
     this list too); the menu number and the reminder pass none. `read` =
     (from, to, rows): the stops a caller already read under the same filters,
-    reused when they cover the window. `payload` needs only `role` and
+    reused when they cover the window. `only` keeps ONE unit of the reader's —
+    the managers' digest names a brigadir's two units apart. `payload` needs only `role` and
     `role_id`, so the reminder asks for a profile nobody is logged in as.
     """
     from app.services.leader_bot import _in_ids
@@ -457,11 +470,14 @@ def waiting(db: Session, payload: dict, today: Optional[date] = None, *,
     viewer = identity.viewer_profile_key(db, payload)
     if not viewer:
         return None
+    authors = _authors(db, payload, viewer)
     a = today - timedelta(days=REMIND_DAYS - 1)
     if since is not None:
         a = max(a, since)
     units = {u.id for u in _scope_units(
-        db, payload, shift, _own_unit(payload, list(manager_id or [])), factory)}
+        db, payload, shift, _own_unit(db, payload, list(manager_id or [])), factory)}
+    if only is not None:
+        units &= {only}
     in_view = _in_view(idle_scope.viewer_categories(db, payload))
 
     rows: list = []
@@ -476,10 +492,10 @@ def waiting(db: Session, payload: dict, today: Optional[date] = None, *,
     answered: set = set()
     if by_id:
         answered = {eid for (eid,) in db.query(IdleCategorySolution.event_id).filter(
-            IdleCategorySolution.author_key == viewer,
+            IdleCategorySolution.author_key.in_(authors),
             _in_ids(IdleCategorySolution.event_id, list(by_id))).all()}
     late = db.query(IdleCategorySolution).filter(
-        IdleCategorySolution.author_key == viewer,
+        IdleCategorySolution.author_key.in_(authors),
         IdleCategorySolution.event_id.isnot(None),
         IdleCategorySolution.status != "done",
         IdleCategorySolution.due_date < today,
@@ -525,7 +541,7 @@ def analysis(
     _reader_only(payload, db)
     is_admin = page_admin(db, payload, ADMIN_PAGE)
     if not is_admin:        # an admin's view reaches every unit
-        manager_id = _own_unit(payload, manager_id)
+        manager_id = _own_unit(db, payload, manager_id)
     date_from, date_to = _period(date_from, date_to)
 
     mrows, lock = _minute_rows(db, payload, date_from, date_to, shift, manager_id, factory)
@@ -665,11 +681,12 @@ def stops(
     _reader_only(payload, db)
     is_admin = page_admin(db, payload, ADMIN_PAGE)
     if not is_admin:        # an admin's view reaches every unit
-        manager_id = _own_unit(payload, manager_id)
+        manager_id = _own_unit(db, payload, manager_id)
     d_from, d_to = _period(date_from, date_to)
 
     units = _scope_units(db, payload, shift, manager_id, factory)
-    names = {u.id: u.name for u in units}
+    labels_ = unit_twins.shift_labels(db)       # «· 1-smena» on a person's two units
+    names = {u.id: labels_.get(u.id, u.name) for u in units}
     lock = idle_scope.viewer_categories(db, payload)
     in_view = _in_view(lock)
 
@@ -685,6 +702,7 @@ def stops(
         shown.setdefault(s["id"], s)
 
     viewer = identity.viewer_profile_key(db, payload)
+    authors = _authors(db, payload, viewer)
     by_event: dict[int, list] = {}
     legacy = []         # the older cause- and brigadir-wide rows: no stop to sit under
     for r in _solutions(db, list(shown)):
@@ -696,7 +714,13 @@ def stops(
         es = by_event.get(s["id"], [])
         s["solutions"] = [_item(i, viewer, is_admin, today) for i in es]
         s["state"] = _state(es)
-        s["mine"] = any(viewer and i.author_key == viewer for i in es)
+        s["mine"] = any(i.author_key in authors for i in es)
+
+    own_shifts: list = []
+    if payload.get("role") == "supervisor" and not is_admin:
+        own_shifts = sorted({m.shift for m in unit_twins.twins(db, payload.get("role_id"))
+                             if m.shift})
+        own_shifts = own_shifts if len(own_shifts) > 1 else []
 
     mrows, _ = _minute_rows(db, payload, d_from, d_to, shift, manager_id, factory)
     labels = idle_scope.owner_labels(db)
@@ -717,8 +741,11 @@ def stops(
             "written": todo["written"], "written_rows": todo["written_rows"],
         },
         # named once each, not on every stop
-        "units": {str(u.id): {"manager_name": u.name, "shift": u.shift}
+        "units": {str(u.id): {"manager_name": names[u.id], "shift": u.shift}
                   for u in units if u.id in with_stops},
+        # The shifts of a brigadir with a unit on each — their own shift filter;
+        # empty for everybody else.
+        "own_shifts": own_shifts,
         "owners": {c: labels[c] for c in seen if c in labels},
         "no_owner": [c for c in seen if c not in labels],
         "total_minutes": round(_aggregate(mrows)["total"], 1),
@@ -889,7 +916,8 @@ def analytics(
     asof = min(today, stops_to)
     # Every unit in reach, with minutes in the period or without: the stops are
     # exactly the «Muammolar» tab's (`stops()`), so the two tabs count alike.
-    names = {u.id: {"manager_id": u.id, "manager_name": u.name, "shift": u.shift}
+    labels_ = unit_twins.shift_labels(db)
+    names = {u.id: {"manager_id": u.id, "manager_name": labels_.get(u.id, u.name), "shift": u.shift}
              for u in _scope_units(db, payload, shift, manager_id, factory)}
     filed = _stops(db, list(names), d_from, stops_to)
     in_view = _in_view(lock)
@@ -1158,7 +1186,7 @@ def _stop_in_reach(db: Session, payload: dict, body: SolutionBody) -> tuple[str,
 
     role = payload.get("role")
     admin = page_admin(db, payload, ADMIN_PAGE)     # an admin answers any stop in reach
-    if not admin and role == "supervisor" and payload.get("role_id") != unit:
+    if not admin and role == "supervisor" and unit not in _own_unit(db, payload, []):
         raise HTTPException(status_code=403, detail="out_of_scope")
     if not admin and role == idle_scope.OWNER_ROLE and ev.category not in (
             idle_scope.viewer_categories(db, payload) or []):

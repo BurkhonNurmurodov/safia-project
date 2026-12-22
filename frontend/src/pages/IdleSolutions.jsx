@@ -79,7 +79,7 @@ export default function IdleSolutions() {
   const scopedSupervisors = useFactorySupervisors(allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true });
   const supOptions = useMemo(
     () => [...scopedSupervisors]
-      .map((b) => ({ value: String(b.manager_id), label: tl(b.name) }))
+      .map((b) => ({ value: String(b.manager_id), label: tl(b.label || b.name) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
     [scopedSupervisors, tl]);
 
@@ -93,6 +93,12 @@ export default function IdleSolutions() {
     queryFn: () => api.get("/api/idle-solutions/analytics", { params: fparams }).then((r) => r.data),
     enabled: ready && view === "analytics",
   });
+  // A brigadir with a unit on EACH shift (backend `unit_twins`) reads both here,
+  // so they get the shift filter. Kept while the next pick loads, or the control
+  // just pressed would leave the bar under the finger.
+  const [ownShifts, setOwnShifts] = useState([]);
+  if (data?.own_shifts && data.own_shifts.join() !== ownShifts.join()) setOwnShifts(data.own_shifts);
+  const twoShifts = isSupervisor && ownShifts.length > 1;
   // A payload of another shape — the server still on the release before this
   // one, for the seconds a deploy takes — is a read that failed, never a crash.
   const stopsOk = Array.isArray(data?.stops);
@@ -136,7 +142,7 @@ export default function IdleSolutions() {
 
   const sections = [
     ...(factorySection ? [factorySection] : []),
-    ...(isSupervisor ? [] : [{
+    ...(isSupervisor && !twoShifts ? [] : [{
       key: "shift", icon: Clock, label: t("filter.shift"),
       active: shift != null, display: shift != null ? `S${shift}` : "",
       onClear: () => setShift(null),
@@ -144,7 +150,8 @@ export default function IdleSolutions() {
         <SegmentedToggle fill value={shift} onChange={setShift}
           options={[[null, t("filter.all") || "—"], [1, "S1"], [2, "S2"]]} />
       ),
-    }, {
+    }]),
+    ...(isSupervisor ? [] : [{
       key: "supervisor", icon: UserRound, label: t("tasks.colSupervisor"),
       active: brigadirIds.length > 0,
       display: brigadirIds.length === 1
@@ -202,7 +209,7 @@ export default function IdleSolutions() {
       ) : isLoading || !data ? (
         <div className="space-y-3"><SkeletonBlock className="h-28" /><SkeletonBlock className="h-96" /></div>
       ) : (
-        <SolutionStops T={T} data={data} label={label} isSupervisor={isSupervisor}
+        <SolutionStops T={T} data={data} label={label} isSupervisor={isSupervisor} twoShifts={twoShifts}
           cats={cats} cells={cells} listKey={JSON.stringify(fparams)} initialShow={startAll ? "all" : undefined}
           onClearFilters={() => { setCats([]); setCells([]); }} refresh={refresh} />
       )}

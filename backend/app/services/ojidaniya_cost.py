@@ -100,7 +100,7 @@ from sqlalchemy.orm import Session
 from app.models import (Cell, CellOjidaniyaInterval, HeadcountData, Manager,
                         RoleProfile)
 from app.services import (cell_archive, cell_links, idle_intervals, idle_source,
-                          zagruzka_source)
+                          unit_twins, zagruzka_source)
 from app.services.name_map import sheet_alias_map
 
 # One row per event on the entries modal; a category on one cell over a couple
@@ -138,7 +138,8 @@ def unit_headcount(db: Session, managers: dict,
     """
     if not managers:
         return {}
-    by_name = {m.name: mid for mid, m in managers.items() if m.name}
+    # Two units under one name: the sheet's days are the first (lowest) unit's.
+    by_name = {m.name: mid for mid, m in sorted(managers.items(), reverse=True) if m.name}
     alias = sheet_alias_map(db, by_name.keys())
     lo, hi = date_from.isoformat(), date_to.isoformat()
 
@@ -369,6 +370,7 @@ def build(db: Session, manager_ids: list[int], date_from: date, date_to: date,
     """
     managers = {m.id: m for m in db.query(Manager).filter(
         Manager.id.in_(manager_ids)).all()} if manager_ids else {}
+    names = unit_twins.shift_labels(db) if managers else {}   # a person's two units, told apart
     # Per-cell pricing only reaches days the typed headcount reaches.
     cell_from = max(date_from, zagruzka_source.ZAGRUZKA_FROM)
     # The units' cells by the current column (the option list stays that —
@@ -544,7 +546,7 @@ def build(db: Session, manager_ids: list[int], date_from: date, date_to: date,
             }]
         rows.append({
             "manager_id": mid,
-            "manager": m.name,
+            "manager": names.get(mid, m.name),
             "shift": m.shift,
             **_fold(cell_rows),
             "cells": cell_rows,
@@ -593,7 +595,7 @@ def build(db: Session, manager_ids: list[int], date_from: date, date_to: date,
                                 key=_rank)
                          + [c for c in cell_rows if c.get("pre")])
             mgr_rows.append({
-                "manager_id": mid, "manager": m.name, "shift": m.shift,
+                "manager_id": mid, "manager": names.get(mid, m.name), "shift": m.shift,
                 **_fold(cell_rows), "cells": cell_rows,
             })
         mgr_rows.sort(key=_rank)
@@ -607,7 +609,7 @@ def build(db: Session, manager_ids: list[int], date_from: date, date_to: date,
         "totals": _totals(rows, cat_rows, len(all_days)),
         "options": {
             "managers": sorted(
-                ({"id": m.id, "name": m.name, "shift": m.shift}
+                ({"id": m.id, "name": names.get(m.id, m.name), "shift": m.shift}
                  for m in managers.values()),
                 key=lambda r: (r["name"] or "").lower()),
             "cells": sorted(

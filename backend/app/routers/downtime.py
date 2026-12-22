@@ -20,7 +20,7 @@ from app.services.factory_scope import empty_scope, plants_query, PlantsField, s
 
 from app.services import (action_log, deck_narrative, idle_intervals, idle_scope,
                           idle_source, ojidaniya_bubbles, ojidaniya_cost, ojidaniya_deck,
-                          ojidaniya_matrix, report_week, wage_rate,
+                          ojidaniya_matrix, report_week, unit_twins, wage_rate,
                           zagruzka_source)
 from app.xlsx_delivery import PPTX_MIME, deliver_file, deliver_xlsx
 from app.services.ojidaniya_export import (build_cost_workbook,
@@ -195,8 +195,14 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
     # first one's days and then fail on them (a KeyError that took the whole
     # page down, 2026-12-18). The sheet speaks names, so each unit starts from
     # its OWN copy of its name's sheet days.
+    # …its first unit alone, that is: the sheet ended before anybody ran two, so
+    # a twin made later has no sheet days (they would count twice).
+    labels = unit_twins.shift_labels(db)
+    younger = unit_twins.younger_twins(db) if labels else set()
+
     def _per_unit(by_name: dict) -> dict[int, dict]:
-        return {m.id: dict(by_name.get(m.name, {})) for m in managers}
+        return {m.id: {} if m.id in younger else dict(by_name.get(m.name, {}))
+                for m in managers}
 
     dt_total = _per_unit(sh_total)
     dt_by_cat = _per_unit(sh_by_cat)
@@ -309,7 +315,10 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
                 # sheet spells brigadirs in two alphabets, so a name is not an
                 # address. Additive: every earlier consumer reads the name.
                 "manager_id": mgr.id,
-                "manager_name": mgr.name,
+                # A person's two units read «Name · 1-smena» / «· 2-smena»
+                # (`unit_twins.shift_labels`, as on /zagruzka), so everything
+                # that groups by this name shows each unit on a row of its own.
+                "manager_name": labels.get(mgr.id, mgr.name),
                 "shift": mgr.shift,
                 "date": d_str,
                 # Which source answered this day — the cells' interval model or
@@ -361,7 +370,7 @@ def _downtime(db: Session, payload: dict, date_from: date, date_to: date,
         # The scope itself, not the units that filed — a brigadir who reported
         # nothing all month is still a brigadir the matrix owes a row.
         out["managers"] = [
-            {"manager_id": m.id, "manager_name": m.name, "shift": m.shift}
+            {"manager_id": m.id, "manager_name": labels.get(m.id, m.name), "shift": m.shift}
             for m in sorted(managers, key=lambda m: m.name or "")
         ]
     return out
@@ -577,14 +586,15 @@ def get_downtime_cell_detail(
 
     cat_scope = idle_scope.resolve_cats(db, payload, cats)
     if idle_scope.empty_scope(cat_scope):
-        return {"manager_id": manager_id, "manager_name": mgr.name,
+        return {"manager_id": manager_id,
+                "manager_name": unit_twins.shift_labels(db).get(mgr.id, mgr.name),
                 "shift": mgr.shift, "cells_days": [], "days": {}}
     detail = _cell_detail(db, manager_id, date_from, date_to, stopped, kpi_only,
                           cat_scope or [])
     _attach_solutions(db, payload, detail)
     return {
         "manager_id": manager_id,
-        "manager_name": mgr.name,
+        "manager_name": unit_twins.shift_labels(db).get(mgr.id, mgr.name),
         "shift": mgr.shift,
         **detail,
     }
@@ -1202,6 +1212,7 @@ def _deck_events(db: Session, managers: list[Manager],
     """
     events: list[dict] = []
     cell_days: list[dict] = []
+    labels = unit_twins.shift_labels(db)       # the names `_downtime` prints
     for m in managers:
         for stopped in (True, False):
             detail = _cell_detail(db, m.id, d_from, d_to, stopped,
@@ -1211,7 +1222,8 @@ def _deck_events(db: Session, managers: list[Manager],
                 for c in cells:
                     cell_days.append({
                         "date": iso, "date_obj": d_obj, "cell": c["code"],
-                        "leader": c.get("leader"), "supervisor": m.name,
+                        "leader": c.get("leader"),
+                        "supervisor": labels.get(m.id, m.name),
                         "union_minutes": float(c["total"] or 0),
                         "sum_minutes": float(c["sum_min"] or 0),
                         "stopped": stopped,
@@ -1220,7 +1232,7 @@ def _deck_events(db: Session, managers: list[Manager],
                         events.append({
                             "date": iso, "date_obj": d_obj,
                             "cell": c["code"], "leader": c.get("leader"),
-                            "supervisor": m.name, "supervisor_id": m.id,
+                            "supervisor": labels.get(m.id, m.name), "supervisor_id": m.id,
                             "shift": m.shift, "category": iv["category"],
                             "start": iv["start"], "end": iv["end"],
                             "minutes": float(iv["minutes"] or 0),
@@ -1417,11 +1429,13 @@ def export_downtime_deck(
                      DECK_KPI_ONLY, factory.id)
     events, cell_days = _deck_events(db, managers, win[0], win[1])
 
+    labels = unit_twins.shift_labels(db)
     data = ojidaniya_deck.collect(
         cur=cur, prev=prev, events=events, cell_days=cell_days,
         win=win, prev_win=prev_win,
         factory_name=(factory.name_uz or factory.code or DECK_FACTORY),
-        supervisors=[{"id": m.id, "name": m.name, "shift": m.shift} for m in managers],
+        supervisors=[{"id": m.id, "name": labels.get(m.id, m.name), "shift": m.shift}
+                     for m in managers],
     )
 
     narrative = deck_narrative.write(data) if body.narrative else None

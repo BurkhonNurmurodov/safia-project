@@ -294,8 +294,10 @@ export default function Downtime() {
     allSupervisors, brigadirIds, setBrigadirIds, "manager_id", { loadOnly: true });
   const supOptions = useMemo(
     () => [...scopedSupervisors]
-      .sort((a, b) => tl(a.name).localeCompare(tl(b.name)))
-      .map((b) => ({ value: String(b.manager_id), label: tl(b.name) })),
+      .sort((a, b) => tl(a.label || a.name).localeCompare(tl(b.label || b.name)))
+      // `label` = the name, with the shift on it for a brigadir who runs a unit
+      // on each — two options must not read the same.
+      .map((b) => ({ value: String(b.manager_id), label: tl(b.label || b.name) })),
     [scopedSupervisors, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   // The inline dropdown mirrors the global brigadir filter: a single pick maps to
   // one id, "All" clears it. A multi-select made in the drawer shows as "All".
@@ -753,9 +755,9 @@ export default function Downtime() {
   // figure the BAR counted for that unit-day — with categories picked, the
   // picked categories' sum, otherwise the whole day — the same rule
   // `detailDates` above uses, so bars, matrix and modal state one thing.
-  // Keyed by manager NAME because that is what the backend's `summary` merges
-  // on: keying by id here would split a name two units answer to and the row
-  // totals would stop matching the bar beside them.
+  // Keyed by manager NAME because that is what the backend's `summary` groups
+  // by. A brigadir with a unit on each shift is two names there («… · 1-smena»,
+  // «… · 2-smena» — `unit_twins.shift_labels`), so each unit is its own row.
   const matrix = useMemo(() => {
     const per = {};
     const fleetByDate = {};
@@ -821,7 +823,7 @@ export default function Downtime() {
         catMeta[name] = { label: t(`downtime.cat.${code}.label`), color: catColor(name) };
       });
       const names = {};
-      allSupervisors.forEach((b) => { names[String(b.manager_id)] = tl(b.name); });
+      allSupervisors.forEach((b) => { names[String(b.manager_id)] = tl(b.label || b.name); });
       const title = t("downtime.mx.xlTitle");
       const where = await exportXlsx("/api/downtime/matrix.xlsx", {
         body: {
@@ -886,7 +888,7 @@ export default function Downtime() {
         };
       });
       const names = {};
-      allSupervisors.forEach((b) => { names[String(b.manager_id)] = tl(b.name); });
+      allSupervisors.forEach((b) => { names[String(b.manager_id)] = tl(b.label || b.name); });
       const title = t("downtime.xl.title");
       const where = await exportXlsx("/api/downtime/export.xlsx", {
         body: {

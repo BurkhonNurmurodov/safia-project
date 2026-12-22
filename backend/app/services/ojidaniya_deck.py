@@ -245,8 +245,14 @@ def short_name(name: str, width: float, size: float, *, font=BODY_FONT,
     ellipsis says the platform ran out of room, initials say who this is. The
     full name is used wherever it fits, then trailing parts become initials one
     at a time — the most informative form that fits wins — and a name still too
-    wide is left to `_text`, which can always trim it.
+    wide is left to `_text`, which can always trim it. The shift on a brigadir
+    who runs a unit on each («… · 2-smena», `unit_twins.shift_labels`) is kept
+    whole: it is what tells the two cards apart.
     """
+    who, dot, tag = (name or "").partition(" · ")
+    if dot:
+        room = width - deck_text.width_pt(dot + tag, size, font, bold) / 72.0
+        return short_name(who, room, size, font=font, bold=bold) + dot + tag
     parts = (name or "").split()
     if not parts:
         return ""

@@ -409,7 +409,7 @@ function Writer({ T, label, queue, lookup, units, owners, mineTexts, perm, isPen
   );
 }
 
-export default function SolutionStops({ T, data, label, isSupervisor, cats, cells, listKey, initialShow, onClearFilters, refresh }) {
+export default function SolutionStops({ T, data, label, isSupervisor, twoShifts, cats, cells, listKey, initialShow, onClearFilters, refresh }) {
   const { tl } = useTranslit();
   const navigate = useNavigate();
   const toast = useToast({ position: "bottom" });
@@ -476,8 +476,12 @@ export default function SolutionStops({ T, data, label, isSupervisor, cats, cell
 
   const notify = (message, tone) => toast.show(message, tone);
   const unitOf = (s) => {
-    const n = data.units?.[String(s.manager_id)]?.manager_name;
-    return n ? shortPerson(tl(n) || n) : "";
+    // «Name · 2-smena» for a brigadir with a unit on each shift — to that
+    // brigadir the shift is all that is worth saying.
+    const n = data.units?.[String(s.manager_id)]?.manager_name || "";
+    if (!isSupervisor) return n ? shortPerson(tl(n) || n) : "";
+    const tag = twoShifts ? n.split(" · ")[1] : "";
+    return tag ? tl(tag) || tag : "";
   };
   const dayLabel = (iso) => {
     const d = new Date(`${iso}T00:00:00`);
@@ -659,7 +663,7 @@ export default function SolutionStops({ T, data, label, isSupervisor, cats, cell
             </div>
             <ul>
               {g.items.map((s, i) => (
-                <StopRow key={s.id} T={T} s={s} label={label} unit={isSupervisor ? "" : unitOf(s)} perm={perm}
+                <StopRow key={s.id} T={T} s={s} label={label} unit={unitOf(s)} perm={perm}
                   // the big button: this reader's own answer is the one missing
                   asked={perm.write && (todo ? why.get(s.id) === "unanswered" : perm.expects && !s.mine)}
                   byline={byline} first={i === 0} onOpen={open} onDone={markDone} doneHere={doneHere} />
@@ -705,7 +709,7 @@ export default function SolutionStops({ T, data, label, isSupervisor, cats, cell
       {writer && (
         <Writer key={`sheet-${writer.n}`} T={T} label={label} queue={writer.queue} lookup={lookup} units={data.units || {}}
           owners={data.owners || {}} mineTexts={mineTexts} perm={perm} isPending={isPending} byline={byline}
-          showUnit={!isSupervisor} days={days} notify={notify} onClose={() => setWriter(null)}
+          showUnit={!isSupervisor || twoShifts} days={days} notify={notify} onClose={() => setWriter(null)}
           onSaved={(item) => wrote(item)} onChanged={(item) => wrote(item)} />
       )}
       {toast.node}

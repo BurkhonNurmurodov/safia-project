@@ -70,7 +70,7 @@ from app.permissions import require_page
 from app.security import require_auth
 from app.services import factory_scope
 from app.services import (action_log, cell_archive, cell_links, idle_intervals, idle_lock,
-                          idle_scope)
+                          idle_scope, unit_twins)
 from app.services.sheets_reader import CLEANERS_CATS
 from app import identity
 
@@ -119,6 +119,17 @@ def _require_unlocked(db: Session, payload: dict) -> None:
                             detail="Read-only: you answer for a category, not a cell")
 
 
+def _own_units(db: Session, payload: dict) -> Optional[list[int]]:
+    """`profile_unit_ids` of the caller — and, for a brigadir with a unit on
+    EACH shift, both of them (`unit_twins`; Artikova Masuda, 2026-12-22: her
+    login is her shift-1 unit, and her night cell stood on no list of hers).
+    None = not restricted by unit."""
+    units = profile_unit_ids(db, identity.viewer_profile_key(db, payload))
+    if units and payload.get("role") == "supervisor":
+        return unit_twins.with_twins(db, units)
+    return units
+
+
 def _scoped_cells(db: Session, payload: dict, *pages: str) -> list[Cell]:
     """Every cell the caller may see/enter, admins = all. Built generically so a
     future ``page.view.idle-cell`` grant to a supervisor/leader Just Works.
@@ -139,7 +150,7 @@ def _scoped_cells(db: Session, payload: dict, *pages: str) -> list[Cell]:
     if role == "leader":
         lpid = identity.viewer_leader_profile_id(db, payload)
         return q.filter(Cell.leader_id == lpid).all() if lpid else []
-    units = profile_unit_ids(db, identity.viewer_profile_key(db, payload))
+    units = _own_units(db, payload)
     if units is None:      # unrestricted-by-unit fallback (safety)
         return q.all()
     if not units:
@@ -194,7 +205,7 @@ def _reaches_unit(db: Session, payload: dict, unit_id: int) -> bool:
         return True
     if role == "leader":
         return False
-    units = profile_unit_ids(db, identity.viewer_profile_key(db, payload))
+    units = _own_units(db, payload)
     return units is None or unit_id in units
 
 
@@ -249,7 +260,7 @@ def _decider(db: Session, payload: dict) -> dict:
     # The cell's own brigadir. Resolved through the PROFILE, not the token's
     # role_id, because one brigadir profile may be held by several accounts.
     if role == "supervisor":
-        own = profile_unit_ids(db, identity.viewer_profile_key(db, payload))
+        own = _own_units(db, payload)
         if own:
             ctx["own_units"] = set(own)
 
@@ -257,7 +268,7 @@ def _decider(db: Session, payload: dict) -> dict:
     if scope == "all":
         ctx["all"] = True
     elif scope == "own":
-        granted = profile_unit_ids(db, identity.viewer_profile_key(db, payload))
+        granted = _own_units(db, payload)
         if granted:
             ctx["granted_units"] = set(granted)
     return ctx
@@ -585,13 +596,10 @@ def day_summary(
     if role not in ("admin", "top-manager") and not page_admin(db, payload, PAGE):
         if role != "supervisor":
             raise HTTPException(status_code=403, detail="Not allowed")
-        units = profile_unit_ids(db, identity.viewer_profile_key(db, payload)) or []
-        # …or the other unit of a brigadir with one on each shift, which she
-        # closes from /staff's «1-smena / 2-smena» switch (`unit_twins`).
-        if manager_id not in units:
-            from app.services import unit_twins
-            if manager_id not in unit_twins.twin_ids(db, payload.get("role_id")):
-                raise HTTPException(status_code=403, detail="Not your unit")
+        # Either unit of a brigadir with one on each shift: she closes both
+        # from /staff's «1-smena / 2-smena» switch.
+        if manager_id not in (_own_units(db, payload) or []):
+            raise HTTPException(status_code=403, detail="Not your unit")
 
     rows = db.query(CellOjidaniyaInterval).join(
         Cell, Cell.id == CellOjidaniyaInterval.cell_id,

@@ -1446,14 +1446,45 @@ answered 500, and the page read «no data» for every plant. Found 2026-12-18 on
 are not showing up»; production held ~30 approved waits and ~136 typed «Odam
 soni» a day all December.
 
-- **The day maps are keyed by the UNIT** (`manager_id`) from the sheet read on;
-  each unit starts from its own COPY of its name's sheet days (`_per_unit`), so
-  a twin can never drop or overwrite the other's.
-- **The page still draws ONE bar per name** — `summary` merges by name and
-  `Downtime.jsx`'s «Brigadir × kun» matrix keys by name on purpose; the twins'
-  rows and the «Toifalar bo'yicha» matrix (keyed by `manager_id`) show each
-  unit with its own shift.
+- **The day maps are keyed by the UNIT** (`manager_id`) from the sheet read on,
+  so a twin can never drop or overwrite the other's. The sheet's own days are
+  the FIRST unit's alone (`unit_twins.younger_twins`, 2026-12-22) — it ended
+  before anybody ran two, and a copy each counted them twice.
+- ~~The page still draws ONE bar per name~~ — **each unit is a bar and a row of
+  its own since 2026-12-22**, the next section.
 - `tests/test_downtime_twin_units.py` (Postgres) is the gate.
-- **Not fixed here**: `routers/brigadirs.py` (the загрузка's metrics) still keys
-  its ojidaniya day map by name — it does not fail, but the twin read last
-  overwrites the other's figure for the same day.
+- `routers/brigadirs.py` (the загрузка's metrics) kept its map by name until
+  2026-12-22 (`docs/zagruzka.md`, «One person's two units are two rows»).
+
+## A brigadir's shift-2 unit on every ojidaniya page (2026-12-22)
+
+The operator: «add A1280 team for Masuda Artikova to ojidaniya and everything
+related to it too for second shift». Her login is her shift-1 unit №2, and the
+ojidaniya pages read a supervisor's ONE unit — so cell 2812 (team A1280, unit
+№32) stood on no list of hers: she could neither file, correct nor answer a wait
+there, and everybody else saw both units as one bar. No data was written; it is
+the `unit_twins` rule (one person, a live unit on each shift, one plant) carried
+to these pages, so it holds for the next such brigadir too.
+
+- **«Ojidaniya kiritish» `/idle-cell`** (and the changeover fact, which shares
+  its scope — `_scoped_cells`): `idle_cell._own_units` is a supervisor's unit
+  plus its twins — reading, filing, correcting, deleting, the close dialog's
+  count. The page draws «1-smena / 2-smena» beside the day when a locked viewer
+  has more than one unit and opens on their own; each unit keeps its own day
+  lock. A closed day of the OTHER unit is re-opened by an admin, as before.
+- **«Kutish yechimlari»**: `_own_unit` returns both units, so the list, the menu
+  number and the daily reminder cover both (one reminder, in her shift-1 slot);
+  her answer counts whichever unit the stop is in (`_authors`). She gets the
+  shift filter (`own_shifts` in `/stops`) and each stop names its shift. The
+  shift-managers' digest reads one unit at a time (`waiting(only=…)`) and no
+  longer says nobody holds the shift-2 unit.
+- **`/downtime`** — bars, «Brigadir × kun», «Toifalar bo'yicha», «Xarajat»,
+  «Kutish xaritasi», every Excel and the weekly deck print «Artikova Masuda ·
+  1-smena» and «· 2-smena» (`unit_twins.shift_labels`, as on /zagruzka). The
+  merged bar's tap opened one unit's cells only. The brigadir pickers of
+  /downtime and /idle-solutions tell the two apart by `label` of
+  `/api/managers/all`; `name` there stays the bare name. `shortPerson` and the
+  deck's `short_name` never shorten the shift away.
+- **Minutes of the unit still need its people**: 2812's waits enter the unit's
+  figure only on a day «Odam soni» is typed for A1280 on «Zagruzka fayli» —
+  the rule of every unit.

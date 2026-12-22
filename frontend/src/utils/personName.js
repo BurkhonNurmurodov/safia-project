@@ -9,10 +9,15 @@
 // ONE definition — the ARC register's owner columns and the ARC analysis
 // charts both read it, and two spellings of «how a name shortens» is how a
 // chart row and the table cell it drills into stop looking like one person.
+//
+// A brigadir with a unit on each shift is «Artikova Masuda · 2-smena» (backend
+// `unit_twins.shift_labels`): the tag is what tells the two units apart, so it
+// is never shortened away.
 export const shortPerson = (name) => {
-  const p = String(name || "").trim().split(/\s+/).filter(Boolean);
-  if (p.length < 2) return p[0] || "";
-  return `${p[0][0].toUpperCase()}. ${p[1]}`;
+  const [who, ...tag] = String(name || "").split(" · ");
+  const p = who.trim().split(/\s+/).filter(Boolean);
+  const short = p.length < 2 ? p[0] || "" : `${p[0][0].toUpperCase()}. ${p[1]}`;
+  return [short, ...tag].filter(Boolean).join(" · ");
 };
 
 // The other way round — the SURNAME kept whole and the given name down to an

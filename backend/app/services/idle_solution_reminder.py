@@ -183,10 +183,12 @@ def behind(db: Session, today: date) -> list[dict]:
     out = []
     for m in db.query(Manager.id, Manager.name, Manager.shift).filter(Manager.archived.is_(False)).all():
         profile = identity.profile_key("supervisor", m.id)
+        # one unit at a time: a brigadir with a unit on each shift answers for
+        # both, and the digest names them apart (`unit_twins`)
         # only stops filed from the page's first day: the backlog from before it
         # is the brigadir's to clear, never a reason to report him
         w = waiting(db, {"role": "supervisor", "role_id": m.id}, today,
-                    since=open_day("supervisor"))
+                    since=open_day("supervisor"), only=m.id)
         if not w or not w["stops"]:
             continue
         plans = _plan_dates(db, profile, w)
@@ -198,7 +200,7 @@ def behind(db: Session, today: date) -> list[dict]:
         out.append({"manager_id": m.id, "name": m.name or f"#{m.id}", "shift": m.shift,
                     "stops": len(old), "overdue": sum(1 for _, why in old if why == "overdue"),
                     "since": min(d for d, _ in old),
-                    "held": bool(identity.profile_holders(db, profile))})
+                    "held": bool(identity.notice_holders(db, profile))})
     out.sort(key=lambda r: (-r["stops"], r["since"], r["name"]))
     return out
 
@@ -286,14 +288,19 @@ def _markup(lang: str):
 
 def _plan_dates(db: Session, profile: str, w: dict) -> dict:
     """Stop id → the date of the reader's own overdue plan on it (the earliest,
-    when a stop carries several)."""
+    when a stop carries several). A brigadir with a unit on each shift writes
+    about both from one login, so either unit's profile is theirs."""
     from app.models import IdleCategorySolution
+    from app.services import unit_twins
+    role, ref = identity.parse_profile_key(profile)
+    mine = [profile] + ([identity.profile_key("supervisor", u)
+                         for u in unit_twins.with_twins(db, [ref])] if role == "supervisor" else [])
     ids = [s["id"] for s, why in w["stops"] if why == "overdue"]
     if not ids:
         return {}
     out: dict = {}
     for eid, due in db.query(IdleCategorySolution.event_id, IdleCategorySolution.due_date).filter(
-            IdleCategorySolution.author_key == profile,
+            IdleCategorySolution.author_key.in_(mine),
             IdleCategorySolution.event_id.in_(ids),
             IdleCategorySolution.status != "done",
             IdleCategorySolution.due_date < w["to"]).all():
