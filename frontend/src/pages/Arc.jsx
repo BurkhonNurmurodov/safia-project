@@ -236,6 +236,7 @@ const readLinkScope = (q) => {
     arcl_branch: null,
     arcl_master2: null,
     arcl_source: null,
+    arcl_equipment: null,
     arcl_urgent: null,
     arcl_overdue: null,
     arcl_sap: null,
@@ -278,6 +279,10 @@ export default function Arc() {
   const [master, setMaster] = usePersistentState("arcl_master2", "");
   // Which app: "all" | "new" | "old".
   const [source, setSource] = usePersistentState("arcl_source", "all");
+  // The machine: "all" | "named" (an INV code or a name) | "unnamed" (IT's
+  // «Не найдено» that nothing could name) — what a row of «Uskunalar» on
+  // «Tahlil» opens (2026-12-22, `arc_legacy._machine`).
+  const [equipment, setEquipment] = usePersistentState("arcl_equipment", "all");
   // The org chain — shift → brigadir → leader → cell — carried onto IT's
   // tickets by the cell code. Brigadir and leader are multi-select and one of
   // their values is NO_OWNER, «Biriktirilmagan».
@@ -296,11 +301,14 @@ export default function Arc() {
   // «Tahlil» → «Ma'lumotlar»: a machine row on the «Uskunalar» card opens its
   // tickets — the text goes into the search box (visible, clearable), the
   // table comes back, and the page returns to the toggle so the reader lands
-  // on the list rather than wherever the card had scrolled them.
+  // on the list rather than wherever the card had scrolled them. The nameless
+  // row has no text to search by and sets the «Uskuna» filter instead (a chip,
+  // clearable), keeping the search the card was already read under.
   const modeRowRef = useRef(null);
-  const drillToList = (text) => {
-    if (!text) return;
-    setQ(String(text));
+  const drillToList = ({ q: text, equipment: eq } = {}) => {
+    if (!text && !eq) return;
+    if (text) setQ(String(text));
+    if (eq) setEquipment(eq);
     setMode("data");
     requestAnimationFrame(() => modeRowRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
@@ -338,6 +346,7 @@ export default function Arc() {
     ...(overdue !== "all" ? { overdue } : {}),
     ...(sap !== "all" ? { sap } : {}),
     ...(source !== "all" ? { source } : {}),
+    ...(equipment !== "all" ? { equipment } : {}),
     // The cells tab asks whose cell a ticket is on — a ticket whose warehouse
     // names none cannot answer, so that tab narrows to the ones that do, and
     // (unless lifted) to the cells an owner is on. Both ride the SHARED filter
@@ -347,7 +356,7 @@ export default function Arc() {
     ...(tab === "cells" && owner !== "all" ? { owner_scope: owner } : {}),
     q: q.trim() || undefined,
   }), [tab, owner, dateFrom, dateTo, state, statusSel, catSel, branch, master, cell, shift, sups, leaders,
-       urgent, overdue, sap, source, q]);
+       urgent, overdue, sap, source, equipment, q]);
   const sortParam = `${sort.key}:${sort.dir}`;
   const listParams = useMemo(
     () => ({ ...filters, page, page_size: PAGE_SIZE, sort: sortParam }),
@@ -749,6 +758,16 @@ export default function Arc() {
       ),
     },
     {
+      key: "equipment", icon: Cog, label: t("arcl.fEquipment"), group: grpWhat,
+      active: equipment !== "all",
+      display: equipment === "named" ? t("arcl.eqNamed") : equipment === "unnamed" ? t("arcl.eqUnnamed") : "",
+      onClear: () => setEquipment("all"),
+      render: () => (
+        <SegmentedToggle fill value={equipment} onChange={setEquipment}
+          options={[["all", t("general.all")], ["named", t("arcl.eqNamed")], ["unnamed", t("arcl.eqUnnamed")]]} />
+      ),
+    },
+    {
       key: "urgent", icon: Zap, label: t("arcl.fUrgent"), group: grpWhat,
       active: urgent !== "all", display: yesNoDisplay(urgent),
       onClear: () => setUrgent("all"),
@@ -779,7 +798,7 @@ export default function Arc() {
   ];
   const clearAll = () => {
     setBranch(""); setMaster(""); setState("all"); setStatusSel([]); setCatSel([]);
-    setUrgent("all"); setOverdue("all"); setSap("all"); setSource("all");
+    setUrgent("all"); setOverdue("all"); setSap("all"); setSource("all"); setEquipment("all");
     setShift(""); setSups([]); setLeaders([]); setCell("");
   };
 

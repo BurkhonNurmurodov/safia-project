@@ -102,6 +102,29 @@ def _it_name(col):
     return case((func.lower(v).in_(IT_NO_MACHINE), None), else_=v)
 
 
+def _machine(R) -> dict:
+    """What a register row says about its MACHINE — THE expressions «Uskunalar»
+    on «Tahlil» and the «Uskuna» filter share, so the card's rows and the list
+    they open are one set.
+
+    named   — an INV code or a name (IT's, else the register's for the code).
+    unnamed — a NAMELESS machine (2026-12-22, the operator: «there're still
+              nameless equipments and hiding them on charts isn't right»): IT's
+              app wrote its «Не найдено» placeholder and nothing names the
+              machine — no INV code, no register name. IT's own inventory
+              number may ride on it; alone it names nothing (see `_equipment`).
+              The old app never names a machine, so its rows are never here."""
+    code, inv, name = (_blank_null(R.equipment_code), _blank_null(R.inventory_number),
+                       _blank_null(R.equipment_name))
+    it_said = func.lower(func.btrim(R.raw["equipment_name"].astext))
+    return {
+        "code": code, "inv": inv, "name": name,
+        "named": or_(code.isnot(None), name.isnot(None)),
+        "unnamed": and_(R.id >= 0, it_said.in_(IT_NO_MACHINE),
+                        code.is_(None), name.is_(None)),
+    }
+
+
 def _register_names():
     """The «Uskunalar» register's name per INV code — «Uskuna nomi (Real)», else
     «(Doc)» — where every row holding that code agrees on one; a code two
@@ -297,6 +320,7 @@ def _filters(
     sap: str = Query("all"),
     state: str = Query("all"),
     source: str = Query("all"),
+    equipment: str = Query("all"),
     q: Optional[str] = Query(None),
     include_missing: bool = Query(False),
     cells_only: bool = Query(False),
@@ -306,7 +330,7 @@ def _filters(
             "category": category, "branch": branch, "master": master,
             "cell": cell, "shift": shift, "manager": manager, "leader": leader,
             "urgent": urgent, "overdue": overdue, "sap": sap, "state": state,
-            "source": source,
+            "source": source, "equipment": equipment,
             "q": q, "include_missing": include_missing, "cells_only": cells_only,
             "owner_scope": _owner_scope(owner_scope)}
 
@@ -408,6 +432,11 @@ def _apply_filters(query, f: dict, D: dict, db: Session):
         query = query.filter(R.id < 0)
     elif src == "new":
         query = query.filter(R.id >= 0)
+    # The machine (2026-12-22): «named» / «unnamed» are `_machine`'s — a row of
+    # the «Uskunalar» card opens exactly its tickets through this.
+    eq = f.get("equipment") or "all"
+    if eq in ("named", "unnamed"):
+        query = query.filter(_machine(R)[eq])
     state = f.get("state") or "all"
     if state == "open":
         query = query.filter(D["is_open"])
@@ -871,11 +900,16 @@ def _equipment(db: Session, base, D: dict) -> dict:
     all; `asked` / `asked_named` the same over the tickets whose CATEGORY asks
     for one (`category.requires_equipment` in the payload); `since` is the
     first ticket in the whole mirror that named one — the card's honest
-    «only from here» line."""
+    «only from here» line.
+
+    `unnamed` is ONE row of its own, the same figures (2026-12-22): the
+    tickets whose machine IT's app called «Не найдено» and that neither an INV
+    code nor the register could name (`_machine`). They are not a machine, so
+    they are in no ranking, no TOP and no count of machines or types — and
+    never hidden: the card draws them under both views' rows."""
     R = _R()
-    code, inv, name = (_blank_null(R.equipment_code), _blank_null(R.inventory_number),
-                       _blank_null(R.equipment_name))
-    named = or_(code.isnot(None), name.isnot(None))
+    M = _machine(R)
+    code, inv, name, named = M["code"], M["inv"], M["name"], M["named"]
     key = func.coalesce(code, inv, name)
     hours_closed = case((D["is_closed"], D["hours_to_close"]), else_=None)
 
@@ -915,6 +949,8 @@ def _equipment(db: Session, base, D: dict) -> dict:
     ]
     types.sort(key=lambda x: (-x["total"], -(x["sum_h"] or 0), x["name"] or ""))
 
+    unnamed = _figures(*base.filter(M["unnamed"]).with_entities(*stats).one())
+
     asks = R.raw["category"]["requires_equipment"].astext == "true"
     tot, nm_n, ask_n, ask_nm = base.with_entities(
         func.count(R.id), _sum(named), _sum(asks), _sum(and_(asks, named))).one()
@@ -926,6 +962,7 @@ def _equipment(db: Session, base, D: dict) -> dict:
 
     return {"machines": machines[:_TOP_EQUIPMENT], "machines_n": len(machines),
             "types": types[:_TOP_EQUIPMENT], "types_n": len(types),
+            "unnamed": unnamed,
             "total": _n(tot), "named": _n(nm_n),
             "asked": _n(ask_n), "asked_named": _n(ask_nm),
             "since": _iso(since)}
@@ -1322,6 +1359,7 @@ class ArcExportBody(BaseModel):
     sap: str = "all"
     state: str = "all"
     source: str = "all"
+    equipment: str = "all"
     q: Optional[str] = None
     include_missing: bool = False
     cells_only: bool = False
@@ -1355,7 +1393,7 @@ def _scope_line(f: dict, sort: Optional[str]) -> str:
         vals = f.get(key) or []
         if vals:
             parts.append(f"{key}={','.join(str(v) for v in vals)}")
-    for key in ("urgent", "overdue", "sap", "state", "source"):
+    for key in ("urgent", "overdue", "sap", "state", "source", "equipment"):
         if (f.get(key) or "all") != "all":
             parts.append(f"{key}={f[key]}")
     if f.get("include_missing"):
@@ -1382,7 +1420,7 @@ def export_xlsx(
     f = {k: getattr(body, k) for k in
          ("date_from", "date_to", "status", "category", "branch", "master",
           "cell", "shift", "manager", "leader", "urgent", "overdue", "sap",
-          "state", "source", "q", "include_missing", "cells_only")}
+          "state", "source", "equipment", "q", "include_missing", "cells_only")}
     f["owner_scope"] = _owner_scope(body.owner_scope)
     D = _derived()
     query = _rows_query(db, f, D)

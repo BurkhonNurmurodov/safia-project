@@ -505,6 +505,30 @@ untouched.
   `since`), and «13000622» reads «Чокотемпер». The mirror keeps what IT sent;
   «INV-kod» and «Inventar raqami» stay IT's two fields, never merged.
   `tests/test_arc_equipment_names.py` (Postgres) holds it.
+- **A machine nobody could name is ONE row of its own — never hidden
+  (2026-12-22, the operator: «there was a category where the nameless
+  equipments are shown as a row. Why did you remove it? … there're still
+  nameless equipments and hiding them on charts isn't right»).** The 21 Dec
+  change read IT's «Не найдено» as no name, and a ticket with no name and no
+  INV code then counted nowhere: the «Не найдено» bar — the card's biggest —
+  vanished with the tickets behind it. `arc_legacy._machine` is now THE one
+  definition of what a register row says about its machine: `named` (an INV
+  code or a name, as before) and `unnamed` — the new app's ticket whose IT name
+  is the placeholder (`IT_NO_MACHINE`, read off `raw`, where the mirror keeps
+  it) and that neither an INV code nor the register names (IT's own inventory
+  number may ride on it and names nothing). `_equipment` answers `unnamed` as
+  ONE block of the same figures, OUTSIDE `machines` / `types`: it is no
+  machine, so no TOP, no `machines_n` / `types_n` and no place in a ranking
+  holds it. The card draws it as the LAST row of the chart and the table, on
+  both «Uskuna» and «Turi», whenever the filters leave one such ticket — after
+  the TOP 12, so it is never cut — named «Nomsiz uskuna» in the muted ink, its
+  hover saying why; the coverage line adds «N tasida uskuna nomsiz», and the
+  card is not «empty» while that row has tickets. The row opens its tickets
+  through a new filter, **«Uskuna»** (FilterPanel, «Nima bo'ldi», after
+  «Kategoriya»: Barchasi · Ko'rsatilgan · Nomsiz — `equipment` = all · named ·
+  unnamed, `_apply_filters`, the Excel and its scope line too), which keeps the
+  search the card was read under, so the list is exactly the row's tickets; a
+  machine row still opens through the search box. `tests/test_arc_equipment_names.py`.
 - **The bo'linma is `warehouse_name`, else `cell_name`** (2026-12-17, the
   operator: «Map tickets by cell»). From 13 Nov 2026 IT's app names the place as
   `cell_id` / `cell_name` — the SAME names («8920 Цех Выпекания», cell code in

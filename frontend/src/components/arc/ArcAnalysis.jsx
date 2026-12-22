@@ -433,7 +433,10 @@ function SpeedTable({ rows, right }) {
 // the closing hours of its CLOSED tickets — the same `hours_to_close` the
 // «Yopilish vaqti» table sums, so the two tables never measure time twice.
 // The table under the chart reads the SAME rows as the bars above it; a row
-// opens those tickets on «Ma'lumotlar» (`onDrill`, the search box).
+// opens those tickets on «Ma'lumotlar» (`onDrill`, the search box). The
+// machines nobody could name are ONE row of their own after them (2026-12-22,
+// the operator: «hiding them on charts isn't right») — `r.unnamed`, opened
+// through the «Uskuna» filter.
 const EQ_GRID = "minmax(0,1fr) 5.2rem 4.4rem 5rem 6rem 6rem 5.6rem";
 
 const dayFmt = new Intl.DateTimeFormat("en-GB", {
@@ -466,7 +469,9 @@ function EquipTable({ rows, dim, label, onDrill }) {
   const fig = (v, strong) => ({ color: v == null || v === 0 ? "var(--text-4)" : strong ? "var(--text-1)" : "var(--text-2)" });
   // The second column: a machine's cell (the one its tickets name most), a
   // type's count of machines.
-  const second = (r) => (dim === "type" ? r.machines : r.cell || "—");
+  const second = (r) => (r.unnamed ? "—" : dim === "type" ? r.machines : r.cell || "—");
+  // A nameless row reads as a bucket, not a machine: its name in the muted ink.
+  const nameInk = (r) => ({ color: r.unnamed ? "var(--text-2)" : "var(--text-1)" });
 
   return (
     <div className="pb-1">
@@ -481,13 +486,13 @@ function EquipTable({ rows, dim, label, onDrill }) {
         <Hd right>{t("arc.eqLast")}</Hd>
       </div>
       {rows.map((r, i) => {
-        const { name, code } = label(r);
+        const { name, code, tip } = label(r);
         const inner = (
           <>
             {/* desktop: one line, every figure under its header */}
             <div className="hidden md:grid items-center gap-3 px-3 py-2" style={{ gridTemplateColumns: EQ_GRID }}>
-              <span className="text-xs truncate min-w-0" title={code ? `${name} · ${code}` : name}>
-                <span className="font-medium" style={{ color: "var(--text-1)" }}>{name}</span>
+              <span className="text-xs truncate min-w-0" title={tip || (code ? `${name} · ${code}` : name)}>
+                <span className="font-medium" style={nameInk(r)}>{name}</span>
                 {code && <span className="tabular-nums" style={{ color: "var(--text-3)" }}> · {code}</span>}
               </span>
               <span className="text-right text-xs tabular-nums truncate" style={{ color: "var(--text-2)" }}>{second(r)}</span>
@@ -501,7 +506,7 @@ function EquipTable({ rows, dim, label, onDrill }) {
             <div className="md:hidden px-3 py-2.5 space-y-1.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-xs truncate min-w-0">
-                  <span className="font-medium" style={{ color: "var(--text-1)" }}>{name}</span>
+                  <span className="font-medium" style={nameInk(r)}>{name}</span>
                   {code && <span className="tabular-nums" style={{ color: "var(--text-3)" }}> · {code}</span>}
                 </span>
                 <span className="text-[11px] tabular-nums flex-shrink-0" style={{ color: "var(--text-3)" }}>
@@ -792,26 +797,36 @@ export default function ArcAnalysis({
   const EQ = A?.equipment;
   const eqRows = (eqDim === "type" ? EQ?.types : EQ?.machines) || [];
   const eqN = eqDim === "type" ? EQ?.types_n : EQ?.machines_n;
+  // The machines nobody could name (IT's «Не найдено», no INV code, no
+  // register name): not a machine, so in no TOP and no count — and never
+  // hidden. One row AFTER the ranking, on both views, as long as the filters
+  // leave one such ticket (2026-12-22).
+  const eqUnnamed = EQ?.unnamed?.total > 0 ? { ...EQ.unnamed, id: "_unnamed", unnamed: true } : null;
+  const eqDrawn = eqUnnamed ? [...eqRows, eqUnnamed] : eqRows;
   // A machine is named by IT's name and its number (the register's INV code,
   // else IT's inventory number); one with no name is its number alone. The
   // name prints AS IT SENT IT, like the register's «Uskuna» column and the
   // ticket window on this page — one machine must read one way on one page.
   const eqLabel = (r) => {
+    if (r.unnamed) return { name: t("arc.eqUnnamed"), code: "", tip: t("arc.eqUnnamedTip") };
     if (eqDim === "type") return { name: r.name || "—", code: "" };
     const num = r.code || r.inventory || "";
     return r.name ? { name: r.name, code: num } : { name: num || "—", code: "" };
   };
   // The bar axis leads with the NUMBER — two machines of one type differ only
   // there, and the axis cuts a long label at its end.
-  const eqLabels = eqRows.map((r) => {
+  const eqLabels = eqDrawn.map((r) => {
     const { name, code } = eqLabel(r);
     return code ? `${code} · ${name}` : name;
   });
   // A row opens its tickets on «Ma'lumotlar» through the search box, which
   // finds a ticket by its INV code, inventory number or machine name — the
-  // stored spelling, never the transliterated one on screen.
+  // stored spelling, never the transliterated one on screen. The nameless row
+  // has nothing to search by: it sets the «Uskuna» filter instead, which keeps
+  // the search, so the list is exactly the row's tickets.
   const drillEq = onDrill
-    ? (r) => onDrill(eqDim === "type" ? r.name : (r.code || r.inventory || r.name))
+    ? (r) => onDrill(r.unnamed ? { equipment: "unnamed" }
+      : { q: eqDim === "type" ? r.name : (r.code || r.inventory || r.name) })
     : undefined;
   const fmtCount = (n) => Number(n || 0).toLocaleString("ru-RU");
 
@@ -896,7 +911,7 @@ export default function ArcAnalysis({
 
   const eqCard = EQ ? (
     <ChartCard icon={Cog} title={t("arc.eqTitle")} subtitle={t("arc.eqSub")}
-      empty={!EQ.named} ready={ready} height={170}
+      empty={!EQ.named && !eqUnnamed} ready={ready} height={170}
       emptyText={<span className="block px-6 text-center max-w-lg leading-relaxed">{t("arc.eqNone")}</span>}
       right={
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -909,13 +924,14 @@ export default function ArcAnalysis({
           began naming machines only lately, so most tickets name none */}
       <div className="px-3 pb-1 text-[11px] flex flex-wrap gap-x-1 gap-y-0.5" style={{ color: "var(--text-3)" }}>
         <span>{tpl(t("arc.eqCover"), { named: fmtCount(EQ.named), total: fmtCount(EQ.total) })}</span>
+        {eqUnnamed && <span>· {tpl(t("arc.eqUnnamedCover"), { n: fmtCount(eqUnnamed.total) })}</span>}
         {EQ.asked > 0 && <span>· {tpl(t("arc.eqAsked"), { n: fmtCount(EQ.asked_named), m: fmtCount(EQ.asked) })}</span>}
         {EQ.since && <span>· {tpl(t("arc.eqSince"), { date: fmtDay(EQ.since) })}</span>}
       </div>
-      <ReactApexChart options={stackOpts(eqLabels, eqRows)} series={stackSeries(eqRows)}
-        type="bar" height={stackHeight(eqRows.length)} />
+      <ReactApexChart options={stackOpts(eqLabels, eqDrawn)} series={stackSeries(eqDrawn)}
+        type="bar" height={stackHeight(eqDrawn.length)} />
       <div className="mx-1" style={{ borderTop: "1px solid var(--border)" }}>
-        <EquipTable rows={eqRows} dim={eqDim} label={eqLabel} onDrill={drillEq} />
+        <EquipTable rows={eqDrawn} dim={eqDim} label={eqLabel} onDrill={drillEq} />
       </div>
     </ChartCard>
   ) : null;

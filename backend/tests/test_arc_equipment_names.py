@@ -6,6 +6,10 @@ the register's INV code 13000622 into IT's own inventory-number field, so the
 card read «13000622 · Не найдено». The register (`routers/arc_legacy._R`) now
 reads the placeholder as no name and names the machine from the «Uskunalar»
 register by the ticket's INV code. Needs a real Postgres (`SAFIA_TEST_PG`).
+
+2026-12-22: a machine nobody could name is not hidden — «Uskunalar» on «Tahlil»
+answers it as ONE row of its own (`unnamed`), and the «Uskuna» filter opens
+exactly those tickets (`_machine`).
 """
 import unittest
 from datetime import datetime, timezone
@@ -48,8 +52,9 @@ class ArcEquipmentNameTest(unittest.TestCase):
             Equipment(name_real="Миксер B", inv_code="13000591"),
         ])
         at = lambda d: datetime(2026, 12, d, 9, tzinfo=timezone.utc)   # noqa: E731
+        # `raw` is IT's item, as `normalize_item` stores it beside the columns.
         t = lambda rid, d, **kw: ArcLegacyRequest(remote_id=rid, created_at=at(d),   # noqa: E731
-                                                   normalized_status="new", **kw)
+                                                   normalized_status="new", raw=dict(kw), **kw)
         self.db.add_all([
             t("none", 14, equipment_name="Не найдено"),
             t("typed", 15, equipment_name="Не найдено", inventory_number="13000622"),
@@ -106,6 +111,25 @@ class ArcEquipmentNameTest(unittest.TestCase):
         # The first ticket naming a machine is the 15th's typed code, not the
         # 14th's placeholder.
         self.assertTrue(out["since"].startswith("2026-12-15"))
+
+    def test_a_machine_nobody_could_name_is_one_row_of_its_own(self):
+        D = self.arc._derived()
+        out = self.arc._equipment(self.db, self.db.query(self.arc._R()), D)
+        # «none» and «it_own» — IT's placeholder, no INV code, no register
+        # name. «typed» is the register's Чокотемпер, «shared» its code.
+        self.assertEqual(out["unnamed"]["total"], 2)
+        self.assertEqual(out["unnamed"]["open"], 2)
+        self.assertTrue(out["unnamed"]["last_at"].startswith("2026-12-15"))
+        # Not a machine: no ranking, no count of machines or types holds it.
+        self.assertEqual((out["machines_n"], out["types_n"]), (4, 3))
+
+    def test_the_equipment_filter_opens_exactly_the_cards_rows(self):
+        f = lambda v: sorted(   # noqa: E731
+            r.remote_id for r in self.arc._apply_filters(
+                self.db.query(self.arc._R()), {"equipment": v}, self.arc._derived(), self.db).all())
+        self.assertEqual(f("unnamed"), ["it_own", "none"])
+        self.assertEqual(f("named"), ["doc_only", "it_name", "picked", "shared", "typed"])
+        self.assertEqual(len(f("all")), 8)
 
     def test_search_finds_a_ticket_by_the_register_name(self):
         rows = self.arc._apply_filters(self.db.query(self.arc._R()), {"q": "Чокотемпер"},
