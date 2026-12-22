@@ -944,6 +944,10 @@ columns, edited on the admin «Smena vaqtlari» destination
   cell's month of concerns ends with its shift».
   (The tab's card 1b, each shift's DAY-CLOSE clock, is a separate setting and
   IS enforced — «A brigadir closes a day only from the shift's clock».)
+- **A second reader since 2026-12-22, which moves no number**: «Ojidaniya
+  kiritish» of a brigadir with a unit on each shift runs a night cell's time
+  wheels along these hours and orders its day by them — nothing outside them is
+  refused (docs/ojidaniya.md, «The night cell is filed along its own shift»).
 - **`services/cell_hours.py` is THE definition** — `defaults`, `resolve`,
   `duration_min`, `crosses_midnight`. Duration is always DERIVED; there is no
   minutes column, and a second place computing "how long is this cell's shift"

@@ -32,13 +32,44 @@ export function fmtHHMM(min) {
   return `${pad2(Math.floor(v / 60))}:${pad2(v % 60)}`;
 }
 
+// The date a unit with these shift hours files under at the moment `ms`, on the
+// plant's clock (UTC+5): the calendar date — and for a shift that crosses
+// midnight the date its running (or last) night is named for, so at 02:00 and at
+// 09:00 it is still yesterday's. The server's `live_overview.shift_frame` rule.
+// Read off the clock here, never off an answer the browser may have kept.
+export function shiftDayAt(hours, ms) {
+  const night = hours && crossesMidnight(hours[0], hours[1]);
+  const at = ms + 5 * 3600_000 - (night ? toMin(hours[0]) * 60_000 : 0);
+  return new Date(at).toISOString().slice(0, 10);
+}
+
 // A forward [start, end) pair. An end at or before the start crossed midnight,
 // so it is carried into the next day — which is what makes shift 2 (17:00 →
 // 09:00) ordinary arithmetic instead of a branch.
-export function spanOf(start, end) {
-  const s = toMin(start), e0 = toMin(end);
-  if (s == null || e0 == null) return null;
-  return [s, e0 <= s ? e0 + DAY : e0];
+//
+// `base` (minutes, optional) = where a NIGHT cell's day begins on the clock
+// (`nightBase`): a start before it is the morning after the date the shift is
+// named for, so 02:00 stands after 22:00 instead of before it.
+export function spanOf(start, end, base = null) {
+  const s0 = toMin(start), e0 = toMin(end);
+  if (s0 == null || e0 == null) return null;
+  const d = e0 <= s0 ? e0 + DAY - s0 : e0 - s0;
+  const s = nightMin(s0, base);
+  return [s, s + d];
+}
+
+// A clock's minutes read inside a night cell's day (see `spanOf`).
+export const nightMin = (m, base) => (m != null && base != null && m < base ? m + DAY : m);
+
+// A night cell's day starts this long before its shift does, so somebody who
+// came early still has their minutes; the 24 hours from there are all reachable.
+const NIGHT_LEAD_MIN = 120;
+
+// Where the day of a cell with these hours (`[start, end]`, "HH:MM") begins, or
+// null for a cell whose shift does not cross midnight.
+export function nightBase(hours) {
+  if (!hours || !crossesMidnight(hours[0], hours[1]) || hours[0] === hours[1]) return null;
+  return Math.max(0, toMin(hours[0]) - NIGHT_LEAD_MIN);
 }
 
 export function durationOf(start, end) {
@@ -82,9 +113,9 @@ export function fmtDur(min, t) {
 //   rank  – orders the keys; equal ranks fall back to the key's own collation
 // Returns [{ key, rows: [{ iv, span }] }] — one entry per LANE, so a key
 // needing two lanes appears twice, in order.
-export function packLanes(intervals, keyOf = (iv) => iv.category, rank = () => 0) {
+export function packLanes(intervals, keyOf = (iv) => iv.category, rank = () => 0, base = null) {
   const rows = intervals
-    .map((iv) => ({ iv, span: spanOf(iv.start, iv.end) }))
+    .map((iv) => ({ iv, span: spanOf(iv.start, iv.end, base) }))
     .filter((r) => r.span)
     .sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1]);
 
@@ -114,10 +145,10 @@ export function packLanes(intervals, keyOf = (iv) => iv.category, rank = () => 0
 // The stretches where two or more STOPPED events overlap — drawn as bands
 // behind the bars, so the minutes the old method counted twice are literally
 // shaded on the day.
-export function overlapBands(intervals) {
+export function overlapBands(intervals, base = null) {
   const spans = intervals
     .filter((iv) => iv.stopped)
-    .map((iv) => spanOf(iv.start, iv.end))
+    .map((iv) => spanOf(iv.start, iv.end, base))
     .filter(Boolean);
   const bands = [];
   for (let i = 0; i < spans.length; i++) {
@@ -141,8 +172,8 @@ export function overlapBands(intervals) {
 // The window the timeline draws: the day's events padded out to whole hours,
 // with a floor of 4h so a single 10-minute stop doesn't become a full-width
 // bar that reads as "the cell was down all day".
-export function timelineWindow(intervals) {
-  const spans = intervals.map((iv) => spanOf(iv.start, iv.end)).filter(Boolean);
+export function timelineWindow(intervals, base = null) {
+  const spans = intervals.map((iv) => spanOf(iv.start, iv.end, base)).filter(Boolean);
   if (!spans.length) return null;
   const lo = Math.floor(Math.min(...spans.map((s) => s[0])) / 60) * 60;
   let hi = Math.ceil(Math.max(...spans.map((s) => s[1])) / 60) * 60;

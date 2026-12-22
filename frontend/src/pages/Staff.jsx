@@ -30,7 +30,7 @@ import { useLang } from "../context/LangContext";
 import { useTranslit, transliterate } from "../utils/transliterate";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
 import { usePersistentState } from "../hooks/usePersistentState";
-import { setActingUnit } from "../utils/actingUnit";
+import useTwinUnit from "../hooks/useTwinUnit";
 import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam } from "../utils/scopeLinks";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -4999,30 +4999,10 @@ export default function Staff() {
   // How many of this unit's workers still have no cell — the number the day
   // close will REFUSE on. It rides the day-state endpoint the close itself
   // consults (`needs_cell`), so the badge and the refusal can never disagree.
-  // A brigadir with a unit on EACH shift (backend `unit_twins` — Artikova
-  // Masuda, 2026-12-18): «Smena 1 / Smena 2» beside the tabs picks which of her
-  // units the page works on. The pick stands in for her own unit everywhere
-  // below and rides on every live request (utils/actingUnit.js) — set here,
-  // during the render, so no child asks for data before it is in place. A
-  // remembered pick is used at once (the server checks it on every request)
-  // and dropped when the server no longer names it among her units.
-  const { data: twinData } = useQuery({
-    queryKey: ["staff-twins", auth?.role_id],
-    queryFn: () => api.get("/api/staff-live/twins").then(r => r.data),
-    enabled: role === "supervisor",
-    staleTime: 10 * 60_000,
-  });
-  const twinUnits = twinData?.units ?? [];
-  const [twinPick, setTwinPick] = usePersistentState(B.pk("staff_twin_unit"), null);
-  const ownUnit = role === "supervisor" && twinPick != null && twinPick !== auth?.role_id
-    && (twinData === undefined || twinUnits.some(u => u.id === twinPick))
-    ? twinPick : auth?.role_id;
-  const actingId = role === "supervisor" && ownUnit !== auth?.role_id ? ownUnit : null;
-  setActingUnit(actingId);
-  useLayoutEffect(() => {
-    setActingUnit(actingId);
-    return () => setActingUnit(null);
-  }, [actingId]);
+  // A brigadir with a unit on EACH shift: «Smena 1 / Smena 2» beside the tabs
+  // picks which of her units the page works on (`hooks/useTwinUnit`); the pick
+  // stands in for her own unit everywhere below.
+  const { units: twinUnits, ownUnit, pick: setTwinPick } = useTwinUnit();
   const supervisorManagerIdEarly = role === "supervisor"
     ? (seesAllUnits ? (selectedManagerId ?? ownUnit) : ownUnit)
     : selectedManagerId;

@@ -77,8 +77,8 @@ api.interceptors.request.use((config) => {
   // Ghost Mode (admin header toggle): suppress change-notifications server-side.
   // sessionStorage (not localStorage) so closing the app always clears it.
   if (sessionStorage.getItem("ghost_mode") === "1") config.headers["X-Ghost-Mode"] = "1";
-  // /staff's shift switch for a brigadir with a unit on each shift
-  // (utils/actingUnit.js) — on the live /staff doors only.
+  // The shift switch of /staff and «Kunlik» for a brigadir with a unit on each shift
+  // (utils/actingUnit.js) — on the live doors only.
   const acting = actingUnit();
   if (acting && typeof config.url === "string" && config.url.startsWith("/api/staff-live/")) {
     config.headers["X-Acting-Unit"] = String(acting);

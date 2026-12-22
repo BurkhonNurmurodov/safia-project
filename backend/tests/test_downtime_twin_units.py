@@ -21,7 +21,7 @@ from sqlalchemy import text
 
 from app.models import (Attendance, Cell, CellOjidaniyaInterval, DowntimeData, Factory, Manager,
                         PPWorkCenterDaily)
-from app.routers import brigadirs, downtime, idle_cell
+from app.routers import brigadirs, downtime, idle_cell, staff_live
 from app.routers import idle_solutions as ims
 from app.services import ojidaniya_matrix
 
@@ -128,6 +128,39 @@ class TwinUnits(unittest.TestCase):
             self.assertTrue(idle_cell._may_decide(ctx, c), c.verifix_code)
         self.assertEqual(idle_cell.day_summary(manager_id=32, date="2026-12-11", db=self.db,
                                                payload=HER)["entries"], 1)
+
+    def test_the_night_unit_comes_with_its_own_clock(self):
+        # The page opens each unit on ITS shift-day and runs the time wheels
+        # along the cell's shift, both off these hours.
+        self.assertEqual({u["id"]: u["hours"] for u in
+                          idle_cell.list_supervisors(db=self.db, payload=HER)},
+                         {2: ["08:00", "20:00"], 32: ["20:00", "08:00"]})
+        hours = {u: idle_cell.list_cells(supervisor_id=u, date="2026-12-11", db=self.db,
+                                         payload=HER)["cells"][0]["hours"] for u in (2, 32)}
+        self.assertEqual(hours, {2: ["08:00", "20:00"], 32: ["20:00", "08:00"]})
+        # 02:00 of the night of the 11th is filed under the 11th.
+        got = idle_cell.create_interval(
+            body=idle_cell.IntervalIn(cell_id=2, date="2026-12-11", category="Cat A",
+                                      start="02:00", end="02:30", stopped=True, note="x"),
+            db=self.db, payload=HER)
+        self.assertEqual((got["start"], got["end"]), ("02:00", "02:30"))
+
+    def test_kunlik_answers_for_the_picked_unit(self):
+        # «Kunlik» asks the live doors with the pick in `X-Acting-Unit`.
+        def caller(who, unit):
+            req = mock.Mock(headers={staff_live.ACTING_HEADER: str(unit)})
+            return staff_live._page(req, who, self.db)
+        me = caller(HER, 32)
+        self.assertEqual(me["role_id"], 32)
+        with mock.patch.object(staff_live, "_sees_all", return_value=False), \
+                mock.patch.object(staff_live, "_adm", return_value=False):
+            got = staff_live.approval_day(attend_date="2026-12-11", manager_id=32,
+                                          db=self.db, caller=me)
+            self.assertEqual((got["manager_id"], got["state"]), (32, "open"))
+            self.assertEqual(staff_live._close_unit(self.db, me, 32), 32)
+        with self.assertRaises(HTTPException) as cm:
+            caller({"role": "supervisor", "role_id": 3, "sub": "3"}, 32)
+        self.assertEqual(cm.exception.status_code, 403)
 
     def test_nobody_else_gains_a_unit(self):
         self.db.add_all([Manager(id=3, name="Aripova Manzura", shift=1, zagruzka_on=True,

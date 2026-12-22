@@ -69,8 +69,8 @@ from app.capability_alerts import alert_grant_use, page_grant_used
 from app.permissions import require_page
 from app.security import require_auth
 from app.services import factory_scope
-from app.services import (action_log, cell_archive, cell_links, idle_intervals, idle_lock,
-                          idle_scope, unit_twins)
+from app.services import (action_log, cell_archive, cell_hours, cell_links, idle_intervals,
+                          idle_lock, idle_scope, unit_twins)
 from app.services.sheets_reader import CLEANERS_CATS
 from app import identity
 
@@ -411,7 +411,8 @@ def _legacy_json(e: CellOjidaniya, names: Optional[dict] = None,
 
 def _cell_json(c: Cell, intervals: list, requests: list, legacy: list,
                leader: Optional[str] = None, can_manage: bool = False,
-               can_add: bool = False, people: Optional[float] = None) -> dict:
+               can_add: bool = False, people: Optional[float] = None,
+               hours: Optional[list] = None) -> dict:
     return {
         "cell_id": c.id,
         "verifix_code": c.verifix_code,
@@ -442,6 +443,10 @@ def _cell_json(c: Cell, intervals: list, requests: list, legacy: list,
         # may state (`_crew_cap`) — both null while nobody typed it.
         "people": None if people is None else round(float(people), 2),
         "cleaners_max": _crew_cap(people),
+        # The clock the cell works, `["20:00", "08:00"]` (its own hours, else its
+        # shift's) — a brigadir with a unit on each shift files her night cell
+        # along it. Null = no shift to inherit from.
+        "hours": hours,
         # The whole ledger for this cell-day, computed in ONE place.
         "summary": idle_intervals.summarize(intervals),
     }
@@ -460,7 +465,12 @@ def list_supervisors(
         return []
     mgrs = db.query(Manager).filter(Manager.id.in_(ids), Manager.archived == False).all()  # noqa: E712
     mgrs.sort(key=lambda m: (m.shift or 0, (m.name or "").lower()))
-    return [{"id": m.id, "name": m.name, "shift": m.shift, "zagruzka_on": bool(m.zagruzka_on)}
+    defs = cell_hours.defaults(db)
+    return [{"id": m.id, "name": m.name, "shift": m.shift, "zagruzka_on": bool(m.zagruzka_on),
+             # The unit's shift clock: the page reads which date a night unit is
+             # on from it (`idleTime.shiftDayAt`) — never a DATE sent from here,
+             # which a remembered answer would hand back the next day.
+             "hours": list(defs[m.shift]) if m.shift in defs else None}
             for m in mgrs]
 
 
@@ -545,6 +555,14 @@ def list_cells(
         RoleProfile.id.in_(lids),
     ).all()} if lids else {}
     cells.sort(key=lambda c: (c.verifix_code or "").lower())
+    unit = db.query(Manager).filter(Manager.id == supervisor_id).first()
+    defs = cell_hours.defaults(db)
+
+    def hours_of(c: Cell) -> Optional[list]:
+        a, b, _src = cell_hours.resolve(c.shift_start, c.shift_end,
+                                        unit.shift if unit else None, defs)
+        return [a, b] if a and b else None
+
     out = [
         # `can_add` loses the day's own answer for a category-locked caller:
         # they answer for a CAUSE across the plant and stand in no cell, so the
@@ -554,7 +572,7 @@ def list_cells(
                    legacy_by_cell.get(c.id, []), leaders.get(c.leader_id),
                    can_manage=_may_decide(ctx, c),
                    can_add=day_open and lock is None,
-                   people=people.get(c.id))
+                   people=people.get(c.id), hours=hours_of(c))
         for c in cells
     ]
     return {

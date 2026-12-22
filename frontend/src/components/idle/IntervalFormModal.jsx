@@ -11,7 +11,7 @@ import CountStepper from "../ui/CountStepper";
 import api from "../../utils/api";
 import { errText } from "../../utils/idleErrors";
 import { CATS, iconFor, catByName, catColor } from "./categories";
-import { DAY, toMin, fmtDur, durationOf, crossesMidnight } from "../../utils/idleTime";
+import { DAY, toMin, fmtDur, durationOf, crossesMidnight, nightBase, nightMin } from "../../utils/idleTime";
 
 // The server's allowance for a phone clock a few minutes fast
 // (`idle_cell.FUTURE_GRACE_MIN`).
@@ -53,6 +53,10 @@ const fmtPeople = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(1)
 
 export default function IntervalFormModal({
   open, onClose, cell, date, interval = null, initialCategory = "", onSaved,
+  // A NIGHT cell's own hours, `["20:00", "08:00"]`: the wheels then run along
+  // its shift (18:00 → the next day's 17:59, opening on 20:00) instead of along
+  // the date's midnight → midnight. null = the calendar day, as ever.
+  night = null,
 }) {
   const { t } = useLang();
   const editing = !!interval;
@@ -102,7 +106,6 @@ export default function IntervalFormModal({
   // Keep the answer honest when the category changes under it.
   useEffect(() => { if (lockedStopped) setStopped(true); }, [lockedStopped]);
 
-  const startMin = toMin(start);
   // Nothing that has not HAPPENED yet (2026-11-29: at 14:00 a 16:52–17:00 stop
   // was filed for today). `cap` = minutes from the entry day's midnight to the
   // plant's clock now (+ the server's 5-minute grace), so an end the wheel can
@@ -111,7 +114,15 @@ export default function IntervalFormModal({
   const cap = /^\d{4}-\d{2}-\d{2}$/.test(date || "")
     ? Math.floor((Date.now() - Date.parse(`${date}T00:00:00+05:00`)) / 60000) + FUTURE_GRACE_MIN
     : Infinity;
-  const startHi = Math.min(DAY - 1, cap - 1);
+  // A row filed on the calendar reading (a 14:00 on this very date) would stand
+  // AHEAD of the clock on the night one — it is edited on the reading it has.
+  const nightAt = nightBase(night);
+  const rowAhead = nightAt != null && editing && interval?.start && interval?.end
+    && nightMin(toMin(interval.start), nightAt) + durationOf(interval.start, interval.end) > cap;
+  const base = rowAhead ? null : nightAt;
+  const startMin = nightMin(toMin(start), base);
+  const startLo = base ?? 0;
+  const startHi = Math.min(startLo + DAY - 1, cap - 1);
   // The end's whole legal range, expressed as the wheel's bounds.
   const endWindow = startMin == null ? null
     : { lo: startMin + 1, hi: Math.min(startMin + DAY - 1, cap) };
@@ -195,7 +206,7 @@ export default function IntervalFormModal({
         dismissable={!save.isPending}
         icon={<Timer size={16} style={{ color: "var(--brand-text)" }} />}
         title={editing ? t("idleCell.editInterval") : t("idleCell.addInterval")}
-        subtitle={`${cell?.verifix_code || ""} · ${phone && /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : date}`}
+        subtitle={`${cell?.verifix_code || ""} · ${phone && /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : date}${base != null ? ` · ${night[0]}–${night[1]}` : ""}`}
         maxWidth="max-w-md"
         footer={
           <>
@@ -395,9 +406,9 @@ export default function IntervalFormModal({
           any hour, and a bound guessed from a shift would refuse honest data. */}
       <TimeWheelPicker
         open={picker === "start"}
-        lo={0}
+        lo={startLo}
         hi={startHi}
-        value={start}
+        value={start || (base != null ? night[0] : "")}
         title={t("idleCell.startTime")}
         onConfirm={(v) => {
           setStart(v);

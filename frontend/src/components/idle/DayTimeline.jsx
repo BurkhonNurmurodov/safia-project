@@ -43,21 +43,23 @@ function catOf(name) {
 // unions ranges the cell kept working through — so the caller that changed what
 // is drawn is the caller that renames it. Default = the stopped reading, which
 // is what /idle-cell has always shown.
-export default function DayTimeline({ intervals, summary, t, onPick, unionLabel }) {
+// `base` = a night cell's day start (`idleTime.nightBase`), so its small hours
+// are drawn after its evening.
+export default function DayTimeline({ intervals, summary, t, onPick, unionLabel, base = null }) {
   // Below md the hour labels are 12px (no text under 12px on a phone), so the
   // axis steps wider to keep them apart: 1 · 3 · 6 hours instead of 1 · 2 · 3.
   const phone = useIsMobile(768);
   // Only the register is drawn. Rejected rows are not here at all: this tab is
   // the day as it was, and a refused claim was never part of it; it stays
   // readable on «Kutish» with its reason.
-  const win = useMemo(() => timelineWindow(intervals), [intervals]);
+  const win = useMemo(() => timelineWindow(intervals, base), [intervals, base]);
   // One lane per category (a category whose own ranges overlap gets a second),
   // in the canonical CATS order with unknown names after it.
   const lanes = useMemo(
-    () => packLanes(intervals, (iv) => iv.category, (name) => catOf(name).rank),
-    [intervals],
+    () => packLanes(intervals, (iv) => iv.category, (name) => catOf(name).rank, base),
+    [intervals, base],
   );
-  const bands = useMemo(() => overlapBands(intervals), [intervals]);
+  const bands = useMemo(() => overlapBands(intervals, base), [intervals, base]);
 
   if (!win) return null;
   const { lo, hi } = win;
@@ -195,7 +197,7 @@ export default function DayTimeline({ intervals, summary, t, onPick, unionLabel 
       <div className="mt-1.5 pt-1.5" style={{ borderTop: "1px solid var(--border)" }}>
         <div className="relative" style={{ height: UNION_H }}>
           {merged.map((seg, i) => {
-            const sp = spanOf(seg.start, seg.end);
+            const sp = spanOf(seg.start, seg.end, base);
             if (!sp) return null;
             // A merged segment can start before the window when it wrapped
             // midnight in the other direction; clamp rather than draw off-card.

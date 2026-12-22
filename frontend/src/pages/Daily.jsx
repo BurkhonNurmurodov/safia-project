@@ -19,6 +19,7 @@ import { useLang } from "../context/LangContext";
 import { useFilters } from "../context/FilterContext";
 import { useTranslit } from "../utils/transliterate";
 import { usePersistentState } from "../hooks/usePersistentState";
+import useTwinUnit from "../hooks/useTwinUnit";
 import SupervisorPerformance from "../components/ui/SupervisorPerformance";
 import CategoryLegendModal from "../components/ui/CategoryLegendModal";
 import DayStepper from "../components/ui/DayStepper";
@@ -170,11 +171,17 @@ function SupervisorDaily() {
     "daily_selected_manager_id",
     () => (drillId ? Number(drillId) : null),
   );
-  const managerId = ownUnitOnly ? auth?.role_id : selectedManagerId;
+  // A brigadir with a unit on EACH shift picks which day she reads and closes —
+  // «Smena 1 / Smena 2», the /staff switch and its pick. `actingId` = the unit
+  // that is not her login's: its day state, close and documents go through the
+  // live doors, the ones that honour the pick (`X-Acting-Unit`).
+  const { units: twinUnits, ownUnit, actingId, pick: setTwinPick } = useTwinUnit(ownUnitOnly);
+  const managerId = ownUnitOnly ? ownUnit : selectedManagerId;
   // "A supervisor looking at their OWN day" — the condition every close-day
   // control hangs off, so a widened supervisor browsing another unit reads it
   // like a manager does instead of being offered a close they can't perform.
-  const ownDay = isSupervisor && managerId === auth?.role_id;
+  const actingHere = actingId != null && managerId === actingId;
+  const ownUnitDay = isSupervisor && managerId === ownUnit;
   const [date, setDate] = usePersistentState("daily_selected_date", () => drillDate || isoDaysAgo(1));
 
   // A drill-down navigation (new URL params) overrides any persisted selection.
@@ -193,6 +200,9 @@ function SupervisorDaily() {
   });
   const dayLive = !!liveFloor?.live_from && !!date && date >= liveFloor.live_from;
   const dayApi = dayLive ? TODAY_STAFF_API : null;
+  // Her other unit has live days only — there is nothing to close before them.
+  const ownDay = ownUnitDay && (!actingHere || dayLive);
+  const dayBase = actingHere ? "/api/staff-live" : "/api/staff";
 
   const { data: supervisors = [] } = useQuery({
     queryKey: ["staff-supervisors"],
@@ -226,7 +236,7 @@ function SupervisorDaily() {
 
   // A live day's documents are the live register's (`since` = the floor).
   const { data: allDocs = [] } = useQuery({
-    queryKey: dayLive ? ["live:staff-documents", liveFloor.live_from] : ["staff-documents", null],
+    queryKey: dayLive ? ["live:staff-documents", liveFloor.live_from, ...(actingHere ? [managerId] : [])] : ["staff-documents", null],
     queryFn: () => (dayLive
       ? api.get("/api/staff-live/documents", { params: { since: liveFloor.live_from } })
       : api.get("/api/staff/documents")).then(r => r.data),
@@ -235,8 +245,8 @@ function SupervisorDaily() {
 
   const { data: approval } = useQuery({
     queryKey: ["daily-approval", managerId, date],
-    queryFn: () => api.get("/api/staff/approvals/day", {
-      params: { attend_date: date, ...(ownUnitOnly ? {} : { manager_id: managerId }) },
+    queryFn: () => api.get(`${dayBase}/approvals/day`, {
+      params: { attend_date: date, ...(ownUnitOnly && !actingHere ? {} : { manager_id: managerId }) },
     }).then(r => r.data),
     enabled,
     // Before the brigadir's close clock (`close_lock`, S1 12:00 / S2 23:00) the
@@ -265,7 +275,7 @@ function SupervisorDaily() {
   const [showReopen, setShowReopen] = useState(false);
   const [reopenErr, setReopenErr] = useState("");
   const closeMut = useMutation({
-    mutationFn: () => api.post("/api/staff/daily/close", { manager_id: managerId, date }),
+    mutationFn: () => api.post(`${dayBase}/daily/close`, { manager_id: managerId, date }),
     onSuccess: () => { setShowCloseModal(false); setCloseErr(""); invalidateApproval(); },
     // Never an empty string — `error={closeErr || null}` would render nothing
     // and leave the dialog standing with no reason on it.
@@ -275,7 +285,7 @@ function SupervisorDaily() {
     },
   });
   const reopenMut = useMutation({
-    mutationFn: () => api.post("/api/staff/approvals/reopen", { manager_id: managerId, date }),
+    mutationFn: () => api.post(`${dayBase}/approvals/reopen`, { manager_id: managerId, date }),
     onSuccess: () => { setShowReopen(false); setReopenErr(""); invalidateApproval(); },
     // Never an empty string: `error={reopenErr || null}` would then render
     // nothing and leave the dialog standing with no reason on it, which is the
@@ -322,6 +332,17 @@ function SupervisorDaily() {
           />
         ) : null}
         <DayStepper value={date} onChange={setDate} />
+        {ownUnitOnly && twinUnits.length > 1 && (
+          <SegmentedToggle
+            value={ownUnit}
+            onChange={(v) => setTwinPick(v)}
+            options={twinUnits.map(u => ({
+              value: u.id,
+              label: `${t("filter.shift")} ${u.shift ?? "—"}`,
+              title: tl(u.name),
+            }))}
+          />
+        )}
         {isDrill && (
           <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
             style={{ background: "var(--bg-inner)", color: "var(--text-3)", border: "1px solid var(--border)" }}>

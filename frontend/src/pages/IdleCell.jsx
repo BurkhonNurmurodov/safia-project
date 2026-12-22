@@ -32,7 +32,7 @@ import { CATS, iconFor, catColor } from "../components/idle/categories";
 import CatLockNotice from "../components/idle/CatLockNotice";
 import api from "../utils/api";
 import { cellLabel } from "../utils/cellName";
-import { fmtDur, toMin } from "../utils/idleTime";
+import { fmtDur, nightBase, nightMin, shiftDayAt, toMin } from "../utils/idleTime";
 import { errText } from "../utils/idleErrors";
 import { subscribe as liveSubscribe, snapshot as liveSnapshot } from "../utils/liveOjidaniya";
 import { useAuth } from "../context/AuthContext";
@@ -225,8 +225,11 @@ function RequestCell({ r, t }) {
 // or scan by, and cost a heading row per category on a card that usually holds
 // two or three entries. As a column it is comparable with the rest, and the
 // whole day reads in start order by default.
-function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLeader = false, own = false, viewer = "" }) {
+function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLeader = false, own = false, viewer = "", byShift = false }) {
   const F = useFloorText();
+  // A night cell of a brigadir with a unit on each shift is read and filed along
+  // its own shift (20:00 → 08:00), not along the date (`idleTime.nightBase`).
+  const base = byShift ? nightBase(cell.hours) : null;
   // «Kiritdi: …» on a phone card names somebody ELSE — a leader's own entries
   // do not print their own name back at them (the own-name rule).
   const fold = (n) => tl(n || "").toLowerCase().replace(/[ʻʼ'’‘`]/g, "").replace(/\s+/g, " ").trim();
@@ -277,8 +280,8 @@ function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLe
         // viewer's role here. A leader's own entry answers false to both.
         canEdit: !!iv.can_edit, canDelete: !!iv.can_delete,
         start: iv.start, end: iv.end,
-        startMin: toMin(iv.start) ?? -1,
-        endMin: toMin(iv.end) ?? -1,
+        startMin: nightMin(toMin(iv.start), base) ?? -1,
+        endMin: nightMin(toMin(iv.end), base) ?? -1,
         minutes: Math.round(iv.minutes || 0),
         note: iv.note || "",
         // Who filed it. Three roles write to one day now — the cell's leader,
@@ -319,14 +322,17 @@ function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLe
     // No sort picked = the order the API sent (already start-ascending), with
     // the undated legacy records after it — i.e. chronological, which is what
     // the day reads as.
-    if (!sort?.key) return out;
+    if (!sort?.key) {
+      return base == null ? out
+        : [...out].sort((a, b) => (a.kind === "legacy") - (b.kind === "legacy") || a.startMin - b.startMin);
+    }
     const val = (r) => ({
       category: r.catOrder, status: r.statusOrder,
       start: r.startMin, end: r.endMin,
       minutes: r.minutes, note: r.note,
     }[sort.key]);
     return [...out].sort(sortCmp(sort, val));
-  }, [intervals, requests, legacy, overlapIds, sort, cell.people]);
+  }, [intervals, requests, legacy, overlapIds, sort, cell.people, base]);
 
   // Everything the cell HOLDS — the header states the day's totals over it.
   const entryCount = intervals.length + requests.length + legacy.length;
@@ -442,6 +448,7 @@ function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLe
               <DayTimeline
                 intervals={intervals}
                 summary={summary}
+                base={base}
                 t={t}
                 // The permission travels ON the row, so the bars obey the
                 // same rule the table does: never draw a control the API
@@ -725,6 +732,7 @@ function CellCard({ cell, date, view, sort, onSort, t, tl, autoOpen, toast, isLe
         date={date}
         interval={form?.interval || null}
         initialCategory={form?.category || ""}
+        night={base != null ? cell.hours : null}
         // A save lands on the register outright — a leader's included — so
         // «Saqlandi» is the truth for everyone.
         onSaved={(wasEdit) => {
@@ -790,7 +798,9 @@ export default function IdleCell() {
   const toast = useToast({ position: "bottom" });
   // date deliberately NOT persisted: this is a data-entry page — a silently
   // restored stale day could direct entries to the wrong date.
-  const [date, setDate] = useState(localTodayIso());
+  const [today0] = useState(localTodayIso);
+  const [openedAt] = useState(() => Date.now());
+  const [pickedDate, setDate] = useState(null);     // null = nobody chose a day yet
   // A «yangi kutish» notification links here with ?date=<the entry's day>:
   // the reader lands on the day the wait was filed on, never on today's.
   const [linkDate, linkDone] = useOpenParam("date");
@@ -855,10 +865,20 @@ export default function IdleCell() {
   // Masuda, whose night team A1280 is a unit of its own): the server lists both,
   // and «1-smena / 2-smena» beside the day picks which one the page works on.
   // Named by shift; by the brigadir where two of them share one.
+  //
+  // Each of her units is on its OWN day (`shiftDayAt`): in the morning the night
+  // unit is still on yesterday's date — the shift that has just ended — and a
+  // date whose night has not begun yet is not offered. The day is read at the
+  // moment the page OPENED: 20:00 passing must not move the date from under a
+  // half-filled form.
   const ownUnits = locked && supervisors.length > 1 ? supervisors : [];
   const unitLabel = (s) =>
     [1, 2].includes(s.shift) && ownUnits.filter((o) => o.shift === s.shift).length === 1
       ? t(`idleCell.shift${s.shift}`) : tl(s.name);
+  const twinUnit = ownUnits.find((s) => s.id === supervisorId) || null;
+  const maxDay = twinUnit ? shiftDayAt(twinUnit.hours, Date.now()) : undefined;
+  const wantDay = pickedDate ?? (twinUnit ? shiftDayAt(twinUnit.hours, openedAt) : today0);
+  const date = maxDay && wantDay > maxDay ? maxDay : wantDay;
 
   // `isPending`, never `isFetching`: a BACKGROUND refetch must leave the list
   // standing. Swapping it for skeletons unmounts every CellCard, and `open`
@@ -1090,7 +1110,7 @@ export default function IdleCell() {
         {/* `max` is left at its default (today) on purpose: `staff.close_day`
             refuses a future date, so a row filed there could never be locked
             with its day. The API refuses one too — this is the poka-yoke. */}
-        <DayStepper value={date} onChange={setDate} />
+        <DayStepper value={date} onChange={setDate} max={maxDay} />
         {ownUnits.length > 1 && <SegmentedToggle
           value={supervisorId}
           onChange={(v) => { setSupervisorId(v); setLeaderId(""); setSelectedCellIds([]); }}
@@ -1304,6 +1324,7 @@ export default function IdleCell() {
               isLeader={isLeader}
               own={own}
               viewer={auth?.full_name || ""}
+              byShift={!!twinUnit}
               view={tab === "timeline" ? "timeline" : "table"}
               sort={rowSort}
               onSort={onRowSort}

@@ -1488,3 +1488,25 @@ to these pages, so it holds for the next such brigadir too.
 - **Minutes of the unit still need its people**: 2812's waits enter the unit's
   figure only on a day «Odam soni» is typed for A1280 on «Zagruzka fayli» —
   the rule of every unit.
+- **The night cell is filed along its own shift** (the same evening, the
+  operator: «the cell for the 2 shift for ojidaniya should be for that time — I
+  cannot write the shift cell time»). The page opened a night unit on the
+  calendar date with a 00:00 → now clock: in the morning last night's
+  20:00–24:00 could not be picked. For a brigadir with a unit on each shift:
+  - each unit opens on ITS day — `idleTime.shiftDayAt` over the unit's `hours`
+    (`GET /api/idle-cell/supervisors`): at 02:00 and at 09:00 the night unit is
+    still on yesterday's date, and a date whose night has not begun is not
+    offered. Read off the clock in the browser, never a date from the server:
+    a remembered answer handed back the day before's. The day a unit opened on
+    does not move while the page stands;
+  - the wheels of a cell whose hours cross midnight (`hours` on
+    `/api/idle-cell/cells`, `cell_hours.resolve`) run from two hours before its
+    shift for 24 hours and open on its start (`idleTime.nightBase`); nothing is
+    refused for being outside the shift. 02:00 is the morning AFTER the date, so
+    it cannot be picked before it has happened; the rows and «Vaqt chizig'i»
+    stand in shift order. An old row filed on the calendar reading is edited on
+    that reading.
+  - Stored as before (`date` + two clocks), so no figure changed. **Every other
+    brigadir and leader keeps the calendar day** — the switch is `byShift` on
+    `CellCard`; widening it moves which date their small hours are filed under
+    and «Jonli» (which records on the calendar date) must move with it.

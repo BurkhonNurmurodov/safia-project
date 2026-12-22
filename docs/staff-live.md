@@ -877,7 +877,7 @@ shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
 - **How every door follows it**: the pick rides on EVERY `/api/staff-live/…`
   request as the header `X-Acting-Unit` (`utils/actingUnit.js`, added in
   `utils/api.js`), set during the page's render so no child asks before it is
-  in place, and cleared when the page leaves — no other page carries it.
+  in place, and cleared when the page leaves — only /staff and «Kunlik» carry it.
   `routers/staff_live._page` turns the caller into that unit for the request
   (`role_id` = the twin, `acting_for` = her own) — only for a supervisor and
   only for her twin, anything else 403. So reads, documents, the close, the
@@ -896,6 +896,12 @@ shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
   buttons). Sign-in, passwords and every «who IS this profile» question keep
   `profile_holders`. The bell row stays the twin profile's, so it is in her
   Telegram, not in her in-app bell.
+- **«Kunlik» has the same switch since 2026-12-22** (the operator: «make the
+  daily page for Artikova Masuda for two shifts»): `hooks/useTwinUnit.js` is the
+  pick and the header for both pages — one remembered pick. On her other unit
+  `/daily` reads the day state, closes, reopens and lists documents through
+  `/api/staff-live`; the загрузка block, the ojidaniya donut and the workers
+  table follow the unit by its id. A day before `LIVE_FROM` offers no close.
 - **Not covered**: the file-source doors (`/api/staff`, days before
   `LIVE_FROM`) are not switched — the twin unit has no file days.
 
