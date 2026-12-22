@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, LockOpen, Shuffle, Trash2, Info, FlaskConical, ChevronDown } from "lucide-react";
+import { ArrowLeft, Lock, LockOpen, Shuffle, Trash2, Info, FlaskConical, ChevronDown, Pencil } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import BackButton from "../components/ui/BackButton";
 import Button from "../components/ui/Button";
@@ -18,8 +18,9 @@ import api from "../utils/api";
 import SeatStrip, { SeatRing } from "../components/assessment/SeatStrip";
 import useIsMobile from "../hooks/useIsMobile";
 import ScoreCard from "../components/assessment/ScoreCard";
+import EditAssessmentModal from "../components/assessment/EditAssessmentModal";
 import ResultsView from "../components/assessment/ResultsView";
-import { useAT, fill, errText, fmtDate, TicketChip, candidatePhotoUrl } from "../components/assessment/assessmentUtil";
+import { useAT, fill, errText, fmtDate, TicketChip, PositionChip, candidatePhotoUrl } from "../components/assessment/assessmentUtil";
 
 /**
  * The Judge Grading Dashboard (/assessment/:id). Every judge opens the same
@@ -83,6 +84,7 @@ export default function AssessmentGrade() {
   useEffect(() => { setPanelOpen(null); }, [mineId, mineDone]);
 
   const [ask, setAsk] = useState(null);   // {kind, seat}
+  const [editing, setEditing] = useState(false);
   const [askErr, setAskErr] = useState(null);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
 
@@ -197,6 +199,7 @@ export default function AssessmentGrade() {
   const candName = cand ? nameCase(tl(cand.full_name)) : null;
   const place = [cand?.job, cand?.code && `${T.cell} ${cand.code}`, cand?.unit ? tl(cand.unit) : null].filter(Boolean).join(" · ");
   const menuItems = [
+    r.admin && { key: "edit", label: T.editA, icon: Pencil, onSelect: () => setEditing(true) },
     r.redraw && { key: "redraw", label: T.redrawA, icon: Shuffle, onSelect: () => openAsk("redraw") },
     r.delete && { key: "delete", label: T.deleteA, icon: Trash2, tone: "danger", onSelect: () => openAsk("delete") },
   ].filter(Boolean);
@@ -218,6 +221,7 @@ export default function AssessmentGrade() {
                 </h2>
                 {/* «Bilet №» — the drawn set's number (2026-11-20). */}
                 <TicketChip n={d.ticket_no} T={T} />
+                <PositionChip position={d.position} T={T} />
                 {/* A STATE: a neutral chip with a status dot — brand gold is
                     an accent, never a status. */}
                 <span className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
@@ -335,6 +339,10 @@ export default function AssessmentGrade() {
         </div>
       </div>
 
+      {editing && (
+        <EditAssessmentModal data={d} subtitle={candName || undefined} onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); refresh(); toast.success(T.done); }} />
+      )}
       {dlg && (
         <ConfirmDialog title={dlg.title} message={dlg.message} tone={dlg.tone}
           challenge={dlg.challenge || null} challengeLabel={dlg.challengeLabel || null}

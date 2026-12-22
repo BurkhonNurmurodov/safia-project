@@ -13,7 +13,7 @@ import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import NewAssessmentModal from "./NewAssessmentModal";
 import AssessmentCards from "./AssessmentCards";
-import { useAT, fill, DEPT_ICON, pct0, fmtDate, VERDICT, workPlace, TicketChip, CandidateAvatar } from "./assessmentUtil";
+import { useAT, fill, DEPT_ICON, pct0, fmtDate, VERDICT, workPlace, TicketChip, PositionChip, CandidateAvatar } from "./assessmentUtil";
 import { PersonLink } from "../people/peopleUtil";
 
 /** One seat of the panel as a small square: free (dashed), being graded
@@ -98,6 +98,7 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
           .toLowerCase().includes(needle))
       : all;
     const key = (r) => sort.k === "candidate" ? (r.candidate?.full_name || "").toLowerCase()
+      : sort.k === "position" ? (r.position || "")
       : sort.k === "date" ? (r.held_on || "")
       : sort.k === "result" ? (r.overall?.pct ?? -1)
       : sort.k === "panel" ? r.submitted
@@ -107,7 +108,7 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
     return [...f].map((r) => [key(r), r]).sort((a, b) => (a[0] > b[0] ? dir : a[0] < b[0] ? -dir : 0)).map((x) => x[1]);
   }, [list.data, status, q, sort, tl]);
 
-  const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "candidate" ? "asc" : "desc" }));
+  const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "candidate" || k === "position" ? "asc" : "desc" }));
   const open = (r) => nav(`/assessment/${r.id}`);
 
   const toolbar = (
@@ -150,6 +151,9 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
               <div className="mt-1 flex items-center gap-1.5">
                 {r.seats.map((s) => <SeatDot key={s.department} seat={s} T={T} tl={tl} />)}
                 <span className="ml-1 text-[11px]" style={{ color: "var(--text-3)" }}>{fmtDate(r.held_on)}</span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <PositionChip position={r.position} T={T} />
                 <TicketChip n={r.ticket_no} T={T} />
               </div>
             </div>
@@ -172,6 +176,7 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
           <tr>
             <Th label={T.colTicket} k="ticket" sort={sort} onSort={onSort} />
             <Th label={T.colCandidate} k="candidate" sort={sort} onSort={onSort} />
+            <Th label={T.colPosition} k="position" sort={sort} onSort={onSort} />
             <Th label={T.colDate} k="date" sort={sort} onSort={onSort} />
             <Th label={T.colPanel} k="panel" sort={sort} onSort={onSort} />
             <Th label={T.colResult} k="result" sort={sort} onSort={onSort} align="right" />
@@ -181,10 +186,10 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
         <tbody>
           {list.isLoading ? (
             [...Array(4)].map((_, i) => (
-              <tr key={i}><td colSpan={6} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
+              <tr key={i}><td colSpan={7} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
             ))
           ) : empty ? (
-            <tr><td colSpan={6}>{emptyNode}</td></tr>
+            <tr><td colSpan={7}>{emptyNode}</td></tr>
           ) : rows.map((r) => (
             <tr key={r.id} onClick={() => open(r)} className="cursor-pointer">
               <td className="px-3 py-2 whitespace-nowrap tabular-nums font-medium" title={T.ticketTip}
@@ -205,6 +210,7 @@ export default function AssessmentList({ isAdmin, onOpenBank }) {
                   )}
                 </div>
               </td>
+              <td className="px-3 py-2 whitespace-nowrap"><PositionChip position={r.position} T={T} /></td>
               <td className="px-3 py-2 tabular-nums">{fmtDate(r.held_on)}</td>
               <td className="px-3 py-2">
                 <span className="inline-flex items-center gap-1.5">

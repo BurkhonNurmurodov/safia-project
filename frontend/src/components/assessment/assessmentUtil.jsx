@@ -2,7 +2,7 @@
 // look of a department / type chip, the verdict colours, and the one way a
 // refusal from the server is put into words.
 import { useCallback, useMemo } from "react";
-import { BadgeCheck, Users, Factory, HardHat, Sparkles, BookOpen, Wrench, Ticket } from "lucide-react";
+import { BadgeCheck, Users, Factory, HardHat, Sparkles, BookOpen, Wrench, Ticket, Flag, UserCog } from "lucide-react";
 import { useLang } from "../../context/LangContext";
 import { TXT, fill } from "../../pages/assessmentText";
 import ProfileAvatar from "../ui/ProfileAvatar";
@@ -27,6 +27,10 @@ export function useQTr() {
 // word in a neutral chip. Colour on this page means a verdict and nothing else.
 export const DEPT_ICON = { okk: BadgeCheck, hr: Users, production: Factory, tb: HardHat, kaizen: Sparkles };
 export const TYPE_ICON = { theory: BookOpen, practical: Wrench };
+
+// What a candidate is assessed FOR (2026-12-22) — the server's `POSITIONS`.
+export const POSITIONS = ["leader", "supervisor"];
+export const POSITION_ICON = { leader: Flag, supervisor: UserCog };
 
 // The draw's blocks — which block a question's department belongs to.
 export const BLOCK_OF = { kaizen: "kp", production: "kp", tb: "tb", hr: "hr", okk: "okk" };
@@ -58,6 +62,13 @@ export function DeptChip({ dept, T }) {
 
 export function TypeChip({ type, T }) {
   return <Chip icon={TYPE_ICON[type]}>{T.type[type] || type}</Chip>;
+}
+
+/** «Lider» / «Brigadir» — the position this sitting is for, never the job the
+ *  candidate holds today (that is `workPlace`). A category: the neutral chip. */
+export function PositionChip({ position, T }) {
+  if (!position) return null;
+  return <Chip icon={POSITION_ICON[position]} title={T.positionHint}>{T.position[position] || position}</Chip>;
 }
 
 /** «Bilet №12» — the drawn set's number, like an exam ticket (2026-11-20).

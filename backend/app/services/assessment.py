@@ -22,6 +22,10 @@ from typing import Iterable, Optional
 DEPARTMENTS = ("okk", "hr", "production", "tb", "kaizen")
 TYPES = ("theory", "practical")
 VERDICTS = ("pass", "fail")
+# What a candidate is assessed FOR (2026-12-22). A bundle from before the
+# choice sends none, and the panel was the brigadir's alone until then.
+POSITIONS = ("leader", "supervisor")
+DEFAULT_POSITION = "supervisor"
 
 # The draw, block by block, in the order the panel reads them. A block either
 # fixes how many of each type (`types`) or takes `count` of any type.
@@ -243,6 +247,7 @@ def meta() -> dict:
         "departments": list(DEPARTMENTS),
         "seat_order": list(SEAT_ORDER),
         "types": list(TYPES),
+        "positions": list(POSITIONS),
         "blocks": [{"key": b["key"], "departments": list(b["departments"]),
                     "types": b.get("types"), "min_each": b.get("min_each"), "count": b.get("count"),
                     "parts": _parts(b)} for b in BLOCKS],

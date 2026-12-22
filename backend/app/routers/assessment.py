@@ -652,7 +652,8 @@ def list_assessments(
         p = sum(v[0] for v in per_dept.values())
         j = sum(v[1] for v in per_dept.values())
         out.append({
-            "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "held_on": _iso(a.held_on),
+            "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
+            "held_on": _iso(a.held_on),
             "created_at": _iso(a.created_at), "created_by": a.created_by,
             "closed_at": _iso(a.closed_at),
             "candidate": _cand_dict(c, emps),
@@ -664,6 +665,12 @@ def list_assessments(
     return {"rows": out, "is_admin": _is_admin(db, payload), "total": rules.TOTAL}
 
 
+def _position(value) -> str:
+    if value not in rules.POSITIONS:
+        _refuse(400, "bad_position", "The position is leader or supervisor.")
+    return value
+
+
 @router.post("/assessments")
 def create_assessment(body: dict = Body(...), db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """Open a sitting for a CURRENT WORKER (`employee_id`, from
@@ -673,6 +680,7 @@ def create_assessment(body: dict = Body(...), db: Session = Depends(get_db), pay
     person is one candidate row however often they are assessed. A bank that
     cannot fill the draw refuses the whole thing (409 pool_short)."""
     _require_admin(db, payload)
+    position = _position(body.get("position") or rules.DEFAULT_POSITION)
     cid = body.get("candidate_id")
     eid = str(body.get("employee_id") or "").strip()
     if eid:
@@ -701,15 +709,37 @@ def create_assessment(body: dict = Body(...), db: Session = Depends(get_db), pay
         held_on = date.fromisoformat(held) if held else datetime.now(TZ).date()
     except ValueError:
         _refuse(400, "bad_date", "The date is not a date.")
-    a = Assessment(candidate_id=cand.id, held_on=held_on, created_by=_who(payload))
+    a = Assessment(candidate_id=cand.id, position=position, held_on=held_on, created_by=_who(payload))
     db.add(a)
     db.flush()
     n = _draw_into(db, a)
     db.commit()
     action_log.enrich(target_kind="assessment", target_id=str(a.id),
-                      details=[("candidate", cand.full_name), ("day", held_on.isoformat()),
+                      details=[("candidate", cand.full_name), ("position", position), ("day", held_on.isoformat()),
                                ("ticket", a.ticket_no), ("questions", n)])
     return {"id": a.id, "ticket_no": a.ticket_no}
+
+
+@router.put("/assessments/{aid}")
+def edit_assessment(aid: int, body: dict = Body(...), db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """Correct a sitting's `position` and/or `held_on` — a key left out is left
+    alone (2026-12-22: the candidates imported from the operator's file have no
+    day until one is set). Open or closed; no question and no grade moves."""
+    _require_admin(db, payload)
+    a = _get(db, aid, lock=True)
+    old = (a.position, _iso(a.held_on))
+    if "position" in body:
+        a.position = _position(body["position"])
+    if "held_on" in body:
+        try:
+            a.held_on = date.fromisoformat(body["held_on"]) if body["held_on"] else None
+        except (TypeError, ValueError):
+            _refuse(400, "bad_date", "The date is not a date.")
+    new = (a.position, _iso(a.held_on))
+    db.commit()
+    action_log.enrich(target_kind="assessment", target_id=str(aid),
+                      changes=[(f, o, n) for f, o, n in zip(("position", "day"), old, new) if o != n])
+    return {"ok": True}
 
 
 # ── «Biletlar» — every drawn set as a ticket of its own (admins) ──────────────
@@ -738,7 +768,8 @@ def list_tickets(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
         c["total"] += 1
     emps = _photo_emps(db)
     return {"total": rules.TOTAL, "rows": [{
-        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "held_on": _iso(a.held_on),
+        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
+        "held_on": _iso(a.held_on),
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "candidate": _cand_dict(cands.get(a.candidate_id), emps),
         **comp.get(a.id, {"departments": {}, "types": {}, "total": 0}),
@@ -753,7 +784,8 @@ def get_ticket(aid: int, db: Session = Depends(get_db), payload: dict = Depends(
     a = _get(db, aid)
     c = db.query(AssessmentCandidate).filter(AssessmentCandidate.id == a.candidate_id).first()
     return {
-        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "held_on": _iso(a.held_on),
+        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
+        "held_on": _iso(a.held_on),
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "candidate": _cand_dict(c, _photo_emps(db)),
         "items": [_item_dict(i) for i in _items(db, aid)],
@@ -787,7 +819,8 @@ def get_assessment(aid: int, seat: Optional[str] = Query(default=None),
     taken = {e.department for e in evs}
     work = _has_work(db, aid)
     return {
-        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "held_on": _iso(a.held_on),
+        "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
+        "held_on": _iso(a.held_on),
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "closed_at": _iso(a.closed_at), "closed_by": a.closed_by,
         "candidate": _cand_dict(c, _photo_emps(db)),

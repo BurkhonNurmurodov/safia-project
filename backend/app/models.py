@@ -6056,6 +6056,11 @@ class Assessment(Base):
     # is a new ticket and no number is handed out twice; NULL only for a
     # sitting an old worker opened mid-deploy (the next boot numbers it).
     ticket_no    = Column(Integer, nullable=True)
+    # The position the candidate is assessed FOR (2026-12-22): leader ·
+    # supervisor (`assessment.POSITIONS`). A property of the sitting, not of the
+    # person — today's leader candidate may sit for supervisor next year. Every
+    # sitting from before the column was the brigadir panel's: supervisor.
+    position     = Column(String(16), nullable=False, default="supervisor", server_default="supervisor")
 
 
 class AssessmentItem(Base):

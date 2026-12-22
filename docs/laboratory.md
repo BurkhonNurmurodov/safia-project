@@ -68,6 +68,29 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   opens. «Baholashni ochish» goes to the sitting. **A redrawn set is replaced
   by the new one, never kept** (the redraw deletes its items), so a retired
   number has no row. The search box finds a number or a name.
+- **«Qaysi lavozimga» — leader or supervisor** (2026-12-22, the operator:
+  «Table should have one more column to clarify whether this candidate is for
+  leader position or supervisor position»). `assessments.position` (`leader` ·
+  `supervisor`, `rules.POSITIONS`; `startup.add_assessment_position`, `run`,
+  both entrypoints, FATAL on failure) belongs to the SITTING, not the person.
+  Every sitting from before reads supervisor (the panel was the brigadir's
+  alone), and so does one a tab from before the choice opens. A sortable
+  column on «Baholashlar», a chip on the phone card and beside the ticket on
+  the grading page (`PositionChip`, neutral — a category); picked in «Yangi
+  baholash» with nothing preselected. **An admin corrects the position and the
+  DAY** on the grading page's ⋮ «Tahrirlash» (`EditAssessmentModal.jsx`, `PUT
+  /api/assessment/assessments/{id}` — a key left out is left alone, open or
+  closed; the ticket, seats and grades stay). Both positions draw the SAME 20
+  questions from the same bank; a separate leaders' draw is NOT built.
+- **December's candidates, from the operator's file** (2026-12-22,
+  «Лидер_номзод_Декабрь.xlsx»): a one-shot (`startup.import_december_candidates`,
+  `services/assessment_candidates_dec22.py`, flag `assessment_candidates_dec22`)
+  opens a sitting for each — 32 leaders (34 rows, two people written twice)
+  and 3 supervisors — found in the Verifix directory by name, namesakes told
+  apart by unit; anybody not found is skipped and named in the Jurnal. The
+  file has no dates, so **`held_on` is NULL until an admin sets it** («—»;
+  such a sitting has no age on «Ochiq baholashlar»). Pinned by
+  `tests/test_assessment_position.py` (Postgres).
 - **Four cards above «Baholashlar»** (2026-12-11, the operator: «what kind of
   4 info cards I could put in there» → «yes, build them»;
   `components/assessment/AssessmentCards.jsx`, `KPICard` + `Meter.jsx`). They

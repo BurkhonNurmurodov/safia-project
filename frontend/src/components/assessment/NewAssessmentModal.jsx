@@ -4,11 +4,12 @@ import { UserPlus, Shuffle, AlertTriangle, UserRound, History } from "lucide-rea
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
+import SegmentedToggle from "../ui/SegmentedToggle";
 import StyledSelect from "../ui/StyledSelect";
 import DateRangePicker, { localISO } from "../ui/DateRangePicker";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
-import { useAT, fill, errText, detailOf, fmtDateTime, workPlace } from "./assessmentUtil";
+import { useAT, fill, errText, detailOf, fmtDateTime, workPlace, POSITIONS } from "./assessmentUtil";
 import { PersonLink } from "../people/peopleUtil";
 
 const MORE = "__more__";
@@ -26,6 +27,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
   const [query, setQuery] = useState("");
   const [dq, setDq] = useState("");            // the query, once typing pauses
   const [picked, setPicked] = useState(null);  // the worker chosen
+  const [position, setPosition] = useState(null);  // leader · supervisor — never guessed
   const [note, setNote] = useState("");
   const [heldOn, setHeldOn] = useState(localISO(new Date()));
   const [err, setErr] = useState(null);
@@ -69,7 +71,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
 
   const create = useMutation({
     mutationFn: () => api.post("/api/assessment/assessments",
-      { employee_id: picked.employee_id, candidate_note: note.trim(), held_on: heldOn }).then((r) => r.data),
+      { employee_id: picked.employee_id, position, candidate_note: note.trim(), held_on: heldOn }).then((r) => r.data),
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: ["assessment-list"] });
       qc.invalidateQueries({ queryKey: ["assessment-workers"] });
@@ -86,11 +88,11 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
 
   return (
     <Modal open onClose={onClose} title={T.newTitle} subtitle={T.newSub} icon={<UserPlus size={18} />}
-      dirty={!!picked || !!note.trim()}
+      dirty={!!picked || !!position || !!note.trim()}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
-          <Button onClick={() => { setErr(null); create.mutate(); }} disabled={!picked || create.isPending}
+          <Button onClick={() => { setErr(null); create.mutate(); }} disabled={!picked || !position || create.isPending}
             loading={create.isPending}>
             {T.create}
           </Button>
@@ -129,6 +131,10 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
         </div>
       )}
 
+      <FormField label={T.colPosition} required hint={T.positionHint}>
+        <SegmentedToggle fill value={position} onChange={setPosition} ariaLabel={T.colPosition}
+          options={POSITIONS.map((p) => [p, T.position[p]])} />
+      </FormField>
       <FormField label={T.note} hint={T.noteHint}>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={T.notePh}
           maxLength={500} className={inputCls} style={inputStyle} autoComplete="off" />

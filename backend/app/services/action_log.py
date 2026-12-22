@@ -423,6 +423,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/assessment/questions/{}",              "training", "assessment.question_edited"),
     (("POST",),   "/api/assessment/questions/{}/archive",      "training", "assessment.question_archived"),
     (("POST",),   "/api/assessment/assessments",               "training", "assessment.created"),
+    (("PUT",),    "/api/assessment/assessments/{}",            "training", "assessment.edited"),
     (("POST",),   "/api/assessment/assessments/{}/seat",       "training", "assessment.seat_taken"),
     (("DELETE",), "/api/assessment/assessments/{}/seats/{}",   "training", "assessment.seat_released"),
     (("POST",),   "/api/assessment/assessments/{}/submit",     "training", "assessment.submitted"),

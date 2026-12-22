@@ -174,6 +174,8 @@ try:
         fix_kaizen_case_spelling,
         replace_tb_questions,
         seed_hr_attestation_questions,
+        add_assessment_position,
+        import_december_candidates,
         translate_hr_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
@@ -667,6 +669,7 @@ try:
     add_pp_product_uom()
     add_assessment_answer_columns()
     add_assessment_ticket_numbers()
+    add_assessment_position()
     add_assessment_material_links()
     seed_hr_kaizen_questions()
     archive_sample_questions()
@@ -679,6 +682,7 @@ try:
     replace_tb_questions()
     seed_hr_attestation_questions()
     translate_hr_questions()
+    import_december_candidates()
     add_pp_product_containers()
     add_forecast_answer_columns()
     add_assistant_run_lease()

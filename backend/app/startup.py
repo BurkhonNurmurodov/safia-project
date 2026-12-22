@@ -11414,6 +11414,56 @@ def replace_tb_questions() -> None:
                                       ("source", seed.SOURCE)])
 
 
+_ASSESSMENT_POSITION_DDL = (
+    ("assessments", (("position", "VARCHAR(16) NOT NULL DEFAULT 'supervisor'"),), None),
+)
+
+
+def add_assessment_position() -> None:
+    """2026-12-22: the position a sitting is FOR — leader or supervisor. Every
+    sitting from before (and one an old worker opens mid-deploy) is the
+    brigadir panel's, the default. Pure DDL, idempotent, no flag, FATAL on
+    failure: every read of a sitting selects it."""
+    _ensure_columns(_ASSESSMENT_POSITION_DDL, "assessments.position")
+
+
+def import_december_candidates() -> None:
+    """⚠ TEMPORARY one-shot (2026-12-22), `services/assessment_candidates_dec22.py`:
+    the operator's file of December's candidates — 32 for leader, 3 for
+    supervisor — each opened as a sitting with its ticket drawn, NO day (the
+    file has none; the page's «Tahrirlash» sets it). A person is found in the
+    Verifix directory by folded name among those working now, namesakes told
+    apart by the file's unit; one not found, or ambiguous, is skipped and named
+    in the Jurnal. Somebody with an open sitting for the same position is left
+    as they are. All sittings and the flag ride ONE transaction; an unread
+    directory or a bank too short to draw leaves no flag, so the next boot
+    tries again. Delete this function, the module, its test and both calls
+    once the flag reads «done»."""
+    from app.models import AppSetting
+    from app.services import action_log
+    from app.services import assessment_candidates_dec22 as seed
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter(AppSetting.key == seed.FLAG).first():
+            return
+        out = seed.run(db)
+        if out is None:
+            return
+        db.add(AppSetting(key=seed.FLAG, value="done"))
+        db.commit()
+    except Exception as exc:  # never block startup
+        db.rollback()
+        print(f"[startup] December candidates import skipped: {exc}")
+        return
+    finally:
+        db.close()
+    print(f"[startup] December candidates: {out}")
+    action_log.record_system("training", "assessment.candidates_imported", target_kind="assessment",
+                             details=[("added", out["added"]), ("leader", out["leader"]),
+                                      ("supervisor", out["supervisor"]),
+                                      ("skipped", ", ".join(out["skipped"]) or 0), ("source", seed.SOURCE)])
+
+
 def seed_hr_attestation_questions() -> None:
     """⚠ TEMPORARY one-shot (2026-12-17), `services/assessment_seed_hr_dec17.py`:
     the operator's document «HR бўйича аттестация» — 6 multiple-choice THEORY

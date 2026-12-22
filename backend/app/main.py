@@ -208,6 +208,8 @@ async def lifespan(app: FastAPI):
         fix_kaizen_case_spelling,
         replace_tb_questions,
         seed_hr_attestation_questions,
+        add_assessment_position,
+        import_december_candidates,
         translate_hr_questions,
         add_pp_product_containers,
         add_forecast_answer_columns,
@@ -726,6 +728,7 @@ async def lifespan(app: FastAPI):
     run(add_pp_product_uom)
     run(add_assessment_answer_columns)
     run(add_assessment_ticket_numbers)   # «Bilet №» — every draw takes a number
+    run(add_assessment_position)         # leader · supervisor — what a sitting is for
     run(add_assessment_material_links)   # «Materiallar» — a material may be a link
     # ⚠ TEMPORARY one-shot (2026-11-09): TB questions → OKK, the HR and Kaizen
     # documents' questions into the «Nomzodlarni baholash» bank. Remove with
@@ -774,6 +777,12 @@ async def lifespan(app: FastAPI):
     # and services/assessment_tr_hr_dec17.py (and its test) once its flag reads
     # «done».
     later(translate_hr_questions)
+    # ⚠ TEMPORARY one-shot (2026-12-22): December's candidates from the
+    # operator's file. AFTER every question import, so a ticket is drawn from
+    # the whole bank. Remove with startup.import_december_candidates and
+    # services/assessment_candidates_dec22.py (and its test) once its flag
+    # reads «done».
+    later(import_december_candidates)
     run(add_pp_product_containers)
     run(add_forecast_answer_columns)
     run(add_assistant_run_lease)

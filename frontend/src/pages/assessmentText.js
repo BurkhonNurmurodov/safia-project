@@ -8,7 +8,7 @@ export const fill = (s, vars) =>
 
 const uz = {
   title: "Nomzodlarni baholash",
-  subtitle: "Brigadir lavozimiga nomzodlar — 5 bo'lim hay'ati",
+  subtitle: "Lider va brigadir lavozimiga nomzodlar — 5 bo'lim hay'ati",
   tabList: "Baholashlar",
   tabBank: "Savollar banki",
   // «Biletlar» — every drawn set as a ticket of its own (2026-11-20)
@@ -178,6 +178,13 @@ const uz = {
   seatFreeTip: "{dept}: bo'sh",
 
   // new assessment
+  // what the candidate is assessed for (2026-12-22)
+  colPosition: "Qaysi lavozimga",
+  position: { leader: "Lider", supervisor: "Brigadir" },
+  positionHint: "Nomzod qaysi lavozimga baholanadi.",
+  editA: "Tahrirlash", sittingEditTitle: "Baholashni tahrirlash",
+  kpiNoDates: "Ochiq baholashlarning sanasi belgilanmagan",
+
   newTitle: "Yangi baholash",
   newSub: "20 ta savol bankdan tasodifiy tanlanadi",
   candidate: "Nomzod",
@@ -389,6 +396,8 @@ const uz = {
   done: "Bajarildi",
 
   err: {
+    bad_position: "Lavozimni tanlang: lider yoki brigadir.",
+    bad_date: "Sana noto'g'ri.",
     admin_only: "Buni faqat admin qila oladi.",
     seat_taken: "Bu o'rinni boshqa hakam egallagan.",
     bad_weights: "Har bir vazn 0 dan 100 gacha son bo'lishi kerak.",
@@ -599,6 +608,13 @@ const uz_cyrl = {
   seatOf: "{dept}: {name}",
   seatFreeTip: "{dept}: бўш",
 
+  // what the candidate is assessed for (2026-12-22)
+  colPosition: "Қайси лавозимга",
+  position: { leader: "Лидер", supervisor: "Бригадир" },
+  positionHint: "Номзод қайси лавозимга баҳоланади.",
+  editA: "Таҳрирлаш", sittingEditTitle: "Баҳолашни таҳрирлаш",
+  kpiNoDates: "Очиқ баҳолашларнинг санаси белгиланмаган",
+
   newTitle: "Янги баҳолаш",
   newSub: "20 та савол банкдан тасодифий танланади",
   candidate: "Номзод",
@@ -806,6 +822,8 @@ const uz_cyrl = {
   done: "Бажарилди",
 
   err: {
+    bad_position: "Лавозимни танланг: лидер ёки бригадир.",
+    bad_date: "Сана нотўғри.",
     admin_only: "Буни фақат админ қила олади.",
     seat_taken: "Бу ўринни бошқа ҳакам эгаллаган.",
     bad_weights: "Ҳар бир вазн 0 дан 100 гача сон бўлиши керак.",
@@ -854,7 +872,7 @@ const uz_cyrl = {
 
 const ru = {
   title: "Оценка кандидатов",
-  subtitle: "Кандидаты на должность бригадира — комиссия из 5 отделов",
+  subtitle: "Кандидаты на должность лидера и бригадира — комиссия из 5 отделов",
   tabList: "Оценки",
   tabBank: "Банк вопросов",
   tabTickets: "Билеты",
@@ -1015,6 +1033,13 @@ const ru = {
   kpiSeatsN: "мест: {n}",
   seatOf: "{dept}: {name}",
   seatFreeTip: "{dept}: свободно",
+
+  // what the candidate is assessed for (2026-12-22)
+  colPosition: "На должность",
+  position: { leader: "Лидер", supervisor: "Бригадир" },
+  positionHint: "На какую должность оценивается кандидат.",
+  editA: "Изменить", sittingEditTitle: "Изменить оценку",
+  kpiNoDates: "У открытых оценок не указана дата",
 
   newTitle: "Новая оценка",
   newSub: "20 вопросов выбираются из банка случайно",
@@ -1223,6 +1248,8 @@ const ru = {
   done: "Готово",
 
   err: {
+    bad_position: "Выберите должность: лидер или бригадир.",
+    bad_date: "Неверная дата.",
     admin_only: "Это может сделать только админ.",
     seat_taken: "Это место занял другой член комиссии.",
     bad_weights: "Каждый вес — число от 0 до 100.",
@@ -1271,7 +1298,7 @@ const ru = {
 
 const en = {
   title: "Assessment grading",
-  subtitle: "Supervisor candidates — a panel of 5 departments",
+  subtitle: "Leader and supervisor candidates — a panel of 5 departments",
   tabList: "Assessments",
   tabBank: "Question bank",
   tabTickets: "Tickets",
@@ -1432,6 +1459,13 @@ const en = {
   kpiSeatsN: "{n} seats",
   seatOf: "{dept}: {name}",
   seatFreeTip: "{dept}: free",
+
+  // what the candidate is assessed for (2026-12-22)
+  colPosition: "Candidate for",
+  position: { leader: "Leader", supervisor: "Supervisor" },
+  positionHint: "The position the candidate is assessed for.",
+  editA: "Edit", sittingEditTitle: "Edit assessment",
+  kpiNoDates: "The open assessments have no date yet",
 
   newTitle: "New assessment",
   newSub: "20 questions are drawn from the bank at random",
@@ -1640,6 +1674,8 @@ const en = {
   done: "Done",
 
   err: {
+    bad_position: "Pick the position: leader or supervisor.",
+    bad_date: "That date is not valid.",
     admin_only: "Only an admin can do this.",
     seat_taken: "Another judge holds this seat.",
     bad_weights: "Every weight must be a number from 0 to 100.",

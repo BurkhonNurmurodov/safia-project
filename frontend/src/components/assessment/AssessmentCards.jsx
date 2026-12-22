@@ -53,8 +53,9 @@ export default function AssessmentCards({ rows, loading, isAdmin, T, tl, onStatu
     const open = all.filter((r) => r.status === "open");
     const closed = all.filter((r) => r.status !== "open");
 
-    // 1 — the open sittings, oldest first (by the day they are held, then the ticket)
-    const oldest = [...open]
+    // 1 — the open sittings, oldest first (by the day they are held, then the
+    // ticket). One with no day yet has no age, so it is not listed as waiting.
+    const oldest = open.filter((r) => r.held_on)
       .sort((a, b) => String(a.held_on || "").localeCompare(String(b.held_on || "")) || a.id - b.id)
       .slice(0, 3)
       .map((r) => ({ r, days: daysSince(r.held_on, today) }));
@@ -84,7 +85,7 @@ export default function AssessmentCards({ rows, loading, isAdmin, T, tl, onStatu
     const mine = [...open]
       .map((r) => ({ r, depts: (r.seats || []).filter((st) => st.mine && !st.submitted).map((st) => st.department) }))
       .filter((x) => x.depts.length)
-      .sort((a, b) => String(a.r.held_on || "").localeCompare(String(b.r.held_on || "")) || a.r.id - b.r.id);
+      .sort((a, b) => String(a.r.held_on || "9999").localeCompare(String(b.r.held_on || "9999")) || a.r.id - b.r.id);
     const mineSeats = mine.reduce((t, x) => t + x.depts.length, 0);
 
     return { open, closed, oldest, seats, seatTotal, mostDepts, most, shown, hidden, mean, mine, mineSeats };
@@ -143,7 +144,7 @@ export default function AssessmentCards({ rows, loading, isAdmin, T, tl, onStatu
           rows={busy ? ghostRows : s.oldest.map(({ r, days }) => ({
             key: r.id, label: ticketName(r), title: tl(r.candidate?.full_name || ""), value: ageText(days),
           }))}
-          empty={T.kpiNoOpen}
+          empty={s.open.length ? T.kpiNoDates : T.kpiNoOpen}
         />
       </KPICard>
 
