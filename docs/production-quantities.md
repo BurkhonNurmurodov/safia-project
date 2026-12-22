@@ -1706,6 +1706,11 @@ F00000469 → 60 — `startup.sap_set_abdukarimov_dec20` (flag
 `oneshot:sap_set_abdukarimov_dec20`), every team of each code, and
 `sap_freeze.FROZEN` names 20.12 too.
 
+**…and his 21.12** (2026-12-22): F00000473 → 60 (written «F000000473»),
+F00000482 → 180, F00000457 → 340, F00000480 → 160, F00000479 → 340 —
+`startup.sap_set_abdukarimov_dec21` (flag `oneshot:sap_set_abdukarimov_dec21`),
+every team of each code, and `sap_freeze.FROZEN` names 21.12 too.
+
 ## …by its RELEASE BATCH, at the teams a pair shares — Niyozov Izzatilla s1 · Olishev Islom s2 (2026-12-21, `services/sap_shift.py`)
 
 The operator: Niyozov Izzatilla's «Zagruzka fayli» and Olishev Islom's (his

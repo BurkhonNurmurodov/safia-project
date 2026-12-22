@@ -19148,6 +19148,58 @@ def sap_set_abdukarimov_dec20() -> None:
         db.close()
 
 
+# ── Abdukarimov Sanjar: 21.12 «SAP reja» of five products set by hand (2026-12-22)
+# The same mistake on 21.12 — the operator: F00000473 60, F00000482 180,
+# F00000457 340, F00000480 160, F00000479 340. Every work centre the code stands at on his 21.12 is set (the
+# фаза grain repeats one number per team), and `sap_freeze` now names his 21.12
+# so no later upload or re-join writes it again. «SAP fakt» and typed ПЛАН/ФАКТ
+# are not touched; his «Manba» «SAP» lines read their ПЛАН from these rows.
+SAP_SET_ABDUKARIMOV21_FLAG = "oneshot:sap_set_abdukarimov_dec21"
+SAP_SET_ABDUKARIMOV21 = {"F00000473": 60, "F00000482": 180, "F00000457": 340,
+                          "F00000480": 160, "F00000479": 340}
+
+
+def sap_set_abdukarimov_dec21() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPDaily
+    from app.services import sap_k3
+
+    day = _date(2026, 12, 21)
+    title = "SAP reja 21.12 qo'lda tuzatildi (Abdukarimov Sanjar)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SET_ABDUKARIMOV21_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_SET_ABDUKARIMOV21_FLAG).first():
+            db.rollback()
+            return
+        units = [m for m in db.query(Manager).all()
+                 if sap_k3.named(db, m.id, ("Abdukarimov Sanjar",))]
+        rows = []
+        for m in units:
+            for r in db.query(PPDaily).filter(
+                    PPDaily.manager_id == m.id, PPDaily.date == day,
+                    PPDaily.sap_code.in_(list(SAP_SET_ABDUKARIMOV21))).order_by(
+                    PPDaily.sap_code, PPDaily.work_center):
+                was = float(r.plan_qty or 0)
+                r.plan_qty = SAP_SET_ABDUKARIMOV21[r.sap_code]
+                rows.append(("📄", f"{r.sap_code} · {r.work_center}",
+                             f"{was:g} → {SAP_SET_ABDUKARIMOV21[r.sap_code]:g}"))
+                print(f"[startup] sap set abdukarimov 21.12 {m.name} {r.sap_code} {r.work_center}: "
+                      f"{was:g} -> {SAP_SET_ABDUKARIMOV21[r.sap_code]}")
+        if not rows:
+            rows.append(("⚠️", "Abdukarimov Sanjar · 21.12", "qator topilmadi"))
+        db.add(AppSetting(key=SAP_SET_ABDUKARIMOV21_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="Faqat SAP reja; SAP fakt va qo'lda kiritilganlar o'zgarmadi",
+                   rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap set abdukarimov 21.12 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
 # ── S00000155 at A1444: an order counts on its last step's date (2026-12-20) ─
 # `pp_calc.LAST_STEP_PAIRS`: Aripova Manzura's ПФ Пирожное Наполеон ПП read
 # «SAP reja» 320 on 20.12 — order 1872847's 112 plus order 1871653, whose

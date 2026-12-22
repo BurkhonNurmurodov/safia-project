@@ -12,7 +12,7 @@ from app.services import sap_freeze
 
 
 class Frozen(unittest.TestCase):
-    def test_his_16th_to_20th_only(self):
+    def test_his_16th_to_21st_only(self):
         units = {3: NS(name="Абдукаримов Санжар"), 11: NS(name="Talipova Mamura")}
         db = NS(get=lambda _cls, mid: units.get(mid))
         self.assertTrue(sap_freeze.frozen(db, 3, date(2026, 12, 16)))
@@ -20,7 +20,8 @@ class Frozen(unittest.TestCase):
         self.assertTrue(sap_freeze.frozen(db, 3, date(2026, 12, 18)))
         self.assertTrue(sap_freeze.frozen(db, 3, date(2026, 12, 19)))
         self.assertTrue(sap_freeze.frozen(db, 3, date(2026, 12, 20)))
-        self.assertFalse(sap_freeze.frozen(db, 3, date(2026, 12, 21)))
+        self.assertTrue(sap_freeze.frozen(db, 3, date(2026, 12, 21)))
+        self.assertFalse(sap_freeze.frozen(db, 3, date(2026, 12, 22)))
         self.assertFalse(sap_freeze.frozen(db, 11, date(2026, 12, 16)))
         self.assertFalse(sap_freeze.frozen(db, None, date(2026, 12, 16)))
 
