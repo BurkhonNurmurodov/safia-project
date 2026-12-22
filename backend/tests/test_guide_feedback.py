@@ -86,6 +86,13 @@ class RulesTest(unittest.TestCase):
         js = (Path(__file__).resolve().parents[2] / "frontend/src/guides/feedback.js").read_text("utf-8")
         self.assertEqual(tuple(re.findall(r'data-k="([a-z]+)"', js)), r.KINDS)
         self.assertIn("kind = '" + r.KINDS[0] + "'", js)   # the first button is the default
+        # ...and the page around the frame passes each of them on unchanged:
+        # it once turned every kind but «error» into «idea» (fixed 2026-12-22).
+        m = re.search(r"FEEDBACK_KINDS = \[([^\]]*)\]", js)
+        self.assertIsNotNone(m)
+        self.assertEqual(tuple(re.findall(r'"([a-z]+)"', m.group(1))), r.KINDS)
+        page = (Path(__file__).resolve().parents[2] / "frontend/src/pages/EducationGuide.jsx").read_text("utf-8")
+        self.assertIn("kind: FEEDBACK_KINDS.includes(f.kind) ? f.kind : FEEDBACK_KINDS[0]", page)
 
     def test_the_remarks_are_the_managers_alone(self):
         db = mock.MagicMock()

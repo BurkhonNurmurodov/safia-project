@@ -1,5 +1,7 @@
 // «HACCP: sifat va oziq-ovqat xavfsizligi» — the HACCP handbook (quality, the
-// three hazards, the seven principles, a CCP worked through on baking) that
+// three hazards, the seven principles, the regulations, a CCP worked through
+// on baking — with what the quality guide's HACCP section alone said, moved
+// here on 2026-12-22) that
 // the material «НАССР на русско-узбекском» opens, as ONE document for an
 // <iframe srcdoc> (why not an .html of its own: ../mehnat-muhofazasi/index.js).
 import html from "./guide.html?raw";

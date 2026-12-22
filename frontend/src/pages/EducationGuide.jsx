@@ -11,7 +11,7 @@ import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
 import { GUIDES } from "../guides";
-import { withFeedback, FEEDBACK_MAX } from "../guides/feedback";
+import { withFeedback, FEEDBACK_MAX, FEEDBACK_KINDS } from "../guides/feedback";
 import api from "../utils/api";
 import { openExternal } from "../utils/openLink";
 
@@ -101,7 +101,7 @@ export default function EducationGuide() {
     const id = Number.isInteger(f.id) ? f.id : null;
     const rating = Number.isInteger(f.rating) && f.rating >= 1 && f.rating <= 5 ? f.rating : null;
     const text = typeof f.text === "string" ? f.text.slice(0, FEEDBACK_MAX) : "";
-    const body = { rating, text, kind: f.kind === "error" ? "error" : "idea", lang: LANGS.includes(f.lang) ? f.lang : undefined };
+    const body = { rating, text, kind: FEEDBACK_KINDS.includes(f.kind) ? f.kind : FEEDBACK_KINDS[0], lang: LANGS.includes(f.lang) ? f.lang : undefined };
     api.post(`/api/education/guides/${slug}/feedback`, body)
       .then((r) => {
         now.current.fb = { rating: r.data?.rating ?? null };

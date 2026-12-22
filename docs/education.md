@@ -574,6 +574,14 @@ star».
   each other by the tests), the
   language the guide was read in, `done_at` / `done_by`. A send with stars
   and text writes both; without stars the old rating stays.
+- **A «Fikr» was saved as «Taklif» from v4.970.0 to v4.977.0** (fixed
+  2026-12-22): the page passed on only «error» and turned every other kind
+  into `idea`, so the new plain-feedback kind never reached the server as
+  `comment`. Now the page passes a kind on if it is one of `FEEDBACK_KINDS`
+  (`guides/feedback.js`, the form's own list), and the test holds the form's
+  buttons, that list, the page's line and the server's `KINDS` together. Notes
+  sent in those days stay `idea` — nothing tells a «Fikr» from a «Taklif»
+  among them.
 - **Who sees what**: everybody who opens the guides (page key
   `education-materials`) rates, writes and sees each guide's score on its
   card in «Materiallar» (`GuideScore` in `MaterialList.jsx` — «★ 4,6 (12 ta
@@ -633,3 +641,45 @@ with another label gets the same form).
   (`staleTime: 0`): the device-kept copy (`offlineCache`) would otherwise show
   a count from under a minute ago.
 - No Telegram message, as with the guides.
+
+## The quality guide's HACCP section moved into the HACCP guide (2026-12-22)
+
+The operator, on the two OKK guide cards side by side: «On the first guide
+from OKK, there is part for HACCP, yet second guide from OKK is fully about
+HACCP. So could you take HACCP from first one, and enrich the second one with
+that, so that we are not gonna have repeated data on both». Done the way the
+kaizen and cell guides were (above): the block is GONE from one guide — no
+card, no link between the two.
+
+- **Out of `sifat-va-oziq-ovqat-xavfsizligi`**: its 7th section «HACCP»
+  (`a7`–`e7`: what HACCP is, the seven principles, hazard analysis, CCPs, the
+  documents), in all four languages, with its template, its picture
+  (`img/s7.jpg`), its nav link and hero dot, and the styles and icons only it
+  used. Six sections now; the hero's badge reads «GHP · GMP · 5S», its line,
+  the contents' lead («6 mavzu — sifat tushunchasidan ish joyidagi 5S
+  tartibigacha») and the footer no longer promise HACCP, and the card's
+  thumbnails were made again (`node frontend/tools/guides/thumbs.cjs
+  sifat-va-oziq-ovqat-xavfsizligi`). **The contents' «house» keeps its HACCP
+  roof over the GHP / GMP pillars** — it is the picture of where PRP stands,
+  not HACCP's content — its line now spelled out («xavflar tahlili va kritik
+  nazorat nuqtalari»), since «KNN» is explained nowhere in that guide now.
+- **Into `haccp-sifat-va-oziq-ovqat-xavfsizligi`** — only what it did not
+  already say (the seven principles, the CCP definition, its four examples
+  and the four things set for each CCP were there, in fuller words):
+  - section 3 «HACCP nima» — the one-sentence definition under the banner
+    (`a3.p`), «HACCP tamoyillari kimlarga taalluqli»: producers, suppliers,
+    distributors (`a3.whoK` / `a3.who`), and a block of its own BEFORE the
+    seven principles, «Amal qilish kerak boʻlgan hujjatlar» — SanQvaN
+    № 0079-24 and № 0050-23 (`c3`; «Hujjatlar» in the section's list);
+  - section 4, principle 1 — «Tahlil uch qadamda»: identify hazards → assess
+    the risk → control measures (`a4.flowK` / `a4.flow`), and its closing line
+    «Xavflar tahlili — HACCP poydevori…» (`a4.base`);
+  - section 6 — «Har bir KKT uchun HACCP ishchi guruhi albatta belgilaydi»
+    (`b6.h`: the HACCP team sets them).
+  The moved words are in that guide's own terms — KKT where the quality guide
+  said KNN, «Анализ рисков» for principle 1 in ru.
+- Both guides' feedback is keyed by slug, so each keeps its ratings and notes.
+- **Still shared, left alone**: the two guides' first two sections («Sifat»,
+  «Oziq-ovqat xavfsizligi») cover the same ground — quality indicators and
+  factors, who answers for quality, defects; dangerous food and the hazard
+  groups. The operator named HACCP only.

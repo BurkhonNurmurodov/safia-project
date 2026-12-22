@@ -75,6 +75,12 @@ const T = {
 };
 
 export const FEEDBACK_MAX = 2000;
+// The kinds the form offers, in its order — the first is the default. The page
+// passes a sent kind through only if it is one of these (the server's KINDS,
+// routers/education_guides.py; tests/test_guide_feedback.py holds all three
+// in step). Until 2026-12-22 the page turned every kind but «error» into
+// «idea», so a «Fikr» was stored as a suggestion.
+export const FEEDBACK_KINDS = ["comment", "idea", "error"];
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.05 1.1-6.5-4.7-4.6 6.5-.95z"/></svg>';
 
