@@ -143,6 +143,8 @@ _recent_stall: tuple[float, float] = (0.0, 0.0)   # (monotonic end, ms) of the w
 #    re-arms it every `_REARM_BEATS`; a loop silent for `DUMP_AFTER_S` gets
 #    every thread's stack written to a scratch file, and again every
 #    `DUMP_AFTER_S` while it lasts. Read and emptied when the freeze ends.
+#    A freeze that never ends is read from outside, by the deploy that replaces
+#    the worker (deploy/diag_frozen_worker.py).
 #  * CPU time — the process's and each thread's, from the last healthy
 #    baseline to the end of the freeze.
 #    Burned by one thread ≈ that thread held the GIL; burned by nobody ≈ the

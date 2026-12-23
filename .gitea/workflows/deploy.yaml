@@ -82,6 +82,14 @@ jobs:
       # after the swap — the 23 Oct deploys stalled behind locks nobody could
       # see. Read-only, never fails the deploy. Remove both steps with
       # deploy/diag_db_sessions.py.
+      # Before anything replaces it: the stack of a worker whose loop is held.
+      # Read-only, bounded, never fails the deploy (deploy/diag_frozen_worker.py).
+      - name: "Snapshot: a frozen worker's stack"
+        run: |
+          cd /var/www/production
+          git show "${{ github.sha }}:deploy/diag_frozen_worker.py" > /tmp/safia-frozen.py || true
+          timeout 20 backend/.venv/bin/python /tmp/safia-frozen.py || true
+
       - name: "Snapshot: database sessions before (temporary)"
         run: |
           cd /var/www/production
