@@ -250,27 +250,17 @@ untouched.
   and the `/staff` row carries the tile's count. The tile's own press is
   unchanged (the app where it was left). **Mouse and keyboard only**: the
   handlers ignore every pointer but a mouse, so a phone is untouched.
-  - Timing (`PEEK_REST` 240ms, `PEEK_CLOSE` 400ms — 2026-12-23): a tile shows
-    its panel only once the pointer RESTS on it — every move starts the wait
-    again — so a pointer passing over tiles, on its way to another app or to
-    the open panel, opens and switches nothing; it stays 400ms after the
-    pointer leaves, long enough to travel off the grid onto it.
+  - Timing (`PEEK_OPEN` 220ms, `PEEK_CLOSE` 160ms): the first panel waits, so a
+    pointer crossing the grid opens nothing; once one is open the next tile's
+    replaces it at once; it stays 160ms after the pointer leaves, and the panel
+    laps 6px over the tile's padding, so the pointer never crosses a gap.
   - Keyboard: ↓ on a focused tile opens it on its first screen; ↑ ↓ Home End
     walk; Escape and Tab close it and hand focus back to the tile.
-  - **Placement: NEVER over a tile** (2026-12-23, the operator: «the hover
-    menu is blocking the app I want to open … make sure nothing blocks the app
-    icons» — measured on production that morning, every one of the 16 apps'
-    panels covered other tiles, the admin app's 13–15 of them;
-    `components/launcher/peekSeat.js`, asserted by
-    `node frontend/tools/launcher/seat-check.mjs`). The grid's box holds every
-    tile, so the panel sits outside it: BESIDE the grid when a margin holds one
-    column (196px — 1440px screens and wider), the side nearer the tile, the
-    menu tabs stacked (`.app-peek.is-column`) at up to the screen's height;
-    else in the band BELOW or ABOVE the grid — the nearer one that holds it,
-    else the taller from 96px, scrolling inside; with no margin at all it
-    stays hidden and the tile still opens its app. Never over the header. A
-    menu tab of more than ten screens is laid in two or three columns of its
-    own (`TALL`) when the panel is not one column.
+  - Placement: under the tile, centred; over it when only that side has the
+    room; BESIDE it at the screen's whole height when neither does (the admin
+    app on a laptop). Never over the header. A menu tab of more than ten
+    screens is laid in two or three columns of its own (`TALL`), so one long
+    tab does not decide the panel's height.
   - It is portaled to `<body>` — every tile is a stacking context (its arrival
     animation fills), so a panel inside one paints under the next tile. It
     enters as `.pop` and leaves through `useLeaveRef`; the tile stays lifted

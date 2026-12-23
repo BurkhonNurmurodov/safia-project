@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import useLeaveRef from "../../hooks/useLeaveRef";
-import { seat, sideOf } from "./peekSeat";
 
 /**
  * «Ilovalar» — what is INSIDE an app, shown while its tile is hovered
@@ -11,11 +10,10 @@ import { seat, sideOf } from "./peekSeat";
  * certain screen»). The tile itself still opens the app where it was left;
  * this is the short way to one screen of it.
  *
- *   anchor  – the tile's element. The panel is NEVER seated over a tile
- *             (peekSeat.js): beside the grid, one column, when a margin
- *             holds it, else below or above the grid, scrolling when the
- *             band is short — kept clear of the header. No room anywhere:
- *             it stays hidden and the tile still opens its app.
+ *   anchor  – the tile's element; the panel hangs under it, centred — over
+ *             it when only that side has the room, BESIDE it (the screen's
+ *             whole height) when neither does — pushed back inside the edges
+ *             and kept clear of the header.
  *   groups  – [{ id, name, icon, app, danger, links: [{ to, label, icon, danger, count }] }]
  *             the app's own screens first (headed by the app's name, `app`),
  *             then one group per menu tab — the sidebar's own order, already
@@ -32,7 +30,10 @@ import { seat, sideOf } from "./peekSeat";
  * or three columns of its own, so one long menu tab does not decide the
  * panel's height; a panel still taller than the screen scrolls inside itself.
  */
+const PAD = 8;   // kept clear of the screen's edges
+const LAP = 6;   // how far the panel laps over the tile's own padding — no gap for the pointer to fall into
 const TALL = 10; // screens in one column of a group
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 
 export default function AppPeek({ anchor, hue, label, groups, focus, onEnter, onLeave, onClose }) {
   const node = useRef(null);
@@ -40,29 +41,41 @@ export default function AppPeek({ anchor, hue, label, groups, focus, onEnter, on
 
   const items = () => [...(node.current?.querySelectorAll('[role="menuitem"]') || [])];
 
-  // Seated before it paints; written onto the node, since a measurement must
-  // not cost a re-render (ActionMenu's way).
+  // Seated against the tile before it paints; written onto the node, since a
+  // measurement must not cost a re-render (ActionMenu's way).
   useLayoutEffect(() => {
     const el = node.current;
     if (!el || !anchor) return;
     const r = anchor.getBoundingClientRect();
-    const g = anchor.closest(".apps-grid")?.getBoundingClientRect() ?? r;
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
     // Never over the header: its search and menus stay in reach.
-    const floor = (document.querySelector(".hdr-on-backdrop")?.getBoundingClientRect().bottom ?? 0) + 8;
-    const side = sideOf(r, g, vw);
-    if (side) { // one column, measured as such
-      el.classList.add("is-column");
-      el.style.maxWidth = `${side.room}px`;
+    const floor = (document.querySelector(".hdr-on-backdrop")?.getBoundingClientRect().bottom ?? 0) + PAD;
+    const below = vh - PAD - (r.bottom - LAP);
+    const above = r.top + LAP - floor;
+    let left, top;
+    if (h <= below || h <= above) {
+      const up = h > below;
+      left = clamp(cx - w / 2, PAD, vw - w - PAD);
+      top = up ? r.top + LAP - h : r.bottom - LAP;
+      el.style.transformOrigin = `${cx - left}px ${up ? "100%" : "0"}`;
+      if (up) el.dataset.side = "top";
+    } else {
+      const room = vh - PAD - floor;
+      const height = Math.min(h, room);
+      if (h > room) el.style.maxHeight = `${room}px`;
+      const right = vw - PAD - (r.right - LAP);
+      const onRight = w <= right || right >= r.left + LAP - PAD;
+      left = clamp(onRight ? r.right - LAP : r.left + LAP - w, PAD, vw - w - PAD);
+      top = clamp(cy - height / 2, floor, vh - PAD - height);
+      el.style.transformOrigin = `${onRight ? "0" : "100%"} ${cy - top}px`;
     }
-    const s = seat(r, g, el.offsetWidth, el.offsetHeight, vw, vh, floor, side);
-    if (!s) return; // no margin left: hidden, the tile still opens its app
-    if (s.height < el.offsetHeight) el.style.maxHeight = `${s.height}px`;
-    if (s.up) el.dataset.side = "top";
-    el.style.transformOrigin = s.origin;
-    el.style.left = `${s.left}px`;
-    el.style.top = `${s.top}px`;
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
     el.style.visibility = "visible";
     if (focus) items()[0]?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
