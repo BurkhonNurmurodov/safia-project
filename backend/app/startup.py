@@ -6903,6 +6903,21 @@ def add_pp_line_priority() -> None:
     _ensure_columns(_PP_LINE_PRIORITY_DDL, "pp_line_daily.priority")
 
 
+_PP_LINE_APPROVED_DDL = (
+    ("pp_line_daily", (("plan_approved", "NUMERIC(14, 4)"),), None),
+)
+
+
+def add_pp_line_plan_approved() -> None:
+    """2026-12-23: «Reja so'rovi» — the plan an admin approved for a line whose
+    ПЛАН is the SAP file's (`pp_line_daily.plan_approved`, services/
+    plan_requests). NULL on every existing row = the file answers. Pure DDL,
+    idempotent, FATAL on failure like `add_pp_line_priority`: every read of the
+    overlay selects this column. Its table `pp_plan_requests` is new, so
+    `create_all` makes it."""
+    _ensure_columns(_PP_LINE_APPROVED_DDL, "pp_line_daily.plan_approved")
+
+
 _PP_PRODUCT_ARCHIVE_DDL = (
     ("pp_products", (("archived_at", "TIMESTAMPTZ"),
                      ("archived_by", "VARCHAR"),

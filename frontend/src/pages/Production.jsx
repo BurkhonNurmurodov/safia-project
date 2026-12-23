@@ -5,7 +5,7 @@ import {
   AlertTriangle, Pencil, Save, Plus, Trash2,
   Target, Users, ClipboardList, Clock, Gauge, Boxes, Loader2, Layers,
   Download, CheckCircle, Lock, Unlock, Undo2, Redo2, X, History,
-  Archive, ArchiveRestore, Scale, ListOrdered, GripVertical, Check,
+  Archive, ArchiveRestore, Scale, ListOrdered, GripVertical, Check, ClipboardPen,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import { SkeletonBlock, SkeletonTable } from "../components/ui/Skeleton";
@@ -49,6 +49,7 @@ import { GROUP_LETTERS, wcGroupLabel } from "../utils/wcGroup";
 import { cellLabel } from "../utils/cellName";
 import StaffingProofModal from "../components/production/StaffingProofModal";
 import HourlyContainers from "../components/production/HourlyContainers";
+import { PlanRequestCell, PlanRequestModal, PlanRequestsModal } from "../components/production/PlanRequest";
 import PriorityOrderModal, { teamKeyOf } from "../components/production/PriorityOrderModal";
 import { ddmm, hhmm } from "../components/production/staffingClock";
 import ActionMenu from "../components/ui/ActionMenu";
@@ -197,6 +198,9 @@ const COLS = [
   // Where the two columns above come from — the file, or a person. It sits
   // directly after them because that is the question it answers.
   { key: "autofill", labelKey: "production.col.source", align: "center", hintKey: "production.col.sourceHint" },
+  // «Reja so'rovi» (2026-12-23) — asking to change a plan nobody may type.
+  // Admins only while it is tried (`absentCols`).
+  { key: "plan_req", labelKey: "production.planReq.col", align: "center", hintKey: "production.planReq.colHint" },
   { key: "actual_labor", labelKey: "production.col.actualLabor", align: "center", hintKey: "production.col.actualLaborHint" },
   { key: "labor_total", labelKey: "production.col.totalLabor", align: "center", hintKey: "production.col.totalLaborHint" },
   { key: "minutes", labelKey: "production.col.minutes", align: "center" },
@@ -356,6 +360,9 @@ const planSource = (r, typedOnly) => {
   return r.sap_locked || r.sap_line ? "sap" : "manual";
 };
 
+// A catalog line's identity, as its day rows and its plan requests are keyed.
+const reqLineKey = (r) => `${r.qty_key}\u0001${r.work_center}\u0001${r.line_key}`;
+
 // Sort accessor per column — mirrors how each cell derives its value, so a header
 // click sorts on exactly what the row shows. Returns null for "missing" cells
 // (no labour / no plan) so they sink to the bottom regardless of direction.
@@ -376,6 +383,8 @@ const sortVal = (r, key, typedOnly) => {
     // Groups the manual rows together; the chip below says which is which.
     case "autofill":     return planSource(r, typedOnly) === "sap" ? 1 : 0;
     case "plan":         return r.plan_qty;
+    // Lines a request can be made on come together; an approved one first.
+    case "plan_req":     return r.plan_approved ? 2 : r.sap_locked ? 1 : 0;
     case "sap_plan":     return r.sap_plan_qty ?? null;
     case "sap_fact":     return r.sap_actual_qty ?? null;
     case "actual_labor": return r.actual_labor;
@@ -1978,8 +1987,9 @@ export default function Production() {
     () => [...(hasGroups ? [] : [GROUP_COL]), ...(sapRole ? [] : SAP_COLS), ...(containerRole ? [] : CONTAINER_COLS),
            ...(canEditUomRole ? [] : ["uom"]),
            // «Manba» on a unit whose marks only an admin sets (sap_qty.MANBA_HIDDEN)
-           ...(data?.manba_hidden ? ["autofill"] : [])],
-    [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden],
+           ...(data?.manba_hidden ? ["autofill"] : []),
+           ...(prodAdmin ? [] : ["plan_req"])],
+    [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden, prodAdmin],
   );
   const onColsChange = (value) => {
     // The picker is never shown an absent column, and its hide-all / show-all /
@@ -2056,6 +2066,54 @@ export default function Production() {
     },
     onError: (e) => setSapErr(writeErr(e)),
   });
+  // «Reja so'rovi» (services/plan_requests) — admins only while it is tried.
+  // `day` is this unit-day's requests (newest first), `waiting` every unit's.
+  const [reqRow, setReqRow] = useState(null);     // the line whose dialog is open
+  const [reqList, setReqList] = useState(false);
+  const [reqErr, setReqErr] = useState(null);
+  const reqUnit = isPlaceholderData ? null : data?.manager_id ?? null;
+  const reqQ = useQuery({
+    queryKey: ["plan-requests", reqUnit, date],
+    queryFn: () => api.get("/api/production/plan-requests", { params: { manager_id: reqUnit, date } }).then((r) => r.data),
+    enabled: prodAdmin && reqUnit != null,
+  });
+  const reqsOf = useMemo(() => {
+    const m = new Map();
+    for (const r of reqQ.data?.day ?? []) {
+      const k = reqLineKey(r);
+      if (m.has(k)) m.get(k).push(r); else m.set(k, [r]);
+    }
+    return m;
+  }, [reqQ.data]);
+  const reqFail = (e) => {
+    const d = e?.response?.data?.detail;
+    const said = typeof d === "string" ? t(`production.planReq.err.${d}`) : "";
+    setReqErr(said && said !== `production.planReq.err.${d}` ? said : writeErr(e));
+    qc.invalidateQueries({ queryKey: ["plan-requests"] });
+  };
+  const reqDone = () => {
+    qc.invalidateQueries({ queryKey: ["plan-requests"] });
+    qc.invalidateQueries({ queryKey: ["production"] });
+  };
+  const reqAsk = useMutation({
+    mutationFn: (body) => api.post("/api/production/plan-requests", { date, ...body }, { params: managerParam }),
+    onSuccess: () => { reqDone(); setReqRow(null); toast.success(t("production.planReq.sent")); },
+    onError: reqFail,
+  });
+  const reqAct = useMutation({
+    mutationFn: ({ id, kind, note }) => (kind === "cancel"
+      ? api.post(`/api/production/plan-requests/${id}/cancel`)
+      : api.post(`/api/production/plan-requests/${id}/decide`, { approve: kind === "approve", note })),
+    onSuccess: (_res, v) => {
+      reqDone();
+      setReqRow(null);
+      toast.success(t(`production.planReq.done.${v.kind}`));
+    },
+    onError: reqFail,
+  });
+  const reqAction = (v) => { setReqErr(null); reqAct.mutate(v); };
+  const reqBusy = reqAct.isPending ? reqAct.variables : null;
+  const reqWaiting = reqQ.data?.waiting?.length ?? 0;
   // …and WHY a row's switch cannot move here (null = it can) — every row draws
   // the same «SAP · Qo'lda» switch, a locked one with its other side greyed and
   // this reason on it, so the column reads one way on every product.
@@ -3093,7 +3151,8 @@ export default function Production() {
       case "plan":
         return (
           <QtyCell key={key} col={key} row={i} readOnly={!dayOpen || r.sap_locked}
-            title={r.sap_locked ? t("production.qty.sapLocked")
+            title={r.plan_approved ? t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))
+              : r.sap_locked ? t("production.qty.sapLocked")
               : typedOnly ? (r.plan_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.plan_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
@@ -3114,6 +3173,17 @@ export default function Production() {
           );
         }
         const own = shownQty(r, key === "sap_plan" ? "plan" : "actual");
+        // An approved «Reja so'rovi»: the asked plan stands here, not the file's.
+        if (key === "sap_plan" && r.plan_approved) {
+          return (
+            <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap"
+                title={t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))}
+                style={{ color: "var(--text-2)" }}>
+              <ClipboardPen size={10} className="inline mr-1 align-[-1px]" style={{ color: "var(--brand-text)" }} />
+              {fmt(v, NUM_DEC.plan)}
+            </td>
+          );
+        }
         // The trial on one unit (services/sap_mirror): a line not
         // marked «SAP» on «Manba» shows its typed ПЛАН here — said with a pencil.
         if (key === "sap_plan" && r.sap_mirrored && v != null) {
@@ -3165,6 +3235,11 @@ export default function Production() {
           </td>
         );
       }
+      case "plan_req":
+        return (
+          <PlanRequestCell key={key} row={r} req={reqsOf.get(reqLineKey(r))?.[0]} open={dayOpen}
+            onOpen={(row) => { setReqErr(null); setReqRow(row); }} />
+        );
       case "actual_labor":
         return <td key={key} className="px-3 py-2 text-center tabular-nums">{fmt(r.actual_labor, NUM_DEC.actual_labor)}</td>;
       case "labor_total":
@@ -3238,6 +3313,10 @@ export default function Production() {
         return src === "sap"
           ? { t: t("production.autofill.sap"), fg: XL_SOFT }
           : { t: t("production.autofill.manual"), fg: "#b07828" };
+      }
+      case "plan_req": {
+        const q = reqsOf.get(reqLineKey(r))?.[0];
+        return q ? { t: `${fmt(q.was, 3)} → ${fmt(q.want, 3)} · ${t(`production.planReq.st.${q.status}`)}` } : XL_DASH;
       }
       case "actual_labor": return num(r.actual_labor, NUM_DEC.actual_labor);
       case "labor_total": return num(r.total_labor, NUM_DEC.labor_total);
@@ -3882,6 +3961,8 @@ export default function Production() {
         else priorityCopy.mutate(undefined, { onError: (e) => toast.error(writeErr(e)) });
       },
     },
+    prodAdmin && { key: "planreq", label: `${t("production.planReq.list")} · ${reqWaiting}`, icon: ClipboardPen,
+      onSelect: () => { setReqErr(null); setReqList(true); } },
     { key: "xlsx", label: F.exportExcel, icon: Download, disabled: loading || exporting || viewRows.length === 0, onSelect: exportExcel },
   ];
 
@@ -4576,6 +4657,18 @@ export default function Production() {
                 {t("production.priority.copy")}
               </Button>
             )}
+            {/* «Reja so'rovi» — every unit's waiting requests; admins only. */}
+            {prodAdmin && (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="whitespace-nowrap max-md:hidden tabular-nums"
+                icon={<ClipboardPen size={14} />}
+                onClick={() => { setReqErr(null); setReqList(true); }}
+              >
+                {t("production.planReq.list")} · {reqWaiting}
+              </Button>
+            )}
             {/* A day an edit made now cannot reach: it keeps the catalog it
                 had, so the controls are gone — and the admin is told where
                 they are instead of wondering why. */}
@@ -5210,6 +5303,15 @@ export default function Production() {
         saving={priorityTeam.isPending}
         t={t} fmt={fmt} tx={tx}
       />
+      {reqRow && (
+        <PlanRequestModal row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
+          ask={(body) => { setReqErr(null); reqAsk.mutate(body); }} asking={reqAsk.isPending}
+          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
+      )}
+      {reqList && (
+        <PlanRequestsModal data={reqQ.data} loading={reqQ.isPending} failed={reqQ.isError}
+          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqList(false)} />
+      )}
       <ConfirmDialog
         open={!!sapAsk}
         onCancel={() => { setSapAsk(null); setSapErr(null); }}

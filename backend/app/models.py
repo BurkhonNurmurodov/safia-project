@@ -1704,6 +1704,11 @@ class PPLineDaily(Base):
     # hourly containers timeline only; no load or KPI figure moves with it.
     # startup.add_pp_line_priority.
     priority        = Column(Integer, nullable=True)
+    # 2026-12-23 «Reja so'rovi»: the plan an admin APPROVED for this line on
+    # this day in place of the SAP file's (services/plan_requests). Read only
+    # while the line's ПЛАН is the file's (`sap_locked`), as both its ПЛАН and
+    # its «SAP reja»; a SAP upload never touches it. startup.add_pp_line_plan_approved.
+    plan_approved   = Column(Numeric(14, 4), nullable=True)
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Every component is NOT NULL, so a plain UniqueConstraint is enough — the
@@ -1712,6 +1717,48 @@ class PPLineDaily(Base):
     __table_args__ = (
         UniqueConstraint("manager_id", "date", "qty_key", "work_center", "line_key",
                          name="uq_pp_line_daily_key"),
+    )
+
+
+class PPPlanRequest(Base):
+    """«Reja so'rovi» (2026-12-23) — a request to change ONE line's plan on ONE
+    day where the plan is the SAP file's and cannot be typed. The approved
+    number itself lives on `pp_line_daily.plan_approved`; this row is the ask,
+    its answer and the history. Rules: `services/plan_requests`."""
+    __tablename__ = "pp_plan_requests"
+
+    id            = Column(Integer, primary_key=True)
+    manager_id    = Column(Integer, ForeignKey("managers.id"), nullable=False, index=True)
+    date          = Column(Date, nullable=False, index=True)
+    # the line, spelled as `pp_line_daily` spells it
+    qty_key       = Column(String, nullable=False)
+    work_center   = Column(String, nullable=False)
+    line_key      = Column(String, nullable=False)
+    # what the line was called at the ask
+    sap_code      = Column(String, nullable=True)
+    name          = Column(String, nullable=True)
+    uom           = Column(String, nullable=True)
+    sap_plan      = Column(Numeric(14, 4), nullable=True)    # the file's own number
+    plan_was      = Column(Numeric(14, 4), nullable=False)   # ПЛАН on the page
+    plan_want     = Column(Numeric(14, 4), nullable=False)
+    reason        = Column(String(20), nullable=False)
+    comment       = Column(Text, nullable=True)
+    status        = Column(String(10), nullable=False, default="asked")
+    asked_at      = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    asked_by      = Column(String, nullable=True)
+    asked_key     = Column(String, nullable=True)
+    decided_at    = Column(DateTime(timezone=True), nullable=True)
+    decided_by    = Column(String, nullable=True)
+    decided_key   = Column(String, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    # cancelled while it waited, or withdrawn after an approval
+    closed_at     = Column(DateTime(timezone=True), nullable=True)
+    closed_by     = Column(String, nullable=True)
+    closed_key    = Column(String, nullable=True)
+
+    __table_args__ = (
+        Index("ix_pp_plan_requests_line", "manager_id", "date", "qty_key", "work_center",
+              "line_key"),
     )
 
 
