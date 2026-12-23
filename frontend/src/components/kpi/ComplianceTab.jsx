@@ -151,7 +151,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
     : <span className="font-semibold" style={{ color: toneInk(scoreTone(x.score)) }}>{pct1(x.rate)}</span>);
 
   const rankingTable = (
-    <TableCard head={head(<Count>{fill(T.countLine, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
+    <TableCard pageScroll="fit" head={head(<Count>{fill(T.countLine, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
       footer={notices.length ? <Notes notes={notices} label={fill(T.notesN, { n: notices.length })} /> : null}
       mobile={ranking.length ? ranking.map((x) => (
         <MobileRow key={x.key} onClick={() => openCell(x)}
@@ -208,7 +208,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   const peopleEmpty = peopleQ.isLoading ? T.cpPeopleLoading : peopleQ.isError ? T.cpPeopleErr
     : Object.keys(peopleQ.data || {}).length === 0 ? T.cpPeopleNone : T.nothing;
   const hrPeopleTable = (
-    <TableCard head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
+    <TableCard pageScroll="fit" head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
       footer={peopleQ.isError ? (
         <Button size="sm" variant="secondary" onClick={() => peopleQ.refetch()}>{T.retry}</Button>
       ) : null}
@@ -266,7 +266,7 @@ export default function ComplianceTab({ T, tl, tx, data, ym, mLabel, needle, onE
   );
 
   const peopleTable = (
-    <TableCard head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
+    <TableCard pageScroll="fit" head={head(<Count>{fill(T.cpNPeople, { n: n0(people.length) })}</Count>)}
       footer={peopleQ.isError ? (
         <Button size="sm" variant="secondary" onClick={() => peopleQ.refetch()}>{T.retry}</Button>
       ) : null}

@@ -116,7 +116,7 @@ export default function TurnoverTab({ T: TT, TK, tl, tx, data, ym, mLabel, needl
 
   const openCell = (c) => onExplain("turnover", c);
   const rankingTable = (
-    <TableCard head={head(<Count>{fill(TT.nLeaders, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
+    <TableCard pageScroll="fit" head={head(<Count>{fill(TT.nLeaders, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
       footer={notices.length ? <Notes notes={notices} label={fill(TK.notesN, { n: notices.length })} /> : null}
       mobile={ranking.length ? ranking.map((x) => (
         <MobileRow key={x.key} onClick={() => openCell(x)}
@@ -159,7 +159,7 @@ export default function TurnoverTab({ T: TT, TK, tl, tx, data, ym, mLabel, needl
   );
 
   const leaversTable = (
-    <TableCard head={head(
+    <TableCard pageScroll="fit" head={head(
       <div className="flex items-center gap-3">
         <Count>{nOff ? fill(TT.nPeopleOff, { n: n0(leavers.length), m: n0(nOff) }) : fill(TT.nPeople, { n: n0(leavers.length) })}</Count>
         {isAdmin && (
