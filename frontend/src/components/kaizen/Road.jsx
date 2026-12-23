@@ -50,7 +50,7 @@ function Lane({ road, forRoad, phase, onPhase, T }) {
         return (
           <button key={n} type="button" onClick={() => onPhase(key)} disabled={!here.length && !on} aria-pressed={on}
             aria-label={`${n}. ${name}: ${fill(T.projects, { n: here.length })}`} title={`${n}. ${name}`}
-            className="press-none relative flex flex-col items-center justify-end min-w-0 min-h-[120px] pt-2 pb-1 rounded-xl hover:bg-[var(--bg-inner)] disabled:hover:bg-transparent disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            className="press-none relative flex flex-col items-center justify-end min-w-0 min-h-[120px] pt-4 pb-1 rounded-xl hover:bg-[var(--bg-inner)] disabled:hover:bg-transparent disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
             style={on ? { background: "var(--bg-inner)" } : undefined}>
             <b className="text-lg font-semibold tabular-nums leading-none mb-2" style={{ color: here.length ? "var(--text-1)" : "var(--text-4)" }}>{here.length}</b>
             <span aria-hidden className="flex flex-wrap-reverse justify-center content-start gap-[3px] px-1.5 max-w-[132px]">
