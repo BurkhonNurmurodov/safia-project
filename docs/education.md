@@ -743,8 +743,10 @@ with the video lessons' own tree.
 
 The operator, on the guides' cards: «can we also see how many profiles opened
 it, like it is in Videos currently». Beside «Kimga ko'rinadi» the managers now
-read «Ochgan: 12 ta» — on a guide's card, in the table's own sortable column and
-on a phone's row (`OpenedTag` in `MaterialList.jsx`).
+read an eye and the number, no word («We dont need word Opened just eye icon is
+enough», the same day; the words stay on hover and for a screen reader) — on a
+guide's card, in the table's own sortable column and on a phone's row
+(`OpenedTag` in `MaterialList.jsx`).
 
 - **The count is of the material's OWN audience** (`opened` in the list,
   managers only — `material_audience.opened_counts`): the profiles that see it
