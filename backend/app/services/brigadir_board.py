@@ -286,6 +286,35 @@ def shift_load(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[
     return acc
 
 
+def capacity(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[int, dict]:
+    """The two halves of the CAPACITY RATIO (2026-12-23), as SUMS a plant
+    figure is pooled from: unit → {"worked": [Σ Verifix minutes × 0.9],
+    "plan": [Σ prod_plan]} per period — actual hours worked ÷ hours budgeted.
+
+    The worked minutes are the direct workers' RAW Verifix minutes at
+    `PRODUCTIVE_SHARE`, «Samaradorlik»'s own reading (`eff_util`): the plan's
+    minutes are pure labour time, so whole clocked minutes against them would
+    read over 100% on an ordinary day. A day counts only with BOTH halves —
+    hours with no plan, or a plan with no attendance, is no data. The typed
+    headcount is not asked for: neither half uses it."""
+    acc: dict[int, dict] = {}
+    for m in metrics:
+        if m.manager_id not in unit_ids:
+            continue
+        d = _iso_of(m.date)
+        i = _bucket(pers, d) if d else None
+        if i is None:
+            continue
+        vl = float(m.verifix_labor or 0)
+        p = float(m.prod_plan or 0)
+        if not vl > 0 or not p > 0:
+            continue
+        slot = acc.setdefault(m.manager_id, {k: [0.0] * len(pers) for k in ("worked", "plan")})
+        slot["worked"][i] += vl / VERIFIX_EFFICIENCY * PRODUCTIVE_SHARE
+        slot["plan"][i] += p
+    return acc
+
+
 def idle(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[int, dict]:
     """Ojidaniya per period (2026-11-29, the operator: «add ojidaniya as a
     stat with column») — unit → {"v": [mean waiting minutes per person a day,

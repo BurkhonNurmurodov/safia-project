@@ -621,6 +621,36 @@ and «Narxlanmagan brak yozuvlari» (`defects.brakUnpriced`).
 - Tests: `tests/test_reports_brak_cost.py` (the fold, the scope on SQLite,
   `totals` = the page's total with only the month picked).
 
+## «Hisobotlar» — the capacity ratio (2026-12-23)
+
+The operator, with a costing textbook's «Capacity ratio = actual hours worked ÷
+hours budgeted × 100 %» as the picture, on the Executive summary: «Add Capacity
+ratio in there». One row, `production.capacity` — uz «Quvvatdan foydalanish
+koeffitsiyenti», ru «Коэффициент использования мощности», en «Capacity ratio» —
+right after «Samaradorlik» in the Executive summary, Production and Key figures.
+
+    capacity ratio = Σ (Verifix minutes × 0.9) ÷ Σ production plan (trudoyomkost, minutes)
+
+- **`brigadir_board.capacity` is THE rule**, over the загрузка's own metrics:
+  CLOSED unit-days that have both halves, pooled (never a mean of units).
+  Verifix minutes are the direct workers' raw minutes, `verifix_labor ÷ 0.85`.
+- **The 0.9 is `PRODUCTIVE_SHARE`**, «Samaradorlik»'s own share, proposed to the
+  operator before they asked for the row: the plan counts pure labour time, so
+  whole clocked minutes would read over 100 % on an ordinary day.
+- **Over 100 % = more hours than the plan needed; under = fewer.** Neither is
+  good by itself, so its change carries no colour. It is a rate, so the change
+  shows while the month still runs.
+- The textbook's other ratio, «Production volume ratio» (expected hours for the
+  actual output ÷ hours budgeted), is «Plan bajarilishi» already. Volume =
+  capacity × (fact ÷ worked minutes × 0.9); «Samaradorlik» is not that second
+  factor exactly — it also deducts ojidaniya, early arrival and 10 minutes a
+  person, and is a mean of heatmap percents.
+- «Budgeted» is the DAY's production plan, never a finance budget.
+- Printed on no other page; it opens `/zagruzka`, where both halves are read.
+- A month's part gained `capacity`, so `FORMAT` is 8. A reader who saved an
+  order of their own finds the row at the end of the table (`useRowOrder`).
+- Tests: `tests/test_reports_capacity.py`.
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we

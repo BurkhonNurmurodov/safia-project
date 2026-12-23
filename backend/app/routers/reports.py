@@ -531,6 +531,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 
     eff: dict = {}
     sload: dict = {}
+    capacity: dict = {}
     att: dict = {}
     xav: dict = {}
     qual: dict = {}
@@ -557,6 +558,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
             metrics = build_metrics_list(db, d_from, d_to, None, sorted(ids), require_closed=True)
             eff = bb.efficiency(metrics, ids, months)
             sload = bb.shift_load(metrics, ids, months)
+            capacity = bb.capacity(metrics, ids, months)
         with clock("attendance"):
             head = headcount(db, payload, d_from, d_to, None, sorted(ids), None, daily_only=True)
             att = bb.attendance(head, ids, months)
@@ -639,7 +641,8 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
              ", ".join(f"{k} {v / 1000:.1f}" for k, v in timings["parts"].items()))
     return {
         "ym": mo["ym"], "built_at": built_at, "timings": timings,
-        "plan": plan_tot, "eff": eff, "sload": sload, "att": att, "vkinds": vkinds,
+        "plan": plan_tot, "eff": eff, "sload": sload, "capacity": capacity,
+        "att": att, "vkinds": vkinds,
         "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "audits": audits, "brak": brak,
         "brak_cost": brak_cost, "turnover": turn, "idle": idle,
         "idle_share": idle_pct,
@@ -649,7 +652,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 
 # What `compose` reads per UNIT (unit → {field: [one figure per month]}) and
 # per MONTH ({ym: …}) — how two months built apart become one input.
-_BY_UNIT = ("eff", "sload", "att", "xav", "qual", "qual_n")
+_BY_UNIT = ("eff", "sload", "capacity", "att", "xav", "qual", "qual_n")
 _BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "audits", "brak",
              "brak_cost", "turnover", "vfx_scope")
 
@@ -718,7 +721,8 @@ def _merge(parts: list[dict]) -> dict:
 # audit averages.
 # 6 (2026-12-03): a part carries `brak`, the month's brak %.
 # 7 (2026-12-08): a part carries `brak_cost` — the month's cost of defects.
-FORMAT = 7
+# 8 (2026-12-23): a part carries `capacity`, the capacity ratio's two halves.
+FORMAT = 8
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,

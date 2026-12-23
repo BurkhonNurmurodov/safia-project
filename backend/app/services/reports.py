@@ -18,6 +18,8 @@ section:
   figure; «Samaradorlik» is the /zagruzka heatmap's AVG through
   `brigadir_board.efficiency`, and «Plan bajarish %» per unit its
   `fulfillment` — the twins of `utils/formulas.js`, never a second spelling.
+  The «Capacity ratio» (actual hours worked ÷ hours budgeted) is the Verifix
+  minutes × 0.9 ÷ the plan's minutes (`brigadir_board.capacity`).
 * **Xodimlar** — /workers' own `att_rate` ((came + on leave) ÷ on the list)
   through `brigadir_board.attendance`, and the month's turnover out of
   `turnover.month_payload` — the «Liderlar KPI» page's own — with the
@@ -276,6 +278,10 @@ def _production(inp: dict, n: int) -> list[dict]:
     sl = inp.get("sload") or {}
     l_start = _pooled(list(zip(_sums(sl, ids, "plan", n), _sums(sl, ids, "pcap", n))))
     l_end = _pooled(list(zip(_sums(sl, ids, "act", n), _sums(sl, ids, "acap", n))))
+    # «Capacity ratio» — the Verifix minutes × 0.9 against the plan's minutes,
+    # pooled the same way (`brigadir_board.capacity`).
+    cp = inp.get("capacity") or {}
+    cap = _pooled(list(zip(_sums(cp, ids, "worked", n), _sums(cp, ids, "plan", n))))
     blocks = [periods_block("volume", [
         # Plan, fact and shortfall in HOURS (the operator, 2026-11-02: «these
         # should not be in minutes but hours») — the minutes ÷ 60, whole;
@@ -285,6 +291,8 @@ def _production(inp: dict, n: int) -> list[dict]:
         prow("shortMin", "int", [_r(v / 60) if v is not None else None for v in sh]),
         prow("fulfil", "pct", [_pct(a, p) for a, p in zip(ac, pl)], bold=True),
         prow("eff", "pct", [_mean(x) for x in _series(eff, ids, "v", n)]),
+        # Actual hours worked ÷ hours budgeted (the operator, 2026-12-23).
+        prow("capacity", "pct", cap),
         prow("loadStart", "pct", l_start),
         prow("loadEnd", "pct", l_end),
     ])]
@@ -552,6 +560,7 @@ def _figures(inp: dict, n: int, built: dict) -> list[dict]:
         ("production", "volume", "actualMin"),
         ("production", "volume", "fulfil"),
         ("production", "volume", "eff"),
+        ("production", "volume", "capacity"),
         ("production", "volume", "loadStart"),
         ("production", "volume", "loadEnd"),
         ("personnel", "attendance", "listed"),
@@ -602,6 +611,7 @@ def _summary(inp: dict, n: int, built: dict) -> list[dict]:
     rows = []
     for section, block, key in (("production", "volume", "fulfil"),
                                 ("production", "volume", "eff"),
+                                ("production", "volume", "capacity"),
                                 ("production", "volume", "loadStart"),
                                 ("production", "volume", "loadEnd"),
                                 ("personnel", "attendance", "attRate"),

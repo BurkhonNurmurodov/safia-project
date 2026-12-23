@@ -121,6 +121,8 @@ const TARGETS = {
   "production.shortMin": PLAN,
   "production.fulfil": PLAN,
   "production.eff": ZAGRUZKA,
+  // Both its halves (the Verifix minutes, the plan) are read off that page.
+  "production.capacity": ZAGRUZKA,
   "production.loadStart": ZAGRUZKA,
   "production.loadEnd": ZAGRUZKA,
 
