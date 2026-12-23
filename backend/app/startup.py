@@ -21776,6 +21776,60 @@ def _artikova_doc_to_shift1(doc_id: int, people: int, flag: str) -> None:
         db.close()
 
 
+# ── 22.12 force-closed for Artikova Masuda (shift 1) and Raximova Kamola (2026-12-23) ──
+# Both days were reopened on 23 Dec to correct them, and from 15:00 Verifix refused
+# the platform's reads («Нет прав на действие «Экспорт»»), so «Kunni yopish» answered
+# `verifix_unreachable`. The operator, their corrections made: «force close their
+# day». The platform's own close (`staff_live._auto_close_one` — the STORED read,
+# the approved documents over it, closer «System») run once for these two
+# unit-days. No rule changes: every other day still waits for a fresh read.
+CLOSE_DEC22_FLAG = "oneshot:close_dec22_two_units:%d"
+CLOSE_DEC22_UNITS = ((2, "Artikova Masuda"), (9, "Raximova Kamola"))
+
+
+def close_dec22_two_units() -> None:
+    from app.models import LiveDayClose, Manager
+    from app.routers import staff_live
+    from app.services.unit_twins import _fold
+
+    day = date(2026, 12, 22)
+    title = "22.12 kunini majburan yopish — Artikova Masuda (1-smena), Raximova Kamola"
+    rows, bad = [], False
+    for mid, name in CLOSE_DEC22_UNITS:
+        flag = CLOSE_DEC22_FLAG % mid
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+            if db.query(AppSetting).filter_by(key=flag).first():
+                db.rollback()
+                continue
+            unit = db.get(Manager, mid)
+            if unit is None or unit.shift != 1 or _fold(unit.name) != _fold(name):
+                what = "bo'lim kutilgandek emas — yopilmadi"
+            elif db.query(LiveDayClose).filter_by(manager_id=mid, day=day).first():
+                what = "allaqachon yopilgan"
+            else:
+                # The flag rides in the close's own commit: a day reopened later
+                # is never closed again by the next start.
+                db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
+                what = "yopildi" if staff_live._auto_close_one(db, mid, day, unit.name) else "yopilmadi"
+            if not db.query(AppSetting).filter_by(key=flag).first():
+                db.add(AppSetting(key=flag, value=what))
+            db.commit()
+            bad = bad or "yopilmadi" in what
+            rows.append(("🔒", name, what))
+            print(f"[startup] close 22.12 unit {mid}: {what}")
+        except Exception as exc:  # noqa: BLE001 — the other unit still gets its turn
+            db.rollback()
+            bad = True
+            rows.append(("⚠️", name, f"xato: {exc}"[:200]))
+            print(f"[startup] close 22.12 unit {mid} failed: {exc}")
+        finally:
+            db.close()
+    if rows:
+        _dm_report("warn" if bad else "ok", title, status="Oxirgi saqlangan Verifix o'qishi bo'yicha", rows=rows)
+
+
 # ── 23 Dec: Usmonov Sirojiddin sees «Ta'lim» as the shift managers do ────────
 # The operator, 2026-12-23: «open education app for Sirojiddin Usmonov like to
 # the shift managers». The position already opened the page

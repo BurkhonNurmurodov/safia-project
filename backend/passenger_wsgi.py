@@ -1093,6 +1093,8 @@ try:
     artikova_doc3574_to_shift1()              # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
     from app.startup import artikova_doc3565_to_shift1
     artikova_doc3565_to_shift1()              # 23 Dec: …and transfer №3565, the second one (once)
+    from app.startup import close_dec22_two_units
+    close_dec22_two_units()                   # 23 Dec: 22.12 force-closed for units 2 and 9 — after the two transfers (once)
     from app.startup import sirojiddin_education
     sirojiddin_education()                    # 23 Dec: Usmonov Sirojiddin on the shift managers' lessons and materials (once)
     from app.startup import s155_a1444_last_step
