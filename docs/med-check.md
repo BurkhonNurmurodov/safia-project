@@ -436,3 +436,21 @@ The operator then named «Закрыть доступ к системе» as the
 `startup.vfx_access_test_burkhon` (replacing the first one-shot) puts his state
 back to A and sends `core/user$edit` `{employee_id: 50958, active: "N"}` — never
 the login or a password — once, claimed before the writes.
+
+**The second test was refused, the third (same day).** `core/user$edit` answered
+«Нет прав на действие «Изменить»»: the API role had only the SCREEN form
+«Пользователи», and the role's whole catalogue (the operator's export, 374
+rows) has no API form for users. The «Сотрудники» screen form
+(`/vhr/href/employee/employee_list`) carries the action itself —
+«Открыть / закрыть доступ к системе» = `change_user_activation`; the operator
+attached that form with that one action ticked. Its address is the screen's
+own: `POST /b/vhr/href/employee/employee_list$change_user_activation`
+(biruni posts a form's action to `path + "$" + key`; `:` is for its queries),
+body `{employee_id: [ids], state: "P"}` to close, `"A"` to open — a LIST, so
+the modal's whole selection is one call. Beside it on the same form:
+`block_employee_tracking` `{employee_id: [ids], begin_date, end_date, note}` =
+«Блокировать возможность отметки» and `unblock_employee_tracking`; the list's
+rows carry `is_tracking_blocked` Y/N. These are undocumented addresses.
+`startup.vfx_access_test_burkhon` now sends the close ONCE on employee 50958
+(flag `oneshot:vfx_close_access_screen_burkhon_dec23`) with the API login's
+Basic header and leaves access closed for his terminal mark.

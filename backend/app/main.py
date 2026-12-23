@@ -1433,8 +1433,8 @@ async def lifespan(app: FastAPI):
     # operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
     from app.services import med_notice
     later(med_notice.send_test)
-    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix:
-    # statistics back on, access closed, never retried (docs/med-check.md; ⚠ TEMPORARY).
+    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix
+    # access closed through the screen's action, never retried (docs/med-check.md; ⚠ TEMPORARY).
     from app.startup import vfx_access_test_burkhon
     later(vfx_access_test_burkhon)
 
