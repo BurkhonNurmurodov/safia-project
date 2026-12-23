@@ -1452,9 +1452,6 @@ so a value saved under the July rule cannot bend this one.
   ÷ everybody working in them on its last day × 12 (`method: "pooled"` — a
   cell nobody works in any more still brings its leavers). The leaders'
   turnover month's own figures (HR's six excluded reasons, KPI-off cells out).
-  A leaver with an excluded reason is LISTED — muted, «Sabab hisobga
-  olinmaydi», «Hisobda» in the Excel — but in no count: the list's own number is
-  those who counted (2026-12-23; it read 11 under a cell's 9).
   **YES at 60.0 % or below** (judged as printed to one decimal). The July
   mean of the cells' rates stays in the rule as `method: "mean"`.
 - **Murabbiylik samaradorligi** (Эффективность наставничества — the operator's
@@ -1514,34 +1511,6 @@ now» — this one. The other two stand as they were ruled.
   separates nobody. The line (`kru.min`) is theirs to move.
 - The gauge's scale for KRU starts at 50 % like DKK's (it ran from 0 only
   because the zeros pulled brigadirs there). `SHAPE` is «v3».
-
-## «Brigadirlar KPI» counts Verifix's brigadirs only (2026-12-23)
-
-The operator, on a board led by Erkanboyev Zafarjon: «You need to calculate
-KPI for only brigadir on the Verifix. Our system has in place of brigadir
-profiles and currently you're calculating them also, which is wrong.» (Ruling 3
-of 16 Nov in `docs/plan-org-structure.md` said the same: every KPI goes to the
-OFFICIAL person.)
-
-- **A «Brigadir o'rnida» unit has no row** (`brigadirs_kpi.is_brigadir`:
-  `managers.supervisor_kind` ≠ "acting") — no place, no podium, not in the
-  average, not in the brigadir filter; its own login reads an empty page. On the
-  30 Nov copy: Erkanboyev Zafarjon, Niyozov Izzatilla, Murodali Ochilov,
-  Akramova Munisa. A unit whose kind was never determined stays (Artikova
-  Masuda's shift-2 unit №32 was made without one).
-- **Its cells and quality records go to the Verifix brigadir over the cell**
-  (`owner_of` → `_Verifix.credit`): Erkanboyev's to Suvonov Elshod, 9411–9414
-  to Raximova Kamola. With no Verifix brigadir over them (Murodali's 2321 2323
-  7321 7323, Almaty) they count for nobody and the tab's note names them. So
-  Suvonov's and Raximova's figures move, in every month: nothing is stored.
-- **By the kind as it stands NOW**, past months included — the kind is not
-  dated. The day Verifix makes the person a brigadir the sync drops «o'rnida»
-  and the row comes back; where the kind was set by hand, a person changes it.
-- **An official brigadir's own cells are still the cells register's**, even
-  where Verifix seats nobody over them (Raximova's Цех-11, Axmedova's Keles
-  cells) — crediting every cell by Verifix waits for `brigadir_doc`.
-- «Brigadirlar reytingi», «Hisobotlar» and every work page are untouched: they
-  show who actually runs the unit.
 
 ## «Brigadirlar KPI» looks like «Liderlar KPI» (`/brigadirs-kpi`, 2026-12-16)
 

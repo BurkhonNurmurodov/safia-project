@@ -6123,6 +6123,28 @@ class Assessment(Base):
     # person — today's leader candidate may sit for supervisor next year. Every
     # sitting from before the column was the brigadir panel's: supervisor.
     position     = Column(String(16), nullable=False, default="supervisor", server_default="supervisor")
+    # The exam's hour («HH:MM») and place (2026-12-23), told to the candidate
+    # with the day (services/assessment_notice.py). NULL = not said.
+    held_at      = Column(String(5), nullable=True)
+    place        = Column(String(200), nullable=True)
+
+
+class AssessmentNotice(Base):
+    """One warning about a sitting (services/assessment_notice.py): `start`
+    (an exam is coming), `date` (its day · hour · place, again when they
+    change) or `remind` (5 days before). CLAIMED before anything is sent, so
+    two workers never tell twice: `seq` is 0 for the start, the running number
+    of a date message, the exam day's ordinal for a reminder."""
+    __tablename__ = "assessment_notices"
+    __table_args__ = (UniqueConstraint("assessment_id", "kind", "seq", name="uq_assessment_notice"),)
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind          = Column(String(8), nullable=False)
+    seq           = Column(Integer, nullable=False)
+    stamp         = Column(String(240), nullable=True)      # «day|hour|place» a date message said
+    told          = Column(String(80), nullable=False)      # the profile key told, or «abbos»
+    at            = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class AssessmentItem(Base):

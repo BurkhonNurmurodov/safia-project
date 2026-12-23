@@ -119,8 +119,5 @@ export function notesOf(data, T) {
 export const statusInk = (s) => (s === "done" ? "var(--status-ok)" : s === "open" || s === "repeat" ? "var(--status-bad)"
   : s === "waiting" ? "var(--status-warn)" : "var(--text-3)");
 
-// A leaver listed but in no figure: HR's excluded reasons (an intern of under 3 days…).
-export const isOff = (p) => p.counted === "reason";
-
 // How a cell was tied to its brigadir, in the page's words.
 export const howOf = (how, T) => ({ register: T.howRegister, verifix: T.howVerifix, verifix_unit: T.howVerifixUnit })[how] || how;

@@ -103,6 +103,11 @@ export default function MedToday() {
     qc.invalidateQueries({ queryKey: ["med-check-board"] });
   };
   const fail = (e) => toast(TM.err[errCode(e)?.code] || TM.err.other, "error");
+  const send = useMutation({
+    mutationFn: (r) => api.post("/api/med-check/send", { employee_id: r.id }).then(() => r),
+    onSuccess: (r) => { refresh(); toast(fill(T.sendDone, { name: nm(r) }), "success"); },
+    onError: fail,
+  });
   const went = useMutation({
     mutationFn: (r) => api.post("/api/med-check/visit", { employee_id: r.id, date: today }).then(() => r),
     onSuccess: (r) => { refresh(); toast(fill(T.wentToast, { name: nm(r) }), "success"); },
@@ -185,7 +190,10 @@ export default function MedToday() {
         <ul>
           {floor.map((r) => (
             <PersonRow key={r.id} r={r} name={nm(r)} full={full(r)} line={why(r)}
-              extra={<span className="w-24 text-[13px] tabular-nums flex-shrink-0" style={{ color: "var(--text-2)" }}>{inLine(r)}</span>} />
+              extra={<span className="w-24 text-[13px] tabular-nums flex-shrink-0" style={{ color: "var(--text-2)" }}>{inLine(r)}</span>}
+              action={r.mark && (
+                <Button variant="danger" tint size="md" loading={busy(send, r)} onClick={() => send.mutate(r)}>{T.send}</Button>
+              )} />
           ))}
         </ul>
       )}
@@ -265,6 +273,10 @@ export default function MedToday() {
               </div>
             </div>
           </div>
+          {r.mark && (
+            <Button variant="danger" tint size="lg" className="w-full h-11 text-[15px]" loading={busy(send, r)}
+              onClick={() => send.mutate(r)}>{T.send}</Button>
+          )}
         </div>
       ))}
       {nodateN > 0 && (

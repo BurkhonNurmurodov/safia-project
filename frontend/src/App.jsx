@@ -113,6 +113,7 @@ const Education = lazyWithReload(() => import("./pages/Education"));
 const Exam = lazyWithReload(() => import("./pages/Exam"));
 const EducationLesson = lazyWithReload(() => import("./pages/EducationLesson"));
 const EducationGuide = lazyWithReload(() => import("./pages/EducationGuide"));
+const PublicEducation = lazyWithReload(() => import("./pages/PublicEducation"));
 const BroadcastReceivers = lazyWithReload(() => import("./pages/BroadcastReceivers"));
 const BroadcastRecord = lazyWithReload(() => import("./pages/BroadcastRecord"));
 const Gamification = lazyWithReload(() => import("./pages/Gamification"));
@@ -219,6 +220,7 @@ function preloadOpenedRoute() {
     } else if (first === "cells" && second) Page = CellDetails;
     else if (first === "tg-user") Page = TgProfile;
     else if (first === "technologists") Page = TECH_PAGES[second || ""];
+    else if (first === "talim") Page = parts[2] === "guide" ? EducationGuide : PublicEducation;
     else if (first === "education" && second) Page = second === "guide" ? EducationGuide : EducationLesson;
     else if (first === "targets" && second) Page = TargetGoal;
     else if (first === "assessment" && second) Page = AssessmentGrade;
@@ -950,6 +952,11 @@ function AppWithLang() {
                 It follows the audience of the materials that open it, so the page
                 asks the server itself (2026-12-22) — no page key could answer. */}
             <Route path="/education/guide/:slug" element={<AuthGate><EducationGuide /></AuthGate>} />
+            {/* «Ta'lim» with NO sign-in, for workers without a profile (2026-12-23):
+                the secret code in the address is the whole key, checked by the server. */}
+            <Route path="/talim/:code" element={<PublicEducation />} />
+            <Route path="/talim/:code/lesson/:id" element={<PublicEducation />} />
+            <Route path="/talim/:code/guide/:slug" element={<EducationGuide />} />
             {/* «Imtihon» — the dashboard exam a leader sits; a supervisor reads their unit. */}
             <Route path="/exam" element={<AuthGate><RequirePage page="exam"><Exam /></RequirePage></AuthGate>} />
             {/* Safia Honors — gamification design preview, admin-only demo (no page-access key). */}

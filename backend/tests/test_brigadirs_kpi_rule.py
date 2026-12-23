@@ -8,19 +8,12 @@ resolved share of the month's quality records, hair included, yes at 90 % or
 above and yes with no record at all. No database needed.
 """
 import unittest
-from types import SimpleNamespace
 
 from app.services import brigadirs_kpi as bk
 
 
 def _rule():
     return {k: dict(v) for k, v in bk.DEFAULT_RULE.items()}
-
-
-class WhoIsABrigadir(unittest.TestCase):
-    def test_only_an_acting_one_is_left_out(self):
-        for kind, yes in (("supervisor", True), ("acting", False), (None, True)):
-            self.assertIs(bk.is_brigadir(SimpleNamespace(supervisor_kind=kind)), yes)
 
 
 class Turnover(unittest.TestCase):

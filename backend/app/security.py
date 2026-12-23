@@ -98,7 +98,11 @@ _EXEMPT_PATHS = frozenset({
 #                     browser mid-sign-in, never the app. The MCP endpoint
 #                     checks its own OAuth bearer; the consent itself goes
 #                     through /api/tg-claude/oauth/approve, which IS guarded.
-_EXEMPT_PREFIXES = ("/api/android/", "/api/ops/", "/api/ovens/collector/", "/api/ext/", "/api/mcp/")
+#   * /api/public/education/ — «Ta'lim» for workers with no profile
+#                     (routers/education_public.py): the secret code in the
+#                     address is checked by every route; GETs only.
+_EXEMPT_PREFIXES = ("/api/android/", "/api/ops/", "/api/ovens/collector/", "/api/ext/", "/api/mcp/",
+                    "/api/public/education/")
 
 # The report door's GET (services/ops_door.run_get): a request THIS process
 # makes to itself, as the admin who allowed it, after they tapped «Ruxsat

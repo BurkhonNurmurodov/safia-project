@@ -22,7 +22,7 @@ from typing import Any, Optional
 from openpyxl import Workbook
 
 from app.services.leaders_kpi_export import _d, _row, _table
-from app.services.quality_export import AMBER, BRAND, GREEN, RED, SLATE, _banner, _kpi_cards, _section, _sheet
+from app.services.quality_export import AMBER, BRAND, GREEN, RED, _banner, _kpi_cards, _section, _sheet
 from app.translit import transliterate
 
 LABELS_UZ = {
@@ -36,7 +36,6 @@ LABELS_UZ = {
     "colCell": "Yacheyka", "colUnit": "Bo'linma (Verifix)", "colHow": "Kimga bog'langan",
     "colName": "F.I.Sh.", "colJob": "Lavozim", "colHired": "Ishga kirgan", "colLeftOn": "Ketgan sana",
     "colDays": "Ishlagan kuni", "colReason": "Sabab",
-    "colCounted": "Hisobda", "countedYes": "Ha", "countedReason": "Sabab hisobga olinmaydi",
     "colTotal": "Jami", "colDone": "Hal bo'lgan", "colUnresolved": "Hal bo'lmagan",
     "colRepeat": "Takroriy", "colOkkPct": "Hal bo'lgan, %",
     "colDate": "Sana", "colRef": "№", "colStatus": "Holat", "colProduct": "Mahsulot",
@@ -140,19 +139,17 @@ def _turnover(wb: Workbook, p: dict) -> None:
     _table(ws, row, 2, [_l(p, k) for k in ("colCell", "colUnit", "colBrigadir", "colWorking", "colLeft",
                                             "colRate", "colHow")], body)
 
-    ws = _sheet(wb, _l(p, "sheetLeavers"), {2: 32, 3: 30, 4: 10, 5: 26, 6: 13, 7: 13, 8: 11, 9: 26, 10: 26})
-    row = _section(ws, 2, 2, 10, _l(p, "sheetLeavers"), "")
+    ws = _sheet(wb, _l(p, "sheetLeavers"), {2: 32, 3: 30, 4: 10, 5: 26, 6: 13, 7: 13, 8: 11, 9: 26})
+    row = _section(ws, 2, 2, 9, _l(p, "sheetLeavers"), "")
     body = []
     for k, people in (tv.get("leavers") or {}).items():
         for q in people:
-            off = q.get("counted") == "reason"
             body.append(([names.get(k) or "—", _name(q.get("name")), q.get("code"), q.get("job") or "—",
-                          _d(q.get("hired")), _d(q.get("left")), q.get("days"), q.get("reason") or "—",
-                          _l(p, "countedReason" if off else "countedYes")],
-                         {"fmts": {4: "dd.mm.yyyy", 5: "dd.mm.yyyy"}, "tints": {8: SLATE} if off else {}}))
+                          _d(q.get("hired")), _d(q.get("left")), q.get("days"), q.get("reason") or "—"],
+                         {"fmts": {4: "dd.mm.yyyy", 5: "dd.mm.yyyy"}}))
     body.sort(key=lambda b: (b[0][0], str(b[0][5] or "")))
     _table(ws, row, 2, [_l(p, k) for k in ("colBrigadir", "colName", "colCell", "colJob", "colHired",
-                                            "colLeftOn", "colDays", "colReason", "colCounted")], body)
+                                            "colLeftOn", "colDays", "colReason")], body)
 
 
 def _okk(wb: Workbook, p: dict) -> None:

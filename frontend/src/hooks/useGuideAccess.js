@@ -14,12 +14,13 @@ import { useCanOpen } from "../components/people/peopleUtil";
  * through, as they always were; anybody else stays null with `failed` set, for
  * the caller to say «try again» rather than «not yours».
  */
-export function useGuideAccess() {
+export function useGuideAccess(enabled = true) {
   const holds = useCanOpen("education-materials");
   const q = useQuery({
     queryKey: ["guide-access"],
     queryFn: () => api.get("/api/education/guides/access").then((r) => r.data),
     staleTime: 60_000,
+    enabled,
   });
   const failed = !q.data && (q.isError || q.fetchStatus === "paused");
   const can = (slug) => {

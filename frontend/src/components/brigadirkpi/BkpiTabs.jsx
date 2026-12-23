@@ -18,7 +18,7 @@ import TableCard, { Th } from "../ui/DataTable";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { fill } from "../../pages/brigadirsKpiText";
 import { Count, EmptyRow, MobileRow, Notes, RulesButton, Summary, VerdictChip, ViewHead } from "../kpi/KpiBits";
-import { howOf, isOff, notesOf, ruleTextOf, statusInk } from "./bkpiUtil";
+import { howOf, notesOf, ruleTextOf, statusInk } from "./bkpiUtil";
 import { dmHm, dmy, n0, pct1, sortRows, useSort } from "../kpi/kpiUtil";
 
 // A criterion's verdict, said in words and colour together.
@@ -144,11 +144,11 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
     );
   } else if (view === "leavers") {
     card = (
-      <TableCard head={head(leavers.filter((p) => !isOff(p)).length)}
+      <TableCard head={head(leavers.length)}
         mobile={leavers.length ? leavers.map((p) => (
           <MobileRow key={`${p.bkey}-${p.i}`} onClick={() => open(p.bkey)}
-            title={<span style={isOff(p) ? { color: "var(--text-3)" } : undefined}>{tl(p.name || "—")}</span>} sub={[p.code, nameOf(p.bkey)].filter(Boolean).join(" · ")}
-            foot={[dmy(p.left), p.reason ? tx(p.reason) : null, isOff(p) ? T.countedReason : null].filter(Boolean).join(" · ")} />
+            title={tl(p.name || "—")} sub={[p.code, nameOf(p.bkey)].filter(Boolean).join(" · ")}
+            foot={[dmy(p.left), p.reason ? tx(p.reason) : null].filter(Boolean).join(" · ")} />
         )) : nothingRow(T.noLeavers)}>
         <thead>
           <tr>
@@ -163,10 +163,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
         <tbody>
           {leavers.length === 0 ? <EmptyRow cols={6} text={T.noLeavers} /> : leavers.map((p) => (
             <tr key={`${p.bkey}-${p.i}`} className="cursor-pointer" onClick={() => open(p.bkey)}>
-              <td className="px-3 py-2 whitespace-nowrap font-medium" style={{ color: isOff(p) ? "var(--text-3)" : "var(--text-1)" }}>
-                {tl(p.name || "—")}
-                {isOff(p) && <span className="ml-2 text-xs font-normal">{T.countedReason}</span>}
-              </td>
+              <td className="px-3 py-2 max-w-[260px] truncate font-medium" style={{ color: "var(--text-1)" }}>{tl(p.name || "—")}</td>
               <td className="px-3 py-2 tabular-nums">{p.code || "—"}</td>
               <td className="px-3 py-2 max-w-[240px] truncate" style={MUTED}>{nameOf(p.bkey)}</td>
               <td className="px-3 py-2 max-w-[200px] truncate" style={MUTED} title={p.job || ""}>{p.job ? tx(p.job) : "—"}</td>

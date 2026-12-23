@@ -11,10 +11,11 @@ import { useLang } from "../context/LangContext";
 import { useTheme } from "../context/ThemeContext";
 import useActivityPing from "../hooks/useActivityPing";
 import { useGuideAccess } from "../hooks/useGuideAccess";
-import { GUIDES } from "../guides";
+import { GUIDES, guideSlugOf } from "../guides";
 import { withFeedback, FEEDBACK_MAX, FEEDBACK_KINDS } from "../guides/feedback";
 import api from "../utils/api";
-import { openExternal } from "../utils/openLink";
+import { appPath, openExternal } from "../utils/openLink";
+import { usePublicEducation } from "../hooks/usePublicEducation";
 
 const LANGS = ["uz", "uz_cyrl", "ru", "en"];
 
@@ -46,9 +47,14 @@ const LANGS = ["uz", "uz_cyrl", "ru", "en"];
  * Who may open it is the server's answer (`useGuideAccess`, 2026-12-22): a
  * guide follows the audience of the materials that open it, so the route has
  * no page key of its own.
+ *
+ * `/talim/<code>/guide/<slug>` is the same screen with no sign-in (2026-12-23):
+ * open while a public material opens the guide, with no feedback form and
+ * nothing recorded.
  */
 export default function EducationGuide() {
-  const { slug } = useParams();
+  const { slug, code } = useParams();   // `code` only on the public link
+  const home = code ? `/talim/${code}` : "/education";
   const guide = Object.hasOwn(GUIDES, slug) ? GUIDES[slug] : null;
   const { t, lang, setLang } = useLang();
   const { theme, toggle } = useTheme();
@@ -59,14 +65,19 @@ export default function EducationGuide() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const qc = useQueryClient();
-  const access = useGuideAccess();
+  const signed = useGuideAccess(!code);
+  const pub = usePublicEducation(code);
+  const access = code ? {
+    can: () => (pub.gone ? false : pub.data ? pub.data.materials.some((m) => m.url && guideSlugOf(appPath(m.url)) === slug) : null),
+    failed: pub.isError, retry: pub.refetch,
+  } : signed;
   const allowed = guide ? access.can(slug) : null;
 
   // What this reader already gave the guide — the form opens on their stars.
   const mine = useQuery({
     queryKey: ["guide-feedback-me", slug],
     queryFn: () => api.get(`/api/education/guides/${slug}/feedback/me`).then((r) => r.data),
-    enabled: allowed === true,
+    enabled: allowed === true && !code,
     staleTime: 60_000,
   });
 
@@ -78,28 +89,28 @@ export default function EducationGuide() {
     if (!guide || allowed === false) return undefined;
     let live = true;
     guide.load()
-      .then((m) => { if (live) setDoc(withFeedback(m.default)); })
+      .then((m) => { if (live) setDoc(code ? m.default : withFeedback(m.default)); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [guide, allowed, attempt]);
+  }, [guide, allowed, attempt, code]);
 
   // Opened — once per guide, and only when it is really on screen: its card
   // tells the managers how many profiles did (2026-12-23).
   const opened = useRef(null);
   useEffect(() => {
-    if (allowed !== true || doc == null || opened.current === slug) return;
+    if (code || allowed !== true || doc == null || opened.current === slug) return;
     opened.current = slug;
     api.post(`/api/education/guides/seen/${slug}`)
       .then(() => qc.invalidateQueries({ queryKey: ["education-materials"] }))
       .catch(() => {});
-  }, [allowed, doc, slug, qc]);
+  }, [code, allowed, doc, slug, qc]);
 
   // Back to the page the guide was opened from; a guide opened from outside
   // the app (the first entry of its history) goes to «Ta'lim».
   const close = useCallback(() => {
     if (key !== "default") navigate(-1);
-    else navigate("/education", { replace: true });
-  }, [key, navigate]);
+    else navigate(home, { replace: true });
+  }, [key, navigate, home]);
 
   // What the guide must show — read by the message handler at the moment a
   // message arrives, so it never answers with a language from a past render.
@@ -164,9 +175,10 @@ export default function EducationGuide() {
   // the one dispatcher every page shares (hooks/useTelegramBack.js).
   useTelegramBack(close);
 
+  const Frame = code ? "main" : Layout;
   if (!guide) {
     return (
-      <Layout title={t("nav.education")}>
+      <Frame title={t("nav.education")}>
         <ErrorScreen
           inline
           tone="neutral"
@@ -174,16 +186,16 @@ export default function EducationGuide() {
           icon={BookOpen}
           title={t("education.guide.gone")}
           message={t("education.guide.goneMsg")}
-          action={{ label: t("education.backToList"), onClick: () => navigate("/education") }}
+          action={{ label: t("education.backToList"), onClick: () => navigate(home) }}
         />
-      </Layout>
+      </Frame>
     );
   }
 
   const title = guide.title[lang] || guide.title.uz;
   if (allowed === false) {
     return (
-      <Layout title={title}>
+      <Frame title={title}>
         <ErrorScreen
           inline
           tone="neutral"
@@ -191,14 +203,14 @@ export default function EducationGuide() {
           icon={Lock}
           title={t("education.guide.closed")}
           message={t("education.guide.closedMsg")}
-          action={{ label: t("education.backToList"), onClick: () => navigate("/education") }}
+          action={{ label: t("education.backToList"), onClick: () => navigate(home) }}
         />
-      </Layout>
+      </Frame>
     );
   }
   if (failed || unanswered) {
     return (
-      <Layout title={title}>
+      <Frame title={title}>
         <ErrorScreen
           inline
           tone="warning"
@@ -206,9 +218,9 @@ export default function EducationGuide() {
           title={t("education.guide.failed")}
           message={t("education.guide.failedMsg")}
           action={{ label: t("common.retry"), onClick: () => { if (unanswered) access.retry(); setFailed(false); setAttempt((n) => n + 1); } }}
-          secondary={{ label: t("education.backToList"), onClick: () => navigate("/education") }}
+          secondary={{ label: t("education.backToList"), onClick: () => navigate(home) }}
         />
-      </Layout>
+      </Frame>
     );
   }
 

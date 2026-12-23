@@ -43,7 +43,7 @@ from app.models import (
     HrDocumentHistory, Manager, Notification, RoleProfile, TelegramUser,
     TelegramUserRole,
 )
-from app.services import factory_scope
+from app.services import assessment_notice, factory_scope
 from app.services import action_log, close_window, live_day, shift_scope
 from app.services.day_state import confirmed_pairs, day_state
 from app.xlsx_delivery import deliver_xlsx
@@ -524,6 +524,8 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     "med_check_leader": _MED_CHECK_STRINGS,
     "med_check_unit": _MED_CHECK_STRINGS,
     "med_check_guest": _MED_CHECK_GUEST_STRINGS,
+    # «Nomzodlarni baholash»: the candidates' exam warnings
+    **assessment_notice.strings(),
     "day_closed": {
         "uz": ("Kun yopildi", "Sana: {date} | Yopdi: {closer_name}"),
         "uz_cyrl": ("Кун ёпилди", "Сана: {date} | Ёпди: {closer_name}"),
@@ -1806,6 +1808,8 @@ _NAME_PARAMS = frozenset({
     # the live day's notices (unit names are brigadirs' names; `missing` names
     # the workers with no check-out)
     "unit", "open_units", "missing",
+    # an exam warning's candidates (services/assessment_notice.py)
+    "to_leader", "to_supervisor",
 })
 
 
@@ -1854,6 +1858,8 @@ def _notif_values(params: dict, lang: str, *, escape: bool = False) -> dict:
     if "task_status" in params:
         by_lang = _TASK_STATUS_LABELS.get(params["task_status"], {})
         values["status_label"] = by_lang.get(lang) or by_lang.get("en") or params["task_status"]
+    if "exam_position" in params:
+        values["position_label"] = assessment_notice.position_label(params["exam_position"], lang)
     if "concern_level" in params:
         by_lang = _CONCERN_LEVEL_LABELS.get(params["concern_level"], {})
         values["level_label"] = by_lang.get(lang) or by_lang.get("en") or params["concern_level"]
@@ -1906,6 +1912,8 @@ def _mk_notif(nkey: str, params: dict, lang: str) -> tuple[str, str]:
 # the bell does not (a greeting, an advisory paragraph, a premium emoji).
 _NOTIF_TG_ICON = {
     "education_lesson_new": "🎓",
+    **{assessment_notice.nkey_of(o, a): icon for a in assessment_notice.AUDIENCES
+       for o, icon in (("start", "🎓"), ("date", "📅"), ("moved", "🔁"), ("remind", "⏰"))},
     "equipment_round_open": "📷",
     "equipment_round_due": "⏰",
     "equipment_dirty": "🔴",

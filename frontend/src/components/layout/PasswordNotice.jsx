@@ -47,6 +47,7 @@ function acknowledged() {
 function shouldShow() {
   if (typeof window === "undefined") return false;
   if (inTelegram()) return false;
+  if (window.location.pathname.startsWith("/talim/")) return false;   // read with no sign-in
   if (Date.now() < FROM) return false;
   return !acknowledged();
 }

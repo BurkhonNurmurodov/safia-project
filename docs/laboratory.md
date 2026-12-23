@@ -684,9 +684,42 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   stayed undeletable until 2026-12-21 — since then an admin deletes it too,
   after retyping its ticket number (above, «I should be able to delete»); a
   test sitting still needs no number.
-- Not built: notifications to judges, an export, a candidate-facing view (by
+- Not built: notifications to judges (the candidates' are «The exam warnings»), an export, a candidate-facing view (by
   the request — so the preparation materials reach a candidate through an
   admin, see «Materiallar»), a pass mark.
+
+## The exam warnings (2026-12-23)
+
+The operator: «we need to warn these workers about the exam they're gonna take.
+Workers doesn't have a profile so you need warn their leader, for the leaders who
+has already a profile warn themselves». `services/assessment_notice.py`, one job
+every 10 minutes, 09:00–19:59 Tashkent. **`SEND_FROM` is the switch: `None` =
+nothing is sent; a date = from that day.** `/examtest` in the bot shows an admin
+who would be told and every text, and sends nothing to anybody else.
+
+- **Two messages** (his answer; 35 of the 36 open sittings had no date): «start
+  preparing» while the sitting has no day, then its day, hour and place once the
+  day is set — again when any of the three changes. A sitting that has its day
+  from the start gets the second alone. **One reminder, 5 days before**, unless
+  the date itself was told that late.
+- **Sent by itself**: a new sitting, or a day set on one, is told within ten
+  minutes; the sittings already open go out on the first pass.
+- **Who is told** (`Router`): the candidate, when a profile of theirs is really
+  in the bot; else the leader of their cell; else its brigadir; else **Abbos,
+  whose message says why it came to him** — the cell has neither, or neither is
+  in the bot («he shouldn't be surprised by the message»). One message per
+  recipient and occasion lists all their candidates, split by the position each
+  is examined for.
+- Every message carries the public «Ta'lim» link (`docs/education.md` «The public
+  link»), to be forwarded.
+- **The day is optional now** — «Yangi baholash» opened on today before, which
+  would have told the candidate a wrong day — and the hour and the place are
+  fields beside it (`SittingWhen.jsx`; `assessments.held_at` / `place`).
+- Claimed before it is sent (`assessment_notices`, one row per sitting, kind and
+  number), so nobody is told twice. Not told: a sitting drawn from sample
+  questions, a closed one, a candidate who left the plant, a day already passed,
+  a sitting opened on its own day. Deleting a told sitting or clearing its day
+  sends nothing. `tests/test_assessment_notice.py`.
 
 ## «Xodim kartasi» — one person of the plant (`/people`, Laboratory, 2026-10-31)
 

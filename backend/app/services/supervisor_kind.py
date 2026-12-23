@@ -20,8 +20,7 @@ choice from its own::
              "name": …, "job": …, "cell": …, "status": …}}
 
 A value set by hand (``src == "manual"``) is never overwritten by a Verifix
-check. One reader scores by it: «Brigadirlar KPI» gives an ``acting`` unit no
-row (`brigadirs_kpi.is_brigadir`, 2026-12-23).
+check. A REGISTER only: nothing scores, filters or routes by it.
 """
 from __future__ import annotations
 

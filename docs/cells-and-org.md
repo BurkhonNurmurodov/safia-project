@@ -390,8 +390,7 @@ drafts like every field there (the page's one Save):
   `supervisor_kind_meta` (leader_kind's shape: `src`, `at`, `by`, `vfx`).
   `services/supervisor_kind.py` is THE definition (`KINDS`,
   `is_supervisor_job` — «Бригадир», never an assistant / deputy / «и.о.»,
-  `set_manual`, `info`). One reader scores by it: «Brigadirlar KPI» gives a
-  «Brigadir o'rnida» unit no row (2026-12-23, `docs/kpi.md`). The
+  `set_manual`, `info`). A REGISTER only: nothing scores or routes by it. The
   note under it is the leaders' `LeaderKindNote`; the Profiles list carries a
   column and a filter («profiles_f_supkind», apart from the leaders' one).
 - **«Zagruzka hisoblanadi»: Ha / Yo'q** — `managers.zagruzka_on`. OFF = the unit

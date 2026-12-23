@@ -448,6 +448,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # one write; everything else on the card is a read.
     (("POST",),   "/api/people/{}/honours",                    "collab", "people.honour_added"),
     (("DELETE",), "/api/people/{}/honours/{}",                 "collab", "people.honour_removed"),
+    (("POST",),   "/api/education/public-link/rotate",         "training", "education.public_link_replaced"),
     (("POST",),   "/api/education/lessons",                    "comms", "education.lesson_created"),
     (("PUT",),    "/api/education/lessons/{}",                 "comms", "education.lesson_edited"),
     (("DELETE",), "/api/education/lessons/{}",                 "comms", "education.lesson_archived"),

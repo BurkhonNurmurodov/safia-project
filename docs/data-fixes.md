@@ -1750,14 +1750,3 @@ say so. The page could not do it — only a draft is edited, and the sender's
 «Yacheykalar». №3565 (4 workers, created 09:51) stays on shift 2. A document
 not as read, or either of her days closed by then, changes nothing (the admins'
 DM says why).
-
-## Usmonov Sirojiddin sees «Ta'lim» as the shift managers do (`startup.sirojiddin_education`, 2026-12-23)
-
-The operator: «open education app for Sirojiddin Usmonov like to the shift
-managers». The position (`guest:11`, «Ассистент директора производства»)
-already held `page.view.education`; the page was EMPTY, because a lesson and a
-material are seen only by the profiles picked for them. The step adds the profile to
-every live lesson and every picked material that at least one shift manager is
-on (read on 23 Dec: 9 lessons, 6 materials, so their guides too). Reading only,
-no `page.admin.education`; nobody is messaged. A lesson published later reaches
-it only if it is picked there, as with everybody.

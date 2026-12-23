@@ -68,7 +68,7 @@ log = logging.getLogger("app.test_world")
 # Commands about the real world only: /broadcast, and the admins' own — the
 # registrations waiting, claiming an admin profile, the ops door, and two that
 # send an admin real people's lists to look at.
-REAL_COMMANDS = frozenset({"broadcast", "pending", "adminreg", "opsdoor", "medtest", "buttontest"})
+REAL_COMMANDS = frozenset({"broadcast", "pending", "adminreg", "opsdoor", "medtest", "examtest", "buttontest"})
 
 # Buttons whose subject belongs to no profile, so to no test one: the broadcast,
 # the sign-in guard's alert to an admin, the ops door, claiming an admin

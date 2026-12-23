@@ -102,6 +102,8 @@ _RULES: list[tuple[Optional[tuple[str, ...]], str, str]] = [
     # — anything that messages many people at once —
     (None, r"/api/broadcast(/.*)?", "blocked:mass_message"),
     (None, r"/api/education/lessons(/.*)?", "blocked:mass_message"),
+    # the public link's code is a key, and replacing it kills every copy sent
+    (None, r"/api/education/public-link(/.*)?", "blocked:credentials"),
     (("POST",), r"/api/notifications", "blocked:mass_message"),
     (None, r"/api/production/trudoyomkost/(call-notify|autocall)", "blocked:mass_message"),
     # — who may see what —

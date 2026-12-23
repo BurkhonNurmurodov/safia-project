@@ -179,6 +179,7 @@ try:
         replace_tb_questions,
         seed_hr_attestation_questions,
         add_assessment_position,
+        add_assessment_hour_place,
         import_december_candidates,
         translate_hr_questions,
         add_pp_product_containers,
@@ -691,6 +692,7 @@ try:
     add_assessment_answer_columns()
     add_assessment_ticket_numbers()
     add_assessment_position()
+    add_assessment_hour_place()
     add_assessment_material_links()
     add_assessment_material_audience()
     seed_hr_kaizen_questions()
@@ -1089,8 +1091,6 @@ try:
     sap_close10_raximova()
     from app.startup import artikova_doc3574_to_shift1
     artikova_doc3574_to_shift1()              # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
-    from app.startup import sirojiddin_education
-    sirojiddin_education()                    # 23 Dec: Usmonov Sirojiddin on the shift managers' lessons and materials (once)
     from app.startup import s155_a1444_last_step
     s155_a1444_last_step()
     from app.startup import sap_order_wc_raximova
@@ -1228,6 +1228,8 @@ try:
     # «Tibbiy ko'rik» at the start of each shift (mirrors main.py).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     register_med_notice_jobs()
+    from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
+    register_assessment_notice_jobs()
     # «Oshxona» history: a year of attendance counts from Verifix (mirrors main.py).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
     register_kitchen_history_jobs()
