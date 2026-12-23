@@ -116,11 +116,12 @@ def report(manager_id: List[int] = Query(default=[]), reason: List[str] = Query(
            date_to: Optional[str] = Query(None), factory=Depends(factory_scope.plants_query),
            payload: dict = Depends(VIEW), db: Session = Depends(get_db)):
     """Every brigadir's changed plans against SAP's, by the page's filters."""
-    return svc.report(
+    out = svc.report(
         db, factory_scope.scoped_manager_ids(db, payload, factory), units=manager_id,
         reasons=reason, shift=shift,
         since=production._parse_date(date_from) if date_from else None,
         until=production._parse_date(date_to) if date_to else None)
+    return _powers(db, payload, out)
 
 
 @router.post("")

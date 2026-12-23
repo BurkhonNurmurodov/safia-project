@@ -248,6 +248,31 @@ class Api(unittest.TestCase):
         self._change(1000)                                        # back to SAP's own number
         self.assertEqual(self._report(), [])
 
+    def test_the_report_carries_the_changes_themselves(self):
+        self._change(1500, comment="buyurtma")
+        self._change(100)
+        out = self.c.get("/api/production/plan-requests/report").json()
+        g = out["rows"][0]
+        self.assertEqual([(i["name"], i["sap_plan"], i["want"], i["comment"], i["unit"])
+                          for i in g["items"]],
+                         [("Tort", 1000, 100, "xomashyo yo'q", "Suvonov Elshod")])
+        self.assertEqual((g["added"], out["can_decide"], out["can_undo"]), (0, True, True))
+
+    def test_a_product_sap_had_no_plan_for_is_counted_as_added(self):
+        from app.models import PPPlanRequest
+        self._change(1500)
+        self.db.query(PPPlanRequest).update({"sap_plan": 0})
+        self.db.commit()
+        g = self._report()[0]
+        self.assertEqual((g["lines"], g["down"], g["up"], g["added"]), (1, 0, 1, 1))
+
+    def test_the_report_sends_no_more_than_its_limit(self):
+        from app.services import plan_requests as svc
+        self._change(100)
+        with mock.patch.object(svc, "ITEMS", 0):
+            g = self._report()[0]
+        self.assertEqual((g["lines"], g["items"]), (1, []))
+
     def test_a_change_from_before_the_column_reads_the_catalog(self):
         from app.models import PPPlanRequest
         self._change(100)

@@ -1858,19 +1858,28 @@ SAP» count from SAP's own number.
 
 **«Reja o'zgarishlari»** `/plan-requests`, a screen of the «Plan» app (page key
 `plan-requests`, no role opens it), one filter set — period (the plan's day),
-plant, shift, brigadir — over two views:
+plant, shift, brigadir. Rebuilt the same evening («make it more understandable»):
+the first report was one row of totals in minutes per brigadir, and three
+products SAP had no plan for read «0 · 2 029 · +2 029 · — · —». **Now the change
+itself is the page.** Three views:
 
-- **«Brigadirlar bo'yicha»** (`plan_requests.report`): products changed, lowered,
-  raised, SAP's plan and the new one in MINUTES (Трудоемкость × quantity ÷ 60 —
-  a kilogram and a piece are never added), APPROVED changes only, the difference, «Farq %» and
-  the newest comments, the biggest cut first, with a total. A line of a day counts ONCE, by
-  its latest change; one taken back, or changed to SAP's own number, is not
-  counted. Only the CHANGED products are weighed, never the brigadir's whole
-  plan. SAP's number is the one at the change (`sap_plan`): a file uploaded
-  later moves «Zagruzka fayli» and not the report. A row opens that brigadir's
-  list.
-- **«Ro'yxat»** (`plan_requests.register`): every change, what waits first, then newest, with
-  status and search (the comment too), paged on the server.
+- **«Brigadirlar bo'yicha»** (`plan_requests.report`): a headline — how many
+  products changed, how many lowered ↓, raised ↑ and newly added +, the workload
+  they add or remove — then a line per brigadir that folds open into their
+  products: SAP's plan, the new one, the difference, the comment (`items`, at
+  most `ITEMS` = 20; the rest through «Yana N ta»). Every line stands open while
+  the list is 25 products or fewer (`OPEN_UP_TO`). **«Yangi qo'shilgan» = SAP had
+  no plan for it** (`added`, a part of `up`), so there is no per cent. «Ish hajmi»
+  is Трудоемкость × quantity ÷ 60 against SAP's plan, said in hours — a kilogram
+  and a piece are never added. APPROVED changes only; the biggest change of work
+  first. A line of a day counts ONCE, by its latest change; one taken back, or
+  changed to SAP's own number, is not counted. Only the CHANGED products are
+  weighed, never the brigadir's whole plan. SAP's number is the one at the change
+  (`sap_plan`): a file uploaded later moves «Zagruzka fayli» and not the report.
+- **«Barcha so'rovlar»** (`plan_requests.register`): every request, what waits
+  first, then newest, with status and search (the comment too), paged on the
+  server. Who asked and answered, and when, is on the card a row opens.
+- **«Javob kutmoqda · N»**: the same list cut to `asked`, each with «Javob berish».
 
 **How it is stored.** The number in force is `pp_line_daily.plan_approved` (the
 name is from the approvals), never `pp_daily`: a SAP file uploaded later cannot
@@ -1889,7 +1898,7 @@ with the product, brigadir, SAP's plan, the plan now, the new one with its «Far
 %» and the comment, and a button to `/plan-requests?open=<id>` (`GET /{id}`).
 Nobody is told of the answer. A notice that fails is logged, never the ask's
 failure. Every admin still sees the count of waiting ones beside the menu row
-and on the «Ro'yxat» tab; a waiting one is never hidden by the period.
+and on the «Javob kutmoqda» tab; a waiting one is never hidden by the period.
 
 **From the hours without an approval**: rows `approved` with no `decided_at`.
 

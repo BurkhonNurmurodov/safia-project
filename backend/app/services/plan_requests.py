@@ -423,6 +423,9 @@ def _labor(db: Session, r: PPPlanRequest, kept: dict) -> Optional[float]:
     return None if v is None else float(v)
 
 
+ITEMS = 20      # a brigadir's changes sent with the report; the list has them all
+
+
 def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
            shift: Optional[int] = None, since: Optional[date] = None,
            until: Optional[date] = None) -> dict:
@@ -433,7 +436,9 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
     are weighed in MINUTES (Трудоемкость × quantity ÷ 60): a kilogram and a
     piece are never added together. A line with no Трудоемкость is counted in
     `lines` / `down` / `up` and in no minute (`no_labor` says how many).
-    `comments` = why, in the brigadir's own words: the five newest."""
+    `added` = the ones of `up` SAP had no plan for. `items` = the changes
+    themselves, the latest plan day first, at most `ITEMS` a brigadir.
+    `comments` = the five newest (a tab from before 4.1014)."""
     who, rows = _scope(db, unit_ids, units, shift)
     rows = rows.filter(PPPlanRequest.status.in_(APPLIED))
     if since:
@@ -449,10 +454,12 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
         if (r.status != APPROVED or (reasons and r.reason not in reasons)
                 or abs(new - sap) < 1e-6):
             continue        # taken back, or the last number IS SAP's: nothing differs
-        u = out.setdefault(r.manager_id, {"lines": 0, "down": 0, "up": 0, "no_labor": 0,
+        u = out.setdefault(r.manager_id, {"lines": 0, "down": 0, "up": 0, "added": 0, "no_labor": 0,
                                           "sap_min": 0.0, "new_min": 0.0, "reasons": {},
-                                          "comments": []})
+                                          "comments": [], "items": []})
         u["lines"] += 1
+        u["added"] += sap <= 0
+        u["items"].append(r)
         u["down" if new < sap else "up"] += 1
         u["reasons"][r.reason] = u["reasons"].get(r.reason, 0) + 1    # a tab from before 4.1004
         if r.comment and r.comment not in u["comments"]:
@@ -463,7 +470,10 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
         else:
             u["sap_min"] += labor * sap / 60.0
             u["new_min"] += labor * new / 60.0
+    names = {w["id"]: w["name"] for w in who}
     for u in out.values():
         del u["comments"][5:]
+        u["items"] = [view(r, names) for r in
+                      sorted(u["items"], key=lambda r: (r.date, r.id), reverse=True)[:ITEMS]]
     return {"rows": [{**w, **out[w["id"]]} for w in who if w["id"] in out], "units": who,
             "waiting": waiting_count(db, unit_ids)}

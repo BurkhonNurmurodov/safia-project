@@ -1,21 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { CircleDot, Layers, RotateCw, Wrench } from "lucide-react";
+import { ChevronDown, CircleDot, Layers, RotateCw, Wrench } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { ALL_TIME_FROM } from "../components/ui/DateRangePicker";
 import { FilterPanel, OptsFilter } from "../components/ui/ColumnFilter";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import SearchInput from "../components/ui/SearchInput";
-import TableCard, { Th, EmptyRow, nextSort } from "../components/ui/DataTable";
+import TableCard, { Th, EmptyRow } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
 import EmptyState from "../components/ui/EmptyState";
 import Button from "../components/ui/Button";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { PlanRequestAnswer } from "../components/production/PlanRequest";
-import { STATUSES, ICON, INK, day, diffOf, num, pctInk, pctText, refusal, when, whyOf } from "../components/production/planRequestUtil";
+import ProfileAvatar from "../components/ui/ProfileAvatar";
+import { PlanDiff, PlanRequestAnswer } from "../components/production/PlanRequest";
+import { STATUSES, ICON, INK, KIND_ICON, KIND_INK, day, diffOf, num, pctText, refusal, whyOf } from "../components/production/planRequestUtil";
 import { useFactoryParams } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
@@ -26,12 +27,14 @@ import { useOpenParam } from "../hooks/useOpenParam";
 import api from "../utils/api";
 
 // «Reja o'zgarishlari» (/plan-requests, 2026-12-23) — a screen of the «Plan»
-// app: the SAP plans changed on «Zagruzka fayli». Two views over one filter set:
-// the report — each brigadir's changed plans against SAP's, in minutes and per
-// cent — and the list, every change with its comment. A brigadir in the report
-// opens their list; a change opens its card, where an admin approves or rejects
-// it and an approved one can be taken back. `?open=<id>` (its notice) opens one. Rules:
-// backend services/plan_requests.py, docs/production-quantities.md.
+// app: the SAP plans changed on «Zagruzka fayli». Concept: the change itself is
+// the page — a brigadir's line opens into the products (SAP's plan → the new
+// one, the difference, the comment), never into totals nobody can check. Three
+// views over one filter set: by brigadir (changes in force), every request, and
+// the ones waiting for an answer. A row opens its card, where an admin approves
+// or rejects it and an approved one can be taken back. `?open=<id>` (its notice)
+// opens one. Rules: backend services/plan_requests.py,
+// docs/production-quantities.md.
 
 const NO_LIST = [];
 const SIZE = 50;
@@ -55,60 +58,89 @@ function Status({ r }) {
   );
 }
 
-const ZERO = { lines: 0, down: 0, up: 0, no_labor: 0, sap_min: 0, new_min: 0 };
-const mins = (v) => num(Math.round(v));
-const signed = (v) => { const n = Math.round(v); return n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : "0"; };
+// Minutes of work in the unit a person says: «40 min», «33,8 hours».
+const workText = (min, t) => {
+  const a = Math.abs(min), sign = a < 0.5 ? "" : min > 0 ? "+" : "−";
+  const [k, n] = a < 59.5 ? ["minutes", Math.round(a)] : ["hours", Math.round(a / 6) / 10];
+  return sign + t(`production.planReq.${k}`).replace("{n}", num(n));
+};
 
-// The report: one row per brigadir, their changed plans against SAP's. Weighed
-// in minutes, the one measure a kilogram and a piece share.
-function PlanChangeReport({ rows: raw, loading, nothing, nameOf, onOpen }) {
+// «↓ 3 lowered · ↑ 2 raised · + 1 added», only what there is.
+function Kinds({ r, className = "" }) {
+  const { t } = useLang();
+  const n = { down: r.down, up: r.up - r.added, added: r.added };
+  return (
+    <span className={`inline-flex flex-wrap gap-x-3 text-xs tabular-nums ${className}`} style={{ color: "var(--text-2)" }}>
+      {Object.keys(n).filter((k) => n[k] > 0).map((k) => {
+        const Icon = KIND_ICON[k];
+        return (
+          <span key={k} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Icon size={12} aria-hidden style={{ color: KIND_INK[k] }} />{num(n[k])} {t(`production.planReq.n.${k}`)}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+// How much work the changes added or took away, against SAP's plan.
+function Work({ r, label = true }) {
+  const { t } = useLang();
+  const pct = diffOf(r.sap_min, r.new_min);
+  if (r.no_labor >= r.lines) return null;      // no Трудоемкость: nothing to say
+  return (
+    <span className="text-xs whitespace-nowrap tabular-nums" title={t("production.planReq.workHint")} style={{ color: "var(--text-2)" }}>
+      {label && `${t("production.planReq.work")}: `}
+      <span className="font-semibold" style={{ color: "var(--text-1)" }}>{workText(r.new_min - r.sap_min, t)}</span>
+      {pct != null && ` (${pctText(pct)})`}
+    </span>
+  );
+}
+
+const SUMS = ["lines", "down", "up", "added", "no_labor", "sap_min", "new_min"];
+
+// Who changed what. A brigadir's line folds open into their products; while the
+// whole list is about a screen long, every line stands open already.
+const OPEN_UP_TO = 25;
+
+function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, onAll }) {
   const { t } = useLang();
   const { tx } = useTranslit();
-  const [sort, setSort] = useState(null);
-  const rows = useMemo(() => {
-    const full = (raw ?? NO_LIST).map((r) => ({
-      ...r, name: nameOf(r.id), diff: r.new_min - r.sap_min, pct: diffOf(r.sap_min, r.new_min),
-    }));
-    const { key, dir } = sort ?? { key: "diff", dir: "asc" };       // the biggest cut first
-    const sign = dir === "asc" ? 1 : -1;
-    return full.sort((a, b) => {
-      const x = a[key], y = b[key];
-      if (x == null || y == null) return (x == null) - (y == null);
-      return sign * (typeof x === "string" ? x.localeCompare(y) : x - y);
-    });
-  }, [raw, sort, nameOf]);
-  const total = rows.reduce((s, r) => {
-    const o = { ...s };
-    for (const k of Object.keys(ZERO)) o[k] += r[k];
-    return o;
-  }, ZERO);
-  const totalPct = diffOf(total.sap_min, total.new_min);
-  const onSort = (k) => setSort((s) => nextSort(s, k, k === "name" ? "asc" : "desc"));
-  const said = (r) => (r.comments ?? NO_LIST).map(tx).join(" · ");
-  const head = (k, label, hint) => <Th label={t(label)} k={k} sort={sort} onSort={onSort} align="right" hint={hint && t(hint)} />;
-  const widths = [180, 104, 116, 96, 124, 132, 104, 84, undefined];
-  const n = "px-3 py-2.5 text-right tabular-nums";
-  const figures = (r, pct) => (
-    <>
-      <td className={`${n} font-semibold`}>{num(r.lines)}</td>
-      <td className={n}>{num(r.down)}</td>
-      <td className={n}>{num(r.up)}</td>
-      <td className={n} style={{ color: "var(--text-2)" }}>{mins(r.sap_min)}</td>
-      <td className={n}>{mins(r.new_min)}</td>
-      <td className={n}>{signed(r.new_min - r.sap_min)}</td>
-      <td className={`${n} font-semibold`} style={{ color: pctInk(pct) }}>{pctText(pct)}</td>
-    </>
-  );
+  const [turned, setTurned] = useState({});
+  const groups = useMemo(() => [...(raw ?? NO_LIST)].sort((a, b) =>      // the biggest change of work first
+    Math.abs(b.new_min - b.sap_min) - Math.abs(a.new_min - a.sap_min) || b.lines - a.lines), [raw]);
+  const all = Object.fromEntries(SUMS.map((k) => [k, groups.reduce((s, r) => s + (r[k] ?? 0), 0)]));
+  const solo = groups.length === 1;
+  const isOpen = (id) => turned[id] ?? all.lines <= OPEN_UP_TO;
+  const turn = (id) => setTurned((m) => ({ ...m, [id]: !isOpen(id) }));
+  const widths = [undefined, 96, 96, 124, 156, 280];
+  const cell = "px-3 py-2.5 truncate";
+  const more = (g) => (g.items && g.lines > g.items.length
+    ? t("production.planReq.more").replace("{n}", num(g.lines - g.items.length)) : null);
+  const head = (g) => {
+    const name = nameOf(g.id);
+    return (
+      <>
+        <ChevronDown size={15} aria-hidden className="flex-shrink-0"
+          style={{ color: "var(--text-3)", transform: isOpen(g.id) ? "none" : "rotate(-90deg)", transition: "transform .15s" }} />
+        <ProfileAvatar name={name} colorKey={g.name} profileKey={`supervisor:${g.id}`} size={28} />
+        <span className="text-sm font-semibold truncate min-w-0" style={{ color: "var(--text-1)" }}>{name}</span>
+      </>
+    );
+  };
   return (
-    <TableCard fixed minWidth={widths.reduce((s, w) => s + (w ?? 190), 0)} mobileUntil="md"
-      title={t("production.planReq.tabReport")}
-      right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{raw ? rows.length : " "}</span>}
-      footer={(
+    <TableCard fixed minWidth={widths.reduce((s, w) => s + (w ?? 220), 0)} mobileUntil="md" hover={false}
+      headSize="lg"
+      title={loading ? <SkeletonBlock className="h-4 w-64" />
+        : groups.length ? t("production.planReq.headline").replace("{n}", num(all.lines)) : undefined}
+      subtitle={groups.length ? <Kinds r={all} className="mt-1" /> : undefined}
+      right={groups.length ? <Work r={all} /> : undefined}
+      footer={groups.length ? (
         <p className="text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
           {t("production.planReq.reportNote")}
-          {total.no_labor > 0 && ` ${t("production.planReq.noLabor").replace("{n}", total.no_labor)}`}
+          {all.no_labor > 0 && ` ${t("production.planReq.noLabor").replace("{n}", all.no_labor)}`}
         </p>
-      )}
+      ) : undefined}
       mobile={(
         <div>
           {loading && Array.from({ length: 4 }).map((_, i) => (
@@ -116,65 +148,108 @@ function PlanChangeReport({ rows: raw, loading, nothing, nameOf, onOpen }) {
               <SkeletonBlock className="h-4 w-3/4" /><SkeletonBlock className="h-3 w-1/2 mt-2" />
             </div>
           ))}
-          {[...rows, ...(rows.length > 1 ? [{ ...total, id: "total", name: t("production.planReq.total"), pct: totalPct }] : [])].map((r, i) => {
-            const body = (
-              <>
-                <span className="flex justify-between gap-3 text-sm font-semibold">
-                  <span className="truncate min-w-0">{r.name}</span>
-                  <span className="tabular-nums flex-shrink-0" style={{ color: pctInk(r.pct) }}>{pctText(r.pct)}</span>
-                </span>
-                <span className="block text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
-                  {t("production.planReq.lines")}: {num(r.lines)} (↓ {num(r.down)} · ↑ {num(r.up)}) · {mins(r.sap_min)} → {mins(r.new_min)} {t("production.minUnit")}
-                </span>
-                {said(r) && <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{said(r)}</span>}
-              </>
-            );
-            const box = { className: "block w-full text-left px-4 py-3 space-y-1", style: { borderTop: i ? "1px solid var(--border)" : undefined } };
-            return r.id !== "total" ? <button key={r.id} type="button" onClick={() => onOpen(r.id)} {...box}>{body}</button>
-              : <div key={r.id} {...box}>{body}</div>;
-          })}
-          {!loading && !rows.length && <div className="px-4 text-center">{nothing}</div>}
+          {groups.map((g, i) => (
+            <div key={g.id} style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
+              <button type="button" aria-expanded={isOpen(g.id)} onClick={() => turn(g.id)}
+                className="press-none block w-full text-left px-4 py-3" style={{ background: "var(--bg-inner)" }}>
+                <span className="flex items-center gap-2">{head(g)}</span>
+                {!solo && <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 mt-1.5 pl-[23px]"><Kinds r={g} /><Work r={g} label={false} /></span>}
+              </button>
+              {isOpen(g.id) && (g.items ?? NO_LIST).map((r) => (
+                <button key={r.id} type="button" onClick={() => onOpen(r)} className="block w-full text-left px-4 py-3 space-y-1"
+                  style={{ borderTop: "1px solid var(--border)" }}>
+                  <span className="flex justify-between gap-3 text-sm font-semibold">
+                    <span className="truncate min-w-0">{tx(r.name || r.sap_code || "")}</span><PlanDiff r={r} />
+                  </span>
+                  <span className="flex justify-between gap-3 text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
+                    <span>SAP {num(r.sap_plan)} → <b style={{ color: "var(--text-1)" }}>{num(r.want)}</b> {uomOf(r)}</span>
+                    <span style={{ color: "var(--text-3)" }}>{day(r.date)}</span>
+                  </span>
+                  <span className="block text-xs" style={{ color: "var(--text-2)" }}>{whyOf(r, t, tx)}</span>
+                </button>
+              ))}
+              {isOpen(g.id) && more(g) && (
+                <div className="px-4 py-2" style={{ borderTop: "1px solid var(--border)" }}>
+                  <Button size="sm" variant="ghost" onClick={() => onAll(g.id)}>{more(g)}</Button>
+                </div>
+              )}
+            </div>
+          ))}
+          {!loading && !groups.length && <div className="px-4 text-center">{nothing}</div>}
         </div>
       )}>
       <colgroup>{widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
       <thead>
         <tr>
-          <Th label={t("plan.fBrig")} k="name" sort={sort} onSort={onSort} align="left" />
-          {head("lines", "production.planReq.lines", "production.planReq.linesHint")}
-          {head("down", "production.planReq.down")}
-          {head("up", "production.planReq.up")}
-          {head("sap_min", "production.planReq.sapMin")}
-          {head("new_min", "production.planReq.newMin")}
-          {head("diff", "production.planReq.diffMin")}
-          {head("pct", "production.planReq.pct", "production.planReq.pctHint")}
-          <Th label={t("production.planReq.comments")} align="left" />
+          <Th label={t("production.planReq.product")} align="left" />
+          <Th label={t("production.planReq.day")} align="left" />
+          <Th label={t("production.col.sapPlan")} align="right" />
+          <Th label={t("production.planReq.want")} align="right" />
+          <Th label={t("production.planReq.diff")} align="left" hint={t("production.planReq.pctHint")} />
+          <Th label={t("production.planReq.comment")} align="left" />
         </tr>
       </thead>
       <tbody>
         {loading && Array.from({ length: 6 }).map((_, i) => (
-          <tr key={i}>{widths.map((__, k) => <td key={k} className="px-3 py-2.5"><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
+          <tr key={i}>{widths.map((__, k) => <td key={k} className={cell}><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
         ))}
-        {rows.map((r) => (
-          <tr key={r.id} tabIndex={0} role="button" onClick={() => onOpen(r.id)}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(r.id); } }}
-            className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
-            <td className="px-3 py-2.5 truncate font-medium" title={r.name}>{r.name}</td>
-            {figures(r, r.pct)}
-            <td className="px-3 py-2.5 truncate" title={said(r)}>{said(r) || "—"}</td>
-          </tr>
+        {groups.map((g) => (
+          <Fragment key={g.id}>
+            <tr style={{ background: "var(--bg-inner)" }}>
+              <td colSpan={widths.length} className="p-0">
+                <button type="button" aria-expanded={isOpen(g.id)} onClick={() => turn(g.id)}
+                  className="press-none w-full flex items-center gap-2.5 px-3 py-2 text-left outline-none focus-visible:bg-[var(--bg-accent)] hover:bg-[var(--bg-accent)]">
+                  {head(g)}
+                  {!solo && <><Kinds r={g} className="ml-2" /><span className="ml-auto"><Work r={g} /></span></>}
+                </button>
+              </td>
+            </tr>
+            {isOpen(g.id) && (g.items ?? NO_LIST).map((r) => (
+              <PressRow key={r.id} onPress={() => onOpen(r)}>
+                <td className={`${cell} !pl-[74px]`}><Product r={r} /></td>
+                <td className={`${cell} tabular-nums`} style={{ color: "var(--text-2)" }}>{day(r.date)}</td>
+                <td className={`${cell} text-right tabular-nums`} style={{ color: "var(--text-2)" }}>{num(r.sap_plan)}</td>
+                <td className={`${cell} text-right`}><NewPlan r={r} uomOf={uomOf} /></td>
+                <td className={cell}><PlanDiff r={r} /></td>
+                <td className={cell} title={whyOf(r, t, tx)}>{whyOf(r, t, tx)}</td>
+              </PressRow>
+            ))}
+            {isOpen(g.id) && more(g) && (
+              <tr><td colSpan={widths.length} className="px-3 py-1.5 !pl-[64px]">
+                <Button size="sm" variant="ghost" onClick={() => onAll(g.id)}>{more(g)}</Button>
+              </td></tr>
+            )}
+          </Fragment>
         ))}
-        {rows.length > 1 && (
-          <tr style={{ background: "var(--bg-inner)" }}>
-            <td className="px-3 py-2.5 font-semibold">{t("production.planReq.total")}</td>
-            {figures(total, totalPct)}
-            <td />
-          </tr>
-        )}
-        {!loading && !rows.length && <EmptyRow colSpan={widths.length} className="py-6">{nothing}</EmptyRow>}
+        {!loading && !groups.length && <EmptyRow colSpan={widths.length} className="py-6">{nothing}</EmptyRow>}
       </tbody>
     </TableCard>
   );
 }
+
+function PressRow({ onPress, children }) {
+  return (
+    <tr tabIndex={0} role="button" onClick={onPress}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPress(); } }}
+      className="cursor-pointer outline-none hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]">{children}</tr>
+  );
+}
+
+function Product({ r }) {
+  const { tx } = useTranslit();
+  const code = [r.sap_code, r.work_center].filter(Boolean).join(" · ");
+  return (
+    <span title={[tx(r.name || ""), code].filter(Boolean).join(" · ")}>
+      <span className="font-medium">{tx(r.name || "—")}</span>
+      <span className="ml-2 tabular-nums" style={{ color: "var(--text-3)" }}>{code}</span>
+    </span>
+  );
+}
+
+const NewPlan = ({ r, uomOf }) => (
+  <span className="tabular-nums"><span className="font-semibold">{num(r.want)}</span>
+    {uomOf(r) && <span className="ml-1" style={{ color: "var(--text-3)" }}>{uomOf(r)}</span>}</span>
+);
 
 export default function PlanRequests() {
   const { t } = useLang();
@@ -193,7 +268,8 @@ export default function PlanRequests() {
   const [openRow, setOpenRow] = useState(null);
   const [err, setErr] = useState(null);
   const qNow = useDebounced(q.trim(), 350);
-  const list = view === "list";
+  const list = view !== "report";          // "all" requests · "waiting" for an answer
+  const answering = view === "waiting";
   const today = todayISO();
 
   const scope = useMemo(() => ({
@@ -203,9 +279,9 @@ export default function PlanRequests() {
   }), [shift, brig, range]);
   const base = useMemo(() => ({
     ...scope, view: "all",
-    ...(status.length ? { status } : null),
+    ...(answering ? { status: ["asked"] } : status.length ? { status } : null),
     ...(qNow ? { q: qNow } : null),
-  }), [scope, status, qNow]);
+  }), [scope, status, qNow, answering]);
   const scoped = useFactoryParams(base);
   // The page belongs to the list it was opened on: any other list starts at 1.
   const listKey = JSON.stringify(scoped);
@@ -244,7 +320,7 @@ export default function PlanRequests() {
     if (gone) { sayFailed(t("production.planReq.failed")); openDone(); }
   }, [gone, sayFailed, openDone, t]);
   const card = openRow ?? (openId ? one.data?.row : null);
-  const powers = openRow ? data : one.data;
+  const powers = openRow ? (list ? data : rep.data) : one.data;
   const closeCard = () => { setOpenRow(null); openDone(); };
   const rows = data?.rows ?? NO_LIST;
   const total = data?.total ?? 0;
@@ -297,13 +373,13 @@ export default function PlanRequests() {
       render: () => <OptsFilter searchable opts={brigOpts} sel={brig} onChange={setBrig} labelOf={nameOf} render={nameOf}
         note={shiftLabel ? t("plan.narrowedBy").replace("{x}", shiftLabel).replace("{n}", brigOpts.length) : null} />,
     },
-    ...(list ? [{
+    ...(view === "all" ? [{
       key: "status", icon: CircleDot, label: t("production.planReq.status"), active: status.length > 0,
       display: brief(status, statusOf), onClear: () => setStatus(NO_LIST),
       render: () => <OptsFilter opts={STATUSES} sel={status} onChange={setStatus} labelOf={statusOf} render={statusOf} />,
     }] : []),
   ];
-  const narrowed = brig.length > 0 || shift != null || !!range || (list && (status.length > 0 || !!qNow));
+  const narrowed = brig.length > 0 || shift != null || !!range || (view === "all" && status.length > 0) || (list && !!qNow);
 
   const pickFrom = (v) => setRange((r) => (v <= ALL_TIME_FROM ? null : { from: v, to: r?.to ?? today }));
   const pickTo = (v) => setRange((r) => (r ? { ...r, to: v } : r));
@@ -311,25 +387,23 @@ export default function PlanRequests() {
   const nothing = (
     <div className="py-6">
       <div className="text-sm font-medium" style={{ color: "var(--text-2)" }}>
-        {t("production.planReq.nothing")}
+        {t(`production.planReq.${answering ? "nothingWaits" : "nothing"}`)}
       </div>
-      {!narrowed && (
+      {!narrowed && !answering && (
         <div className="text-xs mt-1" style={{ color: "var(--text-3)" }}>{t("production.planReq.nothingHint")}</div>
       )}
     </div>
   );
   const why = (r) => whyOf(r, t, tx);
-  const pctOf = (r) => diffOf(r.sap_plan, r.want);
-  // Coloured only where the change was applied: a refused one moved nothing.
-  const inkOf = (r) => (r.status === "approved" ? pctInk(pctOf(r)) : "var(--text-3)");
-  // Who and when of the LAST thing that happened to it.
-  const last = (r) => ({
-    by: r.closed_by || r.decided_by || r.asked_by, at: r.closed_at || r.decided_at || r.asked_at,
-  });
-  const openUnit = (id) => { setBrig([id]); setView("list"); };
+  const uomOf = (r) => {
+    const key = `production.uom.${r.uom}`, said = r.uom ? t(key) : "";
+    return said === key ? r.uom : said;
+  };
+  const openUnit = (id) => { setBrig([id]); setStatus(["approved"]); setView("all"); };
 
-  // The product takes what is left (200px at least).
-  const widths = [96, 132, 104, undefined, 72, 92, 100, 76, 178, 190, 118, 106];
+  // The product takes what is left (190px at least): whole on a laptop beside the menu.
+  const widths = [100, 134, undefined, 80, 100, 138, 180, answering ? 132 : 182];
+  const left = widths.reduce((sum, w) => sum + (w ?? 190), 0);
   const shown = list ? { isError, data, refetch } : rep;
   const fade = list ? isPlaceholderData : rep.isPlaceholderData;
 
@@ -339,7 +413,8 @@ export default function PlanRequests() {
         <SegmentedToggle asTabs value={view} onChange={setView}
           options={[
             ["report", t("production.planReq.tabReport")],
-            ["list", waiting ? `${t("production.planReq.tabList")} · ${waiting}` : t("production.planReq.tabList")],
+            ["all", t("production.planReq.tabList")],
+            ["waiting", waiting ? `${t("production.planReq.tabWaiting")} · ${waiting}` : t("production.planReq.tabWaiting")],
           ]} />
         <DateRangePicker dateFrom={range?.from ?? ALL_TIME_FROM} dateTo={range?.to ?? today}
           setDateFrom={pickFrom} setDateTo={pickTo} compactLabel triggerClassName="px-3 py-2 text-sm" />
@@ -353,11 +428,9 @@ export default function PlanRequests() {
         <div style={{ opacity: fade ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={fade}>
           {!list ? (
             <PlanChangeReport rows={rep.data?.rows} loading={rep.isPending} nothing={nothing}
-              nameOf={nameOf} onOpen={openUnit} />
+              nameOf={nameOf} uomOf={uomOf} onOpen={open} onAll={openUnit} />
           ) : (<>
-          <TableCard fixed minWidth={widths.reduce((sum, w) => sum + (w ?? 200), 0)} mobileUntil="md"
-            title={t("production.planReq.list")}
-            right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{data ? total : " "}</span>}
+          <TableCard fixed minWidth={left} mobileUntil="md"
             toolbar={(
               <SearchInput value={q} onChange={setQ} placeholder={t("production.planReq.search")}
                 aria-label={t("production.planReq.search")} className="w-full sm:w-80"
@@ -375,12 +448,13 @@ export default function PlanRequests() {
                     style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
                     <span className="flex justify-between gap-3 text-sm font-semibold">
                       <span className="truncate min-w-0">{tx(r.name || r.sap_code || "")}</span>
-                      <span className="whitespace-nowrap tabular-nums flex-shrink-0">{num(r.sap_plan)} → {num(r.want)} <span style={{ color: inkOf(r) }}>{pctText(pctOf(r))}</span></span>
+                      <PlanDiff r={r} />
                     </span>
-                    <span className="flex justify-between gap-3 text-xs" style={{ color: "var(--text-3)" }}>
-                      <span className="truncate min-w-0">{day(r.date)} · {r.work_center} · {surnameInitial(tl(r.unit || ""))}</span>
+                    <span className="flex justify-between gap-3 text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
+                      <span>SAP {num(r.sap_plan)} → <b style={{ color: "var(--text-1)" }}>{num(r.want)}</b> {uomOf(r)}</span>
                       <Status r={r} />
                     </span>
+                    <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{day(r.date)} · {tl(r.unit || "")}</span>
                     <span className="block truncate text-xs" style={{ color: "var(--text-2)" }}>{why(r)}</span>
                   </button>
                 ))}
@@ -396,16 +470,12 @@ export default function PlanRequests() {
               <tr>
                 <Th label={t("production.planReq.day")} align="left" />
                 <Th label={t("plan.fBrig")} align="left" />
-                <Th label="SAP" align="left" />
                 <Th label={t("production.planReq.product")} align="left" />
-                <Th label={t("production.planReq.team")} align="left" />
                 <Th label={t("production.col.sapPlan")} align="right" />
                 <Th label={t("production.planReq.want")} align="right" />
-                <Th label={t("production.planReq.pct")} align="right" hint={t("production.planReq.pctHint")} />
-                <Th label={t("production.planReq.status")} align="left" />
+                <Th label={t("production.planReq.diff")} align="left" hint={t("production.planReq.pctHint")} />
                 <Th label={t("production.planReq.comment")} align="left" />
-                <Th label={t("production.planReq.who")} align="left" />
-                <Th label={t("production.planReq.when")} align="left" />
+                <Th label={answering ? "" : t("production.planReq.status")} align="left" />
               </tr>
             </thead>
             <tbody>
@@ -415,22 +485,20 @@ export default function PlanRequests() {
                 ))}</tr>
               ))}
               {rows.map((r) => (
-                <tr key={r.id} tabIndex={0} role="button" onClick={() => open(r)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(r); } }}
-                  className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
+                <PressRow key={r.id} onPress={() => open(r)}>
                   <td className="px-3 py-2.5 truncate tabular-nums">{day(r.date)}</td>
                   <td className="px-3 py-2.5 truncate" title={tl(r.unit || "")}>{tl(r.unit || "—")}</td>
-                  <td className="px-3 py-2.5 truncate tabular-nums">{r.sap_code || "—"}</td>
-                  <td className="px-3 py-2.5 truncate" title={tx(r.name || "")}>{tx(r.name || "—")}</td>
-                  <td className="px-3 py-2.5 truncate">{r.work_center}</td>
+                  <td className="px-3 py-2.5 truncate"><Product r={r} /></td>
                   <td className="px-3 py-2.5 truncate text-right tabular-nums" style={{ color: "var(--text-2)" }}>{num(r.sap_plan)}</td>
-                  <td className="px-3 py-2.5 truncate text-right tabular-nums font-semibold">{num(r.want)}</td>
-                  <td className="px-3 py-2.5 truncate text-right tabular-nums font-medium" style={{ color: inkOf(r) }}>{pctText(pctOf(r))}</td>
-                  <td className="px-3 py-2.5 truncate"><Status r={r} /></td>
+                  <td className="px-3 py-2.5 truncate text-right"><NewPlan r={r} uomOf={uomOf} /></td>
+                  <td className="px-3 py-2.5 truncate"><PlanDiff r={r} /></td>
                   <td className="px-3 py-2.5 truncate" title={why(r)}>{why(r)}</td>
-                  <td className="px-3 py-2.5 truncate" title={tl(last(r).by || "")}>{tl(last(r).by || "—")}</td>
-                  <td className="px-3 py-2.5 truncate tabular-nums" style={{ color: "var(--text-3)" }}>{when(last(r).at)}</td>
-                </tr>
+                  <td className={`px-3 truncate ${answering ? "py-1.5 text-center" : "py-2.5"}`}>
+                    {answering && data?.can_decide
+                      ? <Button size="sm" onClick={(e) => { e.stopPropagation(); open(r); }}>{t("production.planReq.answer")}</Button>
+                      : <Status r={r} />}
+                  </td>
+                </PressRow>
               ))}
               {!isPending && !rows.length && <EmptyRow colSpan={widths.length} className="py-6">{nothing}</EmptyRow>}
             </tbody>
