@@ -671,8 +671,8 @@ function RequirePage({ page, children }) {
 }
 
 /**
- * «/» — for an admin (2026-11-02) and a top-manager (2026-11-04) the app
- * launcher («Ilovalar»), the overview moving to /overview; for every other
+ * «/» — for an admin (2026-11-02), a top-manager (2026-11-04), a shift-manager
+ * and a brigadir (2026-12-23) the app launcher («Ilovalar»), the overview moving to /overview; for every other
  * role the overview, exactly as before. Which one it was is remembered for
  * preloadOpenedRoute.
  */

@@ -634,7 +634,7 @@ export default function Layout({ children, title, subtitle, bare = false, backdr
   const { t, lang } = useLang();
   const { auth } = useAuth();
   // Inside an app, the way back to the launcher sits beside the title — for
-  // whoever has one (admins, top-managers: utils/apps.js LAUNCHER_ROLES).
+  // whoever has one (utils/apps.js LAUNCHER_ROLES).
   const showAppsButton = !bare && usesLauncher(auth?.role);
   const { pathname, search } = useLocation();
   useActivityPing(pathname); // heartbeat for the Users-Activity dashboard + the screens' heat
