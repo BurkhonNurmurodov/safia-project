@@ -1,8 +1,8 @@
-// «Reja so'rovi» (2026-12-23) — permission to change a line's plan where the
-// plan is the SAP file's and nobody may type it: SAP says 1000, the materials
-// are enough for 100. An approval moves ПЛАН and «SAP reja» both; taking it
+// «Reja o'zgarishi» (2026-12-23) — changing a line's plan where the plan is the
+// SAP file's and nobody may type it: SAP says 1000, the materials are enough for
+// 100. It applies at once; ПЛАН moves, «SAP reja» keeps SAP's number. Taking it
 // back returns the line to the file. ADMIN-ONLY while it is tried
-// (services/plan_requests, docs/production-quantities.md «Reja so'rovi»).
+// (services/plan_requests, docs/production-quantities.md «Reja o'zgarishi»).
 import { useState } from "react";
 import { ArrowRight, ClipboardPen, Clock, Undo2 } from "lucide-react";
 import Modal from "../ui/Modal";
@@ -11,13 +11,13 @@ import Field from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
-import { REASONS, INK, ICON, num, day, when } from "./planRequestUtil";
+import { REASONS, INK, ICON, num, day, when, diffOf, pctText } from "./planRequestUtil";
 
 
 const inputCls = "w-full px-3 py-2 text-sm max-md:text-base rounded-xl outline-none";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
-// The table's cell: ask, or the state of the line's latest request.
+// The table's cell: change it, or the state of the line's latest change.
 export function PlanRequestCell({ row, req, open, onOpen }) {
   const { t } = useLang();
   const live = req && (req.status === "asked" || req.status === "approved" || req.status === "rejected");
@@ -42,8 +42,9 @@ export function PlanRequestCell({ row, req, open, onOpen }) {
 }
 
 // One request, wherever it is shown; the buttons only where it can still move.
-// `act` null = the viewer may read, not answer.
-function RequestCard({ r, act, busy, canWithdraw }) {
+// `act` null = the viewer may only read; `judge` = they may also answer a
+// request left waiting from when a change needed an approval.
+function RequestCard({ r, act, judge, busy, canWithdraw }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const [note, setNote] = useState("");
@@ -71,7 +72,7 @@ function RequestCard({ r, act, busy, canWithdraw }) {
           <div>{t("production.planReq.closedBy")}: {tl(r.closed_by || "—")} · {when(r.closed_at)}</div>
         )}
       </div>
-      {act && r.status === "asked" && (
+      {act && judge && r.status === "asked" && (
         <>
           <input className={inputCls} style={{ ...inputStyle, background: "var(--bg-card)" }} value={note} maxLength={500}
             onChange={(e) => setNote(e.target.value)}
@@ -102,21 +103,22 @@ function Problem({ children }) {
   ) : null;
 }
 
-// One line: what SAP says, the form (or the waiting request), and its history.
-export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, busy, error, onClose }) {
+// One line: what SAP says, the form, and its history of the day.
+export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, judge, busy, error, onClose }) {
   const { t } = useLang();
   const { tx } = useTranslit();
   const [want, setWant] = useState("");
   const [reason, setReason] = useState("materials");
   const [comment, setComment] = useState("");
-  const waiting = requests.some((r) => r.status === "asked");
-  const lastApproved = requests.find((r) => r.status === "approved")?.id;
+  // Only the line's newest change can be taken back.
+  const newest = requests.find((r) => r.status === "approved" || r.status === "withdrawn")?.id;
   const raw = want.trim().replace(/\s/g, "").replace(",", ".");
   const value = raw === "" ? null : Number(raw);
   const badNumber = raw !== "" && !(Number.isFinite(value) && value >= 0);
   const same = value != null && !badNumber && Math.abs(value - Number(row.plan_qty || 0)) < 1e-6;
   const needComment = reason === "other" && !comment.trim();
-  const canAsk = dayOpen && !waiting;
+  const canAsk = dayOpen;
+  const next = value == null || badNumber ? null : diffOf(row.sap_plan_file, value);
   const fact = (label, v) => (
     <div className="rounded-xl px-3 py-2" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
       <div className="text-xs" style={{ color: "var(--text-3)" }}>{label}</div>
@@ -145,7 +147,8 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
       </div>
       {canAsk && (
         <>
-          <Field label={t("production.planReq.want")} required hint={t("production.planReq.wantHint")}
+          <Field label={t("production.planReq.want")} required hint={next == null ? t("production.planReq.wantHint")
+              : `${t("production.planReq.diffFromSap")}: ${pctText(next)}. ${t("production.planReq.wantHint")}`}
             error={badNumber ? t("production.planReq.err.bad_qty") : same ? t("production.planReq.err.same_plan") : undefined}>
             <input className={`${inputCls} tabular-nums`} style={inputStyle} value={want} inputMode="decimal"
               aria-label={t("production.planReq.want")} onChange={(e) => setWant(e.target.value)} />
@@ -164,7 +167,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
       {requests.length > 0 && (
         <ul className="space-y-2">
           {requests.map((r) => (
-            <RequestCard key={r.id} r={r} act={act} busy={busy} canWithdraw={dayOpen && r.id === lastApproved} />
+            <RequestCard key={r.id} r={r} act={act} judge={judge} busy={busy} canWithdraw={dayOpen && r.id === newest} />
           ))}
         </ul>
       )}
@@ -172,8 +175,8 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   );
 }
 
-// One request opened from the register «Reja so'rovlari» (/plan-requests).
-export function PlanRequestAnswer({ r, act, busy, error, onOpenFile, onClose }) {
+// One change opened from the list on «Reja o'zgarishlari» (/plan-requests).
+export function PlanRequestAnswer({ r, act, judge, busy, error, onOpenFile, onClose }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   return (
@@ -186,7 +189,7 @@ export function PlanRequestAnswer({ r, act, busy, error, onOpenFile, onClose }) 
         </>
       )}>
       <Problem>{error}</Problem>
-      <ul><RequestCard r={r} act={act} busy={busy} canWithdraw /></ul>
+      <ul><RequestCard r={r} act={act} judge={judge} busy={busy} canWithdraw /></ul>
     </Modal>
   );
 }

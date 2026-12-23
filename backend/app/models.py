@@ -1704,10 +1704,10 @@ class PPLineDaily(Base):
     # hourly containers timeline only; no load or KPI figure moves with it.
     # startup.add_pp_line_priority.
     priority        = Column(Integer, nullable=True)
-    # 2026-12-23 «Reja so'rovi»: the plan an admin APPROVED for this line on
-    # this day in place of the SAP file's (services/plan_requests). Read only
-    # while the line's ПЛАН is the file's (`sap_locked`), as both its ПЛАН and
-    # its «SAP reja»; a SAP upload never touches it. startup.add_pp_line_plan_approved.
+    # 2026-12-23 «Reja o'zgarishi»: the plan put in place of the SAP file's for
+    # this line on this day (services/plan_requests). Read only while the line's
+    # ПЛАН is the file's (`sap_locked`), as its ПЛАН — «SAP reja» keeps the
+    # file's; a SAP upload never touches it. startup.add_pp_line_plan_approved.
     plan_approved   = Column(Numeric(14, 4), nullable=True)
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -1721,10 +1721,10 @@ class PPLineDaily(Base):
 
 
 class PPPlanRequest(Base):
-    """«Reja so'rovi» (2026-12-23) — a request to change ONE line's plan on ONE
-    day where the plan is the SAP file's and cannot be typed. The approved
-    number itself lives on `pp_line_daily.plan_approved`; this row is the ask,
-    its answer and the history. Rules: `services/plan_requests`."""
+    """«Reja o'zgarishi» (2026-12-23) — a change of ONE line's plan on ONE day
+    where the plan is the SAP file's and cannot be typed. The number in force
+    lives on `pp_line_daily.plan_approved`; this row is who changed it, from
+    what, to what and why. Rules: `services/plan_requests`."""
     __tablename__ = "pp_plan_requests"
 
     id            = Column(Integer, primary_key=True)
@@ -1741,6 +1741,9 @@ class PPPlanRequest(Base):
     sap_plan      = Column(Numeric(14, 4), nullable=True)    # the file's own number
     plan_was      = Column(Numeric(14, 4), nullable=False)   # ПЛАН on the page
     plan_want     = Column(Numeric(14, 4), nullable=False)
+    # the line's Трудоемкость at the change (seconds a piece) — the report adds
+    # MINUTES, never kilograms to pieces. startup.add_plan_request_labor.
+    labor_time    = Column(Numeric(14, 4), nullable=True)
     reason        = Column(String(20), nullable=False)
     comment       = Column(Text, nullable=True)
     status        = Column(String(10), nullable=False, default="asked")

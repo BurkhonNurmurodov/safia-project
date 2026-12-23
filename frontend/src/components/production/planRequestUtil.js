@@ -1,9 +1,9 @@
-// «Reja so'rovi» — what the table cell, the dialogs and the register
-// (/plan-requests) share about one request.
+// «Reja o'zgarishi» — what the table cell, the dialogs and the page
+// (/plan-requests) share about one change.
 import { Check, Clock, Undo2, X } from "lucide-react";
 
 export const REASONS = ["materials", "people", "equipment", "order", "other"];
-export const ANSWERS = ["approved", "rejected", "cancelled", "withdrawn"];
+export const STATUSES = ["approved", "withdrawn", "asked", "rejected", "cancelled"];
 export const INK = {
   asked: "var(--status-warn)", approved: "var(--status-ok)", rejected: "var(--status-bad)",
   cancelled: "var(--text-3)", withdrawn: "var(--text-3)",
@@ -15,12 +15,20 @@ export const day = (iso) => (iso ? iso.split("-").reverse().join(".") : "");
 export const when = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", {
   timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
 }) : "");
-// «−90%» — how far the asked plan is from the one it replaces; "" from 0.
-export const diffPct = (was, want) => {
-  if (!Number(was)) return "";
-  const p = Math.round(((want - was) / was) * 100);
-  return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : "0%";
+// «Farq %» = (ПЛАН − SAP reja) ÷ SAP reja: −90 for 100 of SAP's 1000. null
+// where SAP has no plan to measure from.
+export const diffOf = (sap, plan) => (Number(sap) > 0 && plan != null
+  ? ((Number(plan) - Number(sap)) / Number(sap)) * 100 : null);
+// …in words: «−90%»; a change under half a per cent keeps a decimal, never «0%».
+export const pctText = (p) => {
+  if (p == null) return "—";
+  const a = Math.abs(p);
+  if (a < 1e-9) return "0%";
+  const n = a < 0.05 ? "<0,1" : (a < 0.5 ? a.toFixed(1).replace(".", ",") : num(Math.round(a)));
+  return `${p > 0 ? "+" : "−"}${n}%`;
 };
+export const pctInk = (p) => (p == null ? "var(--text-4)" : Math.abs(p) < 1e-9 ? "var(--text-3)"
+  : p < 0 ? "var(--status-bad)" : "var(--status-ok)");
 
 // The server's refusal in the page's words; "" when it says nothing known.
 export const refusal = (e, t) => {

@@ -98,9 +98,9 @@ export const ALL_LINKS = [
   // «Plan Prognoz» — on the launcher the «Planning» app's page (2026-11-15,
   // the operator); for anybody else it stays in Production.
   { to: "/trudoyomkost", page: "trudoyomkost", key: "nav.trudoyomkost", icon: Gauge, group: "prod", app: "planning" },
-  // «Reja so'rovlari» — the requests to change a SAP line's plan, answered
-  // here (2026-12-23, the operator: a row of its own in the «Plan» app).
-  // Admin-only; asked on «Zagruzka fayli».
+  // «Reja o'zgarishlari» — the SAP plans changed, and the report per brigadir
+  // (2026-12-23, the operator: a row of its own in the «Plan» app).
+  // Admin-only; changed on «Zagruzka fayli».
   { to: "/plan-requests", page: "plan-requests", key: "nav.planRequests", icon: ClipboardPen, group: "prod", app: "planning" },
   // «O'z vaqtida yetkazish» — the on-time delivery report (the logistics
   // team's «on time report» sheet, read by the server). Admin-only by default.

@@ -146,7 +146,7 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Brak hisoboti» — the quality department's defect sheet (2026-12-04).
   // Admin-only until the operator opens it: its rows name the people a defect is put on.
   brak: [],
-  // «Reja so'rovlari» — plan changes waiting for an admin's answer.
+  // «Reja o'zgarishlari» — the SAP plans changed, and the report per brigadir.
   "plan-requests": [],
   // «Hub vazifalari» — the tasks synced with the food-safety Hub (2026-12-08,
   // docs/hub-sync.md). Admin-only: admins grant it to others.

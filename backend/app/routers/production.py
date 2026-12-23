@@ -828,7 +828,7 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             "container_cap": (float(lo.container_cap) if lo.container_cap is not None else None),
             # «Navbat» — the team's order for this line on this day, else None
             "priority": (int(lo.priority) if lo.priority is not None else None),
-            # «Reja so'rovi» — the plan approved in place of SAP's (plan_requests)
+            # «Reja o'zgarishi» — the plan put in SAP's place (plan_requests)
             "plan_approved": (float(lo.plan_approved) if lo.plan_approved is not None else None),
         }
 
@@ -5300,7 +5300,7 @@ def _carry_manual_quantities(db, mid: int, before: list[dict],
     # «Nuqsonlar» keys a line's defects by the same identity (services/defects).
     from app.services import defects as _defects
     _defects.carry(db, mid, moves, since)
-    # …and its plan requests («Reja so'rovi»).
+    # …and its plan requests («Reja o'zgarishi»).
     from app.services import plan_requests as _plan_requests
     _plan_requests.follow(db, {(mid, None, *old): (mid, None, *new)
                                for old, new in moves.items()}, [mid], since)

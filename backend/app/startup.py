@@ -6909,13 +6909,26 @@ _PP_LINE_APPROVED_DDL = (
 
 
 def add_pp_line_plan_approved() -> None:
-    """2026-12-23: «Reja so'rovi» — the plan an admin approved for a line whose
+    """2026-12-23: «Reja o'zgarishi» — the plan put in SAP's place for a line whose
     ПЛАН is the SAP file's (`pp_line_daily.plan_approved`, services/
     plan_requests). NULL on every existing row = the file answers. Pure DDL,
     idempotent, FATAL on failure like `add_pp_line_priority`: every read of the
     overlay selects this column. Its table `pp_plan_requests` is new, so
     `create_all` makes it."""
     _ensure_columns(_PP_LINE_APPROVED_DDL, "pp_line_daily.plan_approved")
+
+
+_PLAN_REQUEST_LABOR_DDL = (
+    ("pp_plan_requests", (("labor_time", "NUMERIC(14, 4)"),), None),
+)
+
+
+def add_plan_request_labor() -> None:
+    """2026-12-23: the Трудоемкость a plan change was made at
+    (`pp_plan_requests.labor_time`) — what the report per brigadir turns
+    quantities into minutes with. NULL on a row from before; the report then
+    reads that day's catalog. Pure DDL, idempotent, FATAL on failure."""
+    _ensure_columns(_PLAN_REQUEST_LABOR_DDL, "pp_plan_requests.labor_time")
 
 
 _PP_PRODUCT_ARCHIVE_DDL = (

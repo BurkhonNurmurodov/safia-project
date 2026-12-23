@@ -90,9 +90,9 @@ DEFAULT_PAGE_ACCESS = {
     # fayli» catalog's SKUs over time: new, removed, restored, re-coded.
     # ADMIN-ONLY until the operator opens it on the Access tab.
     "sku-history": [],
-    # «Reja so'rovlari» (/plan-requests, routers/plan_requests.py, 2026-12-23) —
-    # the requests to change a SAP line's plan, answered here. Admin-only (the
-    # operator); `page.admin.plan-requests` is the power to answer.
+    # «Reja o'zgarishlari» (/plan-requests, routers/plan_requests.py, 2026-12-23) —
+    # the SAP plans changed on «Zagruzka fayli» and the report per brigadir.
+    # Admin-only (the operator); `page.admin.plan-requests` takes a change back.
     "plan-requests": [],
     # «SKUlar» (/skus, routers/skus.py, 2026-12-02) — every SKU of the current
     # catalog, the cell that makes it, its «Egasi» and brigadir. Plant-locked

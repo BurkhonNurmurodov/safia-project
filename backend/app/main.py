@@ -195,6 +195,7 @@ async def lifespan(app: FastAPI):
         add_pp_line_container_cap,
         add_pp_line_priority,
         add_pp_line_plan_approved,
+        add_plan_request_labor,
         add_pp_product_archive_columns,
         add_pp_product_uom,
         add_assessment_answer_columns,
@@ -744,6 +745,7 @@ async def lifespan(app: FastAPI):
     run(add_pp_product_auto_fill)
     run(add_pp_line_container_cap)
     run(add_pp_line_plan_approved)
+    run(add_plan_request_labor)
     run(add_pp_line_priority)
     run(add_pp_product_archive_columns)
     run(add_pp_product_uom)

@@ -611,7 +611,7 @@ def nav_badges(db: Session = Depends(get_db), payload: dict = Depends(require_au
         out["users"] = db.query(TelegramUserRole).filter(TelegramUserRole.status == "pending").count()
     if tabs is None or "verifixsync" in tabs:
         out["verifixsync"] = db.query(VerifixSyncItem).filter(VerifixSyncItem.status == "open").count()
-    # «Reja so'rovlari» — plan changes waiting for an answer.
+    # «Reja o'zgarishlari» — plan changes waiting for an answer.
     if answers:
         out["plan-requests"] = plan_requests.waiting_count(db)
     return out

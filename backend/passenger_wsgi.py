@@ -161,6 +161,7 @@ try:
         add_pp_line_container_cap,
         add_pp_line_priority,
         add_pp_line_plan_approved,
+        add_plan_request_labor,
         add_pp_product_archive_columns,
         add_pp_product_uom,
         add_assessment_answer_columns,
@@ -684,6 +685,7 @@ try:
     add_pp_line_container_cap()
     add_pp_line_priority()
     add_pp_line_plan_approved()
+    add_plan_request_labor()
     add_pp_product_archive_columns()
     add_pp_product_uom()
     add_assessment_answer_columns()

@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { CircleDot, MessageSquareText, RotateCw, Wrench } from "lucide-react";
+import { CircleDot, Layers, MessageSquareText, RotateCw, Wrench } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { ALL_TIME_FROM } from "../components/ui/DateRangePicker";
 import { FilterPanel, OptsFilter } from "../components/ui/ColumnFilter";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import SearchInput from "../components/ui/SearchInput";
-import TableCard, { Th, EmptyRow } from "../components/ui/DataTable";
+import TableCard, { Th, EmptyRow, nextSort } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
 import EmptyState from "../components/ui/EmptyState";
 import Button from "../components/ui/Button";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { PlanRequestAnswer } from "../components/production/PlanRequest";
-import { ANSWERS, ICON, INK, REASONS, day, diffPct, num, refusal, when } from "../components/production/planRequestUtil";
+import { STATUSES, ICON, INK, REASONS, day, diffOf, num, pctInk, pctText, refusal, when } from "../components/production/planRequestUtil";
 import { useFactoryParams } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
@@ -24,11 +24,11 @@ import { productionLink } from "../utils/scopeLinks";
 import { todayISO } from "../utils/targets";
 import api from "../utils/api";
 
-// «Reja so'rovlari» (/plan-requests, 2026-12-23) — a screen of the «Plan» app:
-// the requests to lower or raise a SAP line's plan, asked on «Zagruzka fayli»
-// and answered here. Two lists: what waits (oldest first, never narrowed by a
-// period) and what was answered. A row opens the request; the answer is given
-// there, where its reason and comment can be read whole. Rules:
+// «Reja o'zgarishlari» (/plan-requests, 2026-12-23) — a screen of the «Plan»
+// app: the SAP plans changed on «Zagruzka fayli». Two views over one filter set:
+// the report — each brigadir's changed plans against SAP's, in minutes and per
+// cent — and the list, every change with its reason. A brigadir in the report
+// opens their list; a change opens its card, where it can be taken back. Rules:
 // backend services/plan_requests.py, docs/production-quantities.md.
 
 const NO_LIST = [];
@@ -53,6 +53,127 @@ function Status({ r }) {
   );
 }
 
+const ZERO = { lines: 0, down: 0, up: 0, no_labor: 0, sap_min: 0, new_min: 0 };
+const mins = (v) => num(Math.round(v));
+const signed = (v) => { const n = Math.round(v); return n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : "0"; };
+
+// The report: one row per brigadir, their changed plans against SAP's. Weighed
+// in minutes, the one measure a kilogram and a piece share.
+function PlanChangeReport({ rows: raw, loading, nothing, nameOf, reasonOf, onOpen }) {
+  const { t } = useLang();
+  const [sort, setSort] = useState(null);
+  const rows = useMemo(() => {
+    const full = (raw ?? NO_LIST).map((r) => ({
+      ...r, name: nameOf(r.id), diff: r.new_min - r.sap_min, pct: diffOf(r.sap_min, r.new_min),
+      top: REASONS.filter((k) => r.reasons[k]).sort((a, b) => r.reasons[b] - r.reasons[a]),
+    }));
+    const { key, dir } = sort ?? { key: "diff", dir: "asc" };       // the biggest cut first
+    const sign = dir === "asc" ? 1 : -1;
+    return full.sort((a, b) => {
+      const x = a[key], y = b[key];
+      if (x == null || y == null) return (x == null) - (y == null);
+      return sign * (typeof x === "string" ? x.localeCompare(y) : x - y);
+    });
+  }, [raw, sort, nameOf]);
+  const total = rows.reduce((s, r) => {
+    const o = { ...s };
+    for (const k of Object.keys(ZERO)) o[k] += r[k];
+    return o;
+  }, ZERO);
+  const totalPct = diffOf(total.sap_min, total.new_min);
+  const onSort = (k) => setSort((s) => nextSort(s, k, k === "name" ? "asc" : "desc"));
+  const reasonsOf = (r) => r.top.map((k) => `${reasonOf(k)} · ${r.reasons[k]}`).join(", ");
+  const head = (k, label, hint) => <Th label={t(label)} k={k} sort={sort} onSort={onSort} align="right" hint={hint && t(hint)} />;
+  const widths = [180, 104, 116, 96, 124, 132, 104, 84, undefined];
+  const n = "px-3 py-2.5 text-right tabular-nums";
+  const figures = (r, pct) => (
+    <>
+      <td className={`${n} font-semibold`}>{num(r.lines)}</td>
+      <td className={n}>{num(r.down)}</td>
+      <td className={n}>{num(r.up)}</td>
+      <td className={n} style={{ color: "var(--text-2)" }}>{mins(r.sap_min)}</td>
+      <td className={n}>{mins(r.new_min)}</td>
+      <td className={n}>{signed(r.new_min - r.sap_min)}</td>
+      <td className={`${n} font-semibold`} style={{ color: pctInk(pct) }}>{pctText(pct)}</td>
+    </>
+  );
+  return (
+    <TableCard fixed minWidth={widths.reduce((s, w) => s + (w ?? 190), 0)} mobileUntil="md"
+      title={t("production.planReq.tabReport")}
+      right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{raw ? rows.length : " "}</span>}
+      footer={(
+        <p className="text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
+          {t("production.planReq.reportNote")}
+          {total.no_labor > 0 && ` ${t("production.planReq.noLabor").replace("{n}", total.no_labor)}`}
+        </p>
+      )}
+      mobile={(
+        <div>
+          {loading && Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="px-4 py-3" style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
+              <SkeletonBlock className="h-4 w-3/4" /><SkeletonBlock className="h-3 w-1/2 mt-2" />
+            </div>
+          ))}
+          {[...rows, ...(rows.length > 1 ? [{ ...total, id: "total", name: t("production.planReq.total"), pct: totalPct }] : [])].map((r, i) => {
+            const body = (
+              <>
+                <span className="flex justify-between gap-3 text-sm font-semibold">
+                  <span className="truncate min-w-0">{r.name}</span>
+                  <span className="tabular-nums flex-shrink-0" style={{ color: pctInk(r.pct) }}>{pctText(r.pct)}</span>
+                </span>
+                <span className="block text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
+                  {t("production.planReq.lines")}: {num(r.lines)} (↓ {num(r.down)} · ↑ {num(r.up)}) · {mins(r.sap_min)} → {mins(r.new_min)} {t("production.minUnit")}
+                </span>
+                {r.top && <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{reasonsOf(r)}</span>}
+              </>
+            );
+            const box = { className: "block w-full text-left px-4 py-3 space-y-1", style: { borderTop: i ? "1px solid var(--border)" : undefined } };
+            return r.top ? <button key={r.id} type="button" onClick={() => onOpen(r.id)} {...box}>{body}</button>
+              : <div key={r.id} {...box}>{body}</div>;
+          })}
+          {!loading && !rows.length && <div className="px-4 text-center">{nothing}</div>}
+        </div>
+      )}>
+      <colgroup>{widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+      <thead>
+        <tr>
+          <Th label={t("plan.fBrig")} k="name" sort={sort} onSort={onSort} align="left" />
+          {head("lines", "production.planReq.lines", "production.planReq.linesHint")}
+          {head("down", "production.planReq.down")}
+          {head("up", "production.planReq.up")}
+          {head("sap_min", "production.planReq.sapMin")}
+          {head("new_min", "production.planReq.newMin")}
+          {head("diff", "production.planReq.diffMin")}
+          {head("pct", "production.planReq.pct", "production.planReq.pctHint")}
+          <Th label={t("production.planReq.reasons")} align="left" />
+        </tr>
+      </thead>
+      <tbody>
+        {loading && Array.from({ length: 6 }).map((_, i) => (
+          <tr key={i}>{widths.map((__, k) => <td key={k} className="px-3 py-2.5"><SkeletonBlock className="h-4 w-full" /></td>)}</tr>
+        ))}
+        {rows.map((r) => (
+          <tr key={r.id} tabIndex={0} role="button" onClick={() => onOpen(r.id)}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(r.id); } }}
+            className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
+            <td className="px-3 py-2.5 truncate font-medium" title={r.name}>{r.name}</td>
+            {figures(r, r.pct)}
+            <td className="px-3 py-2.5 truncate" title={reasonsOf(r)}>{reasonsOf(r)}</td>
+          </tr>
+        ))}
+        {rows.length > 1 && (
+          <tr style={{ background: "var(--bg-inner)" }}>
+            <td className="px-3 py-2.5 font-semibold">{t("production.planReq.total")}</td>
+            {figures(total, totalPct)}
+            <td />
+          </tr>
+        )}
+        {!loading && !rows.length && <EmptyRow colSpan={widths.length} className="py-6">{nothing}</EmptyRow>}
+      </tbody>
+    </TableCard>
+  );
+}
+
 export default function PlanRequests() {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
@@ -61,7 +182,8 @@ export default function PlanRequests() {
   const navigate = useNavigate();
   const factorySection = useFactorySection();
 
-  const [view, setView] = useState("waiting");
+  const [view, setView] = useState("report");
+  const [shift, setShift] = useState(null);
   const [range, setRange] = useState(null);            // null = all time
   const [brig, setBrig] = useState(NO_LIST);
   const [status, setStatus] = useState(NO_LIST);
@@ -70,17 +192,20 @@ export default function PlanRequests() {
   const [openRow, setOpenRow] = useState(null);
   const [err, setErr] = useState(null);
   const qNow = useDebounced(q.trim(), 350);
-  const done = view === "done";
+  const list = view === "list";
   const today = todayISO();
 
-  const base = useMemo(() => ({
-    view,
+  const scope = useMemo(() => ({
+    ...(shift ? { shift } : null),
     ...(brig.length ? { manager_id: brig } : null),
     ...(reason.length ? { reason } : null),
-    ...(done && status.length ? { status } : null),
-    ...(done && range ? { date_from: range.from, date_to: range.to } : null),
+    ...(range ? { date_from: range.from, date_to: range.to } : null),
+  }), [shift, brig, reason, range]);
+  const base = useMemo(() => ({
+    ...scope, view: "all",
+    ...(status.length ? { status } : null),
     ...(qNow ? { q: qNow } : null),
-  }), [view, brig, reason, status, range, qNow, done]);
+  }), [scope, status, qNow]);
   const scoped = useFactoryParams(base);
   // The page belongs to the list it was opened on: any other list starts at 1.
   const listKey = JSON.stringify(scoped);
@@ -91,6 +216,15 @@ export default function PlanRequests() {
   const { data, isPending, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ["plan-requests", "register", params],
     queryFn: () => api.get("/api/production/plan-requests/register", { params }).then((r) => r.data),
+    enabled: list,
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+  const reportParams = useFactoryParams(scope);
+  const rep = useQuery({
+    queryKey: ["plan-requests", "report", reportParams],
+    queryFn: () => api.get("/api/production/plan-requests/report", { params: reportParams }).then((r) => r.data),
+    enabled: !list,
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
@@ -116,32 +250,47 @@ export default function PlanRequests() {
   const open = (r) => { setErr(null); setOpenRow(r); };
 
   // ── filters ───────────────────────────────────────────────────────────────
-  const units = data?.units ?? NO_LIST;
+  const units = (list ? data : rep.data)?.units ?? data?.units ?? rep.data?.units ?? NO_LIST;
   const nameOf = (id) => tl(units.find((u) => u.id === id)?.name || "");
   const reasonOf = (k) => t(`production.planReq.reason.${k}`);
   const statusOf = (k) => t(`production.planReq.st.${k}`);
   const brief = (sel, label) => (sel.length === 1 ? label(sel[0])
     : sel.length ? t("plan.nSelected").replace("{n}", sel.length) : "");
-  const brigOpts = [...new Set([...brig, ...units.map((u) => u.id)])];
+  const shiftLabel = shift ? `${t("filter.shift")} ${shift}` : null;
+  const brigOpts = [...new Set([...brig, ...units.filter((u) => !shift || u.shift === shift).map((u) => u.id)])];
+  // A brigadir of the other shift would leave a filter naming nobody on screen.
+  const pickShift = (v) => {
+    setShift(v);
+    if (v) setBrig((sel) => sel.filter((id) => units.find((u) => u.id === id)?.shift === v));
+  };
   const sections = [
     ...(factorySection ? [factorySection] : []),
     {
+      key: "shift", icon: Layers, label: t("filter.shift"), active: shift != null,
+      display: shift != null ? `S${shift}` : "", onClear: () => pickShift(null),
+      render: () => (
+        <SegmentedToggle fill value={shift} onChange={pickShift}
+          options={[[null, t("filter.all")], [1, "S1"], [2, "S2"]]} />
+      ),
+    },
+    {
       key: "brig", icon: Wrench, label: t("plan.fBrig"), active: brig.length > 0,
       display: brief(brig, (id) => surnameInitial(nameOf(id))), onClear: () => setBrig(NO_LIST),
-      render: () => <OptsFilter searchable opts={brigOpts} sel={brig} onChange={setBrig} labelOf={nameOf} render={nameOf} />,
+      render: () => <OptsFilter searchable opts={brigOpts} sel={brig} onChange={setBrig} labelOf={nameOf} render={nameOf}
+        note={shiftLabel ? t("plan.narrowedBy").replace("{x}", shiftLabel).replace("{n}", brigOpts.length) : null} />,
     },
     {
       key: "reason", icon: MessageSquareText, label: t("production.planReq.why"), active: reason.length > 0,
       display: brief(reason, reasonOf), onClear: () => setReason(NO_LIST),
       render: () => <OptsFilter opts={REASONS} sel={reason} onChange={setReason} labelOf={reasonOf} render={reasonOf} />,
     },
-    ...(done ? [{
+    ...(list ? [{
       key: "status", icon: CircleDot, label: t("production.planReq.status"), active: status.length > 0,
       display: brief(status, statusOf), onClear: () => setStatus(NO_LIST),
-      render: () => <OptsFilter opts={ANSWERS} sel={status} onChange={setStatus} labelOf={statusOf} render={statusOf} />,
+      render: () => <OptsFilter opts={STATUSES} sel={status} onChange={setStatus} labelOf={statusOf} render={statusOf} />,
     }] : []),
   ];
-  const narrowed = brig.length > 0 || reason.length > 0 || !!qNow || (done && (status.length > 0 || !!range));
+  const narrowed = brig.length > 0 || shift != null || reason.length > 0 || !!range || (list && (status.length > 0 || !!qNow));
 
   const pickFrom = (v) => setRange((r) => (v <= ALL_TIME_FROM ? null : { from: v, to: r?.to ?? today }));
   const pickTo = (v) => setRange((r) => (r ? { ...r, to: v } : r));
@@ -149,46 +298,52 @@ export default function PlanRequests() {
   const nothing = (
     <div className="py-6">
       <div className="text-sm font-medium" style={{ color: "var(--text-2)" }}>
-        {t(done || narrowed ? "production.planReq.nothing" : "production.planReq.none")}
+        {t("production.planReq.nothing")}
       </div>
       {!narrowed && (
         <div className="text-xs mt-1" style={{ color: "var(--text-3)" }}>{t("production.planReq.nothingHint")}</div>
       )}
     </div>
   );
-  const change = (r) => `${num(r.was)} → ${num(r.want)}`;
   const why = (r) => `${reasonOf(r.reason)}${r.comment ? ` — ${tx(r.comment)}` : ""}`;
-  // Who and when of the LAST thing that happened: the ask, or its answer.
-  const last = (r) => (done
-    ? { by: r.closed_by || r.decided_by, at: r.closed_at || r.decided_at }
-    : { by: r.asked_by, at: r.asked_at });
+  const pctOf = (r) => diffOf(r.sap_plan, r.want);
+  // Coloured only where the change was applied: a refused one moved nothing.
+  const inkOf = (r) => (r.status === "approved" ? pctInk(pctOf(r)) : "var(--text-3)");
+  // Who and when of the LAST thing that happened to it.
+  const last = (r) => ({
+    by: r.closed_by || r.decided_by || r.asked_by, at: r.closed_at || r.decided_at || r.asked_at,
+  });
+  const openUnit = (id) => { setBrig([id]); setView("list"); };
 
-  // The product takes what is left (200px at least). Everything on the waiting
-  // list has one status, so that column is the answered list's alone.
-  const widths = [96, 132, 104, undefined, 72, 132, 68, 190, 118, 106, ...(done ? [136] : [])];
+  // The product takes what is left (200px at least).
+  const widths = [96, 132, 104, undefined, 72, 92, 100, 76, 178, 190, 118, 106];
+  const shown = list ? { isError, data, refetch } : rep;
+  const fade = list ? isPlaceholderData : rep.isPlaceholderData;
 
   return (
     <Layout title={t("nav.planRequests")}>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <SegmentedToggle asTabs value={view} onChange={setView}
           options={[
-            ["waiting", `${t("production.planReq.waiting")}${data ? ` · ${data.waiting}` : ""}`],
-            ["done", t("production.planReq.tabDone")],
+            ["report", t("production.planReq.tabReport")],
+            ["list", t("production.planReq.tabList")],
           ]} />
-        {done && (
-          <DateRangePicker dateFrom={range?.from ?? ALL_TIME_FROM} dateTo={range?.to ?? today}
-            setDateFrom={pickFrom} setDateTo={pickTo} compactLabel triggerClassName="px-3 py-2 text-sm" />
-        )}
+        <DateRangePicker dateFrom={range?.from ?? ALL_TIME_FROM} dateTo={range?.to ?? today}
+          setDateFrom={pickFrom} setDateTo={pickTo} compactLabel triggerClassName="px-3 py-2 text-sm" />
         <FilterPanel sections={sections} />
       </div>
 
-      {isError && !data ? (
+      {shown.isError && !shown.data ? (
         <EmptyState tone="danger" title={t("production.planReq.failed")} showUploadLink={false}
-          action={<Button size="sm" variant="secondary" icon={<RotateCw size={12} />} onClick={() => refetch()}>{t("plan.retry")}</Button>} />
+          action={<Button size="sm" variant="secondary" icon={<RotateCw size={12} />} onClick={() => shown.refetch()}>{t("plan.retry")}</Button>} />
       ) : (
-        <div style={{ opacity: isPlaceholderData ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={isPlaceholderData}>
+        <div style={{ opacity: fade ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={fade}>
+          {!list ? (
+            <PlanChangeReport rows={rep.data?.rows} loading={rep.isPending} nothing={nothing}
+              nameOf={nameOf} reasonOf={reasonOf} onOpen={openUnit} />
+          ) : (<>
           <TableCard fixed minWidth={widths.reduce((sum, w) => sum + (w ?? 200), 0)} mobileUntil="md"
-            title={t(done ? "production.planReq.tabDone" : "production.planReq.waiting")}
+            title={t("production.planReq.list")}
             right={<span className="text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{data ? total : " "}</span>}
             toolbar={(
               <SearchInput value={q} onChange={setQ} placeholder={t("production.planReq.search")}
@@ -207,7 +362,7 @@ export default function PlanRequests() {
                     style={{ borderTop: i ? "1px solid var(--border)" : undefined }}>
                     <span className="flex justify-between gap-3 text-sm font-semibold">
                       <span className="truncate min-w-0">{tx(r.name || r.sap_code || "")}</span>
-                      <span className="whitespace-nowrap tabular-nums flex-shrink-0">{change(r)}</span>
+                      <span className="whitespace-nowrap tabular-nums flex-shrink-0">{num(r.sap_plan)} → {num(r.want)} <span style={{ color: inkOf(r) }}>{pctText(pctOf(r))}</span></span>
                     </span>
                     <span className="flex justify-between gap-3 text-xs" style={{ color: "var(--text-3)" }}>
                       <span className="truncate min-w-0">{day(r.date)} · {r.work_center} · {surnameInitial(tl(r.unit || ""))}</span>
@@ -231,12 +386,13 @@ export default function PlanRequests() {
                 <Th label="SAP" align="left" />
                 <Th label={t("production.planReq.product")} align="left" />
                 <Th label={t("production.planReq.team")} align="left" />
-                <Th label={t("production.planReq.change")} align="right" />
-                <Th label={t("production.planReq.diff")} align="right" />
+                <Th label={t("production.col.sapPlan")} align="right" />
+                <Th label={t("production.planReq.want")} align="right" />
+                <Th label={t("production.planReq.pct")} align="right" hint={t("production.planReq.pctHint")} />
+                <Th label={t("production.planReq.status")} align="left" />
                 <Th label={t("production.planReq.why")} align="left" />
-                <Th label={t(done ? "production.planReq.decidedBy" : "production.planReq.askedBy")} align="left" />
+                <Th label={t("production.planReq.who")} align="left" />
                 <Th label={t("production.planReq.when")} align="left" />
-                {done && <Th label={t("production.planReq.status")} align="left" />}
               </tr>
             </thead>
             <tbody>
@@ -254,12 +410,13 @@ export default function PlanRequests() {
                   <td className="px-3 py-2.5 truncate tabular-nums">{r.sap_code || "—"}</td>
                   <td className="px-3 py-2.5 truncate" title={tx(r.name || "")}>{tx(r.name || "—")}</td>
                   <td className="px-3 py-2.5 truncate">{r.work_center}</td>
-                  <td className="px-3 py-2.5 truncate text-right tabular-nums font-semibold">{change(r)}</td>
-                  <td className="px-3 py-2.5 truncate text-right tabular-nums" style={{ color: "var(--text-3)" }}>{diffPct(r.was, r.want) || "—"}</td>
+                  <td className="px-3 py-2.5 truncate text-right tabular-nums" style={{ color: "var(--text-2)" }}>{num(r.sap_plan)}</td>
+                  <td className="px-3 py-2.5 truncate text-right tabular-nums font-semibold">{num(r.want)}</td>
+                  <td className="px-3 py-2.5 truncate text-right tabular-nums font-medium" style={{ color: inkOf(r) }}>{pctText(pctOf(r))}</td>
+                  <td className="px-3 py-2.5 truncate"><Status r={r} /></td>
                   <td className="px-3 py-2.5 truncate" title={why(r)}>{why(r)}</td>
                   <td className="px-3 py-2.5 truncate" title={tl(last(r).by || "")}>{tl(last(r).by || "—")}</td>
                   <td className="px-3 py-2.5 truncate tabular-nums" style={{ color: "var(--text-3)" }}>{when(last(r).at)}</td>
-                  {done && <td className="px-3 py-2.5 truncate"><Status r={r} /></td>}
                 </tr>
               ))}
               {!isPending && !rows.length && <EmptyRow colSpan={widths.length} className="py-6">{nothing}</EmptyRow>}
@@ -269,12 +426,13 @@ export default function PlanRequests() {
             <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / SIZE))} total={total} pageSize={SIZE}
               onPage={(p) => setAt({ key: listKey, page: p })} />
           </div>
+          </>)}
         </div>
       )}
 
       {openRow && (
         <PlanRequestAnswer r={openRow} busy={answer.isPending ? answer.variables : null} error={err}
-          act={data?.can_decide ? (v) => { setErr(null); answer.mutate(v); } : null}
+          judge={data?.can_decide} act={data?.can_undo ? (v) => { setErr(null); answer.mutate(v); } : null}
           onOpenFile={() => navigate(productionLink({ unit: openRow.manager_id, date: openRow.date }))}
           onClose={() => setOpenRow(null)} />
       )}
