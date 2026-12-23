@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import unittest
 from datetime import datetime, timedelta, timezone
+from email import message_from_bytes, policy
+from email.message import EmailMessage
 
 from app.services import mail_proto as P
 from app.services import mailing as M
@@ -73,6 +75,41 @@ class Html(unittest.TestCase):
         for bad in ("<script", "onclick", "javascript:", "<iframe"):
             self.assertNotIn(bad, low)
         self.assertIn("data:image/png;base64,AAAA", out)
+
+
+    def test_clean_keeps_words_that_look_like_a_handler(self):
+        self.assertIn("jami online = 5 ta", M.clean_html("<p>jami online = 5 ta</p>", {}))
+        self.assertNotIn("onerror", M.clean_html('<img alt="a>b" onerror=x()>', {}))
+
+
+class Outgoing(unittest.TestCase):
+    def test_plain_letter_has_no_html(self):
+        self.assertIsNone(M.outgoing_html(None))
+        self.assertIsNone(M.outgoing_html("<div>Salom https://x.uz</div><div><br/></div>"))
+
+    def test_only_the_composers_tags_go_out(self):
+        out = M.outgoing_html('<div onclick="x()"><b>A &lt; B</b> &amp; https://x.uz/a?b=1&amp;c=2.</div>'
+                              '<script>bad()</script><img src="//t"><a href="javascript:bad()">l</a>'
+                              '<a href="https://y.uz">https://y.uz</a><ul><li>bir</li></ul>')
+        for bad in ("onclick", "bad()", "<img", "javascript"):
+            self.assertNotIn(bad, out)
+        self.assertIn("<b>A &lt; B</b> &amp; ", out)
+        self.assertIn('<a href="https://x.uz/a?b=1&amp;c=2">https://x.uz/a?b=1&amp;c=2</a>.', out)
+        self.assertIn('<a href="https://y.uz">https://y.uz</a>', out)
+        self.assertIn("<ul><li>bir</li></ul>", out)
+
+    def test_message_shape(self):
+        def shape(html, files):
+            m = EmailMessage()
+            M.fill_body(m, "Салом", html, files)
+            m = message_from_bytes(m.as_bytes(policy=policy.SMTP), policy=policy.default)
+            self.assertEqual(m.get_body(("plain",)).get_content().strip(), "Салом")
+            return [p.get_content_type() for p in m.walk()]
+        pdf = [("x.pdf", "application/pdf", b"%PDF")]
+        self.assertEqual(shape(None, []), ["text/plain"])
+        self.assertEqual(shape("<b>Салом</b>", []), ["multipart/alternative", "text/plain", "text/html"])
+        self.assertEqual(shape("<b>Салом</b>", pdf), ["multipart/mixed", "multipart/alternative", "text/plain",
+                                                      "text/html", "application/pdf"])
 
 
 class Guard(unittest.TestCase):

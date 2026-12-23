@@ -26,6 +26,8 @@ from email import policy as _policy
 from email.message import EmailMessage
 from email.headerregistry import Address
 from email.utils import formatdate, make_msgid
+from html import escape
+from html.parser import HTMLParser
 from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session
@@ -625,6 +627,7 @@ INLINE_CAP, INLINE_TOTAL = 1_500_000, 4_000_000
 
 _BLOCKS = re.compile(r"(?is)<(script|iframe|object|applet|noscript|frameset)\b.*?</\1\s*>")
 _VOIDS = re.compile(r"(?is)<\s*/?\s*(script|iframe|object|applet|embed|meta|link|base|form|frame|frameset|input|button|textarea|select)\b[^>]*>")
+_TAG = re.compile(r"""(?is)<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>""")
 _ON_ATTR = re.compile(r"""(?is)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""")
 _JS_URL = re.compile(r"(?i)(href|src|action|xlink:href)\s*=\s*([\"']?)\s*(javascript|vbscript|data:text/html)[^\"'\s>]*")
 
@@ -635,7 +638,8 @@ def clean_html(h: str, inline: dict[str, str]) -> str:
     ``cid:`` pictures become the data URIs ``inline`` holds."""
     h = _BLOCKS.sub("", h or "")
     h = _VOIDS.sub("", h)
-    h = _ON_ATTR.sub("", h)
+    # inside tags only: «online = 5» in a letter's own words is not a handler
+    h = _TAG.sub(lambda m: _ON_ATTR.sub("", m.group(0)), h)
     h = _JS_URL.sub(lambda m: f'{m.group(1)}={m.group(2)}#', h)
     if inline:
         def cid(m):
@@ -1112,8 +1116,81 @@ def _addrs(values: list[str]) -> list[str]:
     return out
 
 
+_OUT_VOID = {"br", "hr"}
+_OUT_ATTRS: dict[str, set[str]] = {
+    **{t: set() for t in ("div", "br", "hr", "b", "i", "u", "s", "sub", "sup", "mark", "code", "pre",
+                          "blockquote", "ul", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6")},
+    "a": {"href"}, "ol": {"start"}, "table": set(),
+    "td": {"colspan", "rowspan", "align"}, "th": {"colspan", "rowspan", "align"},
+}
+_OUT_HREF = re.compile(r"(?i)^(https?://|mailto:|tel:)")
+_OUT_URL = re.compile(r"""(https?://[^\s<>"']*[^\s<>"'.,;:!?)\]])""")
+
+
+class _Outgoing(HTMLParser):
+    """What the composer may put in a letter: the tags above and nothing else;
+    any other tag goes, its words stay. A typed address becomes a link."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.formatted = False
+        self.skip = self.link = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        if tag not in _OUT_ATTRS:
+            return
+        self.formatted |= tag not in ("div", "br")
+        self.link += tag == "a"
+        kept = "".join(f' {k}="{escape(v)}"' for k, v in attrs
+                       if v and k in _OUT_ATTRS[tag] and (k != "href" or _OUT_HREF.match(v)))
+        if tag == "table":
+            kept = ' border="1" cellspacing="0" cellpadding="4"'
+        self.out.append(f"<{tag}{kept}>")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip = max(0, self.skip - 1)
+        if tag in _OUT_ATTRS and tag not in _OUT_VOID:
+            self.link = max(0, self.link - (tag == "a"))
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        for i, s in enumerate([data] if self.link else _OUT_URL.split(data)):
+            s = escape(s)
+            self.out.append(f'<a href="{s}">{s}</a>' if i % 2 else s)
+
+
+def outgoing_html(h: Optional[str]) -> Optional[str]:
+    """The composer's HTML made safe to send, or None when the letter carries
+    no formatting — it then goes as plain text alone."""
+    p = _Outgoing()
+    p.feed(h or "")
+    p.close()
+    if not p.formatted:
+        return None
+    # pre-wrap: the editor shows typed spaces as they are, and so must the letter
+    return f'<html><body><div style="white-space:pre-wrap">{"".join(p.out)}</div></body></html>'
+
+
+def fill_body(msg: EmailMessage, text: str, html: Optional[str], files: list[tuple[str, str, bytes]]) -> None:
+    msg.set_content(text or "", charset="utf-8")
+    rich = outgoing_html(html)
+    if rich:                              # before any file: the two are ONE body
+        msg.add_alternative(rich, subtype="html", charset="utf-8")
+    for name, ctype, data in files:
+        main, _, sub = (ctype or "application/octet-stream").partition("/")
+        if not sub:
+            main, sub = "application", "octet-stream"
+        msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
+
+
 def send(db: Session, acc: MailAccount, *, to: list[str], cc: list[str], subject: str, text: str,
-         reply: Optional[dict] = None, files: Optional[list[tuple[str, str, bytes]]] = None) -> dict:
+         html: Optional[str] = None, reply: Optional[dict] = None, files: Optional[list[tuple[str, str, bytes]]] = None) -> dict:
     if acc is None:
         raise MailError("not_connected")
     if acc.status != "ok":
@@ -1160,12 +1237,7 @@ def send(db: Session, acc: MailAccount, *, to: list[str], cc: list[str], subject
         refs = (orig.get("references") or [])[-20:] + [orig["message_id"]]
         msg["In-Reply-To"] = orig["message_id"]
         msg["References"] = " ".join(refs)
-    msg.set_content(text or "", charset="utf-8")
-    for name, ctype, data in files:
-        main, _, sub = (ctype or "application/octet-stream").partition("/")
-        if not sub:
-            main, sub = "application", "octet-stream"
-        msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
+    fill_body(msg, text, html, files)
 
     guard(db, acc.profile_key)            # SMTP signs in too — the same block applies
     try:
