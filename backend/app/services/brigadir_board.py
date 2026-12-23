@@ -288,13 +288,12 @@ def shift_load(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[
 
 def capacity(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[int, dict]:
     """The two halves of the CAPACITY RATIO (2026-12-23), as SUMS a plant
-    figure is pooled from: unit → {"worked": [Σ Verifix minutes × 0.9],
+    figure is pooled from: unit → {"worked": [Σ Verifix minutes],
     "plan": [Σ prod_plan]} per period — actual hours worked ÷ hours budgeted.
 
-    The worked minutes are the direct workers' RAW Verifix minutes at
-    `PRODUCTIVE_SHARE`, «Samaradorlik»'s own reading (`eff_util`): the plan's
-    minutes are pure labour time, so whole clocked minutes against them would
-    read over 100% on an ordinary day. A day counts only with BOTH halves —
+    The worked minutes are the direct workers' RAW Verifix minutes, WHOLE —
+    no `PRODUCTIVE_SHARE` (the operator, 2026-12-23: «do not multiply to
+    0.9»), unlike «Samaradorlik» (`eff_util`). A day counts only with BOTH halves —
     hours with no plan, or a plan with no attendance, is no data. The typed
     headcount is not asked for: neither half uses it."""
     acc: dict[int, dict] = {}
@@ -310,7 +309,7 @@ def capacity(metrics: Iterable, unit_ids: set[int], pers: list[dict]) -> dict[in
         if not vl > 0 or not p > 0:
             continue
         slot = acc.setdefault(m.manager_id, {k: [0.0] * len(pers) for k in ("worked", "plan")})
-        slot["worked"][i] += vl / VERIFIX_EFFICIENCY * PRODUCTIVE_SHARE
+        slot["worked"][i] += vl / VERIFIX_EFFICIENCY
         slot["plan"][i] += p
     return acc
 

@@ -629,25 +629,27 @@ ratio in there». One row, `production.capacity` — uz «Quvvatdan foydalanish
 koeffitsiyenti», ru «Коэффициент использования мощности», en «Capacity ratio» —
 right after «Samaradorlik» in the Executive summary, Production and Key figures.
 
-    capacity ratio = Σ (Verifix minutes × 0.9) ÷ Σ production plan (trudoyomkost, minutes)
+    capacity ratio = Σ Verifix minutes ÷ Σ production plan (trudoyomkost, minutes)
 
 - **`brigadir_board.capacity` is THE rule**, over the загрузка's own metrics:
   CLOSED unit-days that have both halves, pooled (never a mean of units).
   Verifix minutes are the direct workers' raw minutes, `verifix_labor ÷ 0.85`.
-- **The 0.9 is `PRODUCTIVE_SHARE`**, «Samaradorlik»'s own share, proposed to the
-  operator before they asked for the row: the plan counts pure labour time, so
-  whole clocked minutes would read over 100 % on an ordinary day.
+- **The Verifix minutes are WHOLE — never × 0.9.** The row shipped with
+  «Samaradorlik»'s 0.9 (`PRODUCTIVE_SHARE`) for part of its first day; the
+  operator: «do not multiply to 0.9». The plan counts pure labour time, so a
+  day staffed exactly to plan at 90 % productive reads about 111 %, not 100.
 - **Over 100 % = more hours than the plan needed; under = fewer.** Neither is
   good by itself, so its change carries no colour. It is a rate, so the change
   shows while the month still runs.
 - The textbook's other ratio, «Production volume ratio» (expected hours for the
   actual output ÷ hours budgeted), is «Plan bajarilishi» already. Volume =
-  capacity × (fact ÷ worked minutes × 0.9); «Samaradorlik» is not that second
-  factor exactly — it also deducts ojidaniya, early arrival and 10 minutes a
-  person, and is a mean of heatmap percents.
+  capacity × (fact ÷ worked minutes); «Samaradorlik» is not that second
+  factor exactly — it takes the worked minutes at 0.9 and deducts ojidaniya, early arrival
+  and 10 minutes a person, and is a mean of heatmap percents.
 - «Budgeted» is the DAY's production plan, never a finance budget.
 - Printed on no other page; it opens `/zagruzka`, where both halves are read.
-- A month's part gained `capacity`, so `FORMAT` is 8. A reader who saved an
+- A month's part gained `capacity` (`FORMAT` 8), and 9 rebuilt the months kept
+  with the 0.9. A reader who saved an
   order of their own finds the row at the end of the table (`useRowOrder`).
 - Tests: `tests/test_reports_capacity.py`.
 

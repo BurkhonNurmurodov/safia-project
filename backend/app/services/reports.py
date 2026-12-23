@@ -19,7 +19,7 @@ section:
   `brigadir_board.efficiency`, and «Plan bajarish %» per unit its
   `fulfillment` — the twins of `utils/formulas.js`, never a second spelling.
   The «Capacity ratio» (actual hours worked ÷ hours budgeted) is the Verifix
-  minutes × 0.9 ÷ the plan's minutes (`brigadir_board.capacity`).
+  minutes ÷ the plan's minutes (`brigadir_board.capacity`).
 * **Xodimlar** — /workers' own `att_rate` ((came + on leave) ÷ on the list)
   through `brigadir_board.attendance`, and the month's turnover out of
   `turnover.month_payload` — the «Liderlar KPI» page's own — with the
@@ -278,7 +278,7 @@ def _production(inp: dict, n: int) -> list[dict]:
     sl = inp.get("sload") or {}
     l_start = _pooled(list(zip(_sums(sl, ids, "plan", n), _sums(sl, ids, "pcap", n))))
     l_end = _pooled(list(zip(_sums(sl, ids, "act", n), _sums(sl, ids, "acap", n))))
-    # «Capacity ratio» — the Verifix minutes × 0.9 against the plan's minutes,
+    # «Capacity ratio» — the whole Verifix minutes against the plan's minutes,
     # pooled the same way (`brigadir_board.capacity`).
     cp = inp.get("capacity") or {}
     cap = _pooled(list(zip(_sums(cp, ids, "worked", n), _sums(cp, ids, "plan", n))))

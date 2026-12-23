@@ -722,7 +722,9 @@ def _merge(parts: list[dict]) -> dict:
 # 6 (2026-12-03): a part carries `brak`, the month's brak %.
 # 7 (2026-12-08): a part carries `brak_cost` — the month's cost of defects.
 # 8 (2026-12-23): a part carries `capacity`, the capacity ratio's two halves.
-FORMAT = 8
+# 9 (2026-12-23): its worked minutes are whole, no longer × 0.9 — a month kept
+# at 8 holds the smaller sum.
+FORMAT = 9
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,

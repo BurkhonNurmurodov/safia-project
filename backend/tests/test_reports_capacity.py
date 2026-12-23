@@ -1,6 +1,6 @@
 """«Hisobotlar» — the capacity ratio (2026-12-23): actual hours worked ÷ hours
-budgeted. `brigadir_board.capacity` gives the two halves per unit (the Verifix
-minutes × 0.9, the plan's minutes), `routers/reports._merge` puts two months
+budgeted. `brigadir_board.capacity` gives the two halves per unit (the whole
+Verifix minutes, the plan's minutes), `routers/reports._merge` puts two months
 built apart together, `services/reports.compose` pools and prints them."""
 import unittest
 from datetime import date
@@ -39,10 +39,10 @@ def _rows(out: dict, section: str, block: str) -> list[dict]:
 
 
 class HalvesTest(unittest.TestCase):
-    def test_worked_minutes_enter_at_the_productive_share(self):
-        # The explained example: 25 people × 480 min against a 10,000 min plan.
+    def test_worked_minutes_enter_whole(self):
+        # 25 people × 480 min against a 10,000 min plan — never × 0.9 (2026-12-23).
         got = bb.capacity([_day(1, "05.10.2026", 12_000, 10_000)], {1}, [OCT])
-        self.assertAlmostEqual(got[1]["worked"][0], 10_800)
+        self.assertAlmostEqual(got[1]["worked"][0], 12_000)
         self.assertEqual(got[1]["plan"], [10_000])
 
     def test_a_day_with_one_half_is_not_counted(self):
@@ -54,7 +54,7 @@ class HalvesTest(unittest.TestCase):
             _day(9, "05.10.2026", 1_000, 900),     # outside the scope
         ], {1}, [OCT])
         self.assertEqual(set(got), {1})
-        self.assertAlmostEqual(got[1]["worked"][0], 900)
+        self.assertAlmostEqual(got[1]["worked"][0], 1_000)
         self.assertEqual(got[1]["plan"], [900])
 
 
@@ -63,7 +63,7 @@ class ReportTest(unittest.TestCase):
         ids = {1, 2}
         parts = [
             {"capacity": bb.capacity([_day(1, "05.10.2026", 12_000, 10_000)], ids, [OCT])},
-            # Pooled: (900 + 9,000) ÷ (500 + 10,500) = 90 %, not the mean of 180 and 86.
+            # Pooled: (1,000 + 10,000) ÷ (500 + 10,500) = 100 %, not the mean of 200 and 95.
             {"capacity": bb.capacity([_day(1, "05.11.2026", 1_000, 500),
                                       _day(2, "05.11.2026", 10_000, 10_500)], ids, [NOV])},
         ]
@@ -72,10 +72,10 @@ class ReportTest(unittest.TestCase):
                                     ("production", "volume", "capacity"),
                                     ("figures", "all", "production.capacity")):
             row = next(r for r in _rows(out, section, block) if r["key"] == key)
-            self.assertEqual(row["values"], [108, 90])
+            self.assertEqual(row["values"], [120, 100])
             self.assertEqual(row["fmt"], "pct")
             # A rate: the running month keeps its change.
-            self.assertEqual(row["delta"], -18)
+            self.assertEqual(row["delta"], -20)
 
     def test_it_stands_right_after_efficiency(self):
         keys = [r["key"] for r in _rows(_compose({}), "summary", "headline")]
