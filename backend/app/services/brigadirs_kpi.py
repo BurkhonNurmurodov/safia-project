@@ -388,7 +388,9 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         if bkey:
             leavers_of[bkey].append({"name": p["name"], "code": p.get("code"), "job": p.get("job"),
                                      "hired": p.get("hired"), "left": p.get("left"),
-                                     "days": p.get("days"), "reason": p.get("reason")})
+                                     "days": p.get("days"), "reason": p.get("reason"),
+                                     # «reason» = listed, but in no cell's `left` (HR's excluded reasons)
+                                     "counted": p.get("counted")})
 
     # ── OKK: the month's quality register, attributed ───────────────────────
     # `quality_attribution` — the Quality page's own rule (2026-11-02): the

@@ -1452,6 +1452,9 @@ so a value saved under the July rule cannot bend this one.
   ÷ everybody working in them on its last day × 12 (`method: "pooled"` — a
   cell nobody works in any more still brings its leavers). The leaders'
   turnover month's own figures (HR's six excluded reasons, KPI-off cells out).
+  A leaver with an excluded reason is LISTED — muted, «Sabab hisobga
+  olinmaydi», «Hisobda» in the Excel — but in no count: the list's own number is
+  those who counted (2026-12-23; it read 11 under a cell's 9).
   **YES at 60.0 % or below** (judged as printed to one decimal). The July
   mean of the cells' rates stays in the rule as `method: "mean"`.
 - **Murabbiylik samaradorligi** (Эффективность наставничества — the operator's
