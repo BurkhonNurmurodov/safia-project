@@ -1747,7 +1747,11 @@ deploy (flag `oneshot:artikova_doc3574_to_shift1_dec23`): the document's
 receiver becomes №2, its approval stands, «История изменений» and the Jurnal
 say so. The page could not do it — only a draft is edited, and the sender's
 22.12 was closed. The seven arrive with no cell: she places them on Smena 1's
-«Yacheykalar». №3565 (4 workers, created 09:51) stays on shift 2. A document
+«Yacheykalar». **№3565 followed the same afternoon** (4 workers from 11:00,
+created 09:51 — the operator: «do the second one too»): the same step under its
+own flag, `startup.artikova_doc3565_to_shift1`. One of the four, Muradov
+Azimjon, gave Raximova Kamola the bigger part of the day, so he stays named on
+her unit and only his hours after 11:00 count on shift 1. A document
 not as read, or either of her days closed by then, changes nothing (the admins'
 DM says why).
 
