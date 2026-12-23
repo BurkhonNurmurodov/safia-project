@@ -70,7 +70,7 @@ const pasteGrid = (el, grid) => {
 
 // `text` makes it a WORDS cell (the «Faza» column): what is typed is saved as
 // typed, trimmed — no sums, no number parsing — and a blank clears it.
-export function QtyCell({ col, row, value, onSave, readOnly = false, title, warn = false, decimals = 0, text = false, className = "" }) {
+export function QtyCell({ col, row, value, onSave, readOnly = false, title, warn = false, decimals = 0, text = false, className = "", mark = null }) {
   const read = (raw, v) => (text ? String(raw ?? "").trim() : parseQty(raw, v));
   const same = (num, v) => (text ? num === String(v ?? "").trim() : num === (v ?? null));
   const show = (v) => (text ? (v == null || v === "" ? "—" : v) : fmt(v, decimals));
@@ -171,7 +171,7 @@ export function QtyCell({ col, row, value, onSave, readOnly = false, title, warn
   if (readOnly) {
     return (
       <td title={title || undefined} className={`px-3 py-2 text-center tabular-nums ${className}`} style={{ color: warn ? "#ef4444" : "var(--text-1)" }}>
-        {show(value)}
+        {show(value)}{mark}
       </td>
     );
   }
@@ -214,7 +214,7 @@ export function QtyCell({ col, row, value, onSave, readOnly = false, title, warn
       <span className="tabular-nums"
         style={{ color: warn ? "#ef4444" : "var(--text-1)", fontWeight: warn ? 700 : undefined }}>
         {show(value)}
-      </span>
+      </span>{mark}
       {/* the editor covers the cell's whole box — inset-0 resolves against the
           td's padding box, so the table's own grid lines stay visible around it */}
       {editing && (

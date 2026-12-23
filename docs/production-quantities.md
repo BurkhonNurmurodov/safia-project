@@ -1918,3 +1918,53 @@ told the answer. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`
 condition in `pages/Production.jsx`.
 
 Tests: `tests/test_plan_requests.py`.
+
+## The admins' «Pozitsiyalar»: nine columns and the product window (2026-12-23, `components/production/PositionModal.jsx`)
+
+The operator, with a screenshot of the «Pozitsiyani tahrirlash» dialog: «there
+are a lot of information here … we have to decrease the number of columns and
+apply them there». The design was drawn first and approved («everything fine»),
+and then: **«can you make this change only for admins»**. So the audience is the
+ADMIN role alone (`adminLayout` in `pages/Production.jsx`) — not a holder of
+`page.admin.production`, and nobody else: a brigadir, a shift manager, a leader
+and the SAP-codes grant keep the wide table, the action strip and the old dialog
+exactly as they were. To open it to another role, widen `adminLayout`; the
+window already takes what may be edited from the page's own rules (`can`).
+
+**The table** (`ADMIN_COLS`): № · Navbat · SAP kod · Nomi · Jamoa · SAP reja ·
+Reja · Fakt · Bajarish %. Navbat, Reja and Fakt are typed in it as before. On
+Reja a lock = the plan is SAP's («Manba»), an amber clock = a plan change waits
+for an answer. Every other column is hidden, not gone — the columns button
+brings it back. An admin starts on the nine ONCE even over a choice saved
+earlier: a saved list without the `nine` stamp is read as none; every save since
+writes it.
+
+**A click on a row opens the window** (the name is a button, for the keyboard) —
+no action strip:
+- «Reja va fakt» — the plan and the fact against the SAP file's own numbers with
+  the difference, completion, the «SAP · Qo'lda» switch, «Rejani o'zgartirish»
+  (the same request dialog, on top), people, both trudoyomkost, minutes per
+  person, Pareto.
+- «Idishlar» — the ten container columns as five rows: capacity typed, the count
+  needed worked out while typing (`containerCount`, the table's rule).
+- «Katalog ma'lumotlari» — name, SAP code, team, group, phase, unit, labour. On
+  a day the catalog cannot be changed they are shut, and the line says from
+  which day it can.
+- ‹ 1 / N › walks the rows on screen; archive and delete are under ⋮.
+Unsaved typing blocks the step to the next product, and closing asks first.
+
+**What a save does** (`savePosition`): each changed field goes through the door
+it always had, the day's figures BEFORE the catalog fields, because a new name,
+code, Трудоемкость or team changes the line's identity and the catalog door
+carries typed quantities onto it. When a save does both, the day's writes stay
+off the undo stack (their inverse would name a line that is gone). A refusal
+stops the rest and keeps what was typed.
+
+**The Excel is not cut**: an admin's file carries the hidden columns too
+(`fileCols`; «Faza» only when shown, as before). Found on the way:
+`ABC_EXTRA_MAX` was 30 and the table has 32 columns, so the last one («Sariq
+yashik soni») had been dropped from an admin's file — now 60, held by
+`tests/test_positions_export_cols.py`.
+
+Known cost, said to the operator: filling capacities or phases for many products
+is slower in a window than down a column — show those columns for that job.

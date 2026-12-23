@@ -45,6 +45,8 @@ const iconEl = (icon, size) =>
  *                 footer action moves there on a phone, where a fourth footer
  *                 button ran off the card. The caller hides that footer button
  *                 below md (`max-md:hidden`) itself — md+ is unchanged.
+ *   headerRight – controls of the whole dialog, left of the ✕ at every width
+ *                 (the product window's ‹ 1 / N › and its ⋮).
  *
  * On a phone (below md, 2026-11-20) the same card is a BOTTOM SHEET: it rises
  * from the screen's bottom edge (thumb reach), full width, rounded on top, and
@@ -85,6 +87,7 @@ export default function Modal({
   dismissable = true,
   dirty,
   phoneMenu = null,
+  headerRight = null,
   children,
 }) {
   const lang = useLang();
@@ -239,8 +242,9 @@ export default function Modal({
                       )}
                     </div>
                   </div>
-                  {(onClose || phoneMenu) && (
+                  {(onClose || phoneMenu || headerRight) && (
                     <div className="flex items-center gap-1 flex-shrink-0">
+                      {headerRight}
                       {phoneMenu && phoneMenu.filter(Boolean).length > 0 && (
                         <div className="md:hidden">
                           <ActionMenu items={phoneMenu} zIndex={zIndex + 30}

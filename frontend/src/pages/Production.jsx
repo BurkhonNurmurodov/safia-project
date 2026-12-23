@@ -52,7 +52,8 @@ import { GROUP_LETTERS, wcGroupLabel } from "../utils/wcGroup";
 import { cellLabel } from "../utils/cellName";
 import StaffingProofModal from "../components/production/StaffingProofModal";
 import HourlyContainers from "../components/production/HourlyContainers";
-import { PlanRequestCell, PlanRequestModal } from "../components/production/PlanRequest";
+import PositionModal from "../components/production/PositionModal";
+import { PlanRequestButton, PlanRequestCell, PlanRequestModal } from "../components/production/PlanRequest";
 import { diffOf, pctInk, pctText, refusal } from "../components/production/planRequestUtil";
 import PriorityOrderModal, { teamKeyOf } from "../components/production/PriorityOrderModal";
 import { ddmm, hhmm } from "../components/production/staffingClock";
@@ -235,6 +236,15 @@ const LOCKED_COLS = new Set(["name"]);
 // «Guruh»: only an admin sets a line's group, and the Команда chip already
 // carries the letter beside the code for everybody else.
 const defaultHidden = (isAdmin) => (isAdmin ? ["op"] : ["op", "wc_group"]);
+// The ADMIN's table (2026-12-23, the operator: fewer columns, the rest of a
+// product in its window — «can you make this change only for admins»): the nine
+// columns a day is typed and read by, in this order. Everything else is in
+// `PositionModal`, which a click on the row opens, and one press away in the
+// picker. `ADMIN_ORDER` seats the hidden ones where COLS has them.
+const ADMIN_COLS = ["seq", "priority", "sap_code", "name", "wc", "sap_plan", "plan", "fact", "vyp"];
+const ADMIN_ORDER = COLS.map((c) => c.key).filter((k) => k !== "sap_plan" && k !== "vyp")
+  .flatMap((k) => (k === "plan" ? ["sap_plan", "plan"] : k === "fact" ? ["fact", "vyp"] : [k]));
+const ADMIN_HIDDEN = ADMIN_ORDER.filter((k) => !ADMIN_COLS.includes(k));
 // The group column exists only for a unit that HAS groups — on every other unit
 // it would be a column of «—» and a picker row that toggles nothing, and a unit
 // nobody has grouped must read exactly as it did before groups existed.
@@ -1555,6 +1565,10 @@ export default function Production() {
   // An admin's powers on this page — an admin, or a holder of
   // `page.admin.production` (capabilities.page_admin).
   const prodAdmin = auth?.role === "admin" || adminOn("production");
+  // The nine-column table and the product window (2026-12-23) are shown to
+  // ADMINS alone, the operator's ruling — an audience, not a power: a holder of
+  // `page.admin.production` may do all the same things in the table as it was.
+  const adminLayout = auth?.role === "admin";
   // Subscribes this page to the admin's bands (see the import's note).
   useStatusBands();
   const { t, lang } = useLang();
@@ -1607,6 +1621,7 @@ export default function Production() {
 
   // Catalog row selection → action bar → edit (admin only). Selecting a row opens
   // an action strip below it; «Tahrirlash» opens the edit modal.
+  const [posId, setPosId] = useState(null);        // line open in the product window (admins)
   const [catSel, setCatSel] = useState(null);      // selected PPProduct id, or null
   const [editRow, setEditRow] = useState(null);    // row being edited in the modal, or null
   const [createOpen, setCreateOpen] = useState(false); // "new position" modal open?
@@ -1937,7 +1952,10 @@ export default function Production() {
   const { data: savedCols } = useQuery({
     queryKey: ["ui-pref", COL_PREF_KEY],
     queryFn: () => api.get(`/api/ui-prefs/${COL_PREF_KEY}`).then((r) => r.data?.value),
-    staleTime: Infinity,
+    // 0: the device's kept copy (utils/offlineCache) draws the table at once and
+    // the server confirms it — under `Infinity` a reload within a minute of a
+    // change kept the choice before it.
+    staleTime: 0,
   });
   const [colsLocal, setColsLocal] = useState(null); // user edits this session — wins over the fetch
   const colCfg = useMemo(() => {
@@ -1945,6 +1963,9 @@ export default function Production() {
     // longer exist, seat new ones where COLS puts them, never let a locked one
     // hide.
     const saved = colsLocal ?? savedCols;
+    // A choice an admin saved before the nine-column table has no `nine` stamp
+    // and says nothing about it: they start on the nine once, whatever it hid.
+    if (adminLayout && !saved?.nine) return { order: ADMIN_ORDER, hidden: ADMIN_HIDDEN };
     const keys = COLS.map((c) => c.key);
     const savedOrder = Array.isArray(saved?.order) ? saved.order.filter((k) => keys.includes(k)) : [];
     // A column added to COLS lands where COLS puts it — straight after the
@@ -1983,7 +2004,7 @@ export default function Production() {
       return { order, hidden: hidden.filter((k) => k !== "autofill") };
     }
     return { order, hidden };
-  }, [colsLocal, savedCols, isAdmin]);
+  }, [colsLocal, savedCols, isAdmin, adminLayout]);
   const saveCols = useMutation({
     mutationFn: (value) => api.put(`/api/ui-prefs/${COL_PREF_KEY}`, { value }),
   });
@@ -2024,6 +2045,7 @@ export default function Production() {
       next = { order, hidden };
     }
     next = { ...next, manba: 1 };   // a choice made after «Manba» opened to all
+    if (adminLayout) next.nine = 1; // …and on the nine-column table
     setColsLocal(next);
     qc.setQueryData(["ui-pref", COL_PREF_KEY], next);
     saveCols.mutate(next);
@@ -2033,6 +2055,13 @@ export default function Production() {
     return colCfg.order.map((k) => COLS.find((c) => c.key === k))
       .filter((c) => c && !hiddenSet.has(c.key) && !absentCols.includes(c.key));
   }, [colCfg, absentCols]);
+  // What the Excel carries: the table's columns — and for an admin the hidden
+  // ones too («Faza» aside, hidden before as well), so moving a column into the
+  // product window took nothing out of the file.
+  const fileCols = useMemo(() => (!adminLayout ? visibleCols
+    : colCfg.order.map((k) => COLS.find((c) => c.key === k))
+      .filter((c) => c && !absentCols.includes(c.key) && (c.key !== "op" || !colCfg.hidden.includes("op")))),
+  [adminLayout, visibleCols, colCfg, absentCols]);
   // Every colSpan on this table counts the pick column too, or the skeleton, the
   // empty row and the action strip each stop one cell short of the header.
   const colCount = visibleCols.length + (canPickRows ? 1 : 0);
@@ -2225,7 +2254,7 @@ export default function Production() {
     // The modal stays open over a refusal it can fix; a row that moved to
     // another brigadir has nothing left to edit here, so the modal goes with it.
     onError: (e) => {
-      if (isLinesMoved(e)) { setEditRow(null); setCatSel(null); }
+      if (isLinesMoved(e)) { setEditRow(null); setCatSel(null); setPosId(null); }
       toast.error(writeErr(e));
     },
   });
@@ -2274,6 +2303,7 @@ export default function Production() {
       setConfirmDel(null);
       setDelErr("");
       setCatSel(null);
+      setPosId(null);
       sapFilled(res);
     },
     // Shown ON the dialog, which stays standing (ConfirmDialog's rule).
@@ -2288,6 +2318,7 @@ export default function Production() {
       qc.invalidateQueries({ queryKey: ["production", date] });
       setConfirmArch(null);
       setCatSel(null);
+      setPosId(null);
       const gone = new Set(body.ids);
       setCatPick((p) => p.filter((id) => !gone.has(id)));
       const r = res?.data ?? {};
@@ -2381,7 +2412,7 @@ export default function Production() {
   });
   const saveCapacity = (row, field, key) => (value) => {
     const prev = row[field] ?? null;
-    tracked({
+    return tracked({
       label: `${row.name} · ${t(`production.col.cap.${key.slice(4)}`)}`,
       forward: () => capCatalog.mutateAsync({ ids: [row.id], field, value }),
       back: () => capCatalog.mutateAsync({ ids: [row.id], field, value: prev }),
@@ -2453,7 +2484,7 @@ export default function Production() {
   useUndoHotkeys({
     undo: doUndo,
     redo: doRedo,
-    enabled: editableView && dayOpen && !editRow && !createOpen && !confirmDel && !confirmArch && !wcEdit && !reopen,
+    enabled: editableView && dayOpen && !editRow && posId == null && !createOpen && !confirmDel && !confirmArch && !wcEdit && !reopen,
   });
 
   // The pair is rendered on the page bar, not only in the Позиции toolbar: the
@@ -2997,12 +3028,37 @@ export default function Production() {
     const at = { date, sap_code: row.qty_key ?? row.sap_code, work_center: row.work_center,
                  field, line_key: row.line_key };
     const prev = shownQty(row, field) ?? null;
-    tracked({
+    return tracked({
       label: `${row.name} · ${t(field === "actual" ? "production.col.fact" : "production.col.plan")}`,
       forward: () => override.mutateAsync({ ...at, value }),
       back: () => override.mutateAsync({ ...at, value: prev }),
     });
   };
+
+  // Where ПЛАН came from (`planSource`), as ONE switch on every row. A row that
+  // may move here asks first (`sapAsk`); a locked one shows its side and greys
+  // the other, the reason in the tooltip (`sapLineLock`).
+  const sourceToggle = (r, className) => {
+    const src = planSource(r, typedOnly);
+    const lock = sapLineLock(r);
+    const hint = (v) => t(lock ?? (v === "sap" ? "production.autofill.toSapHint" : "production.autofill.toManualHint"));
+    return (
+      <SegmentedToggle size="sm" className={className}
+        value={src}
+        onChange={(v) => {
+          if (lock || v === src) return;
+          setSapErr(null);
+          setSapAsk({ row: r, on: v === "sap" });
+        }}
+        options={[
+          { value: "sap", label: t("production.autofill.sap"), title: hint("sap"),
+            disabled: !!lock && src !== "sap" },
+          { value: "manual", label: t("production.autofill.manual"), title: hint("manual"),
+            disabled: !!lock && src !== "manual" },
+        ]} />
+    );
+  };
+  const openReq = (row) => { setReqErr(null); setReqRow(row); };
 
   // One renderer per column so the picker can hide/reorder freely — each case
   // is the exact cell markup the table previously hard-coded in SAP order.
@@ -3036,7 +3092,11 @@ export default function Production() {
       case "name":
         return (
           <td key={key} className="px-3 py-2 text-left max-w-[220px]">
-            <span className="block max-w-[200px] truncate font-medium" title={r.name}>{r.name}</span>
+            {adminLayout && r.id != null
+              // The row's click by keyboard: the name is the button.
+              ? <button type="button" className="press-none block max-w-[200px] truncate font-medium text-left" title={r.name}
+                  aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setPosId(r.id); }}>{r.name || "—"}</button>
+              : <span className="block max-w-[200px] truncate font-medium" title={r.name}>{r.name}</span>}
           </td>
         );
       case "labor":
@@ -3174,6 +3234,15 @@ export default function Production() {
               : typedOnly ? (r.plan_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.plan_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
+            // Without its own columns the admin's table says both on the number:
+            // a lock = the plan is SAP's, a clock = a change waits for an answer.
+            mark={!adminLayout ? null
+              : reqShown(r)?.status === "asked"
+                ? <Clock size={11} className="inline ml-1 align-[-1px]" style={{ color: "var(--status-warn)" }}
+                    role="img" aria-label={t("production.planReq.st.asked")} />
+              : r.sap_locked
+                ? <Lock size={10} aria-hidden="true" className="inline ml-1 align-[-1px]" style={{ color: "var(--text-3)" }} />
+              : null}
             decimals={NUM_DEC.plan} value={shownQty(r, "plan")} onSave={saveOverride(r, "plan")} />
         );
       // The SAP file's number for this SAP code at this Команда — read-only and
@@ -3225,34 +3294,12 @@ export default function Production() {
         );
       }
       case "autofill": {
-        // Where ПЛАН came from (`planSource`), as ONE switch on every row. A
-        // row that may move here asks first (`sapAsk`); a locked one shows its
-        // side and greys the other, the reason in the tooltip (`sapLineLock`).
-        const src = planSource(r, typedOnly);
-        const lock = sapLineLock(r);
-        const hint = (v) => t(lock ?? (v === "sap" ? "production.autofill.toSapHint" : "production.autofill.toManualHint"));
-        return (
-          <td key={key} className="px-2 py-1.5 text-center">
-            <SegmentedToggle size="sm" className="mx-auto"
-              value={src}
-              onChange={(v) => {
-                if (lock || v === src) return;
-                setSapErr(null);
-                setSapAsk({ row: r, on: v === "sap" });
-              }}
-              options={[
-                { value: "sap", label: t("production.autofill.sap"), title: hint("sap"),
-                  disabled: !!lock && src !== "sap" },
-                { value: "manual", label: t("production.autofill.manual"), title: hint("manual"),
-                  disabled: !!lock && src !== "manual" },
-              ]} />
-          </td>
-        );
+        return <td key={key} className="px-2 py-1.5 text-center">{sourceToggle(r, "mx-auto")}</td>;
       }
       case "plan_req":
         return (
           <PlanRequestCell key={key} row={r} req={reqShown(r)} open={dayOpen}
-            onOpen={(row) => { setReqErr(null); setReqRow(row); }} />
+            onOpen={openReq} />
         );
       case "actual_labor":
         return <td key={key} className="px-3 py-2 text-center tabular-nums">{fmt(r.actual_labor, NUM_DEC.actual_labor)}</td>;
@@ -3364,7 +3411,7 @@ export default function Production() {
   // form does not carry inserted after ПЛАН, in the table's order (the
   // operator, 2026-10-29: «keep that style, but when new columns are added add
   // them also»). The server decides which columns the form already has; this
-  // sends the visible ones with each row's cells as `posExport` prints them, so
+  // sends `fileCols` with each row's cells as `posExport` prints them, so
   // a column added to the table reaches the file with no other change. `order`
   // is the rows on screen (search, Команда filter, sort) in their order.
   async function exportExcel() {
@@ -3378,11 +3425,11 @@ export default function Production() {
           cell: cellPick != null ? [cellPick] : [],
           lang,
           order: lines.map((r) => r.id),
-          columns: visibleCols.map((c) => c.key),
-          cols: visibleCols.map((c) => ({ key: c.key, label: t(c.labelKey), input: Boolean(c.edit) })),
+          columns: fileCols.map((c) => c.key),
+          cols: fileCols.map((c) => ({ key: c.key, label: t(c.labelKey), input: Boolean(c.edit) })),
           cells: lines.map((r) => {
             const vyp = rowVyp(r);
-            return visibleCols.map((c) => posExport(c.key, r, vyp));
+            return fileCols.map((c) => posExport(c.key, r, vyp));
           }),
         },
         fallbackName: `ABC ${date}.xlsx`,
@@ -3400,23 +3447,25 @@ export default function Production() {
   // action strip. A second click on the same row collapses it (like the other
   // reveal-action tables).
   const selectRow = (r) => {
+    if (adminLayout) { if (r.id != null) setPosId(r.id); return; }
     if (!canSelectRows || r.id == null) return;
     setCatSel((id) => (id === r.id ? null : r.id));
   };
   // «Tahrirlash» seeds the draft from the row and opens the edit modal.
+  const catSeed = (r) => ({
+    sap_code: r.sap_code ?? "",
+    name: r.name ?? "",
+    labor_time: r.labor_time == null ? "" : String(r.labor_time),
+    work_center: r.work_center ?? "",
+    op: r.op ?? "",
+    // the STORED flag, not `sap_filled` — a code-less row answers "not filled"
+    // while its switch is untouched, and the switch is what this seeds.
+    auto_fill: r.auto_fill !== false,
+    wc_group: r.wc_group ?? "",
+    uom: r.uom ?? "",
+  });
   const startCatEdit = (r) => {
-    setCatDraft({
-      sap_code: r.sap_code ?? "",
-      name: r.name ?? "",
-      labor_time: r.labor_time == null ? "" : String(r.labor_time),
-      work_center: r.work_center ?? "",
-      op: r.op ?? "",
-      // the STORED flag, not `sap_filled` — a code-less row answers "not filled"
-      // while its switch is untouched, and the switch is what this seeds.
-      auto_fill: r.auto_fill !== false,
-      wc_group: r.wc_group ?? "",
-      uom: r.uom ?? "",
-    });
+    setCatDraft(catSeed(r));
     setEditRow(r);
   };
   const setDraft = (k) => (v) => setCatDraft((d) => ({ ...d, [k]: v }));
@@ -3433,20 +3482,21 @@ export default function Production() {
   // unpicked letter at a new Команда is never sent, so the backend's adopt rule
   // decides — the letter picked for the old Команda used to ride along and land
   // on the destination's siblings.
+  const moveWc = (row, d, v) => {
+    const home = row != null && sameWc(v, row.work_center);
+    const own = row?.wc_group ?? "";
+    const grp = d.wc_group ?? "";
+    const keep = grp === ""
+      ? home && d.group_picked
+      : cellLettersAt(v).includes(grp) || (home && grp === own);
+    return keep
+      ? { ...d, work_center: v }
+      : { ...d, work_center: v, wc_group: home ? own : "", group_picked: false };
+  };
   const setCatField = (k) => {
     if (k === "wc_group") return (v) => setCatDraft((d) => ({ ...d, wc_group: v, group_picked: true }));
     if (k !== "work_center") return setDraft(k);
-    return (v) => setCatDraft((d) => {
-      const home = editRow != null && sameWc(v, editRow.work_center);
-      const own = editRow?.wc_group ?? "";
-      const grp = d.wc_group ?? "";
-      const keep = grp === ""
-        ? home && d.group_picked
-        : cellLettersAt(v).includes(grp) || (home && grp === own);
-      return keep
-        ? { ...d, work_center: v }
-        : { ...d, work_center: v, wc_group: home ? own : "", group_picked: false };
-    });
+    return (v) => setCatDraft((d) => moveWc(editRow, d, v));
   };
   // «Qo'shish» opens the create modal with a blank draft (same four fields).
   const openCreate = () => {
@@ -3504,29 +3554,20 @@ export default function Production() {
       { onSuccess: () => setCreateOpen(false) },
     );
   };
-  const saveCatEdit = () => {
-    const r = editRow;
-    if (!r) return;
+  // What a save of the line's catalog fields sends (the edit form and the
+  // product window alike): `d` is the draft, `r` the row it was opened on.
+  const catalogBody = (r, d) => {
     // Send only changed fields; name/work_center are never blanked. A cleared SAP
     // code IS sent when the line has a name to identify it by — code-less lines
     // are legitimate. `op` is optional, so a cleared box is always sent — it
     // un-pins the фаза for this line.
     const body = {};
-    const sap = catDraft.sap_code.trim();
-    const name = catDraft.name.trim();
-    const wc = catDraft.work_center.trim();
-    const op = (catDraft.op ?? "").trim();
-    const laborRaw = String(catDraft.labor_time).trim();
+    const sap = d.sap_code.trim();
+    const name = d.name.trim();
+    const wc = d.work_center.trim();
+    const op = (d.op ?? "").trim();
+    const laborRaw = String(d.labor_time).trim();
     const labor = laborRaw === "" ? null : Number(laborRaw.replace(",", "."));
-    if (sapGrant) {
-      // The code is all this form carries. A blank is sent only while the line
-      // has a name to be kept by — the server answers the same.
-      const done = () => { setEditRow(null); setCatSel(null); };
-      if (sap !== (r.sap_code ?? "") && (sap || (r.name ?? "").trim())) {
-        catalog.mutate({ id: r.id, body: { sap_code: sap } }, { onSuccess: done });
-      } else done();
-      return;
-    }
     if (sap !== (r.sap_code ?? "") && (sap || name)) body.sap_code = sap;
     if (name && name !== (r.name ?? "")) body.name = name;
     if (wc && wc !== (r.work_center ?? "")) body.work_center = wc;
@@ -3535,31 +3576,81 @@ export default function Production() {
     // Judged against the code the line ENDS UP with, exactly as the endpoint
     // judges it: clearing the code and setting auto-fill in one save is a
     // contradiction, and the field is simply not sent.
-    const autoFill = catDraft.auto_fill !== false;
+    const autoFill = d.auto_fill !== false;
     if (sap && autoFill !== (r.auto_fill !== false)) body.auto_fill = autoFill;
     // Sent only when it cannot make an orphan. At the line's own Команда: when
     // changed ("" clears) to a letter a cell carries. At a NEW Команда: only a
     // letter the operator PICKED there that a cell carries (or a picked «—») —
     // with none picked the backend drops the letter, since it named a cell at
     // the Команда the line has just left.
-    const grp = catDraft.wc_group ?? "";
+    const grp = d.wc_group ?? "";
     if (sameWc(wc || r.work_center, r.work_center)) {
       if (grp !== (r.wc_group ?? "") && (grp === "" || cellLettersAt(r.work_center).includes(grp))) {
         body.wc_group = grp;
       }
-    } else if (catDraft.group_picked && (grp === "" || cellLettersAt(wc).includes(grp))) {
+    } else if (d.group_picked && (grp === "" || cellLettersAt(wc).includes(grp))) {
       body.wc_group = grp;
     }
     // "" CLEARS — «not stated» is a real answer here, so a blank cannot also
     // mean «leave alone» on a form that shows the current value. Sent only when
     // it actually moved, like every other field above.
-    const uomPick = catDraft.uom ?? "";
+    const uomPick = d.uom ?? "";
     if (uomPick !== (r.uom ?? "") && (uomPick === "" || uomOpts.includes(uomPick))) {
       body.uom = uomPick;
     }
+    return body;
+  };
+  const saveCatEdit = () => {
+    const r = editRow;
+    if (!r) return;
+    if (sapGrant) {
+      const sap = catDraft.sap_code.trim();
+      // The code is all this form carries. A blank is sent only while the line
+      // has a name to be kept by — the server answers the same.
+      const done = () => { setEditRow(null); setCatSel(null); };
+      if (sap !== (r.sap_code ?? "") && (sap || (r.name ?? "").trim())) {
+        catalog.mutate({ id: r.id, body: { sap_code: sap } }, { onSuccess: done });
+      } else done();
+      return;
+    }
+    const body = catalogBody(r, catDraft);
     const done = () => { setEditRow(null); setCatSel(null); };
     if (Object.keys(body).length) catalog.mutate({ id: r.id, body }, { onSuccess: done });
     else done();
+  };
+
+  // The product window (`PositionModal`, admins): every changed field through
+  // the door it always had, one at a time — the day's figures FIRST, because a
+  // new name, code, Трудоемкость or Команда changes the line's identity and the
+  // catalog door carries what is already typed onto it. In that case the day's
+  // writes stay off the undo stack: their inverse names a line that is gone.
+  const posRow = posId == null ? null : rows.find((r) => r.id === posId) ?? null;
+  const posSeed = (r) => ({
+    ...catSeed(r),
+    plan: shownQty(r, "plan") == null ? "" : String(shownQty(r, "plan")),
+    fact: shownQty(r, "actual") == null ? "" : String(shownQty(r, "actual")),
+    ...Object.fromEntries(CONTAINERS.map((c) => [c.field, r[c.field] == null ? "" : String(r[c.field])])),
+  });
+  const savePosition = async (r, d, changed) => {
+    const renamed = ["sap_code", "name", "labor_time", "work_center"].some((k) => changed.includes(k));
+    const quiet = async (write) => { try { await write(); return true; } catch { return false; } };
+    const qty = (field, value) => (renamed
+      ? quiet(() => override.mutateAsync({ date, sap_code: r.qty_key ?? r.sap_code, work_center: r.work_center,
+                                           field, line_key: r.line_key, value }))
+      : saveOverride(r, field)(value));
+    let ok = true;
+    if (changed.includes("plan")) ok = await qty("plan", d.plan);
+    if (ok && changed.includes("fact")) ok = await qty("actual", d.fact);
+    for (const c of CONTAINERS) {
+      if (ok && changed.includes(c.field)) ok = await saveCapacity(r, c.field, `cap_${c.id}`)(d[c.field]);
+    }
+    if (ok) {
+      const body = catalogBody(r, d);
+      if (Object.keys(body).length) ok = await quiet(() => catalog.mutateAsync({ id: r.id, body }));
+    }
+    // The window reads the row again before it lets go of what was typed.
+    await qc.invalidateQueries({ queryKey: ["production", date] });
+    return ok;
   };
 
   // Staffing card «tahrirlash»: pre-fill only the values that are already pinned,
@@ -4765,8 +4856,8 @@ export default function Production() {
                 // Delete. Read off one, their checkbox could never show as
                 // ticked — `picked` was false whatever the selection held.
                 const pickable = canPickRows && r.id != null;
-                const selectable = canSelectRows && r.id != null;
-                const selected = selectable && catSel === r.id;
+                const selectable = (canSelectRows || adminLayout) && r.id != null;
+                const selected = selectable && !adminLayout && catSel === r.id;
                 const picked = pickable && pickSet.has(r.id);
                 return (
                   <Fragment key={r.id ?? `${r.sap_code}-${r.work_center}-${i}`}>
@@ -5256,6 +5347,49 @@ export default function Production() {
         </Modal>
       )}
 
+      {/* everything about one product (admins) — what the nine-column table left out */}
+      {posRow && (() => {
+        const r = posRow, at = viewRows.indexOf(r);
+        const g = r.wc_group ? groupOf[gKey(r.work_center, r.wc_group)] : null;
+        const color = wcColor(r.work_center);
+        const req = reqShown(r);
+        const label = `${r.sap_code || ""}${r.name ? (r.sap_code ? " — " : "") + r.name : ""}`;
+        return (
+          <PositionModal row={r} seed={posSeed(r)} fmt={fmt}
+            containers={CONTAINERS.map((c) => ({ key: c.field, label: t(`production.cont.${c.id}`) }))}
+            countOf={(plan, cap) => containerCount({ plan_qty: plan, cap }, "cap")}
+            can={{ plan: dayOpen && !r.sap_locked && !isPlaceholderData, fact: dayOpen && !isPlaceholderData,
+                   caps: canEditCaps, catalog: canEditCatalog }}
+            sap={{ reached: sapReached, plan: r.sap_plan_qty, fact: r.sap_actual_qty }}
+            source={absentCols.includes("autofill") ? null : sourceToggle(r)}
+            change={r.sap_locked && r.line_key && (dayOpen || req)
+              ? <PlanRequestButton size="lg" row={r} req={req} onOpen={openReq} ask={t("production.planReq.title")} /> : null}
+            chip={r.work_center && (
+              <span className="inline-flex items-center gap-1">
+                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded" title={wcTitle(r.work_center)}
+                  style={{ background: hexToRgba(color, 0.14), color, border: `1px solid ${hexToRgba(color, 0.28)}` }}>{r.work_center}</span>
+                {r.wc_group && <GroupBadge group={r.wc_group} tone={g?.orphan ? "warn" : "neutral"} title={g ? groupTitle(t, g, tl) : r.wc_group} />}
+              </span>
+            )}
+            planTitle={r.plan_approved ? t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))
+              : r.sap_locked ? t("production.qty.sapLocked") : undefined}
+            dayLabel={ddmmyyyy(date)}
+            catalogNote={catalogEditable || !catalogInfo?.from ? catalogFromHint
+              : t("production.catalog.pastDay").replace("{d}", ddmmyyyy(catalogInfo.from))}
+            moveWc={(d, v) => moveWc(r, d, v)}
+            wcOptsFor={wcPickOpts}
+            groupOptsFor={(wc) => groupOptsFor(wc, sameWc(wc, r.work_center) ? [r.wc_group] : [])}
+            uomOpts={[{ value: "", label: t("production.uom.none") }, ...uomOpts.map((u) => ({ value: u, label: uomLabel(t, u) }))]}
+            uomLabel={(u) => uomLabel(t, u)}
+            at={at} count={viewRows.length}
+            onStep={(by) => { const next = viewRows[at + by]; if (next?.id != null) setPosId(next.id); }}
+            onSave={(d, changed) => savePosition(r, d, changed)}
+            onArchive={() => setConfirmArch({ ids: [r.id], label })}
+            onDelete={() => setConfirmDel(r)}
+            onClose={() => setPosId(null)} />
+        );
+      })()}
+
       {/* catalog line edit (admin) — SAP код / Наименование / Труд. / Команда */}
       {editRow && (
         <Modal
@@ -5322,7 +5456,7 @@ export default function Production() {
         t={t} fmt={fmt} tx={tx}
       />
       {reqRow && (
-        <PlanRequestModal row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
+        <PlanRequestModal zIndex={60} row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
           ask={(body) => { setReqErr(null); reqAsk.mutate(body); }} asking={reqAsk.isPending}
           act={reqAction} undo={reqQ.data?.can_undo} judge={reqQ.data?.can_decide} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
       )}

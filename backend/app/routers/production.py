@@ -139,7 +139,8 @@ ABC_FORM_KEYS = frozenset({"seq", "sap_code", "name", "labor", "wc", "wc_group",
                            "people", "actual_labor", "fact", "plan", "labor_total",
                            "minutes", "pareto"})
 ABC_EXTRA_AT = 9      # the first inserted column — straight after ПЛАН (H)
-ABC_EXTRA_MAX = 30    # a column count no table reaches; bounds the body
+ABC_EXTRA_MAX = 60    # a column count no table reaches; bounds the body
+                      # (30 until 2026-12-23: the table has 32, the last one fell out)
 ABC_DATA_START = 3    # first position row (row 1 = totals, row 2 = headers)
 ABC_TEAM_START = 3    # first row of the M:O per-team block — level with the
                       # positions and the indicators. The manual form started it

@@ -17,26 +17,35 @@ import { INK, ICON, KIND_ICON, KIND_INK, kindOf, num, day, when, diffOf, pctText
 const inputCls = "w-full px-3 py-2 text-sm max-md:text-base rounded-xl outline-none";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
-// The table's cell: ask, or the state of the line's latest change.
-export function PlanRequestCell({ row, req, open, onOpen }) {
+// Ask, or the state of the line's latest change. `ask` words the button where
+// there is room for it (the product window).
+export function PlanRequestButton({ row, req, onOpen, ask, size = "sm" }) {
   const { t } = useLang();
   const live = req && (req.status === "asked" || req.status === "approved" || req.status === "rejected");
+  const Icon = live ? ICON[req.status] : ClipboardPen;
+  return (
+    <Button size={size} variant="secondary" tint className="whitespace-nowrap tabular-nums"
+      icon={<Icon size={12} style={live ? { color: INK[req.status] } : undefined} />}
+      style={live ? { color: INK[req.status] } : undefined}
+      title={live ? t(`production.planReq.st.${req.status}`) : t("production.planReq.askHint")}
+      onClick={() => onOpen(row)}>
+      {live ? `${num(req.was)} → ${num(req.want)}` : ask ?? t("production.planReq.ask")}
+    </Button>
+  );
+}
+
+// The table's cell for it.
+export function PlanRequestCell({ row, req, open, onOpen }) {
+  const { t } = useLang();
   if (!row.sap_locked || !row.line_key || (!open && !req)) {
     return (
       <td className="px-3 py-2 text-center" style={{ color: "var(--text-4)" }}
         title={t(row.sap_locked ? "production.planReq.closed" : "production.planReq.typed")}>—</td>
     );
   }
-  const Icon = live ? ICON[req.status] : ClipboardPen;
   return (
     <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
-      <Button size="sm" variant="secondary" tint className="whitespace-nowrap tabular-nums"
-        icon={<Icon size={12} style={live ? { color: INK[req.status] } : undefined} />}
-        style={live ? { color: INK[req.status] } : undefined}
-        title={live ? t(`production.planReq.st.${req.status}`) : t("production.planReq.askHint")}
-        onClick={() => onOpen(row)}>
-        {live ? `${num(req.was)} → ${num(req.want)}` : t("production.planReq.ask")}
-      </Button>
+      <PlanRequestButton row={row} req={req} onOpen={onOpen} />
     </td>
   );
 }
@@ -134,7 +143,7 @@ export function PlanDiff({ r, className = "" }) {
 }
 
 // One line: what SAP says, the form, and its history of the day.
-export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, undo, judge, busy, error, onClose }) {
+export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, undo, judge, busy, error, onClose, zIndex }) {
   const { t } = useLang();
   const { tx } = useTranslit();
   const [want, setWant] = useState("");
@@ -150,7 +159,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   const canAsk = dayOpen && !requests.some((r) => r.status === "asked");
   const next = value == null || badNumber ? null : diffOf(row.sap_plan_file, value);
   return (
-    <Modal open onClose={onClose} dismissable={!asking && !busy} icon={<ClipboardPen size={16} />}
+    <Modal open onClose={onClose} zIndex={zIndex} dismissable={!asking && !busy} icon={<ClipboardPen size={16} />}
       title={t("production.planReq.title")}
       subtitle={[row.sap_code, tx(row.name || ""), row.work_center].filter(Boolean).join(" · ")}
       footer={(
