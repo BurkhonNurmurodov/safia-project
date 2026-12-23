@@ -289,8 +289,10 @@ v4.973.0 sends it at every shift's start (below, «The schedule»).
   short names for a phone, a plain-HTML `classic` fallback). The lists are read
   off `med_check.board` over every production cell, so the message and the page
   judge a worker by one rule.
-- **The groups — what to do TODAY** (`med_notice.kind`): 🔴 «Liniyadan
-  chiqarib, klinikaga» — no valid check (a «Klinikaga bordi» worker too, marked
+- **The groups — what to do TODAY** (`med_notice.kind`): 🔴 «Ko'rigi
+  tugagan, lekin ishda» (the guest's «… lekin hozir ishda») — no valid check;
+  the notice only SAYS so, it gives no order to take anyone off the line (the
+  operator, 2026-12-23 — it read «Liniyadan chiqarib, klinikaga» before) (a «Klinikaga bordi» worker too, marked
   ⏳: they may not work while the result is on its way), days since it ended;
   🟠 «Muddat o'tdi — bugun borsin» — the last day to go has passed, the check
   still runs (a visit with no result in 14 days joins it), days it has left;

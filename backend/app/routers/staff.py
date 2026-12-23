@@ -158,25 +158,25 @@ _MONTHS = {
 # carries the names. A group nobody is in is None, and its row drops.
 _MED_CHECK_STRINGS: dict[str, tuple[str, str]] = {
     "uz": ("Tibbiy ko'rik — {n} xodim",
-           "🔴 Liniyadan chiqarib, klinikaga: {red}\n"
+           "🔴 Ko'rigi tugagan, lekin ishda: {red}\n"
            "🟠 Muddat o'tdi — bugun borsin: {late}\n"
            "🟡 Yaqin kunlarda borsin: {soon}\n"
            "🏭 Yacheykalar: {cells}\n"
            "📅 {date}"),
     "uz_cyrl": ("Тиббий кўрик — {n} ходим",
-                "🔴 Линиядан чиқариб, клиникага: {red}\n"
+                "🔴 Кўриги тугаган, лекин ишда: {red}\n"
                 "🟠 Муддат ўтди — бугун борсин: {late}\n"
                 "🟡 Яқин кунларда борсин: {soon}\n"
                 "🏭 Ячейкалар: {cells}\n"
                 "📅 {date}"),
     "ru": ("Медосмотр — {n} сотр.",
-           "🔴 Снять с линии, в клинику: {red}\n"
+           "🔴 Осмотр истёк, но на работе: {red}\n"
            "🟠 Срок прошёл — сегодня: {late}\n"
            "🟡 В ближайшие дни: {soon}\n"
            "🏭 Ячейки: {cells}\n"
            "📅 {date}"),
     "en": ("Medical check — {n} workers",
-           "🔴 Off the line, to the clinic: {red}\n"
+           "🔴 Check expired, but at work: {red}\n"
            "🟠 Deadline passed — go today: {late}\n"
            "🟡 In the next few days: {soon}\n"
            "🏭 Cells: {cells}\n"
