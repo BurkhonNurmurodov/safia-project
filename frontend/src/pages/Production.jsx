@@ -2088,6 +2088,7 @@ export default function Production() {
     queryKey: ["plan-requests", reqUnit, date],
     queryFn: () => api.get("/api/production/plan-requests", { params: { manager_id: reqUnit, date } }).then((r) => r.data),
     enabled: prodAdmin && reqUnit != null,
+    staleTime: 0,
   });
   const reqsOf = useMemo(() => {
     const m = new Map();
@@ -2111,7 +2112,7 @@ export default function Production() {
     onError: reqFail,
   });
   const reqAct = useMutation({
-    mutationFn: ({ id, kind, note }) => (kind === "cancel"
+    mutationFn: ({ id, kind, note }) => (kind === "cancel" || kind === "drop"
       ? api.post(`/api/production/plan-requests/${id}/cancel`)
       : api.post(`/api/production/plan-requests/${id}/decide`, { approve: kind === "approve", note })),
     onSuccess: (_res, v) => {

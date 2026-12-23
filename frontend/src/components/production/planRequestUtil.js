@@ -2,7 +2,7 @@
 // (/plan-requests) share about one change.
 import { Check, Clock, Undo2, X } from "lucide-react";
 
-export const STATUSES = ["approved", "withdrawn", "asked", "rejected", "cancelled"];
+export const STATUSES = ["asked", "approved", "rejected", "withdrawn", "cancelled"];
 export const INK = {
   asked: "var(--status-warn)", approved: "var(--status-ok)", rejected: "var(--status-bad)",
   cancelled: "var(--text-3)", withdrawn: "var(--text-3)",

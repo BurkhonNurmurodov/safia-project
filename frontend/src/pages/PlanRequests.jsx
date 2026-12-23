@@ -22,13 +22,15 @@ import { useTranslit } from "../utils/transliterate";
 import { surnameInitial } from "../utils/personName";
 import { productionLink } from "../utils/scopeLinks";
 import { todayISO } from "../utils/targets";
+import { useOpenParam } from "../hooks/useOpenParam";
 import api from "../utils/api";
 
 // «Reja o'zgarishlari» (/plan-requests, 2026-12-23) — a screen of the «Plan»
 // app: the SAP plans changed on «Zagruzka fayli». Two views over one filter set:
 // the report — each brigadir's changed plans against SAP's, in minutes and per
 // cent — and the list, every change with its comment. A brigadir in the report
-// opens their list; a change opens its card, where it can be taken back. Rules:
+// opens their list; a change opens its card, where an admin approves or rejects
+// it and an approved one can be taken back. `?open=<id>` (its notice) opens one. Rules:
 // backend services/plan_requests.py, docs/production-quantities.md.
 
 const NO_LIST = [];
@@ -216,6 +218,7 @@ export default function PlanRequests() {
     queryFn: () => api.get("/api/production/plan-requests/register", { params }).then((r) => r.data),
     enabled: list,
     placeholderData: keepPreviousData,
+    staleTime: 0,          // the device's kept copy may still show an answered one waiting
     refetchInterval: 60_000,
   });
   const reportParams = useFactoryParams(scope);
@@ -224,23 +227,41 @@ export default function PlanRequests() {
     queryFn: () => api.get("/api/production/plan-requests/report", { params: reportParams }).then((r) => r.data),
     enabled: !list,
     placeholderData: keepPreviousData,
+    staleTime: 0,          // the device's kept copy may still show an answered one waiting
     refetchInterval: 60_000,
   });
+  // The change a notice points at: its card, over the list it stands in.
+  const [openId, openDone] = useOpenParam("open");
+  const one = useQuery({
+    queryKey: ["plan-requests", "one", openId],
+    queryFn: () => api.get(`/api/production/plan-requests/${openId}`).then((r) => r.data),
+    enabled: /^\d+$/.test(openId ?? ""),
+    staleTime: 0,
+  });
+  const gone = !!openId && one.isError;
+  const sayFailed = toast.error;
+  useEffect(() => {
+    if (gone) { sayFailed(t("production.planReq.failed")); openDone(); }
+  }, [gone, sayFailed, openDone, t]);
+  const card = openRow ?? (openId ? one.data?.row : null);
+  const powers = openRow ? data : one.data;
+  const closeCard = () => { setOpenRow(null); openDone(); };
   const rows = data?.rows ?? NO_LIST;
   const total = data?.total ?? 0;
+  const waiting = (list ? data : rep.data)?.waiting ?? 0;
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["plan-requests"] });
     qc.invalidateQueries({ queryKey: ["admin-nav-badges"] });
   };
   const answer = useMutation({
-    mutationFn: ({ id, kind, note }) => (kind === "cancel"
+    mutationFn: ({ id, kind, note }) => (kind === "cancel" || kind === "drop"
       ? api.post(`/api/production/plan-requests/${id}/cancel`)
       : api.post(`/api/production/plan-requests/${id}/decide`, { approve: kind === "approve", note })),
     onSuccess: (_res, v) => {
       refresh();
       qc.invalidateQueries({ queryKey: ["production"] });
-      setOpenRow(null);
+      closeCard();
       toast.success(t(`production.planReq.done.${v.kind}`));
     },
     onError: (e) => { setErr(refusal(e, t) || t("proof.err.failed")); refresh(); },
@@ -318,7 +339,7 @@ export default function PlanRequests() {
         <SegmentedToggle asTabs value={view} onChange={setView}
           options={[
             ["report", t("production.planReq.tabReport")],
-            ["list", t("production.planReq.tabList")],
+            ["list", waiting ? `${t("production.planReq.tabList")} · ${waiting}` : t("production.planReq.tabList")],
           ]} />
         <DateRangePicker dateFrom={range?.from ?? ALL_TIME_FROM} dateTo={range?.to ?? today}
           setDateFrom={pickFrom} setDateTo={pickTo} compactLabel triggerClassName="px-3 py-2 text-sm" />
@@ -422,11 +443,11 @@ export default function PlanRequests() {
         </div>
       )}
 
-      {openRow && (
-        <PlanRequestAnswer r={openRow} busy={answer.isPending ? answer.variables : null} error={err}
-          judge={data?.can_decide} act={data?.can_undo ? (v) => { setErr(null); answer.mutate(v); } : null}
-          onOpenFile={() => navigate(productionLink({ unit: openRow.manager_id, date: openRow.date }))}
-          onClose={() => setOpenRow(null)} />
+      {card && (
+        <PlanRequestAnswer r={card} busy={answer.isPending ? answer.variables : null} error={err}
+          judge={powers?.can_decide} act={powers?.can_undo ? (v) => { setErr(null); answer.mutate(v); } : null}
+          onOpenFile={() => navigate(productionLink({ unit: card.manager_id, date: card.date }))}
+          onClose={closeCard} />
       )}
       {toast.node}
     </Layout>

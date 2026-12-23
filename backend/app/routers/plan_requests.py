@@ -2,12 +2,12 @@
 o'zgarishlari» (`/plan-requests`, the «Plan» app; `services/plan_requests`,
 2026-12-23).
 
-ADMIN-ONLY while it is tried: changing a plan is the production page's admins'
-(`page.admin.production`) and applies at once — nobody approves it. Taking a
-change back is theirs too, or a holder's of `page.admin.plan-requests`, who also
-answers a request left from when an approval was needed. The page itself
-(`page.view.plan-requests`) only reads. When it opens to brigadirs, `change`,
-`cancel` and the first list widen."""
+ADMIN-ONLY while it is tried: asking for another plan is the production page's
+admins' (`page.admin.production`); the old plan counts until an admin — or a
+holder of `page.admin.plan-requests` — approves. Dropping a waiting one or taking
+an approved one back is either's. The page itself (`page.view.plan-requests`)
+only reads. When it opens to brigadirs, `ask`, `cancel` and the first list
+widen."""
 from __future__ import annotations
 
 from typing import List, Optional
@@ -25,8 +25,8 @@ from app.routers import production
 from app.services import action_log, factory_scope, plan_requests as svc
 
 router = APIRouter(prefix="/api/production/plan-requests", tags=["production"])
-ADMIN = require_page_admin(production.PAGE)     # changes
-JUDGE = require_page_admin("plan-requests")     # answers an old request
+ADMIN = require_page_admin(production.PAGE)     # asks
+JUDGE = require_page_admin("plan-requests")     # approves or rejects
 UNDO = require_page_admin(production.PAGE, "plan-requests")     # takes a change back
 VIEW = require_page("plan-requests")            # reads the page
 
@@ -35,7 +35,7 @@ def _may_undo(db: Session, payload: dict) -> bool:
     return page_admin(db, payload, production.PAGE) or page_admin(db, payload, "plan-requests")
 
 
-class ChangeBody(BaseModel):
+class AskBody(BaseModel):
     date: str
     sap_code: str                 # the row's `qty_key`
     work_center: str
@@ -124,18 +124,27 @@ def report(manager_id: List[int] = Query(default=[]), reason: List[str] = Query(
 
 
 @router.post("")
-def change(body: ChangeBody, manager_id: Optional[int] = Query(None),
-           payload: dict = Depends(ADMIN), db: Session = Depends(get_db)):
+def ask(body: AskBody, manager_id: Optional[int] = Query(None),
+        payload: dict = Depends(ADMIN), db: Session = Depends(get_db)):
     day = production._parse_date(body.date)
     mid = production._resolve_manager_id(payload, manager_id, db, day)
     rows = production._build_dashboard(db, mid, day, None, payload, rows_only=True)["rows"]
     key = (body.sap_code, body.work_center, body.line_key)
     shown = next((r for r in rows
                   if (r["qty_key"], r["work_center"], r["line_key"]) == key), {})
-    r = _run(lambda: svc.change(db, mid, day, *key, body.want, body.comment, shown,
-                                _actor(payload), viewer_profile_key(db, payload), body.reason))
+    r = _run(lambda: svc.ask(db, mid, day, *key, body.want, body.comment, shown,
+                             _actor(payload), viewer_profile_key(db, payload), body.reason))
     _log(r, ("plan", float(r.plan_was), float(r.plan_want)))
-    return {"status": "ok", "id": r.id}
+    out = {"status": "ok", "id": r.id}
+    svc.notify_asked(db, r)
+    return out
+
+
+@router.get("/{rid}")
+def one(rid: int, payload: dict = Depends(VIEW), db: Session = Depends(get_db)):
+    """One change, for the link in its notice (`/plan-requests?open=<id>`)."""
+    _reach(db, payload, rid)
+    return _powers(db, payload, {"row": svc.one(db, rid)})
 
 
 @router.post("/{rid}/decide")

@@ -1830,10 +1830,13 @@ a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
 The operator: «if the product plan is 1000 but he can make only 100 because of
 lack of materials … low his plan or increase the SAP plan … make it visible for
 admins only». Built that morning as «Reja so'rovi», a request an admin approved,
-whose approval moved BOTH ПЛАН and «SAP reja». The same day they ruled again,
-and this is what stands:
+whose approval moved BOTH ПЛАН and «SAP reja». The same day they ruled again
+twice (for a few hours a change applied with no approval), and this is what
+stands:
 
-- **No approval.** A change applies at once («just by himself»), with a
+- **The old plan counts until an admin approves the new one**; rejected, nothing
+  moves. **Any admin may answer, and only Nozimjon is notified** («all admins but
+  notifications should come only to me not to other admins»). An ask carries a
   comment that says why — required, and all there is: a reason picked from a list
   was dropped the same day («the comments are enough»).
 - **«SAP reja» keeps SAP's own number**; only ПЛАН moves. The difference is
@@ -1847,7 +1850,9 @@ reja» and «Reja o'zgarishi» after «Manba» — «O'zgartirish» on a line wh
 is the file's (`sap_locked`: the unit on «ПЛАН из SAP», or the line marked «SAP»
 on a `LOCK_UNITS` unit), «—» on every other line, whose ПЛАН is typed anyway
 (`plan_is_typed`). The dialog takes the new number and the comment, and shows the
-line's history of that day; its newest change can be taken back there. The load,
+line's history of that day. One change of a line waits at a time (`already_asked`):
+it is approved, rejected or cancelled there or on the page below; the newest
+approved one can be taken back. The load,
 «Umumiy trud.» and «Вып %» follow ПЛАН; «Вып % · SAP» and «Ср. загруженность ·
 SAP» count from SAP's own number.
 
@@ -1857,14 +1862,14 @@ plant, shift, brigadir — over two views:
 
 - **«Brigadirlar bo'yicha»** (`plan_requests.report`): products changed, lowered,
   raised, SAP's plan and the new one in MINUTES (Трудоемкость × quantity ÷ 60 —
-  a kilogram and a piece are never added), the difference, «Farq %» and
+  a kilogram and a piece are never added), APPROVED changes only, the difference, «Farq %» and
   the newest comments, the biggest cut first, with a total. A line of a day counts ONCE, by
   its latest change; one taken back, or changed to SAP's own number, is not
   counted. Only the CHANGED products are weighed, never the brigadir's whole
   plan. SAP's number is the one at the change (`sap_plan`): a file uploaded
   later moves «Zagruzka fayli» and not the report. A row opens that brigadir's
   list.
-- **«Ro'yxat»** (`plan_requests.register`): every change, newest first, with
+- **«Ro'yxat»** (`plan_requests.register`): every change, what waits first, then newest, with
   status and search (the comment too), paged on the server.
 
 **How it is stored.** The number in force is `pp_line_daily.plan_approved` (the
@@ -1872,21 +1877,27 @@ name is from the approvals), never `pp_daily`: a SAP file uploaded later cannot
 undo it. It is read only while the line is SAP-locked — by
 `pp_calc.compute_dashboard` for the page, by `sap_qty.line_row` / `apply_lines`
 for every загрузка reader — so the load follows it for EVERYBODY, not only for
-admins. The record is a row of `pp_plan_requests`: `approved` = applied,
+admins. The record is a row of `pp_plan_requests`: `asked` = waiting, `approved` = in force,
 `withdrawn` = taken back (clears the number; only the line's latest can be),
 `labor_time` = the Трудоемкость at the change, `reason` = «other» (another
 value is from the morning of the list, and is still shown). A closed day takes no change.
 
-**Left from the approvals**: `asked` / `rejected` / `cancelled` rows stay in the
-list; one still waiting can be answered there by `page.admin.plan-requests`
-(`decide`), is never hidden by the period, is counted beside the menu row, and is
-cancelled by a change of its line.
+**The notice** (`plan_requests.notify_asked`, key `plan_change_asked`, category
+«So'rovlar va hujjatlar»): one bell row and one Telegram message to the admin
+profile of `startup.REPORT_CHAT_NOZIMJON`, whoever asked — himself included —
+with the product, brigadir, SAP's plan, the plan now, the new one with its «Farq
+%» and the comment, and a button to `/plan-requests?open=<id>` (`GET /{id}`).
+Nobody is told of the answer. A notice that fails is logged, never the ask's
+failure. Every admin still sees the count of waiting ones beside the menu row
+and on the «Ro'yxat» tab; a waiting one is never hidden by the period.
+
+**From the hours without an approval**: rows `approved` with no `decided_at`.
 
 A line renamed, re-coded or moved with its cell takes its changes along
 (`plan_requests.follow`).
 
-**Not built**: no Telegram message is sent to anybody, and nothing is written
-back to SAP. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`) and
+**Not built**: nothing is written back to SAP, and the person who asked is not
+told the answer. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`) and
 `cancel` (`UNDO`) in `routers/plan_requests.py`, and the two columns' `prodAdmin`
 condition in `pages/Production.jsx`.
 

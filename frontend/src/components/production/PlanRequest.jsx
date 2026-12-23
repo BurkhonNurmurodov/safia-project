@@ -1,7 +1,8 @@
 // «Reja o'zgarishi» (2026-12-23) — changing a line's plan where the plan is the
 // SAP file's and nobody may type it: SAP says 1000, the materials are enough for
-// 100. It applies at once; ПЛАН moves, «SAP reja» keeps SAP's number. Taking it
-// back returns the line to the file. ADMIN-ONLY while it is tried
+// 100. The old plan counts until an admin approves; then ПЛАН moves and «SAP
+// reja» keeps SAP's number. Taking it back returns the line to the file.
+// ADMIN-ONLY while it is tried
 // (services/plan_requests, docs/production-quantities.md «Reja o'zgarishi»).
 import { useState } from "react";
 import { ArrowRight, ClipboardPen, Clock, Undo2 } from "lucide-react";
@@ -16,7 +17,7 @@ import { INK, ICON, num, day, when, diffOf, pctText, whyOf } from "./planRequest
 const inputCls = "w-full px-3 py-2 text-sm max-md:text-base rounded-xl outline-none";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
-// The table's cell: change it, or the state of the line's latest change.
+// The table's cell: ask, or the state of the line's latest change.
 export function PlanRequestCell({ row, req, open, onOpen }) {
   const { t } = useLang();
   const live = req && (req.status === "asked" || req.status === "approved" || req.status === "rejected");
@@ -41,8 +42,8 @@ export function PlanRequestCell({ row, req, open, onOpen }) {
 }
 
 // One request, wherever it is shown; the buttons only where it can still move.
-// `act` null = the viewer may only read; `judge` = they may also answer a
-// request left waiting from when a change needed an approval.
+// `act` null = the viewer may only read; `judge` = they may also approve or
+// reject. `drop` cancels one that still waits, `cancel` takes back an approved one.
 function RequestCard({ r, act, judge, busy, canWithdraw }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
@@ -68,21 +69,21 @@ function RequestCard({ r, act, judge, busy, canWithdraw }) {
           <div>{t("production.planReq.decidedBy")}: {tl(r.decided_by || "—")} · {when(r.decided_at)}{r.note ? ` — ${tx(r.note)}` : ""}</div>
         )}
         {r.closed_at && (
-          <div>{t("production.planReq.closedBy")}: {tl(r.closed_by || "—")} · {when(r.closed_at)}</div>
+          <div>{t(`production.planReq.${r.status === "cancelled" ? "droppedBy" : "closedBy"}`)}: {tl(r.closed_by || "—")} · {when(r.closed_at)}</div>
         )}
       </div>
-      {act && judge && r.status === "asked" && (
+      {act && r.status === "asked" && (
         <>
-          <input className={inputCls} style={{ ...inputStyle, background: "var(--bg-card)" }} value={note} maxLength={500}
+          {judge && <input className={inputCls} style={{ ...inputStyle, background: "var(--bg-card)" }} value={note} maxLength={500}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={t("production.planReq.note")} aria-label={t("production.planReq.note")} />
+            placeholder={t("production.planReq.note")} aria-label={t("production.planReq.note")} />}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" disabled={!!busy} loading={mine && busy.kind === "cancel"}
-              onClick={() => act({ id: r.id, kind: "cancel" })}>{t("production.planReq.cancel")}</Button>
-            <Button variant="danger" tint disabled={!!busy} loading={mine && busy.kind === "reject"}
+            <Button variant="ghost" disabled={!!busy} loading={mine && busy.kind === "drop"}
+              onClick={() => act({ id: r.id, kind: "drop" })}>{t("production.planReq.cancel")}</Button>
+            {judge && <><Button variant="danger" tint disabled={!!busy} loading={mine && busy.kind === "reject"}
               onClick={() => act({ id: r.id, kind: "reject", note })}>{t("production.planReq.reject")}</Button>
             <Button disabled={!!busy} loading={mine && busy.kind === "approve"}
-              onClick={() => act({ id: r.id, kind: "approve", note })}>{t("production.planReq.approve")}</Button>
+              onClick={() => act({ id: r.id, kind: "approve", note })}>{t("production.planReq.approve")}</Button></>}
           </div>
         </>
       )}
@@ -115,7 +116,8 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   const badNumber = raw !== "" && !(Number.isFinite(value) && value >= 0);
   const same = value != null && !badNumber && Math.abs(value - Number(row.plan_qty || 0)) < 1e-6;
   const needComment = !comment.trim();
-  const canAsk = dayOpen;
+  // One question at a time: a waiting one is answered or cancelled first.
+  const canAsk = dayOpen && !requests.some((r) => r.status === "asked");
   const next = value == null || badNumber ? null : diffOf(row.sap_plan_file, value);
   const fact = (label, v) => (
     <div className="rounded-xl px-3 py-2" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>

@@ -3,10 +3,12 @@
 The operator: «if the product plan is 1000 but he can make only 100 because of
 lack of materials … low his plan or increase the SAP plan». It began that
 morning as a request an admin approved, and an approval moved «SAP reja» too.
-The same afternoon they ruled again: **the change applies by itself, nobody
-approves it; «SAP reja» keeps SAP's own number, so the page shows the
-difference in per cent; and every brigadir's changes are collected into a
-report with filters.** Admins alone see and use it while it is tried.
+The same afternoon «SAP reja» was ruled to keep SAP's own number, so the page
+shows the difference in per cent, and every brigadir's changes to be collected
+into a report with filters. For a few hours a change applied by itself; then
+the operator ruled the approval back: **the old plan counts until an admin
+approves the new one. Any admin may answer; only Nozimjon is notified**
+(`notify_asked`). Admins alone see and use it while it is tried.
 
 It exists for a line whose ПЛАН nobody can type — `sap_locked`, its ПЛАН is the
 file's (`services/sap_qty`). Every other line's ПЛАН is typed on the page, so a
@@ -20,15 +22,15 @@ one SKU · Команда are changed one at a time, and the kept minutes
 line is SAP-locked: `pp_calc.compute_dashboard` for the page,
 `sap_qty.line_row` / `apply_lines` for every загрузка reader.
 
-**The record** (`pp_plan_requests`): `approved` = applied (with `decided_at`
-only where an admin answered it, before the approval went), `withdrawn` = taken
-back — which clears `plan_approved`, so the line reads the file again.
-`asked` / `rejected` are of the morning's requests; one still waiting can be
-answered (`decide`), and a change of its line cancels it. `sap_plan` is the
-file's own number at the change and is never rewritten.
+**The record** (`pp_plan_requests`): `asked` waits (one per line and day) →
+`approved` = in force (no `decided_at` on a row from the hours without an
+approval) or `rejected`; `cancelled` = dropped while it waited; `withdrawn` = an
+approved one taken back — which clears `plan_approved`, so the line reads the
+file again. `sap_plan` is the file's own number at the ask, never rewritten.
 """
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date, datetime, timezone
 from typing import Optional
@@ -40,6 +42,8 @@ from sqlalchemy.orm import Session
 from app.models import Manager, PPLineDaily, PPPlanRequest
 from app.services import idle_lock, pp_catalog, sap_qty
 from app.services.pp_calc import is_local_key, line_keys, daily_key
+
+logger = logging.getLogger(__name__)
 
 # Picked from a list until 4.1004 the same day; since then the comment alone says
 # why («the comments are enough») and a change is stored as «other».
@@ -99,13 +103,13 @@ def _set_approved(db: Session, r: PPPlanRequest, value: Optional[float]) -> None
     row.plan_approved = value
 
 
-def change(db: Session, mid: int, day: date, key: str, wc: str, lk: str, want: float,
-           comment: Optional[str], shown: dict, by: str,
-           by_key: Optional[str], reason: str = "other") -> PPPlanRequest:
-    """Change the line's plan, at once, and record it with the comment that says
-    why (`reason` comes from a tab still showing the old list only). `shown` = the page's own
-    row for the line (`plan_qty`, `sap_plan_file`, `labor_time`), read by the
-    caller. Commits."""
+def ask(db: Session, mid: int, day: date, key: str, wc: str, lk: str, want: float,
+        comment: Optional[str], shown: dict, by: str,
+        by_key: Optional[str], reason: str = "other") -> PPPlanRequest:
+    """Ask for another plan on the line, with the comment that says why
+    (`reason` comes from a tab still showing the old list only). Nothing moves
+    until an admin approves it. `shown` = the page's own row for the line
+    (`plan_qty`, `sap_plan_file`, `labor_time`), read by the caller. Commits."""
     if want is None or not math.isfinite(want) or want < 0 or want > MAX_QTY:
         raise Refused("bad_qty", 400)
     if reason not in REASONS:
@@ -114,41 +118,92 @@ def change(db: Session, mid: int, day: date, key: str, wc: str, lk: str, want: f
     if reason == "other" and not comment:
         raise Refused("comment_required", 400)
     was = float(shown.get("plan_qty") or 0)
-    for attempt in (0, 1):
-        try:
-            pp_catalog.lock(db, [mid], ns=pp_catalog.NS_QTY, shared=True)
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-                       {"k": f"plan_request:{mid}:{day}:{key}:{wc}:{lk}"})
-            idle_lock.require_open(db, mid, day)
-            p = _line(db, mid, day, key, wc, lk)
-            if p is None:
-                raise Refused("no_line", 404)
-            if not locked(db, mid, day, key, wc, lk):
-                raise Refused("plan_is_typed")
-            if abs(was - want) < 1e-6:
-                raise Refused("same_plan", 400)
-            now = _now()
-            r = PPPlanRequest(
-                manager_id=mid, date=day, qty_key=key, work_center=wc, line_key=lk,
-                sap_code=p.sap_code, name=p.name, uom=p.uom,
-                sap_plan=shown.get("sap_plan_file"), plan_was=was, plan_want=want,
-                labor_time=shown.get("labor_time"), reason=reason, comment=comment,
-                status=APPROVED, asked_at=now, asked_by=by, asked_key=by_key)
-            # a request of the line still waiting for an answer is out of date
-            _of_line(db, r).filter(PPPlanRequest.status == ASKED).update(
-                {"status": CANCELLED, "closed_at": now, "closed_by": by, "closed_key": by_key},
-                synchronize_session=False)
-            db.add(r)
-            _set_approved(db, r, float(want))
-            db.commit()
-            return r
-        except IntegrityError:      # the line's day row was inserted meanwhile
-            db.rollback()
-            if attempt:
-                raise Refused("busy")
-        except Exception:
-            db.rollback()
-            raise
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                   {"k": f"plan_request:{mid}:{day}:{key}:{wc}:{lk}"})
+        idle_lock.require_open(db, mid, day)
+        p = _line(db, mid, day, key, wc, lk)
+        if p is None:
+            raise Refused("no_line", 404)
+        if not locked(db, mid, day, key, wc, lk):
+            raise Refused("plan_is_typed")
+        if abs(was - want) < 1e-6:
+            raise Refused("same_plan", 400)
+        r = PPPlanRequest(
+            manager_id=mid, date=day, qty_key=key, work_center=wc, line_key=lk,
+            sap_code=p.sap_code, name=p.name, uom=p.uom,
+            sap_plan=shown.get("sap_plan_file"), plan_was=was, plan_want=want,
+            labor_time=shown.get("labor_time"), reason=reason, comment=comment,
+            status=ASKED, asked_at=_now(), asked_by=by, asked_key=by_key)
+        if _of_line(db, r).filter(PPPlanRequest.status == ASKED).first():
+            raise Refused("already_asked")
+        db.add(r)
+        db.commit()
+        return r
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ── the notice: ONE person ────────────────────────────────────────────────────
+# The operator, 2026-12-23: «all admins [approve] but notifications should come
+# only to me not to other admins» — Nozimjon. Any admin may answer; the bell and
+# the Telegram message are his alone, whoever asked (himself included).
+NKEY_ASKED = "plan_change_asked"
+SUBJECT = "plan_change"
+_OPEN_LABEL = {"uz": "Ochish va javob berish", "uz_cyrl": "Очиш ва жавоб бериш",
+               "ru": "Открыть и ответить", "en": "Open and answer"}
+
+
+def _open_markup(rid: int):
+    def _markup(lang: str):
+        from telebot import types
+        from app.config import settings as cfg
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton(
+            _OPEN_LABEL.get(lang) or _OPEN_LABEL["uz"],
+            web_app=types.WebAppInfo(url=f"{cfg.webapp_url.rstrip('/')}/plan-requests?open={rid}")))
+        return kb
+    return _markup
+
+
+def _qty(v) -> str:
+    return "—" if v is None else f"{float(v):,.3f}".rstrip("0").rstrip(".").replace(",", " ")
+
+
+def _pct(sap, want) -> str:
+    """« (−90%)» after the new plan; nothing where SAP has no plan."""
+    if not sap or float(sap) <= 0:
+        return ""
+    n = round((float(want) - float(sap)) / float(sap) * 100)
+    return f" ({'+' if n > 0 else '−' if n < 0 else ''}{abs(n)}%)"
+
+
+def notify_asked(db: Session, r: PPPlanRequest) -> None:
+    """Tell the one person who is told. The request is already saved: a notice
+    that cannot be sent is logged and never undoes it."""
+    from app.models import Admin
+    from app.routers.staff import _notify, notify_profile
+    from app.startup import REPORT_CHAT_NOZIMJON
+    try:
+        params = {
+            "product": " · ".join(x for x in (r.name, r.sap_code, r.work_center) if x),
+            "supervisor_name": db.query(Manager.name).filter_by(id=r.manager_id).scalar() or "—",
+            "date": r.date, "sap": _qty(r.sap_plan), "was": _qty(r.plan_was),
+            "want": _qty(r.plan_want) + _pct(r.sap_plan, r.plan_want),
+            "comment": r.comment or "", "actor_name": r.asked_by or "—",
+        }
+        pid = db.query(Admin.profile_id).filter_by(telegram_id=REPORT_CHAT_NOZIMJON).scalar()
+        if pid:
+            notify_profile(db, f"admin:{pid}", nkey=NKEY_ASKED, params=params, type="warning",
+                           subject=(SUBJECT, r.id), markup_fn=_open_markup(r.id))
+        else:
+            _notify(db, REPORT_CHAT_NOZIMJON, nkey=NKEY_ASKED, params=params, type="warning",
+                    subject=(SUBJECT, r.id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("plan change %s: the notice was not sent", r.id)
 
 
 def _take(db: Session, rid: int) -> PPPlanRequest:
@@ -182,7 +237,7 @@ def _write(db: Session, rid: int, fn) -> PPPlanRequest:
 
 def decide(db: Session, rid: int, approve: bool, note: Optional[str], by: str,
            by_key: Optional[str]) -> PPPlanRequest:
-    """Answer a request left waiting from when a change needed an approval."""
+    """Approve (the plan moves now) or reject (nothing moves) a waiting one."""
     def run(r: PPPlanRequest) -> None:
         if r.status != ASKED:
             raise Refused("already_decided")
@@ -202,7 +257,7 @@ def decide(db: Session, rid: int, approve: bool, note: Optional[str], by: str,
 
 def cancel(db: Session, rid: int, by: str, by_key: Optional[str]) -> PPPlanRequest:
     """Take a change back — the line then reads the file's plan again; only its
-    LATEST change can be. A request still waiting is simply cancelled."""
+    LATEST change can be. One still waiting is simply cancelled."""
     def run(r: PPPlanRequest) -> None:
         if r.status == ASKED:
             r.status = CANCELLED
@@ -272,6 +327,11 @@ def view(r: PPPlanRequest, units: dict) -> dict:
     }
 
 
+def one(db: Session, rid: int) -> dict:
+    r = db.get(PPPlanRequest, rid)
+    return view(r, _units(db, [r]))
+
+
 def _units(db: Session, rows) -> dict:
     ids = {r.manager_id for r in rows}
     return dict(db.query(Manager.id, Manager.name).filter(Manager.id.in_(ids)).all()) if ids else {}
@@ -318,7 +378,8 @@ def _scope(db: Session, unit_ids: Optional[list], units, shift: Optional[int]):
 def register(db: Session, unit_ids: Optional[list], view_: str, *, units=(), statuses=(),
              reasons=(), shift: Optional[int] = None, since: Optional[date] = None,
              until: Optional[date] = None, q: str = "", page: int = 1, size: int = 50) -> dict:
-    """The list on `/plan-requests`, newest first, filtered and paged here.
+    """The list on `/plan-requests`: what waits first, then newest first,
+    filtered and paged here.
     `view_`: "all" (the page's), or "waiting" / "done" — the two lists a tab
     from before 4.1003 asks for. The period is the PLAN's day, and never hides
     a request still waiting. `unit_ids` cuts everything to the plants in view."""
@@ -340,7 +401,7 @@ def register(db: Session, unit_ids: Optional[list], view_: str, *, units=(), sta
             PPPlanRequest.name, PPPlanRequest.sap_code, PPPlanRequest.work_center,
             PPPlanRequest.comment))))
     total = rows.count()
-    got = (rows.order_by(PPPlanRequest.id if view_ == "waiting" else PPPlanRequest.id.desc())
+    got = (rows.order_by(waiting.desc(), PPPlanRequest.id if view_ == "waiting" else PPPlanRequest.id.desc())
            .offset((page - 1) * size).limit(size).all())
     names = {w["id"]: w["name"] for w in who}
     return {"rows": [view(r, names) for r in got], "total": total,

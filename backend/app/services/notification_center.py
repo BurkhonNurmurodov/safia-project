@@ -64,6 +64,7 @@ _EXACT = {
     "worker_exchange_cancelled": "approvals", "role_change_approved": "approvals",
     "request_approved_others": "approvals", "request_approved_supervisor": "approvals",
     "request_rejected_others": "approvals", "request_rejected_supervisor": "approvals",
+    "plan_change_asked": "approvals",
     "request_undone": "approvals", "document_rejected": "approvals",
     # Attendance and the day close.
     "day_closed": "day", "day_reopened": "day", "verifix_uploaded": "day",
@@ -304,6 +305,8 @@ def link_for(kind: Optional[str], sid: Optional[str]) -> Optional[str]:
         return "/education"
     if kind == "med_check" and sid == "today":   # «Tibbiy ko'rik» · «Bugun»
         return "/med-check/today"
+    if kind == "plan_change":                  # PlanRequests.jsx reads ?open=
+        return f"/plan-requests?open={sid}"
     if kind == "exam":
         return "/exam"
     if kind == "equipment_clean":                # «Uskunalar tozaligi»'s round reminders
