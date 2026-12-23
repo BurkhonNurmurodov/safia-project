@@ -30,8 +30,8 @@ from sqlalchemy.orm import Session
 log = logging.getLogger(__name__)
 
 TASHKENT = ZoneInfo("Asia/Tashkent")
-# The first day anything is sent. None = OFF until the operator approves the texts.
-SEND_FROM: Optional[date] = None
+# The first day anything is sent; the operator approved the texts that day. None = OFF.
+SEND_FROM: Optional[date] = date(2026, 12, 23)
 HOURS = range(9, 20)
 REMIND_DAYS = 5
 ABBOS = "abbos"

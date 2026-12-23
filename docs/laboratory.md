@@ -694,7 +694,8 @@ The operator: «we need to warn these workers about the exam they're gonna take.
 Workers doesn't have a profile so you need warn their leader, for the leaders who
 has already a profile warn themselves». `services/assessment_notice.py`, one job
 every 10 minutes, 09:00–19:59 Tashkent. **`SEND_FROM` is the switch: `None` =
-nothing is sent; a date = from that day.** `/examtest` in the bot shows an admin
+nothing is sent; a date = from that day. ON since 23 Dec 2026, the operator:
+«Texts approved».** `/examtest` in the bot shows an admin
 who would be told and every text, and sends nothing to anybody else.
 
 - **Two messages** (his answer; 35 of the 36 open sittings had no date): «start
