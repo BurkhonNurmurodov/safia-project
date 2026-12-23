@@ -36,7 +36,9 @@
 //
 // «Ro'yxat · Tarix» (2026-12-21): the page's second view is the register's
 // history (`EquipmentHistory`), kept in the URL (`?v=history`, `&m=<id>` for
-// one machine — a row's ⋮ «Tarix» opens it there).
+// one machine — a row's ⋮ «Tarix» opens it there). On «Ro'yxat» the same `m`
+// narrows the table to that one machine — where the header search opens a
+// machine (2026-12-23): a chip that clears it, the other filters let go.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet, History } from "lucide-react";
@@ -147,7 +149,8 @@ export default function Equipment() {
   // ── the view: «Ro'yxat» or «Tarix» (one machine's with `m`) — in the URL ──
   const [params, setParams] = useSearchParams();
   const view = params.get("v") === "history" ? "history" : "list";
-  const histMachine = Number(params.get("m")) || null;
+  const machine = Number(params.get("m")) || null;
+  const dropMachine = () => setParams((p) => { const n = new URLSearchParams(p); n.delete("m"); return n; }, { replace: true });
   const setView = (v, m = null) => setParams((p) => {
     const n = new URLSearchParams(p);
     if (v === "history") n.set("v", "history"); else n.delete("v");
@@ -176,6 +179,13 @@ export default function Equipment() {
   const [sort, setSort] = useState({ key: "id", dir: "asc" });
   const [page, setPage] = useState(1);
   const reset = (fn) => (v) => { fn(v); setPage(1); };
+
+  // A machine opened from the header search stands alone: a filter left from
+  // before must not hide it.
+  useEffect(() => {
+    if (!machine) return;
+    setQ(""); setDept(""); setGrade(""); setGap(""); setPage(1);
+  }, [machine]);
 
   // ── column visibility / order (per profile, /api/ui-prefs) ────────────────
   const prefQ = useQuery({
@@ -231,7 +241,7 @@ export default function Equipment() {
   const shown = useMemo(() => {
     const deptLabel = (r) => deptOf.get(r.id)?.label || "";
     const n = fold(q).trim();
-    const list = rows.filter((r) =>
+    const list = rows.filter((r) => (!machine || r.id === machine) &&
       (!dept || deptOf.get(r.id)?.key === dept) && (!grade || gradeOf(r) === grade) && (!gap || GAPS[gap]?.(r)) &&
       (!n || SEARCH_KEYS.some((k) => fold(r[k]).includes(n)) || fold(deptLabel(r)).includes(n) ||
         [r.responsible, shownOf(r, "brigadir"), shownOf(r, "leader")].some((v) => v && (fold(v).includes(n) || fold(tl(v)).includes(n)))));
@@ -246,7 +256,7 @@ export default function Equipment() {
       if (y === "" && x !== "") return -1;
       return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
     });
-  }, [rows, q, dept, grade, gap, sortNow, tl, deptOf]);
+  }, [rows, machine, q, dept, grade, gap, sortNow, tl, deptOf]);
 
   // The cards' figures — over the WHOLE register, never the filtered rows.
   const stats = useMemo(() => {
@@ -273,13 +283,21 @@ export default function Equipment() {
   const at = Math.min(page, pageCount);
   const pageRows = shown.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE);
   const onSort = (k) => setSort((s) => (s.key === k ? { key: k, dir: s.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
-  const filtered = !!q || !!dept || !!grade || !!gap;
-  const clearAll = () => { setQ(""); setDept(""); setGrade(""); setGap(""); setPage(1); };
+  const filtered = !!machine || !!q || !!dept || !!grade || !!gap;
+  const clearAll = () => { if (machine) dropMachine(); setQ(""); setDept(""); setGrade(""); setGap(""); setPage(1); };
   // A card opens exactly the rows it counted: everything else cleared, then its own pick.
   const showOnly = (apply) => { clearAll(); apply(); };
   const gradeLabel = (g) => (g === NO_GRADE ? T.noGrade : fill(T.grade, { g: g.toUpperCase() }));
 
+  const machineRow = machine ? rows.find((r) => r.id === machine) : null;
+  const machineName = machineRow ? [nameOf(machineRow), machineRow.inv_code].filter(Boolean).join(" · ") : listQ.isPending ? "…" : `#${machine}`;
   const sections = [
+    machine && {
+      key: "machine", icon: Hammer, label: T.hMachine, active: true, display: machineName,
+      onClear: dropMachine,
+      render: ({ close }) => <PickFilter opts={[{ value: "", label: T.hAllMachines }, { value: String(machine), label: machineName }]}
+        value={String(machine)} onChange={(v) => { if (!v) dropMachine(); }} close={close} />,
+    },
     {
       key: "dept", icon: Building2, label: T.fDept, active: !!dept, display: depts.find((d) => d.value === dept)?.label || "",
       onClear: () => reset(setDept)(""),
@@ -295,7 +313,7 @@ export default function Equipment() {
       onClear: () => reset(setGap)(""),
       render: ({ close }) => <PickFilter opts={Object.keys(GAPS).map((k) => ({ value: k, label: T[GAP_LABEL[k]] }))} value={gap} onChange={reset(setGap)} close={close} />,
     },
-  ];
+  ].filter(Boolean);
 
   // ── Excel: the table as it stands — the picker's columns, every filtered row ──
   // One cell of the file, by column key: the text the screen prints (a person
@@ -339,7 +357,7 @@ export default function Equipment() {
   // ── add / edit / delete ────────────────────────────────────────────────────
   const [form, setForm] = useState(null);   // {id|null, ...fields}
   const [gone, setGone] = useState(null);   // the row asked to be deleted
-  const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); toast.success(msg); };
+  const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); qc.invalidateQueries({ queryKey: ["search-index"] }); toast.success(msg); };
 
   // a shift's windows half filled never leaves the form; the server judges the rest
   const [timesErr, setTimesErr] = useState(null);   // { shift, code }
@@ -464,7 +482,7 @@ export default function Equipment() {
           options={[["list", T.vList], ["history", T.vHistory]]} />
       </div>
       {view === "history" ? (
-        <EquipmentHistory T={T} machine={histMachine} onMachine={(m) => setView("history", m)} />
+        <EquipmentHistory T={T} machine={machine} onMachine={(m) => setView("history", m)} />
       ) : listQ.isError && !listQ.data ? (
         <EmptyState tone="danger" icon={AlertTriangle} title={T.errTitle} message={T.errMsg} showUploadLink={false}
           action={<Button variant="secondary" onClick={() => listQ.refetch()} icon={<RotateCw size={14} />}>{T.retry}</Button>} />
@@ -486,7 +504,7 @@ export default function Equipment() {
             maxHeight="68vh"
             toolbar={<>
               <SearchInput value={q} onChange={reset(setQ)} placeholder={T.search} clearLabel={T.clear} className="w-full sm:w-72" />
-              <FilterPanel sections={sections} onClearAll={() => { setDept(""); setGrade(""); setGap(""); setPage(1); }} />
+              <FilterPanel sections={sections} onClearAll={() => { if (machine) dropMachine(); setDept(""); setGrade(""); setGap(""); setPage(1); }} />
               <Button size="lg" variant="secondary" className="ml-auto" onClick={() => exportMut.mutate()} loading={exportMut.isPending}
                 disabled={listQ.isPending || prefQ.isPending || !shown.length} aria-label={T.excel} title={T.excelTip}
                 icon={<FileSpreadsheet size={15} />}>

@@ -8,8 +8,8 @@ The operator: a search in the empty header space between the page title and
 the icons. `components/layout/GlobalSearch.jsx` — in the header from md up
 (Layout mounts it only there), and on a phone at the top of the ☰ drawer
 (`drawer`, mounted by Sidebar.jsx only while the drawer is open), because a
-phone's header stays the title, the bell and the avatar. One box finds six kinds of
-thing, each opening where it lives: **pages** (the sidebar's `ALL_LINKS`, by
+phone's header stays the title, the bell and the avatar. One box finds seven kinds of
+thing (workers and equipment are described below), each opening where it lives: **pages** (the sidebar's `ALL_LINKS`, by
 the viewer's page access) → the page; **admin pages** (`config/adminNav.js`, by
 capability) → `/panel/<id>`; **cells** → `/cells/:id`, printed as CODE
 + letter + leader · brigadir, never the workshop (typing a workshop name still
@@ -55,6 +55,18 @@ whoever manages profiles, else the cell they run.
   /people asks the same words for 30 rows, and under one key the header could
   have drawn 30 faces. `tests/test_search_photos.py` holds both payloads.
   /people's own result list still shows names only.
+- **Equipment** (2026-12-23, the user: «Equipments also should be searchable
+  in our main search bar» — typing an INV code had found nothing): the seventh
+  kind, the «Uskunalar» register's machines, for a viewer who may open
+  /equipment. They ride in `GET /api/search/index` as `equipment` (the server
+  asks `page_allowed(…, "equipment")`; anybody else gets an empty list), whole
+  like the register, which has no plant scope. Found by either name, INV code,
+  serial, «Mas'ul yacheyka» or the bo'lim — never by a person's name, so typing
+  a brigadir does not bury them under their machines. The line under the name is
+  INV · S/N · cell · bo'lim, which tells two machines of one name apart. A pick
+  opens `/equipment?m=<id>`: the register narrowed to that machine, a clearable
+  chip. Saving on the register re-reads the index.
+  `tests/test_search_equipment.py`.
 - Not built: concerns or tasks by text.
 
 ## «Ilovalar» — the app launcher (admins 2026-11-02, top-managers 2026-11-04)

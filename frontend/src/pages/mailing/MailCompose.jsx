@@ -6,6 +6,7 @@ import api from "../../utils/api";
 import Modal from "../../components/ui/Modal";
 import Button from "../../components/ui/Button";
 import FormField from "../../components/ui/FormField";
+import RichTextEditor from "../../components/ui/RichTextEditor";
 import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import { FileTile, humanSize } from "../../components/ui/FileIcon";
 import { useMarkDraft } from "../../components/ui/dialogLayers";
@@ -19,12 +20,13 @@ const fieldStyle = { background: "var(--bg-inner)", border: "1px solid var(--bor
 export function useSendMail({ onSent, onError } = {}) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ to, cc, subject, text, files, reply }) => {
+    mutationFn: ({ to, cc, subject, text, html, files, reply }) => {
       const fd = new FormData();
       fd.append("to", JSON.stringify(to || []));
       fd.append("cc", JSON.stringify(cc || []));
       fd.append("subject", subject || "");
       fd.append("text", text || "");
+      if (html) fd.append("html", html);
       if (reply?.folder && reply?.uid) {
         fd.append("reply_folder", reply.folder);
         fd.append("reply_uid", String(reply.uid));
@@ -245,7 +247,7 @@ export default function MailCompose({ open, onClose, limits, server, initial, to
   const [cc, setCc] = useState(initial?.cc || []);
   const [showCc, setShowCc] = useState(!!initial?.cc?.length);
   const [subject, setSubject] = useState(initial?.subject || "");
-  const [text, setText] = useState(initial?.text || "");
+  const [{ text, html }, setBody] = useState({ text: "", html: "" }); // the editor reports `initial.html` on mount
   const [error, setError] = useState(null);
   const att = useAttachments(limits?.attach_bytes, initial?.files);
 
@@ -254,7 +256,7 @@ export default function MailCompose({ open, onClose, limits, server, initial, to
     onError: (e) => setError(sendError(e, T)),
   });
   const openServer = () => {
-    parked = { to, cc, subject, text, files: att.files };
+    parked = { to, cc, subject, html, files: att.files };
     navigate("/panel/mail");
   };
   const dirty = !!(to.length || cc.length || subject.trim() || text.trim() || att.files.length);
@@ -262,7 +264,7 @@ export default function MailCompose({ open, onClose, limits, server, initial, to
     if (!to.length && !cc.length) { setError({ text: T.compose.needTo }); return; }
     if (att.over) return;
     setError(null);
-    send.mutate({ to, cc, subject, text, files: att.files });
+    send.mutate({ to, cc, subject, text, html, files: att.files });
   };
 
   return (
@@ -286,8 +288,8 @@ export default function MailCompose({ open, onClose, limits, server, initial, to
           onChange={(e) => setSubject(e.target.value)} aria-label={T.compose.subject} />
       </FormField>
       <FormField label={T.compose.body}>
-        <textarea className={`${field} py-2.5 min-h-[180px] resize-y`} style={fieldStyle} value={text}
-          onChange={(e) => setText(e.target.value)} aria-label={T.compose.body} autoFocus={!!to.length} />
+        <RichTextEditor mail initialHtml={initial?.html || ""} onChange={setBody}
+          ariaLabel={T.compose.body} autoFocus={!!initial?.to?.length} />
       </FormField>
       {att.picker}
       <AttachList att={att} limit={limits?.attach_bytes} />

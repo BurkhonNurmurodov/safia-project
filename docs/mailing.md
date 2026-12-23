@@ -145,6 +145,24 @@ does not, and the first anyone heard of it was a letter refused at «Yuborish».
 - Errors come back as 4xx with `detail: {code, extra}` — never 401 (the
   platform would sign the person out) and never 5xx (read as a server restart).
 
+### Formatting a new letter (2026-12-23)
+
+«Yangi xat» is written in `RichTextEditor` with its `mail` prop: bold, italic,
+underline, strikethrough, bullet and numbered lists, quote, link, clear — only
+what every mail program draws. A paste from Word, Excel or a page keeps its
+formatting; pictures inside a paste are dropped (attach them).
+
+- The page sends `html` beside `text` (`POST /api/mailing/send`). The server
+  passes it through an ALLOW-LIST (`mailing.outgoing_html`), makes typed web
+  addresses links, and adds it as the second half of a `multipart/alternative`
+  — the plain text always goes too (`mailing.fill_body`).
+- **A letter with no formatting goes as plain text alone**, exactly as before.
+- The docked REPLY is still plain text. If it gets the editor, never seed it
+  with a received letter's HTML: the editor is the page itself, not the
+  sandboxed frame.
+- `clean_html` strips `on…=` handlers inside tags only: it used to cut a
+  letter's own words («online = 5»).
+
 ### Testing it without the real server
 
 The real server was not reachable from the build machine; everything was run

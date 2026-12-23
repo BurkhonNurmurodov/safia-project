@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Grid3x3, UsersRound, UserRound, Settings2, AlertTriangle, Contact } from "lucide-react";
+import { Grid3x3, UsersRound, UserRound, Settings2, AlertTriangle, Contact, Hammer } from "lucide-react";
 import api from "../../utils/api";
 import SearchInput from "../ui/SearchInput";
 import GroupBadge from "../ui/GroupBadge";
@@ -16,6 +16,7 @@ import { ADMIN_NAV, ADMIN_GROUPS, adminPage, adminAllows } from "../../config/ad
 import { useGuardedNavigate } from "../../hooks/useLeaveGuard";
 import { useTranslit } from "../../utils/transliterate";
 import { searchFold, matchScore } from "../../utils/searchFold";
+import { bolimLine } from "../../utils/bolim";
 import useIsMobile from "../../hooks/useIsMobile";
 import useLeaveRef from "../../hooks/useLeaveRef";
 import { ALL_LINKS, NAV_GROUPS, adminPath, linkKey } from "../../config/navLinks";
@@ -31,7 +32,7 @@ import { shellText } from "./shellPhoneText";
  * at the top of the ☰ drawer on a phone (`drawer`, mounted by Sidebar.jsx),
  * whose header stays the title, the bell and the avatar.
  *
- * One box finds SIX kinds of thing, each opening where it lives:
+ * One box finds SEVEN kinds of thing, each opening where it lives:
  *   pages          → the page (the sidebar's own list, by the viewer's access)
  *   admin pages    → /panel/<id> (the admin app's own list, by capability)
  *   cells          → /cells/:id — labelled by CODE and leader, never the
@@ -40,12 +41,16 @@ import { shellText } from "./shellPhoneText";
  *   brigadirs      → /brigadir/:id, for a viewer who may open that page
  *   leaders        → the leader's profile for whoever manages profiles, else
  *                    the cell they run
+ *   equipment      → /equipment?m=<id>, the register narrowed to that machine
+ *                    — by name, INV code, serial, cell or bo'lim, for a viewer
+ *                    who may open the register (the server sends no machine to
+ *                    anybody else)
  *   workers        → /people/:employee_id, the «Xodim kartasi», for a viewer
  *                    who may open that page — asked of `/api/people/search`
  *                    (the Verifix directory, folded on the server, within the
  *                    viewer's reach) from 2 letters on, debounced
  *
- * Pages and tabs are matched here; cells and people come from ONE request,
+ * Pages and tabs are matched here; cells, people and machines come from ONE request,
  * `GET /api/search/index` (backend/app/routers/search.py — the viewer's plant),
  * asked the first time the box is used and cached like any query, so every
  * keystroke after it answers at once and the box keeps working offline.
@@ -67,7 +72,7 @@ import { shellText } from "./shellPhoneText";
  * cells keeps the same page mounted.
  */
 
-const CAP = { pages: 6, admin: 5, cells: 6, units: 5, leaders: 6, workers: 6 };
+const CAP = { pages: 6, admin: 5, cells: 6, units: 5, leaders: 6, equipment: 6, workers: 6 };
 // A person's face, in the slot the other kinds' icon chip takes.
 const AVATAR = 28;
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
@@ -86,7 +91,7 @@ function rank(items, q, cap) {
 
 export default function GlobalSearch({ drawer = false, onPick }) {
   const { t, lang } = useLang();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
   const { auth } = useAuth();
   const { access } = usePageAccess();
   const { capPages, capTabs, deniedPages, can: capCan } = useCapabilities();
@@ -109,6 +114,7 @@ export default function GlobalSearch({ drawer = false, onPick }) {
   const manageProfiles = isAdmin || capTabs.includes("profiles");
   const seeUnits = can("overview");
   const seeWorkers = can("people");
+  const seeEquipment = can("equipment");
 
   const idx = useQuery({
     queryKey: ["search-index"],
@@ -166,7 +172,7 @@ export default function GlobalSearch({ drawer = false, onPick }) {
 
   const entity = useMemo(() => {
     const d = idx.data;
-    if (!d) return { cells: [], units: [], leaders: [] };
+    if (!d) return { cells: [], units: [], leaders: [], equipment: [] };
     const cells = (d.cells || []).map((c) => ({
       id: `c:${c.id}`, kind: "cell", to: `/cells/${c.id}`, Icon: Grid3x3,
       label: c.code, group: c.group, sort: c.code,
@@ -195,8 +201,19 @@ export default function GlobalSearch({ drawer = false, onPick }) {
         };
       })
       .filter(Boolean);
-    return { cells, units, leaders };
-  }, [idx.data, tl, t, seeUnits, manageProfiles]);
+    // The register prints a machine's name as it was typed, so does the box; the
+    // line under it tells two machines of one name apart.
+    const equipment = seeEquipment ? (d.equipment || []).map((e) => {
+      const label = e.names?.[0] || `#${e.id}`;
+      const place = e.bolims?.length ? e.bolims.map((b) => bolimLine(t, tx, lang, b)).join("; ") : e.department ? tx(e.department) : "";
+      return {
+        id: `e:${e.id}`, kind: "equipment", to: `/equipment?m=${e.id}`, Icon: Hammer, label, sort: label,
+        sub: [e.inv && `INV ${e.inv}`, e.serial && `S/N ${e.serial}`, e.cell, place].filter(Boolean).join(" · "),
+        terms: [label, ...(e.names || []).slice(1), e.inv, e.serial, e.cell, place, e.department].map(searchFold),
+      };
+    }) : [];
+    return { cells, units, leaders, equipment };
+  }, [idx.data, tl, tx, t, lang, seeUnits, manageProfiles, seeEquipment]);
 
   const folded = useMemo(() => searchFold(q), [q]);
   // Workers are matched on the SERVER (the directory is thousands of people):
@@ -234,6 +251,7 @@ export default function GlobalSearch({ drawer = false, onPick }) {
       { key: "cells", label: t("search.grp.cells"), ...rank(entity.cells, folded, CAP.cells) },
       { key: "units", label: t("search.grp.units"), ...rank(entity.units, folded, CAP.units) },
       { key: "leaders", label: t("search.grp.leaders"), ...rank(entity.leaders, folded, CAP.leaders) },
+      { key: "equipment", label: t("search.grp.equipment"), ...rank(entity.equipment, folded, CAP.equipment) },
       // Already matched and ordered by the server; the score only places the
       // kind among the others.
       { key: "workers", label: t("search.grp.workers"), items: workerItems,
@@ -357,7 +375,7 @@ export default function GlobalSearch({ drawer = false, onPick }) {
             style={{ maxHeight: drawer ? "calc(100dvh - 9rem - var(--tg-safe-top, 0px) - var(--tg-safe-bottom, 0px))" : "min(70vh, 520px)" }}>
             {!folded && (
               <p className="px-3 py-3 text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
-                {t("search.hint")}
+                {t("search.hint")}{seeEquipment && ` ${t("search.hintEquipment")}`}
               </p>
             )}
 

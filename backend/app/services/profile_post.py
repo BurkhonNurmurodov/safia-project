@@ -75,7 +75,10 @@ def post_of(org: dict, eid: str) -> Optional[dict]:
     div, unit = e.get("div"), e.get("unit")
     own, seat = _dept_name(divs, div), _place(divs, unit)
     dept = own or _dept_name(divs, unit) or _place(divs, div) or seat
+    by_unit = not own and (_dept_name(divs, unit) or not _place(divs, div))
     return {"name": e.get("name"), "job": job or None, "dept": dept,
+            # the ids behind the two — what a special role is keyed by (`vfx_roles`)
+            "job_id": e.get("job") or None, "dept_id": (unit if by_unit else div) or None,
             "seat": seat if own and unit != div and seat != dept else None,
             "left": (e.get("dismissed") or True) if e.get("status") == "D" else None}
 

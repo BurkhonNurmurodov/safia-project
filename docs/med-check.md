@@ -408,3 +408,31 @@ constant is the switch — None turns it off.
 - Tests: `tests/test_med_notice.py` — the four languages, the heading, the
   folded table adding up, the unread morning, who hears, and the once-a-day
   ledger (Postgres).
+
+## Blocking marks in Verifix — the one test (2026-12-23)
+
+The operator wants a button that blocks the marks of workers whose check has
+expired (design on the canvas, boards «Bloklash», not yet approved). Verifix's
+public API has no «Блокировать отметки»; the operator ruled that the employee
+`state` — A «Активный» / P «Пассивный» — is the block, and attached «Сотрудник →
+Изменить» to the API role. `startup.vfx_block_test_burkhon` tries it ONCE on the
+operator's own Verifix record: `core/employee$update` clears every field it is
+not sent, so the eight clearable fields (`first_name`, `last_name`,
+`middle_name`, `phone_number`, `email`, `birthday`, `gender`, `address`) are
+read raw and sent back with `state: "P"`; passport, ПИНФЛ, ИНН and the rest are
+kept by Verifix when omitted and are never sent. The flag is claimed before the
+write and never retried; the before-values are kept in
+`oneshot:vfx_state_p_test_burkhon_dec23:before`; the result is DM'd to the
+operator alone. Whether P stops a terminal mark is his clock-in to tell.
+`state` is not `status` — the sync (`verifix_sync`) keys on W/D/U and ends no
+one for P.
+
+**What it showed, and the second test (same day).** `state: P` is «Исключен из
+статистики» (excluded from statistics), NOT a block — the card's «…» still
+offered «Блокировать отметки»; no other field moved (the record's history shows
+only its creation). `employee$update` answers 200 with an EMPTY body, which
+`verifix.call` raises as `bad_json` — a write must accept it (`startup._vfx_write`).
+The operator then named «Закрыть доступ к системе» as the block:
+`startup.vfx_access_test_burkhon` (replacing the first one-shot) puts his state
+back to A and sends `core/user$edit` `{employee_id: 50958, active: "N"}` — never
+the login or a password — once, claimed before the writes.

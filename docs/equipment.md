@@ -386,3 +386,13 @@ the only place to see what changed in the register was the admin «Jurnal»
     lost there (the register never breaks the action) and so is missing here.
   - The «Sozlash» setup photos (`equipment_clean.setup_sent`) and the daily
     rounds are not changes to the register and are not listed.
+
+## Found from the header search (2026-12-23)
+
+The header's «Qidiruv» finds a machine by name, INV code, serial, cell or
+bo'lim and opens it here as `/equipment?m=<id>` — «Ro'yxat» narrowed to that one
+row, shown as a chip of the «Uskuna» filter that clears it (the same `m` «Tarix»
+reads). Opening one lets go of the search and filters left from before, so the
+machine is never hidden by them; clearing the filters clears it too. An id the
+register no longer holds shows «#id» and «nothing found». The record of the
+search itself: `docs/navigation-and-shell.md` «Qidiruv».

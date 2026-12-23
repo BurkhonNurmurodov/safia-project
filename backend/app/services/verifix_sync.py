@@ -2423,6 +2423,10 @@ def run_job() -> None:
             run_pass(db)
     except Exception:  # noqa: BLE001 — the next run tries again
         log.exception("verifix sync: the pass failed")
+    # The guests' positions as special roles — from whatever read is stored.
+    from app.services import vfx_roles
+    with SessionLocal() as db:
+        vfx_roles.sync_quietly(db)
 
 
 def register_jobs() -> None:

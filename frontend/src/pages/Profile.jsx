@@ -34,7 +34,7 @@ import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
 import { useExam } from "../context/ExamContext";
 import { useCapabilities } from "../hooks/useCapabilities";
-import { useSpecialRoles, specialByProfile } from "./admin/SpecialRoles";
+import { useSpecialRoles, specialByProfile, specialCalled } from "./admin/SpecialRoles";
 import { useTranslit, transliterate, convertFromUz } from "../utils/transliterate";
 import { ROLE_LABEL_KEYS } from "../config/pages";
 import { CATEGORY_COLORS, ROLE_COLORS } from "../utils/chartPalette";
@@ -2072,9 +2072,6 @@ function AdminProfile({ ptype: routePtype, pid, fromRegister = false }) {
     ptype === "leader" && item.supervisor ? tl(item.supervisor) : null,
     shift != null ? `${t("profile.shift")} ${shift}` : null,
     ptype === "supervisor" ? `Verifix ${item.id}` : null,
-    // A guest's position and department, as Verifix lists them.
-    ptype === "guest" ? tx(item.post?.job) : null,
-    ptype === "guest" ? tx(item.post?.dept) : null,
   ].filter(Boolean).join(" · ");
 
   return (
@@ -2126,7 +2123,7 @@ function AdminProfileBody({
         menu={photo.menu}
         chips={
           <>
-            <RoleChip role={ptype} special={(specialOf ?? {})[item.profile_key]?.map((r) => r.name)} />
+            <RoleChip role={ptype} special={specialCalled((specialOf ?? {})[item.profile_key])} />
             {ptype === "supervisor" && item.archived && (
               <StatusTag color={GREY}>{t("admin.profiles.archived")}</StatusTag>
             )}

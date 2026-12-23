@@ -292,6 +292,8 @@ try:
     add_hub_comment_added_at()
     from app.startup import add_hub_comment_edits
     add_hub_comment_edits()
+    from app.startup import add_special_role_verifix_columns
+    add_special_role_verifix_columns()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
     from app.startup import add_equipment_check_round_column
@@ -1075,6 +1077,8 @@ try:
     sap_set_abdukarimov_dec21()
     from app.startup import sap_set_raximova_dec22
     sap_set_raximova_dec22()
+    from app.startup import sap_set_raximova_dec22_more
+    sap_set_raximova_dec22_more()
     from app.startup import s155_a1444_last_step
     s155_a1444_last_step()
     from app.startup import sap_order_wc_raximova
@@ -1099,6 +1103,9 @@ try:
     # «Tibbiy ko'rik»: the guest's 09:00 message to the operator once (⚠ TEMPORARY).
     from app.services import med_notice
     med_notice.send_test()
+    # «Tibbiy ko'rik»: ONE test of blocking marks on the operator (⚠ TEMPORARY).
+    from app.startup import vfx_access_test_burkhon
+    vfx_access_test_burkhon()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()

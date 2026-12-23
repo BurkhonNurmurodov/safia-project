@@ -325,6 +325,9 @@ async def lifespan(app: FastAPI):
     run(add_hub_comment_added_at)
     from app.startup import add_hub_comment_edits
     run(add_hub_comment_edits)
+    # 23 Dec: special roles made from Verifix — columns every guard's read selects
+    from app.startup import add_special_role_verifix_columns
+    run(add_special_role_verifix_columns)
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)
@@ -1388,6 +1391,8 @@ async def lifespan(app: FastAPI):
     later(sap_set_abdukarimov_dec21)                  # 21 Dec: five of his codes set by hand (once)
     from app.startup import sap_set_raximova_dec22
     later(sap_set_raximova_dec22)                     # 22 Dec: five of Raximova Kamola's codes set by hand (once)
+    from app.startup import sap_set_raximova_dec22_more
+    later(sap_set_raximova_dec22_more)                # 22 Dec: three more of her codes (once)
     from app.startup import s155_a1444_last_step
     later(s155_a1444_last_step)                       # 20 Dec: S00000155 at A1444 — an order on its last step's date (once)
     from app.startup import sap_order_wc_raximova
@@ -1422,6 +1427,10 @@ async def lifespan(app: FastAPI):
     # operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
     from app.services import med_notice
     later(med_notice.send_test)
+    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix:
+    # statistics back on, access closed, never retried (docs/med-check.md; ⚠ TEMPORARY).
+    from app.startup import vfx_access_test_burkhon
+    later(vfx_access_test_burkhon)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

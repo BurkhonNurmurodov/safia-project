@@ -314,6 +314,7 @@ def _list(raw: Optional[str]) -> list[str]:
 @router.post("/send")
 def send(to: Optional[str] = Form(None), cc: Optional[str] = Form(None),
          subject: str = Form("", max_length=500), text: str = Form("", max_length=500_000),
+         html: Optional[str] = Form(None, max_length=1_000_000),
          reply_folder: Optional[str] = Form(None, max_length=300),
          reply_uid: Optional[int] = Form(None, ge=1),
          files: list[UploadFile] = File(default=[]),
@@ -329,7 +330,7 @@ def send(to: Optional[str] = Form(None), cc: Optional[str] = Form(None),
     reply = {"folder": reply_folder, "uid": reply_uid} if reply_folder and reply_uid else None
     try:
         return mailing.send(db, _acc(db, me), to=_list(to), cc=_list(cc), subject=subject,
-                            text=text, reply=reply, files=attached)
+                            text=text, html=html, reply=reply, files=attached)
     except MailError as exc:
         raise _fail(exc)
 

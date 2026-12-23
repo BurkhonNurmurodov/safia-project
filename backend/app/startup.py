@@ -16149,6 +16149,27 @@ def add_hub_comment_edits() -> None:
         db.close()
 
 
+def add_special_role_verifix_columns() -> None:
+    """2026-12-23: special roles made from Verifix (`services/vfx_roles.py`) —
+    ``special_roles.vfx_key`` / ``dept`` and ``special_role_members.by_name``.
+    On the ORM models every guard reads, so it runs before any request."""
+    db = SessionLocal()
+    try:
+        for sql in (
+            "ALTER TABLE special_roles ADD COLUMN IF NOT EXISTS vfx_key VARCHAR",
+            "ALTER TABLE special_roles ADD COLUMN IF NOT EXISTS dept VARCHAR",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_special_roles_vfx_key ON special_roles (vfx_key)",
+            "ALTER TABLE special_role_members ADD COLUMN IF NOT EXISTS by_name BOOLEAN NOT NULL DEFAULT FALSE",
+        ):
+            db.execute(text(sql))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] special role verifix columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def seed_tech_rooms() -> None:
     """The cooling rooms the operator sends one at a time (from 2026-12-16;
     `services/tech_rooms.SEED`): each room is made once and then its door
@@ -19414,7 +19435,7 @@ SAP_SET_RAXIMOVA22 = {"S00000169": 2700, "S00000176": 1500, "S00000172": 2510,
                       "S00001193": 1500, "S00000174": 1200}
 
 
-def sap_set_raximova_dec22() -> None:
+def _sap_set_raximova22(flag: str, values: dict) -> None:
     from datetime import date as _date
     from app.models import Manager, PPDaily
     from app.services import sap_k3
@@ -19423,8 +19444,8 @@ def sap_set_raximova_dec22() -> None:
     title = "SAP reja 22.12 qo'lda tuzatildi (Raximova Kamola)"
     db = SessionLocal()
     try:
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SET_RAXIMOVA22_FLAG})
-        if db.query(AppSetting).filter_by(key=SAP_SET_RAXIMOVA22_FLAG).first():
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+        if db.query(AppSetting).filter_by(key=flag).first():
             db.rollback()
             return
         units = [m for m in db.query(Manager).all()
@@ -19433,20 +19454,20 @@ def sap_set_raximova_dec22() -> None:
         for m in units:
             for r in db.query(PPDaily).filter(
                     PPDaily.manager_id == m.id, PPDaily.date == day,
-                    PPDaily.sap_code.in_(list(SAP_SET_RAXIMOVA22))).order_by(
+                    PPDaily.sap_code.in_(list(values))).order_by(
                     PPDaily.sap_code, PPDaily.work_center):
                 was = float(r.plan_qty or 0)
-                r.plan_qty = SAP_SET_RAXIMOVA22[r.sap_code]
+                r.plan_qty = values[r.sap_code]
                 found.add(r.sap_code)
                 rows.append(("📄", f"{r.sap_code} · {r.work_center}",
-                             f"{was:g} → {SAP_SET_RAXIMOVA22[r.sap_code]:g}"))
+                             f"{was:g} → {values[r.sap_code]:g}"))
                 print(f"[startup] sap set raximova 22.12 {m.name} {r.sap_code} {r.work_center}: "
-                      f"{was:g} -> {SAP_SET_RAXIMOVA22[r.sap_code]}")
-        for code in SAP_SET_RAXIMOVA22:
+                      f"{was:g} -> {values[r.sap_code]}")
+        for code in values:
             if code not in found:
                 rows.append(("⚠️", f"{code} · 22.12", "qator topilmadi"))
                 print(f"[startup] sap set raximova 22.12 {code}: no row")
-        db.add(AppSetting(key=SAP_SET_RAXIMOVA22_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         _dm_report("ok", title, status="Faqat SAP reja; SAP fakt va qo'lda kiritilganlar o'zgarmadi",
                    rows=rows)
@@ -19456,6 +19477,20 @@ def sap_set_raximova_dec22() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+def sap_set_raximova_dec22() -> None:
+    _sap_set_raximova22(SAP_SET_RAXIMOVA22_FLAG, SAP_SET_RAXIMOVA22)
+
+
+# …and three more the same day (2026-12-23): S00000175 500, F00000972 366,
+# F00002935 80 — a flag of its own, since the first five have already run.
+SAP_SET_RAXIMOVA22B_FLAG = "oneshot:sap_set_raximova_dec22_more"
+SAP_SET_RAXIMOVA22B = {"S00000175": 500, "F00000972": 366, "F00002935": 80}
+
+
+def sap_set_raximova_dec22_more() -> None:
+    _sap_set_raximova22(SAP_SET_RAXIMOVA22B_FLAG, SAP_SET_RAXIMOVA22B)
 
 
 # ── S00000155 at A1444: an order counts on its last step's date (2026-12-20) ─
@@ -21378,3 +21413,142 @@ def kitchen_medcheck_into_hr() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 23 Dec 2026 · «Tibbiy ko'rik»: can the platform block a worker's marks? ──
+# The operator's own Verifix record (employee 50958), through the API, ONCE:
+#  1. `state` back to A — the first test (v4.994.3) set P, which turned out to
+#     be «Исключен из статистики», not a block;
+#  2. `core/user$edit` `active: N` — «Закрыть доступ к системе», the operator's
+#     ruling for the block. Only `employee_id` + `active` are sent, never the
+#     login or a password.
+# `core/employee$update` CLEARS every field it is not sent, so the eight
+# clearable fields are read first and sent back as they were; the fields it
+# keeps when omitted (passport, ПИНФЛ, ИНН, …) are never sent. Claimed BEFORE
+# the writes and never retried. ⚠ TEMPORARY: delete with its two boot calls.
+VFX_ACCESS_TEST_FLAG = "oneshot:vfx_user_access_n_test_burkhon_dec23"
+VFX_TEST_EMPLOYEE = 50958                 # NURMURODOV BURXON SAMADOVICH, read on his card
+_VFX_SENT_BACK = ("first_name", "last_name", "middle_name", "phone_number",
+                  "email", "birthday", "gender", "address")
+
+
+def _vfx_state_body(cur: dict, state: str) -> tuple:
+    """(the employee$update body, "") or (None, why not)."""
+    if not str(cur.get("first_name") or "").strip() or cur.get("gender") not in ("M", "F"):
+        return None, "ism yoki jins bo'sh — yozilmadi"
+    body = {k: cur[k] for k in _VFX_SENT_BACK if cur.get(k) not in (None, "")}
+    body.update(employee_id=int(cur["employee_id"]), state=state)
+    return body, ""
+
+
+def _vfx_write(cl, path: str, body: dict):
+    """One write. employee$update answers 200 with an EMPTY body — a success
+    `verifix.call` would raise as bad_json."""
+    from app.services import verifix
+    try:
+        return verifix.call(cl, path, body)[0]
+    except verifix.VerifixError as exc:
+        if exc.code == "bad_json" and exc.status == 200 and not (exc.message or "").strip():
+            return None
+        raise
+
+
+def vfx_access_test_burkhon() -> None:
+    import html
+    import json
+    import re
+    from app.services import verifix
+    from app.services.people import fold_name
+
+    flag, title = VFX_ACCESS_TEST_FLAG, "Verifix · bloklash sinovi (Закрыть доступ к системе)"
+    vid = str(VFX_TEST_EMPLOYEE)
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=flag).first():
+            return
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+        if db.query(AppSetting).filter_by(key=flag).first():
+            db.rollback()
+            return
+        db.add(AppSetting(key=flag, value="claimed"))
+        db.commit()
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        db.close()
+        print(f"[startup] vfx access test skipped: {exc}")
+        return
+
+    tone, status, rows, err, done = "warn", None, [], None, []
+    notes = [("👉", "Endi yuz terminalida belgi qo'ying: tushmasa — blok ishlaydi."),
+             ("↩️", "Qaytarish: xodim kartasida «…» → kirishni qayta oching.")]
+    try:
+        cfg = verifix.config(db, with_password=True)
+        db.rollback()                             # no transaction held over the calls
+        with verifix.client(cfg) as cl:
+            def read_one() -> dict:
+                data, _ = verifix.call(cl, "core/employee$list",
+                                       {"employee_ids": [int(vid)], "statuses": [], "npins": []})
+                got = [r for r in (data or []) if str(r.get("employee_id")) == vid]
+                if len(got) != 1:
+                    raise RuntimeError(f"employee$list gave {len(data or [])} rows for {vid}")
+                return got[0]
+
+            cur = read_one()
+            if ("nurmurod" not in fold_name(cur.get("last_name"))
+                    or "bur" not in fold_name(cur.get("first_name"))):
+                raise RuntimeError(f"Verifix {vid} is not the operator — nothing written")
+            rows.append(("👤", "Xodim", f"{cur.get('last_name')} {cur.get('first_name')} · Verifix {vid}"))
+
+            # 1. statistics back on
+            if str(cur.get("state") or "") == "P":
+                body, why = _vfx_state_body(cur, "A")
+                if body is None:
+                    rows.append(("📊", "Statistika", f"qaytarilmadi: {why}"))
+                else:
+                    before = {k: cur.get(k) for k in _VFX_SENT_BACK}
+                    db.merge(AppSetting(key=flag + ":before",   # his own record, for a hand restore
+                                        value=json.dumps(before, ensure_ascii=False)))
+                    db.commit()
+                    _vfx_write(cl, "core/employee$update", body)
+                    after = read_one()
+                    changed = [k for k in _VFX_SENT_BACK
+                               if (after.get(k) or "") != (before.get(k) or "")]
+                    rows.append(("📊", "Statistika", f"P → {after.get('state')}"))
+                    if changed:
+                        rows.append(("⚠️", "O'zgargan maydonlar",
+                                     [f"{k}: oldin «{before.get(k) or ''}», endi «{after.get(k) or ''}»"
+                                      for k in changed]))
+                    done.append(f"state P->{after.get('state')} changed={changed}")
+            else:
+                rows.append(("📊", "Statistika", f"o'zgartirilmadi ({cur.get('state')})"))
+
+            # 2. the block: «Закрыть доступ к системе»
+            ans = _vfx_write(cl, "core/user$edit", {"employee_id": int(vid), "active": "N"})
+            uid = (ans or {}).get("user_id") if isinstance(ans, dict) else None
+            rows.append(("🔒", "Tizimga kirish", f"yopildi (user {uid or vid})"))
+            done.append(f"user$edit active=N user={uid}")
+        tone, status = "ok", "Yuborildi"
+        outcome = "done: " + "; ".join(done)
+    except Exception as exc:
+        tone, status, err = "fail", "Bajarilmadi — qayta urinilmaydi", exc
+        outcome = (f"error after [{'; '.join(done)}]: {exc}")[:400]
+        notes = notes[1:]
+
+    try:
+        row = db.get(AppSetting, flag)
+        row.value = outcome[:400]
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+    print(f"[startup] vfx access test: {outcome}")
+    msg = _report_text(tone, title, status=status, rows=rows, notes=notes, error=err)
+    try:
+        from app.telegram_bot import bot
+        try:
+            bot.send_message(REPORT_CHAT_BURKHON, msg, parse_mode="HTML")
+        except Exception:
+            bot.send_message(REPORT_CHAT_BURKHON, html.unescape(re.sub(r"<[^>]+>", "", msg)))
+    except Exception as exc:
+        print(f"[startup] vfx access test DM not delivered: {exc}")

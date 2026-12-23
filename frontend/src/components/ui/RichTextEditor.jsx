@@ -41,12 +41,21 @@ import { useLang } from "../../context/LangContext";
  *                  blocks, tg://…?id= media links, adjacent media grouped
  *                  into <tg-collage> (Telegram albums).
  *
+ *   mail={true}  – a letter («Mailing»): the rich dialect behind a flat toolbar
+ *                  holding only what every mail program draws (B I U S, lists,
+ *                  quote, link). Lines are <div>s and blank ones are kept, so
+ *                  the letter reads as it was typed; the plain text carries
+ *                  the list markers. The browser's own right-click menu stays.
+ *
  * Props:
  *   onChange    – ({ html, text, media }) on every edit; `media` lists the
  *                 embedded files present in the message ([] in classic mode)
  *   placeholder – muted hint shown while empty
  *   minHeight   – content area min height in px (default 180)
  *   rich        – enable the rich dialect (content survives toggling)
+ *   mail        – enable the letter dialect
+ *   ariaLabel   – the field's name for a screen reader
+ *   autoFocus   – put the caret in on mount
  *
  * Uncontrolled: remount with a new `key` to clear it after a successful send.
  */
@@ -160,7 +169,7 @@ export function serializeTelegram(root) {
 // every editor line becomes a <p> block. Media must be standalone blocks, so
 // embeds found inside lines or nested blocks are hoisted to the nearest
 // top-level position after their block.
-export function serializeRich(root) {
+export function serializeRich(root, { mail = false } = {}) {
   const textParts = [];
   const mediaIds = [];
   let pendingMedia = []; // hoisted out of nested contexts
@@ -286,7 +295,8 @@ export function serializeRich(root) {
       if (mediaRun.length) { out += groupMedia(mediaRun); mediaRun = []; }
     };
     const flushLine = () => {
-      if (nonEmptyLine(line)) { out += `<p>${line}</p>`; textParts.push("\n"); }
+      if (nonEmptyLine(line)) { out += mail ? `<div>${line}</div>` : `<p>${line}</p>`; textParts.push("\n"); }
+      else if (mail && line.includes("<br/>")) out += "<div><br/></div>"; // its "\n" came with the <br>
       line = "";
       out += flushPending();
     };
@@ -349,15 +359,20 @@ export function serializeRich(root) {
       }
       case "ul": case "ol": {
         let items = "";
+        let no = node.start || 1;
         node.childNodes.forEach((c) => {
           if (c.nodeType !== Node.ELEMENT_NODE) return;
           const t = c.tagName.toLowerCase();
           if (t === "li") {
+            if (mail) textParts.push(tag === "ol" ? `${no++}. ` : "• ");
             let li = "";
             c.childNodes.forEach((cc) => {
               const el = cc.nodeType === Node.ELEMENT_NODE;
               const ct = el ? cc.tagName.toLowerCase() : null;
-              if (el && (ct === "ul" || ct === "ol")) li += blockNode(cc);
+              if (el && (ct === "ul" || ct === "ol")) {
+                if (mail) textParts.push("\n");
+                li += blockNode(cc);
+              }
               else li += inline(cc, new Set());
             });
             items += `<li>${li}</li>`;
@@ -675,10 +690,11 @@ function EmojiPalette({ emojis, t, onOpen, onInsert, onAdd, onDelete }) {
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function RichTextEditor({
-  onChange, placeholder = "", minHeight = 180, rich = false,
+  onChange, placeholder = "", minHeight = 180, rich: richMode = false, mail = false, ariaLabel, autoFocus = false,
   customEmojis = null, onAddEmoji, onDeleteEmoji, initialHtml = "",
 }) {
   const { t } = useLang();
+  const rich = richMode || mail;
   const ref = useRef(null);
   const savedRange = useRef(null);
   const mediaReg = useRef(new Map()); // id → { file, kind, name }
@@ -718,7 +734,7 @@ export default function RichTextEditor({
 
   const emit = () => {
     if (!ref.current) return;
-    const out = rich ? serializeRich(ref.current) : serializeTelegram(ref.current);
+    const out = rich ? serializeRich(ref.current, { mail }) : serializeTelegram(ref.current);
     // structure without text (a fresh table, a divider, …) is not "empty" —
     // the placeholder must not overlay it
     const hasStructure = !!ref.current.querySelector(
@@ -757,7 +773,7 @@ export default function RichTextEditor({
       link: !!ancestorTag("a"),
       h1: !!ancestorTag("h1"), h2: !!ancestorTag("h2"), h3: !!ancestorTag("h3"),
       h4: !!ancestorTag("h4"), h5: !!ancestorTag("h5"), h6: !!ancestorTag("h6"),
-      listType,
+      listType, ul: listType === "ul", ol: listType === "ol",
       // Telegram table cells hold inline text only — block tools are disabled
       // inside them (matches the Rich HTML grammar and Telegram's composer)
       cell: !!ancestor((el) => el.tagName === "TD" || el.tagName === "TH"),
@@ -786,6 +802,8 @@ export default function RichTextEditor({
     emit();
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, []);
+
+  useEffect(() => { if (autoFocus) ref.current?.focus(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
 
   // Mode switch re-serializes the same DOM under the other dialect.
   useEffect(() => { emit(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [rich]);
@@ -926,7 +944,8 @@ export default function RichTextEditor({
   const applyLink = () => {
     let url = linkUrl.trim();
     if (!url) { setLinkOpen(false); return; }
-    if (!/^(https?|tg):/i.test(url)) url = `https://${url}`;
+    if (mail && /^[^\s/:@]+@[^\s/@]+$/.test(url)) url = `mailto:${url}`;
+    if (!(mail ? /^(https?|mailto|tel):/i : /^(https?|tg):/i).test(url)) url = `https://${url}`;
     setLinkOpen(false);
     restoreSelection();
     const sel = window.getSelection();
@@ -1135,11 +1154,13 @@ export default function RichTextEditor({
 
   // ── Paste (shared by the paste event and the context-menu item) ──
   const insertSanitizedHtml = (rawHtml) => {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = rawHtml;
+    // parsed apart from the page: nothing in a pasted fragment loads or runs
+    const tmp = new DOMParser().parseFromString(rawHtml, "text/html").body;
+    tmp.querySelectorAll("style,script,title").forEach((n) => n.remove());
     if (rich) {
-      const { html } = serializeRich(tmp);
-      document.execCommand("insertHTML", false, html);
+      const { html } = serializeRich(tmp, { mail });
+      // Word wraps its markup mid-sentence; the editor (pre-wrap) would show it
+      document.execCommand("insertHTML", false, html.includes("<pre>") ? html : html.replace(/\s*\n\s*/g, " "));
     } else {
       const { html } = serializeTelegram(tmp);
       document.execCommand("insertHTML", false, html.replace(/\n/g, "<br>"));
@@ -1330,7 +1351,7 @@ export default function RichTextEditor({
 
   // ── Context menu (right click — mirrors Telegram's composer menu) ──
   const onContextMenu = (e) => {
-    if (!inEditor(e.target)) return;
+    if (mail || !inEditor(e.target)) return;
     e.preventDefault();
     ctxCell.current = e.target.closest?.("td,th");
     if (ctxCell.current && !ref.current.contains(ctxCell.current)) ctxCell.current = null;
@@ -1441,7 +1462,7 @@ export default function RichTextEditor({
         aria-disabled={off || undefined}
         onMouseDown={(e) => e.preventDefault()}
         onClick={off ? undefined : run}
-        className="w-7 h-7 rounded-md flex items-center justify-center transition-colors"
+        className={`${mail ? "w-9 h-9 md:w-7 md:h-7" : "w-7 h-7"} rounded-md flex items-center justify-center transition-colors`}
         style={{
           ...(states[key] && !off
             ? { background: "var(--brand-bg)", color: "var(--brand-text)" }
@@ -1474,6 +1495,16 @@ export default function RichTextEditor({
       { key: "link", icon: Link2, title: t("rte.link"), run: openLink },
       { key: "clear", icon: RemoveFormatting, title: t("rte.clear"), run: clearFormatting },
     ],
+  ];
+
+  const mailToolbar = [
+    classicToolbar[0],
+    [
+      { key: "ul", icon: List, title: t("rte.bulletList"), block: true, run: () => setListType(states.ul ? "none" : "ul") },
+      { key: "ol", icon: ListOrdered, title: t("rte.orderedList"), block: true, run: () => setListType(states.ol ? "none" : "ol") },
+      { key: "quote", icon: TextQuote, title: t("rte.quote"), block: true, run: () => toggleBlock("blockquote") },
+    ],
+    classicToolbar[3],
   ];
 
   const anyHeading = states.h1 || states.h2 || states.h3 || states.h4 || states.h5 || states.h6;
@@ -1539,14 +1570,14 @@ export default function RichTextEditor({
 
   return (
     <div
-      className="rounded-xl overflow-hidden"
+      className={`rounded-xl overflow-hidden${mail ? " focus-within:ring-2 focus-within:ring-[var(--brand)]" : ""}`}
       style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)" }}
     >
       <div
         className="flex flex-wrap items-center gap-0.5 px-2 py-1.5"
         style={{ borderBottom: "1px solid var(--border)" }}
       >
-        {rich ? (
+        {rich && !mail ? (
           <>
             <ToolbarMenu icon={Plus} title={t("rte.format")} items={plusMenuItems} />
             <ToolbarMenu icon={List} title={t("rte.bulletList")} items={listMenuItems} />
@@ -1560,7 +1591,7 @@ export default function RichTextEditor({
           </>
         ) : (
           <>
-            {classicToolbar.map((g, gi) => (
+            {(mail ? mailToolbar : classicToolbar).map((g, gi) => (
               <div key={gi} className="flex items-center gap-0.5">
                 {gi > 0 && divider(gi)}
                 {g.map(flatBtn)}
@@ -1580,7 +1611,10 @@ export default function RichTextEditor({
         ref={ref}
         contentEditable
         suppressContentEditableWarning
-        className={`tg-editor px-3 py-2.5 text-sm outline-none overflow-y-auto${rich ? " tg-editor-rich" : ""}`}
+        role="textbox"
+        aria-multiline="true"
+        aria-label={ariaLabel}
+        className={`tg-editor px-3 py-2.5 ${mail ? "text-[16px] md:text-sm" : "text-sm"} outline-none overflow-y-auto${rich ? " tg-editor-rich" : ""}`}
         style={{ minHeight, maxHeight: "45vh", color: "var(--text-1)" }}
         data-empty={empty ? "true" : "false"}
         data-placeholder={placeholder}

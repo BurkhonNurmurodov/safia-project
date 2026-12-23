@@ -21,6 +21,11 @@ from every other list. A cell is labelled by its CODE (CLAUDE.md «A cell is
 its CODE»): the workshop names ride along ONLY so typing «яблоки» still finds
 1612, exactly as the /cells search does — the client never prints them.
 
+«Uskunalar» (2026-12-23): the equipment register's machines ride in the same
+index — name, INV code, serial, cell and bo'lim — for a caller who may open
+/equipment (`page_allowed`, the register's own guard), whole like the register
+itself (it has no plant scope); anybody else gets an empty list.
+
 A brigadir and a leader carry `photo`, their profile photo's VERSION
 (`identity.photo_versions`), so the box draws a person with their face
 (`ProfileAvatar`); a profile with no photo carries None and is never asked
@@ -33,8 +38,10 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.identity import photo_versions, profile_key
-from app.models import Cell, Manager, RoleProfile
+from app.models import Cell, Equipment, Manager, RoleProfile
+from app.permissions import page_allowed
 from app.security import require_auth
+from app.services import equipment_cells
 from app.services.factory_scope import empty_scope, scoped_manager_ids
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -55,11 +62,36 @@ def _names(*vals) -> list[str]:
     return out
 
 
+def _equipment(db: Session, payload: dict) -> list[dict]:
+    """The register's machines, for whoever may open /equipment. A machine's
+    place is its linked cell's bo'lim, else the department typed on it — what
+    the register's own column prints."""
+    if not page_allowed(db, payload, "equipment"):
+        return []
+    rows = (db.query(Equipment.id, Equipment.name_real, Equipment.name_doc, Equipment.inv_code,
+                     Equipment.serial, Equipment.cell_code, Equipment.department)
+            .order_by(Equipment.id).all())
+    by_code = equipment_cells.cells(db) if rows else {}
+    return [
+        {
+            "id": e.id,
+            "names": _names(e.name_real, e.name_doc),
+            "inv": e.inv_code,
+            "serial": e.serial,
+            "cell": e.cell_code,
+            "department": e.department,
+            "bolims": equipment_cells.live(e.cell_code, by_code)["cell_bolims"],
+        }
+        for e in rows
+    ]
+
+
 @router.get("/index")
 def search_index(db: Session = Depends(get_db), payload: dict = Depends(require_auth)):
     scope: Optional[list[int]] = scoped_manager_ids(db, payload, None)
+    equipment = _equipment(db, payload)
     if empty_scope(scope):
-        return {"cells": [], "units": [], "leaders": []}
+        return {"cells": [], "units": [], "leaders": [], "equipment": equipment}
     allowed = None if scope is None else set(scope)
 
     def in_scope(mid) -> bool:
@@ -155,4 +187,5 @@ def search_index(db: Session = Depends(get_db), payload: dict = Depends(require_
             for l in leaders
             if in_scope(l.manager_id) or l.id in runs_here
         ],
+        "equipment": equipment,
     }
