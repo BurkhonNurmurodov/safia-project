@@ -310,6 +310,10 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # «Navbat» — its own keys: readers of override_set take every change for ПЛАН/ФАКТ.
     (("POST",),   "/api/production/priority",                  "shopfloor", "production.priority_set"),
     (("POST",),   "/api/production/sap-line",                  "shopfloor", "production.sap_line_set"),
+    # «Reja so'rovi» (services/plan_requests)
+    (("POST",),   "/api/production/plan-requests",             "shopfloor", "production.plan_requested"),
+    (("POST",),   "/api/production/plan-requests/{}/decide",   "shopfloor", "production.plan_request_decided"),
+    (("POST",),   "/api/production/plan-requests/{}/cancel",   "shopfloor", "production.plan_request_cancelled"),
     (("POST",),   "/api/production/priority/copy",             "shopfloor", "production.priority_copied"),
     (("POST",),   "/api/production/priority/team",             "shopfloor", "production.priority_reordered"),
     (("POST",),   "/api/production/staffing",                  "shopfloor", "production.staffing_set"),

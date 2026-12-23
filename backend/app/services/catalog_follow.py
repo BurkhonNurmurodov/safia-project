@@ -711,7 +711,7 @@ def _positions(ident: dict) -> dict[date, dict[int, tuple]]:
     return out
 
 
-_LINE_COLS = ("plan_override", "actual_override", "container_cap", "priority", "updated_at")
+_LINE_COLS = ("plan_override", "actual_override", "container_cap", "priority", "plan_approved", "updated_at")
 
 
 def _rekey_line_daily(db: Session, units: list[int], h: date, last: date, pb: dict, pa: dict,
@@ -736,6 +736,10 @@ def _rekey_line_daily(db: Session, units: list[int], h: date, last: date, pb: di
                 moves.append(((u0, d, qk0, wc0, lk0), (u1, d, qk1, wc1, lk1), pid))
     if not moves:
         return idx
+    # …and the lines' plan requests («Reja so'rovi») with them
+    from app.services import plan_requests
+    counts["pp_plan_requests"] += plan_requests.follow(
+        db, {s: t for s, t, _p in moves}, units, h, last)
     srcs = {s for s, _t, _p in moves}
     carry = {}
     for s, t, pid in moves:
@@ -744,7 +748,8 @@ def _rekey_line_daily(db: Session, units: list[int], h: date, last: date, pb: di
             continue
         carry[t] = {c: getattr(row, c) for c in _LINE_COLS}
         if pid in joined and any(getattr(row, c) is not None
-                                 for c in ("plan_override", "actual_override", "container_cap", "priority")):
+                                 for c in ("plan_override", "actual_override", "container_cap", "priority",
+                                           "plan_approved")):
             named.append(_named("hidden_typed", id=pid, day=s[1].isoformat(), unit=t[0]))
         db.delete(row)
         idx.pop(s)

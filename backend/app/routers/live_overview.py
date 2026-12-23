@@ -140,14 +140,16 @@ def _plan_inputs(db: Session, unit_ids: list, day: date, cells_rows: list):
         for lo in by_line.get(uid, []):
             per_line[(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
                 sap_qty.on_day(sq, uid, lo.date), lo.qty_key,
-                lo.plan_override, lo.actual_override)
+                lo.plan_override, lo.actual_override, lo.plan_approved)
             if lo.updated_at is not None and (updated is None or lo.updated_at > updated):
                 updated = lo.updated_at
         # a line whose «SAP» mark locks reads its own SAP ПЛАН (`sap_qty`)
         per_line = sap_qty.apply_lines(
             sap_qty.lock_eras(db).get(uid, {}), ups, per_line,
             {(d.work_center, d.sap_code, d.date): (d.plan_qty, d.sap_by_op)
-             for d in by_daily.get(uid, [])})
+             for d in by_daily.get(uid, [])},
+            approved={(lo.work_center, lo.qty_key, lo.date, lo.line_key): lo.plan_approved
+                      for lo in by_line.get(uid, []) if lo.plan_approved is not None})
         pm, am = line_minutes(lines_by_key, shared, per_line, _SEC_PER_MIN, sap_off)
         pg, ag = line_minutes_by_group(lines_by_key, shared, per_line, _SEC_PER_MIN,
                                        sap_off, wc_group.line_groups(ups))

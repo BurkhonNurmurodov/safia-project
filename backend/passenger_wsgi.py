@@ -160,6 +160,7 @@ try:
         add_pp_product_auto_fill,
         add_pp_line_container_cap,
         add_pp_line_priority,
+        add_pp_line_plan_approved,
         add_pp_product_archive_columns,
         add_pp_product_uom,
         add_assessment_answer_columns,
@@ -434,6 +435,8 @@ try:
     haccp_own_guide_link()
     from app.startup import haccp_material_rename
     haccp_material_rename()
+    from app.startup import special_roles_by_hand_gone
+    special_roles_by_hand_gone()
     from app.startup import material_views_backfill
     material_views_backfill()
     from app.startup import sap_page_to_production_app
@@ -680,6 +683,7 @@ try:
     add_pp_product_auto_fill()
     add_pp_line_container_cap()
     add_pp_line_priority()
+    add_pp_line_plan_approved()
     add_pp_product_archive_columns()
     add_pp_product_uom()
     add_assessment_answer_columns()

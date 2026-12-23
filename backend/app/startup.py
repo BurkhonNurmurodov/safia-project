@@ -6903,6 +6903,21 @@ def add_pp_line_priority() -> None:
     _ensure_columns(_PP_LINE_PRIORITY_DDL, "pp_line_daily.priority")
 
 
+_PP_LINE_APPROVED_DDL = (
+    ("pp_line_daily", (("plan_approved", "NUMERIC(14, 4)"),), None),
+)
+
+
+def add_pp_line_plan_approved() -> None:
+    """2026-12-23: «Reja so'rovi» — the plan an admin approved for a line whose
+    ПЛАН is the SAP file's (`pp_line_daily.plan_approved`, services/
+    plan_requests). NULL on every existing row = the file answers. Pure DDL,
+    idempotent, FATAL on failure like `add_pp_line_priority`: every read of the
+    overlay selects this column. Its table `pp_plan_requests` is new, so
+    `create_all` makes it."""
+    _ensure_columns(_PP_LINE_APPROVED_DDL, "pp_line_daily.plan_approved")
+
+
 _PP_PRODUCT_ARCHIVE_DDL = (
     ("pp_products", (("archived_at", "TIMESTAMPTZ"),
                      ("archived_by", "VARCHAR"),
@@ -18615,6 +18630,68 @@ def equipment_setup_role() -> None:
         db.close()
 
 
+SPECIAL_BY_HAND_FLAG = "oneshot:special_roles_by_hand_dec23"
+SPECIAL_BY_HAND_BEFORE = datetime(2026, 12, 23, 7, 30, tzinfo=timezone.utc)   # when the operator said it
+
+
+def special_roles_by_hand_gone() -> None:
+    """2026-12-23, the operator, on «Qo'lda yaratilgan» of «Maxsus rollar», now
+    that a guest's position comes from Verifix: «you can remove the ones made by
+    hand», and of the ones that carry permissions, «Delete those too». Every
+    hand-made role that stood when they said it is deleted with its members and
+    its capabilities, so its holders lose what only it gave them. One made since
+    is left alone. The report and «Jurnal» name each role, who held it and every
+    capability — the only record left, enough to give it again. Once
+    (`SPECIAL_BY_HAND_FLAG`)."""
+    from sqlalchemy import or_ as _or
+    from app import identity
+    from app.capabilities import _menus_follow
+    from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
+    from app.services import action_log, special_roles
+    title = "«Maxsus rollar» · qo'lda yaratilganlari"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SPECIAL_BY_HAND_FLAG})
+        if db.query(AppSetting).filter_by(key=SPECIAL_BY_HAND_FLAG).first():
+            db.rollback()
+            return
+        gone = []
+        for r in db.query(SpecialRole).filter(
+                SpecialRole.vfx_key.is_(None),
+                _or(SpecialRole.created_at.is_(None), SpecialRole.created_at < SPECIAL_BY_HAND_BEFORE),
+        ).order_by(SpecialRole.name).all():
+            caps = special_roles.role_caps(db, r.id)
+            who = [identity.profile_display_name(db, m.profile_key) or m.profile_key
+                   for m in db.query(SpecialRoleMember).filter_by(role_id=r.id).order_by(SpecialRoleMember.id)]
+            gone.append((r.id, r.name, ", ".join(who) or "hech kim", caps))
+            db.query(SpecialRoleMember).filter_by(role_id=r.id).delete()
+            db.query(SpecialRoleCap).filter_by(role_id=r.id).delete()
+            db.delete(r)
+        db.add(AppSetting(key=SPECIAL_BY_HAND_FLAG,
+                          value=f"{len(gone)} · {datetime.now(timezone.utc).isoformat()}"))
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] special roles by hand failed: {exc}")
+        _dm_report("fail", title, error=exc)
+        return
+    finally:
+        db.close()
+    for rid, name, held, caps in gone:
+        action_log.record_system("identity", "identity.special_role_deleted",
+                                 target_kind="special_role", target_id=rid, target_name=name,
+                                 details=[("name", name), ("profile", held)],
+                                 changes=[(k, v, None) for k, v in sorted(caps.items())])
+    _menus_follow(*[caps for *_x, caps in gone])
+    print(f"[startup] special roles by hand: {len(gone)} deleted")
+    _dm_report("ok", title, status=f"{len(gone)} ta rol o'chirildi",
+               rows=[("🗑", "Vakolatsiz edi", [f"{n}: {h}" for _i, n, h, c in gone if not c]),
+                     ("🔑", "Vakolati bor edi — egalari endi undan foydalana olmaydi",
+                      [f"{n}: {h} ({', '.join(f'{k} = {v}' for k, v in sorted(c.items()))})"
+                       for _i, n, h, c in gone if c])],
+               open=("Maxsus rollar", "/panel/profiles"))
+
+
 SAFETY_GUIDE_FLAG = "oneshot:safety_guide_link_dec09"
 SAFETY_GUIDE_TITLE = "mehnat muhofazasi va texnik xavfsizlik"
 SAFETY_GUIDE_PATH = "/education/guide/mehnat-muhofazasi"
@@ -21416,34 +21493,22 @@ def kitchen_medcheck_into_hr() -> None:
 
 
 # ── 23 Dec 2026 · «Tibbiy ko'rik»: can the platform block a worker's marks? ──
-# The operator's own Verifix record (employee 50958), through the API, ONCE:
-#  1. `state` back to A — the first test (v4.994.3) set P, which turned out to
-#     be «Исключен из статистики», not a block;
-#  2. `core/user$edit` `active: N` — «Закрыть доступ к системе», the operator's
-#     ruling for the block. Only `employee_id` + `active` are sent, never the
-#     login or a password.
-# `core/employee$update` CLEARS every field it is not sent, so the eight
-# clearable fields are read first and sent back as they were; the fields it
-# keeps when omitted (passport, ПИНФЛ, ИНН, …) are never sent. Claimed BEFORE
-# the writes and never retried. ⚠ TEMPORARY: delete with its two boot calls.
-VFX_ACCESS_TEST_FLAG = "oneshot:vfx_user_access_n_test_burkhon_dec23"
+# The operator's ruling: the block is «Открыть / закрыть доступ к системе», the
+# «Сотрудники» SCREEN form's action (attached to the API role 23 Dec). The public
+# API has no form for it — `core/user$edit` was refused — so this sends what the
+# screen itself sends: `POST /b/vhr/href/employee/employee_list$change_user_activation`
+# `{employee_id: [ids], state: "P"}` (close; "A" opens), read off the page's
+# code. ONCE, on the operator's own record (employee 50958), claimed before the
+# write, never retried; access is LEFT CLOSED so he can try a terminal mark.
+# ⚠ TEMPORARY: delete with its two boot calls.
+VFX_ACCESS_TEST_FLAG = "oneshot:vfx_close_access_screen_burkhon_dec23"
 VFX_TEST_EMPLOYEE = 50958                 # NURMURODOV BURXON SAMADOVICH, read on his card
-_VFX_SENT_BACK = ("first_name", "last_name", "middle_name", "phone_number",
-                  "email", "birthday", "gender", "address")
-
-
-def _vfx_state_body(cur: dict, state: str) -> tuple:
-    """(the employee$update body, "") or (None, why not)."""
-    if not str(cur.get("first_name") or "").strip() or cur.get("gender") not in ("M", "F"):
-        return None, "ism yoki jins bo'sh — yozilmadi"
-    body = {k: cur[k] for k in _VFX_SENT_BACK if cur.get(k) not in (None, "")}
-    body.update(employee_id=int(cur["employee_id"]), state=state)
-    return body, ""
+VFX_USER_ACTIVATION = "/b/vhr/href/employee/employee_list$change_user_activation"
 
 
 def _vfx_write(cl, path: str, body: dict):
-    """One write. employee$update answers 200 with an EMPTY body — a success
-    `verifix.call` would raise as bad_json."""
+    """One write. Verifix's writes answer 200 with an EMPTY body — a success
+    `verifix.call` would raise as bad_json. A page (a login screen) is not."""
     from app.services import verifix
     try:
         return verifix.call(cl, path, body)[0]
@@ -21455,12 +21520,11 @@ def _vfx_write(cl, path: str, body: dict):
 
 def vfx_access_test_burkhon() -> None:
     import html
-    import json
     import re
     from app.services import verifix
     from app.services.people import fold_name
 
-    flag, title = VFX_ACCESS_TEST_FLAG, "Verifix · bloklash sinovi (Закрыть доступ к системе)"
+    flag, title = VFX_ACCESS_TEST_FLAG, "Verifix · bloklash sinovi (Открыть / закрыть доступ к системе)"
     vid = str(VFX_TEST_EMPLOYEE)
     db = SessionLocal()
     try:
@@ -21478,61 +21542,36 @@ def vfx_access_test_burkhon() -> None:
         print(f"[startup] vfx access test skipped: {exc}")
         return
 
-    tone, status, rows, err, done = "warn", None, [], None, []
+    tone, status, rows, err, outcome = "warn", None, [], None, ""
     notes = [("👉", "Endi yuz terminalida belgi qo'ying: tushmasa — blok ishlaydi."),
-             ("↩️", "Qaytarish: xodim kartasida «…» → kirishni qayta oching.")]
+             ("↩️", "Qaytarish: xodim kartasida «…» → «Открыть доступ к системе».")]
     try:
         cfg = verifix.config(db, with_password=True)
         db.rollback()                             # no transaction held over the calls
         with verifix.client(cfg) as cl:
-            def read_one() -> dict:
-                data, _ = verifix.call(cl, "core/employee$list",
-                                       {"employee_ids": [int(vid)], "statuses": [], "npins": []})
-                got = [r for r in (data or []) if str(r.get("employee_id")) == vid]
-                if len(got) != 1:
-                    raise RuntimeError(f"employee$list gave {len(data or [])} rows for {vid}")
-                return got[0]
-
-            cur = read_one()
+            data, _ = verifix.call(cl, "core/employee$list",
+                                   {"employee_ids": [int(vid)], "statuses": [], "npins": []})
+            got = [r for r in (data or []) if str(r.get("employee_id")) == vid]
+            if len(got) != 1:
+                raise RuntimeError(f"employee$list gave {len(data or [])} rows for {vid}")
+            cur = got[0]
             if ("nurmurod" not in fold_name(cur.get("last_name"))
                     or "bur" not in fold_name(cur.get("first_name"))):
                 raise RuntimeError(f"Verifix {vid} is not the operator — nothing written")
             rows.append(("👤", "Xodim", f"{cur.get('last_name')} {cur.get('first_name')} · Verifix {vid}"))
-
-            # 1. statistics back on
-            if str(cur.get("state") or "") == "P":
-                body, why = _vfx_state_body(cur, "A")
-                if body is None:
-                    rows.append(("📊", "Statistika", f"qaytarilmadi: {why}"))
-                else:
-                    before = {k: cur.get(k) for k in _VFX_SENT_BACK}
-                    db.merge(AppSetting(key=flag + ":before",   # his own record, for a hand restore
-                                        value=json.dumps(before, ensure_ascii=False)))
-                    db.commit()
-                    _vfx_write(cl, "core/employee$update", body)
-                    after = read_one()
-                    changed = [k for k in _VFX_SENT_BACK
-                               if (after.get(k) or "") != (before.get(k) or "")]
-                    rows.append(("📊", "Statistika", f"P → {after.get('state')}"))
-                    if changed:
-                        rows.append(("⚠️", "O'zgargan maydonlar",
-                                     [f"{k}: oldin «{before.get(k) or ''}», endi «{after.get(k) or ''}»"
-                                      for k in changed]))
-                    done.append(f"state P->{after.get('state')} changed={changed}")
-            else:
-                rows.append(("📊", "Statistika", f"o'zgartirilmadi ({cur.get('state')})"))
-
-            # 2. the block: «Закрыть доступ к системе»
-            ans = _vfx_write(cl, "core/user$edit", {"employee_id": int(vid), "active": "N"})
-            uid = (ans or {}).get("user_id") if isinstance(ans, dict) else None
-            rows.append(("🔒", "Tizimga kirish", f"yopildi (user {uid or vid})"))
-            done.append(f"user$edit active=N user={uid}")
+            # the host is pinned to *.verifix.com by `verifix.config`; an absolute
+            # URL leaves the client's /b/vhr/api/v1/ base
+            ans = _vfx_write(cl, f"https://{cfg['host']}{VFX_USER_ACTIVATION}",
+                             {"employee_id": [int(vid)], "state": "P"})
+            rows.append(("🔒", "Tizimga kirish", "yopish yuborildi — Verifix 200 qaytardi"))
+            if ans not in (None, "", [], {}):
+                rows.append(("📨", "Javob", str(ans)[:200]))
         tone, status = "ok", "Yuborildi"
-        outcome = "done: " + "; ".join(done)
+        outcome = f"done: change_user_activation P answer={str(ans)[:200]}"
     except Exception as exc:
         tone, status, err = "fail", "Bajarilmadi — qayta urinilmaydi", exc
-        outcome = (f"error after [{'; '.join(done)}]: {exc}")[:400]
-        notes = notes[1:]
+        outcome = f"error: {exc}"[:400]
+        notes = []
 
     try:
         row = db.get(AppSetting, flag)

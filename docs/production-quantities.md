@@ -1824,3 +1824,46 @@ a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
 - Her days from 16.12 were re-joined once (`startup.sap_close10_raximova`, flag
   `oneshot:sap_close10_raximova_dec23`). Another unit is one more `CLOSES` entry
   — read its release times first.
+
+## «Reja so'rovi» — permission to change a SAP line's plan (2026-12-23, `services/plan_requests.py`, ADMIN-ONLY)
+
+The operator: «if the product plan is 1000 but he can make only 100 because of
+lack of materials … ask the permission to lower his plan or increase the SAP
+plan … make it visible for admins only». Asked, they ruled:
+
+- **An approval moves BOTH ПЛАН and «SAP reja»** to the asked number; the
+  file's own number stays in the request's history (and on the dialog).
+- **Admins only while it is tried** — the column, the button, the asking and
+  the answering. Brigadirs see nothing until the operator opens it.
+- **Only admins approve**, also once brigadirs may ask.
+
+**Where.** «Zagruzka fayli» · «Pozitsiyalar»: a column «Reja so'rovi» after
+«Manba» — «So'rash» on a line whose ПЛАН is the file's (`sap_locked`: the unit
+on «ПЛАН из SAP», or the line marked «SAP» on a `LOCK_UNITS` unit), «—» on
+every other line, whose ПЛАН is typed anyway (`plan_is_typed`). The dialog asks
+the new number, the reason (materials · people · equipment · order · other —
+«other» needs a comment) and shows the line's history of that day. The toolbar's
+«Reja so'rovlari · N» lists what waits across every unit in the admin's plant,
+with Approve / Reject and a note, and the last 50 answered.
+
+**How it is stored.** The request is a row of `pp_plan_requests`: asked →
+approved / rejected, `cancelled` while it waited, `withdrawn` after an approval.
+One may wait per line and day. The approved number is
+`pp_line_daily.plan_approved`, never `pp_daily`: a SAP file uploaded later
+cannot undo it. It is read only while the line is SAP-locked — by
+`pp_calc.compute_dashboard` for the page, by `sap_qty.line_row` / `apply_lines`
+for every загрузка reader — so the load, «Umumiy trud.» and the bajarish follow
+it for EVERYBODY, not only for the admin who approved. A withdrawal clears it
+and the line reads the file again (only the line's latest approval can be
+withdrawn). A closed day takes no ask, approval or withdrawal.
+
+A line renamed, re-coded or moved with its cell takes its requests along
+(`plan_requests.follow`). The row carries `plan_approved` and, for the roles
+that read the SAP columns, `sap_plan_file` (the file's number).
+
+**Not built**: no Telegram message is sent to anybody, and nothing is written
+back to SAP. **To open it to brigadirs**: widen `GET ""` and `POST ""` in
+`routers/plan_requests.py` and the column's `prodAdmin` condition in
+`pages/Production.jsx`; `decide` stays an admin's.
+
+Tests: `tests/test_plan_requests.py`.

@@ -828,6 +828,8 @@ def _build_dashboard(db: Session, manager_id: int, day: date,
             "container_cap": (float(lo.container_cap) if lo.container_cap is not None else None),
             # «Navbat» — the team's order for this line on this day, else None
             "priority": (int(lo.priority) if lo.priority is not None else None),
+            # «Reja so'rovi» — the plan approved in place of SAP's (plan_requests)
+            "plan_approved": (float(lo.plan_approved) if lo.plan_approved is not None else None),
         }
 
     quantities: dict[tuple[str, str], dict] = {}
@@ -1493,6 +1495,7 @@ def get_dashboard(
         for r in dash.get("rows") or ():
             r.pop("sap_plan_qty", None)
             r.pop("sap_actual_qty", None)
+            r.pop("sap_plan_file", None)
         totals = dash.get("totals") or {}
         for k in SAP_TOTALS_KEYS:
             totals.pop(k, None)
@@ -5297,6 +5300,10 @@ def _carry_manual_quantities(db, mid: int, before: list[dict],
     # «Nuqsonlar» keys a line's defects by the same identity (services/defects).
     from app.services import defects as _defects
     _defects.carry(db, mid, moves, since)
+    # …and its plan requests («Reja so'rovi»).
+    from app.services import plan_requests as _plan_requests
+    _plan_requests.follow(db, {(mid, None, *old): (mid, None, *new)
+                               for old, new in moves.items()}, [mid], since)
 
     # {(new identity, date): {"plan": v, "actual": v}} — what each moved line was
     # showing MANUALLY, gathered from both levels before anything is written.
@@ -5329,6 +5336,8 @@ def _carry_manual_quantities(db, mid: int, before: list[dict],
             slot["container_cap"] = r.container_cap
         if r.priority is not None:
             slot["priority"] = r.priority
+        if r.plan_approved is not None:
+            slot["plan_approved"] = r.plan_approved
         have.pop((r.qty_key, r.work_center or "", r.line_key, r.date), None)
         db.delete(r)
 
@@ -5397,6 +5406,9 @@ def _carry_manual_quantities(db, mid: int, before: list[dict],
             carried += 1
         if "priority" in vals:
             dest.priority = vals["priority"]
+            carried += 1
+        if "plan_approved" in vals:
+            dest.plan_approved = vals["plan_approved"]
             carried += 1
     return carried
 

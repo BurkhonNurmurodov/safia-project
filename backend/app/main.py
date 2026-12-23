@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, education_guides, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, kru_audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, tech_rooms, brak, equipment_clean
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, education_guides, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, kru_audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, tech_rooms, brak, equipment_clean, plan_requests
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -194,6 +194,7 @@ async def lifespan(app: FastAPI):
         add_pp_product_auto_fill,
         add_pp_line_container_cap,
         add_pp_line_priority,
+        add_pp_line_plan_approved,
         add_pp_product_archive_columns,
         add_pp_product_uom,
         add_assessment_answer_columns,
@@ -514,6 +515,8 @@ async def lifespan(app: FastAPI):
     later(haccp_own_guide_link)           # 21 Dec: «НАССР на русско-узбекском» → its OWN guide (HACCP)
     from app.startup import haccp_material_rename
     later(haccp_material_rename)          # 21 Dec: …and that material takes the guide's name (after the step above)
+    from app.startup import special_roles_by_hand_gone
+    later(special_roles_by_hand_gone)    # 23 Dec: the hand-made special roles go (once)
     from app.startup import material_views_backfill
     later(material_views_backfill)        # 23 Dec: the openings of «Materiallar» known from before they were counted
     from app.startup import sap_page_to_production_app
@@ -740,6 +743,7 @@ async def lifespan(app: FastAPI):
     later(set_gemini_model_pro)
     run(add_pp_product_auto_fill)
     run(add_pp_line_container_cap)
+    run(add_pp_line_plan_approved)
     run(add_pp_line_priority)
     run(add_pp_product_archive_columns)
     run(add_pp_product_uom)
@@ -1433,8 +1437,8 @@ async def lifespan(app: FastAPI):
     # operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
     from app.services import med_notice
     later(med_notice.send_test)
-    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix:
-    # statistics back on, access closed, never retried (docs/med-check.md; ⚠ TEMPORARY).
+    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix
+    # access closed through the screen's action, never retried (docs/med-check.md; ⚠ TEMPORARY).
     from app.startup import vfx_access_test_burkhon
     later(vfx_access_test_burkhon)
 
@@ -2000,6 +2004,7 @@ app.include_router(equipment.router)
 app.include_router(equipment_clean.router)
 # «Nuqsonlar» (/defects): a cell's brak per SKU per day (docs/defects.md).
 app.include_router(defects.router)
+app.include_router(plan_requests.router)
 # «Tasker natijalari» (/tasker-results): a Tasker department's month (docs/tasker.md).
 app.include_router(tasker_results.router)
 # «Texnologlar» (/technologists/*): the cold rooms' temperature journal (docs/technologists.md).

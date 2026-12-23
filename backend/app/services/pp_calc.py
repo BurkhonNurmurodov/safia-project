@@ -1485,6 +1485,13 @@ def compute_dashboard(
             plan_own = None
             plan_grp = False
             plan_qty = _f(q.get("sap_plan"))
+        # …unless an admin approved another plan for it on this day («Reja
+        # so'rovi», services/plan_requests): ПЛАН and «SAP reja» both read it.
+        approved = lo.get("plan_approved") if sap_line else None
+        if approved is not None:
+            plan_qty = _f(approved)
+        sap_file = (_f(q["sap_plan"]) if str(p.get("sap_code") or "").strip()
+                    and q.get("sap_plan") is not None else None)
 
         labor = p.get("labor_time")
         has_labor = labor is not None
@@ -1566,9 +1573,11 @@ def compute_dashboard(
                 # «Manba» shows its typed ПЛАН here — and the file's own number
                 # where nobody typed one (2026-12-17: Aripova Manzura's
                 # F00000563 at A0081 read «—» beside SAP's 30)
-                plan_qty if (mirror and plan_typed)
-                else (_f(q["sap_plan"]) if str(p.get("sap_code") or "").strip()
-                      and q.get("sap_plan") is not None else None)),
+                plan_qty if (approved is not None or (mirror and plan_typed)) else sap_file),
+            # the file's own number under an approved plan — what the row reads
+            # again when the approval is withdrawn
+            "sap_plan_file": sap_file,
+            "plan_approved": approved is not None,
             "sap_mirrored": mirror and plan_typed,
             "sap_actual_qty": (_f(q["sap_actual"]) if str(p.get("sap_code") or "").strip()
                                and q.get("sap_actual") is not None else None),

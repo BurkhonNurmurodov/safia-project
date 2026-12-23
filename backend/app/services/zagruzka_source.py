@@ -685,10 +685,12 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
             d, sap_qty.on_day(sq, d.manager_id, d.date))
         snap[int(d.manager_id)][(d.work_center, d.sap_code, d.date)] = (d.plan_qty, d.sap_by_op)
     per_line: dict[int, dict] = defaultdict(dict)
+    approved: dict[int, dict] = defaultdict(dict)
     for lo in db.query(
         PPLineDaily.manager_id, PPLineDaily.work_center, PPLineDaily.qty_key,
         PPLineDaily.date, PPLineDaily.line_key,
         PPLineDaily.plan_override, PPLineDaily.actual_override,
+        PPLineDaily.plan_approved,
     ).filter(
         PPLineDaily.manager_id.in_(ids),
         PPLineDaily.date >= date_from,
@@ -696,7 +698,9 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
     ).all():
         per_line[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = sap_qty.line_row(
             sap_qty.on_day(sq, lo.manager_id, lo.date), lo.qty_key,
-            lo.plan_override, lo.actual_override)
+            lo.plan_override, lo.actual_override, lo.plan_approved)
+        if lo.plan_approved is not None:
+            approved[int(lo.manager_id)][(lo.work_center, lo.qty_key, lo.date, lo.line_key)] = lo.plan_approved
     # …and a LINE whose «SAP» mark locks reads its own SAP ПЛАН, each catalog
     # span priced with the lines it had (`sap_qty.apply_lines`, 2026-12-16).
     le = sap_qty.lock_eras(db)
@@ -704,7 +708,8 @@ def _labor_inputs(db: Session, manager_ids: Iterable[int], date_from: date, date
         if le.get(mid):
             for cat, lo_d, hi_d in sp:
                 per_line[mid] = sap_qty.apply_lines(
-                    le[mid], cat.lines, per_line.get(mid, {}), snap.get(mid, {}), lo_d, hi_d)
+                    le[mid], cat.lines, per_line.get(mid, {}), snap.get(mid, {}), lo_d, hi_d,
+                    approved.get(mid))
     return prods, shared, per_line
 
 

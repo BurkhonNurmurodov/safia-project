@@ -345,7 +345,8 @@ def manba_hidden(db: Session, mid) -> bool:
 
 
 def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
-                lo: Optional[date] = None, hi: Optional[date] = None) -> dict:
+                lo: Optional[date] = None, hi: Optional[date] = None,
+                approved: Optional[dict] = None) -> dict:
     """`per_line` with every LOCKING line's ПЛАН set to ITS SAP number on the
     days it is marked — the line's own «SAP reja» (`pp_calc.line_sap`: its
     step, share, pieces, batches), 0 where the file has no row; its ФАКТ
@@ -353,7 +354,9 @@ def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
     qty_key, date): (plan_qty, sap_by_op)} from `pp_daily`; `products` the
     catalog lines in force over [lo, hi]. A per-line value is the narrowest
     level `pp_calc._line_minutes` reads, so the line's typed ПЛАН is passed
-    over and kept stored. Returns a NEW dict when it changes anything; the
+    over and kept stored. `approved` = {(work centre, qty_key, date, line_key):
+    the plan an admin approved in place of the file's} (`plan_requests`) — it
+    answers before the snapshot. Returns a NEW dict when it changes anything; the
     caller's is never written."""
     if not unit_lines:
         return per_line
@@ -383,6 +386,9 @@ def apply_lines(unit_lines: dict, products, per_line: dict, snap: dict,
                 q = line_sap({"sap_plan": float(s[0] or 0), "sap_actual": 0.0, "by_op": s[1]},
                              ops[(wc, key, lk)], key, wc, d)
                 plan = float(q.get("sap_plan") or 0)
+            ok = (approved or {}).get((wc, key, d, lk))
+            if ok is not None:
+                plan = float(ok)
             if out is None:
                 out = dict(per_line)
             _p, a = per_line.get((wc, key, d, lk), (None, None))
@@ -414,11 +420,13 @@ def shared_row(d, sap: bool) -> tuple:
     )
 
 
-def line_row(sap: bool, qty_key, plan_override, actual_override) -> tuple:
+def line_row(sap: bool, qty_key, plan_override, actual_override,
+             plan_approved=None) -> tuple:
     """The `per_line` pair (plan, actual) for one `pp_line_daily` row — None =
     not typed. On a SAP unit-day a SAP-coded line's typed ПЛАН does not count
-    (the snapshot answers); its typed ФАКТ does."""
-    plan = None if (sap and not _local(qty_key)) else plan_override
+    (the snapshot answers, or the plan an admin approved in its place —
+    `plan_requests`); its typed ФАКТ does."""
+    plan = plan_approved if (sap and not _local(qty_key)) else plan_override
     return ((float(plan) if plan is not None else None),
             (float(actual_override) if actual_override is not None else None))
 
