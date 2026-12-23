@@ -693,6 +693,9 @@ _SKIP = (
     # «Ta'lim»: a viewer opened a lesson, and the player's watch-progress
     # flush (every 15 s while a lesson plays). Telemetry, not actions.
     "/api/education/seen/",
+    # …and a reader opened a guide or a link of «Materiallar».
+    "/api/education/guides/seen/",
+    "/api/education/materials/seen/",
     "/api/education/progress",
     # «Imtihon»: every write an exam page makes lands in the sandbox table
     # and is recorded on the attempt, never as a change to a real resource;

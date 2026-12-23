@@ -92,9 +92,10 @@ def _require_admin(db: Session, payload: dict) -> None:
 MAX_MATERIAL_FILES = 10   # one request; `relay_uploads` holds the same line
 
 
-def _m_dict(m: AssessmentMaterial, targets: Optional[list[str]] = None) -> dict:
-    """`targeted` / `targets`: whether an audience was chosen and who is in it —
-    sent to the managers alone (`targets` not None), like a lesson's. `url`: a
+def _m_dict(m: AssessmentMaterial, targets: Optional[list[str]] = None, opened: int = 0) -> dict:
+    """`targeted` / `targets`: whether an audience was chosen and who is in it,
+    `opened`: how many of that audience opened it — sent to the managers alone
+    (`targets` not None), like a lesson's. `url`: a
     link material's address (None for a file). `sendable`: the bot can put it
     into a chat — a link, or a file kept as ONE archive document. A file kept
     in pieces is downloaded in a browser only."""
@@ -103,7 +104,7 @@ def _m_dict(m: AssessmentMaterial, targets: Optional[list[str]] = None) -> dict:
             "url": m.url, "sendable": bool(m.file_id or m.url),
             "created_at": _iso(m.created_at), "created_by": m.created_by,
             "updated_at": _iso(m.updated_at), "updated_by": m.updated_by,
-            **({} if targets is None else {"targeted": bool(m.targeted), "targets": targets})}
+            **({} if targets is None else {"targeted": bool(m.targeted), "targets": targets, "opened": opened})}
 
 
 def _m_targets(value) -> Optional[list[str]]:
@@ -171,15 +172,29 @@ def _m_department(value) -> Optional[str]:
 @router.get("")
 def list_materials(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """The preparation materials shown to the caller, newest first — every one
-    to the managers, with its audience and, as `default_targets`, who sees a
-    material no audience was chosen for."""
+    to the managers, with its audience, how many of it opened the material and,
+    as `default_targets`, who sees a material no audience was chosen for."""
     reader = audience.Reader(db, payload)
     rows = db.query(AssessmentMaterial).order_by(AssessmentMaterial.id.desc()).all()
     if not reader.manages:
         return {"rows": [_m_dict(m) for m in rows if reader.sees(m)], "meta": rules.meta()}
     who = audience.targets(db, [m.id for m in rows])
-    return {"rows": [_m_dict(m, who.get(m.id, [])) for m in rows], "meta": rules.meta(),
-            "default_targets": audience.default_keys(db)}
+    defaults = audience.default_keys(db)
+    opened = audience.opened_counts(db, rows, who, defaults)
+    return {"rows": [_m_dict(m, who.get(m.id, []), opened[m.id]) for m in rows], "meta": rules.meta(),
+            "default_targets": defaults}
+
+
+@router.post("/seen/{mid}")
+def mark_opened(mid: int, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """The caller opened a LINK material — its address opens in the browser, so
+    the page says so. A file's opening is recorded where the file is handed
+    over, a guide's on the guide's own page (`education_guides.guide_seen`).
+    Telemetry: kept out of the Jurnal by its path."""
+    m = _readable(db, payload, mid)
+    if m.url and not audience.guide_slug(m.url):
+        audience.record_open(db, payload, audience.subject_of(m))
+    return {"ok": True}
 
 
 @router.post("")
@@ -395,6 +410,7 @@ def delete_material(mid: int, db: Session = Depends(get_db), payload: dict = Dep
     m = _material(db, mid)
     was = {"target_id": str(m.id), "target_name": m.title,
            "details": [("department", m.department or rules.GENERAL), ("file", m.name), ("size", m.size)]}
+    audience.forget_opens(db, m)
     db.delete(m)
     db.commit()
     action_log.enrich(target_kind="assessment_material", **was)
@@ -418,8 +434,11 @@ def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depen
                .order_by(AssessmentMaterialPart.seq).all()]
         if not ids:
             raise HTTPException(status_code=404, detail={"code": "not_found", "message": "File not found."})
-        return _stream_tg_parts(ids, name=m.name, mime=mime, size=m.size)
-    return _stream_tg_file(m.file_id, name=m.name, mime=mime, download=True)
+        out = _stream_tg_parts(ids, name=m.name, mime=mime, size=m.size)
+    else:
+        out = _stream_tg_file(m.file_id, name=m.name, mime=mime, download=True)
+    audience.record_open(db, payload, audience.subject_of(m))
+    return out
 
 
 @router.post("/{mid}/send")
@@ -445,4 +464,6 @@ def send_material(mid: int, db: Session = Depends(get_db), payload: dict = Depen
     except Exception:
         _refuse(502, "send_failed", "Telegram did not accept the file — open the bot and try again.")
     action_log.enrich(target_kind="assessment_material", target_id=str(m.id), target_name=m.title)
+    if not m.url:        # inside Telegram this IS how a file is opened; a link is opened by its address
+        audience.record_open(db, payload, audience.subject_of(m))
     return {"ok": True}

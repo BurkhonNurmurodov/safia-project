@@ -18816,6 +18816,44 @@ def haccp_own_guide_link() -> None:
                              create=("okk", "НАССР на русско-узбекском"))
 
 
+MATERIAL_VIEWS_FLAG = "oneshot:material_views_backfill_dec23"
+
+
+def material_views_backfill() -> None:
+    """«Materiallar» counts who opened each material from 2026-12-23
+    (`MaterialView`). What the platform can PROVE was opened before that is
+    filled in once: a guide somebody rated or left a remark on, and a file the
+    bot sent into the reader's chat (the action register's own rows). Nothing
+    else was recorded, so nothing else is assumed. Once (`MATERIAL_VIEWS_FLAG`)."""
+    db = SessionLocal()
+    try:
+        if db.query(AppSetting).filter_by(key=MATERIAL_VIEWS_FLAG).first():
+            return
+        n = db.execute(text("""
+            INSERT INTO education_material_views (subject, profile_key, first_seen_at)
+            SELECT subject, profile_key, MIN(at) FROM (
+                SELECT slug AS subject, profile_key, created_at AS at FROM guide_ratings
+                UNION ALL
+                SELECT slug, profile_key, created_at FROM guide_notes
+                UNION ALL
+                SELECT 'material:' || m.id, a.actor_profile_key, a.created_at
+                  FROM action_logs a JOIN assessment_materials m ON a.target_id = m.id::text
+                 WHERE a.action IN ('education.material_sent', 'assessment.material_sent')
+                   AND a.outcome = 'done' AND m.url IS NULL
+            ) x
+            WHERE subject NOT LIKE 'lesson:%' AND profile_key IS NOT NULL AND profile_key NOT LIKE 'tg:%'
+            GROUP BY subject, profile_key
+            ON CONFLICT (subject, profile_key) DO NOTHING""")).rowcount
+        db.add(AppSetting(key=MATERIAL_VIEWS_FLAG, value=f"{n} · {datetime.now(timezone.utc).isoformat()}"))
+        db.commit()
+        print(f"[startup] material_views_backfill: {n} opening(s) known from before")
+    except Exception as exc:  # pragma: no cover — never block startup
+        db.rollback()
+        print(f"[startup] material_views_backfill skipped: {exc}")
+    finally:
+        db.close()
+
+
 def haccp_material_rename() -> None:
     """The material that opens the HACCP guide takes the guide's own name,
     «HACCP: sifat va oziq-ovqat xavfsizligi» (2026-12-21, the operator, on the

@@ -502,7 +502,8 @@ class AudienceTest(unittest.TestCase):
         self.r, self.a, self.g = r, a, education_guides
         self.db = self.pg.Session()
         self.db.execute(text("TRUNCATE assessment_materials, role_profiles, managers, profile_permissions, "
-                             "guide_ratings RESTART IDENTITY CASCADE"))
+                             "guide_ratings, guide_notes, education_material_views, action_logs, app_settings "
+                             "RESTART IDENTITY CASCADE"))
         self.db.add(Manager(id=5, name="Brigadir", shift=1))
         self.db.flush()
         for pid, role in ((1, "top-manager"), (2, "top-manager"), (3, "shift-manager"), (4, "guest"), (9, "admin")):
@@ -558,7 +559,68 @@ class AudienceTest(unittest.TestCase):
         self.assertEqual(out["default_targets"], ["top-manager:1", "top-manager:2"])
         mine = self.r.list_materials(db=self.db, payload=self.leader)
         self.assertNotIn("default_targets", mine)
-        self.assertFalse({"targets", "targeted"} & set(mine["rows"][0]))
+        self.assertFalse({"targets", "targeted", "opened"} & set(mine["rows"][0]))
+
+    def _opened(self):
+        self.db.expire_all()
+        return {m["title"]: m["opened"] for m in self.r.list_materials(db=self.db, payload=self.admin)["rows"]}
+
+    def test_a_material_counts_the_profiles_of_its_audience_that_opened_it(self):
+        """2026-12-23: «can we also see how many profiles opened it, like it is in Videos»."""
+        link = self._link("Havola", targets=["leader:7", "top-manager:1"])
+        self._link("Kaizen", url=GUIDE)                             # the page key's: both top-managers
+        self._link("Kaizen — liderga", url=GUIDE, targets=["leader:7"])
+        self.assertEqual(self._opened(), {"Havola": 0, "Kaizen": 0, "Kaizen — liderga": 0})
+        for who in (self.leader, self.leader, self.top, self.admin):   # twice is once; an admin looking in is not counted
+            self.r.mark_opened(link, db=self.db, payload=who)
+        self.assertEqual(self._code(self.r.mark_opened, link, db=self.db, payload=self.top2), (403, "not_your_material"))
+        # one guide, two materials: each counts its own audience
+        for who in (self.leader, self.top, self.top2, self.admin):
+            self.g.guide_seen("kundalik-kaizen", db=self.db, payload=who)
+        self.assertEqual(self._opened(), {"Havola": 2, "Kaizen": 2, "Kaizen — liderga": 1})
+        self.r.edit_material(link, body={"targets": ["leader:7"]}, db=self.db, payload=self.admin)
+        self.assertEqual(self._opened()["Havola"], 1)               # never more than see it
+
+    def test_a_file_is_opened_when_it_is_handed_over(self):
+        from app.models import MaterialView
+        from app.routers import leader_tasks
+        with mock.patch.object(self.r, "relay_uploads", side_effect=_relay):
+            mid = self.r.add_materials(parsed={"fields": {}, "files": [_Upload("a.pdf")]},
+                                       db=self.db, payload=self.admin)["rows"][0]["id"]
+        with mock.patch.object(leader_tasks, "_stream_tg_file", return_value="FILE"):
+            self.assertEqual(self.r.material_file(mid, db=self.db, payload=self.top), "FILE")
+        self.assertEqual(self._opened(), {"a": 1})
+        with mock.patch("app.telegram_bot.bot") as bot:
+            bot.send_document.side_effect = RuntimeError
+            self.assertEqual(self._code(self.r.send_material, mid, db=self.db, payload=self.top2), (502, "send_failed"))
+            self.assertEqual(self._opened(), {"a": 1})              # nothing arrived, nothing was opened
+            bot.send_document.side_effect = None
+            self.r.send_material(mid, db=self.db, payload=self.top2)
+        self.assertEqual(self._opened(), {"a": 2})
+        self.r.delete_material(mid, db=self.db, payload=self.admin)
+        self.assertEqual(self.db.query(MaterialView).count(), 0)
+
+    def test_what_was_provably_opened_before_is_filled_in_once(self):
+        from app import startup
+        from app.models import ActionLog, GuideNote, GuideRating, MaterialView
+        with mock.patch.object(self.r, "relay_uploads", side_effect=_relay):
+            mid = self.r.add_materials(parsed={"fields": {}, "files": [_Upload("a.pdf")]},
+                                       db=self.db, payload=self.admin)["rows"][0]["id"]
+        sent = dict(category="training", action="education.material_sent", source="web", target_id=str(mid))
+        self.db.add_all([
+            GuideRating(slug="kundalik-kaizen", profile_key="top-manager:1", rating=5),
+            GuideNote(slug="kundalik-kaizen", profile_key="top-manager:1", kind="idea", text="x"),
+            GuideRating(slug="lesson:3", profile_key="leader:7", rating=4),        # a video's, not a material's
+            GuideRating(slug="kundalik-kaizen", profile_key="tg:55", rating=4),    # no profile
+            ActionLog(outcome="done", actor_profile_key="top-manager:2", **sent),
+            ActionLog(outcome="error", actor_profile_key="top-manager:1", **sent),
+        ])
+        self.db.commit()
+        for _ in range(2):
+            with mock.patch.object(startup, "SessionLocal", self.pg.Session):
+                startup.material_views_backfill()
+        self.assertEqual({(v.subject, v.profile_key) for v in self.db.query(MaterialView).all()},
+                         {("kundalik-kaizen", "top-manager:1"), (f"material:{mid}", "top-manager:2")})
 
     def test_an_edit_changes_the_audience_only_when_it_sends_one(self):
         mid = self._link("Qo'llanma")

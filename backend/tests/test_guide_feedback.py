@@ -38,7 +38,7 @@ class RulesTest(unittest.TestCase):
         # asked per guide (`_guide` — `AudienceTest` in test_education_materials).
         routes = {(m, route.path): route for route in r.router.routes for m in route.methods}
         self.assertEqual(set(routes), {
-            ("GET", "/api/education/guides/access"),
+            ("GET", "/api/education/guides/access"), ("POST", "/api/education/guides/seen/{slug}"),
             ("GET", "/api/education/guides/{slug}/feedback/me"), ("POST", "/api/education/guides/{slug}/feedback"),
             ("GET", "/api/education/guides/feedback/summary"), ("GET", "/api/education/guides/{slug}/feedback"),
             ("PUT", "/api/education/guides/feedback/notes/{nid}"), ("DELETE", "/api/education/guides/feedback/notes/{nid}"),

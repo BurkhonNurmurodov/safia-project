@@ -432,6 +432,8 @@ try:
     haccp_own_guide_link()
     from app.startup import haccp_material_rename
     haccp_material_rename()
+    from app.startup import material_views_backfill
+    material_views_backfill()
     from app.startup import sap_page_to_production_app
     sap_page_to_production_app()
     from app.startup import kitchen_medcheck_into_hr

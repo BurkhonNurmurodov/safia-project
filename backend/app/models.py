@@ -6239,6 +6239,23 @@ class GuideNote(Base):
     done_by     = Column(String, nullable=True)
 
 
+class MaterialView(Base):
+    """A profile opened a «Materiallar» material (2026-12-23, the operator:
+    «can we also see how many profiles opened it, like it is in Videos») —
+    `EducationLessonView`'s twin, its FIRST opening only. `subject` is a
+    guide's slug (two materials may open one guide, like its feedback) or
+    «material:<id>» for a file or any other link
+    (`services/material_audience.subject_of`). Everybody's opening is kept; the
+    count on a card reads only the material's own audience."""
+    __tablename__ = "education_material_views"
+    __table_args__ = (UniqueConstraint("subject", "profile_key", name="uq_education_material_view"),)
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    subject       = Column(String(80), nullable=False, index=True)
+    profile_key   = Column(String(80), nullable=False, index=True)   # identity.viewer_profile_key
+    first_seen_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 # ── «Xodim kartasi» — one person's card (/people/:employee_id) ──────────────
 # Everything on the card is read from tables that already exist; this is the
 # ONE register the page adds (services/people.py, routers/people.py).

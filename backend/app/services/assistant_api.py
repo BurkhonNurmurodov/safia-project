@@ -51,6 +51,7 @@ _HIDDEN_PREFIXES = (
     "/api/ui-prefs/", "/api/boot-report", "/api/crash-report", "/bot/",
     "/api/android/", "/api/assistant/", "/api/push/", "/api/leader-proof/",
     "/api/translations", "/api/education/seen/", "/api/education/progress",
+    "/api/education/guides/seen/", "/api/education/materials/seen/",
     "/api/education/resolve", "/api/version", "/health", "/docs", "/openapi",
     # Reads that are not data: the database-dump inventory, a raw Telegram file
     # fetcher that takes any file id, the «AI kalitlari» tab, a stranger's

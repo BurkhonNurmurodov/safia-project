@@ -83,6 +83,17 @@ export default function EducationGuide() {
     return () => { live = false; };
   }, [guide, allowed, attempt]);
 
+  // Opened — once per guide, and only when it is really on screen: its card
+  // tells the managers how many profiles did (2026-12-23).
+  const opened = useRef(null);
+  useEffect(() => {
+    if (allowed !== true || doc == null || opened.current === slug) return;
+    opened.current = slug;
+    api.post(`/api/education/guides/seen/${slug}`)
+      .then(() => qc.invalidateQueries({ queryKey: ["education-materials"] }))
+      .catch(() => {});
+  }, [allowed, doc, slug, qc]);
+
   // Back to the page the guide was opened from; a guide opened from outside
   // the app (the first entry of its history) goes to «Ta'lim».
   const close = useCallback(() => {

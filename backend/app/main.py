@@ -511,6 +511,8 @@ async def lifespan(app: FastAPI):
     later(haccp_own_guide_link)           # 21 Dec: «НАССР на русско-узбекском» → its OWN guide (HACCP)
     from app.startup import haccp_material_rename
     later(haccp_material_rename)          # 21 Dec: …and that material takes the guide's name (after the step above)
+    from app.startup import material_views_backfill
+    later(material_views_backfill)        # 23 Dec: the openings of «Materiallar» known from before they were counted
     from app.startup import sap_page_to_production_app
     later(sap_page_to_production_app)     # 9 Dec: «SAP fayllari» into the Production app of a saved layout
     from app.startup import kitchen_medcheck_into_hr

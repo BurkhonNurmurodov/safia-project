@@ -215,6 +215,15 @@ def guide_access(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     return {"guides": material_audience.guides(db, reader), "other": reader.holds}
 
 
+@router.post("/seen/{slug}")
+def guide_seen(slug: str, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
+    """The caller opened the guide (2026-12-23) — its first time is kept, and
+    the managers read how many did on the guide's card. The path starts with
+    `/seen/` so the action register can leave it out, as a lesson's is."""
+    material_audience.record_open(db, payload, _guide(db, payload, slug))
+    return {"ok": True}
+
+
 @router.get("/{slug}/feedback/me")
 def my_feedback(slug: str, db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     """What this reader has given the guide so far — the form opens on it."""

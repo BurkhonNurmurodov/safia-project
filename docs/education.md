@@ -738,3 +738,33 @@ with the video lessons' own tree.
 - The Jurnal's row for an added / edited material carries how many profiles it
   is for, added and removed. `tests/test_education_materials.py`
   (`AudienceTest`, `GuideOfTest`), `tests/test_guide_feedback.py`.
+
+## How many profiles opened a material (2026-12-23)
+
+The operator, on the guides' cards: «can we also see how many profiles opened
+it, like it is in Videos currently». Beside «Kimga ko'rinadi» the managers now
+read «Ochgan: 12 ta» — on a guide's card, in the table's own sortable column and
+on a phone's row (`OpenedTag` in `MaterialList.jsx`).
+
+- **The count is of the material's OWN audience** (`opened` in the list,
+  managers only — `material_audience.opened_counts`): the profiles that see it
+  AND opened it, so it never passes «Kimga ko'rinadi». An admin looking in is
+  not counted, the lessons' rule. Everybody's first opening is kept, though
+  (`education_material_views`, `MaterialView`), so a profile picked later counts
+  with the opening it already has, and one taken out of the audience stops
+  counting.
+- **What an opening is**: a guide — its page showed it (`POST
+  /api/education/guides/seen/{slug}`, sent by `EducationGuide` once the document
+  is on screen, whatever link led there); a file — it was downloaded or the bot
+  put it into the reader's chat; any other link — its address was tapped (`POST
+  /api/education/materials/seen/{id}`). «Send to me» on a LINK is not an opening.
+  Both `/seen/` paths are telemetry: not in the Jurnal, hidden from «Yordamchi».
+- **Keyed like the feedback**: a guide by its slug (two materials opening one
+  guide share its openings, each counting its own audience), anything else by
+  «material:<id>» — those go when the material is deleted.
+- **Counted from 23 Dec 2026** (the count's hint says so). Before it nothing
+  recorded who opened a guide — the activity ping names only launcher screens.
+  What could be proved was filled in once (`startup.material_views_backfill`): a
+  guide somebody rated or left a remark on, a file the bot had sent.
+- WHO opened it is stored but not shown — the videos' «Hisobot» is where that
+  list would go. `tests/test_education_materials.py` (`AudienceTest`).

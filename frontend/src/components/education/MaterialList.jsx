@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen, MessageSquareText, Users } from "lucide-react";
+import { FolderOpen, Upload, Pencil, Trash2, Download, Send, Layers, Loader2, Info, Plus, Link2, ExternalLink, Copy, BookOpen, MessageSquareText, Users, Eye } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -63,6 +63,22 @@ function AudienceTag({ n, onOpen, short = false, className = "", T }) {
       <Users size={12} className="flex-shrink-0" aria-hidden="true" />
       <span className="truncate">{short ? (n || T.matAudOnlyAdmins) : text}</span>
     </button>
+  );
+}
+
+/** How many of those profiles opened it — the managers', beside «Kimga
+ *  ko'rinadi», like a lesson's (2026-12-23). An admin's own look is not counted
+ *  (the server's rule). Nothing on a list kept from before it was counted. */
+function OpenedTag({ n, short = false, className = "", T }) {
+  if (n == null) return null;
+  const text = fill(T.matOpenedN, { n });
+  return (
+    <span title={T.matOpenedTip} aria-label={short ? text : undefined}
+      className={`relative z-[2] inline-flex min-h-[20px] items-center gap-1.5 tabular-nums ${className}`}
+      style={{ color: n ? "var(--text-2)" : "var(--text-3)" }}>
+      <Eye size={12} className="flex-shrink-0" aria-hidden="true" />
+      <span>{short ? n : text}</span>
+    </span>
   );
 }
 
@@ -380,7 +396,8 @@ const guideOf = (r) => (r.url ? guideSlugOf(appPath(r.url)) : null);
  * Under it the guide's score from its readers (2026-12-21, `score` — the
  * stars they leave at the guide's end); to the materials' managers also the
  * remarks waiting, and the line opens them (`onFeedback`). Under that, to the
- * managers, how many profiles see it — the line opens the picker (`audience`).
+ * managers, how many profiles see it — the count opens the picker — and how
+ * many of them opened it (`audience`).
  */
 function GuideCard({ r, slug, menu, score, onFeedback, audience, T }) {
   const { lang } = useLang();
@@ -562,6 +579,9 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
     if (how === "open") {
       const path = appPath(row.url);
       if (path) navigate(path); else openExternal(row.url);
+      // Opened in the browser, so only this page knows; a guide's own page
+      // records itself (`EducationGuide`), a file where it is handed over.
+      if (!guideOf(row)) api.post(`/api/education/materials/seen/${row.id}`).catch(() => {});
       return;
     }
     if (opening) return;
@@ -603,6 +623,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
     const key = (r) => sort.k === "dept" ? `${DEPTS.indexOf(r.department)}-${newest(r)}`
       : sort.k === "title" ? r.title.toLowerCase()
       : sort.k === "size" ? (r.size || 0)
+      : sort.k === "opened" ? (r.opened || 0)
       : r.created_at || "";
     const dir = sort.d === "asc" ? 1 : -1;
     return f.map((r) => [key(r), r]).sort((a, b) => (a[0] > b[0] ? dir : a[0] < b[0] ? -dir : 0)).map((x) => x[1]);
@@ -613,7 +634,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
   const cards = useMemo(() => rows.map((r) => [r, guideOf(r)]).filter(([, slug]) => slug), [rows]);
   const tableRows = useMemo(() => rows.filter((r) => !guideOf(r)), [rows]);
 
-  const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "size" || k === "added" ? "desc" : "asc" }));
+  const onSort = (k) => setSort((s) => (s.k === k ? { k, d: s.d === "asc" ? "desc" : "asc" } : { k, d: k === "size" || k === "added" || k === "opened" ? "desc" : "asc" }));
 
   const copyLink = async (r) => {
     if (await copyText(r.url)) toast.success(T.matLinkCopied);
@@ -687,6 +708,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
               <span className="tabular-nums">{r.url ? r.name : humanSize(r.size)}</span>
               <span className="tabular-nums">{fmtDate(r.created_at)}</span>
               {audienceTag(r, { short: true, className: "py-1" })}
+              {canManage && <OpenedTag n={r.opened} short T={T} />}
             </div>
             {r.note && <p className="mt-1.5 text-xs whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{r.note}</p>}
           </div>
@@ -703,7 +725,12 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {cards.map(([r, slug]) => (
             <GuideCard key={r.id} r={r} slug={slug} menu={menu} T={T} score={scoreOf(slug)}
-              audience={audienceTag(r, { className: "self-start text-[11px]" })}
+              audience={canManage && (
+                <div className="flex flex-wrap items-center gap-x-4 text-[11px]">
+                  {audienceTag(r)}
+                  <OpenedTag n={r.opened} T={T} />
+                </div>
+              )}
               onFeedback={manages ? () => setFeedback({ slug, title: r.title }) : undefined} />
           ))}
         </div>
@@ -712,10 +739,11 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
       <TableCard icon={FolderOpen} title={T.tabMaterials}
         right={list.data ? <span className="text-xs" style={{ color: "var(--text-3)" }}>{fill(T.rowsN, { n: tableRows.length })}</span> : null}
         footer={how}
-        mobile={mobile} fixed minWidth={canManage ? 780 : 640}>
+        mobile={mobile} fixed minWidth={canManage ? 880 : 640}>
         <colgroup>
           <col style={{ width: 170 }} /><col />
           {canManage && <col style={{ width: 150 }} />}
+          {canManage && <col style={{ width: 100 }} />}
           <col style={{ width: 96 }} /><col style={{ width: 108 }} /><col style={{ width: 56 }} />
         </colgroup>
         <thead>
@@ -723,6 +751,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
             <Th label={T.colDept} k="dept" sort={sort} onSort={onSort} />
             <Th label={T.colMaterial} k="title" sort={sort} onSort={onSort} />
             {canManage && <Th label={T.matAudience} />}
+            {canManage && <Th label={T.matOpened} k="opened" sort={sort} onSort={onSort} />}
             <Th label={T.colSize} k="size" sort={sort} onSort={onSort} align="right" />
             <Th label={T.colAdded} k="added" sort={sort} onSort={onSort} />
             <Th label="" />
@@ -731,10 +760,10 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
         <tbody>
           {list.isLoading ? (
             [...Array(5)].map((_, i) => (
-              <tr key={i}><td colSpan={canManage ? 6 : 5} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
+              <tr key={i}><td colSpan={canManage ? 7 : 5} className="px-3 py-3"><div className="h-4 rounded animate-pulse" style={{ background: "var(--bg-inner)" }} /></td></tr>
             ))
           ) : empty ? (
-            <tr><td colSpan={canManage ? 6 : 5}>{emptyNode}</td></tr>
+            <tr><td colSpan={canManage ? 7 : 5}>{emptyNode}</td></tr>
           ) : tableRows.map((r) => (
             <tr key={r.id}>
               <td className="px-3 py-2"><MatDeptChip dept={r.department} T={T} /></td>
@@ -751,6 +780,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
                 </span>
               </td>
               {canManage && <td className="px-3 py-2">{audienceTag(r, { short: true })}</td>}
+              {canManage && <td className="px-3 py-2"><OpenedTag n={r.opened} short T={T} /></td>}
               <td className="px-3 py-2 text-right tabular-nums">{humanSize(r.size) || "—"}</td>
               <td className="px-3 py-2 tabular-nums" title={r.created_by ? fill(T.matAddedBy, { who: r.created_by }) : ""}>{fmtDate(r.created_at)}</td>
               <td className="px-2 py-1 text-center">{menu(r)}</td>
