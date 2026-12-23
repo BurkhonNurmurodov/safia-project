@@ -19376,7 +19376,7 @@ SAP_SET_RAXIMOVA22 = {"S00000169": 2700, "S00000176": 1500, "S00000172": 2510,
                       "S00001193": 1500, "S00000174": 1200}
 
 
-def sap_set_raximova_dec22() -> None:
+def _sap_set_raximova22(flag: str, values: dict) -> None:
     from datetime import date as _date
     from app.models import Manager, PPDaily
     from app.services import sap_k3
@@ -19385,8 +19385,8 @@ def sap_set_raximova_dec22() -> None:
     title = "SAP reja 22.12 qo'lda tuzatildi (Raximova Kamola)"
     db = SessionLocal()
     try:
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_SET_RAXIMOVA22_FLAG})
-        if db.query(AppSetting).filter_by(key=SAP_SET_RAXIMOVA22_FLAG).first():
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+        if db.query(AppSetting).filter_by(key=flag).first():
             db.rollback()
             return
         units = [m for m in db.query(Manager).all()
@@ -19395,20 +19395,20 @@ def sap_set_raximova_dec22() -> None:
         for m in units:
             for r in db.query(PPDaily).filter(
                     PPDaily.manager_id == m.id, PPDaily.date == day,
-                    PPDaily.sap_code.in_(list(SAP_SET_RAXIMOVA22))).order_by(
+                    PPDaily.sap_code.in_(list(values))).order_by(
                     PPDaily.sap_code, PPDaily.work_center):
                 was = float(r.plan_qty or 0)
-                r.plan_qty = SAP_SET_RAXIMOVA22[r.sap_code]
+                r.plan_qty = values[r.sap_code]
                 found.add(r.sap_code)
                 rows.append(("📄", f"{r.sap_code} · {r.work_center}",
-                             f"{was:g} → {SAP_SET_RAXIMOVA22[r.sap_code]:g}"))
+                             f"{was:g} → {values[r.sap_code]:g}"))
                 print(f"[startup] sap set raximova 22.12 {m.name} {r.sap_code} {r.work_center}: "
-                      f"{was:g} -> {SAP_SET_RAXIMOVA22[r.sap_code]}")
-        for code in SAP_SET_RAXIMOVA22:
+                      f"{was:g} -> {values[r.sap_code]}")
+        for code in values:
             if code not in found:
                 rows.append(("⚠️", f"{code} · 22.12", "qator topilmadi"))
                 print(f"[startup] sap set raximova 22.12 {code}: no row")
-        db.add(AppSetting(key=SAP_SET_RAXIMOVA22_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         db.commit()
         _dm_report("ok", title, status="Faqat SAP reja; SAP fakt va qo'lda kiritilganlar o'zgarmadi",
                    rows=rows)
@@ -19418,6 +19418,20 @@ def sap_set_raximova_dec22() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+def sap_set_raximova_dec22() -> None:
+    _sap_set_raximova22(SAP_SET_RAXIMOVA22_FLAG, SAP_SET_RAXIMOVA22)
+
+
+# …and three more the same day (2026-12-23): S00000175 500, F00000972 366,
+# F00002935 80 — a flag of its own, since the first five have already run.
+SAP_SET_RAXIMOVA22B_FLAG = "oneshot:sap_set_raximova_dec22_more"
+SAP_SET_RAXIMOVA22B = {"S00000175": 500, "F00000972": 366, "F00002935": 80}
+
+
+def sap_set_raximova_dec22_more() -> None:
+    _sap_set_raximova22(SAP_SET_RAXIMOVA22B_FLAG, SAP_SET_RAXIMOVA22B)
 
 
 # ── S00000155 at A1444: an order counts on its last step's date (2026-12-20) ─

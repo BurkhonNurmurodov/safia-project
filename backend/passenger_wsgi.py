@@ -1073,6 +1073,8 @@ try:
     sap_set_abdukarimov_dec21()
     from app.startup import sap_set_raximova_dec22
     sap_set_raximova_dec22()
+    from app.startup import sap_set_raximova_dec22_more
+    sap_set_raximova_dec22_more()
     from app.startup import s155_a1444_last_step
     s155_a1444_last_step()
     from app.startup import sap_order_wc_raximova

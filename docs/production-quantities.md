@@ -1796,3 +1796,8 @@ S00000176 → 1500, S00000172 → 2510, S00001193 → 1500, S00000174 → 1200.
 before → after) set `pp_daily.plan_qty` at every team of each code, and
 `sap_freeze.FROZEN` names her 22.12, so no upload or re-join writes that day
 again — «SAP fakt» included. Typed ПЛАН / ФАКТ untouched.
+
+**…and three more of that day** (2026-12-23): S00000175 → 500, F00000972 →
+366, F00002935 → 80 — `startup.sap_set_raximova_dec22_more` (flag
+`oneshot:sap_set_raximova_dec22_more`), every team of each code. A code with
+no row that day is named in the DM, never created.
