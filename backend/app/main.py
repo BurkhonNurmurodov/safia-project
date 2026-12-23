@@ -1403,6 +1403,8 @@ async def lifespan(app: FastAPI):
     later(sap_close10_raximova)                       # 23 Dec: her plan closes at 10:00 — days restated (once)
     from app.startup import artikova_doc3574_to_shift1
     later(artikova_doc3574_to_shift1)                 # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
+    from app.startup import sirojiddin_education
+    later(sirojiddin_education)                       # 23 Dec: Usmonov Sirojiddin on the shift managers' lessons and materials (once)
     from app.startup import s155_a1444_last_step
     later(s155_a1444_last_step)                       # 20 Dec: S00000155 at A1444 — an order on its last step's date (once)
     from app.startup import sap_order_wc_raximova
