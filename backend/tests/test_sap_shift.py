@@ -60,6 +60,36 @@ class OrderShifts(unittest.TestCase):
                          sap_shift.order_shifts(ops(REAL)))
 
 
+class PlanCloses(unittest.TestCase):
+    MAIN = [(str(1871823 + i), "23:25") for i in range(12)]      # the evening before
+    PREV = [("1870676", "00:40"), ("1871421", "13:38"), ("1871701", "18:36")]
+    NIGHT = [("1872171", "02:40"), ("1872300", "03:10")]
+    DUE = [("1872400", "09:44"), ("1872904", "17:27"), ("1873013", "20:41")]
+
+    def test_due_day_from_ten_is_late(self):
+        got = sap_shift.late_orders(ops(self.PREV + self.MAIN + self.NIGHT + self.DUE), 10)
+        self.assertEqual(got, {"1872904", "1873013"})
+
+    def test_a_file_taken_the_evening_before_or_that_night_loses_nothing(self):
+        self.assertEqual(sap_shift.late_orders(ops(self.PREV + self.MAIN), 10), set())
+        self.assertEqual(sap_shift.late_orders(ops(self.PREV + self.MAIN + self.NIGHT), 10), set())
+
+    def test_released_after_the_due_day_is_late(self):
+        got = sap_shift.late_orders(ops(self.MAIN + self.NIGHT + self.DUE + [("1874000", "01:30")]), 10)
+        self.assertEqual(got, {"1872904", "1873013", "1874000"})
+
+    def test_no_main_batch_cuts_nothing(self):
+        self.assertEqual(sap_shift.late_orders(ops(self.PREV + self.NIGHT + self.DUE), 10), set())
+
+    def test_the_fold_drops_it_at_every_team(self):
+        from app.routers.production import _scoped_faza
+        o = ops(self.MAIN + self.NIGHT + self.DUE, "B0823")
+        sku = {x["order"]: "S00000172" for x in o}
+        for hour, n in ((None, 17), (10, 15)):
+            self.assertEqual(len(_scoped_faza(o, sku, {}, [object()], {"B0823"},
+                                              {"S00000172"}, closes=hour)), n)
+
+
 class Fold(unittest.TestCase):
     SKU = {o: "F00000257" for o, _m in REAL}
 

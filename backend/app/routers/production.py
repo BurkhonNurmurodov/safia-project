@@ -3337,7 +3337,7 @@ def _sap_scope_of(cat) -> tuple:
 def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
                  products, own_wcs: set, catalog_skus: set,
                  exclude: set = frozenset(), drop_k3: bool = False,
-                 shift=None) -> list[tuple]:
+                 shift=None, closes: Optional[int] = None) -> list[tuple]:
     """Фаза operations cut to one unit and joined to their SKU, ready for
     `pp_calc.faza_quantities`.
 
@@ -3365,7 +3365,11 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     with its other-shift pair, an operation whose order belongs to the other
     shift by its release batch (`sap_shift.order_shifts` — the due day's
     morning batch = shift 2, the rest shift 1; 2026-12-21, Niyozov Izzatilla ·
-    Olishev Islom). An order whose shift cannot be told is kept."""
+    Olishev Islom). An order whose shift cannot be told is kept.
+
+    `closes` (an hour) leaves out every order released on the due day from that
+    hour on, at all the unit's teams (`sap_shift.late_orders`; 2026-12-23,
+    Raximova Kamola's plan closes at 10:00)."""
     if not products:
         return []
     faza_ops = sap_order_wc.apply(faza_ops)       # an order pinned to a team
@@ -3374,6 +3378,7 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
               if not sap_k3.is_k3(op.get("name"))} if drop_k3 else set())
     out = []
+    own_ops = []
     for op in faza_ops:
         if own_wcs and op["wc"] not in own_wcs:   # not this brigadir's work center
             continue
@@ -3389,11 +3394,15 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
             s = by_batch.get(str(op["order"]))               # shift's batch
             if s is not None and s != shift.shift:          # (sap_shift)
                 continue
+        own_ops.append(op)
         # a lone A1231 step's finish-day copy is the PAIR's figure, so it is
         # handed no step (`pp_calc.LONE_STEP_FROM`)
         out.append((sku, op["wc"], op["order"], op["plan"],
                     order_deliv.get(op["order"], 0.0),
                     None if op.get("pair") else op.get("op"), op.get("split")))
+    if closes is not None:
+        late = sap_shift.late_orders(own_ops, closes)
+        out = [t for t in out if str(t[2]) not in late]
     return out
 
 
@@ -3486,7 +3495,8 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
     faza_agg = faza_quantities(_scoped_faza(faza_ops, order_sku, order_deliv,
                                            products, own_wcs, catalog_skus, exclude,
                                            sap_k3.applies(db, manager_id, day),
-                                           sap_shift.unit_shift(db, manager_id, day)), day)
+                                           sap_shift.unit_shift(db, manager_id, day),
+                                           sap_shift.closes_at(db, manager_id, day)), day)
 
     updated = 0
     if faza_agg and not pp_sap_counts(day):
@@ -3938,7 +3948,8 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
         agg = faza_quantities(_scoped_faza(
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
             _moved_out_exclude(db, manager_id, day, products),
-            sap_k3.applies(db, manager_id, day), scope), day)
+            sap_k3.applies(db, manager_id, day), scope,
+            sap_shift.closes_at(db, manager_id, day)), day)
         n = 0
         if zero_missing and scope is not None:
             for row in db.query(PPDaily).filter(

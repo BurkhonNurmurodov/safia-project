@@ -21552,3 +21552,62 @@ def vfx_access_test_burkhon() -> None:
             bot.send_message(REPORT_CHAT_BURKHON, html.unescape(re.sub(r"<[^>]+>", "", msg)))
     except Exception as exc:
         print(f"[startup] vfx access test DM not delivered: {exc}")
+
+
+# ── Raximova Kamola: her plan for a day closes at 10:00 (2026-12-23) ─────────
+# `sap_shift.CLOSES`: an order SAP released on its due day from 10:00 is shift
+# 2's and is no longer added to her «SAP reja». Her days from 16.12 are
+# re-joined once — the SAP columns only; 22.12 is frozen (`sap_freeze`) and
+# keeps its hand-set numbers. DM'd per day, before → after.
+SAP_CLOSE_RAXIMOVA_FLAG = "oneshot:sap_close10_raximova_dec23"
+
+
+def sap_close10_raximova() -> None:
+    from datetime import timedelta as _td
+    from sqlalchemy import func as _f
+    from app.models import Manager, PPDaily
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog, sap_shift
+
+    title = "SAP reja: soat 10:00 dan keyingi buyurtmalar qo'shilmaydi (Raximova Kamola)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SAP_CLOSE_RAXIMOVA_FLAG})
+        if db.query(AppSetting).filter_by(key=SAP_CLOSE_RAXIMOVA_FLAG).first():
+            db.rollback()
+            return
+        last = datetime.now(timezone.utc).date() + _td(days=1)
+        units = [m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()
+                 if sap_shift.closes_at(db, m.id, last) is not None]
+
+        def totals(mid) -> dict:
+            return {d: float(t or 0) for d, t in db.query(
+                PPDaily.date, _f.sum(PPDaily.plan_qty)).filter(
+                PPDaily.manager_id == mid, PPDaily.date >= sap_shift.FROM).group_by(PPDaily.date)}
+
+        rows = []
+        for m in units:
+            before = totals(m.id)
+            pairs: set = set()
+            d = sap_shift.FROM
+            while d <= last:
+                pairs |= _sap_pairs(pp_catalog.at(db, m.id, d).lines)
+                d += _td(days=1)
+            res = _rejoin_lines(db, m.id, pairs, since=sap_shift.FROM, commit=False, force=True)
+            db.flush()
+            after = totals(m.id)
+            rows += [("📄", f"{d:%d.%m}", f"{before.get(d, 0):,.0f} → {after[d]:,.0f}")
+                     for d in sorted(after) if abs(after[d] - before.get(d, 0)) > 0.5]
+            print(f"[startup] sap close10 {m.name}: {res}")
+        if not units:
+            rows.append(("⚠️", "Raximova Kamola", "bo'lim topilmadi"))
+        db.add(AppSetting(key=SAP_CLOSE_RAXIMOVA_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        _dm_report("ok", title, status="16.12 dan; 22.12 qulflangan; qo'lda kiritilganlar o'zgarmadi",
+                   rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] sap close10 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()

@@ -1393,6 +1393,8 @@ async def lifespan(app: FastAPI):
     later(sap_set_raximova_dec22)                     # 22 Dec: five of Raximova Kamola's codes set by hand (once)
     from app.startup import sap_set_raximova_dec22_more
     later(sap_set_raximova_dec22_more)                # 22 Dec: three more of her codes (once)
+    from app.startup import sap_close10_raximova
+    later(sap_close10_raximova)                       # 23 Dec: her plan closes at 10:00 — days restated (once)
     from app.startup import s155_a1444_last_step
     later(s155_a1444_last_step)                       # 20 Dec: S00000155 at A1444 — an order on its last step's date (once)
     from app.startup import sap_order_wc_raximova

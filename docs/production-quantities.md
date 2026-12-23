@@ -1801,3 +1801,26 @@ again — «SAP fakt» included. Typed ПЛАН / ФАКТ untouched.
 366, F00002935 → 80 — `startup.sap_set_raximova_dec22_more` (flag
 `oneshot:sap_set_raximova_dec22_more`), every team of each code. A code with
 no row that day is named in the DM, never created.
+
+## Raximova Kamola's plan for a day CLOSES at 10:00 (2026-12-23, `sap_shift.CLOSES`)
+
+The operator, on her «SAP reja» filling with shift 2's orders: «for today's
+plan after 10:00 do not add, even after renewing the sap plan». Her orders for
+a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
+~04:20 that night; from 16 to 22.12 the ones released later on the due day
+(17:20–18:00, 20:35–21:03, and 13:28–13:52 on 22.12) were shift 2's.
+
+- An order SAP RELEASED on its due day from 10:00 — or later still — is left
+  out at ALL her teams, its «Поставлено» with it («SAP fakt»), whichever upload
+  brings it. It is the release time that decides, not the hour of the upload:
+  a correction to one of her earlier orders still comes in.
+- **The due day is told by the main batch** (`late_orders`): the run of orders
+  with the most releases from 20:00, at least `MAIN_MIN` = 10. Only what comes
+  after it is the due day's, so a file taken the evening before or that night
+  loses nothing, and a day with no main batch in hand is not cut.
+- Kamolova Nargiza (shift 2, shares B0821 · B0826 · B0828 · B1861) is NOT cut.
+- Against the eight 22.12 numbers set by hand the rule gives seven exactly;
+  S00000172 reads 2790, set 2510. 22.12 stays frozen as set.
+- Her days from 16.12 were re-joined once (`startup.sap_close10_raximova`, flag
+  `oneshot:sap_close10_raximova_dec23`). Another unit is one more `CLOSES` entry
+  — read its release times first.

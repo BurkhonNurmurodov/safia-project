@@ -73,9 +73,9 @@ def _minutes(made) -> int | None:
     return h * 60 + m if 0 <= h <= 23 and 0 <= m <= 59 else None
 
 
-def order_shifts(ops: list[dict]) -> dict:
-    """{order: 1 | 2} for the orders of ONE due day whose shift can be told
-    (see the module text); an order left out is kept by both shifts."""
+def _runs(ops: list[dict]) -> list:
+    """The orders of ONE due day by number, cut into calendar days:
+    [[(order, minutes), …], …]. An order with no time or number is left out."""
     seen: dict = {}
     for op in ops:
         o = str(op.get("order") or "")
@@ -90,6 +90,13 @@ def order_shifts(ops: list[dict]) -> dict:
             runs.append([])
         runs[-1].append((o, m))
         prev = m
+    return runs
+
+
+def order_shifts(ops: list[dict]) -> dict:
+    """{order: 1 | 2} for the orders of ONE due day whose shift can be told
+    (see the module text); an order left out is kept by both shifts."""
+    runs = _runs(ops)
     if len(runs) < 2:
         return {}
     last = runs[-1]
@@ -98,6 +105,42 @@ def order_shifts(ops: list[dict]) -> dict:
     for o, m in last:
         out[o] = 2 if due_day and m >= MORNING_HOUR * 60 else 1
     return out
+
+
+# ── A unit whose day's plan CLOSES at an hour (2026-12-23) ────────────────────
+# The operator, on Raximova Kamola (shift 1): «for today's plan after 10:00 do
+# not add, even after renewing the sap plan». An order SAP released on its due
+# day from that hour — or later still — is never hers, whichever upload brings
+# it; her earlier orders go on being corrected by every upload. At ALL her
+# teams: shift 2's orders reach ones no shift-2 unit here holds (B0823, B0914).
+CLOSES: dict = {("Raximova Kamola", "Рахимова Камола"): 10}   # names → hour
+MAIN_FROM_HOUR = 20    # the evening-before batch her plan is released in …
+MAIN_MIN = 10          # … is at least this many orders
+
+
+def closes_at(db: Session, manager_id, day: date) -> int | None:
+    """The hour this unit's plan for `day` closes at, None when it does not."""
+    if day is None or day < FROM:
+        return None
+    return next((h for names, h in CLOSES.items() if named(db, manager_id, names)), None)
+
+
+def late_orders(ops: list[dict], hour: int) -> set:
+    """The orders released after ONE due day's plan closed at `hour`.
+
+    The due day is told by the MAIN batch, released the evening before (21:00 …
+    23:30, ~50 orders): the run (`WRAP_MIN`) with the most releases from
+    `MAIN_FROM_HOUR`. The run after it is the due day — late from `hour` on —
+    and any run after that is later still. So a file taken the evening before
+    or that night, which holds no due-day release yet, loses nothing; nor does
+    a day with no main batch in hand."""
+    runs = _runs(ops)
+    main = [sum(m >= MAIN_FROM_HOUR * 60 for _o, m in run) for run in runs]
+    if not main or max(main) < MAIN_MIN:
+        return set()
+    after = runs[main.index(max(main)) + 1:]
+    return ({o for o, m in after[0] if m >= hour * 60}
+            | {o for run in after[1:] for o, _m in run}) if after else set()
 
 
 def partner_ids(db: Session, manager_id) -> tuple[int | None, list]:
