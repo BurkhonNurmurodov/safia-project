@@ -41,6 +41,8 @@ from app.models import Manager, PPLineDaily, PPPlanRequest
 from app.services import idle_lock, pp_catalog, sap_qty
 from app.services.pp_calc import is_local_key, line_keys, daily_key
 
+# Picked from a list until 4.1004 the same day; since then the comment alone says
+# why («the comments are enough») and a change is stored as «other».
 REASONS = ("materials", "people", "equipment", "order", "other")
 ASKED, APPROVED, REJECTED, CANCELLED, WITHDRAWN = (
     "asked", "approved", "rejected", "cancelled", "withdrawn")
@@ -98,9 +100,10 @@ def _set_approved(db: Session, r: PPPlanRequest, value: Optional[float]) -> None
 
 
 def change(db: Session, mid: int, day: date, key: str, wc: str, lk: str, want: float,
-           reason: str, comment: Optional[str], shown: dict, by: str,
-           by_key: Optional[str]) -> PPPlanRequest:
-    """Change the line's plan, at once, and record it. `shown` = the page's own
+           comment: Optional[str], shown: dict, by: str,
+           by_key: Optional[str], reason: str = "other") -> PPPlanRequest:
+    """Change the line's plan, at once, and record it with the comment that says
+    why (`reason` comes from a tab still showing the old list only). `shown` = the page's own
     row for the line (`plan_qty`, `sap_plan_file`, `labor_time`), read by the
     caller. Commits."""
     if want is None or not math.isfinite(want) or want < 0 or want > MAX_QTY:
@@ -334,7 +337,8 @@ def register(db: Session, unit_ids: Optional[list], view_: str, *, units=(), sta
     word = q.strip()
     if word:
         rows = rows.filter(or_(*(c.icontains(word, autoescape=True) for c in (
-            PPPlanRequest.name, PPPlanRequest.sap_code, PPPlanRequest.work_center))))
+            PPPlanRequest.name, PPPlanRequest.sap_code, PPPlanRequest.work_center,
+            PPPlanRequest.comment))))
     total = rows.count()
     got = (rows.order_by(PPPlanRequest.id if view_ == "waiting" else PPPlanRequest.id.desc())
            .offset((page - 1) * size).limit(size).all())
@@ -367,7 +371,8 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
     changed twice is one changed product, and one taken back is none. Products
     are weighed in MINUTES (Трудоемкость × quantity ÷ 60): a kilogram and a
     piece are never added together. A line with no Трудоемкость is counted in
-    `lines` / `down` / `up` and in no minute (`no_labor` says how many)."""
+    `lines` / `down` / `up` and in no minute (`no_labor` says how many).
+    `comments` = why, in the brigadir's own words: the five newest."""
     who, rows = _scope(db, unit_ids, units, shift)
     rows = rows.filter(PPPlanRequest.status.in_(APPLIED))
     if since:
@@ -384,15 +389,20 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
                 or abs(new - sap) < 1e-6):
             continue        # taken back, or the last number IS SAP's: nothing differs
         u = out.setdefault(r.manager_id, {"lines": 0, "down": 0, "up": 0, "no_labor": 0,
-                                          "sap_min": 0.0, "new_min": 0.0, "reasons": {}})
+                                          "sap_min": 0.0, "new_min": 0.0, "reasons": {},
+                                          "comments": []})
         u["lines"] += 1
         u["down" if new < sap else "up"] += 1
-        u["reasons"][r.reason] = u["reasons"].get(r.reason, 0) + 1
+        u["reasons"][r.reason] = u["reasons"].get(r.reason, 0) + 1    # a tab from before 4.1004
+        if r.comment and r.comment not in u["comments"]:
+            u["comments"].insert(0, r.comment)      # the newest first
         labor = _labor(db, r, kept)
         if labor is None:
             u["no_labor"] += 1
         else:
             u["sap_min"] += labor * sap / 60.0
             u["new_min"] += labor * new / 60.0
+    for u in out.values():
+        del u["comments"][5:]
     return {"rows": [{**w, **out[w["id"]]} for w in who if w["id"] in out], "units": who,
             "waiting": waiting_count(db, unit_ids)}

@@ -8,10 +8,9 @@ import { ArrowRight, ClipboardPen, Clock, Undo2 } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import Field from "../ui/FormField";
-import StyledSelect from "../ui/StyledSelect";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
-import { REASONS, INK, ICON, num, day, when, diffOf, pctText } from "./planRequestUtil";
+import { INK, ICON, num, day, when, diffOf, pctText, whyOf } from "./planRequestUtil";
 
 
 const inputCls = "w-full px-3 py-2 text-sm max-md:text-base rounded-xl outline-none";
@@ -61,7 +60,7 @@ function RequestCard({ r, act, judge, busy, canWithdraw }) {
         </span>
       </div>
       <div className="text-xs leading-relaxed" style={{ color: "var(--text-2)" }}>
-        {t(`production.planReq.reason.${r.reason}`)}{r.comment ? ` — ${tx(r.comment)}` : ""}
+        {whyOf(r, t, tx)}
       </div>
       <div className="text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
         <div>{t("production.planReq.askedBy")}: {tl(r.asked_by || "—")} · {when(r.asked_at)}</div>
@@ -108,7 +107,6 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   const { t } = useLang();
   const { tx } = useTranslit();
   const [want, setWant] = useState("");
-  const [reason, setReason] = useState("materials");
   const [comment, setComment] = useState("");
   // Only the line's newest change can be taken back.
   const newest = requests.find((r) => r.status === "approved" || r.status === "withdrawn")?.id;
@@ -116,7 +114,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   const value = raw === "" ? null : Number(raw);
   const badNumber = raw !== "" && !(Number.isFinite(value) && value >= 0);
   const same = value != null && !badNumber && Math.abs(value - Number(row.plan_qty || 0)) < 1e-6;
-  const needComment = reason === "other" && !comment.trim();
+  const needComment = !comment.trim();
   const canAsk = dayOpen;
   const next = value == null || badNumber ? null : diffOf(row.sap_plan_file, value);
   const fact = (label, v) => (
@@ -135,7 +133,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
           {canAsk && (
             <Button loading={asking} disabled={value == null || badNumber || same || needComment}
               onClick={() => ask({ sap_code: row.qty_key, work_center: row.work_center,
-                                   line_key: row.line_key, want: value, reason, comment })}>
+                                   line_key: row.line_key, want: value, comment: comment.trim() })}>
               {t("production.planReq.send")}
             </Button>
           )}
@@ -153,13 +151,10 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
             <input className={`${inputCls} tabular-nums`} style={inputStyle} value={want} inputMode="decimal"
               aria-label={t("production.planReq.want")} onChange={(e) => setWant(e.target.value)} />
           </Field>
-          <Field label={t("production.planReq.why")} required>
-            <StyledSelect value={reason} onChange={setReason} ariaLabel={t("production.planReq.why")}
-              options={REASONS.map((k) => ({ value: k, label: t(`production.planReq.reason.${k}`) }))} />
-          </Field>
-          <Field label={t("production.planReq.comment")} required={reason === "other"}>
+          <Field label={t("production.planReq.comment")} required>
             <textarea className={`${inputCls} resize-y`} style={inputStyle} rows={2} maxLength={500} value={comment}
-              aria-label={t("production.planReq.comment")} onChange={(e) => setComment(e.target.value)} />
+              aria-label={t("production.planReq.comment")} placeholder={t("production.planReq.commentHint")}
+              onChange={(e) => setComment(e.target.value)} />
           </Field>
         </>
       )}

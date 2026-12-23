@@ -41,7 +41,7 @@ class ChangeBody(BaseModel):
     work_center: str
     line_key: str
     want: float
-    reason: str
+    reason: str = "other"         # only a tab from before 4.1004 sends one
     comment: Optional[str] = None
 
 
@@ -75,7 +75,7 @@ def _log(r: PPPlanRequest, change: tuple) -> None:
         unit_id=r.manager_id, day=r.date,
         details=[("date", str(r.date)), ("sap_code", r.sap_code),
                  ("work_center", r.work_center), ("line", r.line_key),
-                 ("reason", r.reason), ("status", r.status)],
+                 ("comment", r.comment), ("status", r.status)],
         changes=[change])
 
 
@@ -132,8 +132,8 @@ def change(body: ChangeBody, manager_id: Optional[int] = Query(None),
     key = (body.sap_code, body.work_center, body.line_key)
     shown = next((r for r in rows
                   if (r["qty_key"], r["work_center"], r["line_key"]) == key), {})
-    r = _run(lambda: svc.change(db, mid, day, *key, body.want, body.reason, body.comment,
-                                shown, _actor(payload), viewer_profile_key(db, payload)))
+    r = _run(lambda: svc.change(db, mid, day, *key, body.want, body.comment, shown,
+                                _actor(payload), viewer_profile_key(db, payload), body.reason))
     _log(r, ("plan", float(r.plan_was), float(r.plan_want)))
     return {"status": "ok", "id": r.id}
 

@@ -131,7 +131,7 @@ class Api(unittest.TestCase):
     def _ask(self, want=100, code="S1", **kw):
         r = self._row(code)
         body = {"date": str(D), "sap_code": r["qty_key"], "work_center": "A1",
-                "line_key": r["line_key"], "want": want, "reason": "materials", **kw}
+                "line_key": r["line_key"], "want": want, "comment": "xomashyo yo'q", **kw}
         return self.c.post("/api/production/plan-requests?manager_id=1", json=body)
 
     def _post(self, rid, what, **body):
@@ -222,8 +222,9 @@ class Api(unittest.TestCase):
             return r.status_code, r.json()["detail"]
         self.assertEqual(code(self._ask(1000)), (400, "same_plan"))
         self.assertEqual(code(self._ask(-1)), (400, "bad_qty"))
-        self.assertEqual(code(self._ask(reason="other")), (400, "comment_required"))
+        self.assertEqual(code(self._ask(comment="  ")), (400, "comment_required"))
         self.assertEqual(code(self._ask(code="")), (409, "plan_is_typed"))   # code-less line
+        self.assertEqual(self._ask(comment=None, reason="people").status_code, 200)   # an old tab
 
     def test_a_unit_off_the_switch_types_its_plan(self):
         from app.models import AppSetting
@@ -234,14 +235,13 @@ class Api(unittest.TestCase):
 
     # ── the report ───────────────────────────────────────────────────────
     def test_the_report_counts_a_line_once_by_its_latest(self):
-        self._ask(1500, reason="order")
+        self._ask(1500, comment="buyurtma")
         self._ask(100)
         r = self._report()
         self.assertEqual([(x["id"], x["lines"], x["down"], x["up"], x["sap_min"], x["new_min"],
-                           x["reasons"], x["no_labor"]) for x in r],
-                         [(1, 1, 1, 0, 1000.0, 100.0, {"materials": 1}, 0)])
-        self.assertEqual(self._report(reason="order"), [])     # its latest reason is another
-        self.assertEqual(len(self._report(reason="materials", shift=1, manager_id=1,
+                           x["comments"], x["no_labor"]) for x in r],
+                         [(1, 1, 1, 0, 1000.0, 100.0, ["xomashyo yo'q"], 0)])
+        self.assertEqual(len(self._report(shift=1, manager_id=1,
                                           date_from=str(D), date_to=str(D))), 1)
         for off in ({"shift": 2}, {"manager_id": 2}, {"date_from": "2027-01-01"},
                     {"date_to": "2026-01-01"}, {"factory": 999}):
@@ -291,7 +291,7 @@ class Api(unittest.TestCase):
         self.assertEqual(([r["id"] for r in w["rows"]], w["total"], w["can_decide"], w["can_undo"]),
                          ([second, first], 2, True, True))
         self.assertEqual(w["units"], [{"id": 1, "name": "Suvonov Elshod", "shift": 1}])
-        for n, params in ((2, {"q": "tor"}), (0, {"q": "%"}), (0, {"reason": "people"}),
+        for n, params in ((2, {"q": "tor"}), (2, {"q": "XOMASHYO"}), (0, {"q": "%"}), (0, {"reason": "people"}),
                           (0, {"manager_id": 2}), (0, {"shift": 2}), (2, {"shift": 1}),
                           (0, {"date_from": "2027-01-01"}), (0, {"status": "withdrawn"}),
                           (0, {"factory": 999})):

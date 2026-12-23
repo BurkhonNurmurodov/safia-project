@@ -2,7 +2,6 @@
 // (/plan-requests) share about one change.
 import { Check, Clock, Undo2, X } from "lucide-react";
 
-export const REASONS = ["materials", "people", "equipment", "order", "other"];
 export const STATUSES = ["approved", "withdrawn", "asked", "rejected", "cancelled"];
 export const INK = {
   asked: "var(--status-warn)", approved: "var(--status-ok)", rejected: "var(--status-bad)",
@@ -29,6 +28,13 @@ export const pctText = (p) => {
 };
 export const pctInk = (p) => (p == null ? "var(--text-4)" : Math.abs(p) < 1e-9 ? "var(--text-3)"
   : p < 0 ? "var(--status-bad)" : "var(--status-ok)");
+
+// Why the plan was changed: the comment. A change from the morning a reason was
+// still picked from a list keeps that reason in front of it.
+export const whyOf = (r, t, tx) => [
+  r.reason && !(r.reason === "other" && r.comment) ? t(`production.planReq.reason.${r.reason}`) : "",
+  r.comment ? tx(r.comment) : "",
+].filter(Boolean).join(" — ");
 
 // The server's refusal in the page's words; "" when it says nothing known.
 export const refusal = (e, t) => {
