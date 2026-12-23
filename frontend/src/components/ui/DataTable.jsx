@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
 
 // What the enclosing TableCard tells its header cells. A `pageScroll` table
@@ -198,7 +198,10 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *               / footer cells stick to Layout's <main> and must offset by its
  *               padding: `top` / `bottom: calc(var(--main-pad) * -1)`. Only
  *               for a table that fits its card's width (it never scrolls
- *               sideways).
+ *               sideways). `"fit"` is for one that does not always: it page-
+ *               scrolls while the table fits, and in a narrower card scrolls
+ *               sideways only (the header then goes with the rows) — never a
+ *               second vertical scrollbar, on the phone list either.
  *   footer    – bordered row UNDER the table for actions over the whole list
  *               (add / remove rows, a selection's bulk bar). It sits outside
  *               the scroll cap, so it stays in view however long the list is.
@@ -234,7 +237,7 @@ export default function TableCard({
   mobileMaxHeight,
   footer,
   headSize = "sm",
-  pageScroll = false,
+  pageScroll: scrollMode = false,
   head,
   collapsed = false,
   scrollRef,
@@ -261,6 +264,21 @@ export default function TableCard({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const fit = scrollMode === "fit";
+  const tableRef = useRef(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    if (!fit || !table) return undefined;
+    const box = table.parentElement;
+    const measure = () => setFits(table.offsetWidth <= box.clientWidth + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(table);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [fit, collapsed]);
+  const pageScroll = fit ? fits : scrollMode;
   const card = (
     <div ref={cardRef} className={`rounded-2xl ${pageScroll ? "overflow-clip" : "overflow-hidden"} ${detached ? "" : className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
       {head ?? (title != null && <SectionHead icon={icon} color={color} title={title} subtitle={subtitle} right={right} size={headSize} />)}
@@ -269,8 +287,9 @@ export default function TableCard({
           {toolbar}
         </div>
       )}
-      {!collapsed && <div ref={scrollRef} className={`${pageScroll ? "" : "overflow-auto"}${mobile != null ? ` ${showAt}` : ""}`} style={pageScroll ? undefined : { maxHeight }}>
+      {!collapsed && <div ref={scrollRef} className={`${pageScroll ? "" : "overflow-auto"}${mobile != null ? ` ${showAt}` : ""}`} style={pageScroll || fit ? undefined : { maxHeight }}>
         <table
+          ref={tableRef}
           className={`w-full text-xs ${fixed ? "table-fixed" : ""} ${wrap ? "" : "whitespace-nowrap"} [&_th:not(:last-child)]:border-r [&_td:not(:last-child)]:border-r [&_th]:border-[var(--border)] [&_td]:border-[var(--border)] [&_tbody_tr]:border-t [&_tbody_tr]:border-[var(--border)] ${hover ? "[&_tbody_tr:hover]:bg-[var(--bg-inner)]" : ""}`}
           style={{ color: "var(--text-1)", ...(minWidth ? { minWidth } : {}) }}
         >
@@ -278,7 +297,7 @@ export default function TableCard({
         </table>
       </div>}
       {!collapsed && mobile != null && !mobileCards && (
-        <div className={`${hideAt} overflow-y-auto`} style={{ maxHeight: mobileMaxHeight ?? maxHeight }}>
+        <div className={`${hideAt} overflow-y-auto`} style={{ maxHeight: mobileMaxHeight ?? (fit ? "none" : maxHeight) }}>
           {mobile}
         </div>
       )}

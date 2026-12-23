@@ -205,8 +205,8 @@ and `GET /plan.xlsx`. All of it went, with «Bugun»'s «Kelgusi kunlar» (the
 next six open days of the plan) and the «with no day yet» wording; the route
 now lands on «Bugun». **The plans the calendar saved (`source` «plan») stay in
 `med_plans` and nothing reads them** — not «Bugun», not the register, not
-/kelish. Kept from it: `POST /send` (the floor's «Liniyadan chiqarib,
-klinikaga») and `DELETE /plan/{id}` (taking a worker off today's trip). Before
+/kelish. Kept from it: `POST /send` (the floor's send — no button calls it
+since 2026-12-23) and `DELETE /plan/{id}` (taking a worker off today's trip). Before
 that, the calendar had a daily limit (12 a day per plant, 2 per cell, the
 setting `med_clinic`, `PUT /api/med-check/settings`) until the operator's «No
 limitations» took it out in v4.965.0; an `app_settings` row named `med_clinic`
@@ -217,9 +217,11 @@ may stand on production — nothing reads it.
 check. The screen, worst first: **«Ishda, ko'rigi yaroqsiz»** — workers who
 came to work today (the live day's stored Verifix reads, `presence` — the same
 reads /staff and «Oshxona» use, kept a minute) with no valid check and not on
-today's trip, each with **«Liniyadan chiqarib, klinikaga»** (`POST /send`: a
-«floor» plan for today; the design canvas's own wording, taken with the design
-on 2026-12-21 — it was «Klinikaga yuborish» in v4.962.0); no-date workers who came are only counted, with a link to the
+today's trip, each ONLY STATED — no button (the operator, 2026-12-23: the page
+must not say «Liniyadan chiqarib, klinikaga»; asked whether to rename it or
+remove it, removed it — so nothing on the page adds a «floor» plan any more,
+and «Bugun klinikaga» shows only sends made before; a «floor» entry there
+reads «Klinikaga yuborildi»); no-date workers who came are only counted, with a link to the
 register's «Sanasi yo'q» view (`/med-check?v=none`); calm (everybody at work
 is valid, with today's head count) or unknown (no read yet) otherwise.
 **«Bugun klinikaga»** — today's trip, each with **«Bordi»** (the «Klinikaga

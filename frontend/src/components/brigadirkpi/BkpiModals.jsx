@@ -10,7 +10,7 @@ import SegmentedToggle from "../ui/SegmentedToggle";
 import { fill } from "../../pages/brigadirsKpiText";
 import { dmy, n0, pct1 } from "../kpi/kpiUtil";
 import { Verdict } from "./BkpiTabs";
-import { howOf, ruleTextOf, statusInk } from "./bkpiUtil";
+import { howOf, isOff, ruleTextOf, statusInk } from "./bkpiUtil";
 
 function Section({ icon: Icon, title, count, children }) {
   return (
@@ -90,12 +90,15 @@ function TurnoverPart({ T, tl, tx, row, data }) {
           </Table>
         )}
       </Section>
-      <Section icon={UserMinus} title={T.leaversOf} count={n0(leavers.length)}>
+      <Section icon={UserMinus} title={T.leaversOf} count={n0(leavers.filter((p) => !isOff(p)).length)}>
         {leavers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-3)" }}>{T.noLeavers}</p> : (
           <Table head={[[T.colName], [T.colCell], [T.colJob], [T.colLeftOn], [T.colReason]]}>
             {leavers.map((p, i) => (
               <tr key={`${p.name}-${i}`}>
-                <td className="px-3 py-1.5 font-medium" style={{ color: "var(--text-1)" }}>{tl(p.name)}</td>
+                <td className="px-3 py-1.5 font-medium" style={{ color: isOff(p) ? "var(--text-3)" : "var(--text-1)" }}>
+                  {tl(p.name)}
+                  {isOff(p) && <span className="ml-2 font-normal">{T.countedReason}</span>}
+                </td>
                 <td className="px-3 py-1.5 tabular-nums">{p.code || "—"}</td>
                 <td className="px-3 py-1.5 max-w-[180px] truncate" style={{ color: "var(--text-2)" }} title={p.job || ""}>{p.job ? tx(p.job) : "—"}</td>
                 <td className="px-3 py-1.5 tabular-nums">{dmy(p.left)}</td>

@@ -18,8 +18,8 @@ jobs:
     # The shared act_runner is registered as `ubuntu-latest:host`, so jobs run
     # directly on 185.74.5.198 as `user` — the account that owns
     # /var/www/production. That is why this job needs no SSH: the deploy target
-    # is the machine the job is already running on, and the checkout
-    # authenticates to Gitea with its own read-only deploy key.
+    # is the machine the job is already running on. The code is fetched from
+    # Gitea over HTTPS with the token Gitea issues to each run.
     #
     # It DOES now carry secrets, for one narrow purpose: writing runtime API
     # keys into the untracked backend/.env (see the sync step below). Setting a
@@ -51,10 +51,17 @@ jobs:
           # The OLD ARC login (/arc-legacy). Unset secrets leave .env alone.
           ARC_USERNAME: ${{ secrets.ARC_USERNAME }}
           ARC_PASSWORD: ${{ secrets.ARC_PASSWORD }}
+          # Over HTTPS with the run's own token: Gitea's SSH port (2222) stopped
+          # answering on 23 Dec 2026 and took every deploy down with it.
+          GIT_ACCESS_TOKEN: ${{ github.token }}
+          GIT_HTTPS_URL: https://git.safiabakery.uz/Safia-Outsource/production.git
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
           cd /var/www/production
-          git fetch --prune origin main
+          git -c credential.helper= \
+              -c credential.helper='!f(){ echo username=oauth2; echo password="$GIT_ACCESS_TOKEN"; }; f' \
+              fetch "$GIT_HTTPS_URL" +main:refs/remotes/origin/main
 
           # Extracted at the commit being deployed, exactly like deploy.sh
           # below. The checkout is still at the PREVIOUSLY deployed commit at
@@ -112,10 +119,15 @@ jobs:
           # it does not depend on how completely this runner implements GitHub's
           # expression syntax.
           FORCE_RESTART_INPUT: ${{ github.event.inputs.force_restart }}
+          GIT_ACCESS_TOKEN: ${{ github.token }}
+          GIT_HTTPS_URL: https://git.safiabakery.uz/Safia-Outsource/production.git
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
           cd /var/www/production
-          git fetch --prune origin main
+          git -c credential.helper= \
+              -c credential.helper='!f(){ echo username=oauth2; echo password="$GIT_ACCESS_TOKEN"; }; f' \
+              fetch "$GIT_HTTPS_URL" +main:refs/remotes/origin/main
 
           export FORCE_RESTART=0
           if [ "${FORCE_RESTART_INPUT:-false}" = "true" ]; then

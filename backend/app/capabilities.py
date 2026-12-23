@@ -247,6 +247,7 @@ ADMIN_PAGES = (
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
+    "plan-requests",     # «Reja o'zgarishlari» — take a plan change back
     "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks",
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
@@ -813,11 +814,11 @@ def require_tab(tab: str):
     return require_cap(tab_cap(tab))
 
 
-def require_page_admin(page: str):
-    """Dependency: :func:`page_admin` as a guard."""
+def require_page_admin(*pages: str):
+    """Dependency: :func:`page_admin` of any of ``pages`` as a guard."""
     def _dep(token: Annotated[str, Depends(_oauth2)], db: Session = Depends(get_db)):
         payload = _decode(token)
-        if not page_admin(db, payload, page):
+        if not any(page_admin(db, payload, p) for p in pages):
             raise HTTPException(status_code=403, detail="Admin access required")
         return payload
     return _dep

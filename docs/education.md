@@ -743,8 +743,10 @@ with the video lessons' own tree.
 
 The operator, on the guides' cards: «can we also see how many profiles opened
 it, like it is in Videos currently». Beside «Kimga ko'rinadi» the managers now
-read «Ochgan: 12 ta» — on a guide's card, in the table's own sortable column and
-on a phone's row (`OpenedTag` in `MaterialList.jsx`).
+read an eye and the number, no word («We dont need word Opened just eye icon is
+enough», the same day; the words stay on hover and for a screen reader) — on a
+guide's card, in the table's own sortable column and on a phone's row
+(`OpenedTag` in `MaterialList.jsx`).
 
 - **The count is of the material's OWN audience** (`opened` in the list,
   managers only — `material_audience.opened_counts`): the profiles that see it
@@ -768,3 +770,25 @@ on a phone's row (`OpenedTag` in `MaterialList.jsx`).
   guide somebody rated or left a remark on, a file the bot had sent.
 - WHO opened it is stored but not shown — the videos' «Hisobot» is where that
   list would go. `tests/test_education_materials.py` (`AudienceTest`).
+
+## The public link — «Ta'lim» with no sign-in (2026-12-23)
+
+The operator: workers have no profile, «but the materials are provided there. You
+need to create a link where anyone can access the education page without signing
+in». `/talim/<code>` (`pages/PublicEducation.jsx`, `routers/education_public.py`,
+`services/public_education.py`), drawn outside `AuthGate` and `Layout`.
+
+- **What it shows** (his answer «Materials and videos»): EVERY material and every
+  live lesson, whoever they were given to — so an audience («Kimga ko'rinadi», a
+  lesson's class) narrows the app, never this page. Archived lessons are out.
+  Names, audiences and feedback are not in the answer.
+- **The code is the whole key**: one for the platform, unguessable, kept in
+  `app_settings` (`education_public_code`). «Ochiq havola» on «Ta'lim» (its
+  managers) shows it, copies it and **replaces it — the old link stops at once,
+  in messages already sent too** (Jurnal: `education.public_link_replaced`). A
+  wrong code is a 404, never a limit by address.
+- A guide opens at `/talim/<code>/guide/<slug>` — `EducationGuide` itself, with
+  no feedback form and nothing recorded; only a guide some material opens. A
+  lesson at `/talim/<code>/lesson/<id>`; nothing is measured.
+- The page asks search engines not to list it, and the sign-in notices
+  (`PasswordNotice`, `OpenInAppPrompt`) stay off it.

@@ -405,7 +405,7 @@ def sample_state(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     cands = {c.id: c.full_name for c in db.query(AssessmentCandidate).filter(
         AssessmentCandidate.id.in_({a.candidate_id for a in sittings})).all()} if sittings else {}
     return {"questions": len(qids),
-            "assessments": [{"id": a.id, "candidate": cands.get(a.candidate_id), "held_on": _iso(a.held_on),
+            "assessments": [{"id": a.id, "candidate": cands.get(a.candidate_id), "held_on": _iso(a.held_on), "held_at": a.held_at, "place": a.place,
                              "status": a.status} for a in sittings]}
 
 
@@ -653,7 +653,7 @@ def list_assessments(
         j = sum(v[1] for v in per_dept.values())
         out.append({
             "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
-            "held_on": _iso(a.held_on),
+            "held_on": _iso(a.held_on), "held_at": a.held_at, "place": a.place,
             "created_at": _iso(a.created_at), "created_by": a.created_by,
             "closed_at": _iso(a.closed_at),
             "candidate": _cand_dict(c, emps),
@@ -668,6 +668,22 @@ def list_assessments(
 def _position(value) -> str:
     if value not in rules.POSITIONS:
         _refuse(400, "bad_position", "The position is leader or supervisor.")
+    return value
+
+
+def _day(value) -> Optional[date]:
+    try:
+        return date.fromisoformat(value) if value else None
+    except (TypeError, ValueError):
+        _refuse(400, "bad_date", "The date is not a date.")
+
+
+def _hour(value) -> Optional[str]:
+    """«HH:MM», or None for a blank."""
+    if not value:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+        _refuse(400, "bad_time", "The hour is HH:MM.")
     return value
 
 
@@ -704,41 +720,41 @@ def create_assessment(body: dict = Body(...), db: Session = Depends(get_db), pay
             _refuse(404, "candidate_not_found", "Candidate not found.")
     else:
         _refuse(400, "pick_worker", "Pick the candidate from the current workers.")
-    held = body.get("held_on")
-    try:
-        held_on = date.fromisoformat(held) if held else datetime.now(TZ).date()
-    except ValueError:
-        _refuse(400, "bad_date", "The date is not a date.")
-    a = Assessment(candidate_id=cand.id, position=position, held_on=held_on, created_by=_who(payload))
+    # No day is a real answer: the candidate is told to start preparing now and
+    # told the day once it is set (services/assessment_notice.py).
+    a = Assessment(candidate_id=cand.id, position=position, held_on=_day(body.get("held_on")),
+                   held_at=_hour(body.get("held_at")), place=_clean(body.get("place"), 200) or None,
+                   created_by=_who(payload))
     db.add(a)
     db.flush()
     n = _draw_into(db, a)
     db.commit()
     action_log.enrich(target_kind="assessment", target_id=str(a.id),
-                      details=[("candidate", cand.full_name), ("position", position), ("day", held_on.isoformat()),
+                      details=[("candidate", cand.full_name), ("position", position), ("day", _iso(a.held_on)),
                                ("ticket", a.ticket_no), ("questions", n)])
     return {"id": a.id, "ticket_no": a.ticket_no}
 
 
 @router.put("/assessments/{aid}")
 def edit_assessment(aid: int, body: dict = Body(...), db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
-    """Correct a sitting's `position` and/or `held_on` — a key left out is left
+    """Correct a sitting's `position`, `held_on`, `held_at` and/or `place` — a key left out is left
     alone (2026-12-22: the candidates imported from the operator's file have no
     day until one is set). Open or closed; no question and no grade moves."""
     _require_admin(db, payload)
     a = _get(db, aid, lock=True)
-    old = (a.position, _iso(a.held_on))
+    old = (a.position, _iso(a.held_on), a.held_at, a.place)
     if "position" in body:
         a.position = _position(body["position"])
     if "held_on" in body:
-        try:
-            a.held_on = date.fromisoformat(body["held_on"]) if body["held_on"] else None
-        except (TypeError, ValueError):
-            _refuse(400, "bad_date", "The date is not a date.")
-    new = (a.position, _iso(a.held_on))
+        a.held_on = _day(body["held_on"])
+    if "held_at" in body:
+        a.held_at = _hour(body["held_at"])
+    if "place" in body:
+        a.place = _clean(body["place"], 200) or None
+    new = (a.position, _iso(a.held_on), a.held_at, a.place)
     db.commit()
     action_log.enrich(target_kind="assessment", target_id=str(aid),
-                      changes=[(f, o, n) for f, o, n in zip(("position", "day"), old, new) if o != n])
+                      changes=[(f, o, n) for f, o, n in zip(("position", "day", "hour", "place"), old, new) if o != n])
     return {"ok": True}
 
 
@@ -769,7 +785,7 @@ def list_tickets(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
     emps = _photo_emps(db)
     return {"total": rules.TOTAL, "rows": [{
         "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
-        "held_on": _iso(a.held_on),
+        "held_on": _iso(a.held_on), "held_at": a.held_at, "place": a.place,
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "candidate": _cand_dict(cands.get(a.candidate_id), emps),
         **comp.get(a.id, {"departments": {}, "types": {}, "total": 0}),
@@ -785,7 +801,7 @@ def get_ticket(aid: int, db: Session = Depends(get_db), payload: dict = Depends(
     c = db.query(AssessmentCandidate).filter(AssessmentCandidate.id == a.candidate_id).first()
     return {
         "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
-        "held_on": _iso(a.held_on),
+        "held_on": _iso(a.held_on), "held_at": a.held_at, "place": a.place,
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "candidate": _cand_dict(c, _photo_emps(db)),
         "items": [_item_dict(i) for i in _items(db, aid)],
@@ -820,7 +836,7 @@ def get_assessment(aid: int, seat: Optional[str] = Query(default=None),
     work = _has_work(db, aid)
     return {
         "id": a.id, "ticket_no": a.ticket_no, "status": a.status, "position": a.position,
-        "held_on": _iso(a.held_on),
+        "held_on": _iso(a.held_on), "held_at": a.held_at, "place": a.place,
         "created_at": _iso(a.created_at), "created_by": a.created_by,
         "closed_at": _iso(a.closed_at), "closed_by": a.closed_by,
         "candidate": _cand_dict(c, _photo_emps(db)),

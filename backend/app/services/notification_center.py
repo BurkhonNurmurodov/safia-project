@@ -111,6 +111,8 @@ _PREFIX = (
     ("late_proof_", "appeals"),
     ("leader_", "checklist"),
     ("exam_", "learning"),
+    # «Nomzodlarni baholash»: the exam warnings (services/assessment_notice.py).
+    ("assessment_notice_", "learning"),
     # «Tibbiy ko'rik»'s shift-start lists (services/med_notice.py, 2026-12-21).
     ("med_check_", "medical"),
 )

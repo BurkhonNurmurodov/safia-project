@@ -41,7 +41,7 @@ TOGGLEABLE_ROLES = ["top-manager", "shift-manager", "supervisor", "leader", "gue
 
 # The pages an admin can control. Order matters: it drives the "first accessible
 # page" fallback on the frontend.
-PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "education-materials", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "kru-audits", "attestation", "defects", "brak", "hub-tasks", "telegram-claude", "mailing", "med-check", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
+PAGE_KEYS = ["overview", "zagruzka", "leaderboard", "workers", "plan", "downtime", "staff", "daily", "shift-daily", "production", "sku-history", "skus", "plan-requests", "containers", "trudoyomkost", "leaders", "cells", "kaizen", "notion-tasks", "quality", "concerns", "cell-concerns", "tasks", "activity", "setup", "idle-cell", "zagruzka-cell", "arc", "live", "ontime", "kelish", "leaders-kpi", "brigadirs-kpi", "education", "education-materials", "exam", "assistant", "reports", "assessment", "people", "ovens", "equipment", "equipment-clean", "api", "kitchen", "container-flow", "container-logistics", "container-receive", "container-watch", "container-extra", "container-bolims", "workers-composition", "doc-audit", "trello", "audit", "audits", "kru-audits", "attestation", "defects", "brak", "hub-tasks", "telegram-claude", "mailing", "med-check", "tasker-results", "technologists", "tg-user", "gamification", "targets", "verifix-test"]
 
 # Default access — mirrors the original hardcoded frontend guards.
 # "leaderboard" defaults to no toggleable roles, i.e. admin-only.
@@ -90,6 +90,10 @@ DEFAULT_PAGE_ACCESS = {
     # fayli» catalog's SKUs over time: new, removed, restored, re-coded.
     # ADMIN-ONLY until the operator opens it on the Access tab.
     "sku-history": [],
+    # «Reja o'zgarishlari» (/plan-requests, routers/plan_requests.py, 2026-12-23) —
+    # the SAP plans changed on «Zagruzka fayli» and the report per brigadir.
+    # Admin-only (the operator); `page.admin.plan-requests` takes a change back.
+    "plan-requests": [],
     # «SKUlar» (/skus, routers/skus.py, 2026-12-02) — every SKU of the current
     # catalog, the cell that makes it, its «Egasi» and brigadir. Plant-locked
     # server-side; not narrowed to a supervisor's unit, so that role stays off.

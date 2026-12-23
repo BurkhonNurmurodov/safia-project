@@ -133,7 +133,8 @@ function LoomPlayer({ lesson, title, tracker }) {
     const token = ++req.current;
     busy.current = true;
     if (!quiet) setReloading(true);
-    api.get(`/api/education/media/${lesson.id}`)
+    // `media_url`: the public page's own door to the same answer.
+    api.get(lesson.media_url || `/api/education/media/${lesson.id}`)
       .then((r) => {
         if (token !== req.current) return;
         const url = r.data?.url;
@@ -154,7 +155,7 @@ function LoomPlayer({ lesson, title, tracker }) {
         busy.current = false;
         setReloading(false);
       });
-  }, [lesson.id]);
+  }, [lesson.id, lesson.media_url]);
 
   // Another lesson starts from nothing: no URL, no position carried over.
   useEffect(() => {

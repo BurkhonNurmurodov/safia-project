@@ -736,7 +736,7 @@ def _rekey_line_daily(db: Session, units: list[int], h: date, last: date, pb: di
                 moves.append(((u0, d, qk0, wc0, lk0), (u1, d, qk1, wc1, lk1), pid))
     if not moves:
         return idx
-    # …and the lines' plan requests («Reja so'rovi») with them
+    # …and the lines' plan requests («Reja o'zgarishi») with them
     from app.services import plan_requests
     counts["pp_plan_requests"] += plan_requests.follow(
         db, {s: t for s, t, _p in moves}, units, h, last)

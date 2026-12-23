@@ -5,7 +5,7 @@
 // each section and link stay beside the sidebar code that reads them.
 import {
   FileClock, History, Boxes, Activity, ArrowLeftRight, ArrowRightLeft, Award, BadgeCheck, BarChart2, BookMarked, BookOpenCheck, BotMessageSquare,
-  Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, Clock, Cog, Contact,
+  Briefcase, BriefcaseBusiness, CalendarCheck, ChartSpline, ChefHat, CalendarClock, CalendarRange, ClipboardCheck, ClipboardList, ClipboardPen, Clock, Cog, Contact,
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Stethoscope, Sun, Target,
@@ -98,6 +98,10 @@ export const ALL_LINKS = [
   // «Plan Prognoz» — on the launcher the «Planning» app's page (2026-11-15,
   // the operator); for anybody else it stays in Production.
   { to: "/trudoyomkost", page: "trudoyomkost", key: "nav.trudoyomkost", icon: Gauge, group: "prod", app: "planning" },
+  // «Reja o'zgarishlari» — the SAP plans changed, and the report per brigadir
+  // (2026-12-23, the operator: a row of its own in the «Plan» app).
+  // Admin-only; changed on «Zagruzka fayli».
+  { to: "/plan-requests", page: "plan-requests", key: "nav.planRequests", icon: ClipboardPen, group: "prod", app: "planning" },
   // «O'z vaqtida yetkazish» — the on-time delivery report (the logistics
   // team's «on time report» sheet, read by the server). Admin-only by default.
   { to: "/ontime", page: "ontime", key: "nav.ontime", icon: Truck, group: "prod" },

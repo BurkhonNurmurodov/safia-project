@@ -53,6 +53,7 @@ const TITLE_KEYS = {
   "/live":             "nav.live",
   "/arc":              "nav.arc",
   "/education":        "nav.education",
+  "/talim":            "nav.education",
   "/exam":             "nav.exam",
   "/login":            "login.title",
   "/broadcast-receivers": "admin.tabBroadcast",
@@ -93,7 +94,7 @@ export default function DocumentTitle() {
   // The browser password screen renders in place of whatever route is in the
   // address bar, so naming that route would label the tab with a page the
   // visitor cannot see yet.
-  const gated = loading || auth?.status === "web_login";
+  const gated = !pathname.startsWith("/talim/") && (loading || auth?.status === "web_login");
 
   // An admin's and a top-manager's «/» is the app launcher (App.jsx
   // HomeRoute), not the overview.

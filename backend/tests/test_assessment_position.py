@@ -62,7 +62,7 @@ class PositionTest(unittest.TestCase):
 
     def test_create_edit_and_the_default_for_an_old_tab(self):
         self._people()
-        old = self.r.create_assessment({"employee_id": "E0"}, db=self.db, payload=ME)["id"]
+        old = self.r.create_assessment({"employee_id": "E0", "held_on": "2027-01-15"}, db=self.db, payload=ME)["id"]
         new = self.r.create_assessment({"employee_id": "E1", "position": "leader"}, db=self.db, payload=ME)["id"]
         got = {x["id"]: x["position"] for x in self.r.list_assessments(status="all", db=self.db, payload=ME)["rows"]}
         self.assertEqual(got, {old: "supervisor", new: "leader"})

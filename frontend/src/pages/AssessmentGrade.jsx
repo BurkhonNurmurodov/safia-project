@@ -233,7 +233,8 @@ export default function AssessmentGrade() {
               </div>
               {place && <p className="mt-1 text-sm break-words" style={{ color: "var(--text-2)" }}>{place}</p>}
               <p className="mt-1 text-xs break-words" style={{ color: "var(--text-3)" }}>
-                <span className="tabular-nums">{fmtDate(d.held_on)}</span>
+                <span className="tabular-nums">{[fmtDate(d.held_on), d.held_at].filter(Boolean).join(", ")}</span>
+                {d.place && <> · {d.place}</>}
                 {d.created_by && <> · {fill(T.createdBy, { name: tl(d.created_by) })}</>}
                 {cand?.note && <> · <span style={{ color: "var(--text-2)" }}>«{cand.note}»</span></>}
               </p>

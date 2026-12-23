@@ -47,6 +47,7 @@ function dismissedRecently() {
 
 async function appInstalled() {
   if (inTelegram() || inAndroidApp()) return false;
+  if (window.location.pathname.startsWith("/talim/")) return false;   // read with no sign-in
   if (!/Android/i.test(navigator.userAgent || "")) return false;
   if (typeof navigator.getInstalledRelatedApps !== "function") return false;
   try {

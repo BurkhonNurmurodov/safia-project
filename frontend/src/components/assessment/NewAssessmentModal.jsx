@@ -6,7 +6,7 @@ import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import SegmentedToggle from "../ui/SegmentedToggle";
 import StyledSelect from "../ui/StyledSelect";
-import DateRangePicker, { localISO } from "../ui/DateRangePicker";
+import SittingWhen from "./SittingWhen";
 import { useTranslit } from "../../utils/transliterate";
 import api from "../../utils/api";
 import { useAT, fill, errText, detailOf, fmtDateTime, workPlace, POSITIONS } from "./assessmentUtil";
@@ -29,7 +29,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
   const [picked, setPicked] = useState(null);  // the worker chosen
   const [position, setPosition] = useState(null);  // leader · supervisor — never guessed
   const [note, setNote] = useState("");
-  const [heldOn, setHeldOn] = useState(localISO(new Date()));
+  const [when, setWhen] = useState({ held_on: "", held_at: "", place: "" });
   const [err, setErr] = useState(null);
 
   useEffect(() => {
@@ -71,7 +71,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
 
   const create = useMutation({
     mutationFn: () => api.post("/api/assessment/assessments",
-      { employee_id: picked.employee_id, position, candidate_note: note.trim(), held_on: heldOn }).then((r) => r.data),
+      { employee_id: picked.employee_id, position, candidate_note: note.trim(), ...when }).then((r) => r.data),
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: ["assessment-list"] });
       qc.invalidateQueries({ queryKey: ["assessment-workers"] });
@@ -88,7 +88,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
 
   return (
     <Modal open onClose={onClose} title={T.newTitle} subtitle={T.newSub} icon={<UserPlus size={18} />}
-      dirty={!!picked || !!position || !!note.trim()}
+      dirty={!!picked || !!position || !!note.trim() || Object.values(when).some(Boolean)}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>{T.cancel}</Button>
@@ -139,10 +139,7 @@ export default function NewAssessmentModal({ onClose, onCreated }) {
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={T.notePh}
           maxLength={500} className={inputCls} style={inputStyle} autoComplete="off" />
       </FormField>
-      <FormField label={T.heldOn}>
-        <DateRangePicker single dateFrom={heldOn} setDateFrom={(v) => setHeldOn(v || localISO(new Date()))}
-          triggerClassName="px-3 py-2 text-sm" />
-      </FormField>
+      <SittingWhen value={when} onChange={setWhen} T={T} />
       <div className="flex items-start gap-2 rounded-xl px-3 py-2 text-xs"
         style={{ background: "var(--bg-inner)", color: "var(--text-2)" }}>
         <Shuffle size={14} className="mt-[1px] shrink-0" style={{ color: "var(--brand-text)" }} aria-hidden="true" />

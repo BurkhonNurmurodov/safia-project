@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, GraduationCap, Archive, Tag } from "lucide-react";
+import { Plus, GraduationCap, Archive, Tag, Globe } from "lucide-react";
 import api from "../utils/api";
 import { useLang } from "../context/LangContext";
 import { usePersistentState } from "../hooks/usePersistentState";
@@ -14,6 +14,7 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import { useToast } from "../components/ui/Toast";
 import LessonCard from "../components/education/LessonCard";
+import PublicLinkModal from "../components/education/PublicLinkModal";
 import LessonWizard from "../components/education/LessonWizard";
 import GuideFeedbackModal from "../components/education/GuideFeedbackModal";
 import { useAT } from "../components/assessment/assessmentUtil";
@@ -59,6 +60,7 @@ export default function Education() {
   // controls, `MaterialList` reads them.
   const [matDept, setMatDept] = usePersistentState(MAT_DEPT_KEY, MAT_ALL);
   const [addingMat, setAddingMat] = useState(false);
+  const [publicLink, setPublicLink] = useState(false);
   const mat = useMaterialFilters(matDept, setMatDept);
   const [confirm, setConfirm] = useState(null); // the lesson pending archive
 
@@ -201,7 +203,10 @@ export default function Education() {
             </p>
           </div>
           {canManage && (
-            <Button size="lg" className="ml-auto" onClick={() => (isMaterials ? setAddingMat(true) : setWizard({}))}>
+            <Button variant="secondary" size="lg" icon={Globe} className="ml-auto" onClick={() => setPublicLink(true)}>{T.pubLink}</Button>
+          )}
+          {canManage && (
+            <Button size="lg" onClick={() => (isMaterials ? setAddingMat(true) : setWizard({}))}>
               <Plus size={16} aria-hidden /> {isMaterials ? mat.addLabel : t("education.newLesson")}
             </Button>
           )}
@@ -314,6 +319,8 @@ export default function Education() {
             ))}
           </div>
         )}
+
+        {publicLink && <PublicLinkModal onClose={() => setPublicLink(false)} />}
 
         {feedback && (
           <GuideFeedbackModal lessonId={feedback.id} title={feedback.title} lang={lang} T={T}

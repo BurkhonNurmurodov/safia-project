@@ -38,7 +38,7 @@ from app.database import engine, Base
 from app.scheduler import shutdown_scheduler, start_scheduler
 from app.security import enforce_telegram_origin_admin, enforce_telegram_origin_global
 from app.version import APP_VERSION, MIN_CLIENT, STARTED_AT, current_commit
-from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, education_guides, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, kru_audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, tech_rooms, brak, equipment_clean, plan_requests
+from app.routers import admin, brigadirs, search, attendance, heatmap, workers, downtime, plan, comments, settings, translations, leaders, kaizen, activity, concerns, tasks, brigadir_tasks, shift_manager_tasks, profiles, leaderboard, quality, boot, ui_prefs, broadcast, setup_times, leader_tasks, leader_ai, leader_proof, leader_appeals, leader_checklist, idle_cell, cell_attendance, zagruzka_cell, attendance_batch, factories, worker_concerns, arc, arc_legacy, cell_hours, idle_source, exchange_audit, doc_audit, logs, live_overview, cell_concerns, education, education_materials, education_guides, education_public, idle_owner, idle_solutions, shift_report, exam, exam_sandbox, kelish, android, verifix, verifix_sync, staff_live, push, verifix_explore, tasker, turnover, assistant, foreign_objects, category_compliance, leaders_kpi, brigadirs_kpi, ontime, reports, ops_door, assessment, people, trello, notion_tasks, ovens, audit_table, audits, kru_audits, equipment, ext_api, api_tokens, kitchen, container_flow, sku_history, skus, defects, tasker_results, technologists, tech_cells, tech_rooms, brak, equipment_clean, plan_requests
 from app.routers import ai_admin as ai_admin_router
 from app.routers import production as production_router
 from app.routers import auth as auth_router
@@ -195,6 +195,7 @@ async def lifespan(app: FastAPI):
         add_pp_line_container_cap,
         add_pp_line_priority,
         add_pp_line_plan_approved,
+        add_plan_request_labor,
         add_pp_product_archive_columns,
         add_pp_product_uom,
         add_assessment_answer_columns,
@@ -212,6 +213,7 @@ async def lifespan(app: FastAPI):
         replace_tb_questions,
         seed_hr_attestation_questions,
         add_assessment_position,
+        add_assessment_hour_place,
         import_december_candidates,
         translate_hr_questions,
         add_pp_product_containers,
@@ -744,11 +746,13 @@ async def lifespan(app: FastAPI):
     run(add_pp_product_auto_fill)
     run(add_pp_line_container_cap)
     run(add_pp_line_plan_approved)
+    run(add_plan_request_labor)
     run(add_pp_line_priority)
     run(add_pp_product_archive_columns)
     run(add_pp_product_uom)
     run(add_assessment_answer_columns)
     run(add_assessment_ticket_numbers)   # «Bilet №» — every draw takes a number
+    run(add_assessment_hour_place)       # the exam's hour and place
     run(add_assessment_position)         # leader · supervisor — what a sitting is for
     run(add_assessment_material_links)   # «Materiallar» — a material may be a link
     run(add_assessment_material_audience)   # «Materiallar» — who sees a material
@@ -1092,6 +1096,10 @@ async def lifespan(app: FastAPI):
     # (services/med_notice.py, mirrored).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     run(register_med_notice_jobs)
+    # «Nomzodlarni baholash»: the candidates' exam warnings
+    # (services/assessment_notice.py, mirrored).
+    from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
+    run(register_assessment_notice_jobs)
     # «Oshxona» history: a year of the factory's attendance as counts, read
     # from Verifix a week at a time, then each new day (mirrored).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
@@ -1403,6 +1411,10 @@ async def lifespan(app: FastAPI):
     later(sap_set_raximova_dec22_more)                # 22 Dec: three more of her codes (once)
     from app.startup import sap_close10_raximova
     later(sap_close10_raximova)                       # 23 Dec: her plan closes at 10:00 — days restated (once)
+    from app.startup import artikova_doc3574_to_shift1
+    later(artikova_doc3574_to_shift1)                 # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
+    from app.startup import sirojiddin_education
+    later(sirojiddin_education)                       # 23 Dec: Usmonov Sirojiddin on the shift managers' lessons and materials (once)
     from app.startup import s155_a1444_last_step
     later(s155_a1444_last_step)                       # 20 Dec: S00000155 at A1444 — an order on its last step's date (once)
     from app.startup import sap_order_wc_raximova
@@ -2046,6 +2058,8 @@ app.include_router(ops_door.router)
 app.include_router(push.router)
 app.include_router(education.router)
 app.include_router(education_materials.router)   # «Materiallar» (moved from /assessment, 2026-12-07)
+app.include_router(education_public.public)      # «Ta'lim» by its secret link, no sign-in (2026-12-23)
+app.include_router(education_public.router)
 app.include_router(education_guides.router)      # a guide's stars and remarks (2026-12-21)
 app.include_router(education_guides.lesson_router)  # …and every video lesson's (2026-12-21)
 # «Imtihon» — the dashboard exam: the leader/supervisor API, the sandbox the

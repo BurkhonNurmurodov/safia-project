@@ -109,6 +109,8 @@ const HIGHER_IS_BETTER = new Set([
   "audit.kru", "audit.tech",
   // The leaders' Monitoring success — the board's own Reyting, banded there.
   "checklist.avg",
+  // NOT the capacity ratio (`production.capacity`): over 100 % is more hours
+  // than the plan needed, under it fewer — neither way is good by itself.
 ]);
 
 export function deltaTone(rowKey, delta) {
@@ -161,7 +163,7 @@ export function rowLabel(row, T, t) {
  * three thousand of them.
  */
 const UOM_BY_KEY = {
-  fulfil: "pct", eff: "pct", loadStart: "pct", loadEnd: "pct", attRate: "pct", turnRate: "pct", idlePct: "pct", closure: "pct",
+  fulfil: "pct", eff: "pct", capacity: "pct", loadStart: "pct", loadEnd: "pct", attRate: "pct", turnRate: "pct", idlePct: "pct", closure: "pct",
   planMin: "hour", actualMin: "hour", shortMin: "hour", idleMin: "min", idlePerDay: "min",
   pricedMin: "min", unpricedMin: "min",
   idlePersonMin: "personMin", workedMin: "personMin",

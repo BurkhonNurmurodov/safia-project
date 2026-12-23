@@ -530,7 +530,9 @@ def field_options(db: Session = Depends(get_db), _: dict = Depends(_page)):
 def exchange_targets(attend_date: str, manager_id: Optional[int] = None,
                      db: Session = Depends(get_db), caller: dict = Depends(_page)):
     """Units a worker may move INTO on the day: every unit this page covers,
-    except the sender and any unit whose day is already closed."""
+    except the sender and any unit whose day is already closed. A person's two
+    units are told apart by shift («Artikova Masuda · 2-smena»): under one name
+    a transfer for her shift 1 went to her shift 2 (№3574, 2026-12-23)."""
     adm = _adm(db, caller)
     if caller.get("role") != "supervisor" and not adm:
         raise HTTPException(status_code=403, detail="Admin or supervisor only")
@@ -540,7 +542,8 @@ def exchange_targets(attend_date: str, manager_id: Optional[int] = None,
     cells, units = verifix_live._registry(db, d)
     with_cells = {c["manager_id"] for c in cells.values() if c["manager_id"] in units}
     closed = {m for (m,) in db.query(LiveDayClose.manager_id).filter(LiveDayClose.day == d)}
-    out = [{"manager_id": mid, "full_name": u["name"], "shift": u["shift"]}
+    labels = unit_twins.shift_labels(db)
+    out = [{"manager_id": mid, "full_name": labels.get(mid, u["name"]), "shift": u["shift"]}
            for mid, u in units.items() if mid in with_cells and mid != sender and mid not in closed]
     return sorted(out, key=lambda u: (u["shift"] or 9, u["full_name"] or ""))
 
@@ -771,7 +774,10 @@ def _exchange_approver_of(target):
     return exchange_approver.approver_of(target)
 
 
-def _serialize(doc: LiveDocument, unit_name: Optional[str] = None, detailed: bool = False) -> dict:
+def _serialize(doc: LiveDocument, unit_name: Optional[str] = None, detailed: bool = False,
+               labels: Optional[dict] = None) -> dict:
+    """`labels` (`unit_twins.shift_labels`): the receiver who runs a unit on
+    each shift is named with the shift. The stored payload keeps the bare name."""
     pl = doc.payload or {}
     emps = pl.get("employees") or []
     out = {
@@ -782,7 +788,9 @@ def _serialize(doc: LiveDocument, unit_name: Optional[str] = None, detailed: boo
         "new_role": pl.get("new_role"),
         "target_type": pl.get("target_type"), "target_manager_id": pl.get("target_manager_id"),
         "approver_manager_id": _exchange_approver_of(pl.get("target_manager_id")),
-        "target_manager_name": pl.get("target_manager_name"), "task_name": pl.get("task_name"),
+        "target_manager_name": ((labels or {}).get(pl.get("target_manager_id"))
+                                or pl.get("target_manager_name")),
+        "task_name": pl.get("task_name"),
         "transfer_time": pl.get("transfer_time"), "return_time": pl.get("return_time"),
         "employee_count": len(emps),
         "created_by_telegram_id": doc.created_by_telegram_id,
@@ -849,7 +857,8 @@ def list_documents(since: Optional[str] = None, db: Session = Depends(get_db),
     q = _scope_docs(db.query(LiveDocument), caller, db)
     if lo:
         q = q.filter(LiveDocument.day >= lo)
-    docs = [_serialize(d, names.get(d.manager_id)) for d in
+    labels = unit_twins.shift_labels(db)
+    docs = [_serialize(d, names.get(d.manager_id), labels=labels) for d in
             q.order_by(LiveDocument.created_at.desc()).all()]
     batches: dict = defaultdict(list)
     for r in _scope_deletions(caller, db):
@@ -934,7 +943,8 @@ def _day_lock(db: Session, day: Optional[date]) -> None:
 @router.get("/documents/{doc_id}")
 def get_document(doc_id: int, db: Session = Depends(get_db), caller: dict = Depends(_page)):
     doc = _doc_or_404(db, caller, doc_id)
-    return _serialize(doc, _unit_name(db, doc.manager_id), detailed=True)
+    return _serialize(doc, _unit_name(db, doc.manager_id), detailed=True,
+                      labels=unit_twins.shift_labels(db))
 
 
 @router.get("/documents/{doc_id}/history")

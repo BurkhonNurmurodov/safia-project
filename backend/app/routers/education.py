@@ -827,6 +827,12 @@ def lesson_media(lesson_id: int, db: Session = Depends(get_db),
     if not _is_admin(db, payload) and (
             not viewer or lesson.id not in _visible_ids(db, viewer)):
         raise HTTPException(status_code=403, detail="not_your_lesson")
+    return loom_media(lesson)
+
+
+def loom_media(lesson: EducationLesson) -> dict:
+    """`lesson_media`'s answer for a caller already allowed to watch — the
+    public «Ta'lim» link asks it too (routers/education_public.py)."""
     if lesson.provider != "loom":
         raise HTTPException(status_code=404, detail="not_loom")
 

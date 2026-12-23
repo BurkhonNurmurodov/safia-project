@@ -6909,13 +6909,26 @@ _PP_LINE_APPROVED_DDL = (
 
 
 def add_pp_line_plan_approved() -> None:
-    """2026-12-23: «Reja so'rovi» — the plan an admin approved for a line whose
+    """2026-12-23: «Reja o'zgarishi» — the plan put in SAP's place for a line whose
     ПЛАН is the SAP file's (`pp_line_daily.plan_approved`, services/
     plan_requests). NULL on every existing row = the file answers. Pure DDL,
     idempotent, FATAL on failure like `add_pp_line_priority`: every read of the
     overlay selects this column. Its table `pp_plan_requests` is new, so
     `create_all` makes it."""
     _ensure_columns(_PP_LINE_APPROVED_DDL, "pp_line_daily.plan_approved")
+
+
+_PLAN_REQUEST_LABOR_DDL = (
+    ("pp_plan_requests", (("labor_time", "NUMERIC(14, 4)"),), None),
+)
+
+
+def add_plan_request_labor() -> None:
+    """2026-12-23: the Трудоемкость a plan change was made at
+    (`pp_plan_requests.labor_time`) — what the report per brigadir turns
+    quantities into minutes with. NULL on a row from before; the report then
+    reads that day's catalog. Pure DDL, idempotent, FATAL on failure."""
+    _ensure_columns(_PLAN_REQUEST_LABOR_DDL, "pp_plan_requests.labor_time")
 
 
 _PP_PRODUCT_ARCHIVE_DDL = (
@@ -11522,6 +11535,17 @@ def add_assessment_position() -> None:
     brigadir panel's, the default. Pure DDL, idempotent, no flag, FATAL on
     failure: every read of a sitting selects it."""
     _ensure_columns(_ASSESSMENT_POSITION_DDL, "assessments.position")
+
+
+_ASSESSMENT_HOUR_DDL = (
+    ("assessments", (("held_at", "VARCHAR(5)"), ("place", "VARCHAR(200)")), None),
+)
+
+
+def add_assessment_hour_place() -> None:
+    """2026-12-23: the exam's hour and place. Pure DDL, idempotent, no flag,
+    FATAL on failure: every read of a sitting selects them."""
+    _ensure_columns(_ASSESSMENT_HOUR_DDL, "assessments.held_at/place")
 
 
 def import_december_candidates() -> None:
@@ -21647,6 +21671,155 @@ def sap_close10_raximova() -> None:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         print(f"[startup] sap close10 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
+# ── Transfer №3574: to Artikova Masuda's SHIFT 1, not shift 2 (2026-12-23) ───
+# Raximova Kamola's 22.12 transfer (7 workers, the whole day, created 23.12 at
+# 10:50) was sent to unit №32 — Artikova Masuda's shift-2 unit; the picker lists
+# her two units under one name. The operator: «change this into 1 shift» — that
+# ONE transfer (№3565, 4 workers, created 09:51, stays on shift 2). The page
+# cannot do it: only a draft is edited, and the sender's day is closed. The
+# receiver is changed in place, the approval stands; Artikova places the seven
+# on her shift-1 «Yacheykalar». Read back through the live engine before the
+# commit; a document or day not as read on 23.12 changes nothing.
+ARTIKOVA_DOC3574_FLAG = "oneshot:artikova_doc3574_to_shift1_dec23"
+
+
+def artikova_doc3574_to_shift1() -> None:
+    from datetime import date as _date
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import LiveDayClose, LiveDocument, LiveDocumentHistory, Manager
+    from app.routers import staff_live
+    from app.services import action_log, live_staff, unit_twins
+
+    doc_id, day, sender, old, new = 3574, _date(2026, 12, 22), 9, 32, 2
+    title = "22.12 ko'chirish №3574 — Artikova Masudaning 1-smenasiga"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_DOC3574_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_DOC3574_FLAG).first():
+            db.rollback()
+            return
+        staff_live._day_lock(db, day)
+        doc = db.query(LiveDocument).filter_by(id=doc_id).with_for_update().first()
+        pl = dict(doc.payload or {}) if doc else {}
+        eids = {str(e.get("employee_id")) for e in pl.get("employees") or []}
+        shifts = {m.id: m.shift for m in unit_twins.twins(db, new)}
+        closed = [m for (m,) in db.query(LiveDayClose.manager_id).filter(
+            LiveDayClose.day == day, LiveDayClose.manager_id.in_((old, new)))]
+        why = None
+        if (doc is None or doc.doc_type != "people_exchange" or doc.status != "approved"
+                or (doc.day, doc.manager_id) != (day, sender)
+                or pl.get("target_manager_id") != old or len(eids) != 7):
+            why = "hujjat 23.12 da o'qilgandek emas"
+        elif shifts.get(new) != 1 or shifts.get(old) != 2:
+            why = f"bo'limlar kutilgandek emas: {shifts}"
+        elif closed:
+            why = f"22.12 yopilgan (bo'lim {closed})"
+        if why:
+            db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] doc 3574 → shift 1: refused — {why}")
+            _dm_report("warn", title, status=f"O'zgarmadi: {why}")
+            return
+
+        pl["target_manager_id"] = new
+        pl["target_manager_name"] = db.get(Manager, new).name
+        doc.payload = pl
+        flag_modified(doc, "payload")
+        db.add(LiveDocumentHistory(document_id=doc_id, action="edited", actor_name="System",
+                                   detail={"employee_count": len(eids), "target_shift": "2 → 1"}))
+        db.flush()
+
+        ctx = staff_live._ctx_for(db, doc)
+        if ctx is None:
+            raise RuntimeError("22.12 ning Verifix o'qishi yo'q")
+
+        def on(mid) -> set:
+            return eids & {str(r["employee_id"]) for r in live_staff.unit_day(ctx, mid)["workers"]}
+
+        if on(new) != eids or on(old):
+            raise RuntimeError(f"1-smenada {len(on(new))}/7, 2-smenada {len(on(old))}")
+        if doc_id in live_staff.broken_moves(ctx, eids):
+            raise RuntimeError("ko'chirish endi bajarilmaydi")
+        db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        entry = staff_live._log_doc(doc, [("target", "Artikova Masuda · 2-smena", "Artikova Masuda · 1-smena")])
+        db.commit()
+        action_log.record_system(
+            "documents", "lab.live_document_edited",
+            reason="Operator, 2026-12-23: this transfer belongs to shift 1, not shift 2", **entry)
+        staff_live._recopy(db, day)          # the sender's day is closed: its copy is checked again
+        print(f"[startup] doc 3574 → shift 1: {len(eids)} workers, unit {old} → {new}")
+        _dm_report("ok", title, status="Boshqa hujjatlar o'zgarmadi",
+                   rows=[("👥", "Xodimlar", f"{len(eids)}"), ("🔁", "Smena", "2 → 1")],
+                   notes=[("👉", "Artikova Masuda ularni 1-smena «Yacheykalar»ida joylashtiradi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] doc 3574 → shift 1 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
+
+
+# ── 23 Dec: Usmonov Sirojiddin sees «Ta'lim» as the shift managers do ────────
+# The operator, 2026-12-23: «open education app for Sirojiddin Usmonov like to
+# the shift managers». The position already opened the page
+# (`page.view.education`), but a lesson and a material are seen only by the
+# profiles picked for them, and this one was on none — the page was empty. Adds it
+# to every lesson and every picked material that a shift manager is on.
+# Nobody is messaged. Once, under a flag.
+SIROJIDDIN_EDU_FLAG = "oneshot:sirojiddin_education_dec23"
+
+
+def sirojiddin_education() -> None:
+    import json
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from app.models import (AssessmentMaterial, AssessmentMaterialTarget, EducationLesson,
+                            EducationLessonTarget, RoleProfile)
+    from app.services import action_log
+    from app.services.people import fold_name
+
+    pid, key = 11, "guest:11"
+    title = "Usmonov Sirojiddin — «Ta'lim» smena boshliqlaridek"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SIROJIDDIN_EDU_FLAG})
+        if db.query(AppSetting).filter_by(key=SIROJIDDIN_EDU_FLAG).first():
+            db.rollback()
+            return
+        prof = db.get(RoleProfile, pid)
+        if prof is None or prof.role != "guest" or fold_name(prof.name) != fold_name("Usmonov Sirojiddin"):
+            db.add(AppSetting(key=SIROJIDDIN_EDU_FLAG, value="refused: guest:11 is not Usmonov Sirojiddin"))
+            db.commit()
+            _dm_report("warn", title, status="O'zgarmadi: profil topilmadi")
+            return
+        added = {}
+        for model, col, parent, live in (
+                (EducationLessonTarget, "lesson_id", EducationLesson, EducationLesson.archived.is_(False)),
+                (AssessmentMaterialTarget, "material_id", AssessmentMaterial, AssessmentMaterial.targeted.is_(True))):
+            ref = getattr(model, col)
+            ids = sorted(i for (i,) in db.query(ref).join(parent, parent.id == ref).filter(
+                live, model.profile_key.like("shift-manager:%")).distinct())
+            added[col] = [] if not ids else sorted(db.execute(
+                pg_insert(model).values([{col: i, "profile_key": key} for i in ids])
+                .on_conflict_do_nothing().returning(ref)).scalars())
+        lessons, materials = added["lesson_id"], added["material_id"]
+        db.add(AppSetting(key=SIROJIDDIN_EDU_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "lessons": lessons, "materials": materials})))
+        db.commit()
+        action_log.record_system(
+            "training", "education.material_edited", target_kind="profile", target_id=key,
+            target_name=prof.name, details=[("lessons", len(lessons)), ("materials", len(materials))],
+            reason="Operator, 2026-12-23: «Ta'lim» as for the shift managers")
+        print(f"[startup] {key} «Ta'lim»: lessons {lessons}, materials {materials}")
+        _dm_report("ok", title, status="Smena boshliqlari ko'radigan darslar va materiallar unga ham ochildi",
+                   rows=[("🎬", "Darslar", str(len(lessons))), ("📚", "Materiallar", str(len(materials)))])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] {key} «Ta'lim» failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()

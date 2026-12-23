@@ -28,7 +28,10 @@ import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
+import { usePageAccess } from "../hooks/usePageAccess";
+import { canAccessPage } from "../config/pages";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useNavigate } from "react-router-dom";
 import { QtyCell, QtyField } from "../components/ui/QtyCell";
 import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam } from "../utils/scopeLinks";
@@ -49,7 +52,8 @@ import { GROUP_LETTERS, wcGroupLabel } from "../utils/wcGroup";
 import { cellLabel } from "../utils/cellName";
 import StaffingProofModal from "../components/production/StaffingProofModal";
 import HourlyContainers from "../components/production/HourlyContainers";
-import { PlanRequestCell, PlanRequestModal, PlanRequestsModal } from "../components/production/PlanRequest";
+import { PlanRequestCell, PlanRequestModal } from "../components/production/PlanRequest";
+import { diffOf, pctInk, pctText, refusal } from "../components/production/planRequestUtil";
 import PriorityOrderModal, { teamKeyOf } from "../components/production/PriorityOrderModal";
 import { ddmm, hhmm } from "../components/production/staffingClock";
 import ActionMenu from "../components/ui/ActionMenu";
@@ -194,11 +198,14 @@ const COLS = [
   // `pp_calc.TYPED_ONLY_FROM` (05.11.2026, the operator's call) ПЛАН/ФАКТ are
   // what a person typed and the file's numbers live here, counted by no figure.
   { key: "sap_plan", labelKey: "production.col.sapPlan", align: "center", hintKey: "production.col.sapPlanHint" },
+  // «Farq %» (2026-12-23): how far ПЛАН is from «SAP reja» — admins only, with
+  // the plan changes it was asked for (`absentCols`).
+  { key: "plan_diff", labelKey: "production.planReq.pct", align: "center", hintKey: "production.planReq.pctHint" },
   { key: "sap_fact", labelKey: "production.col.sapFact", align: "center", hintKey: "production.col.sapFactHint" },
   // Where the two columns above come from — the file, or a person. It sits
   // directly after them because that is the question it answers.
   { key: "autofill", labelKey: "production.col.source", align: "center", hintKey: "production.col.sourceHint" },
-  // «Reja so'rovi» (2026-12-23) — asking to change a plan nobody may type.
+  // «Reja o'zgarishi» (2026-12-23) — changing a plan nobody may type.
   // Admins only while it is tried (`absentCols`).
   { key: "plan_req", labelKey: "production.planReq.col", align: "center", hintKey: "production.planReq.colHint" },
   { key: "actual_labor", labelKey: "production.col.actualLabor", align: "center", hintKey: "production.col.actualLaborHint" },
@@ -360,8 +367,11 @@ const planSource = (r, typedOnly) => {
   return r.sap_locked || r.sap_line ? "sap" : "manual";
 };
 
-// A catalog line's identity, as its day rows and its plan requests are keyed.
+// A catalog line's identity, as its day rows and its plan changes are keyed.
 const reqLineKey = (r) => `${r.qty_key}\u0001${r.work_center}\u0001${r.line_key}`;
+
+// «Farq %»: the ПЛАН the row shows against its «SAP reja»; null = no pair.
+const planDiff = (r, plan) => diffOf(r.sap_plan_qty, plan);
 
 // Sort accessor per column — mirrors how each cell derives its value, so a header
 // click sorts on exactly what the row shows. Returns null for "missing" cells
@@ -386,6 +396,7 @@ const sortVal = (r, key, typedOnly) => {
     // Lines a request can be made on come together; an approved one first.
     case "plan_req":     return r.plan_approved ? 2 : r.sap_locked ? 1 : 0;
     case "sap_plan":     return r.sap_plan_qty ?? null;
+    case "plan_diff":    return planDiff(r, typedOnly && !r.sap_locked && !r.plan_overridden ? null : r.plan_qty);
     case "sap_fact":     return r.sap_actual_qty ?? null;
     case "actual_labor": return r.actual_labor;
     case "labor_total":  return r.total_labor;
@@ -1539,7 +1550,8 @@ const readLinkScope = (q) => {
 // ── main page ────────────────────────────────────────────────────────────────
 export default function Production() {
   const { auth } = useAuth();
-  const { seesAllOn, can, adminOn, capTabs } = useCapabilities();
+  const navigate = useNavigate();
+  const { seesAllOn, can, adminOn, capTabs, capPages, deniedPages } = useCapabilities();
   // An admin's powers on this page — an admin, or a holder of
   // `page.admin.production` (capabilities.page_admin).
   const prodAdmin = auth?.role === "admin" || adminOn("production");
@@ -1797,7 +1809,7 @@ export default function Production() {
   // SAP-coded row's ПЛАН (`sap_locked`) IS the file's number — read-only, «—»
   // where the file has no row for it. ФАКТ, and a code-less row, are typed.
   const shownQty = (r, field) => (r.sap_locked && field === "plan"
-    ? (r.sap_plan_qty == null ? null : r.plan_qty)
+    ? (r.sap_plan_qty == null && !r.plan_approved ? null : r.plan_qty)
     : field === "actual"
       ? (typedOnly && !r.actual_overridden ? null : r.actual_qty)
       : (typedOnly && !r.plan_overridden ? null : r.plan_qty));
@@ -1988,7 +2000,7 @@ export default function Production() {
            ...(canEditUomRole ? [] : ["uom"]),
            // «Manba» on a unit whose marks only an admin sets (sap_qty.MANBA_HIDDEN)
            ...(data?.manba_hidden ? ["autofill"] : []),
-           ...(prodAdmin ? [] : ["plan_req"])],
+           ...(prodAdmin ? [] : ["plan_req", "plan_diff"])],
     [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden, prodAdmin],
   );
   const onColsChange = (value) => {
@@ -2066,10 +2078,10 @@ export default function Production() {
     },
     onError: (e) => setSapErr(writeErr(e)),
   });
-  // «Reja so'rovi» (services/plan_requests) — admins only while it is tried.
-  // `day` is this unit-day's requests (newest first), `waiting` every unit's.
+  // «Reja o'zgarishi» (services/plan_requests) — admins only while it is tried.
+  // `day` is this unit-day's changes (newest first); every unit's are collected
+  // on their own page, /plan-requests.
   const [reqRow, setReqRow] = useState(null);     // the line whose dialog is open
-  const [reqList, setReqList] = useState(false);
   const [reqErr, setReqErr] = useState(null);
   const reqUnit = isPlaceholderData ? null : data?.manager_id ?? null;
   const reqQ = useQuery({
@@ -2086,9 +2098,7 @@ export default function Production() {
     return m;
   }, [reqQ.data]);
   const reqFail = (e) => {
-    const d = e?.response?.data?.detail;
-    const said = typeof d === "string" ? t(`production.planReq.err.${d}`) : "";
-    setReqErr(said && said !== `production.planReq.err.${d}` ? said : writeErr(e));
+    setReqErr(refusal(e, t) || writeErr(e));
     qc.invalidateQueries({ queryKey: ["plan-requests"] });
   };
   const reqDone = () => {
@@ -2113,7 +2123,8 @@ export default function Production() {
   });
   const reqAction = (v) => { setReqErr(null); reqAct.mutate(v); };
   const reqBusy = reqAct.isPending ? reqAct.variables : null;
-  const reqWaiting = reqQ.data?.waiting?.length ?? 0;
+  const { access } = usePageAccess();
+  const reqPage = prodAdmin && canAccessPage(auth?.role, "plan-requests", access, capPages, deniedPages);
   // …and WHY a row's switch cannot move here (null = it can) — every row draws
   // the same «SAP · Qo'lda» switch, a locked one with its other side greyed and
   // this reason on it, so the column reads one way on every product.
@@ -3173,17 +3184,6 @@ export default function Production() {
           );
         }
         const own = shownQty(r, key === "sap_plan" ? "plan" : "actual");
-        // An approved «Reja so'rovi»: the asked plan stands here, not the file's.
-        if (key === "sap_plan" && r.plan_approved) {
-          return (
-            <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap"
-                title={t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))}
-                style={{ color: "var(--text-2)" }}>
-              <ClipboardPen size={10} className="inline mr-1 align-[-1px]" style={{ color: "var(--brand-text)" }} />
-              {fmt(v, NUM_DEC.plan)}
-            </td>
-          );
-        }
         // The trial on one unit (services/sap_mirror): a line not
         // marked «SAP» on «Manba» shows its typed ПЛАН here — said with a pencil.
         if (key === "sap_plan" && r.sap_mirrored && v != null) {
@@ -3208,6 +3208,13 @@ export default function Production() {
               <span className="ml-1 text-[11px]">({gap > 0 ? "+" : "−"}{fmt(Math.abs(gap), 2)})</span>
             )}
           </td>
+        );
+      }
+      case "plan_diff": {
+        const p = planDiff(r, shownQty(r, "plan"));
+        return (
+          <td key={key} className="px-3 py-2 text-center tabular-nums whitespace-nowrap font-medium"
+            style={{ color: pctInk(p) }}>{pctText(p)}</td>
         );
       }
       case "autofill": {
@@ -3307,6 +3314,10 @@ export default function Production() {
         const sv = key === "sap_plan" ? r.sap_plan_qty : r.sap_actual_qty;
         const c = num(sv, qtyDec(sv));
         return sapGap(r, key) == null ? c : { ...c, fg: XL_BAD, b: true };
+      }
+      case "plan_diff": {
+        const p = planDiff(r, shownQty(r, "plan"));
+        return p == null ? XL_DASH : { v: p / 100, k: "pct", ...(p < 0 ? { fg: XL_BAD, b: true } : null) };
       }
       case "autofill": {
         const src = planSource(r, typedOnly);
@@ -3961,8 +3972,8 @@ export default function Production() {
         else priorityCopy.mutate(undefined, { onError: (e) => toast.error(writeErr(e)) });
       },
     },
-    prodAdmin && { key: "planreq", label: `${t("production.planReq.list")} · ${reqWaiting}`, icon: ClipboardPen,
-      onSelect: () => { setReqErr(null); setReqList(true); } },
+    reqPage && { key: "planreq", label: t("production.planReq.list"), icon: ClipboardPen,
+      onSelect: () => navigate("/plan-requests") },
     { key: "xlsx", label: F.exportExcel, icon: Download, disabled: loading || exporting || viewRows.length === 0, onSelect: exportExcel },
   ];
 
@@ -4657,16 +4668,16 @@ export default function Production() {
                 {t("production.priority.copy")}
               </Button>
             )}
-            {/* «Reja so'rovi» — every unit's waiting requests; admins only. */}
-            {prodAdmin && (
+            {/* «Reja o'zgarishlari» — every unit's changes and the report. */}
+            {reqPage && (
               <Button
                 size="lg"
                 variant="secondary"
-                className="whitespace-nowrap max-md:hidden tabular-nums"
+                className="whitespace-nowrap max-md:hidden"
                 icon={<ClipboardPen size={14} />}
-                onClick={() => { setReqErr(null); setReqList(true); }}
+                onClick={() => navigate("/plan-requests")}
               >
-                {t("production.planReq.list")} · {reqWaiting}
+                {t("production.planReq.list")}
               </Button>
             )}
             {/* A day an edit made now cannot reach: it keeps the catalog it
@@ -5306,11 +5317,7 @@ export default function Production() {
       {reqRow && (
         <PlanRequestModal row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
           ask={(body) => { setReqErr(null); reqAsk.mutate(body); }} asking={reqAsk.isPending}
-          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
-      )}
-      {reqList && (
-        <PlanRequestsModal data={reqQ.data} loading={reqQ.isPending} failed={reqQ.isError}
-          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqList(false)} />
+          act={reqQ.data?.can_undo ? reqAction : null} judge={reqQ.data?.can_decide} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
       )}
       <ConfirmDialog
         open={!!sapAsk}

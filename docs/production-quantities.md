@@ -1825,45 +1825,69 @@ a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
   `oneshot:sap_close10_raximova_dec23`). Another unit is one more `CLOSES` entry
   — read its release times first.
 
-## «Reja so'rovi» — permission to change a SAP line's plan (2026-12-23, `services/plan_requests.py`, ADMIN-ONLY)
+## «Reja o'zgarishi» — changing a SAP line's plan, and its report (2026-12-23, `services/plan_requests.py`, ADMIN-ONLY)
 
 The operator: «if the product plan is 1000 but he can make only 100 because of
-lack of materials … ask the permission to lower his plan or increase the SAP
-plan … make it visible for admins only». Asked, they ruled:
+lack of materials … low his plan or increase the SAP plan … make it visible for
+admins only». Built that morning as «Reja so'rovi», a request an admin approved,
+whose approval moved BOTH ПЛАН and «SAP reja». The same day they ruled again,
+and this is what stands:
 
-- **An approval moves BOTH ПЛАН and «SAP reja»** to the asked number; the
-  file's own number stays in the request's history (and on the dialog).
-- **Admins only while it is tried** — the column, the button, the asking and
-  the answering. Brigadirs see nothing until the operator opens it.
-- **Only admins approve**, also once brigadirs may ask.
+- **No approval.** A change applies at once («just by himself»), with a
+  comment that says why — required, and all there is: a reason picked from a list
+  was dropped the same day («the comments are enough»).
+- **«SAP reja» keeps SAP's own number**; only ПЛАН moves. The difference is
+  shown: **«Farq %» = (ПЛАН − SAP reja) ÷ SAP reja**, «—» where SAP has no plan.
+- **Every brigadir's changes are collected into a report**, read by the filters.
+- **Admins only while it is tried** — brigadirs see nothing until the operator
+  opens it.
 
-**Where.** «Zagruzka fayli» · «Pozitsiyalar»: a column «Reja so'rovi» after
-«Manba» — «So'rash» on a line whose ПЛАН is the file's (`sap_locked`: the unit
-on «ПЛАН из SAP», or the line marked «SAP» on a `LOCK_UNITS` unit), «—» on
-every other line, whose ПЛАН is typed anyway (`plan_is_typed`). The dialog asks
-the new number, the reason (materials · people · equipment · order · other —
-«other» needs a comment) and shows the line's history of that day. The toolbar's
-«Reja so'rovlari · N» lists what waits across every unit in the admin's plant,
-with Approve / Reject and a note, and the last 50 answered.
+**Where.** «Zagruzka fayli» · «Pozitsiyalar», for admins: «Farq %» after «SAP
+reja» and «Reja o'zgarishi» after «Manba» — «O'zgartirish» on a line whose ПЛАН
+is the file's (`sap_locked`: the unit on «ПЛАН из SAP», or the line marked «SAP»
+on a `LOCK_UNITS` unit), «—» on every other line, whose ПЛАН is typed anyway
+(`plan_is_typed`). The dialog takes the new number and the comment, and shows the
+line's history of that day; its newest change can be taken back there. The load,
+«Umumiy trud.» and «Вып %» follow ПЛАН; «Вып % · SAP» and «Ср. загруженность ·
+SAP» count from SAP's own number.
 
-**How it is stored.** The request is a row of `pp_plan_requests`: asked →
-approved / rejected, `cancelled` while it waited, `withdrawn` after an approval.
-One may wait per line and day. The approved number is
-`pp_line_daily.plan_approved`, never `pp_daily`: a SAP file uploaded later
-cannot undo it. It is read only while the line is SAP-locked — by
+**«Reja o'zgarishlari»** `/plan-requests`, a screen of the «Plan» app (page key
+`plan-requests`, no role opens it), one filter set — period (the plan's day),
+plant, shift, brigadir — over two views:
+
+- **«Brigadirlar bo'yicha»** (`plan_requests.report`): products changed, lowered,
+  raised, SAP's plan and the new one in MINUTES (Трудоемкость × quantity ÷ 60 —
+  a kilogram and a piece are never added), the difference, «Farq %» and
+  the newest comments, the biggest cut first, with a total. A line of a day counts ONCE, by
+  its latest change; one taken back, or changed to SAP's own number, is not
+  counted. Only the CHANGED products are weighed, never the brigadir's whole
+  plan. SAP's number is the one at the change (`sap_plan`): a file uploaded
+  later moves «Zagruzka fayli» and not the report. A row opens that brigadir's
+  list.
+- **«Ro'yxat»** (`plan_requests.register`): every change, newest first, with
+  status and search (the comment too), paged on the server.
+
+**How it is stored.** The number in force is `pp_line_daily.plan_approved` (the
+name is from the approvals), never `pp_daily`: a SAP file uploaded later cannot
+undo it. It is read only while the line is SAP-locked — by
 `pp_calc.compute_dashboard` for the page, by `sap_qty.line_row` / `apply_lines`
-for every загрузка reader — so the load, «Umumiy trud.» and the bajarish follow
-it for EVERYBODY, not only for the admin who approved. A withdrawal clears it
-and the line reads the file again (only the line's latest approval can be
-withdrawn). A closed day takes no ask, approval or withdrawal.
+for every загрузка reader — so the load follows it for EVERYBODY, not only for
+admins. The record is a row of `pp_plan_requests`: `approved` = applied,
+`withdrawn` = taken back (clears the number; only the line's latest can be),
+`labor_time` = the Трудоемкость at the change, `reason` = «other» (another
+value is from the morning of the list, and is still shown). A closed day takes no change.
 
-A line renamed, re-coded or moved with its cell takes its requests along
-(`plan_requests.follow`). The row carries `plan_approved` and, for the roles
-that read the SAP columns, `sap_plan_file` (the file's number).
+**Left from the approvals**: `asked` / `rejected` / `cancelled` rows stay in the
+list; one still waiting can be answered there by `page.admin.plan-requests`
+(`decide`), is never hidden by the period, is counted beside the menu row, and is
+cancelled by a change of its line.
+
+A line renamed, re-coded or moved with its cell takes its changes along
+(`plan_requests.follow`).
 
 **Not built**: no Telegram message is sent to anybody, and nothing is written
-back to SAP. **To open it to brigadirs**: widen `GET ""` and `POST ""` in
-`routers/plan_requests.py` and the column's `prodAdmin` condition in
-`pages/Production.jsx`; `decide` stays an admin's.
+back to SAP. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`) and
+`cancel` (`UNDO`) in `routers/plan_requests.py`, and the two columns' `prodAdmin`
+condition in `pages/Production.jsx`.
 
 Tests: `tests/test_plan_requests.py`.

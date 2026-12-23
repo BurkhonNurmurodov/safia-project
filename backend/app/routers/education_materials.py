@@ -424,6 +424,14 @@ def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depen
     pieces of a file too big to be one, in order. Whoever the material is
     shown to."""
     m = _readable(db, payload, mid)
+    out = stream_file(db, m)
+    audience.record_open(db, payload, audience.subject_of(m))
+    return out
+
+
+def stream_file(db: Session, m: AssessmentMaterial):
+    """`material_file`'s bytes, for a caller already allowed to read `m` — the
+    public «Ta'lim» link downloads through it too (routers/education_public.py)."""
     if m.url:
         _refuse(409, "is_link", "This material is a link — open it instead.")
     from app.routers.leader_tasks import _stream_tg_file, _stream_tg_parts
@@ -434,11 +442,8 @@ def material_file(mid: int, db: Session = Depends(get_db), payload: dict = Depen
                .order_by(AssessmentMaterialPart.seq).all()]
         if not ids:
             raise HTTPException(status_code=404, detail={"code": "not_found", "message": "File not found."})
-        out = _stream_tg_parts(ids, name=m.name, mime=mime, size=m.size)
-    else:
-        out = _stream_tg_file(m.file_id, name=m.name, mime=mime, download=True)
-    audience.record_open(db, payload, audience.subject_of(m))
-    return out
+        return _stream_tg_parts(ids, name=m.name, mime=mime, size=m.size)
+    return _stream_tg_file(m.file_id, name=m.name, mime=mime, download=True)
 
 
 @router.post("/{mid}/send")

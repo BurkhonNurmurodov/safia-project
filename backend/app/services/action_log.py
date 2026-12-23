@@ -310,7 +310,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # «Navbat» — its own keys: readers of override_set take every change for ПЛАН/ФАКТ.
     (("POST",),   "/api/production/priority",                  "shopfloor", "production.priority_set"),
     (("POST",),   "/api/production/sap-line",                  "shopfloor", "production.sap_line_set"),
-    # «Reja so'rovi» (services/plan_requests)
+    # «Reja o'zgarishi» (services/plan_requests)
     (("POST",),   "/api/production/plan-requests",             "shopfloor", "production.plan_requested"),
     (("POST",),   "/api/production/plan-requests/{}/decide",   "shopfloor", "production.plan_request_decided"),
     (("POST",),   "/api/production/plan-requests/{}/cancel",   "shopfloor", "production.plan_request_cancelled"),
@@ -448,6 +448,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     # one write; everything else on the card is a read.
     (("POST",),   "/api/people/{}/honours",                    "collab", "people.honour_added"),
     (("DELETE",), "/api/people/{}/honours/{}",                 "collab", "people.honour_removed"),
+    (("POST",),   "/api/education/public-link/rotate",         "training", "education.public_link_replaced"),
     (("POST",),   "/api/education/lessons",                    "comms", "education.lesson_created"),
     (("PUT",),    "/api/education/lessons/{}",                 "comms", "education.lesson_edited"),
     (("DELETE",), "/api/education/lessons/{}",                 "comms", "education.lesson_archived"),

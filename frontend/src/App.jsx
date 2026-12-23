@@ -66,6 +66,7 @@ const Reports = lazyWithReload(() => import("./pages/Reports"));
 const Ovens = lazyWithReload(() => import("./pages/Ovens"));
 const Kitchen = lazyWithReload(() => import("./pages/Kitchen"));
 const SkuHistory = lazyWithReload(() => import("./pages/SkuHistory"));
+const PlanRequests = lazyWithReload(() => import("./pages/PlanRequests"));
 const Skus = lazyWithReload(() => import("./pages/Skus"));
 const SkuDetails = lazyWithReload(() => import("./pages/SkuDetails"));
 const Containers = lazyWithReload(() => import("./pages/Containers"));
@@ -112,6 +113,7 @@ const Education = lazyWithReload(() => import("./pages/Education"));
 const Exam = lazyWithReload(() => import("./pages/Exam"));
 const EducationLesson = lazyWithReload(() => import("./pages/EducationLesson"));
 const EducationGuide = lazyWithReload(() => import("./pages/EducationGuide"));
+const PublicEducation = lazyWithReload(() => import("./pages/PublicEducation"));
 const BroadcastReceivers = lazyWithReload(() => import("./pages/BroadcastReceivers"));
 const BroadcastRecord = lazyWithReload(() => import("./pages/BroadcastRecord"));
 const Gamification = lazyWithReload(() => import("./pages/Gamification"));
@@ -180,7 +182,7 @@ const NotFound = lazyWithReload(() => import("./pages/NotFound"));
 const ROUTE_PAGES = {
   "": Overview, zagruzka: Zagruzka, leaderboard: Leaderboard, brigadir: BrigadirProfile,
   workers: WorkersAttendance, plan: PlanFulfillment, ontime: Ontime, downtime: Downtime, "idle-solutions": IdleSolutions,
-  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, attestation: Attestation, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, mailing: Mailing, "tasker-results": TaskerResults, "med-check": MedCheck, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, skus: Skus,
+  reports: Reports, assessment: Assessment, people: People, trello: TrelloAnalytics, audit: AuditTable, audits: Audits, "kru-audits": KruAudits, attestation: Attestation, equipment: Equipment, "equipment-clean": EquipmentClean, defects: Defects, brak: Brak, "hub-tasks": HubTasks, "telegram-claude": TelegramClaude, mailing: Mailing, "tasker-results": TaskerResults, "med-check": MedCheck, ovens: Ovens, kitchen: Kitchen, tokens: ApiAccess, "sku-history": SkuHistory, "plan-requests": PlanRequests, skus: Skus,
   staff: Staff, daily: Daily, "shift-daily": ShiftDaily, production: Production, containers: Containers,
   trudoyomkost: Trudoyomkost, cells: Cells, kaizen: Kaizen, "notion-tasks": NotionTasks, quality: Quality,
   concerns: Concerns, "cell-concerns": CellConcerns, "leaders-kpi": LeadersKpi, "brigadirs-kpi": BrigadirsKpi,
@@ -218,6 +220,7 @@ function preloadOpenedRoute() {
     } else if (first === "cells" && second) Page = CellDetails;
     else if (first === "tg-user") Page = TgProfile;
     else if (first === "technologists") Page = TECH_PAGES[second || ""];
+    else if (first === "talim") Page = parts[2] === "guide" ? EducationGuide : PublicEducation;
     else if (first === "education" && second) Page = second === "guide" ? EducationGuide : EducationLesson;
     else if (first === "targets" && second) Page = TargetGoal;
     else if (first === "assessment" && second) Page = AssessmentGrade;
@@ -813,6 +816,7 @@ function AppWithLang() {
             <Route path="/doc-audit" element={<AuthGate><RequirePage page="doc-audit"><DocAudit /></RequirePage></AuthGate>} />
             <Route path="/plan" element={<AuthGate><RequirePage page="plan"><PlanFulfillment /></RequirePage></AuthGate>} />
             <Route path="/sku-history" element={<AuthGate><RequirePage page="sku-history"><SkuHistory /></RequirePage></AuthGate>} />
+            <Route path="/plan-requests" element={<AuthGate><RequirePage page="plan-requests"><PlanRequests /></RequirePage></AuthGate>} />
             <Route path="/skus" element={<AuthGate><RequirePage page="skus"><Skus /></RequirePage></AuthGate>} />
             <Route path="/skus/view" element={<AuthGate><RequirePage page="skus"><SkuDetails /></RequirePage></AuthGate>} />
             <Route path="/ontime" element={<AuthGate><RequirePage page="ontime"><Ontime /></RequirePage></AuthGate>} />
@@ -948,6 +952,11 @@ function AppWithLang() {
                 It follows the audience of the materials that open it, so the page
                 asks the server itself (2026-12-22) — no page key could answer. */}
             <Route path="/education/guide/:slug" element={<AuthGate><EducationGuide /></AuthGate>} />
+            {/* «Ta'lim» with NO sign-in, for workers without a profile (2026-12-23):
+                the secret code in the address is the whole key, checked by the server. */}
+            <Route path="/talim/:code" element={<PublicEducation />} />
+            <Route path="/talim/:code/lesson/:id" element={<PublicEducation />} />
+            <Route path="/talim/:code/guide/:slug" element={<EducationGuide />} />
             {/* «Imtihon» — the dashboard exam a leader sits; a supervisor reads their unit. */}
             <Route path="/exam" element={<AuthGate><RequirePage page="exam"><Exam /></RequirePage></AuthGate>} />
             {/* Safia Honors — gamification design preview, admin-only demo (no page-access key). */}

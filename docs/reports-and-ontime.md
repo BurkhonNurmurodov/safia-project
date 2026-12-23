@@ -621,6 +621,74 @@ and «Narxlanmagan brak yozuvlari» (`defects.brakUnpriced`).
 - Tests: `tests/test_reports_brak_cost.py` (the fold, the scope on SQLite,
   `totals` = the page's total with only the month picked).
 
+## «Hisobotlar» — the capacity ratio (2026-12-23)
+
+The operator, with a costing textbook's «Capacity ratio = actual hours worked ÷
+hours budgeted × 100 %» as the picture, on the Executive summary: «Add Capacity
+ratio in there». One row, `production.capacity` — uz «Quvvatdan foydalanish
+koeffitsiyenti», ru «Коэффициент использования мощности», en «Capacity ratio» —
+right after «Samaradorlik» in the Executive summary, Production and Key figures.
+
+    capacity ratio = Σ Verifix minutes ÷ Σ production plan (trudoyomkost, minutes)
+
+- **`brigadir_board.capacity` is THE rule**, over the загрузка's own metrics:
+  CLOSED unit-days that have both halves, pooled (never a mean of units).
+  Verifix minutes are the direct workers' raw minutes, `verifix_labor ÷ 0.85`.
+- **The Verifix minutes are WHOLE — never × 0.9.** The row shipped with
+  «Samaradorlik»'s 0.9 (`PRODUCTIVE_SHARE`) for part of its first day; the
+  operator: «do not multiply to 0.9». The plan counts pure labour time, so a
+  day staffed exactly to plan at 90 % productive reads about 111 %, not 100.
+- **Over 100 % = more hours than the plan needed; under = fewer.** Neither is
+  good by itself, so its change carries no colour. It is a rate, so the change
+  shows while the month still runs.
+- The textbook's other ratio, «Production volume ratio» (expected hours for the
+  actual output ÷ hours budgeted), is «Plan bajarilishi» already. Volume =
+  capacity × (fact ÷ worked minutes); «Samaradorlik» is not that second
+  factor exactly — it takes the worked minutes at 0.9 and deducts ojidaniya, early arrival
+  and 10 minutes a person, and is a mean of heatmap percents.
+- «Budgeted» is the DAY's production plan, never a finance budget.
+- Printed on no other page; it opens `/zagruzka`, where both halves are read.
+- A month's part gained `capacity` (`FORMAT` 8), and 9 rebuilt the months kept
+  with the 0.9. A reader who saved an
+  order of their own finds the row at the end of the table (`useRowOrder`).
+- Tests: `tests/test_reports_capacity.py`.
+
+## «Hisobotlar» — the workforce by department (2026-12-23)
+
+The operator, on the Workforce table: «We have to have columns to be a bit
+specific», with twelve departments named; then, asked whom each counts, «each
+department column should count all its people» and «We dont need Salimov Damir»
+(his cold store stands under «Отдел Логистики», which has no column). A table
+of its own under the Workforce one, «Xodimlar soni — bo'limlar bo'yicha»: the
+same six rows, a column per department in their order, the total last.
+
+- **`services/turnover_depts.py` is THE rule.** A department is its Verifix
+  division ID (`DEPARTMENTS`) and everything under it; a person belongs to the
+  nearest one on the way up (`department_of`). «2 смена» is two Verifix blocks,
+  one column; «АХО (Келес)» is Келес.
+- **Everybody counts, in a cell or in none** — where the table above counts
+  only people in cells with «KPI hisoblanadi» on. The totals differ, and the
+  line under the table says why. Everything else is the register's rule
+  (`left_kind`, HR's excluded reasons out of the RATE only, `rate_of`), so
+  every column adds up.
+- **Always the whole company.** The plant, shift and brigadir filters do not
+  narrow it (most readers land on a default plant, and Алмата and Келес are
+  columns already); the line says so. Only a viewer whose own reach is the
+  whole company gets it (`reports._sees_all`, on the part's KEY).
+- **A finished month is counted from the live tables**, not the register's
+  frozen lists (those hold only people with a cell code, no Verifix unit): a
+  person who moved since is counted in the department they are in now, so a
+  closed month can shift by a few. No answer before October 2026.
+- People whose unit Verifix's structure does not have are in no column and are
+  named in the line under the table (`unplaced`). Under «Производство» but in
+  none of the twelve on 23 December: KAIZEN 9, «Чимкент…» 1, and 9 seated
+  directly on the two heads.
+- The months share the table through a toggle in its head, the picked month
+  first. The FILE lays a department per row, a table per month — thirteen
+  number columns do not fit a page. Its block `kind` is `departments`, which an
+  older bundle skips. `FORMAT` 10.
+- Tests: `tests/test_turnover_depts.py`.
+
 ## «Hisobotlar» — a figure opens the page it is read from (2026-11-20)
 
 The operator, on «Asosiy ko'rsatkichlar»: «when these figures are clicked, we

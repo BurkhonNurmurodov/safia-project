@@ -69,15 +69,14 @@ function AudienceTag({ n, onOpen, short = false, className = "", T }) {
 /** How many of those profiles opened it — the managers', beside «Kimga
  *  ko'rinadi», like a lesson's (2026-12-23). An admin's own look is not counted
  *  (the server's rule). Nothing on a list kept from before it was counted. */
-function OpenedTag({ n, short = false, className = "", T }) {
+function OpenedTag({ n, className = "", T }) {
   if (n == null) return null;
-  const text = fill(T.matOpenedN, { n });
   return (
-    <span title={T.matOpenedTip} aria-label={short ? text : undefined}
+    <span title={T.matOpenedTip} aria-label={fill(T.matOpenedN, { n })}
       className={`relative z-[2] inline-flex min-h-[20px] items-center gap-1.5 tabular-nums ${className}`}
       style={{ color: n ? "var(--text-2)" : "var(--text-3)" }}>
       <Eye size={12} className="flex-shrink-0" aria-hidden="true" />
-      <span>{short ? n : text}</span>
+      <span>{n}</span>
     </span>
   );
 }
@@ -708,7 +707,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
               <span className="tabular-nums">{r.url ? r.name : humanSize(r.size)}</span>
               <span className="tabular-nums">{fmtDate(r.created_at)}</span>
               {audienceTag(r, { short: true, className: "py-1" })}
-              {canManage && <OpenedTag n={r.opened} short T={T} />}
+              {canManage && <OpenedTag n={r.opened} T={T} />}
             </div>
             {r.note && <p className="mt-1.5 text-xs whitespace-pre-wrap break-words" style={{ color: "var(--text-2)" }}>{r.note}</p>}
           </div>
@@ -780,7 +779,7 @@ export default function MaterialList({ canManage = false, q = "", dept = ALL, ad
                 </span>
               </td>
               {canManage && <td className="px-3 py-2">{audienceTag(r, { short: true })}</td>}
-              {canManage && <td className="px-3 py-2"><OpenedTag n={r.opened} short T={T} /></td>}
+              {canManage && <td className="px-3 py-2"><OpenedTag n={r.opened} T={T} /></td>}
               <td className="px-3 py-2 text-right tabular-nums">{humanSize(r.size) || "—"}</td>
               <td className="px-3 py-2 tabular-nums" title={r.created_by ? fill(T.matAddedBy, { who: r.created_by }) : ""}>{fmtDate(r.created_at)}</td>
               <td className="px-2 py-1 text-center">{menu(r)}</td>

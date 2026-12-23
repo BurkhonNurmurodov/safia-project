@@ -76,7 +76,7 @@ const curMonth = () => todayISO().slice(0, 7);
 export default function Reports() {
   const T = useRT();
   const { t, lang } = useLang();
-  const { tl } = useTranslit();
+  const { tl, tx } = useTranslit();
   const toast = useToast();
   // The order this reader put each table's figures in — the screen draws it,
   // and the download sends it so the file follows the screen.
@@ -209,9 +209,20 @@ export default function Reports() {
     const rowUnits = {};
     const order = {};
     const deltas = {};
+    let departments;
     const months = data?.months || [];
     for (const s of want) {
       for (const b of s.blocks || []) {
+        if (b.kind === "departments") {
+          departments = [...(b.cols || []).map((c) => tx(c.name)), T.depTotal];
+          for (const m of b.months || []) {
+            for (const r of m.rows) {
+              rows[r.key] = rowLabel(r, T, t);
+              display[`${s.key}.${b.key}.${m.ym}.${r.key}`] = r.values.map((v) => fmtCell(v, r.fmt));
+            }
+          }
+          continue;
+        }
         if (b.kind !== "periods") continue;
         const shown = ordered(b.rows || [], rowOrder.order[`${s.key}.${b.key}`]);
         order[`${s.key}.${b.key}`] = shown.map((r) => r.key);
@@ -244,7 +255,8 @@ export default function Reports() {
       sections: want.map((s) => s.key),
       words: {
         sections: Object.fromEntries(want.map((s) => [s.key, T.sec[s.key] || s.key])),
-        rows, rowUnits,
+        rows, rowUnits, departments,
+        monthNames: Object.fromEntries(months.map((m) => [m.ym, monthLabel(m.ym, t)])),
         uomCol: T.colUnit,
         deltaCol: months.length > 1 ? T.colDelta : "",
         caps: T.caps,

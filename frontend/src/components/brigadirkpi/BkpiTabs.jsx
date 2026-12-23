@@ -18,7 +18,7 @@ import TableCard, { Th } from "../ui/DataTable";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { fill } from "../../pages/brigadirsKpiText";
 import { Count, EmptyRow, MobileRow, Notes, RulesButton, Summary, VerdictChip, ViewHead } from "../kpi/KpiBits";
-import { howOf, notesOf, ruleTextOf, statusInk } from "./bkpiUtil";
+import { howOf, isOff, notesOf, ruleTextOf, statusInk } from "./bkpiUtil";
 import { dmHm, dmy, n0, pct1, sortRows, useSort } from "../kpi/kpiUtil";
 
 // A criterion's verdict, said in words and colour together.
@@ -108,7 +108,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
   let card;
   if (view === "cells") {
     card = (
-      <TableCard head={head(cells.length)}
+      <TableCard pageScroll="fit" head={head(cells.length)}
         mobile={cells.length ? cells.map((c) => (
           <MobileRow key={c.key} onClick={() => open(c.brigadir)}
             title={<span className="tabular-nums">{c.code || "—"}</span>} sub={nameOf(c.brigadir)}
@@ -144,11 +144,11 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
     );
   } else if (view === "leavers") {
     card = (
-      <TableCard head={head(leavers.length)}
+      <TableCard pageScroll="fit" head={head(leavers.filter((p) => !isOff(p)).length)}
         mobile={leavers.length ? leavers.map((p) => (
           <MobileRow key={`${p.bkey}-${p.i}`} onClick={() => open(p.bkey)}
-            title={tl(p.name || "—")} sub={[p.code, nameOf(p.bkey)].filter(Boolean).join(" · ")}
-            foot={[dmy(p.left), p.reason ? tx(p.reason) : null].filter(Boolean).join(" · ")} />
+            title={<span style={isOff(p) ? { color: "var(--text-3)" } : undefined}>{tl(p.name || "—")}</span>} sub={[p.code, nameOf(p.bkey)].filter(Boolean).join(" · ")}
+            foot={[dmy(p.left), p.reason ? tx(p.reason) : null, isOff(p) ? T.countedReason : null].filter(Boolean).join(" · ")} />
         )) : nothingRow(T.noLeavers)}>
         <thead>
           <tr>
@@ -163,7 +163,10 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
         <tbody>
           {leavers.length === 0 ? <EmptyRow cols={6} text={T.noLeavers} /> : leavers.map((p) => (
             <tr key={`${p.bkey}-${p.i}`} className="cursor-pointer" onClick={() => open(p.bkey)}>
-              <td className="px-3 py-2 max-w-[260px] truncate font-medium" style={{ color: "var(--text-1)" }}>{tl(p.name || "—")}</td>
+              <td className="px-3 py-2 whitespace-nowrap font-medium" style={{ color: isOff(p) ? "var(--text-3)" : "var(--text-1)" }}>
+                {tl(p.name || "—")}
+                {isOff(p) && <span className="ml-2 text-xs font-normal">{T.countedReason}</span>}
+              </td>
               <td className="px-3 py-2 tabular-nums">{p.code || "—"}</td>
               <td className="px-3 py-2 max-w-[240px] truncate" style={MUTED}>{nameOf(p.bkey)}</td>
               <td className="px-3 py-2 max-w-[200px] truncate" style={MUTED} title={p.job || ""}>{p.job ? tx(p.job) : "—"}</td>
@@ -176,7 +179,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
     );
   } else {
     card = (
-      <TableCard head={head(list.length)}
+      <TableCard pageScroll="fit" head={head(list.length)}
         footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
         mobile={list.length ? list.map((x) => (
           <MobileRow key={x.key} onClick={() => onOpen(x, "turnover")}
@@ -257,7 +260,7 @@ export function OkkTab({ T, tl, tx, data, rows, all, needle, sort, onSort, onOpe
   );
 
   const card = view === "records" ? (
-    <TableCard head={head(records.length)}
+    <TableCard pageScroll="fit" head={head(records.length)}
       mobile={records.length ? records.map((q) => (
         <MobileRow key={`${q.bkey}-${q.id}`} onClick={() => open(q.bkey)}
           title={q.product ? tx(q.product) : (q.ref || "—")}
@@ -293,7 +296,7 @@ export function OkkTab({ T, tl, tx, data, rows, all, needle, sort, onSort, onOpe
       </tbody>
     </TableCard>
   ) : (
-    <TableCard head={head(list.length)}
+    <TableCard pageScroll="fit" head={head(list.length)}
       footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
       mobile={list.length ? list.map((x) => (
         <MobileRow key={x.key} onClick={() => onOpen(x, "okk")}
@@ -381,7 +384,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
   const ink = (c) => (c.audits ? undefined : "var(--text-3)");       // no audit: not counted, not a failure
 
   const card = view === "cells" ? (
-    <TableCard head={head(cells.length)}
+    <TableCard pageScroll="fit" head={head(cells.length)}
       mobile={cells.length ? cells.map((c) => (
         <MobileRow key={`${c.bkey}-${c.key}`} onClick={() => open(c.bkey)}
           title={<span className="tabular-nums">{c.code || "—"}</span>} sub={nameOf(c.bkey)}
@@ -413,7 +416,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
       </tbody>
     </TableCard>
   ) : (
-    <TableCard head={head(list.length)}
+    <TableCard pageScroll="fit" head={head(list.length)}
       footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
       mobile={list.length ? list.map((x) => (
         <MobileRow key={x.key} onClick={() => onOpen(x, "kru")}

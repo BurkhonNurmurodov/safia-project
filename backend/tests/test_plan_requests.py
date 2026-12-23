@@ -1,7 +1,8 @@
-"""«Reja so'rovi» (`services/plan_requests`, 2026-12-23): on a line whose ПЛАН
-is the SAP file's, an admin's approval moves ПЛАН and «SAP reja» to the asked
-number — on the page and in the загрузка alike — and a withdrawal brings the
-file's back. Called the way the page calls it.
+"""«Reja o'zgarishi» (`services/plan_requests`, 2026-12-23): on a line whose
+ПЛАН is the SAP file's, a change moves ПЛАН at once — on the page and in the
+загрузка alike — «SAP reja» keeps the file's number, taking it back brings the
+file's ПЛАН back, and every brigadir's changes add up in the report. Called the
+way the page calls it.
 
     ./venv/bin/python -m unittest tests.test_plan_requests
 """
@@ -45,11 +46,11 @@ class Dashboard(unittest.TestCase):
                                                       "plan_approved": approved}})
         return out["rows"][0]
 
-    def test_both_columns_take_it_and_zero_is_a_number(self):
+    def test_the_plan_takes_it_sap_keeps_its_own_and_zero_is_a_number(self):
         for want in (100, 0, 1500):
             r = self._rows(True, want)
             self.assertEqual((r["plan_qty"], r["sap_plan_qty"], r["sap_plan_file"],
-                              r["plan_approved"]), (want, want, 1000, True))
+                              r["plan_approved"]), (want, 1000, 1000, True))
 
     def test_none_and_a_typed_unit_read_as_before(self):
         self.assertEqual(self._rows(True, None)["plan_qty"], 1000)
@@ -79,7 +80,8 @@ class Api(unittest.TestCase):
                 db.close()
 
         app.dependency_overrides[get_db] = _db
-        app.dependency_overrides[router.ADMIN] = lambda: dict(ADMIN)
+        for dep in (router.ADMIN, router.JUDGE, router.UNDO, router.VIEW):
+            app.dependency_overrides[dep] = lambda: dict(ADMIN)
         cls.c = TestClient(app)
 
     @classmethod
@@ -129,7 +131,7 @@ class Api(unittest.TestCase):
     def _ask(self, want=100, code="S1", **kw):
         r = self._row(code)
         body = {"date": str(D), "sap_code": r["qty_key"], "work_center": "A1",
-                "line_key": r["line_key"], "want": want, "reason": "materials", **kw}
+                "line_key": r["line_key"], "want": want, "comment": "xomashyo yo'q", **kw}
         return self.c.post("/api/production/plan-requests?manager_id=1", json=body)
 
     def _post(self, rid, what, **body):
@@ -138,86 +140,167 @@ class Api(unittest.TestCase):
     def _list(self):
         return self.c.get(f"/api/production/plan-requests?manager_id=1&date={D}").json()
 
+    def _reg(self, **params):
+        r = self.c.get("/api/production/plan-requests/register", params=params)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def _report(self, **params):
+        r = self.c.get("/api/production/plan-requests/report", params=params)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["rows"]
+
+    def _waiting(self, want=100):
+        """A request from when a change needed an approval, still unanswered."""
+        from app.models import PPPlanRequest
+        r = self._row()
+        w = PPPlanRequest(manager_id=1, date=D, qty_key=r["qty_key"], work_center="A1",
+                          line_key=r["line_key"], sap_code="S1", name="Tort", sap_plan=1000,
+                          plan_was=1000, plan_want=want, reason="materials", status="asked")
+        self.db.add(w)
+        self.db.commit()
+        return w.id
+
     # ── the flow ─────────────────────────────────────────────────────────
-    def test_ask_approve_withdraw(self):
+    def test_change_and_take_back(self):
         before = self._load()
         a = self._ask()
         self.assertEqual(a.status_code, 200, a.text)
         rid = a.json()["id"]
-        self.assertEqual(self._row()["plan_qty"], 1000)          # asking changes nothing
-        w = self._list()["waiting"][0]
-        self.assertEqual((w["sap_plan"], w["was"], w["want"], w["status"]),
-                         (1000, 1000, 100, "asked"))
-
-        self.assertEqual(self._post(rid, "decide", approve=True).status_code, 200)
         r = self._row()
         self.assertEqual((r["plan_qty"], r["sap_plan_qty"], r["sap_plan_file"]),
-                         (100, 100, 1000))
+                         (100, 1000, 1000))
         after = self._load()
         self.assertNotEqual(before, after)
+        w = self._reg(view="all")["rows"][0]
+        self.assertEqual((w["sap_plan"], w["was"], w["want"], w["status"], w["decided_at"]),
+                         (1000, 1000, 100, "approved", None))
 
         # a SAP file uploaded later does not undo it
         from app.models import PPDaily
         self.db.query(PPDaily).filter_by(sap_code="S1").update({"plan_qty": 1200})
         self.db.commit()
         r = self._row()
-        self.assertEqual((r["plan_qty"], r["sap_plan_file"]), (100, 1200))
+        self.assertEqual((r["plan_qty"], r["sap_plan_qty"]), (100, 1200))
         self.assertEqual(self._load(), after)
 
         self.assertEqual(self._post(rid, "cancel").status_code, 200)
         r = self._row()
         self.assertEqual((r["plan_qty"], r["sap_plan_qty"], r["plan_approved"]),
                          (1200, 1200, False))
-        self.assertEqual(self._list()["recent"][0]["status"], "withdrawn")
+        self.assertEqual(self._reg(view="all")["rows"][0]["status"], "withdrawn")
+        self.assertEqual(self._report(), [])
 
     def test_the_load_equals_the_pages_minutes(self):
-        rid = self._ask(100).json()["id"]
-        self._post(rid, "decide", approve=True)
+        self._ask(100)
         self.assertEqual(next(iter(self._load().values()))[0], 100.0)   # 100 × 60 s
 
-    def test_reject_leaves_the_plan(self):
-        rid = self._ask().json()["id"]
-        self.assertEqual(self._post(rid, "decide", approve=False, note="yo'q").status_code, 200)
-        self.assertEqual(self._row()["plan_qty"], 1000)
-        self.assertEqual(self._list()["recent"][0]["note"], "yo'q")
-        self.assertEqual(self._post(rid, "decide", approve=True).status_code, 409)
+    def test_the_saps_own_completion_counts_from_saps_plan(self):
+        from app.models import PPDaily
+        from app.routers import production
+        self.db.query(PPDaily).filter_by(sap_code="S1").update({"actual_qty": 100})
+        self.db.commit()
+        self._ask(100)
+        with self.pg.Session() as db:
+            t = production._build_dashboard(db, 1, D, None, ADMIN)["totals"]
+        self.assertEqual((t["total_plan_labor"], t["sap_plan_labor"]), (100, 1000))
+        self.assertAlmostEqual(t["sap_completion"], 0.1)
 
-    def test_an_increase_and_a_second_approval(self):
+    def test_a_second_change_and_only_the_latest_is_taken_back(self):
         first = self._ask(1500).json()["id"]
-        self._post(first, "decide", approve=True)
-        self.assertEqual(self._row()["plan_qty"], 1500)
         second = self._ask(300).json()["id"]
-        self._post(second, "decide", approve=True)
         self.assertEqual(self._row()["plan_qty"], 300)
         r = self._post(first, "cancel")
         self.assertEqual((r.status_code, r.json()["detail"]), (409, "not_latest"))
+        self.assertEqual(self._post(second, "cancel").status_code, 200)
+        self.assertEqual(self._row()["plan_qty"], 1000)
+        self.assertEqual(self._post(first, "cancel").json()["detail"], "not_latest")
+        self.assertEqual(self._report(), [])        # the first is not in force again
 
     def test_refusals(self):
         def code(r):
             return r.status_code, r.json()["detail"]
         self.assertEqual(code(self._ask(1000)), (400, "same_plan"))
         self.assertEqual(code(self._ask(-1)), (400, "bad_qty"))
-        self.assertEqual(code(self._ask(reason="other")), (400, "comment_required"))
+        self.assertEqual(code(self._ask(comment="  ")), (400, "comment_required"))
         self.assertEqual(code(self._ask(code="")), (409, "plan_is_typed"))   # code-less line
-        self.assertEqual(self._ask().status_code, 200)
-        self.assertEqual(code(self._ask(200)), (409, "already_asked"))
+        self.assertEqual(self._ask(comment=None, reason="people").status_code, 200)   # an old tab
 
     def test_a_unit_off_the_switch_types_its_plan(self):
         from app.models import AppSetting
-        rid = self._ask().json()["id"]
         self.db.query(AppSetting).filter_by(key=sap_qty.KEY).delete()
         self.db.commit()
         sap_qty.forget_caches()
         self.assertEqual(self._ask(50).json()["detail"], "plan_is_typed")
-        self.assertEqual(self._post(rid, "decide", approve=True).json()["detail"],
-                         "plan_is_typed")
 
-    def test_a_cancelled_ask_frees_the_line(self):
-        rid = self._ask().json()["id"]
-        self.assertEqual(self._post(rid, "cancel").status_code, 200)
-        self.assertEqual(self._ask(200).status_code, 200)
+    # ── the report ───────────────────────────────────────────────────────
+    def test_the_report_counts_a_line_once_by_its_latest(self):
+        self._ask(1500, comment="buyurtma")
+        self._ask(100)
+        r = self._report()
+        self.assertEqual([(x["id"], x["lines"], x["down"], x["up"], x["sap_min"], x["new_min"],
+                           x["comments"], x["no_labor"]) for x in r],
+                         [(1, 1, 1, 0, 1000.0, 100.0, ["xomashyo yo'q"], 0)])
+        self.assertEqual(len(self._report(shift=1, manager_id=1,
+                                          date_from=str(D), date_to=str(D))), 1)
+        for off in ({"shift": 2}, {"manager_id": 2}, {"date_from": "2027-01-01"},
+                    {"date_to": "2026-01-01"}, {"factory": 999}):
+            self.assertEqual(self._report(**off), [], off)
+        self._ask(1000)                                        # back to SAP's own number
+        self.assertEqual(self._report(), [])
 
-    def test_a_request_follows_its_line(self):
+    def test_a_change_from_before_the_column_reads_the_catalog(self):
+        from app.models import PPPlanRequest
+        self._ask(100)
+        self.db.query(PPPlanRequest).update({"labor_time": None})
+        self.db.commit()
+        self.assertEqual(self._report()[0]["new_min"], 100.0)
+
+    # ── what the approvals left ──────────────────────────────────────────
+    def test_a_waiting_request_can_still_be_answered(self):
+        rid = self._waiting()
+        self.assertEqual(self._report(), [])
+        self.assertEqual(self._reg(view="all", date_from="2027-01-01")["total"], 1)
+        self.assertEqual(self._post(rid, "decide", approve=True).status_code, 200)
+        self.assertEqual(self._row()["plan_qty"], 100)
+        self.assertEqual(self._post(rid, "decide", approve=False).status_code, 409)
+
+    def test_a_rejected_one_changes_nothing(self):
+        rid = self._waiting()
+        self._post(rid, "decide", approve=False, note="yo'q")
+        self.assertEqual(self._row()["plan_qty"], 1000)
+        self.assertEqual(self._reg(view="done")["rows"][0]["note"], "yo'q")
+
+    def test_a_change_cancels_the_waiting_one(self):
+        self._waiting()
+        self.assertEqual(self._list()["waiting_n"], 1)
+        self._ask(200)
+        self.assertEqual(self._list()["waiting_n"], 0)
+        self.assertEqual([r["status"] for r in self._reg(view="all")["rows"]],
+                         ["approved", "cancelled"])
+
+    def test_the_menu_counts_what_waits(self):
+        from app.routers.admin import nav_badges
+        self._waiting()
+        self.assertEqual(nav_badges(self.db, dict(ADMIN))["plan-requests"], 1)
+
+    def test_the_list_filters_and_pages(self):
+        first = self._ask(100).json()["id"]
+        second = self._ask(200).json()["id"]
+        w = self._reg(view="all")
+        self.assertEqual(([r["id"] for r in w["rows"]], w["total"], w["can_decide"], w["can_undo"]),
+                         ([second, first], 2, True, True))
+        self.assertEqual(w["units"], [{"id": 1, "name": "Suvonov Elshod", "shift": 1}])
+        for n, params in ((2, {"q": "tor"}), (2, {"q": "XOMASHYO"}), (0, {"q": "%"}), (0, {"reason": "people"}),
+                          (0, {"manager_id": 2}), (0, {"shift": 2}), (2, {"shift": 1}),
+                          (0, {"date_from": "2027-01-01"}), (0, {"status": "withdrawn"}),
+                          (0, {"factory": 999})):
+            self.assertEqual(self._reg(view="all", **params)["total"], n, params)
+        self.assertEqual(self._reg(view="all", page=2)["rows"], [])
+        self.assertEqual(self._reg()["total"], 0)               # an old tab's «waiting»
+        self.assertEqual(self._reg(view="done")["total"], 2)
+
+    def test_a_change_follows_its_line(self):
         from app.models import PPPlanRequest
         from app.services import plan_requests as svc
         rid = self._ask().json()["id"]
@@ -230,10 +313,22 @@ class Api(unittest.TestCase):
 
 
 class Guard(unittest.TestCase):
-    def test_every_door_is_the_production_admins(self):
+    def test_who_changes_reads_and_takes_back(self):
         from app.routers import plan_requests as router
+        want = {("GET", ""): router.ADMIN, ("POST", ""): router.ADMIN,
+                ("GET", "/register"): router.VIEW, ("GET", "/report"): router.VIEW,
+                ("POST", "/{rid}/decide"): router.JUDGE, ("POST", "/{rid}/cancel"): router.UNDO}
+        got = {}
         for route in router.router.routes:
-            self.assertIn(router.ADMIN, [d.call for d in route.dependant.dependencies], route.path)
+            key = (next(iter(route.methods)), route.path.removeprefix(router.router.prefix))
+            got[key] = [d.call for d in route.dependant.dependencies]
+        self.assertEqual(set(got), set(want))
+        for key, guard in want.items():
+            self.assertIn(guard, got[key], key)
+
+    def test_no_role_opens_the_page(self):
+        from app.permissions import DEFAULT_PAGE_ACCESS
+        self.assertEqual(DEFAULT_PAGE_ACCESS["plan-requests"], [])
 
 
 if __name__ == "__main__":
