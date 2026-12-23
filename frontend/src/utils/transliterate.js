@@ -310,6 +310,24 @@ export function transliterateText(value, lang) {
 }
 
 /**
+ * A brigadir with a unit on each shift arrives as «Artikova Masuda · 2-smena»
+ * (backend `unit_twins.shift_labels`; «· №26» when two units share a shift).
+ * The NAME is looked up without the tag — an override is keyed by the exact
+ * name, so the tagged one missed it and read in Latin on the Russian page
+ * (2026-12-23) — and the shift is said in the reader's language.
+ */
+export function splitUnitTag(value) {
+  const m = /^(.+) · (\d+-smena|№\d+)$/.exec(String(value).trim());
+  return m && { name: m[1], tag: m[2] };
+}
+
+export function unitTag(tag, lang) {
+  const n = /^(\d+)-smena$/.exec(tag)?.[1];
+  if (!n) return tag;
+  return lang === "ru" ? `${n}-я смена` : lang === "uz_cyrl" ? `${n}-смена` : lang === "en" ? `shift ${n}` : tag;
+}
+
+/**
  * React hook — wraps transliterate() with the current language from context.
  *
  * Returns `tl(value)` — a helper that renders a dynamic DB value (worker name,
@@ -361,7 +379,11 @@ export function useTranslit() {
        *  (Burxon → Burkhon) — never use it on anything that is not a name. */
       tl: (value) => {
         if (!value) return value;
-        return override(value) || transliterate(value, lang);
+        const whole = override(value);
+        if (whole) return whole;
+        const twin = splitUnitTag(value);
+        if (!twin) return transliterate(value, lang);
+        return `${override(twin.name) || transliterate(twin.name, lang)} · ${unitTag(twin.tag, lang)}`;
       },
       /** Render any other DB TEXT (task, job title, category, SKU, note…):
        *  Cyrillic → Latin for uz/en, but English keeps the Uzbek spelling. */

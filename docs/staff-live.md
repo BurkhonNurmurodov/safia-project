@@ -906,7 +906,9 @@ shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
   operator: «Add the shift»): the receiver list of the transfer form and the
   «→ name» on a request (/staff, «Kunlik») print «Artikova Masuda · 1-smena» /
   «· 2-smena» (`unit_twins.shift_labels`, read when shown — the payload keeps
-  the bare name). Two rows of one name had sent №3574 to the wrong shift
+  the bare name). `tl` spells the name without the tag and says the shift in the
+  reader's language («Артикова Масуда · 2-я смена», `splitUnitTag`), on every page
+  that prints the label. Two rows of one name had sent №3574 to the wrong shift
   (`docs/data-fixes.md`). A brigadir with one unit reads as before.
 - **Not covered**: the file-source doors (`/api/staff`, days before
   `LIVE_FROM`) are not switched — the twin unit has no file days.
