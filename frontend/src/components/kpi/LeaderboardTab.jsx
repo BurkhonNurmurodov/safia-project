@@ -203,7 +203,7 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
         </>
       )}
 
-      <TableCard fixed minWidth={fit.min} scrollRef={scrollRef} mobileMaxHeight="none"
+      <TableCard fixed minWidth={fit.min} scrollRef={scrollRef} pageScroll="fit"
         mobile={shown.length ? shown.map((x) => {
           const isOpen = openKeys.has(x.key);
           return (
@@ -265,7 +265,7 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
                 hint={fill(T.hKpi, { kpi: T.kpi[k], w: w100(rules[k]), max: maxPts(rules[k]).toFixed(2) })} />
             ))}
             <Th label={T.colTotal} k="total" sort={sort} onSort={onSort} align="right" hint={T.hTotal} />
-            <th className="sticky top-0 z-10" style={{ background: "var(--bg-inner)" }} aria-label={T.bdDetails} />
+            <Th label={<span className="sr-only">{T.bdDetails}</span>} />
           </tr>
         </thead>
         <tbody>
