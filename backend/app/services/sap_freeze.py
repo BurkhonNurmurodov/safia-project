@@ -23,6 +23,10 @@ FROZEN: dict[str, tuple[date, ...]] = {
     "Abdukarimov Sanjar": (date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 18),
                            date(2026, 12, 19), date(2026, 12, 20),
                            date(2026, 12, 21)),
+    # 22.12: five products' «SAP reja» set by hand (`startup.sap_set_raximova_dec22`).
+    # Both spellings: the two do not fold alike (х → kh).
+    "Raximova Kamola": (date(2026, 12, 22),),
+    "Рахимова Камола": (date(2026, 12, 22),),
 }
 
 
