@@ -1099,6 +1099,9 @@ try:
     # «Tibbiy ko'rik»: the guest's 09:00 message to the operator once (⚠ TEMPORARY).
     from app.services import med_notice
     med_notice.send_test()
+    # «Tibbiy ko'rik»: ONE test of blocking marks on the operator (⚠ TEMPORARY).
+    from app.startup import vfx_block_test_burkhon
+    vfx_block_test_burkhon()
     # One-shot (2026-11-09): task #11's description no longer asks for a screenshot.
     patch_task11_description_nov09()
     patch_task10_scrollbar_nov16()
