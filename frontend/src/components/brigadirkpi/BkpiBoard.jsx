@@ -121,7 +121,7 @@ export default function BkpiBoard({ T, tl, data, rows, prev, sort, onSort, onOpe
         </>
       )}
 
-      <TableCard fixed minWidth={minWidth} scrollRef={scrollRef} mobileMaxHeight="none"
+      <TableCard fixed minWidth={minWidth} scrollRef={scrollRef} pageScroll="fit"
         mobile={shown.length ? shown.map((x) => {
           const isOpen = openKeys.has(x.key);
           return (
@@ -179,7 +179,7 @@ export default function BkpiBoard({ T, tl, data, rows, prev, sort, onSort, onOpe
                 hint={`${T.kpi[k]} — ${ruleTextOf(data?.rule, k, T)}`} />
             ))}
             <Th label={T.colResult} k="pct" sort={sort} onSort={onSort} align="right" hint={T.hResult} />
-            <th className="sticky top-0 z-10" style={{ background: "var(--bg-inner)" }} aria-label={T.bdDetails} />
+            <Th label={<span className="sr-only">{T.bdDetails}</span>} />
           </tr>
         </thead>
         <tbody>
