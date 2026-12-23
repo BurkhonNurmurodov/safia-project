@@ -97,7 +97,7 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
   };
 
   const rankingTable = (
-    <TableCard pageScroll="fit" head={head(<Count>{fill(T.countLine, { o: n0(new Set(rows.map((x) => x.owner_id).filter(Boolean)).size), c: n0(rows.length) })}</Count>)}
+    <TableCard head={head(<Count>{fill(T.countLine, { o: n0(new Set(rows.map((x) => x.owner_id).filter(Boolean)).size), c: n0(rows.length) })}</Count>)}
       footer={notices.length ? <Notes notes={notices} label={fill(T.notesN, { n: notices.length })} /> : null}
       mobile={ranking.length ? ranking.map((x) => (
         <MobileRow key={x.key} onClick={() => onExplain("audit", x)}
@@ -155,7 +155,7 @@ export default function AuditTab({ T, tl, tx, data, rows, needle, onExplain }) {
 
   const ratingInk = (v) => toneInk(fracTone(auditScoreOf(v, data?.rules?.audit), max));
   const auditsTable = (
-    <TableCard pageScroll="fit" head={head(<Count>{fill(T.auRows, { n: n0(audits.length) })}</Count>)}
+    <TableCard head={head(<Count>{fill(T.auRows, { n: n0(audits.length) })}</Count>)}
       mobile={audits.length ? audits.map((a, i) => (
         <div key={`${a.date}-${a.division}-${i}`} className="px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
           <div className="flex items-start justify-between gap-3">

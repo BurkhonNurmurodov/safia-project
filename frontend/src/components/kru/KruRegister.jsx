@@ -113,7 +113,7 @@ export default function KruRegister({ period, f, q, setQ, T, onClearAll, onOpen 
           {data ? fill(T.rowsN, { n: data.total.toLocaleString("ru-RU") }) : ""}</span>}
         toolbar={<SearchInput value={q} onChange={setQ} placeholder={T.search} clearLabel={T.clear}
           className="w-full sm:w-80" />}
-        maxHeight="68vh" mobile={mobile} mobileUntil="md" mobileMaxHeight="none">
+        mobile={mobile} mobileUntil="md" mobileMaxHeight="none">
         <thead>
           <tr>
             <Th label={T.col.day} k="day" sort={sort} onSort={onSort} />

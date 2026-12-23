@@ -111,7 +111,6 @@ export default function AuditFines({ data, isLoading, isError, refetch, rows, fi
 
       <TableCard icon={Gavel} title={F.tab}
         right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>{rows.length}</span>}
-        maxHeight="68vh"
         mobile={
           <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
             {rows.map((f) => (

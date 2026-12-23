@@ -205,7 +205,6 @@ export default function EquipmentHistory({ T, machine, onMachine }) {
         right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
           {fill(T.hRowsN, { n: NUM.format(total) })}
         </span>}
-        maxHeight="68vh"
         mobile={mobile}
         toolbar={<>
           <DateRangePicker dateFrom={from} dateTo={to} setDateFrom={setFrom} setDateTo={setTo} max={todayTk()}

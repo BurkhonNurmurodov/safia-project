@@ -274,7 +274,7 @@ export default function TechJournal() {
         <>
           <TableCard icon={NotebookTabs} title={meta.data?.manager ? T.allReadings : T.mine}
             right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>{fill(T.rows, { n: total })}</span>}
-            maxHeight="68vh" mobile={mobile}
+            mobile={mobile}
             toolbar={<>
               {month && <DayStepper month value={`${month}-01`} max={today} onChange={(d) => setMonth(d.slice(0, 7))} />}
               <FilterPanel sections={sections} />

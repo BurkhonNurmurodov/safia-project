@@ -61,8 +61,7 @@ export default function AuditsRegister({ period, f, q, setQ, T, onClearAll }) {
         right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
           {data ? fill(T.rowsN, { n: data.total.toLocaleString("ru-RU") }) : ""}</span>}
         toolbar={<SearchInput value={q} onChange={setQ} placeholder={T.search} clearLabel={T.clear}
-          className="w-full sm:w-80" />}
-        maxHeight="68vh">
+          className="w-full sm:w-80" />}>
         <thead>
           <tr>
             <Th label={T.col.day} k="day" sort={sort} onSort={onSort} />

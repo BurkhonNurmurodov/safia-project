@@ -253,7 +253,7 @@ export function ConcernsRegister({ T, tl, listParams, q = "", onOpen, head }) {
   );
   return (
     <div style={{ opacity: listQ.isFetching && list ? 0.7 : 1, transition: "opacity .15s" }}>
-      <TableCard pageScroll="fit" head={head ? head(right) : undefined} icon={ClipboardList} title={T.cRegister} right={right} wrap fixed mobile={mobile}
+      <TableCard head={head ? head(right) : undefined} icon={ClipboardList} title={T.cRegister} right={right} wrap fixed mobile={mobile}
         footer={list && pageCount > 1 ? <Pagination page={page} pageCount={pageCount} total={list.total} pageSize={PAGE_SIZE} onPage={setPage} /> : null}>
         <thead>
           <tr>

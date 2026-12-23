@@ -99,7 +99,7 @@ export default function ForeignTab({ T: TF, TK, tl, tx, data, mLabel, needle, on
   };
 
   const rankingTable = (
-    <TableCard pageScroll="fit" head={head(<Count>{fill(TF.nLeaders, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
+    <TableCard head={head(<Count>{fill(TF.nLeaders, { o: n0(tot?.owners ?? 0), c: n0(tot?.owned_cells ?? 0) })}</Count>)}
       footer={notices.length ? <Notes notes={notices} label={fill(TK.notesN, { n: notices.length })} /> : null}
       mobile={ranking.length ? ranking.map((x) => (
         <MobileRow key={x.key} onClick={() => openCell(x)}
@@ -141,7 +141,7 @@ export default function ForeignTab({ T: TF, TK, tl, tx, data, mLabel, needle, on
   );
 
   const complaintsTable = (
-    <TableCard pageScroll="fit" head={head(<Count>{fill(TF.nRows, { n: n0(complaints.length) })}</Count>)}
+    <TableCard head={head(<Count>{fill(TF.nRows, { n: n0(complaints.length) })}</Count>)}
       mobile={complaints.length ? complaints.map((c) => (
         <div key={c.id} className="px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
           <div className="flex items-start justify-between gap-3">

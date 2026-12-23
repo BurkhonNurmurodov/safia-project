@@ -37,6 +37,8 @@ import Field from "../components/ui/FormField";
 import SearchInput from "../components/ui/SearchInput";
 import StyledSelect from "../components/ui/StyledSelect";
 import TableCard, { Th, SectionHead } from "../components/ui/DataTable";
+import Pagination from "../components/ui/Pagination";
+import usePaged from "../hooks/usePaged";
 import CommentsModal, { CommentsButton } from "../components/ui/CommentsModal";
 import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import { SkeletonBlock } from "../components/ui/Skeleton";
@@ -415,7 +417,7 @@ export default function CellConcerns() {
 
         {tab === "register" && (
           <RegisterTab
-            t={t} rows={rows} loading={!list} toolbar={toolbar(true)}
+            t={t} rows={rows} pageKey={[view, fShift, fSup, fCell, fCat, q].join("|")} loading={!list} toolbar={toolbar(true)}
             lang={lang} P={P} phone={phone} found={found}
             onOpen={setDetail} onComments={setComments}
             anyFilter={anyFilter}
@@ -873,11 +875,12 @@ function PhoneList({ t, lang, P, found, empty, doneOpen, setDoneOpen, onOpen }) 
   );
 }
 
-function RegisterTab({ t, lang, P, phone, found, rows, loading, toolbar, onOpen, onComments, anyFilter, noneOpen, onClearFilters }) {
+function RegisterTab({ t, lang, P, phone, found, rows, pageKey, loading, toolbar, onOpen, onComments, anyFilter, noneOpen, onClearFilters }) {
   const { tl } = useTranslit();
   // The phone's resolved concerns stay folded until asked for: the leader
   // opens this list for what still waits on them.
   const [doneOpen, setDoneOpen] = useState(false);
+  const { shown, pager } = usePaged(rows, pageKey);
   if (loading) return <SkeletonBlock className="h-80" />;
 
   const empty = (
@@ -897,6 +900,7 @@ function RegisterTab({ t, lang, P, phone, found, rows, loading, toolbar, onOpen,
   );
 
   return (
+    <>
     <TableCard
       icon={ListChecks}
       // A phone's tab above already says «Reyestr»: the card opens on its
@@ -932,7 +936,7 @@ function RegisterTab({ t, lang, P, phone, found, rows, loading, toolbar, onOpen,
             </td>
           </tr>
         )}
-        {rows.map((r) => (
+        {shown.map((r) => (
           <tr key={r.id} className="cursor-pointer" onClick={() => onOpen(r)}>
             <td className="px-3 py-2 tabular-nums" style={{ color: "var(--text-3)" }}>№{r.seq}</td>
             <td className="px-3 py-2 tabular-nums whitespace-nowrap">{r.entry_date}</td>
@@ -962,6 +966,8 @@ function RegisterTab({ t, lang, P, phone, found, rows, loading, toolbar, onOpen,
         ))}
       </tbody>
     </TableCard>
+    {!phone && <Pagination {...pager} />}
+    </>
   );
 }
 

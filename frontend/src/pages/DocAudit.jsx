@@ -8,6 +8,8 @@ import SearchInput from "../components/ui/SearchInput";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker from "../components/ui/DateRangePicker";
 import TableCard, { Th } from "../components/ui/DataTable";
+import Pagination from "../components/ui/Pagination";
+import usePaged from "../hooks/usePaged";
 import { SkeletonBlock } from "../components/ui/Skeleton";
 import Modal from "../components/ui/Modal";
 import Layout from "../components/layout/Layout";
@@ -105,6 +107,7 @@ export default function DocAudit() {
         .some((v) => String(v || "").toLowerCase().includes(q));
     });
   }, [all, flag, search]);
+  const { shown, pager } = usePaged(rows, [flag, search, dateFrom, dateTo].join("|"));
 
   const opts = useMemo(() => [
     { value: "all", label: `${t("docAudit.filterAll")} (${all.length})` },
@@ -175,7 +178,7 @@ export default function DocAudit() {
                  style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-4)" }}>
               {t("docAudit.empty")}
             </div>
-          ) : rows.map((r) => (
+          ) : shown.map((r) => (
             <button key={r.doc_id} onClick={() => setOpen(r)}
                     className="w-full text-left rounded-2xl px-3 py-3 space-y-2"
                     style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
@@ -224,7 +227,7 @@ export default function DocAudit() {
               </td>
             </tr>
           )}
-          {!isLoading && rows.map((r) => (
+          {!isLoading && shown.map((r) => (
             <tr key={r.doc_id} className="cursor-pointer" onClick={() => setOpen(r)}>
               <td className="px-3 py-2 tabular-nums" style={{ color: "var(--text-3)" }}>{r.doc_id}</td>
               <td className="px-3 py-2 tabular-nums" style={{ color: "var(--text-2)" }}>{r.date || "—"}</td>
@@ -252,6 +255,7 @@ export default function DocAudit() {
           ))}
         </tbody>
       </TableCard>
+      <Pagination {...pager} />
 
       {open && (
         <Modal open onClose={() => setOpen(null)}

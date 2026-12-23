@@ -121,7 +121,7 @@ export default function BkpiBoard({ T, tl, data, rows, prev, sort, onSort, onOpe
         </>
       )}
 
-      <TableCard fixed minWidth={minWidth} scrollRef={scrollRef} pageScroll="fit"
+      <TableCard fixed minWidth={minWidth} scrollRef={scrollRef}
         mobile={shown.length ? shown.map((x) => {
           const isOpen = openKeys.has(x.key);
           return (

@@ -53,7 +53,7 @@ export default function ConcernsTab({ T, t, tl, data, rows, needle, listParams, 
   };
 
   const ranking = (
-    <TableCard pageScroll="fit" head={head(<Count>{fill(T.countLine, { o: n0(new Set(rows.map((x) => x.owner_id)).size), c: n0(rows.length) })}</Count>)}
+    <TableCard head={head(<Count>{fill(T.countLine, { o: n0(new Set(rows.map((x) => x.owner_id)).size), c: n0(rows.length) })}</Count>)}
       mobile={list.length ? list.map((x) => (
         <MobileRow key={x.key} onClick={() => onOpenCell(x)}
           title={<span className="tabular-nums">{x.code} · {x.owner ? tl(x.owner) : "—"}</span>}
