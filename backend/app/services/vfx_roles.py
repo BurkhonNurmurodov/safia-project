@@ -1,5 +1,7 @@
 """Special roles MADE FROM VERIFIX — a guest's position is their special role,
-its department the group it stands in (2026-12-23).
+its department the group it stands in (2026-12-23). A cause owner's too
+(«Kutish mas'ullari», the same day — the operator: «give them special roles
+through Verifix as you did for the guests»): `ROLES` is who it covers.
 
 The operator: «Special roles going to have departments as groups. Their
 position from Verifix is going to be their special role name.» So on «Maxsus
@@ -32,6 +34,8 @@ from app.services import profile_post, verifix_org
 
 log = logging.getLogger(__name__)
 LOCK = 812231223          # one writer at a time across the workers
+# The profile categories whose special role is their Verifix position.
+ROLES = ("guest", "idle-owner")
 
 
 def role_key(post: dict | None) -> str | None:
@@ -42,21 +46,21 @@ def role_key(post: dict | None) -> str | None:
 
 
 def _wanted(db: Session) -> tuple[dict, list] | None:
-    """({vfx_key: {name, dept, members: {profile_key: by_name}}}, the guests with
-    no role and why) — or None while Verifix has no read to act on."""
+    """({vfx_key: {name, dept, members: {profile_key: by_name}}}, the profiles
+    with no role and why) — or None while Verifix has no read to act on."""
     org, _at = verifix_org.stored(db)
     if verifix_org.guard(org):
         return None
-    guests = db.query(RoleProfile).filter(RoleProfile.role == "guest").order_by(RoleProfile.name).all()
+    guests = db.query(RoleProfile).filter(RoleProfile.role.in_(ROLES)).order_by(RoleProfile.name).all()
     posts = profile_post.posts(db, guests)
     roles: dict[str, dict] = {}
     without = []
     for p in guests:
-        post, pkey = posts.get(p.id) or {}, f"guest:{p.id}"
+        post, pkey = posts.get(p.id) or {}, f"{p.role}:{p.id}"
         key = role_key(post)
         if key is None:
             why = post.get("why") or ("not_working" if post.get("left") else "blank")
-            without.append({"profile_key": pkey, "name": p.name, "why": why})
+            without.append({"profile_key": pkey, "name": p.name, "role": p.role, "why": why})
             continue
         r = roles.setdefault(key, {"name": " ".join(post["job"].split()),
                                    "dept": post.get("dept"), "members": {}})
@@ -65,7 +69,8 @@ def _wanted(db: Session) -> tuple[dict, list] | None:
 
 
 def without_role(db: Session) -> list[dict]:
-    """The guests Verifix gives no position, each with why — listed on the tab."""
+    """The guests and cause owners Verifix gives no position, each with why —
+    listed on the tab."""
     want = _wanted(db)
     return want[1] if want else []
 
@@ -119,7 +124,7 @@ def sync(db: Session) -> int:
         db.rollback()
         return 0
     todo = _diff(db, want[0])
-    moved = []                  # (action, role id, role name, profile key) — what Jurnal is told
+    moved = []                  # (action, role id, role name, profile key, vfx key) — what Jurnal is told
     for step in todo:
         kind, r = step[0], step[1]
         if kind == "new":
@@ -130,18 +135,22 @@ def sync(db: Session) -> int:
             for pkey, by_name in w["members"].items():
                 db.add(SpecialRoleMember(role_id=r.id, profile_key=pkey, by_name=by_name,
                                          granted_by="Verifix"))
+                if not by_name:     # a new position may stand in a department that gives rights
+                    moved.append(("identity.special_member_set", r.id, r.name, pkey, key))
         elif kind == "rename":
             r.name, r.dept = step[2]["name"], step[2]["dept"]
         elif kind == "join":
             db.add(SpecialRoleMember(role_id=r.id, profile_key=step[2], by_name=step[3],
                                      granted_by="Verifix"))
-            moved.append(("identity.special_member_set", r.id, r.name, step[2]))
+            moved.append(("identity.special_member_set", r.id, r.name, step[2], r.vfx_key))
         elif kind == "how":
             step[2].by_name = step[3]
             moved.append(("identity.special_member_set" if not step[3]
-                          else "identity.special_member_removed", r.id, r.name, step[2].profile_key))
+                          else "identity.special_member_removed", r.id, r.name,
+                          step[2].profile_key, r.vfx_key))
         elif kind == "leave":
-            moved.append(("identity.special_member_removed", r.id, r.name, step[2].profile_key))
+            moved.append(("identity.special_member_removed", r.id, r.name,
+                          step[2].profile_key, r.vfx_key))
             db.delete(step[2])
         elif kind == "drop":
             db.flush()
@@ -153,13 +162,16 @@ def sync(db: Session) -> int:
 
 
 def _tell(db: Session, moved: list[tuple]) -> None:
-    """Jurnal and the bot menus — only for a role that carries capabilities:
-    there a move in Verifix changed what somebody may do."""
+    """Jurnal and the bot menus — only where the role or its department carries
+    capabilities: there a move in Verifix changed what somebody may do."""
     from app import identity
     from app.capabilities import _menus_follow
     from app.services import action_log, special_roles
-    for action, rid, name, pkey in moved:
-        caps = special_roles.role_caps(db, rid)
+    depts = special_roles.all_dept_caps(db) if moved else {}
+    for action, rid, name, pkey, vfx in moved:
+        # (a role dropped in this pass has no rows left; its department's still count)
+        caps = special_roles.merge(special_roles.role_caps(db, rid),
+                                   depts.get(special_roles.dept_key(vfx) or ""))
         if not caps:
             continue
         _menus_follow(caps)
@@ -179,13 +191,17 @@ def sync_quietly(db: Session) -> None:
 
 
 def caps_with_tie(db: Session, our_id: int) -> dict[str, str]:
-    """What tying guest profile ``our_id`` to its Verifix person hands it: the
-    capabilities of the role standing at that position (none for another role)."""
+    """What tying profile ``our_id`` to its Verifix person hands it: the
+    capabilities of the role standing at that position and of its department
+    (none for a category `ROLES` leaves out)."""
     from app.services import special_roles
     p = db.get(RoleProfile, our_id)
-    if p is None or p.role != "guest" or not p.vfx_employee_id:
+    if p is None or p.role not in ROLES or not p.vfx_employee_id:
         return {}
     org, _at = verifix_org.stored(db)
     key = role_key(profile_post.post_of(org or {}, p.vfx_employee_id))
-    row = db.query(SpecialRole.id).filter(SpecialRole.vfx_key == key).first() if key else None
-    return special_roles.role_caps(db, row[0]) if row else {}
+    if not key:
+        return {}
+    row = db.query(SpecialRole.id).filter(SpecialRole.vfx_key == key).first()
+    return special_roles.merge(special_roles.role_caps(db, row[0]) if row else {},
+                               special_roles.dept_caps(db, special_roles.dept_key(key)))

@@ -343,9 +343,10 @@ def _photo_now(db: Session, kind: str, our_id: int) -> Optional[str]:
 
 
 def _tie_within(db: Session, admin: dict, kind: Optional[str], our_id: Optional[int]) -> None:
-    """403 (nothing saved) when tying this guest hands them capabilities the
-    caller does not hold: a guest's position is a special role (`vfx_roles`),
-    and the 30 Nov rule — grant only what you hold — covers this way in too."""
+    """403 (nothing saved) when tying this guest or cause owner hands them
+    capabilities the caller does not hold: their position is a special role
+    (`vfx_roles`) standing in a department that may give more, and the 30 Nov
+    rule — grant only what you hold — covers this way in too."""
     if kind != "profile" or not our_id:
         return
     from app.services import vfx_roles

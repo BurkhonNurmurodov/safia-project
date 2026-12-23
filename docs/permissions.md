@@ -290,8 +290,62 @@ typing both by hand, as special roles with no permission («HR Specialist»).
   top-manager typed as «CEO» is called by their own role again; whoever sets
   machines up on «Uskunalar tozaligi» needs `equipment.setup` from their Verifix
   role or a personal grant.
-- Guests only: every other category keeps the hand-made roles alone.
+- Guests and — from the same evening, below — cause owners: every other
+  category keeps the hand-made roles alone (`vfx_roles.ROLES`).
 - `tests/test_vfx_roles.py` pins it.
+
+## A department's own permissions, cause owners placed from Verifix, a person's row (2026-12-23)
+
+Three asks of the operator on «Maxsus rollar», the evening the Verifix roles
+shipped.
+
+- **A person is drawn as on every other tab** («Special rolesda ham boshqa
+  tablardagi kabi rasmi va click qilinganda sahifasiga olib o'tadigan bo'lish
+  kerak»): their photo (`ProfileAvatar` given the member's `profile_key`), the
+  whole row opens `/profile/<role>/<id>` — the key with its colon turned into a
+  slash — and the last cell carries the other tabs' «Ochish» button; ⋮ stays
+  beside it on a hand-made role. The people Verifix gives no position are rows
+  of the same kind, with their own role in its column.
+- **A DEPARTMENT carries permissions of its own** («Departmentga bersam
+  ichidagi barcha profilelar usha dostupga ega bo'ladi»): «Vakolatlar» on the
+  department's row opens the role editor without a name, and the row prints how
+  many it gives. Stored in `special_dept_caps` (`dept_key` = the Verifix
+  division id, the part of `special_roles.vfx_key` before the colon —
+  `special_roles.dept_key`), so the set follows the department through a rename
+  and waits while nobody stands in it.
+  - **How it reaches the guards — the same ONE seam**: `special_roles.by_profile`
+    adds a department's set to every profile holding a position in it, the
+    widest scope winning over the position's own. So `caps_for_profile`, the
+    page guards, `grantable_caps`, the fan-outs, the org chart and the «Shaxsiy
+    vakolatlar» baseline see it with no change of their own.
+  - **A name alone still opens nothing**: a profile placed by its name
+    (`by_name`) gets neither the position's nor the department's until it is
+    tied; tying is refused to a non-admin who does not hold what the position
+    AND its department carry (`vfx_roles.caps_with_tie`).
+  - **The door**: `PUT /admin/special-depts/{dept_key}` (`caps`, the whole set)
+    — `admin.tab.permissions` and the 30 Nov rule, like a role's; 404 for a
+    department no role stands in; «Jurnal» `identity.special_dept_edited` with
+    old → new per capability. `GET /admin/special-roles` carries `depts`
+    (`key`, `name`, `caps`) and each role's `dept_key`; the table groups by the
+    KEY, so two departments of one name stay two.
+  - **A role's editor shows what its department already gives** — a «Bo'limdan»
+    tag on the row (with its scope where the capability has one): a person may
+    hold a page the role itself does not tick.
+  - **A move in Verifix** that takes somebody into or out of a department that
+    gives something is a «Jurnal» row like a role's (`vfx_roles._tell` counts
+    the role's and its department's), a brand-new position included.
+  - Only departments of Verifix: the hand-made group and a position Verifix
+    files under no department have none.
+- **Cause owners are placed like guests** («Kutish mas'ullariga ham
+  Mehmonlarga qilganingdek Special role berib chiq Verifix orqali»):
+  `vfx_roles.ROLES` = guest · idle-owner. A cause owner's Verifix position is
+  their special role under its department, by their tie or — listed, opening
+  nothing — by name; the ones with no position close the list beside the
+  guests, each with why. Nothing is run once: the next sync (10 minutes, or the
+  tab being read) writes them. They are CALLED by the position from then on
+  (header, switcher, profile chip, the chip on the «Kutish mas'ullari» tab);
+  the role itself, its pages and the categories they answer for stay the cause
+  owner's.
 
 ## On a phone (2026-11-20)
 

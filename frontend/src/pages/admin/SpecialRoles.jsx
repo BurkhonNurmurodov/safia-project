@@ -11,13 +11,21 @@
 // from Verifix (services/vfx_roles.py): nobody types it, names it or puts
 // people in it — only its permissions are edited here. The hand-made roles are
 // a group of their own under them (an end date, ⋮, «+ Profil qo'shish»), and
-// the guests Verifix gives no position close the list, each with why.
+// the guests Verifix gives no position close the list, each with why. Cause
+// owners («Kutish mas'ullari») are placed the same way since the same day.
+//
+// A person is drawn as on every other tab of the page — their photo, and the
+// row opens their profile page (the operator, 2026-12-23). A DEPARTMENT carries
+// permissions of its own («Vakolatlar» on its row): whoever holds a position in
+// it has them on top of the position's (`depts` in the answer,
+// `PUT /admin/special-depts/{key}`).
 // Editing a role changes every holder at once; the server keeps the 30 Nov
 // rule — a non-admin writes only capabilities they hold (`grantable`, locked
 // rows here). Backend: routers/admin.py «Special roles», services/special_roles.py.
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Lock, Pencil, Plus, ShieldPlus, Trash2, CalendarClock, UserX, X } from "lucide-react";
+import { Building2, Check, Lock, Pencil, Plus, ShieldPlus, SquareArrowOutUpRight, Trash2, CalendarClock, UserX, X } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -35,6 +43,7 @@ import StyledSelect from "../../components/ui/StyledSelect";
 import DateRangePicker from "../../components/ui/DateRangePicker";
 import ActionMenu from "../../components/ui/ActionMenu";
 import EmptyState from "../../components/ui/EmptyState";
+import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 
@@ -148,12 +157,13 @@ export default function SpecialRoles({ focus = null }) {
   const { tl, tx } = useTranslit();
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const { data, isLoading, isError } = useSpecialRoles();
 
   const [search, setSearch] = usePersistentState("special_roles_search", "");
   // A chip pressed beside a profile's name opens its role here (`focus` = {name, at}).
   useEffect(() => { if (focus) setSearch(tx(focus.name)); }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [editing, setEditing] = useState(null);   // {id?, name, caps}
+  const [editing, setEditing] = useState(null);   // {id?, name, caps} · {kind: "dept", key, name, caps}
   const [adding, setAdding] = useState(null);     // role
   const [dating, setDating] = useState(null);     // {role, member}
   const [removing, setRemoving] = useState(null); // {role, member}
@@ -167,6 +177,33 @@ export default function SpecialRoles({ focus = null }) {
   const fmt = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(LOCALE[lang] || "ru-RU",
     { day: "numeric", month: "short", year: "numeric" });
   const personName = (m) => tl(m.name || m.profile_key);
+  // A profile's own page — where every other tab of the Profiles page goes:
+  // «guest:12» is /profile/guest/12 (a brigadir's key carries the unit id).
+  const openProfile = (key) => navigate(`/profile/${key.replace(":", "/")}`);
+  // The whole row opens it; a real control inside a cell keeps its own meaning.
+  const rowOpens = (key) => ({
+    className: "cursor-pointer",
+    onClick: (e) => { if (!e.target.closest("button, a, input")) openProfile(key); },
+  });
+  const person = (m, pad, dim = false) => (
+    <span className={`flex items-center gap-2 min-w-0 ${pad}`}>
+      <ProfileAvatar name={personName(m)} colorKey={m.name || m.profile_key} profileKey={m.profile_key} size={24} />
+      <span className="truncate text-sm" style={{ color: dim ? "var(--text-3)" : "var(--text-1)" }}>
+        {personName(m)}
+      </span>
+      {m.by_name && (
+        <span className="truncate text-[11px]" style={{ color: "var(--text-3)" }} title={S("byNameHint")}>
+          {S("byName")}
+        </span>
+      )}
+    </span>
+  );
+  const openButton = (m) => (
+    <Button size="sm" tint variant="primary" icon={<SquareArrowOutUpRight size={11} />}
+      aria-label={`${t("profile.open")}: ${personName(m)}`} onClick={() => openProfile(m.profile_key)}>
+      {t("profile.open")}
+    </Button>
+  );
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -181,16 +218,28 @@ export default function SpecialRoles({ focus = null }) {
     });
   }, [roles, search, tx, tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Department → its roles; the hand-made ones last (`dept` undefined).
+  // Department → its roles; the hand-made ones last (`dept` undefined). Keyed
+  // by the department's Verifix id — what its own permissions are stored under.
   const groups = useMemo(() => {
     const by = new Map();
     for (const r of shown) {
-      const key = r.vfx ? `d:${r.dept || ""}` : "hand";
-      if (!by.has(key)) by.set(key, { key, vfx: r.vfx, dept: r.dept, roles: [] });
+      const key = r.vfx ? `d:${r.dept_key ?? `-${r.dept || ""}`}` : "hand";
+      if (!by.has(key)) by.set(key, { key, vfx: r.vfx, dept: r.dept, deptKey: r.vfx ? r.dept_key : null, roles: [] });
       by.get(key).roles.push(r);
     }
     return [...by.values()];
   }, [shown]);
+
+  // What each department gives everybody in it, and whom a change reaches: the
+  // profiles TIED into one of its positions, whatever the search shows.
+  const depts = useMemo(() => {
+    const out = new Map((data?.depts || []).map((d) => [d.key, { ...d, reach: new Set() }]));
+    for (const r of data?.roles || []) {
+      const d = r.vfx ? out.get(r.dept_key) : null;
+      if (d) for (const m of r.members) if (!m.by_name) d.reach.add(m.profile_key);
+    }
+    return out;
+  }, [data]);
 
   const shownWithout = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -227,16 +276,30 @@ export default function SpecialRoles({ focus = null }) {
     return n;
   }, [roles]);
 
-  // A group's own row: a department, the hand-made roles, the guests with none.
-  const groupRow = (key, Icon, name, n) => (
+  // A group's own row: a department, the hand-made roles, the people with none.
+  // A department's carries what it gives everybody in it, and the way to set it.
+  const groupRow = (key, Icon, name, n, dept = null) => (
     <tr key={`group-${key}`} style={{ background: "var(--bg-inner)" }}>
-      <td colSpan={4} className="px-3 py-2">
+      <td colSpan={dept ? 3 : 4} className="px-3 py-2">
         <span className="flex items-center gap-2 min-w-0">
           <Icon size={15} className="flex-shrink-0" style={{ color: "var(--text-2)" }} aria-hidden="true" />
           <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }} title={name}>{name}</span>
-          <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{n}</span>
+          <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
+            {dept ? `${n} · ${S("perms").replace("{n}", Object.keys(dept.caps).length)}` : n}
+          </span>
         </span>
       </td>
+      {dept && (
+        <td className="px-3 py-2 text-right whitespace-nowrap">
+          {canEdit && (
+            <Button size="sm" variant="secondary" icon={<Pencil size={13} />}
+              aria-label={`${S("editPerms")}: ${name}`}
+              onClick={() => setEditing({ kind: "dept", key: dept.key, name: dept.name, caps: { ...dept.caps }, members: dept.reach.size })}>
+              {S("editPerms")}
+            </Button>
+          )}
+        </td>
+      )}
     </tr>
   );
 
@@ -262,7 +325,8 @@ export default function SpecialRoles({ focus = null }) {
                 </Button>
               )}
               <Button size="sm" variant="secondary" icon={<Pencil size={13} />}
-                onClick={() => setEditing({ id: r.id, name: r.name, vfx: r.vfx, dept: r.dept, caps: { ...r.caps }, members: r.members.length })}>
+                onClick={() => setEditing({ id: r.id, name: r.name, vfx: r.vfx, dept: r.dept, caps: { ...r.caps }, members: r.members.length,
+                  inherited: (r.vfx && depts.get(r.dept_key)?.caps) || {} })}>
                 {r.vfx ? S("editPerms") : S("edit")}
               </Button>
             </span>
@@ -273,19 +337,8 @@ export default function SpecialRoles({ focus = null }) {
   };
 
   const memberRow = (r, m) => (
-    <tr key={`m-${r.id}-${m.profile_key}`}>
-      <td className="px-3 py-2">
-        <span className="flex items-baseline gap-2 min-w-0 pl-[42px]">
-          <span className="truncate text-sm" style={{ color: m.ended ? "var(--text-3)" : "var(--text-1)" }}>
-            {personName(m)}
-          </span>
-          {m.by_name && (
-            <span className="truncate text-[11px]" style={{ color: "var(--text-3)" }} title={S("byNameHint")}>
-              {S("byName")}
-            </span>
-          )}
-        </span>
-      </td>
+    <tr key={`m-${r.id}-${m.profile_key}`} {...rowOpens(m.profile_key)}>
+      <td className="px-3 py-2">{person(m, "pl-[42px]", m.ended)}</td>
       <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
         {t(ROLE_LABEL_KEYS[m.role] ?? "role.guest")}
       </td>
@@ -296,16 +349,19 @@ export default function SpecialRoles({ focus = null }) {
             </span>
           : <span style={{ color: "var(--text-3)" }}>{S("noEnd")}</span>}
       </td>
-      <td className="px-3 py-1 text-right">
-        {canEdit && !r.vfx ? (
-          <ActionMenu
-            label={`${S("edit")}: ${personName(m)}`}
-            items={[
-              { key: "until", label: S("changeUntil"), icon: CalendarClock, onSelect: () => setDating({ role: r, member: m }) },
-              { key: "remove", label: S("remove"), icon: X, tone: "danger", onSelect: () => { setConfirmErr(null); setRemoving({ role: r, member: m }); } },
-            ]}
-          />
-        ) : <span className="inline-block w-8" />}
+      <td className="px-3 py-1 text-right whitespace-nowrap">
+        <span className="inline-flex items-center justify-end gap-1.5 min-h-[32px]">
+          {openButton(m)}
+          {canEdit && !r.vfx && (
+            <ActionMenu
+              label={`${S("edit")}: ${personName(m)}`}
+              items={[
+                { key: "until", label: S("changeUntil"), icon: CalendarClock, onSelect: () => setDating({ role: r, member: m }) },
+                { key: "remove", label: S("remove"), icon: X, tone: "danger", onSelect: () => { setConfirmErr(null); setRemoving({ role: r, member: m }); } },
+              ]}
+            />
+          )}
+        </span>
       </td>
     </tr>
   );
@@ -375,7 +431,8 @@ export default function SpecialRoles({ focus = null }) {
           ) : [
             ...groups.flatMap((g) => [
               groupRow(g.key, g.vfx ? Building2 : ShieldPlus, g.vfx ? (tx(g.dept) || S("noDept")) : S("byHand"),
-                new Set(g.roles.flatMap((r) => r.members.map((m) => m.profile_key))).size),
+                new Set(g.roles.flatMap((r) => r.members.map((m) => m.profile_key))).size,
+                (g.deptKey && depts.get(g.deptKey)) || null),
               ...g.roles.flatMap((r) => [
                 header(r),
                 ...(r.members.length
@@ -388,10 +445,16 @@ export default function SpecialRoles({ focus = null }) {
             ...(shownWithout.length ? [
               groupRow("without", UserX, S("without"), shownWithout.length),
               ...shownWithout.map((m) => (
-                <tr key={`w-${m.profile_key}`}>
-                  <td className="px-3 py-2"><span className="block truncate pl-5 text-sm" style={{ color: "var(--text-1)" }}>{personName(m)}</span></td>
-                  <td colSpan={3} className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-3)" }}>
+                <tr key={`w-${m.profile_key}`} {...rowOpens(m.profile_key)}>
+                  <td className="px-3 py-2">{person(m, "pl-5")}</td>
+                  <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
+                    {t(ROLE_LABEL_KEYS[m.role] ?? "role.guest")}
+                  </td>
+                  <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-3)" }}>
                     {t(`profile.post.why.${m.why}`)}
+                  </td>
+                  <td className="px-3 py-1 text-right whitespace-nowrap">
+                    <span className="inline-flex items-center justify-end min-h-[32px]">{openButton(m)}</span>
                   </td>
                 </tr>
               )),
@@ -405,7 +468,9 @@ export default function SpecialRoles({ focus = null }) {
           draft={editing} data={data} busy={busy} S={S}
           onClose={() => setEditing(null)}
           onSave={(body) => run(
-            () => (editing.id ? api.put(`/admin/special-roles/${editing.id}`, body) : api.post("/admin/special-roles", body)),
+            () => (editing.kind === "dept"
+              ? api.put(`/admin/special-depts/${encodeURIComponent(editing.key)}`, { caps: body.caps })
+              : editing.id ? api.put(`/admin/special-roles/${editing.id}`, body) : api.post("/admin/special-roles", body)),
             () => setEditing(null))}
           onDelete={editing.id && !editing.vfx ? () => run(
             () => api.delete(`/admin/special-roles/${editing.id}`), () => setEditing(null)) : null}
@@ -453,11 +518,17 @@ export default function SpecialRoles({ focus = null }) {
   );
 }
 
-/** A role's name and permissions — new, or edited for every holder at once. */
+/** A role's name and permissions — new, or edited for every holder at once.
+ *  `draft.kind === "dept"` edits what a DEPARTMENT gives everybody in it (no
+ *  name: Verifix's); a role standing in a department shows what that already
+ *  gives (`draft.inherited`) as a tag on the row. */
 function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
   const { t } = useLang();
   const { tx } = useTranslit();
-  const [name, setName] = useState(draft.name);
+  const isDept = draft.kind === "dept";
+  const named = !draft.vfx && !isDept;            // only a hand-made role is named here
+  const inherited = draft.inherited || {};
+  const [name, setName] = useState(draft.name || "");
   const [caps, setCaps] = useState(draft.caps);
   const [q, setQ] = useState("");
   const [askDelete, setAskDelete] = useState(false);
@@ -465,7 +536,7 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
   const capabilities = data?.capabilities ?? [];
   const groups = data?.groups ?? [];
 
-  const dirty = name !== draft.name || JSON.stringify(caps) !== JSON.stringify(draft.caps);
+  const dirty = name !== (draft.name || "") || JSON.stringify(caps) !== JSON.stringify(draft.caps);
   const n = Object.keys(caps).length;
   const query = q.trim().toLowerCase();
   const visible = capabilities.filter((c) => !query || capName(t, c.key).toLowerCase().includes(query));
@@ -488,9 +559,10 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
     <>
       <Modal
         onClose={onClose}
-        title={draft.id ? S("editTitle").replace("{name}", tx(draft.name)) : S("createTitle")}
+        title={isDept ? S("deptTitle").replace("{name}", tx(draft.name) || S("noDept"))
+          : draft.id ? S("editTitle").replace("{name}", tx(draft.name)) : S("createTitle")}
         subtitle={[draft.vfx ? tx(draft.dept) : null, S("selectedN").replace("{n}", n)].filter(Boolean).join(" · ")}
-        icon={ShieldPlus}
+        icon={isDept ? Building2 : ShieldPlus}
         maxWidth="max-w-2xl"
         dirty={dirty}
         footer={
@@ -502,15 +574,16 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
               </Button>
             )}
             <Button variant="secondary" size="md" onClick={onClose}>{t("common.cancel")}</Button>
-            <Button variant="primary" size="md" loading={busy} disabled={!name.trim() || !dirty}
+            <Button variant="primary" size="md" loading={busy} disabled={(named && !name.trim()) || !dirty}
               onClick={() => onSave({ name: name.trim(), caps })}>
               {t("admin.save")}
             </Button>
           </>
         }
       >
-        {/* A Verifix position is named by Verifix — only its permissions are edited. */}
-        {!draft.vfx && (
+        {/* A Verifix position, and a department, are named by Verifix — only
+            their permissions are edited. */}
+        {named && (
           <FormField label={S("nameLabel")} required>
             <input
               value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
@@ -520,7 +593,9 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
           </FormField>
         )}
         <FormField label={S("permsLabel")}
-          hint={draft.id && draft.members ? S("impact").replace("{n}", draft.members) : undefined}>
+          hint={isDept
+            ? [S("deptHint"), draft.members ? S("impact").replace("{n}", draft.members) : null].filter(Boolean).join(" ")
+            : draft.id && draft.members ? S("impact").replace("{n}", draft.members) : undefined}>
           <SearchInput value={q} onChange={setQ} placeholder={S("permsSearch")} />
         </FormField>
         <div className="space-y-4">
@@ -536,6 +611,10 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
                   const on = c.key in caps;
                   const lock = locked(c);
                   const hint = c.page ? null : capHint(t, c.key);
+                  // What the role's department already gives everybody in it.
+                  const given = inherited[c.key];
+                  const givenText = given && (c.scoped
+                    ? `${S("fromDept")} · ${t(`admin.perms.scope.${given}`)}` : S("fromDept"));
                   return (
                     <div key={c.key} className="flex items-center gap-3 min-h-[38px]"
                       title={lock ? t(held(c) ? "admin.perms.notHeldAll" : "admin.perms.notHeld") : undefined}>
@@ -547,6 +626,13 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
                           <span className="flex items-center gap-1.5 text-sm" style={{ color: lock ? "var(--text-3)" : "var(--text-1)" }}>
                             <span className="truncate">{capName(t, c.key)}</span>
                             {lock && <Lock size={12} className="flex-shrink-0" style={{ color: "var(--text-3)" }} aria-hidden="true" />}
+                            {given && (
+                              <span className="flex-shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+                                style={{ border: "1px solid var(--border-md)", color: "var(--text-2)" }} title={S("fromDeptHint")}>
+                                <Building2 size={10} aria-hidden="true" />
+                                {givenText}
+                              </span>
+                            )}
                           </span>
                           {hint && <span className="block text-[11px] truncate" style={{ color: "var(--text-3)" }}>{hint}</span>}
                         </span>
