@@ -69,8 +69,7 @@ export default function Kaizen() {
 
   const D = snap.data;
   const iterations = useMemo(() => Object.fromEntries((D?.iterations || []).map((i) => [`${i.id}`, i])), [D]);
-  // A cycle's project has no date of its own: it is due when its iteration ends.
-  const projects = useMemo(() => (D?.projects || []).map((p) => ({ ...p, deadline: p.deadline || iterations[p.iteration_id]?.ends_on || null })), [D, iterations]);
+  const projects = useMemo(() => D?.projects || [], [D]);
   const setView = (v) => {
     setParams((p) => { const n = new URLSearchParams(p); n.set("v", v); return n; }, { replace: true });
     setState(null); setPhase(null); setF((s) => ({ ...s, owed: null }));
@@ -119,9 +118,9 @@ export default function Kaizen() {
 
   // ── the rows: the view's projects under the filters, then the two picks ──
   const needle = q.trim().toLowerCase();
-  const matches = (p) => Object.keys(read).every((k) => !f[k].length || read[k](p).some((v) => f[k].includes(v)))
+  const matches = (p, skip) => Object.keys(read).every((k) => k === skip || !f[k].length || read[k](p).some((v) => f[k].includes(v)))
     && (!needle || [p.title, p.responsible].some((o) => o && Object.values(o).some((s) => s?.toLowerCase().includes(needle))));
-  const scoped = projects.filter(matches);
+  const scoped = projects.filter((p) => matches(p));
   const base = scoped.filter((p) => viewOf(p) === view);
   const owing = f.owed ? base.filter((p) => p.owes.some((o) => o.name.uz === f.owed)) : base;
   const byState = state ? owing.filter((p) => stateOf(p) === state) : owing;
@@ -131,9 +130,11 @@ export default function Kaizen() {
   const picked = phase ? base.filter((p) => p.phase === phase) : base;
   const held = (state ? picked.filter((p) => stateOf(p) === state) : picked);
   const blockers = count(held.flatMap((p) => [...new Set(p.owes.map((o) => o.name.uz))])).slice(0, TOP);
-  const leaders = view === "active"
-    ? count(byState.filter((p) => inTrouble(p) && p.responsible && (!phase || p.phase === phase)).map((p) => p.responsible.uz)).slice(0, TOP) : [];
-  const own = Object.fromEntries(count(base.filter((p) => p.responsible).map((p) => p.responsible.uz)));
+  // Both figures of a leader's row over one set, which their own pick never narrows.
+  const led = view === "active" ? projects.filter((p) => p.responsible && viewOf(p) === view && matches(p, "leader")
+    && (!state || stateOf(p) === state) && (!phase || p.phase === phase) && (!f.owed || p.owes.some((o) => o.name.uz === f.owed))) : [];
+  const leaders = count(led.filter(inTrouble).map((p) => p.responsible.uz)).slice(0, TOP);
+  const own = Object.fromEntries(count(led.map((p) => p.responsible.uz)));
 
   // Closed and stopped projects walk no road: one bar says how they ended.
   const parts = view === "done"

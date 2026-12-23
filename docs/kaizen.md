@@ -35,8 +35,11 @@ then says since when it is not updated. The host is fixed in code
   printed as sent, never recomputed: the two apps must not disagree about one
   project. So «Muddati o'tgan» also holds a project in rollout or later whose
   earlier phase is unfinished — the app's own rule (`PhaseGate::health`).
-- A cycle's project has no deadline of its own; the page prints the end of its
-  iteration. It is red only when the app says the project is late.
+  One addition in the endpoint: a project late by its clock's end date always
+  carries the reason `late`, in days, where the app's dashboard list names it
+  only when there is no other reason.
+- A cycle's project has no written deadline; the endpoint sends the end date of
+  its phase clock, the one the app judges it by.
 - **«Yakunlangan» is not «done well».** A cycle's project completes when its
   time runs out, so the view splits: everything accepted / closed with
   artifacts missing.

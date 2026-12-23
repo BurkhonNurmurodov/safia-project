@@ -45,5 +45,4 @@ export function useKaizenNames() {
   return { text: spell, person: (o) => (lang === "en" ? tl(spell(o)) : spell(o)) };
 }
 
-export const reasonText = (r, T) => (r.code === "late" && r.days == null
-  ? T.reason.lateNoDays : fill(T.reason[r.code] ?? r.code, { n: r.days }));
+export const reasonText = (r, T) => fill(T.reason[r.code] ?? r.code, { n: r.days });

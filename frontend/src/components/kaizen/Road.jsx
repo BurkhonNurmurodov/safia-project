@@ -16,7 +16,7 @@ export default function Road({ forLegend, forRoad, health, onHealth, phase, onPh
     <section className="rounded-2xl overflow-hidden @container" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
       <SectionHead title={T.roadTitle} />
       <div className="px-4 sm:px-5 pt-4">
-        <SplitLegend size="lg" parts={parts} picked={health} onPick={onHealth} className="!grid grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-5 !gap-x-6" />
+        <SplitLegend size="lg" parts={parts} picked={health} onPick={onHealth} className="!grid grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-[repeat(5,auto)] !gap-x-6" />
       </div>
       <div className="relative grid grid-cols-6 px-1 sm:px-3 pb-3 pt-5">
         {T.phase.map((name, i) => {
