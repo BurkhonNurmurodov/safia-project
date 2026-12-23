@@ -79,7 +79,8 @@ class Api(unittest.TestCase):
                 db.close()
 
         app.dependency_overrides[get_db] = _db
-        app.dependency_overrides[router.ADMIN] = lambda: dict(ADMIN)
+        for dep in (router.ADMIN, router.JUDGE, router.VIEW):
+            app.dependency_overrides[dep] = lambda: dict(ADMIN)
         cls.c = TestClient(app)
 
     @classmethod
@@ -138,6 +139,11 @@ class Api(unittest.TestCase):
     def _list(self):
         return self.c.get(f"/api/production/plan-requests?manager_id=1&date={D}").json()
 
+    def _reg(self, **params):
+        r = self.c.get("/api/production/plan-requests/register", params=params)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
     # ── the flow ─────────────────────────────────────────────────────────
     def test_ask_approve_withdraw(self):
         before = self._load()
@@ -145,7 +151,8 @@ class Api(unittest.TestCase):
         self.assertEqual(a.status_code, 200, a.text)
         rid = a.json()["id"]
         self.assertEqual(self._row()["plan_qty"], 1000)          # asking changes nothing
-        w = self._list()["waiting"][0]
+        self.assertEqual(self._list()["waiting_n"], 1)
+        w = self._reg()["rows"][0]
         self.assertEqual((w["sap_plan"], w["was"], w["want"], w["status"]),
                          (1000, 1000, 100, "asked"))
 
@@ -168,7 +175,7 @@ class Api(unittest.TestCase):
         r = self._row()
         self.assertEqual((r["plan_qty"], r["sap_plan_qty"], r["plan_approved"]),
                          (1200, 1200, False))
-        self.assertEqual(self._list()["recent"][0]["status"], "withdrawn")
+        self.assertEqual(self._reg(view="done")["rows"][0]["status"], "withdrawn")
 
     def test_the_load_equals_the_pages_minutes(self):
         rid = self._ask(100).json()["id"]
@@ -179,7 +186,7 @@ class Api(unittest.TestCase):
         rid = self._ask().json()["id"]
         self.assertEqual(self._post(rid, "decide", approve=False, note="yo'q").status_code, 200)
         self.assertEqual(self._row()["plan_qty"], 1000)
-        self.assertEqual(self._list()["recent"][0]["note"], "yo'q")
+        self.assertEqual(self._reg(view="done")["rows"][0]["note"], "yo'q")
         self.assertEqual(self._post(rid, "decide", approve=True).status_code, 409)
 
     def test_an_increase_and_a_second_approval(self):
@@ -217,6 +224,30 @@ class Api(unittest.TestCase):
         self.assertEqual(self._post(rid, "cancel").status_code, 200)
         self.assertEqual(self._ask(200).status_code, 200)
 
+    def test_the_register_filters_and_pages(self):
+        first = self._ask(100).json()["id"]
+        self._post(first, "decide", approve=False)
+        second = self._ask(200).json()["id"]
+        w = self._reg()
+        self.assertEqual(([r["id"] for r in w["rows"]], w["total"], w["waiting"], w["can_decide"]),
+                         ([second], 1, 1, True))
+        self.assertEqual(w["units"], [{"id": 1, "name": "Suvonov Elshod"}])
+        self.assertEqual(self._reg(q="tor")["total"], 1)
+        self.assertEqual(self._reg(q="%")["total"], 0)               # a typed % is a character
+        self.assertEqual(self._reg(reason="people")["total"], 0)
+        self.assertEqual(self._reg(manager_id=2)["total"], 0)
+        self.assertEqual(self._reg(date_from="2027-01-01")["total"], 1)  # a period never hides a waiting one
+        self.assertEqual([r["id"] for r in self._reg(view="done")["rows"]], [first])
+        self.assertEqual(self._reg(view="done", status="approved")["total"], 0)
+        self.assertEqual(self._reg(view="done", date_from="2027-01-01")["total"], 0)
+        self.assertEqual(self._reg(view="done", page=2)["rows"], [])
+        self.assertEqual(self._reg(factory=999)["total"], 0)
+
+    def test_the_menu_counts_what_waits(self):
+        from app.routers.admin import nav_badges
+        self._ask(100)
+        self.assertEqual(nav_badges(self.db, dict(ADMIN))["plan-requests"], 1)
+
     def test_a_request_follows_its_line(self):
         from app.models import PPPlanRequest
         from app.services import plan_requests as svc
@@ -230,10 +261,22 @@ class Api(unittest.TestCase):
 
 
 class Guard(unittest.TestCase):
-    def test_every_door_is_the_production_admins(self):
+    def test_who_asks_reads_and_answers(self):
         from app.routers import plan_requests as router
+        want = {("GET", ""): router.ADMIN, ("POST", ""): router.ADMIN,
+                ("GET", "/register"): router.VIEW,
+                ("POST", "/{rid}/decide"): router.JUDGE, ("POST", "/{rid}/cancel"): router.JUDGE}
+        got = {}
         for route in router.router.routes:
-            self.assertIn(router.ADMIN, [d.call for d in route.dependant.dependencies], route.path)
+            key = (next(iter(route.methods)), route.path.removeprefix(router.router.prefix))
+            got[key] = [d.call for d in route.dependant.dependencies]
+        self.assertEqual(set(got), set(want))
+        for key, guard in want.items():
+            self.assertIn(guard, got[key], key)
+
+    def test_no_role_opens_the_page(self):
+        from app.permissions import DEFAULT_PAGE_ACCESS
+        self.assertEqual(DEFAULT_PAGE_ACCESS["plan-requests"], [])
 
 
 if __name__ == "__main__":

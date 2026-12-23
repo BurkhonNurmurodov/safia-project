@@ -247,6 +247,7 @@ ADMIN_PAGES = (
     "cells", "concerns", "tasks", "setup",
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
+    "plan-requests",     # «Reja so'rovlari» — approve, reject and withdraw a plan change
     "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks",
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)

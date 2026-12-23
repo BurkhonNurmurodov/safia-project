@@ -1842,9 +1842,21 @@ plan … make it visible for admins only». Asked, they ruled:
 on «ПЛАН из SAP», or the line marked «SAP» on a `LOCK_UNITS` unit), «—» on
 every other line, whose ПЛАН is typed anyway (`plan_is_typed`). The dialog asks
 the new number, the reason (materials · people · equipment · order · other —
-«other» needs a comment) and shows the line's history of that day. The toolbar's
-«Reja so'rovlari · N» lists what waits across every unit in the admin's plant,
-with Approve / Reject and a note, and the last 50 answered.
+«other» needs a comment) and shows the line's history of that day.
+
+**Where it is answered** (the same day; asked who approves and where, the
+operator: «admins only», a new row in the «Plan» app, still nothing for
+brigadirs). «Reja so'rovlari» `/plan-requests`, a screen of the «Plan» app
+beside «Plan Prognoz» (page key `plan-requests`, no role opens it;
+`page.admin.plan-requests` is the power to answer, `page.view.plan-requests`
+only reads). «Javob kutayotganlar» — every waiting request, oldest first, never
+narrowed by a period — and «Javob berilganlar», newest first, by the plan's day,
+brigadir, reason and status. A row opens the request: Approve / Reject with a
+note, cancel, withdraw an approval, or go to that unit's «Zagruzka fayli». The
+menu row carries the number waiting (`/admin/nav-badges`), and the toolbar's
+«Reja so'rovlari · N» on «Zagruzka fayli» opens this page — the list dialog it
+used to open is gone. The register is filtered and paged on the server
+(`plan_requests.register`).
 
 **How it is stored.** The request is a row of `pp_plan_requests`: asked →
 approved / rejected, `cancelled` while it waited, `withdrawn` after an approval.
@@ -1862,8 +1874,8 @@ A line renamed, re-coded or moved with its cell takes its requests along
 that read the SAP columns, `sap_plan_file` (the file's number).
 
 **Not built**: no Telegram message is sent to anybody, and nothing is written
-back to SAP. **To open it to brigadirs**: widen `GET ""` and `POST ""` in
-`routers/plan_requests.py` and the column's `prodAdmin` condition in
-`pages/Production.jsx`; `decide` stays an admin's.
+back to SAP. **To open it to brigadirs**: widen `GET ""` and `POST ""`
+(`ADMIN`) in `routers/plan_requests.py` and the column's `prodAdmin` condition
+in `pages/Production.jsx`; answering (`JUDGE`) stays an admin's.
 
 Tests: `tests/test_plan_requests.py`.

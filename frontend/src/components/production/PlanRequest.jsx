@@ -4,28 +4,15 @@
 // back returns the line to the file. ADMIN-ONLY while it is tried
 // (services/plan_requests, docs/production-quantities.md «Reja so'rovi»).
 import { useState } from "react";
-import { ArrowRight, Check, ClipboardPen, Clock, Undo2, X } from "lucide-react";
+import { ArrowRight, ClipboardPen, Clock, Undo2 } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import Field from "../ui/FormField";
 import StyledSelect from "../ui/StyledSelect";
-import EmptyState from "../ui/EmptyState";
-import { SkeletonBlock } from "../ui/Skeleton";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
+import { REASONS, INK, ICON, num, day, when } from "./planRequestUtil";
 
-const REASONS = ["materials", "people", "equipment", "order", "other"];
-const INK = {
-  asked: "var(--status-warn)", approved: "var(--status-ok)", rejected: "var(--status-bad)",
-  cancelled: "var(--text-3)", withdrawn: "var(--text-3)",
-};
-const ICON = { asked: Clock, approved: Check, rejected: X, cancelled: X, withdrawn: Undo2 };
-
-const num = (v) => (v == null ? "—" : Number(v).toLocaleString("ru-RU", { maximumFractionDigits: 3 }));
-const day = (iso) => (iso ? iso.split("-").reverse().join(".") : "");
-const when = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", {
-  timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-}) : "");
 
 const inputCls = "w-full px-3 py-2 text-sm max-md:text-base rounded-xl outline-none";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
@@ -55,7 +42,8 @@ export function PlanRequestCell({ row, req, open, onOpen }) {
 }
 
 // One request, wherever it is shown; the buttons only where it can still move.
-function RequestCard({ r, showLine, act, busy, canWithdraw }) {
+// `act` null = the viewer may read, not answer.
+function RequestCard({ r, act, busy, canWithdraw }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const [note, setNote] = useState("");
@@ -63,14 +51,6 @@ function RequestCard({ r, showLine, act, busy, canWithdraw }) {
   const mine = busy?.id === r.id;
   return (
     <li className="rounded-xl p-3 space-y-2" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
-      {showLine && (
-        <div className="text-sm font-medium" style={{ color: "var(--text-1)" }}>
-          {tx(r.name || "")}
-          <div className="text-xs font-normal" style={{ color: "var(--text-3)" }}>
-            {[r.sap_code, r.work_center, tl(r.unit || ""), day(r.date)].filter(Boolean).join(" · ")}
-          </div>
-        </div>
-      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-1.5 text-base font-bold tabular-nums" style={{ color: "var(--text-1)" }}>
           {num(r.was)}<ArrowRight size={14} style={{ color: "var(--text-3)" }} />{num(r.want)}
@@ -91,7 +71,7 @@ function RequestCard({ r, showLine, act, busy, canWithdraw }) {
           <div>{t("production.planReq.closedBy")}: {tl(r.closed_by || "—")} · {when(r.closed_at)}</div>
         )}
       </div>
-      {r.status === "asked" && (
+      {act && r.status === "asked" && (
         <>
           <input className={inputCls} style={{ ...inputStyle, background: "var(--bg-card)" }} value={note} maxLength={500}
             onChange={(e) => setNote(e.target.value)}
@@ -106,7 +86,7 @@ function RequestCard({ r, showLine, act, busy, canWithdraw }) {
           </div>
         </>
       )}
-      {r.status === "approved" && canWithdraw && (
+      {act && r.status === "approved" && canWithdraw && (
         <div className="flex justify-end">
           <Button variant="secondary" icon={<Undo2 size={13} />} disabled={!!busy} loading={mine}
             onClick={() => act({ id: r.id, kind: "cancel" })}>{t("production.planReq.withdraw")}</Button>
@@ -192,32 +172,21 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
   );
 }
 
-// Every unit's waiting requests, then the last ones answered.
-export function PlanRequestsModal({ data, loading, failed, act, busy, error, onClose }) {
+// One request opened from the register «Reja so'rovlari» (/plan-requests).
+export function PlanRequestAnswer({ r, act, busy, error, onOpenFile, onClose }) {
   const { t } = useLang();
-  const waiting = data?.waiting ?? [];
-  const recent = data?.recent ?? [];
-  const head = (label, n) => (
-    <h3 className="text-xs font-semibold" style={{ color: "var(--text-3)" }}>{label} · {n}</h3>
-  );
+  const { tl, tx } = useTranslit();
   return (
-    <Modal open onClose={onClose} dismissable={!busy} icon={<ClipboardPen size={16} />}
-      title={t("production.planReq.list")} subtitle={t("production.planReq.listHint")}>
+    <Modal open onClose={onClose} dismissable={!busy} icon={<ClipboardPen size={16} />} title={tx(r.name || r.sap_code || "")}
+      subtitle={[r.sap_code, r.work_center, tl(r.unit || ""), day(r.date)].filter(Boolean).join(" · ")}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>{t("production.planReq.close")}</Button>
+          {onOpenFile && <Button variant="secondary" onClick={onOpenFile}>{t("production.planReq.openFile")}</Button>}
+        </>
+      )}>
       <Problem>{error}</Problem>
-      {loading ? [0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />)
-        : failed ? <EmptyState tone="danger" title={t("production.planReq.failed")} showUploadLink={false} />
-        : (
-          <>
-            {head(t("production.planReq.waiting"), waiting.length)}
-            {waiting.length === 0
-              ? <p className="text-sm" style={{ color: "var(--text-3)" }}>{t("production.planReq.none")}</p>
-              : <ul className="space-y-2">{waiting.map((r) => <RequestCard key={r.id} r={r} showLine act={act} busy={busy} />)}</ul>}
-            {recent.length > 0 && head(t("production.planReq.recent"), recent.length)}
-            {recent.length > 0 && (
-              <ul className="space-y-2">{recent.map((r) => <RequestCard key={r.id} r={r} showLine act={act} busy={busy} />)}</ul>
-            )}
-          </>
-        )}
+      <ul><RequestCard r={r} act={act} busy={busy} canWithdraw /></ul>
     </Modal>
   );
 }

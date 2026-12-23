@@ -25,7 +25,7 @@ from app.capabilities import (
     SCOPES, UNGRANTABLE_ROLES,
     apply_caps, apply_profile_perms, cap_scope, caller_caps, caller_denied_pages,
     capability_pages, capability_tabs, exceeds_grantable, grantable_caps, is_admin_or,
-    page_admin_cap, page_cap, profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
+    page_admin, page_admin_cap, page_cap, profile_unit_ids, require_cap, require_tab, tab_cap, _menus_follow,
 )
 from app.config import settings
 from app.database import get_db
@@ -36,7 +36,7 @@ from app.models import (
     EditRequest, HrDocument, DayApproval, DailySubmission, LeaderSyncMeta,
     VerifixSyncItem,
 )
-from app.services import action_log, admin_guard, leader_ai, org_chart
+from app.services import action_log, admin_guard, leader_ai, org_chart, plan_requests
 from app.services.verifix_parser import parse_verifix_file
 from app.services.sheets_sync import sync_leaders_sheet, sync_quality_sheet
 from app.permissions import (
@@ -603,13 +603,17 @@ def nav_badges(db: Session = Depends(get_db), payload: dict = Depends(require_au
     registers and are far too heavy to poll. A grantee gets the counts of the
     admin pages they may open, and nothing without one."""
     tabs = None if payload.get("role") == "admin" else set(capability_tabs(db, payload))
-    if tabs is not None and not tabs:
+    answers = page_admin(db, payload, "plan-requests")
+    if tabs is not None and not tabs and not answers:
         raise HTTPException(status_code=403, detail="Admin access required")
     out = {}
     if tabs is None or "users" in tabs:
         out["users"] = db.query(TelegramUserRole).filter(TelegramUserRole.status == "pending").count()
     if tabs is None or "verifixsync" in tabs:
         out["verifixsync"] = db.query(VerifixSyncItem).filter(VerifixSyncItem.status == "open").count()
+    # «Reja so'rovlari» — plan changes waiting for an answer.
+    if answers:
+        out["plan-requests"] = plan_requests.waiting_count(db)
     return out
 
 

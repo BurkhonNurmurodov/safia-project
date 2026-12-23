@@ -28,7 +28,10 @@ import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
+import { usePageAccess } from "../hooks/usePageAccess";
+import { canAccessPage } from "../config/pages";
 import { usePersistentState } from "../hooks/usePersistentState";
+import { useNavigate } from "react-router-dom";
 import { QtyCell, QtyField } from "../components/ui/QtyCell";
 import { useUrlScope } from "../hooks/useUrlScope";
 import { dayParam } from "../utils/scopeLinks";
@@ -49,7 +52,8 @@ import { GROUP_LETTERS, wcGroupLabel } from "../utils/wcGroup";
 import { cellLabel } from "../utils/cellName";
 import StaffingProofModal from "../components/production/StaffingProofModal";
 import HourlyContainers from "../components/production/HourlyContainers";
-import { PlanRequestCell, PlanRequestModal, PlanRequestsModal } from "../components/production/PlanRequest";
+import { PlanRequestCell, PlanRequestModal } from "../components/production/PlanRequest";
+import { refusal } from "../components/production/planRequestUtil";
 import PriorityOrderModal, { teamKeyOf } from "../components/production/PriorityOrderModal";
 import { ddmm, hhmm } from "../components/production/staffingClock";
 import ActionMenu from "../components/ui/ActionMenu";
@@ -1539,7 +1543,8 @@ const readLinkScope = (q) => {
 // ── main page ────────────────────────────────────────────────────────────────
 export default function Production() {
   const { auth } = useAuth();
-  const { seesAllOn, can, adminOn, capTabs } = useCapabilities();
+  const navigate = useNavigate();
+  const { seesAllOn, can, adminOn, capTabs, capPages, deniedPages } = useCapabilities();
   // An admin's powers on this page — an admin, or a holder of
   // `page.admin.production` (capabilities.page_admin).
   const prodAdmin = auth?.role === "admin" || adminOn("production");
@@ -2067,9 +2072,9 @@ export default function Production() {
     onError: (e) => setSapErr(writeErr(e)),
   });
   // «Reja so'rovi» (services/plan_requests) — admins only while it is tried.
-  // `day` is this unit-day's requests (newest first), `waiting` every unit's.
+  // `day` is this unit-day's requests (newest first), `waiting_n` how many wait
+  // across every unit — answered on their own page, /plan-requests.
   const [reqRow, setReqRow] = useState(null);     // the line whose dialog is open
-  const [reqList, setReqList] = useState(false);
   const [reqErr, setReqErr] = useState(null);
   const reqUnit = isPlaceholderData ? null : data?.manager_id ?? null;
   const reqQ = useQuery({
@@ -2086,9 +2091,7 @@ export default function Production() {
     return m;
   }, [reqQ.data]);
   const reqFail = (e) => {
-    const d = e?.response?.data?.detail;
-    const said = typeof d === "string" ? t(`production.planReq.err.${d}`) : "";
-    setReqErr(said && said !== `production.planReq.err.${d}` ? said : writeErr(e));
+    setReqErr(refusal(e, t) || writeErr(e));
     qc.invalidateQueries({ queryKey: ["plan-requests"] });
   };
   const reqDone = () => {
@@ -2113,7 +2116,9 @@ export default function Production() {
   });
   const reqAction = (v) => { setReqErr(null); reqAct.mutate(v); };
   const reqBusy = reqAct.isPending ? reqAct.variables : null;
-  const reqWaiting = reqQ.data?.waiting?.length ?? 0;
+  const reqWaiting = reqQ.data?.waiting_n ?? 0;
+  const { access } = usePageAccess();
+  const reqPage = prodAdmin && canAccessPage(auth?.role, "plan-requests", access, capPages, deniedPages);
   // …and WHY a row's switch cannot move here (null = it can) — every row draws
   // the same «SAP · Qo'lda» switch, a locked one with its other side greyed and
   // this reason on it, so the column reads one way on every product.
@@ -3961,8 +3966,8 @@ export default function Production() {
         else priorityCopy.mutate(undefined, { onError: (e) => toast.error(writeErr(e)) });
       },
     },
-    prodAdmin && { key: "planreq", label: `${t("production.planReq.list")} · ${reqWaiting}`, icon: ClipboardPen,
-      onSelect: () => { setReqErr(null); setReqList(true); } },
+    reqPage && { key: "planreq", label: `${t("production.planReq.list")} · ${reqWaiting}`, icon: ClipboardPen,
+      onSelect: () => navigate("/plan-requests") },
     { key: "xlsx", label: F.exportExcel, icon: Download, disabled: loading || exporting || viewRows.length === 0, onSelect: exportExcel },
   ];
 
@@ -4657,14 +4662,14 @@ export default function Production() {
                 {t("production.priority.copy")}
               </Button>
             )}
-            {/* «Reja so'rovi» — every unit's waiting requests; admins only. */}
-            {prodAdmin && (
+            {/* «Reja so'rovlari» — every unit's requests, answered on their page. */}
+            {reqPage && (
               <Button
                 size="lg"
                 variant="secondary"
                 className="whitespace-nowrap max-md:hidden tabular-nums"
                 icon={<ClipboardPen size={14} />}
-                onClick={() => { setReqErr(null); setReqList(true); }}
+                onClick={() => navigate("/plan-requests")}
               >
                 {t("production.planReq.list")} · {reqWaiting}
               </Button>
@@ -5306,11 +5311,7 @@ export default function Production() {
       {reqRow && (
         <PlanRequestModal row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
           ask={(body) => { setReqErr(null); reqAsk.mutate(body); }} asking={reqAsk.isPending}
-          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
-      )}
-      {reqList && (
-        <PlanRequestsModal data={reqQ.data} loading={reqQ.isPending} failed={reqQ.isError}
-          act={reqAction} busy={reqBusy} error={reqErr} onClose={() => setReqList(false)} />
+          act={reqQ.data?.can_decide ? reqAction : null} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
       )}
       <ConfirmDialog
         open={!!sapAsk}

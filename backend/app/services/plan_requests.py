@@ -30,7 +30,7 @@ import math
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import text
+from sqlalchemy import or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -250,21 +250,63 @@ def view(r: PPPlanRequest, units: dict) -> dict:
     }
 
 
-def listing(db: Session, unit_ids: Optional[set], mid: Optional[int],
-            day: Optional[date], recent: int = 50) -> dict:
-    """`day` — every request of the unit-day on screen, newest first; `waiting`
-    — every one still to be answered, oldest first; `recent` — the last ones
-    answered or closed. `unit_ids` cuts all three to the viewer's plant."""
+def _units(db: Session, rows) -> dict:
+    ids = {r.manager_id for r in rows}
+    return dict(db.query(Manager.id, Manager.name).filter(Manager.id.in_(ids)).all()) if ids else {}
+
+
+def listing(db: Session, unit_ids: Optional[list], mid: Optional[int],
+            day: Optional[date]) -> dict:
+    """For «Zagruzka fayli»: `day` — every request of the unit-day on screen,
+    newest first; `waiting_n` — how many of the viewer's plant are unanswered
+    (never named `waiting`: a tab from before the page reads a LIST there)."""
+    here = (db.query(PPPlanRequest).filter_by(manager_id=mid, date=day)
+            .order_by(PPPlanRequest.id.desc()).all() if mid and day else [])
+    if unit_ids is not None:
+        here = [r for r in here if r.manager_id in set(unit_ids)]
+    units = _units(db, here)
+    return {"day": [view(r, units) for r in here], "waiting_n": waiting_count(db, unit_ids)}
+
+
+def waiting_count(db: Session, unit_ids: Optional[list] = None) -> int:
+    q = db.query(PPPlanRequest.id).filter(PPPlanRequest.status == ASKED)
+    if unit_ids is not None:
+        q = q.filter(PPPlanRequest.manager_id.in_(unit_ids))
+    return q.count()
+
+
+def register(db: Session, unit_ids: Optional[list], done: bool, *, units=(), statuses=(),
+             reasons=(), since: Optional[date] = None, until: Optional[date] = None,
+             q: str = "", page: int = 1, size: int = 50) -> dict:
+    """The page «Reja so'rovlari» (`/plan-requests`): the waiting requests
+    (oldest first — they have waited longest) or the answered ones (newest
+    first), filtered and paged here. The period is the PLAN's day and narrows
+    the answered ones only: a waiting request is never hidden by a period.
+    `unit_ids` cuts everything to the plants in view."""
     base = db.query(PPPlanRequest)
     if unit_ids is not None:
         base = base.filter(PPPlanRequest.manager_id.in_(unit_ids))
-    here = (base.filter_by(manager_id=mid, date=day).order_by(PPPlanRequest.id.desc()).all()
-            if mid and day else [])
-    waiting = base.filter_by(status=ASKED).order_by(PPPlanRequest.id).all()
-    done = (base.filter(PPPlanRequest.status != ASKED)
-            .order_by(PPPlanRequest.id.desc()).limit(recent).all())
-    ids = {r.manager_id for r in (*here, *waiting, *done)}
-    units = dict(db.query(Manager.id, Manager.name).filter(Manager.id.in_(ids)).all()) if ids else {}
-    return {"day": [view(r, units) for r in here],
-            "waiting": [view(r, units) for r in waiting],
-            "recent": [view(r, units) for r in done]}
+    offered = {m for (m,) in base.with_entities(PPPlanRequest.manager_id).distinct()}
+    rows = base.filter(PPPlanRequest.status != ASKED if done else PPPlanRequest.status == ASKED)
+    if units:
+        rows = rows.filter(PPPlanRequest.manager_id.in_(units))
+    if reasons:
+        rows = rows.filter(PPPlanRequest.reason.in_(reasons))
+    if done:
+        if statuses:
+            rows = rows.filter(PPPlanRequest.status.in_(statuses))
+        if since:
+            rows = rows.filter(PPPlanRequest.date >= since)
+        if until:
+            rows = rows.filter(PPPlanRequest.date <= until)
+    word = q.strip()
+    if word:
+        rows = rows.filter(or_(*(c.icontains(word, autoescape=True) for c in (
+            PPPlanRequest.name, PPPlanRequest.sap_code, PPPlanRequest.work_center))))
+    total = rows.count()
+    got = (rows.order_by(PPPlanRequest.id.desc() if done else PPPlanRequest.id)
+           .offset((page - 1) * size).limit(size).all())
+    names = dict(db.query(Manager.id, Manager.name).filter(Manager.id.in_(offered)).all()) if offered else {}
+    return {"rows": [view(r, names) for r in got], "total": total,
+            "waiting": waiting_count(db, unit_ids),
+            "units": [{"id": m, "name": n} for m, n in sorted(names.items(), key=lambda x: x[1] or "")]}

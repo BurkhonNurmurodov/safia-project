@@ -59,7 +59,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin, content = 
   const { access } = usePageAccess();
   // Personal capability grants unlock nav entries too — a granted approver
   // needs the /staff link to reach the queue they were given.
-  const { capPages, capTabs, deniedPages, can: capCan } = useCapabilities();
+  const { capPages, capTabs, deniedPages, can: capCan, adminOn } = useCapabilities();
   const isAdmin  = auth?.role === "admin";
   // A leader's phone: the menu named for the job (config/navLinks.js
   // LEADER_PHONE_JOBS, components/layout/leaderPhoneNav.js).
@@ -84,7 +84,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin, content = 
   const { data: adminBadges } = useQuery({
     queryKey: ["admin-nav-badges"],
     queryFn: () => api.get("/admin/nav-badges").then(r => r.data),
-    enabled: isAdmin || capTabs.length > 0,
+    enabled: isAdmin || capTabs.length > 0 || adminOn("plan-requests"),
     refetchInterval: 60_000,
   });
 
@@ -114,6 +114,7 @@ export default function Sidebar({ open, onClose, pinned, onTogglePin, content = 
     "/staff": showBadge ? pendingCount : 0,
     "/panel/users": adminBadges?.users ?? 0,
     "/panel/verifixsync": adminBadges?.verifixsync ?? 0,
+    "/plan-requests": adminBadges?.["plan-requests"] ?? 0,
     "/idle-solutions": idleWaiting?.total ?? 0,
   };
   const badgeFor = (to) => BADGES[to] || 0;
