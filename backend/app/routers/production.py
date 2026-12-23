@@ -1484,6 +1484,12 @@ def get_dashboard(
         tw = unit_twins.twins(db, payload.get("role_id"))
         if len(tw) > 1:
             dash["shift_units"] = [{"id": m.id, "shift": m.shift, "name": m.name} for m in tw]
+    # «Reja o'zgarishi» — drawn for a brigadir on their own unit, on a day some
+    # line's ПЛАН is the SAP file's (elsewhere every row would read «—»).
+    from app.services import plan_requests
+    own = plan_requests.ask_units(db, payload)
+    dash["plan_ask"] = ((own is None or mid in own)
+                        and any(r.get("sap_locked") for r in dash.get("rows") or ()))
     # The «SAP» columns, and the two KPI cards worked out from them («Вып % ·
     # SAP», «Ср. загруженность · SAP»), reach admins, shift managers and
     # brigadirs and leaders only (the operator: admins 2026-11-04, shift

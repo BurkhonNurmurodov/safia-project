@@ -2,12 +2,12 @@
 o'zgarishlari» (`/plan-requests`, the «Plan» app; `services/plan_requests`,
 2026-12-23).
 
-ADMIN-ONLY while it is tried: asking for another plan is the production page's
-admins' (`page.admin.production`); the old plan counts until an admin — or a
-holder of `page.admin.plan-requests` — approves. Dropping a waiting one or taking
-an approved one back is either's. The page itself (`page.view.plan-requests`)
-only reads. When it opens to brigadirs, `ask`, `cancel` and the first list
-widen."""
+A brigadir asks for another plan on their OWN unit, the production page's admins
+(`page.admin.production`) on any (`svc.ask_units`); the old plan counts until an
+admin — or a holder of `page.admin.plan-requests` — approves. A brigadir may drop
+the request they asked while it waits; taking an approved one back is the
+admins'. The page itself (`page.view.plan-requests`) only reads, and no
+brigadir holds it."""
 from __future__ import annotations
 
 from typing import List, Optional
@@ -25,14 +25,29 @@ from app.routers import production
 from app.services import action_log, factory_scope, plan_requests as svc
 
 router = APIRouter(prefix="/api/production/plan-requests", tags=["production"])
-ADMIN = require_page_admin(production.PAGE)     # asks
 JUDGE = require_page_admin("plan-requests")     # approves or rejects
-UNDO = require_page_admin(production.PAGE, "plan-requests")     # takes a change back
 VIEW = require_page("plan-requests")            # reads the page
 
 
 def _may_undo(db: Session, payload: dict) -> bool:
     return page_admin(db, payload, production.PAGE) or page_admin(db, payload, "plan-requests")
+
+
+def ASK(payload: dict = Depends(require_page(production.PAGE)),
+        db: Session = Depends(get_db)) -> dict:
+    """Asks, and reads a unit-day's requests: `svc.ask_units` is not empty."""
+    units = svc.ask_units(db, payload)
+    if units is not None and not units:
+        raise HTTPException(status_code=403, detail="Not allowed to change the plan")
+    return payload
+
+
+def UNDO(payload: dict = Depends(require_page(production.PAGE, "plan-requests")),
+         db: Session = Depends(get_db)) -> dict:
+    """Takes a change back — or, a brigadir, drops their own waiting one."""
+    if not _may_undo(db, payload):
+        ASK(payload, db)
+    return payload
 
 
 class AskBody(BaseModel):
@@ -62,10 +77,12 @@ def _run(fn):
 
 
 def _reach(db: Session, payload: dict, rid: int) -> None:
-    """The request's unit is one the caller's plant holds."""
+    """The request's unit is one the caller's plant holds — a brigadir's own."""
     mid = db.query(PPPlanRequest.manager_id).filter_by(id=rid).scalar()
     plant = factory_scope.viewer_unit_ids(db, payload)
-    if mid is None or (plant is not None and mid not in plant):
+    own = None if _may_undo(db, payload) else svc.ask_units(db, payload)
+    if (mid is None or (plant is not None and mid not in plant)
+            or (own and mid not in own)):
         raise HTTPException(status_code=404, detail="not_found")
 
 
@@ -81,9 +98,11 @@ def _log(r: PPPlanRequest, change: tuple) -> None:
 
 @router.get("")
 def list_requests(manager_id: Optional[int] = Query(None), date: Optional[str] = Query(None),
-                  payload: dict = Depends(ADMIN), db: Session = Depends(get_db)):
-    out = svc.listing(db, factory_scope.viewer_unit_ids(db, payload), manager_id,
-                      production._parse_date(date) if date else None)
+                  payload: dict = Depends(ASK), db: Session = Depends(get_db)):
+    own = svc.ask_units(db, payload)
+    out = svc.listing(db, factory_scope.viewer_unit_ids(db, payload) if own is None else sorted(own),
+                      manager_id, production._parse_date(date) if date else None,
+                      viewer_profile_key(db, payload))
     return _powers(db, payload, out)
 
 
@@ -126,9 +145,12 @@ def report(manager_id: List[int] = Query(default=[]), reason: List[str] = Query(
 
 @router.post("")
 def ask(body: AskBody, manager_id: Optional[int] = Query(None),
-        payload: dict = Depends(ADMIN), db: Session = Depends(get_db)):
+        payload: dict = Depends(ASK), db: Session = Depends(get_db)):
     day = production._parse_date(body.date)
     mid = production._resolve_manager_id(payload, manager_id, db, day)
+    own = svc.ask_units(db, payload)
+    if own is not None and mid not in own:
+        raise HTTPException(status_code=403, detail="This unit is not yours to change")
     rows = production._build_dashboard(db, mid, day, None, payload, rows_only=True)["rows"]
     key = (body.sap_code, body.work_center, body.line_key)
     shown = next((r for r in rows
@@ -162,6 +184,7 @@ def decide(rid: int, body: DecideBody, payload: dict = Depends(JUDGE),
 @router.post("/{rid}/cancel")
 def cancel(rid: int, payload: dict = Depends(UNDO), db: Session = Depends(get_db)):
     _reach(db, payload, rid)
-    r = _run(lambda: svc.cancel(db, rid, _actor(payload), viewer_profile_key(db, payload)))
+    r = _run(lambda: svc.cancel(db, rid, _actor(payload), viewer_profile_key(db, payload),
+                                own_only=not _may_undo(db, payload)))
     _log(r, ("status", "approved" if r.status == svc.WITHDRAWN else "asked", r.status))
     return {"status": "ok"}

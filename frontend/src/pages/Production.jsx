@@ -1995,13 +1995,16 @@ export default function Production() {
   // operator: closed to them, then «remove it too for them»). None is offered
   // to the picker either, since a picker row that toggles nothing is a
   // control that says nothing.
+  // «Reja o'zgarishi» · «Farq %»: a brigadir's on their own unit, on a day a
+  // line's ПЛАН is the SAP file's (the server's `plan_ask`); an admin's always.
+  const planAsk = prodAdmin || !!data?.plan_ask;
   const absentCols = useMemo(
     () => [...(hasGroups ? [] : [GROUP_COL]), ...(sapRole ? [] : SAP_COLS), ...(containerRole ? [] : CONTAINER_COLS),
            ...(canEditUomRole ? [] : ["uom"]),
            // «Manba» on a unit whose marks only an admin sets (sap_qty.MANBA_HIDDEN)
            ...(data?.manba_hidden ? ["autofill"] : []),
-           ...(prodAdmin ? [] : ["plan_req", "plan_diff"])],
-    [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden, prodAdmin],
+           ...(planAsk ? [] : ["plan_req", "plan_diff"])],
+    [hasGroups, sapRole, containerRole, canEditUomRole, data?.manba_hidden, planAsk],
   );
   const onColsChange = (value) => {
     // The picker is never shown an absent column, and its hide-all / show-all /
@@ -2078,7 +2081,8 @@ export default function Production() {
     },
     onError: (e) => setSapErr(writeErr(e)),
   });
-  // «Reja o'zgarishi» (services/plan_requests) — admins only while it is tried.
+  // «Reja o'zgarishi» (services/plan_requests) — a brigadir asks on
+  // their own unit, an admin on any; an admin answers.
   // `day` is this unit-day's changes (newest first); every unit's are collected
   // on their own page, /plan-requests.
   const [reqRow, setReqRow] = useState(null);     // the line whose dialog is open
@@ -2087,7 +2091,7 @@ export default function Production() {
   const reqQ = useQuery({
     queryKey: ["plan-requests", reqUnit, date],
     queryFn: () => api.get("/api/production/plan-requests", { params: { manager_id: reqUnit, date } }).then((r) => r.data),
-    enabled: prodAdmin && reqUnit != null,
+    enabled: planAsk && reqUnit != null,
     staleTime: 0,
   });
   const reqsOf = useMemo(() => {
@@ -2098,6 +2102,8 @@ export default function Production() {
     }
     return m;
   }, [reqQ.data]);
+  // What a row shows: its newest request, one dropped before an answer aside.
+  const reqShown = (r) => reqsOf.get(reqLineKey(r))?.find((q) => q.status !== "cancelled");
   const reqFail = (e) => {
     setReqErr(refusal(e, t) || writeErr(e));
     qc.invalidateQueries({ queryKey: ["plan-requests"] });
@@ -3245,7 +3251,7 @@ export default function Production() {
       }
       case "plan_req":
         return (
-          <PlanRequestCell key={key} row={r} req={reqsOf.get(reqLineKey(r))?.[0]} open={dayOpen}
+          <PlanRequestCell key={key} row={r} req={reqShown(r)} open={dayOpen}
             onOpen={(row) => { setReqErr(null); setReqRow(row); }} />
         );
       case "actual_labor":
@@ -3327,7 +3333,7 @@ export default function Production() {
           : { t: t("production.autofill.manual"), fg: "#b07828" };
       }
       case "plan_req": {
-        const q = reqsOf.get(reqLineKey(r))?.[0];
+        const q = reqShown(r);
         return q ? { t: `${fmt(q.was, 3)} → ${fmt(q.want, 3)} · ${t(`production.planReq.st.${q.status}`)}` } : XL_DASH;
       }
       case "actual_labor": return num(r.actual_labor, NUM_DEC.actual_labor);
@@ -5318,7 +5324,7 @@ export default function Production() {
       {reqRow && (
         <PlanRequestModal row={reqRow} requests={reqsOf.get(reqLineKey(reqRow)) ?? []} open={dayOpen}
           ask={(body) => { setReqErr(null); reqAsk.mutate(body); }} asking={reqAsk.isPending}
-          act={reqQ.data?.can_undo ? reqAction : null} judge={reqQ.data?.can_decide} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
+          act={reqAction} undo={reqQ.data?.can_undo} judge={reqQ.data?.can_decide} busy={reqBusy} error={reqErr} onClose={() => setReqRow(null)} />
       )}
       <ConfirmDialog
         open={!!sapAsk}

@@ -2,7 +2,7 @@
 // SAP file's and nobody may type it: SAP says 1000, the materials are enough for
 // 100. The old plan counts until an admin approves; then ПЛАН moves and «SAP
 // reja» keeps SAP's number. Taking it back returns the line to the file.
-// ADMIN-ONLY while it is tried
+// A brigadir asks on their own unit; admins ask on any, and answer
 // (services/plan_requests, docs/production-quantities.md «Reja o'zgarishi»).
 import { useState } from "react";
 import { ArrowRight, ClipboardPen, Clock, Undo2 } from "lucide-react";
@@ -43,8 +43,10 @@ export function PlanRequestCell({ row, req, open, onOpen }) {
 
 // One request, wherever it is shown; the buttons only where it can still move.
 // `act` null = the viewer may only read; `judge` = they may also approve or
-// reject. `told` = the numbers stand above the card already. `drop` cancels one that still waits, `cancel` takes back an approved one.
-function RequestCard({ r, act, judge, busy, canWithdraw, told }) {
+// reject; `undo` = they may take any change back — a brigadir drops only their
+// own (`r.mine`), while it waits. `told` = the numbers stand above the card
+// already. `drop` cancels one that still waits, `cancel` takes back an approved one.
+function RequestCard({ r, act, undo, judge, busy, canWithdraw, told }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   const [note, setNote] = useState("");
@@ -72,14 +74,14 @@ function RequestCard({ r, act, judge, busy, canWithdraw, told }) {
           <div>{t(`production.planReq.${r.status === "cancelled" ? "droppedBy" : "closedBy"}`)}: {tl(r.closed_by || "—")} · {when(r.closed_at)}</div>
         )}
       </div>
-      {act && r.status === "asked" && (
+      {act && r.status === "asked" && (undo || judge || r.mine) && (
         <>
           {judge && <input className={inputCls} style={{ ...inputStyle, background: "var(--bg-card)" }} value={note} maxLength={500}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t("production.planReq.note")} aria-label={t("production.planReq.note")} />}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" disabled={!!busy} loading={mine && busy.kind === "drop"}
-              onClick={() => act({ id: r.id, kind: "drop" })}>{t("production.planReq.cancel")}</Button>
+            {(undo || r.mine) && <Button variant="ghost" disabled={!!busy} loading={mine && busy.kind === "drop"}
+              onClick={() => act({ id: r.id, kind: "drop" })}>{t("production.planReq.cancel")}</Button>}
             {judge && <><Button variant="danger" tint disabled={!!busy} loading={mine && busy.kind === "reject"}
               onClick={() => act({ id: r.id, kind: "reject", note })}>{t("production.planReq.reject")}</Button>
             <Button disabled={!!busy} loading={mine && busy.kind === "approve"}
@@ -87,7 +89,7 @@ function RequestCard({ r, act, judge, busy, canWithdraw, told }) {
           </div>
         </>
       )}
-      {act && r.status === "approved" && canWithdraw && (
+      {act && undo && r.status === "approved" && canWithdraw && (
         <div className="flex justify-end">
           <Button variant="secondary" icon={<Undo2 size={13} />} disabled={!!busy} loading={mine}
             onClick={() => act({ id: r.id, kind: "cancel" })}>{t("production.planReq.withdraw")}</Button>
@@ -132,7 +134,7 @@ export function PlanDiff({ r, className = "" }) {
 }
 
 // One line: what SAP says, the form, and its history of the day.
-export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, judge, busy, error, onClose }) {
+export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, act, undo, judge, busy, error, onClose }) {
   const { t } = useLang();
   const { tx } = useTranslit();
   const [want, setWant] = useState("");
@@ -186,7 +188,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
       {requests.length > 0 && (
         <ul className="space-y-2">
           {requests.map((r) => (
-            <RequestCard key={r.id} r={r} act={act} judge={judge} busy={busy} canWithdraw={dayOpen && r.id === newest} />
+            <RequestCard key={r.id} r={r} act={act} undo={undo} judge={judge} busy={busy} canWithdraw={dayOpen && r.id === newest} />
           ))}
         </ul>
       )}
@@ -195,7 +197,7 @@ export function PlanRequestModal({ row, requests, open: dayOpen, ask, asking, ac
 }
 
 // One change opened from the list on «Reja o'zgarishlari» (/plan-requests).
-export function PlanRequestAnswer({ r, act, judge, busy, error, onOpenFile, onClose }) {
+export function PlanRequestAnswer({ r, act, undo, judge, busy, error, onOpenFile, onClose }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
   return (
@@ -212,7 +214,7 @@ export function PlanRequestAnswer({ r, act, judge, busy, error, onOpenFile, onCl
         <Fact label={t("production.planReq.sapFile")} v={r.sap_plan} />
         <Fact label={t("production.planReq.want")} v={r.want} note={<PlanDiff r={r} />} />
       </div>
-      <ul><RequestCard r={r} act={act} judge={judge} busy={busy} canWithdraw
+      <ul><RequestCard r={r} act={act} undo={undo} judge={judge} busy={busy} canWithdraw
         told={Number(r.was) === Number(r.sap_plan ?? 0)} /></ul>
     </Modal>
   );

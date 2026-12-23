@@ -25,6 +25,7 @@ from app.services.pp_calc import compute_dashboard
 
 D = date(2026, 12, 22)
 ADMIN = {"sub": "1", "role": "admin", "full_name": "Test Admin", "web": True}
+BRIGADIR = {"sub": "2", "role": "supervisor", "role_id": 1, "full_name": "Suvonov Elshod"}
 
 
 class LineRow(unittest.TestCase):
@@ -61,6 +62,8 @@ class Dashboard(unittest.TestCase):
 
 @unittest.skipUnless(SERVER, "SAFIA_TEST_PG not set")
 class Api(unittest.TestCase):
+    who = ADMIN
+
     @classmethod
     def setUpClass(cls):
         from fastapi import FastAPI
@@ -81,8 +84,8 @@ class Api(unittest.TestCase):
                 db.close()
 
         app.dependency_overrides[get_db] = _db
-        for dep in (router.ADMIN, router.JUDGE, router.UNDO, router.VIEW):
-            app.dependency_overrides[dep] = lambda: dict(ADMIN)
+        for dep in (router.ASK, router.JUDGE, router.UNDO, router.VIEW):
+            app.dependency_overrides[dep] = lambda: dict(cls.who)
         cls.c = TestClient(app)
 
     @classmethod
@@ -158,6 +161,65 @@ class Api(unittest.TestCase):
         r = self.c.get("/api/production/plan-requests/report", params=params)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["rows"]
+
+    # ── a brigadir (2026-12-23, «open it to supervisors») ────────────────
+    def _as(self, payload):
+        type(self).who = payload
+        self.addCleanup(setattr, type(self), "who", ADMIN)
+
+    def _other_unit(self):
+        from app.models import Manager
+        if self.db.get(Manager, 2) is None:
+            self.db.add(Manager(id=2, name="Aripova Manzura", shift=1))
+            self.db.commit()
+
+    def test_a_brigadir_asks_and_the_plan_waits_for_an_admin(self):
+        self._as(BRIGADIR)
+        a = self._ask(100)
+        self.assertEqual(a.status_code, 200, a.text)
+        self.assertEqual(self._row()["plan_qty"], 1000)
+        out = self._list()
+        self.assertEqual((out["can_decide"], out["can_undo"], out["day"][0]["mine"]),
+                         (False, False, True))
+        self._as(ADMIN)
+        self.assertEqual(self._post(a.json()["id"], "decide", approve=True).status_code, 200)
+        self.assertEqual(self._row()["plan_qty"], 100)
+
+    def test_a_brigadir_drops_their_own_only_while_it_waits(self):
+        self._as(BRIGADIR)
+        rid = self._ask(100).json()["id"]
+        self.assertEqual(self._post(rid, "cancel").status_code, 200)
+        rid = self._ask(100).json()["id"]
+        self._as(ADMIN)
+        self._post(rid, "decide", approve=True)
+        self._as(BRIGADIR)
+        r = self._post(rid, "cancel")
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, "already_decided"))
+        self.assertEqual(self._row()["plan_qty"], 100)
+
+    def test_a_brigadir_leaves_an_admins_request_alone(self):
+        rid = self._ask(100).json()["id"]
+        self._as(BRIGADIR)
+        self.assertFalse(self._list()["day"][0]["mine"])
+        self.assertEqual(self._post(rid, "cancel").status_code, 404)
+
+    def test_another_brigadir_reaches_nothing_of_it(self):
+        self._other_unit()
+        rid = self._ask(100).json()["id"]
+        self._as({**BRIGADIR, "sub": "3", "role_id": 2})
+        self.assertEqual(self._list()["day"], [])
+        self.assertEqual(self._post(rid, "cancel").status_code, 404)
+        with mock.patch("app.routers.production._resolve_manager_id", return_value=1):
+            self.assertEqual(self._ask(50).status_code, 403)
+
+    def test_whose_plan_each_role_may_ask_about(self):
+        from app.services import plan_requests as svc
+        self._other_unit()
+        with self.pg.Session() as db:
+            self.assertIsNone(svc.ask_units(db, ADMIN))
+            self.assertEqual(svc.ask_units(db, BRIGADIR), {1})
+            for role in ("leader", "shift-manager", "top-manager"):
+                self.assertEqual(svc.ask_units(db, {"sub": "4", "role": role, "role_id": 1}), set())
 
     # ── the flow ─────────────────────────────────────────────────────────
     def test_change_and_take_back(self):
@@ -392,7 +454,7 @@ class Api(unittest.TestCase):
 class Guard(unittest.TestCase):
     def test_who_changes_reads_and_takes_back(self):
         from app.routers import plan_requests as router
-        want = {("GET", ""): router.ADMIN, ("POST", ""): router.ADMIN,
+        want = {("GET", ""): router.ASK, ("POST", ""): router.ASK,
                 ("GET", "/{rid}"): router.VIEW, ("GET", "/register"): router.VIEW, ("GET", "/report"): router.VIEW,
                 ("POST", "/{rid}/decide"): router.JUDGE, ("POST", "/{rid}/cancel"): router.UNDO}
         got = {}

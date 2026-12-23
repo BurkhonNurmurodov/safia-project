@@ -103,6 +103,20 @@ def _set_approved(db: Session, r: PPPlanRequest, value: Optional[float]) -> None
     row.plan_approved = value
 
 
+def ask_units(db: Session, payload: dict) -> Optional[set]:
+    """The units whose plan this viewer may ask to change (2026-12-23, the
+    operator: «open it to supervisors»). None = every unit: the production
+    page's admins. A brigadir: their own, on either shift (`unit_twins`) — a
+    grant to READ every unit does not widen it. Anybody else: none."""
+    from app.capabilities import page_admin
+    from app.services import unit_twins
+    if page_admin(db, payload, "production"):
+        return None
+    if payload.get("role") != "supervisor":
+        return set()
+    return unit_twins.twin_ids(db, payload.get("role_id"))
+
+
 def ask(db: Session, mid: int, day: date, key: str, wc: str, lk: str, want: float,
         comment: Optional[str], shown: dict, by: str,
         by_key: Optional[str], reason: str = "other") -> PPPlanRequest:
@@ -255,10 +269,17 @@ def decide(db: Session, rid: int, approve: bool, note: Optional[str], by: str,
     return _write(db, rid, run)
 
 
-def cancel(db: Session, rid: int, by: str, by_key: Optional[str]) -> PPPlanRequest:
+def cancel(db: Session, rid: int, by: str, by_key: Optional[str],
+           own_only: bool = False) -> PPPlanRequest:
     """Take a change back — the line then reads the file's plan again; only its
-    LATEST change can be. One still waiting is simply cancelled."""
+    LATEST change can be. One still waiting is simply cancelled. `own_only` = a
+    brigadir: the one they asked themselves, while it still waits — taking an
+    APPROVED one back moves the plan, which is an admin's to do."""
     def run(r: PPPlanRequest) -> None:
+        if own_only and not (by_key and r.asked_key == by_key):
+            raise Refused("not_found", 404)
+        if own_only and r.status != ASKED:
+            raise Refused("already_decided")
         if r.status == ASKED:
             r.status = CANCELLED
         elif r.status == APPROVED:
@@ -313,8 +334,10 @@ def _iso(v) -> Optional[str]:
     return v.isoformat() if v else None
 
 
-def view(r: PPPlanRequest, units: dict) -> dict:
+def view(r: PPPlanRequest, units: dict, key: Optional[str] = None) -> dict:
+    """`key` = the viewer's profile; `mine` = they asked it themselves."""
     return {
+        "mine": bool(key) and r.asked_key == key,
         "id": r.id, "manager_id": r.manager_id, "unit": units.get(r.manager_id),
         "date": r.date.isoformat(), "qty_key": r.qty_key, "work_center": r.work_center,
         "line_key": r.line_key, "sap_code": r.sap_code, "name": r.name, "uom": r.uom,
@@ -338,7 +361,7 @@ def _units(db: Session, rows) -> dict:
 
 
 def listing(db: Session, unit_ids: Optional[list], mid: Optional[int],
-            day: Optional[date]) -> dict:
+            day: Optional[date], key: Optional[str] = None) -> dict:
     """For «Zagruzka fayli»: `day` — every request of the unit-day on screen,
     newest first; `waiting_n` — how many of the viewer's plant are unanswered
     (never named `waiting`: a tab from before the page reads a LIST there)."""
@@ -347,7 +370,7 @@ def listing(db: Session, unit_ids: Optional[list], mid: Optional[int],
     if unit_ids is not None:
         here = [r for r in here if r.manager_id in set(unit_ids)]
     units = _units(db, here)
-    return {"day": [view(r, units) for r in here], "waiting_n": waiting_count(db, unit_ids)}
+    return {"day": [view(r, units, key) for r in here], "waiting_n": waiting_count(db, unit_ids)}
 
 
 def waiting_count(db: Session, unit_ids: Optional[list] = None) -> int:

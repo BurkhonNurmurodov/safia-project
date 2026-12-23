@@ -513,7 +513,7 @@ export default function PlanRequests() {
 
       {card && (
         <PlanRequestAnswer r={card} busy={answer.isPending ? answer.variables : null} error={err}
-          judge={powers?.can_decide} act={powers?.can_undo ? (v) => { setErr(null); answer.mutate(v); } : null}
+          judge={powers?.can_decide} undo={powers?.can_undo} act={powers?.can_undo ? (v) => { setErr(null); answer.mutate(v); } : null}
           onOpenFile={() => navigate(productionLink({ unit: card.manager_id, date: card.date }))}
           onClose={closeCard} />
       )}

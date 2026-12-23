@@ -1825,7 +1825,7 @@ a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
   `oneshot:sap_close10_raximova_dec23`). Another unit is one more `CLOSES` entry
   — read its release times first.
 
-## «Reja o'zgarishi» — changing a SAP line's plan, and its report (2026-12-23, `services/plan_requests.py`, ADMIN-ONLY)
+## «Reja o'zgarishi» — changing a SAP line's plan, and its report (2026-12-23, `services/plan_requests.py`; brigadirs ask since the evening of 2026-12-23)
 
 The operator: «if the product plan is 1000 but he can make only 100 because of
 lack of materials … low his plan or increase the SAP plan … make it visible for
@@ -1842,10 +1842,17 @@ stands:
 - **«SAP reja» keeps SAP's own number**; only ПЛАН moves. The difference is
   shown: **«Farq %» = (ПЛАН − SAP reja) ÷ SAP reja**, «—» where SAP has no plan.
 - **Every brigadir's changes are collected into a report**, read by the filters.
-- **Admins only while it is tried** — brigadirs see nothing until the operator
-  opens it.
+- **Open to brigadirs since the evening of 2026-12-23** («open it to
+  supervisors»; it was the admins' alone that day). A brigadir asks on their OWN
+  unit — both of them, for one who runs a unit on each shift — whatever they are
+  granted to read (`plan_requests.ask_units`, THE answer to who may ask), and may
+  drop the request they asked while it waits. **Approving, and taking an APPROVED
+  change back, stay the admins'**: both move the plan. Leaders, shift- and
+  top-managers do not ask, and «Reja o'zgarishlari» stays the admins'. The
+  brigadir reads the answer on the line itself; no message is sent to them.
 
-**Where.** «Zagruzka fayli» · «Pozitsiyalar», for admins: «Farq %» after «SAP
+**Where.** «Zagruzka fayli» · «Pozitsiyalar», for admins, and for a brigadir on a day some
+line of theirs reads its ПЛАН from SAP (`plan_ask` on the dashboard): «Farq %» after «SAP
 reja» and «Reja o'zgarishi» after «Manba» — «O'zgartirish» on a line whose ПЛАН
 is the file's (`sap_locked`: the unit on «ПЛАН из SAP», or the line marked «SAP»
 on a `LOCK_UNITS` unit), «—» on every other line, whose ПЛАН is typed anyway
