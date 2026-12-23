@@ -16,11 +16,11 @@ the database, read by nothing.
 the analysis its own dashboard shows; header `X-Api-Key`, the key being
 `IMS_API_KEY` in that server's `.env` (503 `off` without one, 401 on a wrong
 one, 60 calls a minute). It carries: `projects` — id, `type` (`kaizen` ·
-`seasonal-production` · `seasonal-retail`), title and names in uz / uz_cyr / ru,
-`status`, `phase` 1–6, dates, `health`, `reasons`, `progress`, `phases` (asked ·
+`seasonal-production` · `retail`), title and names in uz / uz_cyr / ru,
+`status`, `phase` 1–6 (Retail 1–4), dates, `health`, `reasons`, `progress`, `phases` (asked ·
 accepted · in review · draft · sent back, per phase), `owes` (the required
 artifacts not accepted up to its phase), people, tasks, `url` — and
-`iterations` of the two cycles.
+`iterations` of the production cycle.
 
 **Ours.** `services/kaizen_app.py` reads it hourly at :40, at boot and on
 «Yangilash», into ONE row (`kaizen_app_copy`): a good answer replaces it whole,
@@ -43,11 +43,17 @@ then says since when it is not updated. The host is fixed in code
 - **«Yakunlangan» is not «done well».** A cycle's project completes when its
   time runs out, so the view splits: everything accepted / closed with
   artifacts missing.
+- **Retail Improvement walks a road of its own** (the Kaizen app's change of
+  23 December): four phases — Preparation · Test · Implementation · Final — no
+  artifacts, and people written down by name, not picked. So it is drawn on a
+  second road and never on the six-phase one, a phase of it is full once left,
+  it can only be «in work» or overdue, and a finished one reads «no artifacts
+  required», not «everything accepted».
 - Not sent, because the Kaizen app does not keep it: when a project changed
   phase or was completed as a history, and money saved.
 
 **The page** (`pages/Kaizen.jsx`, `components/kaizen/`, words in
-`pages/kaizenPageText.js`): the road — each active project is a square on its
+`pages/kaizenPageText.js`): the road(s) — each active project is a square on its
 phase, coloured by health; a phase, a verdict, an artifact and a leader each
 narrow the list, which opens on the worst. A row opens the project: its road
 with the artifacts owed at each phase, tasks, people, dates, and a link into

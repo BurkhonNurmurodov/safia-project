@@ -1,6 +1,6 @@
 import { FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
-import { ATTENTION_INK, HEALTH, STOPPED, TYPE_COLOR, healthOf, reasonText } from "./kaizenUtil";
+import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseNames, phaseShare, reasonText, roadOf, stateOf } from "./kaizenUtil";
 
 /** A project's state on one line: the colour, then the worst reason (or the
  *  verdict when nothing is wrong), «+1» when there are more. */
@@ -10,9 +10,8 @@ export function StateLine({ p, T }) {
     ({ color, ink } = healthOf[p.health] || HEALTH[4]);
     text = p.reasons.length ? reasonText(p.reasons[0], T) : T.health[p.health] || p.health;
   } else if (p.status === "completed") {
-    const full = !p.owes.length;
-    [color, ink, text] = full ? ["#22c55e", "var(--status-ok)", T.outcome.full]
-      : ["#f97316", ATTENTION_INK, fill(T.missing, { n: p.owes.length })];
+    ({ color, ink } = OUTCOMES.find((o) => o.key === stateOf(p)));
+    text = p.owes.length ? fill(T.missing, { n: p.owes.length }) : T.outcome[stateOf(p)];
   } else {
     color = STOPPED.find((s) => s.key === p.status)?.color || FOLD_COLOR;
     ink = "var(--text-2)"; text = T.status[p.status] || p.status;
@@ -28,19 +27,20 @@ export function StateLine({ p, T }) {
   );
 }
 
-/** The six phases of one project: each filled by the share of its artifacts
+/** The phases of one project: each filled by the share of its artifacts
  *  accepted, the one it stands on ringed, then its number (`bare` leaves it out). */
 export function PhaseTrack({ p, T, bare = false }) {
   const color = p.status === "active" ? (healthOf[p.health] || HEALTH[4]).color : "#94a3b8";
+  const name = phaseNames(roadOf(p), T)[p.phase - 1];
   return (
-    <span className="flex items-center gap-2.5" role="img" aria-label={`${p.phase}/6 · ${T.phase[p.phase - 1]}`} title={`${p.phase}. ${T.phase[p.phase - 1]}`}>
+    <span className="flex items-center gap-2.5" role="img" aria-label={`${p.phase}/${p.phases.length} · ${name}`} title={`${p.phase}. ${name}`}>
       <span className="flex flex-1 items-center gap-[3px]">
         {p.phases.map((f) => {
           const here = f.phase === p.phase;
           return (
             <span key={f.phase} className="flex-1 rounded-[3px] overflow-hidden"
               style={{ height: here ? 12 : 6, background: "var(--bg-accent)", boxShadow: here ? `0 0 0 1.5px ${color}` : undefined }}>
-              <span className="block h-full" style={{ width: `${f.asked ? (100 * f.accepted) / f.asked : 0}%`, background: "#22c55e" }} />
+              <span className="block h-full" style={{ width: `${phaseShare(p, f)}%`, background: "#22c55e" }} />
             </span>
           );
         })}

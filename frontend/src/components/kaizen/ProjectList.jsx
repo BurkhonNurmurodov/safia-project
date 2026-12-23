@@ -4,7 +4,7 @@ import Pagination from "../ui/Pagination";
 import Button from "../ui/Button";
 import { PersonLink } from "../people/peopleUtil";
 import { PhaseTrack, StateLine, TypeMark } from "./marks";
-import { day, healthOf, useKaizenNames } from "./kaizenUtil";
+import { day, healthOf, oneName, phaseNames, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
 const PAGE = 20;
@@ -63,7 +63,7 @@ export default function ProjectList({ rows, view, resetKey, onOpen, onClear, fil
                   <span className="block mt-2.5"><PhaseTrack p={p} T={T} bare /></span>
                   <span className="mt-2 flex items-center justify-between gap-3 text-xs" style={{ color: "var(--text-3)" }}>
                     <span className="truncate" style={{ color: "var(--text-2)" }}>{person(p.responsible) || "—"}</span>
-                    <span className="flex-shrink-0">{p.phase}. {T.phase[p.phase - 1]}</span>
+                    <span className="flex-shrink-0">{p.phase}. {phaseNames(roadOf(p), T)[p.phase - 1]}</span>
                   </span>
                 </button>
               </li>
@@ -91,7 +91,7 @@ export default function ProjectList({ rows, view, resetKey, onOpen, onClear, fil
               <td className="px-3 py-2 hidden xl:table-cell" style={{ color: "var(--text-2)" }}><TypeMark type={p.type} T={T} /></td>
               <td className="px-3 py-2">
                 {p.responsible ? (
-                  <PersonLink name={p.responsible.uz} className="block max-w-full truncate" title={person(p.responsible)}>{person(p.responsible)}</PersonLink>
+                  <PersonLink name={oneName(p.responsible)} className="block max-w-full truncate" title={person(p.responsible)}>{person(p.responsible)}</PersonLink>
                 ) : "—"}
               </td>
               <td className="px-3 py-2"><PhaseTrack p={p} T={T} /></td>

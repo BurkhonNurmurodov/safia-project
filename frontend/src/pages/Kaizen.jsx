@@ -15,7 +15,7 @@ import { useToast } from "../components/ui/Toast";
 import Road from "../components/kaizen/Road";
 import ProjectList from "../components/kaizen/ProjectList";
 import ProjectModal from "../components/kaizen/ProjectModal";
-import { ATTENTION_INK, STOPPED, TYPE_COLOR, inTrouble, stateOf, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
+import { OUTCOMES, STOPPED, TYPE_COLOR, inTrouble, phaseKey, stateOf, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
 import { useAuth } from "../context/AuthContext";
 import { fmtAt } from "./admin/VerifixParity";
@@ -27,7 +27,7 @@ import { fill, useKaizenText } from "./kaizenPageText";
  * the platform and read as they judge themselves (services/kaizen_app.py,
  * docs/kaizen.md).
  *
- * Insight: every project walks the same six phases, and the person opening the
+ * Insight: every project walks its phases in order, and the person opening the
  * page needs to know which ones have stopped walking, on what, and with whom.
  * Concept: the road. Each project is a square standing at its phase in the
  * colour of its health; the list under it opens on the worst, and below it are
@@ -124,23 +124,22 @@ export default function Kaizen() {
   const base = scoped.filter((p) => viewOf(p) === view);
   const owing = f.owed ? base.filter((p) => p.owes.some((o) => o.name.uz === f.owed)) : base;
   const byState = state ? owing.filter((p) => stateOf(p) === state) : owing;
-  const rows = phase ? byState.filter((p) => p.phase === phase) : byState;
+  const rows = phase ? byState.filter((p) => phaseKey(p) === phase) : byState;
   const filtered = !!(needle || state || phase || f.owed || Object.keys(read).some((k) => f[k].length));
 
-  const picked = phase ? base.filter((p) => p.phase === phase) : base;
-  const held = (state ? picked.filter((p) => stateOf(p) === state) : picked);
+  const picked = phase ? base.filter((p) => phaseKey(p) === phase) : base;
+  const held = (state ? picked.filter((p) => stateOf(p) === state) : picked)
+    .filter((p) => p.type !== "retail");      // Retail Improvement asks for no artifacts
   const blockers = count(held.flatMap((p) => [...new Set(p.owes.map((o) => o.name.uz))])).slice(0, TOP);
   // Both figures of a leader's row over one set, which their own pick never narrows.
   const led = view === "active" ? projects.filter((p) => p.responsible && viewOf(p) === view && matches(p, "leader")
-    && (!state || stateOf(p) === state) && (!phase || p.phase === phase) && (!f.owed || p.owes.some((o) => o.name.uz === f.owed))) : [];
+    && (!state || stateOf(p) === state) && (!phase || phaseKey(p) === phase) && (!f.owed || p.owes.some((o) => o.name.uz === f.owed))) : [];
   const leaders = count(led.filter(inTrouble).map((p) => p.responsible.uz)).slice(0, TOP);
   const own = Object.fromEntries(count(led.map((p) => p.responsible.uz)));
 
   // Closed and stopped projects walk no road: one bar says how they ended.
-  const parts = view === "done"
-    ? [["full", "#22c55e", "var(--status-ok)"], ["debt", "#f97316", ATTENTION_INK]].map(([key, color, ink]) => ({ key, color, ink, label: T.outcome[key] }))
-    : STOPPED.map((s) => ({ ...s, label: T.status[s.key] }));
-  for (const p of parts) p.value = owing.filter((x) => stateOf(x) === p.key).length;
+  const parts = (view === "done" ? OUTCOMES.map((o) => ({ ...o, label: T.outcome[o.key] })) : STOPPED.map((s) => ({ ...s, label: T.status[s.key] })))
+    .map((p) => ({ ...p, value: owing.filter((x) => stateOf(x) === p.key).length })).filter((p) => p.key !== "none" || p.value);
 
   let body = null;
   if (snap.isLoading) {
@@ -176,7 +175,7 @@ export default function Kaizen() {
         {body ?? (
           <>
             {view === "active" ? (
-              <Road T={T} forRoad={byState} forLegend={phase ? owing.filter((p) => p.phase === phase) : owing}
+              <Road T={T} all={base} forRoad={byState} forLegend={phase ? owing.filter((p) => phaseKey(p) === phase) : owing}
                 health={state} onHealth={(k) => setState((s) => (s === k ? null : k))}
                 phase={phase} onPhase={(n) => setPhase((s) => (s === n ? null : n))} />
             ) : (

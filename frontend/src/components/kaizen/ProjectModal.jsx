@@ -5,7 +5,7 @@ import { Meter, SplitBar, SplitLegend } from "../ui/Meter";
 import { PersonLink } from "../people/peopleUtil";
 import { openExternal } from "../../utils/openLink";
 import { StateLine } from "./marks";
-import { HEALTH, day, healthOf, reasonText, useKaizenNames } from "./kaizenUtil";
+import { HEALTH, day, healthOf, oneName, phaseNames, phaseShare, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
 /** One project: what is wrong, then its road phase by phase with the artifacts
@@ -18,6 +18,7 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
     [T.dates.started, p.started_on], [T.col.phaseDue, p.status === "active" ? p.phase_due : null],
     [T.col.deadline, p.deadline], [p.status === "completed" ? T.col.closed : T.col.stopped, p.status === "active" ? null : p.inactive_since], [T.dates.last, p.last_activity_on],
   ].filter(([, v]) => v);
+  const names = phaseNames(roadOf(p), T);
   const t = p.tasks;
   const taskParts = t?.total ? [
     { key: "done", label: T.task.done, value: t.done, color: "#22c55e" },
@@ -54,18 +55,18 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
           const extra = [f.review && fill(T.review, { n: f.review }), f.rework && fill(T.rework, { n: f.rework })].filter(Boolean).join(" · ");
           return (
             <li key={f.phase} className="relative flex gap-3 pb-4 last:pb-0" aria-current={here ? "step" : undefined}>
-              {i < 5 && <span aria-hidden className="absolute left-[13px] top-7 bottom-0 w-[2px]" style={{ background: "var(--border-md)" }} />}
+              {i < p.phases.length - 1 && <span aria-hidden className="absolute left-[13px] top-7 bottom-0 w-[2px]" style={{ background: "var(--border-md)" }} />}
               <span className="relative grid place-items-center w-7 h-7 rounded-full flex-shrink-0 text-xs font-semibold tabular-nums"
                 style={{ background: "var(--bg-card)", color: ahead ? "var(--text-3)" : "var(--text-1)", border: `2px solid ${here ? color : "var(--border-md)"}` }}>{f.phase}</span>
               <div className="flex-1 min-w-0 pt-1">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className={`text-sm ${here ? "font-semibold" : ""}`} style={{ color: ahead ? "var(--text-3)" : "var(--text-1)" }}>{T.phase[i]}</span>
+                  <span className={`text-sm ${here ? "font-semibold" : ""}`} style={{ color: ahead ? "var(--text-3)" : "var(--text-1)" }}>{names[i]}</span>
                   <span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
                     {extra && <span className="mr-2">{extra}</span>}
-                    <b className="font-semibold" style={{ color: ahead ? "var(--text-3)" : "var(--text-1)" }}>{f.accepted}</b>/{f.asked}
+                    {f.asked > 0 && <><b className="font-semibold" style={{ color: ahead ? "var(--text-3)" : "var(--text-1)" }}>{f.accepted}</b>/{f.asked}</>}
                   </span>
                 </div>
-                <div className="mt-1.5"><Meter value={f.asked ? (100 * f.accepted) / f.asked : 0} color="#22c55e" height={5} label={`${T.phase[i]}: ${f.accepted}/${f.asked}`} /></div>
+                <div className="mt-1.5"><Meter value={phaseShare(p, f)} color="#22c55e" height={5} label={f.asked ? `${names[i]}: ${f.accepted}/${f.asked}` : names[i]} /></div>
                 {owes.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {owes.map((o, j) => (
@@ -96,7 +97,7 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
         {who.map((k) => (
           <div key={k} className="min-w-0">
             <dt className={dt} style={{ color: "var(--text-3)" }}>{T.people[k]}</dt>
-            <dd className={dd}><PersonLink name={p[k].uz}>{person(p[k])}</PersonLink></dd>
+            <dd className={dd}><PersonLink name={oneName(p[k])}>{person(p[k])}</PersonLink></dd>
           </div>
         ))}
         {p.trackers.length > 0 && (
