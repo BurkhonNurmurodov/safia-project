@@ -902,6 +902,12 @@ shift-2 unit's days herself. A supervisor's login is pinned to ONE unit.
   `/daily` reads the day state, closes, reopens and lists documents through
   `/api/staff-live`; the загрузка block, the ojidaniya donut and the workers
   table follow the unit by its id. A day before `LIVE_FROM` offers no close.
+- **A transfer names WHICH of her units it goes to since 2026-12-23** (the
+  operator: «Add the shift»): the receiver list of the transfer form and the
+  «→ name» on a request (/staff, «Kunlik») print «Artikova Masuda · 1-smena» /
+  «· 2-smena» (`unit_twins.shift_labels`, read when shown — the payload keeps
+  the bare name). Two rows of one name had sent №3574 to the wrong shift
+  (`docs/data-fixes.md`). A brigadir with one unit reads as before.
 - **Not covered**: the file-source doors (`/api/staff`, days before
   `LIVE_FROM`) are not switched — the twin unit has no file days.
 
