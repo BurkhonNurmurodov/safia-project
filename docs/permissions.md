@@ -247,6 +247,43 @@ pickers — `docs/plan-custom-roles.md`'s larger redesign is still only a plan).
   Profiles page does); deny inside a role.
 - `tests/test_special_roles.py` pins it.
 
+## Special roles made from Verifix — departments as groups (2026-12-23)
+
+The operator: «Special roles going to have departments as groups. Their
+position from Verifix is going to be their special role name.» They had been
+typing both by hand, as special roles with no permission («HR Specialist»).
+
+- **A guest's special role IS their position on Verifix** (`services/vfx_roles.py`):
+  one role per (department, position) a guest holds — `special_roles.vfx_key`
+  «<division id>:<job id>», `name` the position, `dept` the department. So
+  «Ассистент» of two departments is two roles, each with its own permissions.
+  How the two are read: `docs/verifix.md`, «A guest's position and department».
+- **«Maxsus rollar» is department → role → people.** The hand-made roles are a
+  group of their own under the departments («Qo'lda yaratilgan»), and the guests
+  Verifix gives no position close the list, each with why.
+- **Verifix says who and what it is called; an admin says what it may do.** On
+  such a role only «Vakolatlar» is edited; naming it, deleting it, adding or
+  removing a person is refused (409).
+- **`sync` writes the difference** after every org read (10 minutes) and when
+  the tab is read, so a tie shows at once. Somebody who moves to another
+  position leaves the old role's permissions and takes the new one's; a leaver
+  loses them. A role nobody holds goes — unless it carries permissions, which
+  wait for the next person in the position. A cut read changes nothing. A move
+  that changed somebody's permissions is a row in «Jurnal» (the platform's).
+- **A name alone opens nothing**: a guest found by name, not tied, is listed and
+  called by the position («Verifix'ga bog'lanmagan»), but the role's permissions
+  do not count for them (`special_role_members.by_name`) until they are tied on
+  «Verifix sinxron» — a typed name must not hand out rights. Tying is held to
+  the 30 Nov rule too: a non-admin cannot tie a guest into a role carrying what
+  they do not hold (`routers/verifix_sync._tie_within`).
+- **What they are called**: the header, the switcher and the profile's chip print
+  the Verifix position ALONE (`special_roles.called`). The chips beside a name
+  add a hand-made role only where it carries permissions; the empty ones, typed
+  to say the position, step back (`names_by_profile` and its browser twin
+  `specialByProfile`). The hand-made roles themselves were left as they were.
+- Guests only: every other category keeps the hand-made roles alone.
+- `tests/test_vfx_roles.py` pins it.
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «a leader deletes no concern at all» — an identity rule in `routers/concerns.py` `may_delete`; no grant (`page.admin.concerns` included) reopens it. md+ is unchanged.

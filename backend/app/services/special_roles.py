@@ -17,6 +17,10 @@ the Personal grants baselines pass the same answer to
 A membership is live from the day it is saved through ``until`` (Tashkent,
 inclusive; blank = no end), read on every request — an ended one stops
 counting the next day with nothing run.
+
+Since 2026-12-23 a guest's role is MADE FROM VERIFIX — their position, under
+their department (`services/vfx_roles.py`); only its capabilities are an
+admin's. The rest are made by hand, as before.
 """
 from __future__ import annotations
 
@@ -65,7 +69,9 @@ def by_profile(db: Session):
                      SpecialRoleCap.scope)
             .join(SpecialRoleCap, SpecialRoleCap.role_id == SpecialRoleMember.role_id)
             .filter(or_(SpecialRoleMember.until.is_(None),
-                        SpecialRoleMember.until >= today()))
+                        SpecialRoleMember.until >= today()),
+                    # placed by a name alone — nothing opens until they are tied
+                    SpecialRoleMember.by_name.is_(False))
             .all()
         )
         out: dict[str, dict[str, str]] = {}
@@ -91,17 +97,33 @@ def holders(db: Session, capability: str) -> set[str]:
 
 def names_by_profile(db: Session) -> dict[str, list[dict]]:
     """``{profile_key: [{"id", "name"}]}`` — the special roles each profile
-    holds NOW, by name: the chips beside a person on the org chart."""
+    holds NOW, by name: the chips beside a person on the org chart. One made
+    from Verifix comes first and carries ``dept``; beside it a hand-made role
+    is named only where it carries capabilities — the empty ones were typed to
+    say the position it now says (`SpecialRoles.jsx` `specialByProfile` is the
+    browser's twin)."""
     rows = (
-        db.query(SpecialRoleMember.profile_key, SpecialRole.id, SpecialRole.name)
+        db.query(SpecialRoleMember.profile_key, SpecialRole.id, SpecialRole.name,
+                 SpecialRole.vfx_key, SpecialRole.dept)
         .join(SpecialRole, SpecialRole.id == SpecialRoleMember.role_id)
         .filter(or_(SpecialRoleMember.until.is_(None), SpecialRoleMember.until >= today()))
         .all()
     )
     out: dict[str, list[dict]] = {}
-    for key, rid, name in sorted(rows, key=lambda r: r[2].lower()):
-        out.setdefault(key, []).append({"id": rid, "name": name})
+    made = {r[0] for r in rows if r[3]}
+    with_caps = {i for (i,) in db.query(SpecialRoleCap.role_id).distinct().all()} if made else set()
+    for key, rid, name, vfx, dept in sorted(rows, key=lambda r: (not r[3], r[2].lower())):
+        if vfx:
+            out.setdefault(key, []).append({"id": rid, "name": name, "dept": dept})
+        elif key not in made or rid in with_caps:
+            out.setdefault(key, []).append({"id": rid, "name": name})
     return out
+
+
+def called(roles: list[dict]) -> list[str]:
+    """What a profile is CALLED by, of `names_by_profile`'s roles: its position
+    on Verifix alone where it has one, else every special role."""
+    return [r["name"] for r in roles if "dept" in r] or [r["name"] for r in roles]
 
 
 def role_caps(db: Session, role_id: int) -> dict[str, str]:
@@ -111,7 +133,9 @@ def role_caps(db: Session, role_id: int) -> dict[str, str]:
 
 
 def name_taken(db: Session, name: str, except_id: Optional[int] = None) -> bool:
-    q = db.query(SpecialRole.id).filter(func.lower(SpecialRole.name) == name.lower())
+    # Among the hand-made ones: a Verifix position repeats across departments.
+    q = db.query(SpecialRole.id).filter(func.lower(SpecialRole.name) == name.lower(),
+                                        SpecialRole.vfx_key.is_(None))
     if except_id is not None:
         q = q.filter(SpecialRole.id != except_id)
     return q.first() is not None
