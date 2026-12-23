@@ -1149,3 +1149,14 @@ holding a server thread (40 per process).
   avatar left the screen before its turn is never asked. This covers every
   `photoUrl` caller: «Xodim kartasi», «Tibbiy ko'rik», the assessment and
   «Texnologlar biriktiruvi».
+
+## The deploy fetches from Gitea over HTTPS (2026-12-23)
+
+Gitea's SSH port 2222 stopped answering on 23 Dec 2026 between 11:26 and 11:58.
+Pushes (HTTPS) kept arriving, but every deploy died after 2m10s on its first
+`git fetch` («connect to host git.safiabakery.uz port 2222: Connection timed
+out») and production stayed on v4.996.1. The pipeline now fetches
+`GIT_HTTPS_URL` with the token Gitea issues to each run (`github.token`). A
+deploy run by hand on the server still uses the checkout's `origin`, so it needs
+port 2222 — or both variables set. **A steady ~2m10s failure is a connection
+that nobody answers, not the code.**

@@ -236,8 +236,8 @@ manual step, no SSH.
 - **Where**: `user@185.74.5.198`, code at `/var/www/production` (a checkout of
   this repo), systemd unit `safia-production` on `127.0.0.1:8030`, nginx in
   front. The Gitea act_runner runs ON that same host as the same user, so the
-  job needs no SSH hop and carries no secrets; the checkout reads the repo with
-  a read-only deploy key.
+  job needs no SSH hop; it fetches the code from Gitea over HTTPS with the run's
+  own token (a run by hand uses the checkout's SSH deploy key, port 2222).
 - **What it does** (`deploy/deploy.sh`): `backend/**`, `bot/**`, the unit file
   → restart · `requirements.txt` → pip install + restart · frontend sources
   with no rebuilt `frontend/dist` in the same commit → `npm ci` + Vite build ·

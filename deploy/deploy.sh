@@ -41,10 +41,10 @@
 # Needs, on the deploy host:
 #   - passwordless sudo for exactly `systemctl restart|is-active safia-production`
 #     (see deploy/safia-production-deploy.sudoers)
-#   - a way to read the private repo. The VPS uses a read-only Gitea deploy key
-#     (~/.ssh/safia_production_deploy, wired in via the checkout's
-#     core.sshCommand), so no token is needed and CI carries no secrets. The
-#     $GIT_ACCESS_TOKEN path below is the fallback for an HTTPS remote.
+#   - a way to read the private repo. The pipeline fetches $GIT_HTTPS_URL with
+#     the run's own $GIT_ACCESS_TOKEN. A run by hand has neither and uses the
+#     checkout's origin: SSH with a read-only Gitea deploy key
+#     (~/.ssh/safia_production_deploy, wired in via core.sshCommand).
 # ============================================================================
 set -euo pipefail
 
@@ -118,8 +118,10 @@ log "Fetching origin/$BRANCH (currently at ${PREV:0:8})"
 if [ -n "${GIT_ACCESS_TOKEN:-}" ]; then
   # Token via the environment, never argv — it stays out of `ps` and out of
   # .git/config.
-  git -c credential.helper='!f(){ echo username=oauth2; echo password="$GIT_ACCESS_TOKEN"; }; f' \
-      fetch --prune --quiet origin "$BRANCH"
+  # By URL, not `origin`: the checkout's origin is the SSH address.
+  git -c credential.helper= \
+      -c credential.helper='!f(){ echo username=oauth2; echo password="$GIT_ACCESS_TOKEN"; }; f' \
+      fetch --quiet "${GIT_HTTPS_URL:-origin}" "+$BRANCH:refs/remotes/origin/$BRANCH"
 else
   git fetch --prune --quiet origin "$BRANCH"
 fi
