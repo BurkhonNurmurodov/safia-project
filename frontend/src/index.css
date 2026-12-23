@@ -1452,7 +1452,7 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
    pointer wear the app's hue (`data-app-hue`, the triples below). It
    enters as a `.pop` out of its tile and leaves through `leaveRef`. The blur
    is static, and taken from 768px up like the tiles' (a finger never opens
-   this). Columns wrap on a narrow screen; a long menu tab is laid in two or
+   this). It never sits over a tile (peekSeat.js). Columns wrap on a narrow screen; a long menu tab is laid in two or
    three columns of its own (`--cols`); a panel taller than the room it has
    scrolls inside itself. */
 .app-peek {
@@ -1505,6 +1505,10 @@ body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-s
   flex: 0 1 auto; min-width: calc(184px * var(--cols)); max-width: calc(264px * var(--cols)); padding: 2px;
 }
 .app-peek-list { column-count: var(--cols); column-gap: 4px; }
+/* Seated BESIDE the grid (components/launcher/peekSeat.js — never over a
+   tile): one column, the menu tabs stacked under the app's own screens. */
+.app-peek.is-column .app-peek-cols { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.app-peek.is-column .app-peek-col { --cols: 1 !important; max-width: none; }
 .app-peek-cap {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px;
   font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .05em; text-transform: uppercase;

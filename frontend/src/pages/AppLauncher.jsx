@@ -42,14 +42,18 @@ import PageLoader from "../components/ui/PageLoader";
  * A tile HOVERED with a mouse shows what is inside its app (2026-11-15, the
  * operator) — components/launcher/AppPeek.jsx: the app's own screens, then
  * each menu tab with its screens, every one a link. The tile's own press is
- * unchanged. The panel waits `PEEK_OPEN` before the first one opens (a pointer
- * crossing the grid opens nothing), follows the pointer from tile to tile at
- * once after that, and stays `PEEK_CLOSE` after the pointer leaves, so it can
- * travel from the tile onto the panel. ↓ on a focused tile opens it on its
- * first screen. A finger has no hover: on a phone nothing changes.
+ * unchanged. The panel is seated off the grid, never over a tile
+ * (components/launcher/peekSeat.js). A tile shows its panel only once the
+ * pointer RESTS on it for `PEEK_REST` — every move starts the wait again — so
+ * a pointer passing over tiles, on its way to another app or to the open
+ * panel, opens and switches nothing (2026-12-23, the operator: «the hover
+ * menu is blocking the app I want to open»). The panel stays `PEEK_CLOSE`
+ * after the pointer leaves, so it can travel off the grid onto it. ↓ on a
+ * focused tile opens it on its first screen. A finger has no hover: on a
+ * phone nothing changes.
  */
 
-const PEEK_OPEN = 220, PEEK_CLOSE = 160;
+const PEEK_REST = 240, PEEK_CLOSE = 400;
 
 // A typist's beat — never metronomic: an uneven key rhythm, a breath after
 // punctuation. Deterministic (by the letter's place), so a re-render never
@@ -120,12 +124,19 @@ export default function AppLauncher() {
   const badges = { [layout.appOf.get("/staff")]: pending?.count ?? 0 };
 
   // The app whose screens are showing — `{ id, el, focus }`: its tile's
-  // element (what the panel hangs on) and `focus` when the keyboard opened
-  // it. ONE timer carries both waits (see PEEK_OPEN above).
+  // element (what the panel is seated by) and `focus` when the keyboard
+  // opened it. ONE timer carries both waits (see PEEK_REST above).
   const [peek, setPeek] = useState(null);
   const timer = useRef(0);
   const later = (fn, ms) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ms); };
   const hold = () => clearTimeout(timer.current);
+  // The pointer on a tile: its panel once it rests there (every move waits again).
+  const rest = (e, id) => {
+    if (e.pointerType !== "mouse") return;
+    if (peek?.id === id) return hold();
+    const el = e.currentTarget;
+    later(() => setPeek({ id, el }), PEEK_REST);
+  };
   useEffect(() => () => clearTimeout(timer.current), []);
   const closePeek = (refocus) => {
     hold();
@@ -179,12 +190,8 @@ export default function AppLauncher() {
                     className={`app-tile${peek?.id === id ? " is-open" : ""}`}
                     data-app-hue={hue}
                     aria-label={count > 0 ? `${name} (${count})` : undefined}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType !== "mouse") return;
-                      const el = e.currentTarget;
-                      if (peek) { hold(); if (peek.id !== id) setPeek({ id, el }); }
-                      else later(() => setPeek({ id, el }), PEEK_OPEN);
-                    }}
+                    onPointerEnter={(e) => rest(e, id)}
+                    onPointerMove={(e) => rest(e, id)}
                     onPointerLeave={(e) => {
                       if (e.pointerType === "mouse") later(() => setPeek(null), PEEK_CLOSE);
                     }}
