@@ -640,8 +640,8 @@ def update_user_role(
     if not role_row:
         raise HTTPException(status_code=404, detail="Role not found")
     if "admin" in (role_row.role, payload.role):
-        admin_guard.guard_make_admin(db, caller)
-        admin_guard.guard_admin_account(db, caller, user.telegram_id)
+        admin_guard.guard_make_admin(db, admin_payload)
+        admin_guard.guard_admin_account(db, admin_payload, user.telegram_id)
 
     old = {"role": role_row.role, "role_id": role_row.role_id, "status": role_row.status}
     # Snapshots for the register — both rows expire on the commit below.
