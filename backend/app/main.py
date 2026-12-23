@@ -1425,10 +1425,10 @@ async def lifespan(app: FastAPI):
     # operator once, nobody else (docs/med-check.md; ⚠ TEMPORARY).
     from app.services import med_notice
     later(med_notice.send_test)
-    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix
-    # state → P through the API, never retried (docs/med-check.md; ⚠ TEMPORARY).
-    from app.startup import vfx_block_test_burkhon
-    later(vfx_block_test_burkhon)
+    # «Tibbiy ko'rik»: ONE test of blocking marks — the operator's own Verifix:
+    # statistics back on, access closed, never retried (docs/med-check.md; ⚠ TEMPORARY).
+    from app.startup import vfx_access_test_burkhon
+    later(vfx_access_test_burkhon)
 
     # Import every app module NOW, while this copy's files are still the ones
     # it was started from. A blue-green deploy (deploy/deploy.sh) checks the

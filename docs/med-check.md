@@ -426,3 +426,13 @@ write and never retried; the before-values are kept in
 operator alone. Whether P stops a terminal mark is his clock-in to tell.
 `state` is not `status` — the sync (`verifix_sync`) keys on W/D/U and ends no
 one for P.
+
+**What it showed, and the second test (same day).** `state: P` is «Исключен из
+статистики» (excluded from statistics), NOT a block — the card's «…» still
+offered «Блокировать отметки»; no other field moved (the record's history shows
+only its creation). `employee$update` answers 200 with an EMPTY body, which
+`verifix.call` raises as `bad_json` — a write must accept it (`startup._vfx_write`).
+The operator then named «Закрыть доступ к системе» as the block:
+`startup.vfx_access_test_burkhon` (replacing the first one-shot) puts his state
+back to A and sends `core/user$edit` `{employee_id: 50958, active: "N"}` — never
+the login or a password — once, claimed before the writes.

@@ -21378,37 +21378,52 @@ def kitchen_medcheck_into_hr() -> None:
 
 
 # ── 23 Dec 2026 · «Tibbiy ko'rik»: can the platform block a worker's marks? ──
-# ONE test, on the operator himself (his word: «state (Активный / Пассивный) is
-# blocking or unblocking»): Verifix employee `state` A → P through the API.
+# The operator's own Verifix record (employee 50958), through the API, ONCE:
+#  1. `state` back to A — the first test (v4.994.3) set P, which turned out to
+#     be «Исключен из статистики», not a block;
+#  2. `core/user$edit` `active: N` — «Закрыть доступ к системе», the operator's
+#     ruling for the block. Only `employee_id` + `active` are sent, never the
+#     login or a password.
 # `core/employee$update` CLEARS every field it is not sent, so the eight
 # clearable fields are read first and sent back as they were; the fields it
 # keeps when omitted (passport, ПИНФЛ, ИНН, …) are never sent. Claimed BEFORE
-# the write and never retried — a later deploy must not block him again after
-# he was unblocked by hand. ⚠ TEMPORARY: delete with its two boot calls.
-VFX_BLOCK_TEST_FLAG = "oneshot:vfx_state_p_test_burkhon_dec23"
+# the writes and never retried. ⚠ TEMPORARY: delete with its two boot calls.
+VFX_ACCESS_TEST_FLAG = "oneshot:vfx_user_access_n_test_burkhon_dec23"
+VFX_TEST_EMPLOYEE = 50958                 # NURMURODOV BURXON SAMADOVICH, read on his card
 _VFX_SENT_BACK = ("first_name", "last_name", "middle_name", "phone_number",
                   "email", "birthday", "gender", "address")
 
 
-def _vfx_block_body(cur: dict) -> tuple:
-    """(the update body, "") or (None, why not)."""
-    if str(cur.get("state") or "") == "P":
-        return None, "allaqachon Пассивный"
+def _vfx_state_body(cur: dict, state: str) -> tuple:
+    """(the employee$update body, "") or (None, why not)."""
     if not str(cur.get("first_name") or "").strip() or cur.get("gender") not in ("M", "F"):
         return None, "ism yoki jins bo'sh — yozilmadi"
     body = {k: cur[k] for k in _VFX_SENT_BACK if cur.get(k) not in (None, "")}
-    body.update(employee_id=int(cur["employee_id"]), state="P")
+    body.update(employee_id=int(cur["employee_id"]), state=state)
     return body, ""
 
 
-def vfx_block_test_burkhon() -> None:
+def _vfx_write(cl, path: str, body: dict):
+    """One write. employee$update answers 200 with an EMPTY body — a success
+    `verifix.call` would raise as bad_json."""
+    from app.services import verifix
+    try:
+        return verifix.call(cl, path, body)[0]
+    except verifix.VerifixError as exc:
+        if exc.code == "bad_json" and exc.status == 200 and not (exc.message or "").strip():
+            return None
+        raise
+
+
+def vfx_access_test_burkhon() -> None:
     import html
     import json
     import re
-    from app.services import verifix, verifix_org
+    from app.services import verifix
     from app.services.people import fold_name
 
-    flag, title = VFX_BLOCK_TEST_FLAG, "Verifix · bloklash sinovi (state → P)"
+    flag, title = VFX_ACCESS_TEST_FLAG, "Verifix · bloklash sinovi (Закрыть доступ к системе)"
+    vid = str(VFX_TEST_EMPLOYEE)
     db = SessionLocal()
     try:
         if db.query(AppSetting).filter_by(key=flag).first():
@@ -21422,63 +21437,64 @@ def vfx_block_test_burkhon() -> None:
     except Exception as exc:  # pragma: no cover — never block startup
         db.rollback()
         db.close()
-        print(f"[startup] vfx block test skipped: {exc}")
+        print(f"[startup] vfx access test skipped: {exc}")
         return
 
-    tone, status, rows, notes, err = "warn", None, [], [], None
+    tone, status, rows, err, done = "warn", None, [], None, []
+    notes = [("👉", "Endi yuz terminalida belgi qo'ying: tushmasa — blok ishlaydi."),
+             ("↩️", "Qaytarish: xodim kartasida «…» → kirishni qayta oching.")]
     try:
-        org, _at = verifix_org.stored(db)
-        hits = [e for e in ((org or {}).get("emps") or {}).values()
-                if e.get("status") == "W" and "nurmurod" in fold_name(e.get("name"))
-                and "bur" in fold_name(e.get("name"))]
-        if len(hits) != 1:
-            status = f"Yozilmadi: {len(hits)} ta mos xodim"
-            rows = [("🔎", "Topilganlar", [f"{e.get('name')} · {e.get('id')}" for e in hits])]
-            outcome = f"no_change: {len(hits)} hits"
-        else:
-            vid = str(hits[0]["id"])
-            cfg = verifix.config(db, with_password=True)
-            db.rollback()                         # no transaction held over the calls
-            with verifix.client(cfg) as cl:
-                def read_one() -> dict:
-                    data, _ = verifix.call(cl, "core/employee$list",
-                                           {"employee_ids": [int(vid)], "statuses": [], "npins": []})
-                    got = [r for r in (data or []) if str(r.get("employee_id")) == vid]
-                    if len(got) != 1:
-                        raise RuntimeError(f"employee$list gave {len(data or [])} rows for {vid}")
-                    return got[0]
+        cfg = verifix.config(db, with_password=True)
+        db.rollback()                             # no transaction held over the calls
+        with verifix.client(cfg) as cl:
+            def read_one() -> dict:
+                data, _ = verifix.call(cl, "core/employee$list",
+                                       {"employee_ids": [int(vid)], "statuses": [], "npins": []})
+                got = [r for r in (data or []) if str(r.get("employee_id")) == vid]
+                if len(got) != 1:
+                    raise RuntimeError(f"employee$list gave {len(data or [])} rows for {vid}")
+                return got[0]
 
-                cur = read_one()
-                who = f"{hits[0].get('name')} · Verifix {vid}"
-                body, why = _vfx_block_body(cur)
-                if "nurmurod" not in fold_name(cur.get("last_name")):
-                    body, why = None, "familiya mos emas"
+            cur = read_one()
+            if ("nurmurod" not in fold_name(cur.get("last_name"))
+                    or "bur" not in fold_name(cur.get("first_name"))):
+                raise RuntimeError(f"Verifix {vid} is not the operator — nothing written")
+            rows.append(("👤", "Xodim", f"{cur.get('last_name')} {cur.get('first_name')} · Verifix {vid}"))
+
+            # 1. statistics back on
+            if str(cur.get("state") or "") == "P":
+                body, why = _vfx_state_body(cur, "A")
                 if body is None:
-                    status, outcome = f"Yozilmadi: {why}", f"no_change: {why}"
-                    rows = [("👤", "Xodim", who)]
+                    rows.append(("📊", "Statistika", f"qaytarilmadi: {why}"))
                 else:
                     before = {k: cur.get(k) for k in _VFX_SENT_BACK}
                     db.merge(AppSetting(key=flag + ":before",   # his own record, for a hand restore
                                         value=json.dumps(before, ensure_ascii=False)))
                     db.commit()
-                    verifix.call(cl, "core/employee$update", body)
+                    _vfx_write(cl, "core/employee$update", body)
                     after = read_one()
                     changed = [k for k in _VFX_SENT_BACK
                                if (after.get(k) or "") != (before.get(k) or "")]
-                    tone = "ok" if after.get("state") == "P" and not changed else "warn"
-                    status = "Yuborildi" if tone == "ok" else "Yuborildi — natijani tekshiring"
-                    rows = [("👤", "Xodim", who),
-                            ("🔒", "Holat", f"{cur.get('state')} → {after.get('state')}"),
-                            ("📋", "Boshqa maydonlar",
-                             "o'zgarmadi" if not changed else
-                             [f"{k}: oldin «{before.get(k) or ''}», endi «{after.get(k) or ''}»"
-                              for k in changed])]
-                    notes = [("👉", "Endi yuz terminalida belgi qo'ying: tushmasa — blok ishlaydi."),
-                             ("↩️", "Qaytarish: Verifix'da xodim holatini «Активный» qiling.")]
-                    outcome = f"done: {cur.get('state')}->{after.get('state')} changed={changed}"
+                    rows.append(("📊", "Statistika", f"P → {after.get('state')}"))
+                    if changed:
+                        rows.append(("⚠️", "O'zgargan maydonlar",
+                                     [f"{k}: oldin «{before.get(k) or ''}», endi «{after.get(k) or ''}»"
+                                      for k in changed]))
+                    done.append(f"state P->{after.get('state')} changed={changed}")
+            else:
+                rows.append(("📊", "Statistika", f"o'zgartirilmadi ({cur.get('state')})"))
+
+            # 2. the block: «Закрыть доступ к системе»
+            ans = _vfx_write(cl, "core/user$edit", {"employee_id": int(vid), "active": "N"})
+            uid = (ans or {}).get("user_id") if isinstance(ans, dict) else None
+            rows.append(("🔒", "Tizimga kirish", f"yopildi (user {uid or vid})"))
+            done.append(f"user$edit active=N user={uid}")
+        tone, status = "ok", "Yuborildi"
+        outcome = "done: " + "; ".join(done)
     except Exception as exc:
         tone, status, err = "fail", "Bajarilmadi — qayta urinilmaydi", exc
-        outcome = f"error: {exc}"[:400]
+        outcome = (f"error after [{'; '.join(done)}]: {exc}")[:400]
+        notes = notes[1:]
 
     try:
         row = db.get(AppSetting, flag)
@@ -21488,7 +21504,7 @@ def vfx_block_test_burkhon() -> None:
         db.rollback()
     finally:
         db.close()
-    print(f"[startup] vfx block test: {outcome}")
+    print(f"[startup] vfx access test: {outcome}")
     msg = _report_text(tone, title, status=status, rows=rows, notes=notes, error=err)
     try:
         from app.telegram_bot import bot
@@ -21497,4 +21513,4 @@ def vfx_block_test_burkhon() -> None:
         except Exception:
             bot.send_message(REPORT_CHAT_BURKHON, html.unescape(re.sub(r"<[^>]+>", "", msg)))
     except Exception as exc:
-        print(f"[startup] vfx block test DM not delivered: {exc}")
+        print(f"[startup] vfx access test DM not delivered: {exc}")
