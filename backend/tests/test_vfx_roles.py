@@ -150,40 +150,46 @@ class VfxRoles(unittest.TestCase):
         self.assertEqual(special_roles.called(names[self.keys[3]]), ["Automation Specialist", "HR Specialist"])
 
 
-    def test_the_empty_hand_made_roles_go_once(self):
+    def test_the_hand_made_roles_go_once(self):
+        from datetime import timedelta
         from app import startup
-        from app.models import AppSetting, SpecialRole, SpecialRoleCap, SpecialRoleMember
+        from app.capabilities import caps_for_profile
+        from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
+        said_at = startup.SPECIAL_BY_HAND_BEFORE
 
-        def make(name, caps, who):
-            r = SpecialRole(name=name)
+        def make(name, caps, who, at=said_at - timedelta(days=1)):
+            r = SpecialRole(name=name, created_at=at)
             self.db.add(r)
             self.db.flush()
             self.db.add_all([SpecialRoleCap(role_id=r.id, capability=c, scope="all") for c in caps])
             self.db.add_all([SpecialRoleMember(role_id=r.id, profile_key=k) for k in who])
             self.db.commit()
-        self._roles()
-        verifix = self.db.query(SpecialRole).count()
+        verifix = {r["id"] for r in self._roles()["roles"]}
+        self._edit(min(verifix), {"page.view.cells": "all"})
         make("HR Specialist", (), self.keys[:2])
-        make("CEO Assistant", (), ())
-        make("CPO Assistant", ("page.view.cells",), self.keys[3:])
-        said = mock.Mock()
+        make("CPO Assistant", ("page.view.skus",), self.keys[3:])
+        make("Made since", ("page.view.audits",), (), at=said_at + timedelta(minutes=1))
+        report = mock.Mock()
         with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
-                mock.patch.object(startup, "_dm_report", said):
-            startup.special_roles_by_hand_empty()
+                mock.patch.object(startup, "_dm_report", report):
+            startup.special_roles_by_hand_gone()
             self.db.expire_all()
-            left = self.db.query(SpecialRole).filter(SpecialRole.vfx_key.is_(None)).all()
-            self.assertEqual([r.name for r in left], ["CPO Assistant"])
-            self.assertEqual([m.profile_key for m in self.db.query(SpecialRoleMember)
-                              .filter_by(role_id=left[0].id)], self.keys[3:])
-            self.assertEqual(self.db.query(SpecialRole).count(), verifix + 1)
-            self.assertEqual(self.db.query(SpecialRoleMember).count(), 3 + 1)
-            rows = dict((r[1], r[2]) for r in said.call_args.kwargs["rows"])
-            self.assertIn("HR Specialist: Nafisa Sherkulova, Azimjon Xusanov", rows["O'chirildi"])
-            self.assertEqual(self.told.call_count, 2)
-            make("Made later", (), ())
-            startup.special_roles_by_hand_empty()                     # once: a new one is left alone
-        self.assertEqual(self.db.query(SpecialRole).filter_by(name="Made later").count(), 1)
-        self.assertEqual(self.db.query(AppSetting).filter_by(key=startup.SPECIAL_BY_HAND_FLAG).count(), 1)
+            left = self.db.query(SpecialRole).all()
+            self.assertEqual({r.id for r in left if r.vfx_key}, verifix)
+            self.assertEqual([r.name for r in left if not r.vfx_key], ["Made since"])
+            self.assertEqual(self.db.query(SpecialRoleMember).count(), 3)   # Verifix's own
+            self.assertEqual(sorted(c for (c,) in self.db.query(SpecialRoleCap.capability)),
+                             ["page.view.audits", "page.view.cells"])
+            with self.pg.Session() as fresh:
+                self.assertNotIn("page.view.skus", caps_for_profile(fresh, self.keys[3]))
+            rows = [r[2] for r in report.call_args.kwargs["rows"]]
+            self.assertEqual(rows, [["HR Specialist: Nafisa Sherkulova, Azimjon Xusanov"],
+                                    ["CPO Assistant: Play Reviewer (page.view.skus = all)"]])
+            self.assertEqual([c.kwargs["changes"] for c in self.told.call_args_list],
+                             [[("page.view.skus", "all", None)], []])
+            make("An old one", (), ())
+            startup.special_roles_by_hand_gone()                      # once
+        self.assertEqual(self.db.query(SpecialRole).filter_by(name="An old one").count(), 1)
 
 
 if __name__ == "__main__":

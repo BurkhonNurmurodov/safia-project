@@ -435,8 +435,8 @@ try:
     haccp_own_guide_link()
     from app.startup import haccp_material_rename
     haccp_material_rename()
-    from app.startup import special_roles_by_hand_empty
-    special_roles_by_hand_empty()
+    from app.startup import special_roles_by_hand_gone
+    special_roles_by_hand_gone()
     from app.startup import material_views_backfill
     material_views_backfill()
     from app.startup import sap_page_to_production_app

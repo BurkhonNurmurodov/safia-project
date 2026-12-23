@@ -18630,20 +18630,24 @@ def equipment_setup_role() -> None:
         db.close()
 
 
-SPECIAL_BY_HAND_FLAG = "oneshot:special_roles_by_hand_empty_dec23"
+SPECIAL_BY_HAND_FLAG = "oneshot:special_roles_by_hand_dec23"
+SPECIAL_BY_HAND_BEFORE = datetime(2026, 12, 23, 7, 30, tzinfo=timezone.utc)   # when the operator said it
 
 
-def special_roles_by_hand_empty() -> None:
-    """2026-12-23, the operator, on «Qo'lda yaratilgan» of «Maxsus rollar»: «you
-    can remove the ones made by hand» — answering whether the ones with 0
-    permissions should go, now that a guest's position comes from Verifix. Every
-    hand-made role that carries NO capability is deleted with its members; one
-    that carries any stays, because deleting it would take access from its
-    holders. Nobody's access changes. The report and «Jurnal» name each role and
-    who held it — the only record left of them. Once (`SPECIAL_BY_HAND_FLAG`)."""
+def special_roles_by_hand_gone() -> None:
+    """2026-12-23, the operator, on «Qo'lda yaratilgan» of «Maxsus rollar», now
+    that a guest's position comes from Verifix: «you can remove the ones made by
+    hand», and of the ones that carry permissions, «Delete those too». Every
+    hand-made role that stood when they said it is deleted with its members and
+    its capabilities, so its holders lose what only it gave them. One made since
+    is left alone. The report and «Jurnal» name each role, who held it and every
+    capability — the only record left, enough to give it again. Once
+    (`SPECIAL_BY_HAND_FLAG`)."""
+    from sqlalchemy import or_ as _or
     from app import identity
+    from app.capabilities import _menus_follow
     from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
-    from app.services import action_log
+    from app.services import action_log, special_roles
     title = "«Maxsus rollar» · qo'lda yaratilganlari"
     db = SessionLocal()
     try:
@@ -18651,17 +18655,17 @@ def special_roles_by_hand_empty() -> None:
         if db.query(AppSetting).filter_by(key=SPECIAL_BY_HAND_FLAG).first():
             db.rollback()
             return
-        gone, kept = [], []
-        for r in db.query(SpecialRole).filter(SpecialRole.vfx_key.is_(None)).order_by(SpecialRole.name).all():
-            caps = db.query(SpecialRoleCap).filter_by(role_id=r.id).count()
+        gone = []
+        for r in db.query(SpecialRole).filter(
+                SpecialRole.vfx_key.is_(None),
+                _or(SpecialRole.created_at.is_(None), SpecialRole.created_at < SPECIAL_BY_HAND_BEFORE),
+        ).order_by(SpecialRole.name).all():
+            caps = special_roles.role_caps(db, r.id)
             who = [identity.profile_display_name(db, m.profile_key) or m.profile_key
                    for m in db.query(SpecialRoleMember).filter_by(role_id=r.id).order_by(SpecialRoleMember.id)]
-            held = ", ".join(who) or "hech kim"
-            if caps:
-                kept.append(f"{r.name} ({caps} ta vakolat): {held}")
-                continue
-            gone.append((r.id, r.name, held))
+            gone.append((r.id, r.name, ", ".join(who) or "hech kim", caps))
             db.query(SpecialRoleMember).filter_by(role_id=r.id).delete()
+            db.query(SpecialRoleCap).filter_by(role_id=r.id).delete()
             db.delete(r)
         db.add(AppSetting(key=SPECIAL_BY_HAND_FLAG,
                           value=f"{len(gone)} · {datetime.now(timezone.utc).isoformat()}"))
@@ -18673,14 +18677,18 @@ def special_roles_by_hand_empty() -> None:
         return
     finally:
         db.close()
-    for rid, name, held in gone:
+    for rid, name, held, caps in gone:
         action_log.record_system("identity", "identity.special_role_deleted",
                                  target_kind="special_role", target_id=rid, target_name=name,
-                                 details=[("name", name), ("profile", held)])
-    print(f"[startup] special roles by hand: {len(gone)} deleted, {len(kept)} kept")
-    _dm_report("ok", title, status=f"Vakolatsiz {len(gone)} ta rol o'chirildi — hech kimning huquqi o'zgarmadi",
-               rows=[("🗑", "O'chirildi", [f"{n}: {h}" for _i, n, h in gone]),
-                     ("🔑", "Vakolati bor — qoldi", kept)],
+                                 details=[("name", name), ("profile", held)],
+                                 changes=[(k, v, None) for k, v in sorted(caps.items())])
+    _menus_follow(*[caps for *_x, caps in gone])
+    print(f"[startup] special roles by hand: {len(gone)} deleted")
+    _dm_report("ok", title, status=f"{len(gone)} ta rol o'chirildi",
+               rows=[("🗑", "Vakolatsiz edi", [f"{n}: {h}" for _i, n, h, c in gone if not c]),
+                     ("🔑", "Vakolati bor edi — egalari endi undan foydalana olmaydi",
+                      [f"{n}: {h} ({', '.join(f'{k} = {v}' for k, v in sorted(c.items()))})"
+                       for _i, n, h, c in gone if c])],
                open=("Maxsus rollar", "/panel/profiles"))
 
 
