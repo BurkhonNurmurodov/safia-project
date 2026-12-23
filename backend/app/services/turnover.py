@@ -1027,14 +1027,18 @@ def _inputs(db: Session, m: date, state: str, row: Optional[TurnoverMonth], now:
     return inp
 
 
-def _read_inputs(db: Session, m: date, state: str, row: Optional[TurnoverMonth], now: datetime) -> dict:
+def open_as_of(db: Session, m: date, now: datetime) -> date:
+    """The day the running month is read as of: the last complete read's —
+    never past that read, never before the month began (a read from the
+    previous month's last night still says who works where on the 1st)."""
     ok = last_read(db, ok_only=True)
+    as_of = min(now.date(), local(ok.finished_at).date()) if ok and ok.finished_at else now.date()
+    return max(as_of, m)
+
+
+def _read_inputs(db: Session, m: date, state: str, row: Optional[TurnoverMonth], now: datetime) -> dict:
     if state == "open":
-        # The month as the last complete read saw it — never past that read,
-        # never before the month began (a read from the previous month's last
-        # night still says who works where on the 1st).
-        as_of = min(now.date(), local(ok.finished_at).date()) if ok and ok.finished_at else now.date()
-        as_of = max(as_of, m)
+        as_of = open_as_of(db, m, now)
         return {"roster": mirror_roster(db, as_of), "leavers": live_leavers(db, m, as_of),
                 # Read on the month's LAST day, like every other state — the
                 # owner the month is credited to (scheduled links included).

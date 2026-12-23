@@ -96,6 +96,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any, Iterable, Optional
 
+from app.services.turnover_depts import DEPARTMENTS
+
 # How many months a table carries, the picked one last: the month and the one
 # before it — TopSim's «Previous Period · Current Period» (the operator,
 # 2026-11-02: «we don't need 3 months of comparison, just 2»).
@@ -355,8 +357,32 @@ def _personnel(inp: dict, n: int) -> list[dict]:
             prow("turnRate", "pct", [_r((turn.get(y) or {}).get("rate"), 1) for y in yms],
                  bold=True),
         ]))
+    depts = departments_block(inp.get("depts") or {}, yms)
+    if depts:
+        blocks.append(depts)
 
     return blocks
+
+
+def departments_block(depts: dict, yms: list) -> Optional[dict]:
+    """The same movement with a column per Verifix department and their total
+    (`services/turnover_depts`, 2026-12-23) — a table per month, since the
+    columns are taken. Its own `kind`: a bundle from before it draws only
+    `periods` and skips it."""
+    got = [(y, depts[y]) for y in yms if depts.get(y)]
+    if not got:
+        return None
+    cols = [{"key": k, "name": name} for k, name, _ids in DEPARTMENTS]
+    out = {"kind": "departments", "key": "departments", "cols": cols, "months": []}
+    for y, d in got:
+        lanes = [*(d["depts"][c["key"]] for c in cols), d["total"]]
+        out["months"].append({"ym": y, "unplaced": d["unplaced"], "rows": [
+            {"key": key, "fmt": fmt, "bold": bold, "values": [_r(x[f], 1 if fmt == "pct" else 0) for x in lanes]}
+            for key, f, fmt, bold in (
+                ("wfInitial", "initial", "int", False), ("wfHires", "hired", "int", False),
+                ("wfDismissals", "dismissed", "int", False), ("wfAttrition", "attrition", "int", False),
+                ("working", "working", "int", True), ("turnRate", "rate", "pct", True))]})
+    return out
 
 
 def _idle(inp: dict, n: int) -> list[dict]:
@@ -738,6 +764,9 @@ def doc_blocks(payload: dict, words: dict) -> list[dict]:
         out.append({"type": "heading", "level": 1, "text": sec_name})
         for b in sec.get("blocks") or []:
             title = cap.get(f"{sec['key']}.{b['key']}") or cap.get(b["key"])
+            if b["kind"] == "departments":
+                out += _departments_doc(b, title or "", words, row_t, cap)
+                continue
             if title:
                 out.append({"type": "heading", "level": 2, "text": title})
             # A workbook names its sheet after the last heading, so every
@@ -763,6 +792,24 @@ def doc_blocks(payload: dict, words: dict) -> list[dict]:
         items = [x for x in items if x]
         if items:
             out.append({"type": "bullets", "items": items})
+    return out
+
+
+def _departments_doc(b: dict, title: str, words: dict, row_t: dict, cap: dict) -> list[dict]:
+    """A department per ROW in the file, the movement across — thirteen number
+    columns do not fit a page. Each month under a heading of its own."""
+    names = words.get("departments") if isinstance(words.get("departments"), list) else []
+    if len(names) != len(b["cols"]) + 1:            # a tab from before the block
+        names = [*(c["name"] for c in b["cols"]), "Jami"]
+    spoken = words.get("monthNames") if isinstance(words.get("monthNames"), dict) else {}
+    out: list[dict] = []
+    for m in b.get("months") or []:
+        out.append({"type": "heading", "level": 2,
+                    "text": " — ".join(x for x in (title, spoken.get(m["ym"], m["ym"])) if x)})
+        rows = [r.get("display") or r["values"] for r in m["rows"]]
+        out.append({"type": "table",
+                    "columns": [cap.get("department") or "", *(row_t.get(r["key"], r["key"]) for r in m["rows"])],
+                    "rows": [[name, *(_cell(vals[i]) for vals in rows)] for i, name in enumerate(names)]})
     return out
 
 

@@ -42,7 +42,7 @@ from app.permissions import require_page
 from app.services import (
     action_log, assistant_documents, brigadir_board as bb, idle_scope, idle_share,
     idle_source, kept_store, leaders_kpi, ojidaniya_cost, plan_fulfillment, quality_attribution,
-    reports, tasker_results, tech_audit, turnover, wage_rate,
+    reports, tasker_results, tech_audit, turnover, turnover_depts, wage_rate,
 )
 from app.services.factory_scope import empty_scope, plants_query, PlantsField, resolve_factory, scoped_manager_ids
 from app.services import verifix_month_kinds, verifix_scope
@@ -307,6 +307,29 @@ def _turnover_by_month(db: Session, months: list[dict], scope: dict) -> dict:
     return out
 
 
+def _sees_all(db: Session, payload: dict) -> bool:
+    """Is this viewer's own reach the whole company — no plant lock, no unit of
+    their own — whatever they have filtered to?"""
+    return scoped_manager_ids(db, payload, None, []) is None
+
+
+def _depts_by_month(db: Session, months: list[dict]) -> dict:
+    """The workforce movement by department (`services/turnover_depts`), always
+    the whole company's: the columns ARE the breakdown (Алмата and Келес among
+    them), and a brigadir cuts across them. So the plant, shift and brigadir
+    filters do not narrow it — the page says so — and only a viewer who may
+    read the whole company is given it (`_sees_all`, on the part's key)."""
+    out: dict[str, Optional[dict]] = {}
+    for m in months:
+        try:
+            with db.begin_nested():
+                out[m["ym"]] = turnover_depts.month(db, m["from"])
+        except Exception:                       # a fault costs the block, never the report
+            log.exception("reports: departments %s failed", m["ym"])
+            out[m["ym"]] = None
+    return out
+
+
 def _kpi_by_month(db: Session, months: list[dict], scope: dict) -> dict:
     """Per month: the leaders' AVERAGE KPI total (the operator, 2026-12-03:
     «add the figure of all Leaders' average KPI in Key Figures») — the
@@ -550,6 +573,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
     # then leaves «Xarajat» out of the payload; {} per month = theirs, empty.
     cost: Optional[dict] = {m0["ym"]: {} for m0 in months} if _sees_cost(db, payload) else None
     turn = {m0["ym"]: None for m0 in months}
+    depts: dict = {}
     if ids:
         from app.routers.brigadirs import build_metrics_list
         from app.routers.workers import headcount
@@ -602,6 +626,9 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         with clock("turnover"):
             turn = _turnover_by_month(db, months, {"factory": factory, "shift": shift,
                                                    "managers": set(ids)})
+        if _sees_all(db, payload):
+            with clock("departments"):
+                depts = _depts_by_month(db, months)
         # The leaders' average KPI — the «Liderlar KPI» page's own figure, in
         # that page's scope (`_kpi_by_month`): the viewer's plant, the shift,
         # the brigadir pick, never the загрузка's units.
@@ -644,7 +671,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
         "plan": plan_tot, "eff": eff, "sload": sload, "capacity": capacity,
         "att": att, "vkinds": vkinds,
         "ontime": ontime_pct, "arc": arc_n, "kpi": kpi_avg, "audits": audits, "brak": brak,
-        "brak_cost": brak_cost, "turnover": turn, "idle": idle,
+        "brak_cost": brak_cost, "turnover": turn, "depts": depts, "idle": idle,
         "idle_share": idle_pct,
         "cost": cost, "qual": qual, "qual_n": qual_n, "xav": xav, "vfx_scope": vfx_scope,
     }
@@ -654,7 +681,7 @@ def _month_part(db: Session, payload: dict, mo: dict, factory, shift, mids: list
 # per MONTH ({ym: …}) — how two months built apart become one input.
 _BY_UNIT = ("eff", "sload", "capacity", "att", "xav", "qual", "qual_n")
 _BY_MONTH = ("plan", "idle", "idle_share", "vkinds", "ontime", "arc", "kpi", "audits", "brak",
-             "brak_cost", "turnover", "vfx_scope")
+             "brak_cost", "turnover", "depts", "vfx_scope")
 
 
 def _merge(parts: list[dict]) -> dict:
@@ -724,7 +751,8 @@ def _merge(parts: list[dict]) -> dict:
 # 8 (2026-12-23): a part carries `capacity`, the capacity ratio's two halves.
 # 9 (2026-12-23): its worked minutes are whole, no longer × 0.9 — a month kept
 # at 8 holds the smaller sum.
-FORMAT = 9
+# 10 (2026-12-23): a part carries `depts`, the workforce by department.
+FORMAT = 10
 _FINISHED_DAYS = 45
 _RUNNING_DAYS = 3            # its key carries the day: a row is of use for one
 _FINISHED = KeptAnswers("reports-month", ttl=1800, stale=_FINISHED_DAYS * 86400, max_keys=48,
@@ -743,8 +771,10 @@ def _scope(db: Session, payload: dict, factory, shift, mids: list[int]) -> tuple
     """(the units, the viewer's category lock, the scope KEY) of one request.
 
     The key is everything a month's part reads off the VIEWER beside the scope
-    it was asked for: the plant lock (the scoped units), the category lock and
-    whether the cost section is theirs. A fact a build depends on and the key
+    it was asked for: the plant lock (the scoped units), the category lock,
+    whether the cost section is theirs and whether they may read the whole
+    company (a locked viewer and an admin filtered to that plant share the
+    units, never the departments). A fact a build depends on and the key
     does not carry is a build served to a viewer it was never narrowed for —
     the `leaders_kpi._board_key` rule. Any narrowing added to `_month_part`
     later goes in here too."""
@@ -754,7 +784,7 @@ def _scope(db: Session, payload: dict, factory, shift, mids: list[int]) -> tuple
     key = (factory, shift, tuple(mids),
            None if scoped is None else tuple(sorted(scoped)),
            None if lock is None else tuple(sorted(lock)),
-           _sees_cost(db, payload))
+           _sees_cost(db, payload), _sees_all(db, payload))
     return units, lock, key
 
 
@@ -1136,7 +1166,15 @@ def _apply_display(pay: dict, display: dict) -> None:
         return
     for sec in pay.get("sections") or []:
         for b in sec.get("blocks") or []:
+            key = f"{sec['key']}.{b['key']}"
             for r in b.get("rows") or []:
-                got = display.get(f"{sec['key']}.{b['key']}.{r['key']}")
+                got = display.get(f"{key}.{r['key']}")
                 if isinstance(got, list):
                     r["display"] = got
+            # A block with a table per month («departments») keys its cells by
+            # the month too.
+            for mo in b.get("months") or []:
+                for r in mo.get("rows") or []:
+                    got = display.get(f"{key}.{mo['ym']}.{r['key']}")
+                    if isinstance(got, list):
+                        r["display"] = got

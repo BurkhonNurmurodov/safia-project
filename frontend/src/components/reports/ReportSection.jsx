@@ -2,7 +2,8 @@
 // them. ONE block shape: a figure per row, its unit of measurement beside it,
 // then the previous month and the picked one (TopSim's own reading: the
 // picked month last and emphasised, so a number is always read against where
-// it came from). No table lists brigadirs (the operator, 2026-11-02: «we
+// it came from); the one other shape is the workforce by department
+// (`DepartmentsBlock`). No table lists brigadirs (the operator, 2026-11-02: «we
 // don't need any data by supervisors») — a block of any other kind is skipped.
 //
 // Every cell is printed by `fmtCell` and nothing else, and «—» means the
@@ -35,6 +36,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpDown, Check, GripVertical, RotateCcw } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
+import DepartmentsBlock from "./DepartmentsBlock";
 import { ordered } from "./useRowOrder";
 import { DASH, fmtCell, deltaText, deltaTone, rowLabel, uomOf, monthLabel, fill, useRT }
   from "./reportsUtil";
@@ -305,18 +307,23 @@ function PeriodsBlock({ block, months, T, t, caption, saved, onOrder, secKey, li
   );
 }
 
+// The block shapes drawn here; any other is skipped.
+const KINDS = new Set(["periods", "departments"]);
+
 export default function ReportSection({ section, months, order = {}, setBlock, link }) {
   const T = useRT();
   const { t } = useLang();
   return (
     <div className="space-y-4">
-      {(section.blocks || []).filter((b) => b.kind === "periods").map((b) => (
+      {(section.blocks || []).filter((b) => KINDS.has(b.kind)).map((b) => (b.kind === "departments" ? (
+        <DepartmentsBlock key={b.key} block={b} caption={T.caps[`${section.key}.${b.key}`] || ""} />
+      ) : (
         <PeriodsBlock key={b.key} block={b} months={months} T={T} t={t}
           caption={T.caps[`${section.key}.${b.key}`] || T.caps[b.key] || ""}
           secKey={section.key} link={link}
           saved={order[`${section.key}.${b.key}`]}
           onOrder={(keys, now) => setBlock?.(`${section.key}.${b.key}`, keys, now)} />
-      ))}
+      )))}
     </div>
   );
 }
