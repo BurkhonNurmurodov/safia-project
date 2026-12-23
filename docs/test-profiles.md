@@ -248,6 +248,19 @@ profiles.
   lists and reaches only the accounts holding a test profile.
 - `tests/test_test_world_bot.py` pins it.
 
+### The test leader always has one task to file late (2026-12-23)
+
+The operator: «On test leader make one task's time ran out but leader didn't
+submit yet. We need to make a video about late submissions.» The test leader
+(team 0) passed everything today, so a «Qayta yaratish» pressed after 08:30
+seeded the morning's tasks as submitted and left nothing overdue until 20:00.
+Today's story now pins camera task 2 (window 08:00–08:30) as **missed** for
+them (`test_world_seed_leaders.TODAY[0]`): from 08:30 to 24:00 (or «Kunni
+yopish») it is past its deadline, not done and not late-filed — exactly what
+`leader_late_proof.eligible` opens the late door for, both doors (camera and
+upload) on offer. A 05:00 build reaches the same state at 08:30 by the clock.
+Filing it in a video uses the state up; «Qayta yaratish» gives it back.
+
 ### What is still not there
 
 - Task reminders («Eslatish») and concern escalations are presses, not jobs:

@@ -120,7 +120,9 @@ PINNED = {
 # TODAY's story per leader (the tasks that do not pass; the rest pass). It is
 # cut at the BUILD moment: the seed runs no job, so a task is
 # closed only if its close time has already passed — the rest stay open.
-TODAY = {0: {}, 1: {12: "flagged"}, 2: {}, 3: {1: "auto_fail:no_staffing", 2: "missed"}}
+# The test leader (team 0) always misses camera task 2 (08:30), so a rebuild at
+# any hour leaves one overdue, unsubmitted task for the late-proof video.
+TODAY = {0: {2: "missed"}, 1: {12: "flagged"}, 2: {}, 3: {1: "auto_fail:no_staffing", 2: "missed"}}
 
 
 _ON: tuple = tuple(SETTINGS)      # the tasks this build seeds (`seed` narrows it to the catalogue)
