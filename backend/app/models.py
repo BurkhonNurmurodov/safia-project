@@ -3827,6 +3827,11 @@ class SpecialRole(Base):
     name       = Column(String, nullable=False)
     created_by = Column(String, nullable=True)                 # display name
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # A role MADE FROM VERIFIX (2026-12-23, `services/vfx_roles.py`): «<division
+    # id>:<job id>», its name the position, `dept` the department it is grouped
+    # under. NULL = made by hand.
+    vfx_key    = Column(String, nullable=True, unique=True)
+    dept       = Column(String, nullable=True)
 
 
 class SpecialRoleCap(Base):
@@ -3855,6 +3860,9 @@ class SpecialRoleMember(Base):
     until       = Column(Date, nullable=True)
     granted_by  = Column(String, nullable=True)
     granted_at  = Column(DateTime(timezone=True), server_default=func.now())
+    # Placed here by a NAME alone, tied to nobody on Verifix: listed and called
+    # by the role, but its capabilities do not count until they are tied.
+    by_name     = Column(Boolean, nullable=False, default=False, server_default="false")
 
     __table_args__ = (UniqueConstraint("role_id", "profile_key", name="uq_special_role_member"),)
 

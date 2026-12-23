@@ -1567,6 +1567,13 @@ def _special_role(db: Session, role_id: int):
     return role
 
 
+def _special_by_hand(role) -> None:
+    """409 for a role made from Verifix: who holds it, and whether it is there,
+    is Verifix's (services/vfx_roles.py)."""
+    if role.vfx_key:
+        raise HTTPException(status_code=409, detail="This role follows Verifix")
+
+
 def _special_guard(db: Session, caller: dict, changed: dict) -> None:
     """403 unless the caller holds every capability ``changed`` names, at the
     scope it is set to (None = taken away: holding it at all is enough)."""
@@ -1596,8 +1603,9 @@ def admin_special_roles(db: Session = Depends(get_db),
     Personal grants tab."""
     from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
     from app.routers.broadcast import _profile_holders
-    from app.services import special_roles
+    from app.services import special_roles, vfx_roles
 
+    vfx_roles.sync_quietly(db)
     profiles, names = [], {}
     for b in _profile_holders(db):
         for p in b["profiles"]:
@@ -1620,11 +1628,14 @@ def admin_special_roles(db: Session = Depends(get_db),
             "until":       m.until.isoformat() if m.until else None,
             "ended":       bool(m.until and m.until < today),
             "granted_by":  m.granted_by,
+            "by_name":     bool(m.by_name),
         })
+    # The ones made from Verifix first, by department; the hand-made after them.
     roles = db.query(SpecialRole).all()
-    roles.sort(key=lambda r: r.name.lower())
+    roles.sort(key=lambda r: (not r.vfx_key, (r.dept or "\uffff").lower(), r.name.lower()))
     return {
-        "roles": [{"id": r.id, "name": r.name, "caps": caps.get(r.id, {}),
+        "without": vfx_roles.without_role(db),      # guests Verifix gives no position
+        "roles": [{"id": r.id, "name": r.name, "dept": r.dept, "vfx": bool(r.vfx_key), "caps": caps.get(r.id, {}),
                    "members": members.get(r.id, [])} for r in roles],
         "profiles":     profiles,
         "capabilities": CAPABILITIES,
@@ -1660,7 +1671,8 @@ def admin_edit_special_role(role_id: int, payload: SpecialRoleIn, db: Session = 
     from app.models import SpecialRoleCap
     from app.services import special_roles
     role = _special_role(db, role_id)
-    name = _special_name(db, payload.name, except_id=role.id)
+    # A Verifix role is named by Verifix; only its capabilities are edited.
+    name = role.name if role.vfx_key else _special_name(db, payload.name, except_id=role.id)
     new = _special_caps(payload.caps)
     old = special_roles.role_caps(db, role.id)
     changed = {k: new.get(k) for k in set(old) | set(new) if old.get(k) != new.get(k)}
@@ -1694,6 +1706,7 @@ def admin_delete_special_role(role_id: int, db: Session = Depends(get_db),
     from app.models import SpecialRoleCap, SpecialRoleMember
     from app.services import special_roles
     role = _special_role(db, role_id)
+    _special_by_hand(role)
     caps = special_roles.role_caps(db, role.id)
     _special_guard(db, caller, {k: None for k in caps})
     n = db.query(SpecialRoleMember).filter_by(role_id=role.id).delete()
@@ -1715,6 +1728,7 @@ def admin_set_special_member(role_id: int, payload: SpecialMemberIn, db: Session
     from app.models import SpecialRoleMember
     from app.services import special_roles
     role = _special_role(db, role_id)
+    _special_by_hand(role)
     key = payload.profile_key
     prole, _ref = identity.parse_profile_key(key)
     if not prole or prole in UNGRANTABLE_ROLES or not identity.profile_display_name(db, key):
@@ -1748,6 +1762,7 @@ def admin_remove_special_member(role_id: int, profile_key: str, db: Session = De
     from app.models import SpecialRoleMember
     from app.services import special_roles
     role = _special_role(db, role_id)
+    _special_by_hand(role)
     caps = special_roles.role_caps(db, role.id)
     _special_guard(db, caller, {k: None for k in caps})
     n = db.query(SpecialRoleMember).filter_by(role_id=role.id, profile_key=profile_key).delete()

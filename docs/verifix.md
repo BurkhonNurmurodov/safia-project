@@ -730,30 +730,26 @@ One Verifix person may now be tied to several rows **by hand**, one per role:
 
 The operator, on «Maxsus rollar»: «right now I am manually adding the position
 and department of profiles in special roles. Could you take these 2 info from
-Verifix and put that for the profiles in Guests». The special roles typed for
-it carry no permission («HR Specialist · 0 ta vakolat»).
+Verifix and put that for the profiles in Guests». Shown first as plain columns
+and a line on the profile — not what was meant: «I did not mean that their role
+and department should just appear as plain text. Special roles going to have
+departments as groups. Their position from Verifix is going to be their special
+role name» (2026-12-23). The plain text is gone; what they BECOME is
+`docs/permissions.md`, «Special roles made from Verifix». Here is how the two
+are read — `services/profile_post.posts`, from the org the sync keeps
+(`verifix_org.stored`, re-read every 10 minutes):
 
-- **Where**: Profiles → «Mehmonlar», two columns «Lavozimi» and «Bo'limi»
-  after the name (searched, sorted, in the column picker; two lines on the
-  phone card), and the line under the name on a guest's profile page.
-- **Read, never stored**: `services/profile_post.posts` reads the org the sync
-  keeps (`verifix_org.stored`, re-read every 10 minutes) while
-  `GET /api/profiles/admin/list` is built (`post` on each guest). A job changed
-  in Verifix shows by itself; nothing can be typed over it.
 - **Who the guest is**: the profile's tie; a guest tied to nobody is matched by
   NAME, either word order, and only where ONE working person answers. That is
-  not a tie and nothing is tied by it; the hover says «ism bo'yicha topildi,
-  bog'lanmagan». A guest untied by hand is never matched.
-- **«—» says why on hover** (on a phone, in the position's place): several
-  workers of that name · dismissed · not found · untied by hand · Verifix not
-  read yet. The way out is naming the person on «Verifix sinxron».
+  not a tie and nothing is tied by it (`by: "name"`). A guest untied by hand is
+  never matched.
+- **Nobody found says why**: several workers of that name · dismissed · not
+  found · untied by hand. The way out is naming the person on «Verifix sinxron».
 - **The department is `division_id`** (what «Oshxona» counts by), printed by its
   NAME, never its code (2026-12-22: the first version printed «0006» for
   «Отдел инвентаря производство» — a plain department may carry a code too;
   the operator: «but there is a department name»). A division named by a number
   alone gives way to the org unit's name; the org unit also stands in where
-  there is no division, and is in the hover where it differs — there a coded
-  cell is its code. A tied person who left keeps the last job, dimmed.
-- **Left alone**: the special roles already made, their chips, and the header's
-  label (a special role's name, else «Mehmon»).
+  there is no division.
 - `tests/test_profile_post.py` pins it.
+

@@ -325,6 +325,9 @@ async def lifespan(app: FastAPI):
     run(add_hub_comment_added_at)
     from app.startup import add_hub_comment_edits
     run(add_hub_comment_edits)
+    # 23 Dec: special roles made from Verifix — columns every guard's read selects
+    from app.startup import add_special_role_verifix_columns
+    run(add_special_role_verifix_columns)
     # equipment.responsible is on the ORM model: add it before /equipment reads it.
     from app.startup import add_equipment_responsible_column
     run(add_equipment_responsible_column)

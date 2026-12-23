@@ -5,15 +5,19 @@
 // chiqarish direktori») given to profiles ON TOP of their own role — the
 // profile keeps its tab, its role and everything that targets it.
 //
-// One table grouped by role: a role is a header row (its name, how many hold
-// it, how many permissions it carries, «+ Profil qo'shish» and «Tahrirlash»),
-// the profiles holding it sit under it (their own role, an end date, ⋮).
+// One table: DEPARTMENT → role → the profiles holding it (2026-12-23, the
+// operator: «Special roles going to have departments as groups. Their position
+// from Verifix is going to be their special role name»). A guest's role is made
+// from Verifix (services/vfx_roles.py): nobody types it, names it or puts
+// people in it — only its permissions are edited here. The hand-made roles are
+// a group of their own under them (an end date, ⋮, «+ Profil qo'shish»), and
+// the guests Verifix gives no position close the list, each with why.
 // Editing a role changes every holder at once; the server keeps the 30 Nov
 // rule — a non-admin writes only capabilities they hold (`grantable`, locked
 // rows here). Backend: routers/admin.py «Special roles», services/special_roles.py.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Lock, Pencil, Plus, ShieldPlus, Trash2, CalendarClock, X } from "lucide-react";
+import { Building2, Check, Lock, Pencil, Plus, ShieldPlus, Trash2, CalendarClock, UserX, X } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -58,16 +62,31 @@ export function specialCount(data) {
   return new Set((data?.roles || []).flatMap((r) => r.members.map((m) => m.profile_key))).size;
 }
 
-/** {profile_key: [{id, name}]} — the special roles each profile holds NOW
- *  (an ended membership is left out), in the roles' own order. */
+/** {profile_key: [{id, name, dept?}]} — the special roles each profile holds
+ *  NOW (an ended membership is left out). The one made from Verifix comes first
+ *  and carries `dept`; beside it a hand-made role counts only where it carries
+ *  permissions. The server's twin: `special_roles.names_by_profile`. */
 export function specialByProfile(data) {
   const out = {};
-  for (const r of data?.roles || []) {
+  const roles = data?.roles || [];
+  for (const r of roles.filter((x) => x.vfx)) {
+    for (const m of r.members) (out[m.profile_key] ||= []).push({ id: r.id, name: r.name, dept: r.dept ?? null });
+  }
+  const placed = new Set(Object.keys(out));
+  for (const r of roles.filter((x) => !x.vfx)) {
+    const empty = Object.keys(r.caps).length === 0;
     for (const m of r.members) {
-      if (!m.ended) (out[m.profile_key] ||= []).push({ id: r.id, name: r.name });
+      if (!m.ended && !(empty && placed.has(m.profile_key))) (out[m.profile_key] ||= []).push({ id: r.id, name: r.name });
     }
   }
   return out;
+}
+
+/** What a profile is CALLED by, of its `specialByProfile` roles — its Verifix
+ *  position alone where it has one (`special_roles.called`). */
+export function specialCalled(roles) {
+  const made = (roles || []).filter((r) => "dept" in r);
+  return (made.length ? made : roles || []).map((r) => r.name);
 }
 
 /** The chips beside a profile's NAME (2026-12-02) — one outlined chip per
@@ -81,7 +100,7 @@ export function SpecialChips({ roles, onOpen, className = "ml-1.5" }) {
   if (!roles?.length) return null;
   const shown = roles.slice(0, 2);
   const rest = roles.slice(2);
-  const label = (r) => `${t("admin.special.tab")}: ${tx(r.name)}`;
+  const label = (r) => `${r.dept ? tx(r.dept) : t("admin.special.tab")}: ${tx(r.name)}`;
   return (
     <span className={`inline-flex items-center gap-1 align-middle max-w-full ${className}`}>
       {shown.map((r) => {
@@ -142,6 +161,7 @@ export default function SpecialRoles({ focus = null }) {
   const [confirmErr, setConfirmErr] = useState(null);
 
   const roles = data?.roles ?? [];
+  const without = data?.without ?? [];
   const canEdit = Boolean(data?.can_edit);
   const S = (k) => t(`admin.special.${k}`);
   const fmt = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(LOCALE[lang] || "ru-RU",
@@ -155,11 +175,30 @@ export default function SpecialRoles({ focus = null }) {
     const folded = searchFold(q);
     const hit = (text) => text.toLowerCase().includes(q) || matchScore(folded, [searchFold(text)]) > 0;
     return roles.flatMap((r) => {
-      if (hit(tx(r.name))) return [r];
+      if (hit(tx(r.name)) || (r.dept && hit(tx(r.dept)))) return [r];
       const members = r.members.filter((m) => hit(personName(m)));
       return members.length ? [{ ...r, members }] : [];
     });
   }, [roles, search, tx, tl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Department → its roles; the hand-made ones last (`dept` undefined).
+  const groups = useMemo(() => {
+    const by = new Map();
+    for (const r of shown) {
+      const key = r.vfx ? `d:${r.dept || ""}` : "hand";
+      if (!by.has(key)) by.set(key, { key, vfx: r.vfx, dept: r.dept, roles: [] });
+      by.get(key).roles.push(r);
+    }
+    return [...by.values()];
+  }, [shown]);
+
+  const shownWithout = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return without;
+    const folded = searchFold(q);
+    return without.filter((m) => personName(m).toLowerCase().includes(q)
+      || matchScore(folded, [searchFold(personName(m))]) > 0);
+  }, [without, search, tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function refresh() {
     for (const key of [SPECIAL_KEY, ["my-capabilities"], ["admin-capabilities"], ["admin-org-chart"]]) {
@@ -188,12 +227,25 @@ export default function SpecialRoles({ focus = null }) {
     return n;
   }, [roles]);
 
+  // A group's own row: a department, the hand-made roles, the guests with none.
+  const groupRow = (key, Icon, name, n) => (
+    <tr key={`group-${key}`} style={{ background: "var(--bg-inner)" }}>
+      <td colSpan={4} className="px-3 py-2">
+        <span className="flex items-center gap-2 min-w-0">
+          <Icon size={15} className="flex-shrink-0" style={{ color: "var(--text-2)" }} aria-hidden="true" />
+          <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }} title={name}>{name}</span>
+          <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{n}</span>
+        </span>
+      </td>
+    </tr>
+  );
+
   const header = (r) => {
     const n = Object.keys(r.caps).length;
     return (
-      <tr key={`role-${r.id}`} style={{ background: "var(--bg-inner)" }}>
+      <tr key={`role-${r.id}`}>
         <td colSpan={3} className="px-3 py-2">
-          <span className="flex items-center gap-2 min-w-0">
+          <span className="flex items-center gap-2 min-w-0 pl-5">
             <ShieldPlus size={14} className="flex-shrink-0" style={{ color: "var(--brand-text)" }} aria-hidden="true" />
             <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }}>{tx(r.name)}</span>
             <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
@@ -204,12 +256,14 @@ export default function SpecialRoles({ focus = null }) {
         <td className="px-3 py-2 text-right whitespace-nowrap">
           {canEdit && (
             <span className="inline-flex gap-1.5">
-              <Button size="sm" variant="primary" tint icon={<Plus size={13} />} onClick={() => setAdding(r)}>
-                {S("addProfile")}
-              </Button>
+              {!r.vfx && (
+                <Button size="sm" variant="primary" tint icon={<Plus size={13} />} onClick={() => setAdding(r)}>
+                  {S("addProfile")}
+                </Button>
+              )}
               <Button size="sm" variant="secondary" icon={<Pencil size={13} />}
-                onClick={() => setEditing({ id: r.id, name: r.name, caps: { ...r.caps }, members: r.members.length })}>
-                {S("edit")}
+                onClick={() => setEditing({ id: r.id, name: r.name, vfx: r.vfx, dept: r.dept, caps: { ...r.caps }, members: r.members.length })}>
+                {r.vfx ? S("editPerms") : S("edit")}
               </Button>
             </span>
           )}
@@ -221,8 +275,15 @@ export default function SpecialRoles({ focus = null }) {
   const memberRow = (r, m) => (
     <tr key={`m-${r.id}-${m.profile_key}`}>
       <td className="px-3 py-2">
-        <span className="block truncate pl-6 text-sm" style={{ color: m.ended ? "var(--text-3)" : "var(--text-1)" }}>
-          {personName(m)}
+        <span className="flex items-baseline gap-2 min-w-0 pl-[42px]">
+          <span className="truncate text-sm" style={{ color: m.ended ? "var(--text-3)" : "var(--text-1)" }}>
+            {personName(m)}
+          </span>
+          {m.by_name && (
+            <span className="truncate text-[11px]" style={{ color: "var(--text-3)" }} title={S("byNameHint")}>
+              {S("byName")}
+            </span>
+          )}
         </span>
       </td>
       <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
@@ -236,7 +297,7 @@ export default function SpecialRoles({ focus = null }) {
           : <span style={{ color: "var(--text-3)" }}>{S("noEnd")}</span>}
       </td>
       <td className="px-3 py-1 text-right">
-        {canEdit ? (
+        {canEdit && !r.vfx ? (
           <ActionMenu
             label={`${S("edit")}: ${personName(m)}`}
             items={[
@@ -253,7 +314,7 @@ export default function SpecialRoles({ focus = null }) {
     return <EmptyState tone="danger" title={S("loadFailed")} message="" showUploadLink={false} />;
   }
 
-  if (!isLoading && roles.length === 0) {
+  if (!isLoading && roles.length === 0 && without.length === 0) {
     return (
       <>
         <div className="rounded-2xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
@@ -309,16 +370,33 @@ export default function SpecialRoles({ focus = null }) {
             [0, 1, 2].map((i) => (
               <tr key={i}><td colSpan={4} className="px-3 py-2"><SkeletonBlock className="h-5 w-full" /></td></tr>
             ))
-          ) : shown.length === 0 ? (
+          ) : shown.length === 0 && shownWithout.length === 0 ? (
             <EmptyRow colSpan={4}><span className="text-xs" style={{ color: "var(--text-3)" }}>{S("noMatch")}</span></EmptyRow>
-          ) : shown.flatMap((r) => [
-            header(r),
-            ...(r.members.length
-              ? r.members.map((m) => memberRow(r, m))
-              : [<tr key={`none-${r.id}`}><td colSpan={4} className="px-3 py-2">
-                  <span className="pl-6 text-xs" style={{ color: "var(--text-3)" }}>{S("noMembers")}</span>
-                </td></tr>]),
-          ])}
+          ) : [
+            ...groups.flatMap((g) => [
+              groupRow(g.key, g.vfx ? Building2 : ShieldPlus, g.vfx ? (tx(g.dept) || S("noDept")) : S("byHand"),
+                new Set(g.roles.flatMap((r) => r.members.map((m) => m.profile_key))).size),
+              ...g.roles.flatMap((r) => [
+                header(r),
+                ...(r.members.length
+                  ? r.members.map((m) => memberRow(r, m))
+                  : [<tr key={`none-${r.id}`}><td colSpan={4} className="px-3 py-2">
+                      <span className="pl-[42px] text-xs" style={{ color: "var(--text-3)" }}>{S("noMembers")}</span>
+                    </td></tr>]),
+              ]),
+            ]),
+            ...(shownWithout.length ? [
+              groupRow("without", UserX, S("without"), shownWithout.length),
+              ...shownWithout.map((m) => (
+                <tr key={`w-${m.profile_key}`}>
+                  <td className="px-3 py-2"><span className="block truncate pl-5 text-sm" style={{ color: "var(--text-1)" }}>{personName(m)}</span></td>
+                  <td colSpan={3} className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-3)" }}>
+                    {t(`profile.post.why.${m.why}`)}
+                  </td>
+                </tr>
+              )),
+            ] : []),
+          ]}
         </tbody>
       </TableCard>
 
@@ -329,7 +407,7 @@ export default function SpecialRoles({ focus = null }) {
           onSave={(body) => run(
             () => (editing.id ? api.put(`/admin/special-roles/${editing.id}`, body) : api.post("/admin/special-roles", body)),
             () => setEditing(null))}
-          onDelete={editing.id ? () => run(
+          onDelete={editing.id && !editing.vfx ? () => run(
             () => api.delete(`/admin/special-roles/${editing.id}`), () => setEditing(null)) : null}
         />
       )}
@@ -411,7 +489,7 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
       <Modal
         onClose={onClose}
         title={draft.id ? S("editTitle").replace("{name}", tx(draft.name)) : S("createTitle")}
-        subtitle={S("selectedN").replace("{n}", n)}
+        subtitle={[draft.vfx ? tx(draft.dept) : null, S("selectedN").replace("{n}", n)].filter(Boolean).join(" · ")}
         icon={ShieldPlus}
         maxWidth="max-w-2xl"
         dirty={dirty}
@@ -431,13 +509,16 @@ function RoleEditor({ draft, data, busy, S, onClose, onSave, onDelete }) {
           </>
         }
       >
-        <FormField label={S("nameLabel")} required>
-          <input
-            value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
-            placeholder={S("namePh")} className="w-full rounded-xl px-3 py-2 text-sm focus:outline-none"
-            style={INPUT_STYLE}
-          />
-        </FormField>
+        {/* A Verifix position is named by Verifix — only its permissions are edited. */}
+        {!draft.vfx && (
+          <FormField label={S("nameLabel")} required>
+            <input
+              value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
+              placeholder={S("namePh")} className="w-full rounded-xl px-3 py-2 text-sm focus:outline-none"
+              style={INPUT_STYLE}
+            />
+          </FormField>
+        )}
         <FormField label={S("permsLabel")}
           hint={draft.id && draft.members ? S("impact").replace("{n}", draft.members) : undefined}>
           <SearchInput value={q} onChange={setQ} placeholder={S("permsSearch")} />

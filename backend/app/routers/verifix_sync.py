@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, get_db
 from app.models import Cell, Manager, RoleProfile, VerifixSyncItem, VerifixSyncRun, VerifixTie
-from app.capabilities import require_tab
+from app.capabilities import exceeds_grantable, grantable_caps, require_tab
 from app.services import action_log, cell_register, verifix_org, verifix_sync
 from app.services.cell_register import Refused
 from app.services.name_map import _name_tokens
@@ -342,6 +342,21 @@ def _photo_now(db: Session, kind: str, our_id: int) -> Optional[str]:
         return "failed"
 
 
+def _tie_within(db: Session, admin: dict, kind: Optional[str], our_id: Optional[int]) -> None:
+    """403 (nothing saved) when tying this guest hands them capabilities the
+    caller does not hold: a guest's position is a special role (`vfx_roles`),
+    and the 30 Nov rule — grant only what you hold — covers this way in too."""
+    if kind != "profile" or not our_id:
+        return
+    from app.services import vfx_roles
+    db.flush()
+    caps = vfx_roles.caps_with_tie(db, int(our_id))
+    limit = grantable_caps(db, admin) if caps else None
+    if any(exceeds_grantable(limit, k, v) for k, v in caps.items()):
+        db.rollback()
+        raise HTTPException(status_code=403, detail="Only rights you hold can be granted")
+
+
 @router.post("/tie")
 def post_tie(body: TieIn, db: Session = Depends(get_db), admin: dict = Depends(_tab)):
     try:
@@ -349,6 +364,8 @@ def post_tie(body: TieIn, db: Session = Depends(get_db), admin: dict = Depends(_
                                        release=body.release)
     except Refused as exc:
         raise _refused(exc)
+    if body.vfx_id and not body.release:
+        _tie_within(db, admin, body.kind, body.our_id)
     db.commit()
     cell_register.after_commit()
     if body.vfx_id and not body.release:
@@ -373,6 +390,7 @@ def post_apply(iid: int, body: ItemIn, db: Session = Depends(get_db),
     except Refused as exc:
         db.rollback()
         raise _refused(exc)
+    _tie_within(db, admin, (out.get("tied") or {}).get("kind"), (out.get("tied") or {}).get("id"))
     db.commit()
     cell_register.after_commit()
     tied = out.pop("tied", None)          # a tap that tied or confirmed a person

@@ -259,8 +259,8 @@ def _special_names(db: Session, caller: dict) -> dict:
         except (TypeError, ValueError):
             keys = set()
     return {
-        "special":    [r["name"] for r in names.get(active, [])],
-        "special_of": {k: [r["name"] for r in names[k]] for k in keys if k in names},
+        "special":    special_roles.called(names.get(active, [])),
+        "special_of": {k: special_roles.called(names[k]) for k in keys if k in names},
     }
 
 

@@ -292,6 +292,8 @@ try:
     add_hub_comment_added_at()
     from app.startup import add_hub_comment_edits
     add_hub_comment_edits()
+    from app.startup import add_special_role_verifix_columns
+    add_special_role_verifix_columns()
     from app.startup import add_equipment_responsible_column
     add_equipment_responsible_column()
     from app.startup import add_equipment_check_round_column

@@ -16149,6 +16149,27 @@ def add_hub_comment_edits() -> None:
         db.close()
 
 
+def add_special_role_verifix_columns() -> None:
+    """2026-12-23: special roles made from Verifix (`services/vfx_roles.py`) —
+    ``special_roles.vfx_key`` / ``dept`` and ``special_role_members.by_name``.
+    On the ORM models every guard reads, so it runs before any request."""
+    db = SessionLocal()
+    try:
+        for sql in (
+            "ALTER TABLE special_roles ADD COLUMN IF NOT EXISTS vfx_key VARCHAR",
+            "ALTER TABLE special_roles ADD COLUMN IF NOT EXISTS dept VARCHAR",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_special_roles_vfx_key ON special_roles (vfx_key)",
+            "ALTER TABLE special_role_members ADD COLUMN IF NOT EXISTS by_name BOOLEAN NOT NULL DEFAULT FALSE",
+        ):
+            db.execute(text(sql))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] special role verifix columns migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def seed_tech_rooms() -> None:
     """The cooling rooms the operator sends one at a time (from 2026-12-16;
     `services/tech_rooms.SEED`): each room is made once and then its door
