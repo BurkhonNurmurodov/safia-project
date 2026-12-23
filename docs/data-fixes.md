@@ -1736,3 +1736,17 @@ corrected). Once, on deploy (flag `oneshot:artikova_s00000129_a2731_dec20`):
 that one line's typed ПЛАН and ФАКТ (`pp_line_daily`). Her ПЛАН locks to the
 file only from 21.12, so 20.12 is typed. «SAP reja» / «SAP fakt» keep the
 file's numbers; no other line or day moves.
+
+## Raximova Kamola's 22.12 transfer №3574 to Artikova Masuda's shift 1 (`startup.artikova_doc3574_to_shift1`, 2026-12-23)
+
+The operator, on /staff's «Запросы» of her Smena 2: «change this thing into 1
+shift, not 2 shift» — only the transfer created 23.12 at 10:50 (7 workers, the
+whole day). It was sent to unit №32 (shift 2) instead of №2 (shift 1): the
+transfer form's receiver list prints her two units under one name. Once, on
+deploy (flag `oneshot:artikova_doc3574_to_shift1_dec23`): the document's
+receiver becomes №2, its approval stands, «История изменений» and the Jurnal
+say so. The page could not do it — only a draft is edited, and the sender's
+22.12 was closed. The seven arrive with no cell: she places them on Smena 1's
+«Yacheykalar». №3565 (4 workers, created 09:51) stays on shift 2. A document
+not as read, or either of her days closed by then, changes nothing (the admins'
+DM says why).

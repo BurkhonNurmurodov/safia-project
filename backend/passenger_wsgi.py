@@ -1085,6 +1085,8 @@ try:
     sap_set_raximova_dec22_more()
     from app.startup import sap_close10_raximova
     sap_close10_raximova()
+    from app.startup import artikova_doc3574_to_shift1
+    artikova_doc3574_to_shift1()              # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
     from app.startup import s155_a1444_last_step
     s155_a1444_last_step()
     from app.startup import sap_order_wc_raximova

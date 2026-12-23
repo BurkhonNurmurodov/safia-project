@@ -21650,3 +21650,91 @@ def sap_close10_raximova() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── Transfer №3574: to Artikova Masuda's SHIFT 1, not shift 2 (2026-12-23) ───
+# Raximova Kamola's 22.12 transfer (7 workers, the whole day, created 23.12 at
+# 10:50) was sent to unit №32 — Artikova Masuda's shift-2 unit; the picker lists
+# her two units under one name. The operator: «change this into 1 shift» — that
+# ONE transfer (№3565, 4 workers, created 09:51, stays on shift 2). The page
+# cannot do it: only a draft is edited, and the sender's day is closed. The
+# receiver is changed in place, the approval stands; Artikova places the seven
+# on her shift-1 «Yacheykalar». Read back through the live engine before the
+# commit; a document or day not as read on 23.12 changes nothing.
+ARTIKOVA_DOC3574_FLAG = "oneshot:artikova_doc3574_to_shift1_dec23"
+
+
+def artikova_doc3574_to_shift1() -> None:
+    from datetime import date as _date
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import LiveDayClose, LiveDocument, LiveDocumentHistory, Manager
+    from app.routers import staff_live
+    from app.services import action_log, live_staff, unit_twins
+
+    doc_id, day, sender, old, new = 3574, _date(2026, 12, 22), 9, 32, 2
+    title = "22.12 ko'chirish №3574 — Artikova Masudaning 1-smenasiga"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_DOC3574_FLAG})
+        if db.query(AppSetting).filter_by(key=ARTIKOVA_DOC3574_FLAG).first():
+            db.rollback()
+            return
+        staff_live._day_lock(db, day)
+        doc = db.query(LiveDocument).filter_by(id=doc_id).with_for_update().first()
+        pl = dict(doc.payload or {}) if doc else {}
+        eids = {str(e.get("employee_id")) for e in pl.get("employees") or []}
+        shifts = {m.id: m.shift for m in unit_twins.twins(db, new)}
+        closed = [m for (m,) in db.query(LiveDayClose.manager_id).filter(
+            LiveDayClose.day == day, LiveDayClose.manager_id.in_((old, new)))]
+        why = None
+        if (doc is None or doc.doc_type != "people_exchange" or doc.status != "approved"
+                or (doc.day, doc.manager_id) != (day, sender)
+                or pl.get("target_manager_id") != old or len(eids) != 7):
+            why = "hujjat 23.12 da o'qilgandek emas"
+        elif shifts.get(new) != 1 or shifts.get(old) != 2:
+            why = f"bo'limlar kutilgandek emas: {shifts}"
+        elif closed:
+            why = f"22.12 yopilgan (bo'lim {closed})"
+        if why:
+            db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] doc 3574 → shift 1: refused — {why}")
+            _dm_report("warn", title, status=f"O'zgarmadi: {why}")
+            return
+
+        pl["target_manager_id"] = new
+        pl["target_manager_name"] = db.get(Manager, new).name
+        doc.payload = pl
+        flag_modified(doc, "payload")
+        db.add(LiveDocumentHistory(document_id=doc_id, action="edited", actor_name="System",
+                                   detail={"employee_count": len(eids), "target_shift": "2 → 1"}))
+        db.flush()
+
+        ctx = staff_live._ctx_for(db, doc)
+        if ctx is None:
+            raise RuntimeError("22.12 ning Verifix o'qishi yo'q")
+
+        def on(mid) -> set:
+            return eids & {str(r["employee_id"]) for r in live_staff.unit_day(ctx, mid)["workers"]}
+
+        if on(new) != eids or on(old):
+            raise RuntimeError(f"1-smenada {len(on(new))}/7, 2-smenada {len(on(old))}")
+        if doc_id in live_staff.broken_moves(ctx, eids):
+            raise RuntimeError("ko'chirish endi bajarilmaydi")
+        db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        entry = staff_live._log_doc(doc, [("target", "Artikova Masuda · 2-smena", "Artikova Masuda · 1-smena")])
+        db.commit()
+        action_log.record_system(
+            "documents", "lab.live_document_edited",
+            reason="Operator, 2026-12-23: this transfer belongs to shift 1, not shift 2", **entry)
+        staff_live._recopy(db, day)          # the sender's day is closed: its copy is checked again
+        print(f"[startup] doc 3574 → shift 1: {len(eids)} workers, unit {old} → {new}")
+        _dm_report("ok", title, status="Boshqa hujjatlar o'zgarmadi",
+                   rows=[("👥", "Xodimlar", f"{len(eids)}"), ("🔁", "Smena", "2 → 1")],
+                   notes=[("👉", "Artikova Masuda ularni 1-smena «Yacheykalar»ida joylashtiradi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] doc 3574 → shift 1 failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
