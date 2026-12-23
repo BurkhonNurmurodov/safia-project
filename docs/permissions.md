@@ -280,7 +280,13 @@ typing both by hand, as special roles with no permission («HR Specialist»).
   the Verifix position ALONE (`special_roles.called`). The chips beside a name
   add a hand-made role only where it carries permissions; the empty ones, typed
   to say the position, step back (`names_by_profile` and its browser twin
-  `specialByProfile`). The hand-made roles themselves were left as they were.
+  `specialByProfile`).
+- **The empty hand-made roles are GONE** (the same day — «you can remove the ones
+  made by hand»): `startup.special_roles_by_hand_empty`, once, deleted every
+  hand-made role with 0 permissions and its members; the admins' report and
+  «Jurnal» name each and who held it. One that carries a permission stayed —
+  deleting it takes access from its holders. So a top-manager typed as «CEO» is
+  called by their own role again.
 - Guests only: every other category keeps the hand-made roles alone.
 - `tests/test_vfx_roles.py` pins it.
 

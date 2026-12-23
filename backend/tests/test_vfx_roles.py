@@ -150,5 +150,41 @@ class VfxRoles(unittest.TestCase):
         self.assertEqual(special_roles.called(names[self.keys[3]]), ["Automation Specialist", "HR Specialist"])
 
 
+    def test_the_empty_hand_made_roles_go_once(self):
+        from app import startup
+        from app.models import AppSetting, SpecialRole, SpecialRoleCap, SpecialRoleMember
+
+        def make(name, caps, who):
+            r = SpecialRole(name=name)
+            self.db.add(r)
+            self.db.flush()
+            self.db.add_all([SpecialRoleCap(role_id=r.id, capability=c, scope="all") for c in caps])
+            self.db.add_all([SpecialRoleMember(role_id=r.id, profile_key=k) for k in who])
+            self.db.commit()
+        self._roles()
+        verifix = self.db.query(SpecialRole).count()
+        make("HR Specialist", (), self.keys[:2])
+        make("CEO Assistant", (), ())
+        make("CPO Assistant", ("page.view.cells",), self.keys[3:])
+        said = mock.Mock()
+        with mock.patch.object(startup, "SessionLocal", self.pg.Session), \
+                mock.patch.object(startup, "_dm_report", said):
+            startup.special_roles_by_hand_empty()
+            self.db.expire_all()
+            left = self.db.query(SpecialRole).filter(SpecialRole.vfx_key.is_(None)).all()
+            self.assertEqual([r.name for r in left], ["CPO Assistant"])
+            self.assertEqual([m.profile_key for m in self.db.query(SpecialRoleMember)
+                              .filter_by(role_id=left[0].id)], self.keys[3:])
+            self.assertEqual(self.db.query(SpecialRole).count(), verifix + 1)
+            self.assertEqual(self.db.query(SpecialRoleMember).count(), 3 + 1)
+            rows = dict((r[1], r[2]) for r in said.call_args.kwargs["rows"])
+            self.assertIn("HR Specialist: Nafisa Sherkulova, Azimjon Xusanov", rows["O'chirildi"])
+            self.assertEqual(self.told.call_count, 2)
+            make("Made later", (), ())
+            startup.special_roles_by_hand_empty()                     # once: a new one is left alone
+        self.assertEqual(self.db.query(SpecialRole).filter_by(name="Made later").count(), 1)
+        self.assertEqual(self.db.query(AppSetting).filter_by(key=startup.SPECIAL_BY_HAND_FLAG).count(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
