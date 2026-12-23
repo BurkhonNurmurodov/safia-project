@@ -1787,3 +1787,12 @@ B8613 (Raximova «SAP reja» 4000 · 4000) and no longer at B1864 (Kamolova 8000
 (`startup.sap_order_wc_raximova`, flag `oneshot:sap_order_wc_raximova_dec21`,
 DM'd before → after). Another day's orders are one more entry each — the file
 gives no rule that tells her orders from Kamolova's, so it is named per order.
+
+### …and her 22.12: five products' «SAP reja» set by hand, the day FROZEN (2026-12-23)
+
+The operator, on Raximova Kamola's 22.12: S00000169 «should be 2700 not 6800»,
+S00000176 → 1500, S00000172 → 2510, S00001193 → 1500, S00000174 → 1200.
+`startup.sap_set_raximova_dec22` (flag `oneshot:sap_set_raximova_dec22`, DM'd
+before → after) set `pp_daily.plan_qty` at every team of each code, and
+`sap_freeze.FROZEN` names her 22.12, so no upload or re-join writes that day
+again — «SAP fakt» included. Typed ПЛАН / ФАКТ untouched.

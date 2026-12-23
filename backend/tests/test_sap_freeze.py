@@ -25,6 +25,13 @@ class Frozen(unittest.TestCase):
         self.assertFalse(sap_freeze.frozen(db, 11, date(2026, 12, 16)))
         self.assertFalse(sap_freeze.frozen(db, None, date(2026, 12, 16)))
 
+    def test_raximova_22nd_only(self):
+        for name in ("Raximova Kamola", "Рахимова Камола"):
+            db = NS(get=lambda _cls, mid, n=name: {5: NS(name=n)}.get(mid))
+            self.assertTrue(sap_freeze.frozen(db, 5, date(2026, 12, 22)), name)
+            self.assertFalse(sap_freeze.frozen(db, 5, date(2026, 12, 21)), name)
+            self.assertFalse(sap_freeze.frozen(db, 5, date(2026, 12, 23)), name)
+
     def test_the_upload_writes_nothing(self):
         from unittest import mock
         from app.routers import production as prod
