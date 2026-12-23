@@ -186,7 +186,7 @@ export const DEFAULT_PAGE_ACCESS = {
   cells: ["supervisor"], // Cell registry — supervisors read their OWN unit's
   //            cells, read-only (narrowed server-side); admins and per-person
   //            view/edit grants on the Permissions tab read the whole register
-  kaizen: [], // Kaizen project analytics (Notion) — admin-only until enabled
+  kaizen: [], // the Kaizen app's projects (docs/kaizen.md) — admin-only until enabled
   "notion-tasks": [], // the Notion "Production" task list, read-only — admin-only until enabled
   // Quality register (complaints & non-conformances) — a factory-wide management view
   quality: ["top-manager", "shift-manager"],

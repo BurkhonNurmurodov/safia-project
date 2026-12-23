@@ -1179,6 +1179,9 @@ try:
     # «Attestatsiya»: learn's scores, hourly (mirrors main.py).
     from app.services.attest_sync import register_jobs as register_attest_jobs
     register_attest_jobs()
+    # The Kaizen app's projects: hourly at :40 and after boot (mirrors main.py).
+    from app.services.kaizen_app import register_jobs as register_kaizen_app_jobs
+    register_kaizen_app_jobs()
     from app.services.hub_engine import register_jobs as register_hub_jobs
     register_hub_jobs()
     from app.services.verifix_month_kinds import register_jobs as register_vfx_month_jobs

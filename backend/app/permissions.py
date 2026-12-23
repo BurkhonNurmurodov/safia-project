@@ -106,7 +106,7 @@ DEFAULT_PAGE_ACCESS = {
     # opened here on the Access tab. A matrix saved before this shadows the
     # default, so startup.open_cells_page_to_supervisors adds the role to it.
     "cells": ["supervisor"],
-    # Kaizen-session project analytics (synced from Notion). Admin-only by
+    # The Kaizen app's projects and analysis (docs/kaizen.md). Admin-only by
     # default; open up roles from the Access tab.
     "kaizen": [],
     # «Notion vazifalari» — the Notion "Production" task list, read-only

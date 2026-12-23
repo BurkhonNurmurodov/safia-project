@@ -137,6 +137,9 @@ export const ADMIN_NAV = [
   // (docs/attestation.md). No capKey: the key reads every konditer's, leader's
   // and brigadir's test results (grantable: `admin.tab.attest`).
   { id: "attest",       group: "adm-links",   Icon: Award,          labelKey: "admin.tabAttest",       descKey: "admin.desc.attest" },
+  // «Kaizen ilovasi» — the key to safia-kaizen.uz's projects (docs/kaizen.md).
+  // No capKey (grantable: `admin.tab.kaizen`).
+  { id: "kaizen",       group: "adm-links",   Icon: Sparkles,       labelKey: "admin.tabKaizen",       descKey: "admin.desc.kaizen" },
   // «Pochta serveri» — where «Mailing» reaches mail.safiacorp.uz (IMAP/SMTP)
   // and which certificate it trusts (docs/mailing.md). No capKey: it decides
   // where every person's mail password is sent (grantable: `admin.tab.mail`).

@@ -1,0 +1,52 @@
+# Kaizen projects from safia-kaizen.uz
+
+The index of every topic file is CLAUDE.md «Where everything else is written (`docs/`)».
+
+## «Kaizen loyihalari» reads the Kaizen app (`/kaizen`, 2026-12-23)
+
+The operator: «Their projects' analysis should be available on our IMS», then
+«design new page for it and replace it with existing ones». The page used to
+chart tasks of eight Notion databases (`services/notion_kaizen.py`, `GET
+/api/kaizen`); both are gone. «Notion vazifalari» (`/notion-tasks`) is another
+page and is untouched. The tables `kaizen_tasks` and `kaizen_sync_meta` stay in
+the database, read by nothing.
+
+**The other side.** The Kaizen app is a Laravel project of its own
+(safia-kaizen.uz). Its `GET /api/ims/v1/projects` answers every project with
+the analysis its own dashboard shows; header `X-Api-Key`, the key being
+`IMS_API_KEY` in that server's `.env` (503 `off` without one, 401 on a wrong
+one, 60 calls a minute). It carries: `projects` — id, `type` (`kaizen` ·
+`seasonal-production` · `seasonal-retail`), title and names in uz / uz_cyr / ru,
+`status`, `phase` 1–6, dates, `health`, `reasons`, `progress`, `phases` (asked ·
+accepted · in review · draft · sent back, per phase), `owes` (the required
+artifacts not accepted up to its phase), people, tasks, `url` — and
+`iterations` of the two cycles.
+
+**Ours.** `services/kaizen_app.py` reads it hourly at :40, at boot and on
+«Yangilash», into ONE row (`kaizen_app_copy`): a good answer replaces it whole,
+a failed one keeps the last good answer and records the error, and the page
+then says since when it is not updated. The host is fixed in code
+(`KAIZEN_APP_BASE` moves it to localhost only). The key is sealed and set on
+`/panel/kaizen` (admin tab `kaizen`).
+
+**Rules**
+
+- **Every verdict is the Kaizen app's.** Health, reasons and owed artifacts are
+  printed as sent, never recomputed: the two apps must not disagree about one
+  project. So «Muddati o'tgan» also holds a project in rollout or later whose
+  earlier phase is unfinished — the app's own rule (`PhaseGate::health`).
+- A cycle's project has no deadline of its own; the page prints the end of its
+  iteration. It is red only when the app says the project is late.
+- **«Yakunlangan» is not «done well».** A cycle's project completes when its
+  time runs out, so the view splits: everything accepted / closed with
+  artifacts missing.
+- Not sent, because the Kaizen app does not keep it: when a project changed
+  phase or was completed as a history, and money saved.
+
+**The page** (`pages/Kaizen.jsx`, `components/kaizen/`, words in
+`pages/kaizenPageText.js`): the road — each active project is a square on its
+phase, coloured by health; a phase, a verdict, an artifact and a leader each
+narrow the list, which opens on the worst. A row opens the project: its road
+with the artifacts owed at each phase, tasks, people, dates, and a link into
+the Kaizen app. Status colours are the platform's: overdue red, needs attention
+orange, in work yellow, ready green, not started grey.

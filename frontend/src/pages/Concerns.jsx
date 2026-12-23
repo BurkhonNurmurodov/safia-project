@@ -92,7 +92,7 @@ const NO_RESP = "__none__";
 // todo grey · doing yellow · done green (overdue red lives in the charts).
 const STATUS_COLOR = { todo: "#94a3b8", doing: "#eab308", done: "#22c55e" };
 
-// Chart-only palette — same status language as the Kaizen page: red is the
+// Chart-only palette — red is the
 // alarm hue for overdue, still-within-deadline "todo" stays the neutral grey.
 const CHART_BRAND = "#C8973F";
 const CHART_TODO = "#94a3b8";
@@ -333,7 +333,7 @@ function CategoryChip({ category, label }) {
   );
 }
 
-// Department icon in a soft tint square (mirrors ProjectIcon in Kaizen.jsx) —
+// Department icon in a soft tint square —
 // used next to the label in the category picker and the category filter.
 function CategoryIconChip({ category, size = 24 }) {
   const color = CATEGORY_COLOR[category] || "var(--text-3)";

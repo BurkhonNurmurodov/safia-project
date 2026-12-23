@@ -1018,7 +1018,7 @@ operator's to delete.
   guruhlar» to add in one tap.
 - **Notion** is read with the token saved on the tab («Notion tokeni»,
   `notion_tracker_notion_token`, SEALED) when there is one, else the platform's
-  `NOTION_TOKEN` (`notion_kaizen._token`, the Kaizen page's). They are two
+  `NOTION_TOKEN` (`notion_tracker`'s last resort). They are two
   integrations: on 2026-11-02 the platform's answered 404 on the "Production"
   list while the GitHub bot's own token read it, so the tab takes the bot's.
   `PUT …/notion-token` reads one row of the list before storing (400
