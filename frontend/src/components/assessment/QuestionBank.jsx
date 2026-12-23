@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Library, Pencil, Archive, ArchiveRestore, CheckCircle2, AlertTriangle, BookCheck, FlaskConical, Trash2 } from "lucide-react";
+import { Plus, Library, Pencil, Archive, ArchiveRestore, CheckCircle2, AlertTriangle, BookCheck, FlaskConical, Trash2, History } from "lucide-react";
 import TableCard, { Th } from "../ui/DataTable";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -240,7 +240,9 @@ function SampleBar({ count, T, onRemoved, toast }) {
   );
 }
 
-export default function QuestionBank() {
+/** The bank's list. `onHistory(id)` opens «Tarix» narrowed to one question
+ *  (`BankHistory`, the view beside this one — 2026-12-23). */
+export default function QuestionBank({ onHistory }) {
   const T = useAT();
   const { tx } = useTranslit();
   const qtr = useQTr();
@@ -353,6 +355,12 @@ export default function QuestionBank() {
         aria-label={r.archived_at ? T.restore : T.archive}>
         {words ? (r.archived_at ? T.restore : T.archive) : null}
       </Button>
+      {onHistory && (
+        <Button size="sm" variant="secondary" tint icon={History} onClick={() => onHistory(r.id)}
+          title={T.history} aria-label={T.history}>
+          {words ? T.history : null}
+        </Button>
+      )}
     </span>
   );
 
@@ -397,7 +405,7 @@ export default function QuestionBank() {
         mobile={mobile} fixed minWidth={760}>
         <colgroup>
           <col style={{ width: 150 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 72 }} />
-          <col style={{ width: 84 }} /><col style={{ width: 104 }} /><col style={{ width: 112 }} />
+          <col style={{ width: 84 }} /><col style={{ width: 104 }} /><col style={{ width: onHistory ? 168 : 112 }} />
         </colgroup>
         <thead>
           <tr>
