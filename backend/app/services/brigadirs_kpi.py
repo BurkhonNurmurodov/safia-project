@@ -44,7 +44,10 @@ sum»), which replaced the July one. What this module answers:
 
 **Who is a brigadir here** — HR's list is wider than the platform's units:
 it carries the washing, kitchen, supply, Keles and logistics brigadirs too.
-Every non-archived unit with a cell or a quality record is a row, AND every
+Every non-archived unit with a cell or a quality record is a row — except one
+run by a «Brigadir o'rnida» (`is_brigadir`; the operator, 2026-12-23: «calculate
+KPI for only brigadir on the Verifix»), whose cells and records go to the
+Verifix brigadir over the cell, or to nobody — AND every
 WORKING Verifix brigadir (`verifix_org.brigadirs_over`, a brigadir's job) who
 answers for cells or records but is tied to no unit here — keyed `v:<id>`,
 named as Verifix spells them. A cell is credited by the cells register on the
@@ -139,6 +142,13 @@ def default_month(now: Optional[datetime] = None) -> date:
 
 
 # ── who answers for a cell ────────────────────────────────────────────────────
+
+def is_brigadir(unit) -> bool:
+    """Does this unit's person earn a brigadir's KPI? Not while Verifix lists
+    them under another job («Brigadir o'rnida»). A unit whose kind was never
+    determined stays (a brigadir's second-shift unit is made without one)."""
+    return unit.supervisor_kind != "acting"
+
 
 class _Verifix:
     """The stored Verifix org, asked «which brigadir stands over this cell»."""
@@ -339,7 +349,8 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         return {**base, "rows": [], "turnover": None, "okk": None, "kru": None, "notes": {},
                 "options": {"shifts": [], "brigadirs": []}}
 
-    units = db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
+    units = [u for u in db.query(Manager).filter(Manager.archived.is_(False)).order_by(Manager.name).all()
+             if is_brigadir(u)]
     unit_by_id = {u.id: u for u in units}
     vfx = _Verifix(db, units)
 
@@ -382,6 +393,16 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
         for c in cell_rows:
             c["rate"] = round1(c["left"] / c["working"] * mult * 100) if c["working"] else None
     cell_owner = {c["key"]: c["brigadir"] for c in cell_rows}
+    cmap = turnover.cell_map(db, d)
+
+    def owner_of(key: str) -> Optional[str]:
+        """The row a /cells cell counts for: as turnover credited it, else its
+        unit on the month's last day, else the Verifix brigadir over it."""
+        if key in cell_owner:
+            return cell_owner[key]
+        mid = (cmap.get(key) or {}).get("manager_id")
+        return f"m:{mid}" if mid in unit_by_id else vfx.credit(key)[0]
+
     leavers_of: dict[str, list] = defaultdict(list)
     for p in tv.get("leavers") or []:
         bkey = cell_owner.get(p.get("cell_key"))
@@ -405,17 +426,25 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
     spelled_by: dict[str, dict] = defaultdict(lambda: defaultdict(int))
     nobody: dict[str, int] = defaultdict(int)
     no_brigadir = 0
+    key_of_cell = {c["id"]: k for k, c in cmap.items()}
     for q in qrows:
         name = register_brigadir(q.place, q.brigadir, q.fault_code)
-        hit = who(q.place, q.brigadir, q.fault_code, q.date).unit
-        if not hit:
+        w = who(q.place, q.brigadir, q.fault_code, q.date)
+        bkey = None
+        if w.unit:
+            uid = w.unit["id"]
+            if isinstance(uid, str):
+                bkey = uid
+            elif uid in unit_by_id:
+                bkey = f"m:{uid}"
+            elif w.cell_id in key_of_cell:      # an «o'rnida» unit's cell
+                bkey = owner_of(key_of_cell[w.cell_id])
+        if not bkey:
             if name:
                 nobody[name] += 1
             else:
                 no_brigadir += 1
             continue
-        hid = hit["id"]
-        bkey = hid if isinstance(hid, str) else f"m:{hid}"
         acc = okk_counts[bkey]
         hair = q.category == shift_report.SKIP_CATEGORY
         if hair and r["okk"]["skip_hair"]:
@@ -445,7 +474,6 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
     # A brigadir's cells are those their turnover counts (somebody working or
     # leaving there this month — a cell of nobody is not a cell KRU could audit)
     # plus every cell KRU did audit; an unaudited one is listed, not counted.
-    cmap = turnover.cell_map(db, d)
     kru_src, kru_per = _kru_month(db, m, cmap)
     kru_live = bool(kru_src.get("ok"))
     kru_cells: dict[str, dict[str, dict]] = defaultdict(dict)
@@ -457,12 +485,7 @@ def board(db: Session, m: date, scope: dict, lock: Optional[list], at: Optional[
             c = cmap.get(k)
             if not c or c.get("archived") or c.get("kpi") is False:
                 continue
-            if k in cell_owner:
-                bkey = cell_owner[k]
-            elif c.get("manager_id") in unit_by_id:
-                bkey = f"m:{c['manager_id']}"
-            else:
-                bkey, _how = vfx.credit(k)
+            bkey = owner_of(k)
             if bkey and k not in kru_cells[bkey]:
                 kru_cells[bkey][k] = _kru_cell(k, c, audits)
     kpis = [{"key": k, "live": k in LIVE and (k != "kru" or kru_live)} for k in KPI_KEYS]
