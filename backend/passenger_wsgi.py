@@ -1091,6 +1091,8 @@ try:
     sap_close10_raximova()
     from app.startup import artikova_doc3574_to_shift1
     artikova_doc3574_to_shift1()              # 23 Dec: transfer №3574 to Artikova Masuda's shift 1 (once)
+    from app.startup import sirojiddin_education
+    sirojiddin_education()                    # 23 Dec: Usmonov Sirojiddin on the shift managers' lessons and materials (once)
     from app.startup import s155_a1444_last_step
     s155_a1444_last_step()
     from app.startup import sap_order_wc_raximova

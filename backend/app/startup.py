@@ -21762,3 +21762,64 @@ def artikova_doc3574_to_shift1() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 23 Dec: Usmonov Sirojiddin sees «Ta'lim» as the shift managers do ────────
+# The operator, 2026-12-23: «open education app for Sirojiddin Usmonov like to
+# the shift managers». The position already opened the page
+# (`page.view.education`), but a lesson and a material are seen only by the
+# profiles picked for them, and this one was on none — the page was empty. Adds it
+# to every lesson and every picked material that a shift manager is on.
+# Nobody is messaged. Once, under a flag.
+SIROJIDDIN_EDU_FLAG = "oneshot:sirojiddin_education_dec23"
+
+
+def sirojiddin_education() -> None:
+    import json
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from app.models import (AssessmentMaterial, AssessmentMaterialTarget, EducationLesson,
+                            EducationLessonTarget, RoleProfile)
+    from app.services import action_log
+    from app.services.people import fold_name
+
+    pid, key = 11, "guest:11"
+    title = "Usmonov Sirojiddin — «Ta'lim» smena boshliqlaridek"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": SIROJIDDIN_EDU_FLAG})
+        if db.query(AppSetting).filter_by(key=SIROJIDDIN_EDU_FLAG).first():
+            db.rollback()
+            return
+        prof = db.get(RoleProfile, pid)
+        if prof is None or prof.role != "guest" or fold_name(prof.name) != fold_name("Usmonov Sirojiddin"):
+            db.add(AppSetting(key=SIROJIDDIN_EDU_FLAG, value="refused: guest:11 is not Usmonov Sirojiddin"))
+            db.commit()
+            _dm_report("warn", title, status="O'zgarmadi: profil topilmadi")
+            return
+        added = {}
+        for model, col, parent, live in (
+                (EducationLessonTarget, "lesson_id", EducationLesson, EducationLesson.archived.is_(False)),
+                (AssessmentMaterialTarget, "material_id", AssessmentMaterial, AssessmentMaterial.targeted.is_(True))):
+            ref = getattr(model, col)
+            ids = sorted(i for (i,) in db.query(ref).join(parent, parent.id == ref).filter(
+                live, model.profile_key.like("shift-manager:%")).distinct())
+            added[col] = [] if not ids else sorted(db.execute(
+                pg_insert(model).values([{col: i, "profile_key": key} for i in ids])
+                .on_conflict_do_nothing().returning(ref)).scalars())
+        lessons, materials = added["lesson_id"], added["material_id"]
+        db.add(AppSetting(key=SIROJIDDIN_EDU_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "lessons": lessons, "materials": materials})))
+        db.commit()
+        action_log.record_system(
+            "training", "education.material_edited", target_kind="profile", target_id=key,
+            target_name=prof.name, details=[("lessons", len(lessons)), ("materials", len(materials))],
+            reason="Operator, 2026-12-23: «Ta'lim» as for the shift managers")
+        print(f"[startup] {key} «Ta'lim»: lessons {lessons}, materials {materials}")
+        _dm_report("ok", title, status="Smena boshliqlari ko'radigan darslar va materiallar unga ham ochildi",
+                   rows=[("🎬", "Darslar", str(len(lessons))), ("📚", "Materiallar", str(len(materials)))])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] {key} «Ta'lim» failed: {exc}")
+        _dm_report("fail", title, error=exc)
+    finally:
+        db.close()
