@@ -762,9 +762,10 @@ are read — `services/profile_post.posts`, from the org the sync keeps
 The operator (2026-12-24): «Delete automatically the profiles which are not
 connected to Verifix every week. Start watching from today and delete in 7
 days … warn admins everyday at 9:00 about upcoming deletions.» Asked in two
-rounds, the second over the 27 untied rows production held that day — 20 of
-them real: 6 were the test world's own (its brigadir, four leaders and
-shift-manager, which the pass never sees) and 1 a unit already archived:
+rounds, the second over the 27 untied rows production held that day — 18 of
+them real: 8 were the test world's own (its brigadir, four leaders,
+shift-manager and the logistics and AXO guests, which the pass never sees)
+and 1 a unit already archived. The first pass stamped exactly those 18:
 
 - **«Connected»** = the row carries `vfx_employee_id` — a unit (`managers`)
   and every role of `role_profiles` alike. An archived unit is past the rule.
