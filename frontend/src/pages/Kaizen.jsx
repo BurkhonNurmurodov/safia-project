@@ -14,7 +14,7 @@ import HelpBoard from "../components/kaizen/HelpBoard";
 import ProjectList from "../components/kaizen/ProjectList";
 import ProjectModal from "../components/kaizen/ProjectModal";
 import Analysis from "../components/kaizen/Analysis";
-import { HEALTH, TYPE_COLOR, byTrouble, healthOf, lateDays, needsHelp, phaseKey, phaseNames, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
+import { HEALTH, TYPE_COLOR, byTrouble, healthOf, lateDays, needsHelp, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
 import { MedTile } from "./medcheck/medShared";
 import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
@@ -82,11 +82,11 @@ export default function Kaizen() {
   const iterationName = (id) => { const i = iterations[id]; return i ? fill(T.iterationN, { type: T.type[i.type], n: i.number ?? "—" }) : id; };
   const read = {
     type: (p) => [p.type], iteration: (p) => (p.iteration_id ? [`${p.iteration_id}`] : []), shift: (p) => (p.shift ? [p.shift] : []),
-    leader: (p) => (p.responsible ? [p.responsible.uz] : []), tracker: (p) => p.trackers.map((x) => x.uz),
+    leader: (p) => peopleOf(p.responsible).map((x) => x.uz), tracker: (p) => p.trackers.map((x) => x.uz),
   };
   const names = useMemo(() => {
     const m = {};
-    for (const p of projects) for (const n of [p.responsible, ...p.trackers]) if (n) m[n.uz] = n;
+    for (const p of projects) for (const n of [...peopleOf(p.responsible), ...p.trackers]) if (n) m[n.uz] = n;
     for (const p of projects) for (const o of p.owes) m[`owed:${o.name.uz}`] = o.name;
     return m;
   }, [projects]);
@@ -144,7 +144,7 @@ export default function Kaizen() {
   const kinds = KINDS.map((k) => ({ key: k, label: T.type[k], value: live.filter((p) => p.type === k).length, color: TYPE_COLOR[k] })).filter((k) => k.value);
   const longest = Math.max(0, ...of("overdue").map(lateDays));
   const back = of("needs attention");
-  const why = (code) => back.filter((p) => p.reasons.some((r) => r.code === code)).length;
+  const why = (code) => back.filter((p) => p.reasons[0]?.code === code).length; // each project once, by the reason its row prints
   const tile = (k, sub) => {
     const n = of(k).length;
     return {

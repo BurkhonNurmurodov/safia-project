@@ -67,4 +67,15 @@ export function useKaizenNames() {
 /** The name a person can be looked up by: Retail Improvement writes several in one line. */
 export const oneName = (o) => (o.uz.includes(",") ? null : o.uz);
 
+/** A leader field may name several people joined by commas (Retail does):
+ *  each one apart, every spelling split alike — or the whole as one person
+ *  when the spellings do not split into the same number. */
+export const peopleOf = (o) => {
+  if (!o?.uz) return [];
+  const cut = Object.entries(o).map(([k, v]) => [k, String(v || "").split(",").map((x) => x.trim()).filter(Boolean)]);
+  const n = cut[0][1].length;
+  if (n < 2 || cut.some(([, a]) => a.length !== n)) return [o];
+  return Array.from({ length: n }, (_, i) => Object.fromEntries(cut.map(([k, a]) => [k, a[i]])));
+};
+
 export const reasonText = (r, T) => fill(T.reason[r.code] ?? r.code, { n: r.days });

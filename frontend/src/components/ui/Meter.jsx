@@ -162,7 +162,7 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
     return (
       <li>
         <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
-          className={`w-full grid ${stack ? STACK_GRID : TAIL_GRID} items-center px-4 sm:px-5 min-h-[52px] py-2 max-sm:py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
+          className={`w-full grid ${stack ? STACK_GRID : TAIL_GRID} items-center px-4 sm:px-5 min-h-[52px] py-2 ${stack ? "max-sm:py-2.5" : ""} text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
           style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
           <span className={`flex items-center gap-2.5 min-w-0 ${stack ? "max-sm:col-span-4" : ""}`}>
             {lead}

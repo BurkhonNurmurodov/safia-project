@@ -66,11 +66,11 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
       </div>
 
       {dates.length > 0 && (
-        <dl className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(128px, 1fr))" }}>
+        <dl className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>
           {dates.map(([k, v]) => (
-            <div key={k} className="rounded-xl px-3 py-2.5" style={{ background: "var(--bg-inner)" }}>
-              <dt className={cap} style={{ color: "var(--text-3)" }}>{k}</dt>
-              <dd className="m-0 mt-0.5 text-sm font-semibold tabular-nums" style={{ color: late && k === T.col.deadline ? "var(--status-bad)" : "var(--text-1)" }}>{day(v)}</dd>
+            <div key={k} className="rounded-xl px-2.5 sm:px-3 py-2.5 min-w-0" style={{ background: "var(--bg-inner)" }}>
+              <dt className={`${cap} truncate`} style={{ color: "var(--text-3)" }}>{k}</dt>
+              <dd className="m-0 mt-0.5 text-[13px] sm:text-sm font-semibold tabular-nums" style={{ color: late && k === T.col.deadline ? "var(--status-bad)" : "var(--text-1)" }}>{day(v)}</dd>
             </div>
           ))}
         </dl>

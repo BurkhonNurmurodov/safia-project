@@ -1,13 +1,14 @@
 import { FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
 import { MedAvatar } from "../../pages/medcheck/medShared";
-import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseShare, reasonText, stateOf, useKaizenNames } from "./kaizenUtil";
+import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseShare, reasonText, stateOf, useKaizenNames, peopleOf } from "./kaizenUtil";
 
 /** A person of the Kaizen app: soft-tinted initials on their name's own hue —
  *  the «Tibbiy ko'rik» avatar; the Kaizen app sends names, no photos. */
 export function Face({ who, size = 28, className }) {
   const { person } = useKaizenNames();
-  return <MedAvatar r={{ name: who?.uz || "" }} name={person(who)} size={size} className={className} />;
+  const one = peopleOf(who)[0]; // two leaders: the first one's face, both names beside it
+  return <MedAvatar r={{ name: one?.uz || "" }} name={person(who)} size={size} className={className} />;
 }
 
 /** The kind of a project: its own hue, then its name (`bare`: the hue alone). */

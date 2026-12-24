@@ -65,21 +65,16 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
           <ul className="md:grid md:grid-cols-2">
             {shown.map((p, i) => (
               <li key={p.id} className={i % 2 ? "md:border-l md:border-[var(--border)]" : ""}>
-                <button type="button" onClick={() => onOpen(p)} className="press-none flex flex-col w-full h-full text-left px-4 py-3.5 active:bg-[var(--bg-inner)]"
+                <button type="button" onClick={() => onOpen(p)} className="press-none flex flex-col gap-1 w-full h-full text-left px-4 py-3 active:bg-[var(--bg-inner)]"
                   style={{ borderTop: "1px solid var(--border)" }}>
-                  <span className="flex items-start gap-3">
-                    <Face who={p.responsible} size={36} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold leading-snug" style={{ color: "var(--text-1)" }}>{text(p.title)}</span>
-                      <span className="mt-0.5 block truncate text-xs" style={{ color: "var(--text-3)" }}>{person(p.responsible) || "—"} · {T.type[p.type]}</span>
-                    </span>
+                  <span className="flex items-start gap-2">
+                    <span className="mt-[6px] flex flex-shrink-0"><KindMark type={p.type} T={T} bare /></span>
+                    <span className="min-w-0 flex-1 text-sm font-medium leading-snug line-clamp-2" style={{ color: "var(--text-1)" }}>{text(p.title)}</span>
                   </span>
-                  <span className="mt-auto pt-3 block"><PhaseStrip p={p} label={phaseOf(p)} /></span>
-                  <span className="mt-2 flex items-center justify-between gap-3 text-[13px]">
+                  <span className="pl-4 block truncate text-xs" style={{ color: "var(--text-3)" }}>{[person(p.responsible), phaseOf(p)].filter(Boolean).join(" · ")}</span>
+                  <span className="mt-auto pt-0.5 flex items-center justify-between gap-3 text-[13px]">
                     <span className="min-w-0"><Verdict p={p} T={T} /></span>
-                    <span className="flex-shrink-0 text-xs tabular-nums" style={{ color: late(p) ? "var(--status-bad)" : "var(--text-3)" }}>
-                      {active ? phaseOf(p).split(" · ")[0] : day(p.inactive_since)}
-                    </span>
+                    <span className="flex-shrink-0 text-xs tabular-nums" style={{ color: late(p) ? "var(--status-bad)" : "var(--text-3)" }}>{day(active ? p.deadline : p.inactive_since)}</span>
                   </span>
                 </button>
               </li>

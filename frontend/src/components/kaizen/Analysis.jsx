@@ -6,7 +6,7 @@ import SegmentedToggle from "../ui/SegmentedToggle";
 import Button from "../ui/Button";
 import EmptyState from "../ui/EmptyState";
 import { Face } from "./marks";
-import { TYPE_COLOR, needsHelp, phaseKey, phaseNames, useKaizenNames } from "./kaizenUtil";
+import { TYPE_COLOR, needsHelp, phaseKey, phaseNames, useKaizenNames, peopleOf } from "./kaizenUtil";
 import { CATEGORY_COLORS } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
 
@@ -39,7 +39,7 @@ export default function Analysis({ live, T, names, shiftName, onPhase, onWho, on
   const topPhase = Math.max(1, ...roads.flatMap((r) => r.rows.map((x) => x.length)));
 
   // ── who holds them ──
-  const keyOf = { leader: (p) => (p.responsible ? [p.responsible.uz] : []), tracker: (p) => p.trackers.map((x) => x.uz), shift: (p) => (p.shift ? [p.shift] : []) };
+  const keyOf = { leader: (p) => peopleOf(p.responsible).map((x) => x.uz), tracker: (p) => p.trackers.map((x) => x.uz), shift: (p) => (p.shift ? [p.shift] : []) };
   const groups = new Map();
   for (const p of live) for (const k of keyOf[by](p)) groups.set(k, [...(groups.get(k) || []), p]);
   const people = [...groups].map(([k, list]) => ({ k, list, help: list.filter(needsHelp).length }))
