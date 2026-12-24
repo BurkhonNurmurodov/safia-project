@@ -72,8 +72,8 @@ like the design… make your own» — and is gone (`Road.jsx`).
   pressed tile leaves it standing. Then **the list** (`ProjectList.jsx`):
   every project of the status picked (in work · completed · stopped — the
   counts on the switch follow the same filters as the rows), trouble first,
-  searched, sorted by header, 20 a page; a table from xl up, below it a quiet
-  two-line row (two to a line on a tablet) — deliberately NOT the board's card,
+  searched, sorted by header, 20 a page (`usePaged`), scrolling with the page; a table from xl up, below it a quiet
+  three-line row (two to a line on a tablet) — deliberately NOT the board's card,
   so the first rows do not read as the board again.
 - **«Tahlil»** (`Analysis.jsx`), the active projects in scope: which phase they
   are in (two roads, each bar split by kind), who holds how many (leader ·

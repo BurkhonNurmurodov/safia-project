@@ -193,11 +193,11 @@ export default function ProfileAvatar({
   if (fallback !== undefined) return fallback;
 
   if (soft) {
-    const h = nameHue(colorKey || name);
+    const h = nameHue(colorKey || name || "");
     return (
       <span aria-hidden className={`chat-ink rounded-full flex items-center justify-center font-semibold flex-shrink-0 select-none ${className}`}
         style={{ ...base, fontSize: Math.max(9, Math.round(size * 0.36)), background: `hsla(${h}, 70%, 55%, 0.17)`, "--ink": `hsl(${h}, 72%, 58%)` }}>
-        {nameInitials(name)}
+        {nameInitials(name || "")}
       </span>
     );
   }
