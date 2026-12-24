@@ -1835,6 +1835,16 @@ is messaged** — no leader, no brigadir. A verdict is read live wherever a
 checklist is scored, so these leaders' October–December figures move the moment
 it runs.
 
+**What it did** (it ran with the deploy of v4.1019.1, 24 Dec 2026 17:58 on the
+plant's clock; read back from its flag row through the report door): of the
+36 photos, **15 re-judged — exactly the 15 of the read** — and every one of
+their real arrival times was inside its task's window, so no date refusal
+stands. 12 verdicts are `ok` and the task counts; 3 lost `date_mismatch` and
+keep the AI's `not_proven`. Of the four open objections, three were closed as
+approved and the fourth, on a `not_proven` proof, stays open with the note.
+Left as they were: 14 photos of the 13 proofs a person had ruled on, the 5
+that passed, the 2 the AI never answered.
+
 `tests/test_proof_clock_rejudge.py` — inside / outside the window, another
 flag, each kind of row it leaves, both objection outcomes, a second run that
 finds nothing.

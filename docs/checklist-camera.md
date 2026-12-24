@@ -130,8 +130,10 @@ SERVER's; the phone never authors it.
         brigadir and 11 have no objection filed. **The 15 still standing were
         re-judged by each photo's arrival time on the operator's word, the
         same day** — `startup.camera_clock_rejudge_dec24`, the record is in
-        `docs/data-fixes.md`; the 13 approved, the 5 that passed and the 2
-        unanswered were left as they were.
+        `docs/data-fixes.md`: all 15 arrival times were inside their windows,
+        12 tasks count again and 3 keep the AI's `not_proven`; the 13
+        approved, the 5 that passed and the 2 unanswered were left as they
+        were.
       - **A page clock minutes behind — 433 photos, 386 proofs, 79 leaders**,
         from 28 Aug 2026 on and half of them before 16 Oct, so NOT the kept
         answers: a page that slept, or was left and entered again. 286 ran
