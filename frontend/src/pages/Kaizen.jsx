@@ -15,7 +15,7 @@ import ProjectList from "../components/kaizen/ProjectList";
 import ProjectModal from "../components/kaizen/ProjectModal";
 import Analysis from "../components/kaizen/Analysis";
 import { HEALTH, TYPE_COLOR, byTrouble, healthOf, lateDays, needsHelp, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
-import { MedTile } from "./medcheck/medShared";
+import StatTile from "../components/ui/StatTile";
 import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
 import { fmtAt } from "./admin/VerifixParity";
@@ -196,13 +196,13 @@ export default function Kaizen() {
           <>
             <div className="grid grid-cols-3 xl:grid-cols-5 gap-3">
               <div className="col-span-3 xl:col-span-2 grid">
-                <MedTile label={T.tile.active} value={live.length}>
+                <StatTile label={T.tile.active} value={live.length}>
                   {kinds.length > 0 && <div className="space-y-2.5 pt-1"><SplitBar parts={kinds} height={8} /><SplitLegend parts={kinds} /></div>}
-                </MedTile>
+                </StatTile>
               </div>
-              <MedTile {...tile("overdue", fill(T.tile.longest, { n: longest }))} />
-              <MedTile {...tile("needs attention", [why("rework") && fill(T.tile.sentBack, { n: why("rework") }), why("earlier_phase") && fill(T.tile.earlier, { n: why("earlier_phase") })].filter(Boolean).join(" · "))} />
-              <MedTile {...tile("ready")} />
+              <StatTile {...tile("overdue", fill(T.tile.longest, { n: longest }))} />
+              <StatTile {...tile("needs attention", [why("rework") && fill(T.tile.sentBack, { n: why("rework") }), why("earlier_phase") && fill(T.tile.earlier, { n: why("earlier_phase") })].filter(Boolean).join(" · "))} />
+              <StatTile {...tile("ready")} />
             </div>
 
             <HelpBoard rows={help} onOpen={setOpen} onAll={() => toList({ health: "help" })} T={T} />

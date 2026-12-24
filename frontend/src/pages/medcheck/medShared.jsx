@@ -4,7 +4,7 @@ import { PickFilter } from "../../components/ui/ColumnFilter";
 import { useFactorySection } from "../../components/ui/FactorySelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import Button from "../../components/ui/Button";
-import ProfileAvatar, { nameHue, nameInitials } from "../../components/ui/ProfileAvatar";
+import ProfileAvatar from "../../components/ui/ProfileAvatar";
 import CellLink from "../../components/ui/CellLink";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { nameCase } from "../../utils/personName";
@@ -162,18 +162,8 @@ export function useMedNames(rows) {
  *  of faces reads calm and only the status colours stand out. `ring` is the
  *  outline an overlapping stack draws around each face. */
 export function MedAvatar({ r, name, size = 28, className = "", ring }) {
-  const h = nameHue(r.name || name || "");
-  const style = ring ? { boxShadow: `0 0 0 2px ${ring}` } : undefined;
-  const soft = (
-    <span aria-hidden className={`chat-ink rounded-full flex items-center justify-center font-semibold flex-shrink-0 select-none ${className}`}
-      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)),
-        background: `hsla(${h}, 70%, 55%, 0.17)`, "--ink": `hsl(${h}, 72%, 58%)`, ...style }}>
-      {nameInitials(name || "")}
-    </span>
-  );
   return (
-    <ProfileAvatar name={name} colorKey={r.name} size={size} className={`flex-shrink-0 ${className}`} style={style}
-      fallback={soft}
+    <ProfileAvatar soft name={name} colorKey={r.name} size={size} className={className} style={ring ? { boxShadow: `0 0 0 2px ${ring}` } : undefined}
       photoUrl={r.photo ? `/api/med-check/photo/${encodeURIComponent(r.id)}?size=96` : undefined} />
   );
 }
@@ -189,41 +179,8 @@ export function CodeChip({ id, code, small = false }) {
   );
 }
 
-/** One figure of the app's tiles (the design's): a sentence-case label, the
- *  number large with its unit quiet beside it, and a line — or a bar — under
- *  it. `dot` puts a status dot before the label; `onClick` makes the tile a
- *  filter (`on` = the filter it stands for is applied). */
-export function MedTile({ label, value, unit, ink, dot, children, sub, onClick, on, ariaLabel, compact = false }) {
-  const Tag = onClick ? "button" : "div";
-  const frame = {
-    type: onClick ? "button" : undefined, onClick, "aria-pressed": onClick ? !!on : undefined, "aria-label": ariaLabel,
-    style: { background: on ? "var(--bg-accent)" : "var(--bg-card)", border: `1px solid ${on ? "var(--brand)" : "var(--border)"}` },
-  };
-  // `compact` — a phone's row of three: the number over its label, no unit,
-  // no note (the canvas design's «Xodimlar» on a phone)
-  if (compact) {
-    return (
-      <Tag {...frame} className="rounded-[14px] p-3 min-h-[96px] flex flex-col gap-1 text-left min-w-0">
-        <span className="text-[26px] leading-[1.1] font-semibold tabular-nums" style={{ color: ink || "var(--text-3)" }}>{value}</span>
-        <span className="text-xs leading-snug" style={{ color: value ? "var(--text-2)" : "var(--text-3)" }}>{label}</span>
-      </Tag>
-    );
-  }
-  return (
-    <Tag {...frame} className="rounded-2xl px-5 py-[18px] flex flex-col gap-2 text-left min-w-0">
-      <span className="flex items-center gap-2 text-[13px] font-medium min-w-0" style={{ color: "var(--text-3)" }}>
-        {dot && <span aria-hidden className="w-[7px] h-[7px] rounded-full flex-shrink-0" style={{ background: dot }} />}
-        <span className="truncate">{label}</span>
-      </span>
-      <span className="text-[34px] leading-[1.15] font-semibold tabular-nums tracking-tight" style={{ color: ink || "var(--text-1)" }}>
-        {value}
-        {unit && <span className="text-sm font-medium ml-1.5" style={{ color: "var(--text-3)" }}>{unit}</span>}
-      </span>
-      {children}
-      {sub && <span className="text-xs" style={{ color: "var(--text-3)" }}>{sub}</span>}
-    </Tag>
-  );
-}
+// The app's tile is THE figure tile now — `components/ui/StatTile.jsx`.
+export { default as MedTile } from "../../components/ui/StatTile";
 
 /** The calendar day `n` days after `iso` (UTC arithmetic on a plain date). */
 export function addDays(iso, n) {

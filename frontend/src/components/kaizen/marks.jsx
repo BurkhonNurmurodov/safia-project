@@ -1,6 +1,6 @@
 import { FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
-import { MedAvatar } from "../../pages/medcheck/medShared";
+import ProfileAvatar from "../ui/ProfileAvatar";
 import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseShare, reasonText, stateOf, useKaizenNames, peopleOf } from "./kaizenUtil";
 
 /** A person of the Kaizen app: soft-tinted initials on their name's own hue —
@@ -8,7 +8,7 @@ import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseShare, reasonText
 export function Face({ who, size = 28, className }) {
   const { person } = useKaizenNames();
   const one = peopleOf(who)[0]; // two leaders: the first one's face, both names beside it
-  return <MedAvatar r={{ name: one?.uz || "" }} name={person(who)} size={size} className={className} />;
+  return <ProfileAvatar soft name={person(one)} colorKey={one?.uz || ""} size={size} className={className} />;
 }
 
 /** The kind of a project: its own hue, then its name (`bare`: the hue alone). */

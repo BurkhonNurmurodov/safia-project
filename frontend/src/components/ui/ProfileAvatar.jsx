@@ -143,6 +143,11 @@ export default function ProfileAvatar({
   // own (the /leaders ranking), so a person with no photo looks exactly as
   // they did before photos reached that page.
   fallback,
+  // Initials in a SOFT tint of the name's own hue instead of the solid circle
+  // (2026-12-24, moved here from «Tibbiy ko'rik» when «Kaizen loyihalari» drew
+  // people the same way): a row of faces reads calm and only the status
+  // colours stand out. The photo, when there is one, is unchanged.
+  soft = false,
 }) {
   const s = servedSize(size);
   // The version: the caller's where it gave one, else the shared lookup's.
@@ -186,6 +191,16 @@ export default function ProfileAvatar({
   }
 
   if (fallback !== undefined) return fallback;
+
+  if (soft) {
+    const h = nameHue(colorKey || name);
+    return (
+      <span aria-hidden className={`chat-ink rounded-full flex items-center justify-center font-semibold flex-shrink-0 select-none ${className}`}
+        style={{ ...base, fontSize: Math.max(9, Math.round(size * 0.36)), background: `hsla(${h}, 70%, 55%, 0.17)`, "--ink": `hsl(${h}, 72%, 58%)` }}>
+        {nameInitials(name)}
+      </span>
+    );
+  }
 
   return (
     <div

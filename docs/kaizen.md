@@ -53,9 +53,42 @@ then says since when it is not updated. The host is fixed in code
   phase or was completed as a history, and money saved.
 
 **The page** (`pages/Kaizen.jsx`, `components/kaizen/`, words in
-`pages/kaizenPageText.js`): the road(s) — each active project is a square on its
-phase, coloured by health; a phase, a verdict, an artifact and a leader each
-narrow the list, which opens on the worst. A row opens the project: its road
-with the artifacts owed at each phase, tasks, people, dates, and a link into
-the Kaizen app. Status colours are the platform's: overdue red, needs attention
-orange, in work yellow, ready green, not started grey.
+`pages/kaizenPageText.js`) — «help first», the operator's second verdict
+(2026-12-24). The first design («the road»: every active project a square on
+its phase, coloured by health) was shown on mock data and rejected — «I didn't
+like the design… make your own» — and is gone (`Road.jsx`).
+
+- **Two views**, `?v=list` (default) · `?v=analysis`, one `FilterPanel` for
+  both (kind · iteration · shift · leader · tracker, then state · phase ·
+  artifact).
+- **«Loyihalar»**: four `StatTile`s — the active projects with their split by
+  kind, then overdue · needs attention · ready, each its share of the active
+  ones as a bar; the last three are pressable filters and never move the page.
+  Under them **«Yordam kerak»** (`HelpBoard.jsx`): the projects that are
+  overdue or need attention as large cards, worst first, at most six (four
+  below xl, three on a phone) — the leader's face, the title, the days late as
+  the card's figure (or the reason, where it is not late), the phase strip and
+  how many artifacts are missing. It follows the scope filters only, so a
+  pressed tile leaves it standing. Then **the list** (`ProjectList.jsx`):
+  every project of the status picked (in work · completed · stopped — the
+  counts on the switch follow the same filters as the rows), trouble first,
+  searched, sorted by header, 20 a page; a table from xl up, below it a quiet
+  two-line row (two to a line on a tablet) — deliberately NOT the board's card,
+  so the first rows do not read as the board again.
+- **«Tahlil»** (`Analysis.jsx`), the active projects in scope: which phase they
+  are in (two roads, each bar split by kind), who holds how many (leader ·
+  tracker · shift, with how many need help), which artifacts are missing. A row
+  opens the list narrowed to it.
+- **One project** (`ProjectModal.jsx`): the leader and every reason, the dates,
+  each phase with its accepted / asked count and the artifacts it still owes,
+  the tasks as one split, the team, and the link into the Kaizen app.
+- **Colour.** A project's KIND is its identity hue everywhere (Kaizen purple,
+  production teal, Retail pink — `TYPE_COLOR`): its phase strip, its dot, its
+  bar segment. A STATUS colour appears only where somebody must act: overdue
+  red, needs attention yellow, ready green. «In work» and «not started» are
+  plain ink — 34 of 55 projects painted yellow made a yellow page.
+- **Two leaders in one field** (Retail writes names by hand, «A, B»): each is
+  counted and filtered as a person of their own (`kaizenUtil.peopleOf`, every
+  spelling split alike); a card draws the first one's face beside both names.
+- The page was judged on 72 demo projects of a local Kaizen app, never on the
+  live ones.
