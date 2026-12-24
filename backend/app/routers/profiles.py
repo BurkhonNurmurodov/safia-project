@@ -2752,19 +2752,13 @@ def admin_switch_role(payload: SwitchRolePayload, db: Session = Depends(get_db),
 
 # ── Admin: delete / unassign ──────────────────────────────────────────────────
 
-@router.delete("/admin/{ptype}/{pid}")
-def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
-                         db: Session = Depends(get_db),
-                         caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
-    """Delete one profile, taking its dependencies with it.
-
-    A leader profile that has ever filed a checklist cannot simply be dropped —
-    see the treatment table above `_purge_leader_profile`. When the delete would
-    destroy filed work, the first call answers 409 {"code": "confirm_required",
-    ...counts} and the caller re-sends it with ?confirm=1, so an admin is told
-    what the button costs BEFORE it costs it instead of after."""
-    _deny_admin_profile(caller, ptype)
-    admin_guard.guard_admin_profile(db, caller, ptype, pid)
+def delete_profile(db: Session, ptype: str, pid: int, *, confirm: bool = False,
+                   spare_leaders: bool = False) -> dict:
+    """The delete itself — the panel's button and the untied-profile job
+    (`services/untied_profiles.py`) both end here. Commits. Answers {"name",
+    "archived", "footprint"}: `archived` is None for a profile that is not a
+    unit. `spare_leaders` archives a unit that still has leader profiles in
+    place of taking them along. Refusals are the endpoint's HTTPExceptions."""
     if ptype not in PROFILE_TYPES:
         raise HTTPException(status_code=400, detail="Invalid profile type")
 
@@ -2772,25 +2766,17 @@ def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
         mgr = db.query(Manager).filter_by(id=pid).first()
         if not mgr:
             raise HTTPException(status_code=404, detail="Unit not found")
-        mgr_name = mgr.name
+        out = {"name": mgr.name, "archived": True, "footprint": {}}
         for r in _bound_role_rows(db, "supervisor", pid):
             _remove_role_row(db, r)
-        if _manager_has_data(db, pid):
+        led = db.query(RoleProfile).filter_by(role="leader", manager_id=pid)
+        if _manager_has_data(db, pid) or (spare_leaders and led.first()):
             mgr.archived = True   # history stays queryable; unit leaves pickers/dashboards
             db.commit()
             _links_changed()
-            alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.deleted",
-                            details=[("role", tv("role.supervisor")), ("profile", mgr_name)],
-                            changes=[("status", None, tv("v.archived"))])
-            action_log.enrich(
-                target_kind="profile", target_id=profile_key("supervisor", pid),
-                target_name=mgr_name, unit_id=pid, unit_name=mgr_name,
-                details=[("role", "supervisor"), ("profile", mgr_name)],
-                changes=[("status", None, "archived")],
-            )
-            return {"ok": True, "archived": True}
+            return out
         # No history: take the unit's leader profiles (and their bindings) along.
-        for lp in db.query(RoleProfile).filter_by(role="leader", manager_id=pid).all():
+        for lp in led.all():
             for r in _bound_role_rows(db, "leader", lp.id):
                 _remove_role_row(db, r)
             _purge_leader_profile(db, lp.id)
@@ -2819,24 +2805,8 @@ def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
             mgr.archived = True
             db.commit()
             _links_changed()
-            alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.deleted",
-                            details=[("role", tv("role.supervisor")), ("profile", mgr_name)],
-                            changes=[("status", None, tv("v.archived"))])
-            action_log.enrich(
-                target_kind="profile", target_id=profile_key("supervisor", pid),
-                target_name=mgr_name, unit_id=pid, unit_name=mgr_name,
-                details=[("role", "supervisor"), ("profile", mgr_name)],
-                changes=[("status", None, "archived")],
-            )
-            return {"ok": True, "archived": True}
-        alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.deleted",
-                        details=[("role", tv("role.supervisor")), ("profile", mgr_name)])
-        action_log.enrich(
-            target_kind="profile", target_id=profile_key("supervisor", pid),
-            target_name=mgr_name, unit_id=pid, unit_name=mgr_name,
-            details=[("role", "supervisor"), ("profile", mgr_name)],
-        )
-        return {"ok": True, "archived": False}
+            return out
+        return {**out, "archived": False}
 
     p = db.query(RoleProfile).filter_by(id=pid).first()
     if not p or p.role != ptype:
@@ -2865,20 +2835,39 @@ def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
     if ptype == "leader":
         _purge_leader_profile(db, pid)
     _purge_profile_key(db, ptype, pid)
-    p_name = p.name
+    out = {"name": p.name, "archived": None, "footprint": footprint}
     db.delete(p)
     db.commit()
     _links_changed()
+    return out
+
+
+@router.delete("/admin/{ptype}/{pid}")
+def admin_delete_profile(ptype: str, pid: int, confirm: bool = False,
+                         db: Session = Depends(get_db),
+                         caller: dict = Depends(require_cap(CAP_PROFILES_MANAGE))):
+    """Delete one profile, taking its dependencies with it.
+
+    A leader profile that has ever filed a checklist cannot simply be dropped —
+    see the treatment table above `_purge_leader_profile`. When the delete would
+    destroy filed work, the first call answers 409 {"code": "confirm_required",
+    ...counts} and the caller re-sends it with ?confirm=1, so an admin is told
+    what the button costs BEFORE it costs it instead of after."""
+    _deny_admin_profile(caller, ptype)
+    admin_guard.guard_admin_profile(db, caller, ptype, pid)
+    res = delete_profile(db, ptype, pid, confirm=confirm)
+    name, archived = res["name"], res["archived"]
+    unit = {"unit_id": pid, "unit_name": name} if ptype == "supervisor" else {}
     alert_grant_use(db, caller, CAP_PROFILES_MANAGE, "profile.deleted",
-                    details=[("role", tv("role." + ptype)), ("profile", p_name)])
-    log_details = [("role", ptype), ("profile", p_name)]
-    if ptype == "leader":
-        log_details += [(k, v) for k, v in footprint.items() if v]
+                    details=[("role", tv("role." + ptype)), ("profile", name)],
+                    changes=[("status", None, tv("v.archived"))] if archived else None)
     action_log.enrich(
-        target_kind="profile", target_id=profile_key(ptype, pid),
-        target_name=p_name, details=log_details,
+        target_kind="profile", target_id=profile_key(ptype, pid), target_name=name,
+        details=[("role", ptype), ("profile", name)]
+                + [(k, v) for k, v in res["footprint"].items() if v],
+        **unit, **({"changes": [("status", None, "archived")]} if archived else {}),
     )
-    return {"ok": True}
+    return {"ok": True} if archived is None else {"ok": True, "archived": archived}
 
 
 class UnassignPayload(BaseModel):

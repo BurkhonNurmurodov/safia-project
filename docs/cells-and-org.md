@@ -330,7 +330,9 @@ v4.502.0): «If the leader is resigned or got fired, it comes from verifix».
   `/api/profiles/admin/list` serves `ended_on` on every leader.
 - **Not covered**: a leader Verifix does not know by name (an «o'rnida» with
   another spelling, a namesake pair) is never ended — tie them on «Verifix
-  sinxron», or delete; brigadirs and other roles stay queue items
+  sinxron», or delete (untied, they are deleted by themselves after 7 days
+  since 2026-12-24 — `docs/verifix.md`, «A profile with no Verifix tie is
+  deleted»); brigadirs and other roles stay queue items
   (`unit_dismissed`, `profile_dismissed`); the header search, the /cells leader
   filter and «Liderlar KPI» still list an ended leader.
 

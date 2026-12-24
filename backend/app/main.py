@@ -1092,6 +1092,10 @@ async def lifespan(app: FastAPI):
     # (services/med_notice.py, mirrored).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     run(register_med_notice_jobs)
+    # A profile with no Verifix tie: watched every 5 minutes, deleted after 7
+    # days, the admins warned at 09:00 (services/untied_profiles.py, mirrored).
+    from app.services.untied_profiles import register_jobs as register_untied_profile_jobs
+    run(register_untied_profile_jobs)
     # «Nomzodlarni baholash»: the candidates' exam warnings
     # (services/assessment_notice.py, mirrored).
     from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs

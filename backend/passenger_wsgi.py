@@ -1234,6 +1234,9 @@ try:
     # «Tibbiy ko'rik» at the start of each shift (mirrors main.py).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     register_med_notice_jobs()
+    # A profile with no Verifix tie is deleted after 7 days (mirrors main.py).
+    from app.services.untied_profiles import register_jobs as register_untied_profile_jobs
+    register_untied_profile_jobs()
     from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
     register_assessment_notice_jobs()
     # «Oshxona» history: a year of attendance counts from Verifix (mirrors main.py).
