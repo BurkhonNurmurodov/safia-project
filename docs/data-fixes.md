@@ -1778,3 +1778,63 @@ every live lesson and every picked material that at least one shift manager is
 on (read on 23 Dec: 9 lessons, 6 materials, so their guides too). Reading only,
 no `page.admin.education`; nobody is messaged. A lesson published later reaches
 it only if it is picked there, as with everybody.
+
+## Camera proofs stamped at the day's first second, re-judged by arrival (`startup.camera_clock_rejudge_dec24`, 2026-12-24)
+
+Until v4.1016.1 the camera page could start on a session remembered from an
+earlier shift; the server refused the day-old time it claimed and wrote the
+checklist day's first second instead — 17:00:00, 00:00:00, Almaty's 12:00:00
+(`docs/checklist-camera.md`, «The clock»). One read of production found 36
+such photos. 28 of their proofs stood refused `date_mismatch`; on 13 an
+objection had been approved, and on 15 nobody had ruled. The operator:
+«Re-judge the 15» — by each photo's real arrival time, the date refusal cleared
+only where that time is inside the task's window.
+
+`services/proof_clock_fix.rejudge`, run once over the 36 photo ids:
+
+- **Which rows it moves it decides itself**, row by row: a photo still stamped
+  at its day's floor (`floor_stamped` — the stored time is the floor, it
+  arrived ≥ 120 s later, and the phone's clock at the shutter was further ahead
+  still), whose OWN checklist's verdict is refused `date_mismatch`, and which
+  no person ruled on. The read matched a photo to its verdict by leader, day
+  and task, and a leader with several cells files several checklists a day —
+  the step matches by the photo's own checklist, so its count is the true one.
+- **The photo's judged time becomes its arrival** (`captured_at` =
+  `received_at`, `deferred` off) — what `leader_proof.settle_clock` writes for
+  such a claim since the fix. `stamp`, the text burnt into the picture, is
+  left: nothing can change the picture, and the two disagreeing on these rows
+  is the truth about them. The proof viewer therefore still shows the old
+  burnt line on these photos.
+- **The platform's own date rule answers again**: the verdict's `clocks` are
+  rebuilt from the roll and `leader_ai.sync_date_flags(review_ids=…,
+  commit=False)` re-derives the date flags under the rule the day was filed
+  under (eras, moved shifts, temporary hours). Inside the window →
+  `date_mismatch` goes, and with no other flag the verdict is `ok` and the task
+  counts. Outside it → the refusal stands, now for a true reason. Another flag
+  (`not_proven`) is the AI's and stays.
+- **`resolution` is never written** — no person looked, and an approval there
+  would count as the AI being wrong in the calibration figures, when it was the
+  clock.
+- **Left alone, and counted in the report**: a verdict with a resolution, a
+  task under an admin's «done / not done», an objection a person already
+  settled (a brigadir's refusal included) — and every proof that PASSED: a
+  floor inside the window cost nothing, and moving its time could only take a
+  passed task away.
+- **Open objections**: on a verdict the re-derive cleared, the objection is
+  closed as approved by «Tizim · kamera soati tuzatildi (24.12)» with the
+  reason in its chat; where the verdict still stands (another flag, or a real
+  time outside the window) it stays open and gets one chat line saying what
+  the real time was.
+
+One transaction with its flag `oneshot:camera_clock_rejudge_dec24`, whose value
+keeps every row's old and new time, flags before and after and the objections
+it touched — the way back. After it: every kept answer is dropped
+(`kept_answer.forget_all`), one Jurnal row per re-judged proof
+(`checklist.proof_clock_rejudged`), one admin report naming each. **Nobody else
+is messaged** — no leader, no brigadir. A verdict is read live wherever a
+checklist is scored, so these leaders' October–December figures move the moment
+it runs.
+
+`tests/test_proof_clock_rejudge.py` — inside / outside the window, another
+flag, each kind of row it leaves, both objection outcomes, a second run that
+finds nothing.

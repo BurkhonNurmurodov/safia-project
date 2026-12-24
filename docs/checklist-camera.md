@@ -127,8 +127,11 @@ SERVER's; the phone never authors it.
         inside their 03:00–05:00 windows. Verdicts: 28 of the 35 refused
         `date_mismatch` (4 of them `not_proven` too), 5 passed, 2 the AI never
         answered; of the 28, 13 objections were approved, 4 wait with the
-        brigadir and 11 have no objection filed. **None was changed — what
-        becomes of the 15 still standing is the operator's ruling.**
+        brigadir and 11 have no objection filed. **The 15 still standing were
+        re-judged by each photo's arrival time on the operator's word, the
+        same day** — `startup.camera_clock_rejudge_dec24`, the record is in
+        `docs/data-fixes.md`; the 13 approved, the 5 that passed and the 2
+        unanswered were left as they were.
       - **A page clock minutes behind — 433 photos, 386 proofs, 79 leaders**,
         from 28 Aug 2026 on and half of them before 16 Oct, so NOT the kept
         answers: a page that slept, or was left and entered again. 286 ran

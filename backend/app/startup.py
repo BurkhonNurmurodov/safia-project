@@ -16844,6 +16844,108 @@ def _task4_give_back(flag: str, entries: tuple, *, title: str, by: str, reason: 
         db.close()
 
 
+# 24 Dec — the camera proofs a stale page clock stamped at the day's first
+# second (docs/checklist-camera.md «The clock», fixed in v4.1016.1). One read
+# of production found 36 such photos — listed here; 28 of their proofs were
+# refused «date_mismatch», and on 15 of those nobody had ruled. The operator:
+# «Re-judge the 15» — by each photo's real arrival time, the date refusal
+# cleared only where that time is inside the task's window. All 36 rows are
+# named and `proof_clock_fix.rejudge` picks the standing refusals itself: it
+# checks each row again, moves only a proof still refused for its date that
+# no person ruled on, and lets the date rule answer. A proof that passed, one
+# whose objection was approved and one the AI never answered are left as they
+# are. (The list is the 36 and not the 15 because a leader with several cells
+# files several checklists a day, and the read matched a photo to its verdict
+# by leader, day and task.) Once.
+CAMERA_CLOCK_FLAG = "oneshot:camera_clock_rejudge_dec24"
+CAMERA_CLOCK_PHOTOS = (
+    46045, 46240, 64758, 65231, 66053, 66167, 66792, 68479, 69189, 69631, 72170, 72276,
+    72664, 72902, 74205, 74206, 74322, 75194, 76850, 81435, 82390, 82489, 84657, 85001,
+    86473, 87118, 88353, 88772, 89011, 89800, 90731, 91066, 91093, 92320, 92749, 92839)
+CAMERA_CLOCK_BY = "Tizim · kamera soati tuzatildi (24.12)"
+
+
+def camera_clock_rejudge_dec24() -> None:
+    import json
+
+    from app.services import action_log, kept_answer, leader_tasks, proof_clock_fix as fix
+
+    title = "Kamera soati: kun boshi muhrli rasmlar kelgan vaqti bo'yicha qayta baholandi"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": CAMERA_CLOCK_FLAG})
+        if db.query(AppSetting).filter_by(key=CAMERA_CLOCK_FLAG).first():
+            db.rollback()
+            return
+        out = fix.rejudge(db, CAMERA_CLOCK_PHOTOS, by=CAMERA_CLOCK_BY)
+        db.add(AppSetting(key=CAMERA_CLOCK_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "rows": out}, ensure_ascii=False)))
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] {CAMERA_CLOCK_FLAG} failed: {exc}")
+        _dm_report("fail", title, error=exc)
+        return
+    finally:
+        db.close()
+
+    # The verdicts moved under every kept answer that scores them.
+    try:
+        kept_answer.forget_all()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[startup] {CAMERA_CLOCK_FLAG}: kept answers not dropped: {exc}")
+
+    moved = [r for r in out if r.get("state") in (fix.CLEARED, fix.DATE_CLEARED, fix.STANDS)]
+    rows = []
+    for r in moved:
+        st = r["state"]
+        head = f"{r['day'][8:]}.{r['day'][5:7]} · №{leader_tasks.task_no(r['task'])} · rasm {fix.hm(r['now'])} da kelgan"
+        obj = r.get("objections")
+        who = " ".join(str(r["leader"]).split()[:2])     # surname + name: 28 lines must fit one message
+        if st == fix.CLEARED:
+            rows.append(("✅", who, head + " — hisobga qaytdi" + (" · e'tiroz yopildi" if obj else "")))
+        elif st == fix.DATE_CLEARED:
+            rows.append(("🟡", who, head + " — sana sababi olib tashlandi, boshqa sabab qoldi"
+                         + (" · e'tirozga izoh" if obj else "")))
+        else:
+            rows.append(("⛔", who, head + " — bu ham oynadan tashqarida, rad etish qoldi"
+                         + (" · e'tirozga izoh" if obj else "")))
+        try:
+            action_log.record_system(
+                "leader_review", "checklist.proof_clock_rejudged",
+                target_kind="task", target_id=r.get("ref"),
+                details=[("leader", r.get("leader")), ("date", r.get("day")),
+                         ("task", f"#{leader_tasks.task_no(r['task'])}"),
+                         ("stamp", fix.hm(r["was"])), ("received", fix.hm(r["now"])),
+                         ("flags_before", ", ".join(r.get("before") or []) or None),
+                         ("verdict", ", ".join(r.get("after") or []) or "ok")],
+                reason="Kamera sahifasi eski soatni ko'rsatgan: rasm kelgan vaqti bo'yicha "
+                       "qayta baholandi (one-shot 2026-12-24)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[startup] {CAMERA_CLOCK_FLAG}: register row skipped: {exc}")
+    left = {}
+    for r in out:
+        if r not in moved:
+            left[r.get("state")] = left.get(r.get("state"), 0) + 1
+    for st, icon, label in ((fix.RULED, "✋", "Bahoni odam qo'ygan — tegilmadi"),
+                            (fix.NOT_REFUSED, "➖", "Sana bo'yicha rad etilmagan — tegilmadi"),
+                            (fix.NO_REVIEW, "➖", "Baholanmagan — tegilmadi"),
+                            (fix.NOT_FLOOR, "🔎", "Kun boshi muhri emas — tegilmadi"),
+                            (fix.GONE, "🔎", "Rasm topilmadi")):
+        if left.get(st):
+            rows.append((icon, label, f"{left[st]} ta"))
+    cleared = sum(1 for r in moved if r["state"] == fix.CLEARED)
+    print(f"[startup] {CAMERA_CLOCK_FLAG}: {len(moved)} re-judged, {cleared} cleared, "
+          f"{len(out) - len(moved)} left")
+    _dm_report("ok", title,
+               status=f"{len(moved)} ta vazifa qayta baholandi · {cleared} tasi hisobga qaytdi",
+               rows=rows or [("➖", "Hech narsa", "ro'yxatdagi rasmlar topilmadi")],
+               notes=[("ℹ️", "Kamera sahifasi eski seansdan boshlanib, bir kun oldingi vaqtni yuborgan; "
+                             "server uni kunning birinchi soniyasi bilan almashtirgan (v4.1016.1 da "
+                             "tuzatildi). Rasmning hisobdagi vaqti endi uning serverga kelgan vaqti; "
+                             "rasm ustidagi yozuv o'zgarmadi. Liderlarga xabar yuborilmadi.")])
+
+
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
 # from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
 # for their units: a 27 Nov row the copy's own transaction stamped (its

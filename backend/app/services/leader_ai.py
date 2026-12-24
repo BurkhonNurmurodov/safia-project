@@ -3395,9 +3395,17 @@ def expected_text(date: str, shift: int | None, win: tuple[str, str] | None,
     return f"{lo} — {hi}"
 
 
-def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
+def sync_date_flags(db: Session, task_ids: list[int] | None = None, *,
+                    review_ids: list[int] | None = None,
+                    commit: bool = True) -> int:
     """Re-derive every written verdict's DATE flags from its stored clocks and
     the window in force now. Returns how many rows changed; commits once.
+
+    `review_ids` narrows the pass to those verdicts and `commit=False` leaves
+    the transaction to the caller — for a repair that corrected a few rows'
+    stored clocks and must land with their re-derived answer or not at all
+    (`services/proof_clock_fix`, 2026-12-24). The rule is this one function
+    either way; nothing about HOW a row is judged changes with them.
 
     The date verdict has exactly EIGHT inputs — the clocks (frozen at review
     time), the report's day, its SHIFT (which decides the date the window's own
@@ -3445,6 +3453,8 @@ def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
                  LeaderAiReview.resolution.is_(None)))
     if task_ids:
         q = q.filter(LeaderAiReview.task_id.in_(task_ids))
+    if review_ids is not None:
+        q = q.filter(LeaderAiReview.id.in_([int(i) for i in review_ids]))
     rows = q.all()
     if not rows:
         return 0
@@ -3510,7 +3520,7 @@ def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
         rev.flags = flags
         rev.status = "flagged" if flags else "ok"
         changed += 1
-    if changed:
+    if changed and commit:
         db.commit()
     return changed
 
