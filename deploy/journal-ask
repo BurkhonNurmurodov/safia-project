@@ -1,0 +1,12 @@
+# A window of the service's journal, printed ONCE into the job log of the
+# deploy whose commit changes this file (deploy/journal_window.py; the record is
+# docs/server-operations.md, «The journal through a deploy»).
+#
+# Times are UTC (Tashkent − 5 h), «YYYY-MM-DD HH:MM», at most 6 hours apart.
+# grep   — optional regular expression a line's message must match
+# frames — `keep` prints tracebacks whole (their `File …` frames are dropped otherwise)
+# max    — lines printed, 1500 by default, 4000 at most
+#
+# The evening of 23 Dec 2026: nothing answered from 19:20 to 19:48 Tashkent.
+since: 2026-12-23 14:17
+until: 2026-12-23 14:52
