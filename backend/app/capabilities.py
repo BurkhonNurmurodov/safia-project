@@ -237,7 +237,7 @@ ADMIN_TABS = (
     "attendance", "production", "broadcast", "orgchart", "permissions",
     "idleowners", "verifixsync", "data", "aikeys", "tasker", "hub", "sdpanel",
     "attest", "trello", "notiontracker", "ovens", "logs", "lostworkers", "translations",
-    "test-profiles", "dbdump", "mail",
+    "test-profiles", "dbdump", "mail", "techcalls",
 )
 
 # Pages with admin-only powers inside them. `idle-solutions` is no page key
@@ -248,7 +248,7 @@ ADMIN_PAGES = (
     "idle-cell", "arc", "live", "ontime", "kelish", "leaders-kpi",
     "education", "assessment", "people",
     "plan-requests",     # «Reja o'zgarishlari» — take a plan change back
-    "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks",
+    "container-flow", "idle-solutions", "defects", "audits", "technologists", "brak", "hub-tasks", "tech-call",
     "leaderboard",       # «Brigadirlar reytingi» — its scoring rule («Ball qoidasi»)
     "equipment-clean",   # «Uskunalar tozaligi» — the machines' round times («Raund vaqtlari»)
     "telegram-claude",   # «Telegram → Claude» — the platform's Telegram API application

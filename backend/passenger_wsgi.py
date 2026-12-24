@@ -1241,6 +1241,9 @@ try:
     register_untied_profile_jobs()
     from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
     register_assessment_notice_jobs()
+    # «Texnolog chaqirish»: owed sends and open calls' polls (mirrors main.py).
+    from app.services.tech_calls import register_jobs as register_tech_call_jobs
+    register_tech_call_jobs()
     # «Oshxona» history: a year of attendance counts from Verifix (mirrors main.py).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
     register_kitchen_history_jobs()

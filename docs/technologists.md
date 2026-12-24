@@ -424,3 +424,73 @@ edges, `warmer`, the last reading per viewer, `stale`, the past keeps its
 range, the report, deletion), `test_the_rooms_are_seeded_one_by_one_with_their_photos`
 (over every `SEED` room: a room appended later is made where the earlier ones
 were seeded; a refused photo is retried; a removed room is not put back).
+
+## «Texnolog chaqirish» — a leader calls a technologist (`/tech-call`, 2026-12-22)
+
+A cell LEADER asks for a technologist to come to their cell. The call goes to
+the Technologists module («Safia DNA», its owner's CALLS_API.md /
+CALLS_API_OPENAPI.md, 22 Dec 2026), which picks the technologist itself (the
+cell's technologist on the requester's shift), tells them in its app and bot,
+and reports every change back. **We never pick or name a technologist before
+their system assigns one** (the operator: «Only who they assign») — our own
+«Texnologlar biriktiruvi» is not used to route a call, and the module's
+`/calls/cells/{code}` technologist list is neither shown nor stored. Their bot
+never writes to the requester, so telling the leader is ours.
+
+- **Who calls** (the operator): leaders of the **Uchtepa** plant, for their own
+  live cells (`tech_calls.callable_cells`; the plant matched by name, the
+  container-flow way). Almaty is out — the module takes Uzbek phones only. Page
+  key `tech-call`, leaders by default; its admins (`page.admin.tech-call`) see
+  every caller's calls and may call for any Uchtepa cell with a leader (the
+  owner's acceptance checklist is run from our form). A test profile never
+  sends (`ValueError("test_world")`).
+- **The form**: the cell (each with the code the module knows it by — or
+  disabled «not in the module»), the shift (the unit's, else the module's
+  current one; editable), the direction (from `GET /calls/form`, cached an
+  hour, each with its own hue on the page), the product (one tap from the
+  cell's products, `GET /calls/cells/{code}`, never cached), the problem, the
+  phone (the last call's, else the Telegram account's; Uzbek only), urgency
+  and up to 5 photos (shrunk to 1600 px JPEG on the phone). The name sent is
+  the profile's. A confirm before sending — the module has no cancel or edit.
+- **Cell codes**: the module's list drops our leading zero (811 vs 0811).
+  `match_code` sends its spelling — exact, else the ONE cell equal without
+  leading zeros; none → the cell cannot call (its 404 would only fail later).
+- **Sending** (`services/tech_calls.py`): a `tech_calls` row is written
+  FIRST; `external_id` = «IMS-<id>» and every retry repeats it, so the module
+  never makes two calls. 201/200 → sent; 401/403/404/422 → failed, never resent
+  unchanged; a timeout, network error or 5xx → the request that made the
+  call tried ONCE (the leader never waits on retries), then the minute job
+  `tech-calls` tries again after 10 s, 60 s and every 5 min (nine tries, about
+  half an hour), then failed with a DM; «Qayta yuborish» on the card sends
+  again with the same id. A row is written with its next try a minute ahead,
+  so a call caught mid-send by a deploy swap is still sent. A refused call
+  (401/403/404/422) shows its refusal, no resend button.
+- **Leaders call only through PRODUCTION** (`open_to`): on the owner's test
+  server — where no cell has a technologist — only the page's admins call,
+  to run the owner's checklist; leaders see «not connected» until the card is
+  switched to production.
+- **Status**: the module's callback `POST /api/ext/tech-calls/v1/callback`
+  (`X-Callback-Secret`, compared in constant time, 403 otherwise; saved, then
+  200 at once, the DMs after) — the newest `at` wins, an older or repeated
+  event changes nothing. The minute job also polls `GET /calls/api/{id}` for
+  open calls: every minute without a callback secret, every 10 minutes beside
+  callbacks, for 14 days. Each change after the first answer DMs the leader and
+  rings the bell (`tech_call_assigned` / `_reassigned` / `_started` / `_done`
+  / `_reopened`, `_failed`; category «other»), with the technologist's note.
+- **Photos**: within an hour of the send, up to 5, through our server to
+  `POST /calls/{token}/photos` (JPEG/PNG/WEBP, re-encoded to JPEG ≤ 1600 px by
+  Pillow); shown back through `GET /api/tech-call/{id}/photos/{pid}`.
+- **The connection card** «Texnologlar API» `/panel/techcalls` (admin tab
+  `techcalls`): the server — test (`dna-api.jtrent77.fyi`) or production
+  (`dna.safiacorporate.uz/api/v1/tech`), FIXED addresses — and per server its
+  `tk_…` key and callback secret, sealed and shown (the Tasker ruling); the
+  callback address and the functions to ask the owner to open (`calls:create ·
+  calls:urgent · calls:photos · calls:read · calls:callback`) ready to copy;
+  the check reads the public form, sends an EMPTY body with the key (422 =
+  the key works, nothing is created) and lists our cells the module lacks.
+  On 22 Dec 2026 the test server knew 352 cells, none with a technologist, and
+  lacked 0612, 0820, 1911, 4811, 6611, 6621, 6711, 6831, 8411, 8421 of ours;
+  production did not yet answer `POST /calls/api` (405).
+- Files: `services/tech_calls.py`, `routers/tech_call.py`, `models.TechCall`,
+  `pages/TechCall.jsx` + `techCallText.js`, `pages/admin/TechCallsSettings.jsx`
+  + `techCallsText.js`, `tests/test_tech_calls.py`.

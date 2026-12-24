@@ -780,6 +780,50 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "ru": ("Бригадиру пришло меньше: {hour}", "{name} | Пришло: {counts}"),
         "en": ("A brigadir received fewer: {hour}", "{name} | Arrived: {counts}"),
     },
+    # «Texnolog chaqirish» (services/tech_calls.py, 2026-12-22): to the leader
+    # who called, as the Technologists module reports the call moving on (its
+    # bot never writes to the requester). `name` = the technologist, `note` =
+    # what they wrote with the change, already «\n«…»» or "".
+    "tech_call_assigned": {
+        "uz": ("Texnolog biriktirildi — {cell}", "{name} chaqiruvingizni oldi.{note}"),
+        "uz_cyrl": ("Технолог бириктирилди — {cell}", "{name} чақирувингизни олди.{note}"),
+        "ru": ("Технолог назначен — {cell}", "{name} принял(а) ваш вызов.{note}"),
+        "en": ("Technologist assigned — {cell}", "{name} took your call.{note}"),
+    },
+    "tech_call_reassigned": {
+        "uz": ("Texnolog almashdi — {cell}", "Chaqiruvingiz endi {name}da.{note}"),
+        "uz_cyrl": ("Технолог алмашди — {cell}", "Чақирувингиз энди {name}да.{note}"),
+        "ru": ("Технолог сменился — {cell}", "Ваш вызов теперь у: {name}.{note}"),
+        "en": ("Technologist changed — {cell}", "Your call is now with {name}.{note}"),
+    },
+    "tech_call_started": {
+        "uz": ("Texnolog ishga kirishdi — {cell}", "{name} chaqiruvingizni boshladi.{note}"),
+        "uz_cyrl": ("Технолог ишга киришди — {cell}", "{name} чақирувингизни бошлади.{note}"),
+        "ru": ("Технолог приступил — {cell}", "{name} взял(а) вызов в работу.{note}"),
+        "en": ("Technologist on it — {cell}", "{name} started on your call.{note}"),
+    },
+    "tech_call_done": {
+        "uz": ("Chaqiruv yakunlandi — {cell}", "{name} chaqiruvni yakunladi.{note}"),
+        "uz_cyrl": ("Чақирув якунланди — {cell}", "{name} чақирувни якунлади.{note}"),
+        "ru": ("Вызов завершён — {cell}", "{name} завершил(а) вызов.{note}"),
+        "en": ("Call finished — {cell}", "{name} finished your call.{note}"),
+    },
+    "tech_call_reopened": {
+        "uz": ("Chaqiruv qayta ochildi — {cell}", "Chaqiruv yana ochiq.{note}"),
+        "uz_cyrl": ("Чақирув қайта очилди — {cell}", "Чақирув яна очиқ.{note}"),
+        "ru": ("Вызов открыт снова — {cell}", "Вызов снова в работе.{note}"),
+        "en": ("Call reopened — {cell}", "The call is open again.{note}"),
+    },
+    "tech_call_failed": {
+        "uz": ("Chaqiruv yuborilmadi — {cell}",
+               "Texnologlar tizimi javob bermadi. Sahifada «Qayta yuborish»ni bosing."),
+        "uz_cyrl": ("Чақирув юборилмади — {cell}",
+                    "Технологлар тизими жавоб бермади. Саҳифада «Қайта юбориш»ни босинг."),
+        "ru": ("Вызов не отправлен — {cell}",
+               "Система технологов не ответила. Нажмите на странице «Отправить снова»."),
+        "en": ("Call not sent — {cell}",
+               "The technologists' system did not answer. Press «Send again» on the page."),
+    },
     "container_ask_due": {
         "uz": ("Konteyner so'rash vaqti: {hour}", "{counts} | Logistikaga {due} gacha"),
         "uz_cyrl": ("Контейнер сўраш вақти: {hour}", "{counts} | Логистикага {due} гача"),

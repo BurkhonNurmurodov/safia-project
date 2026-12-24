@@ -7916,3 +7916,48 @@ class MedNoticeSend(Base):
     day = Column(Date, nullable=False, index=True)
     listed = Column(Integer, nullable=False, server_default="0")
     at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TechCall(Base):
+    """One call for a technologist, sent by a cell leader to the Technologists
+    module («Safia DNA», `POST /calls/api` — services/tech_calls.py,
+    docs/technologists.md «Texnolog chaqirish»). The row is written BEFORE the
+    send, so its `external_id` («IMS-<id>») is what every retry repeats and the
+    module never makes a second call. The module picks the technologist; what
+    it answered (status, who, note) is kept here as its callbacks and our polls
+    report it — the newest `event_at` wins."""
+    __tablename__ = "tech_calls"
+
+    id = Column(Integer, primary_key=True)
+    external_id = Column(String(64), unique=True, nullable=True)
+    env = Column(String(8), nullable=False)                 # «test» | «prod» — the server it went to
+    profile_key = Column(String(40), nullable=False, index=True)   # who called
+    cell_id = Column(Integer, nullable=True, index=True)
+    cell_code = Column(String(60), nullable=False)          # ours (cells.verifix_code)
+    sent_cell = Column(String(60), nullable=True)           # the code the module knows it by
+    direction = Column(String(40), nullable=False)          # the module's direction code
+    direction_names = Column(JSONB, nullable=True)          # {ru, uz, en} as the module named it
+    shift_number = Column(Integer, nullable=False)
+    problem = Column(Text, nullable=False)
+    product = Column(String(300), nullable=True)
+    urgent = Column(Boolean, nullable=False, server_default="false", default=False)
+    requester_name = Column(String(120), nullable=False)
+    requester_phone = Column(String(30), nullable=False)
+    # The send: pending (not yet / retrying) · sent · failed (refused or given up).
+    send_state = Column(String(10), nullable=False, server_default="pending", default="pending")
+    send_error = Column(String(300), nullable=True)
+    tries = Column(Integer, nullable=False, server_default="0", default=0)
+    next_try_at = Column(DateTime(timezone=True), nullable=True)
+    # What the module answered.
+    token = Column(String(80), nullable=True)
+    status = Column(String(16), nullable=True)              # todo · in_progress · done
+    technologist = Column(JSONB, nullable=True)             # {id, given_name, family_name} or null
+    note = Column(Text, nullable=True)
+    status_url = Column(String(300), nullable=True)
+    photo_ids = Column(JSONB, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    event_at = Column(DateTime(timezone=True), nullable=True)    # the newest change applied
+    polled_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    sent_at = Column(DateTime(timezone=True), nullable=True)

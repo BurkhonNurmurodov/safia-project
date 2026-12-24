@@ -1102,6 +1102,10 @@ async def lifespan(app: FastAPI):
     # (services/assessment_notice.py, mirrored).
     from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
     run(register_assessment_notice_jobs)
+    # «Texnolog chaqirish»: sends still owed and the open calls' polls, every
+    # minute (services/tech_calls.py, mirrored).
+    from app.services.tech_calls import register_jobs as register_tech_call_jobs
+    run(register_tech_call_jobs)
     # «Oshxona» history: a year of the factory's attendance as counts, read
     # from Verifix a week at a time, then each new day (mirrored).
     from app.services.kitchen_history import register_jobs as register_kitchen_history_jobs
@@ -2103,6 +2107,12 @@ from app.routers import learn_attest as learn_attest_router  # noqa: E402
 app.include_router(learn_attest_router.router)
 from app.routers import attestation as attestation_router  # noqa: E402
 app.include_router(attestation_router.router)
+# «Texnolog chaqirish» (docs/technologists.md): a leader calls a technologist
+# through the Technologists module's API; its callback and the card «Texnologlar API».
+from app.routers import tech_call as tech_call_router  # noqa: E402
+app.include_router(tech_call_router.router)
+app.include_router(tech_call_router.ext)
+app.include_router(tech_call_router.admin)
 # «Telegram → Claude» (2026-12-18, docs/telegram-claude.md): a person's own
 # Telegram account used by Claude through an MCP connector — the page's API,
 # the OAuth server claude.ai signs in through, and the MCP endpoint itself.

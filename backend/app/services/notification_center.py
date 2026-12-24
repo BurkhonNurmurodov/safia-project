@@ -116,6 +116,8 @@ _PREFIX = (
     ("assessment_notice_", "learning"),
     # «Tibbiy ko'rik»'s shift-start lists (services/med_notice.py, 2026-12-21).
     ("med_check_", "medical"),
+    # «Texnolog chaqirish»: a leader's call moving on (services/tech_calls.py).
+    ("tech_call_", "other"),
 )
 
 

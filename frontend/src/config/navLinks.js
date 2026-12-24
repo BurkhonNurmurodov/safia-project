@@ -9,7 +9,7 @@ import {
   Cpu, Crown, Factory, FileBarChart, Fingerprint, FlaskConical, Gauge, Gavel, Goal,
   GraduationCap, Grid3x3, IdCard, KeyRound, Lightbulb, LayoutDashboard, LayoutGrid, ListChecks, ListTodo, Medal, MessageSquarePlus,
   MessageSquareWarning, MonitorDot, Network, Package, ScanSearch, PackageCheck, PlaySquare, ScanFace, Settings, ShieldAlert, Sparkles, Stethoscope, Sun, Target,
-  ScrollText, Send, Split, Mail, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, Hammer, SprayCan, createLucideIcon,
+  ScrollText, Send, Split, Mail, SquareKanban, PackageX, ReceiptText, ShieldCheck, ThermometerSnowflake, NotebookTabs, FileSpreadsheet, Archive, Siren, ChartColumn, Refrigerator, Snowflake, Microscope, TestTubes, MapPin, CookingPot, Timer, Trophy, Truck, UserCheck, Users, CalendarDays, TrendingUp, UsersRound, Waypoints, Wrench, PhoneCall, Hammer, SprayCan, createLucideIcon,
 } from "lucide-react";
 import { ADMIN_NAV, ADMIN_GROUPS, adminPage } from "./adminNav";
 import { idleSolutionsRoles } from "./idleSolutions";
@@ -258,6 +258,10 @@ export const ALL_LINKS = [
   // which cell — the same page key, an eighth screen (pages/technologists/
   // TechCells.jsx, routers/tech_cells.py).
   { to: "/technologists/cells", page: "technologists", key: "nav.techCells", icon: Waypoints, group: "technologists" },
+  // «Texnolog chaqirish» (2026-12-22): a cell leader calls a technologist —
+  // sent to the Technologists module, which picks who comes (pages/TechCall.jsx,
+  // routers/tech_call.py). Its own page key, leaders by default.
+  { to: "/tech-call", page: "tech-call", key: "nav.techCall", icon: PhoneCall, group: "technologists" },
   // «Ta'lim» — video lessons published to profiles. First entry in its own
   // group: training is neither production data nor a register, and the group is
   // where the rest of it (courses, tests) will land.
@@ -420,5 +424,6 @@ export const LEADER_PHONE_JOBS = [
   { id: "grafik",     to: "/kelish",                          page: "kelish",        icon: UserCheck,         hue: "#14b8a6", light: "#0d9488" },
   { id: "kutish",     to: "/idle-cell",                       page: "idle-cell",     icon: Timer,             hue: "#a855f7", light: "#9333ea" },
   { id: "natijam",    to: "/leaders",       tab: "monitor",   page: "leaders",       icon: Trophy,            hue: "#ec4899", light: "#db2777" },
+  { id: "texnolog",   to: "/tech-call",                       page: "tech-call",     icon: PhoneCall,         hue: "#6366f1", light: "#4f46e5" },
 ];
 export const LEADER_PHONE_QUIET = ["/leaders-kpi", "/concerns", "/tasks", "/education", "/exam"];

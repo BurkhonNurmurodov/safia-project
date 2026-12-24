@@ -97,6 +97,7 @@ export const PAGES = [
   { key: "telegram-claude", route: "/telegram-claude", labelKey: "nav.telegramClaude" },
   { key: "mailing", route: "/mailing", labelKey: "nav.mailing" },
   { key: "med-check", route: "/med-check", labelKey: "nav.medCheck" },
+  { key: "tech-call", route: "/tech-call", labelKey: "nav.techCall" },
   { key: "tasker-results", route: "/tasker-results", labelKey: "nav.taskerResults" },
   { key: "technologists", route: "/technologists", labelKey: "apps.technologists" },
   { key: "tg-user", route: "/tg-user", labelKey: "nav.tgUser", noLanding: true },  // needs an id: never a landing page
@@ -160,6 +161,9 @@ export const DEFAULT_PAGE_ACCESS = {
   // «Tibbiy ko'rik» — when each worker must go for the medical check
   // (2026-12-21, docs/med-check.md). Every production role, on their own reach.
   "med-check": ["top-manager", "shift-manager", "supervisor", "leader"],
+  // «Texnolog chaqirish» — a cell leader calls a technologist (2026-12-22,
+  // docs/technologists.md). Leaders; its admins (`page.admin.tech-call`) too.
+  "tech-call": ["leader"],
   attestation: [],
   // «Tasker natijalari» — a Tasker department's КРУ score over a month.
   // Every production role from 2026-12-08, each on their own scope.

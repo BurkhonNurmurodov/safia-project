@@ -29,6 +29,7 @@ export const ADMIN_PAGES = {
   sdpanel:       lazyWithReload(() => import("./SdPanelSettings")),
   attest:        lazyWithReload(() => import("./AttestSettings")),
   mail:          lazyWithReload(() => import("./MailSettings")),
+  techcalls:     lazyWithReload(() => import("./TechCallsSettings")),
   "test-profiles": lazyWithReload(() => import("./TestProfiles")),
   aikeys:        lazyWithReload(() => import("./AiKeys")),
   trello:        lazyWithReload(() => import("./TrelloSettings")),

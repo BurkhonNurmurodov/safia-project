@@ -4,7 +4,7 @@
 // page map); the sidebar, the header search, the launcher tile and the browser
 // tab title all derive from this list. Never keep a second copy.
 import {
-  ArrowLeftRight, Award, BellRing, Building2, CalendarDays, CircleSlash, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, FlaskConical, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Mail, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
+  PhoneCall, ArrowLeftRight, Award, BellRing, Building2, CalendarDays, CircleSlash, ClipboardCheck, ClipboardList, Clock, Database, DatabaseBackup, FileUp, Fingerprint, FlaskConical, GraduationCap, IdCard, KeyRound, Languages, ListChecks, Mail, Megaphone, Network, ScanSearch, ScrollText, ShieldCheck, ShieldQuestion, Sparkles, SquareKanban, CookingPot, Crown, Plug, SlidersHorizontal, Trash2, UserX, Users, UsersRound, Wrench,
 } from "lucide-react";
 
 // The admin app's home; /panel/<id> is a page. The old single page,
@@ -141,6 +141,10 @@ export const ADMIN_NAV = [
   // and which certificate it trusts (docs/mailing.md). No capKey: it decides
   // where every person's mail password is sent (grantable: `admin.tab.mail`).
   { id: "mail",         group: "adm-links",   Icon: Mail,           labelKey: "admin.tabMail",         descKey: "admin.desc.mail" },
+  // «Texnologlar API» — the Technologists module's server, key and callback
+  // secret that «Texnolog chaqirish» sends calls through (docs/technologists.md).
+  // No capKey: the key opens calls in another system (grantable: `admin.tab.techcalls`).
+  { id: "techcalls",    group: "adm-links",   Icon: PhoneCall,      labelKey: "admin.tabTechCalls",    descKey: "admin.desc.techcalls" },
   // «Trello» — the API key and the (sealed) token /trello reads boards with,
   // the boards it reads and what «done» means on each. No capKey: the token
   // reads every board its Trello member can open (grantable: `admin.tab.trello`).

@@ -734,6 +734,8 @@ _SKIP = (
     "/api/ovens/collector/",
     # The Hub's calls to the task sync (routers/hub_sync.py) — machine to machine.
     "/api/ext/hub-sync/",
+    # The Technologists module's callbacks (routers/tech_call.py) — machine to machine.
+    "/api/ext/tech-calls/",
     # «AI kalitlari» → «Uskuna tozaligi — sinov»: a photo judged by hand.
     # Nothing is stored and nothing changes; the call is counted in `ai_usage`.
     "/api/admin/ai/equipment/try",

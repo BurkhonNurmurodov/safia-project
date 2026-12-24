@@ -57,7 +57,7 @@ export function useLeaderTab(search) {
 }
 
 // ── the job a screen belongs to ──────────────────────────────────────────────
-const JOB_BY_PATH = { "/cell-concerns": "havotirlar", "/kelish": "grafik", "/idle-cell": "kutish", "/tasks": "tasks" };
+const JOB_BY_PATH = { "/cell-concerns": "havotirlar", "/kelish": "grafik", "/idle-cell": "kutish", "/tasks": "tasks", "/tech-call": "texnolog" };
 
 /** The job id a leader's phone names this screen by (the app bar), or null.
  *  «Lider nazorati» is «Bugun» on its checklist tab and «Natijam» on its

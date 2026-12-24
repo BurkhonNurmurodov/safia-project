@@ -28,6 +28,7 @@ const uz = {
     grafik: "Ish grafigi",
     kutish: "Kutish",
     natijam: "Natijam",
+    texnolog: "Texnolog chaqirish",
     tasks: "Rahbariyat vazifalari",
   },
   cam: {
@@ -61,6 +62,7 @@ const uz_cyrl = {
     grafik: "Иш графиги",
     kutish: "Кутиш",
     natijam: "Натижам",
+    texnolog: "Технолог чақириш",
     tasks: "Раҳбарият вазифалари",
   },
   cam: {
@@ -94,6 +96,7 @@ const ru = {
     grafik: "График работы",
     kutish: "Ожидания",
     natijam: "Мои результаты",
+    texnolog: "Вызвать технолога",
     tasks: "Задачи от руководства",
   },
   cam: {
@@ -127,6 +130,7 @@ const en = {
     grafik: "Work schedule",
     kutish: "Waiting",
     natijam: "My results",
+    texnolog: "Call a technologist",
     tasks: "Tasks from management",
   },
   cam: {
