@@ -1,20 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
-
-// What the enclosing TableCard tells its header cells. A `pageScroll` table
-// scrolls with Layout's <main>, whose padding a `top: 0` sticky cell would
-// stop short of — the header then hangs `--main-pad` below the screen edge
-// with rows sliding past above it. Every Th offsets itself from here, so no
-// caller has to remember the rule (Kelish draws its own cells and its own
-// offset).
-const TableCtx = createContext({ pageScroll: false });
-const STICK_TO_MAIN = { top: "calc(var(--main-pad, 0px) * -1)" };
 
 /**
  * Canonical data-table kit — THE template for every generic data table,
  * styled after the Production «Позиции» table:
  *   rounded-2xl card · SectionHead (icon + uppercase title + right slot)
- *   · optional toolbar row · scrollable body (max-h 70vh) · sticky bg-inner
+ *   · optional toolbar row · body that scrolls with the page · sticky bg-inner
  *   header cells with sort chevrons · vertical column separators · bordered
  *   rows with bg-inner hover · px-3 py-2 cells · tabular-nums for numbers.
  *
@@ -123,7 +114,6 @@ export function SortIcon({ active, dir }) {
  *   colSpan / alsoActive – one header over several lanes, sorted while any is
  */
 export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, cls = "", filter, colSpan, alsoActive = false }) {
-  const { pageScroll } = useContext(TableCtx);
   const sortable = !!(k && onSort);
   // `colSpan` heads several lanes with ONE header (the shift board's «Sifat
   // nazorati %» over its «soch bilan» / «sochsiz» pair); `alsoActive` marks it
@@ -138,7 +128,7 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
       onClick={sortable ? () => onSort(k) : undefined}
       aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
       className={`sticky top-0 z-10 px-3 py-2.5 font-semibold select-none whitespace-nowrap transition-colors ${sortable ? "cursor-pointer hover:bg-[var(--bg-accent)]" : ""} ${alignCls} ${cls}`}
-      style={{ background: "var(--bg-inner)", color: "var(--text-3)", ...(pageScroll ? STICK_TO_MAIN : null) }}
+      style={{ background: "var(--bg-inner)", color: "var(--text-3)" }}
     >
       <span className={`inline-flex items-center gap-1 ${justify}`}>
         {Icon && <Icon size={12} style={{ color: "var(--brand-text)" }} />}
@@ -164,7 +154,9 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *               carries something the reader must see (15px title, 12px line)
  *   color     – the SectionHead icon's tint chip hue (a card with an identity of its own)
  *   toolbar   – row under the header (search + filters), px-4 py-3, bordered
- *   maxHeight – scroll container cap (default "70vh")
+ *   maxHeight – puts the table in a scroll box of its own, this tall ("none":
+ *               no cap, sideways scroll only) — a small list inside a card.
+ *               Leave it out on a page: see `pageScroll`.
  *   wrap      – allow cell text to wrap (default false = whitespace-nowrap)
  *   fixed     – table-layout:fixed so column widths come from the header
  *               (set each column's width via its Th `cls`, e.g. "w-[20%]"),
@@ -180,7 +172,7 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *               below `sm:` (same scroll cap)
  *   mobileMaxHeight – the phone list's own cap ("none" lets it grow with the
  *               page: a list whose rows open in place must not become a box
- *               scrolled inside the page). Defaults to `maxHeight`.
+ *               scrolled inside the page). Defaults to the table's own cap.
  *   mobileUntil – "sm" (default), "md", "lg" or "xl": the width BELOW which `mobile`
  *               replaces the table. "md" is the phone line the leader screens
  *               are designed to (2026-11-20) — a 700px phone in landscape gets
@@ -191,17 +183,13 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *               standalone cards (each child styles itself as a card); the
  *               card keeps only the header/toolbar on phones and the stack
  *               scrolls with the page instead of an inner scroll cap
- *   pageScroll – the table scrolls WITH the page instead of inside a scroller
- *               of its own (no `maxHeight` cap, the card clips with
- *               `overflow: clip`, which is not a scroll container). A phone
- *               then scrolls one thing, not a box inside a box. Sticky header
- *               / footer cells stick to Layout's <main> and must offset by its
- *               padding: `top` / `bottom: calc(var(--main-pad) * -1)`. Only
- *               for a table that fits its card's width (it never scrolls
- *               sideways). `"fit"` is for one that does not always: it page-
- *               scrolls while the table fits, and in a narrower card scrolls
- *               sideways only (the header then goes with the rows) — never a
- *               second vertical scrollbar, on the phone list either.
+ *   pageScroll – always scroll with the page. Not needed: a table on a page does
+ *               so BY DEFAULT (2026-12-23 — its own 70vh box gave ~45 pages two
+ *               scrollbars). The header sticks to the screen's top edge; a table
+ *               wider than its card scrolls sideways only, and its header then
+ *               goes with the rows. Outside <main> (a dialog, a fullscreen
+ *               overlay) and wherever `maxHeight` is given it keeps its own box.
+ *               Sticky cells need no offset of their own (`.tc-page`, index.css).
  *   footer    – bordered row UNDER the table for actions over the whole list
  *               (add / remove rows, a selection's bulk bar). It sits outside
  *               the scroll cap, so it stays in view however long the list is.
@@ -217,9 +205,6 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *               opened row's panel inside it while the table scrolls sideways.
  *   children  – <colgroup>? + <thead> + <tbody>
  */
-const PAGE_SCROLL = { pageScroll: true };
-const NO_PAGE_SCROLL = { pageScroll: false };
-
 export default function TableCard({
   icon,
   color,
@@ -227,7 +212,7 @@ export default function TableCard({
   subtitle,
   right,
   toolbar,
-  maxHeight = "70vh",
+  maxHeight,
   wrap = false,
   fixed = false,
   minWidth,
@@ -237,7 +222,7 @@ export default function TableCard({
   mobileMaxHeight,
   footer,
   headSize = "sm",
-  pageScroll: scrollMode = false,
+  pageScroll = false,
   head,
   collapsed = false,
   scrollRef,
@@ -264,40 +249,46 @@ export default function TableCard({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const fit = scrollMode === "fit";
+  // "page" — scrolls with the page · "wide" — wider than its card, so sideways
+  // only · "box" — a scroller of its own. Measured where nobody chose.
+  const auto = !pageScroll && maxHeight == null;
   const tableRef = useRef(null);
-  const [fits, setFits] = useState(true);
+  const [measured, setMeasured] = useState("page");
   useLayoutEffect(() => {
     const table = tableRef.current;
-    if (!fit || !table) return undefined;
+    if (!auto || !table) return undefined;
     const box = table.parentElement;
-    const measure = () => setFits(table.offsetWidth <= box.clientWidth + 1);
+    const inPage = !!table.closest("main");
+    const measure = () => setMeasured(!inPage ? "box" : table.offsetWidth <= box.clientWidth + 1 ? "page" : "wide");
     measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(measure);
     ro.observe(table);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [fit, collapsed]);
-  const pageScroll = fit ? fits : scrollMode;
+  }, [auto, collapsed]);
+  const layout = pageScroll ? "page" : auto ? measured : "box";
+  const cap = maxHeight ?? "70vh";
+  const mobileCap = mobileMaxHeight ?? (layout === "box" ? cap : "none");
   const card = (
-    <div ref={cardRef} className={`rounded-2xl ${pageScroll ? "overflow-clip" : "overflow-hidden"} ${detached ? "" : className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+    <div ref={cardRef} data-table-card="" className={`rounded-2xl ${layout === "page" ? "tc-page overflow-clip" : "overflow-hidden"} ${detached ? "" : className}`} style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
       {head ?? (title != null && <SectionHead icon={icon} color={color} title={title} subtitle={subtitle} right={right} size={headSize} />)}
       {!collapsed && toolbar && (
         <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: "1px solid var(--border)" }}>
           {toolbar}
         </div>
       )}
-      {!collapsed && <div ref={scrollRef} className={`${pageScroll ? "" : "overflow-auto"}${mobile != null ? ` ${showAt}` : ""}`} style={pageScroll || fit ? undefined : { maxHeight }}>
+      {!collapsed && <div ref={scrollRef} className={`${layout === "page" ? "" : "overflow-auto"}${mobile != null ? ` ${showAt}` : ""}`} style={layout === "box" ? { maxHeight: cap } : undefined}>
         <table
           ref={tableRef}
           className={`w-full text-xs ${fixed ? "table-fixed" : ""} ${wrap ? "" : "whitespace-nowrap"} [&_th:not(:last-child)]:border-r [&_td:not(:last-child)]:border-r [&_th]:border-[var(--border)] [&_td]:border-[var(--border)] [&_tbody_tr]:border-t [&_tbody_tr]:border-[var(--border)] ${hover ? "[&_tbody_tr:hover]:bg-[var(--bg-inner)]" : ""}`}
           style={{ color: "var(--text-1)", ...(minWidth ? { minWidth } : {}) }}
         >
-          <TableCtx.Provider value={pageScroll ? PAGE_SCROLL : NO_PAGE_SCROLL}>{children}</TableCtx.Provider>
+          {children}
         </table>
       </div>}
       {!collapsed && mobile != null && !mobileCards && (
-        <div className={`${hideAt} overflow-y-auto`} style={{ maxHeight: mobileMaxHeight ?? (fit ? "none" : maxHeight) }}>
+        <div className={`${hideAt} ${mobileCap === "none" ? "" : "overflow-y-auto"}`} style={{ maxHeight: mobileCap }}>
           {mobile}
         </div>
       )}

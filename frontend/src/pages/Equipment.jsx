@@ -501,7 +501,6 @@ export default function Equipment() {
             right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
               {fill(T.rowsN, { n: NUM.format(shown.length) })}
             </span>}
-            maxHeight="68vh"
             toolbar={<>
               <SearchInput value={q} onChange={reset(setQ)} placeholder={T.search} clearLabel={T.clear} className="w-full sm:w-72" />
               <FilterPanel sections={sections} onClearAll={() => { if (machine) dropMachine(); setDept(""); setGrade(""); setGap(""); setPage(1); }} />

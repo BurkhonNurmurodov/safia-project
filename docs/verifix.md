@@ -751,5 +751,8 @@ are read — `services/profile_post.posts`, from the org the sync keeps
   the operator: «but there is a department name»). A division named by a number
   alone gives way to the org unit's name; the org unit also stands in where
   there is no division.
+- Cause owners («Kutish mas'ullari») are read the same way since the evening
+  of 2026-12-23 (`vfx_roles.ROLES`; `docs/permissions.md`, «A department's own
+  permissions, cause owners placed from Verifix, a person's row»).
 - `tests/test_profile_post.py` pins it.
 

@@ -17,6 +17,8 @@ import StyledSelect from "../../components/ui/StyledSelect";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import SearchInput from "../../components/ui/SearchInput";
 import TableCard, { Th } from "../../components/ui/DataTable";
+import Pagination from "../../components/ui/Pagination";
+import usePaged from "../../hooks/usePaged";
 import { SkeletonBlock } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/Toast";
 import { useLang } from "../../context/LangContext";
@@ -260,6 +262,7 @@ export default function UsersManagement() {
   const filtered = rows.filter(
     (row) => (statusFilter === "all" || row.role.status === statusFilter) && matchesQuery(row),
   );
+  const { shown, pager } = usePaged(filtered, `${statusFilter}|${needle}`);
 
   const countByStatus = (s) => rows.filter((row) => row.role.status === s).length;
 
@@ -353,7 +356,7 @@ export default function UsersManagement() {
                 {t("admin.users.empty")}
               </div>
             )}
-            {!isLoading && filtered.map(({ user, role }) => {
+            {!isLoading && shown.map(({ user, role }) => {
               const raw = role.full_name || user.full_name || "";
               const shown = tl(raw) || "—";
               return (
@@ -417,7 +420,7 @@ export default function UsersManagement() {
                     {t("admin.users.empty")}
                   </td></tr>
                 )}
-                {!isLoading && filtered.map(({ user, role }) => {
+                {!isLoading && shown.map(({ user, role }) => {
                   // The row is named after the CLAIMED profile; the Telegram
                   // account that filed it is a different string (shared shop
                   // accounts like «Сех просеивание 8421» claim a brigadir
@@ -484,6 +487,7 @@ export default function UsersManagement() {
                 })}
               </tbody>
       </TableCard>
+      <Pagination {...pager} />
 
       {/* Add-role modal */}
       {addOpen && (

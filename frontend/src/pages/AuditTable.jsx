@@ -301,7 +301,6 @@ export default function AuditTable() {
             headSize="lg"
             subtitle={fill(T.sub, { kind: T.kinds[meta.kind] || meta.kind, owner: meta.owner, size: meta.size })}
             right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>{countLabel}</span>}
-            maxHeight="68vh"
             toolbar={<>
               {meta.time_column && (
                 <span title={fill(T.periodOn, { col: meta.time_column })}>

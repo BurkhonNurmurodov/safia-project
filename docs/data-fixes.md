@@ -1747,9 +1747,26 @@ deploy (flag `oneshot:artikova_doc3574_to_shift1_dec23`): the document's
 receiver becomes №2, its approval stands, «История изменений» and the Jurnal
 say so. The page could not do it — only a draft is edited, and the sender's
 22.12 was closed. The seven arrive with no cell: she places them on Smena 1's
-«Yacheykalar». №3565 (4 workers, created 09:51) stays on shift 2. A document
+«Yacheykalar». **№3565 followed the same afternoon** (4 workers from 11:00,
+created 09:51 — the operator: «do the second one too»): the same step under its
+own flag, `startup.artikova_doc3565_to_shift1`. One of the four, Muradov
+Azimjon, gave Raximova Kamola the bigger part of the day, so he stays named on
+her unit and only his hours after 11:00 count on shift 1. A document
 not as read, or either of her days closed by then, changes nothing (the admins'
 DM says why).
+
+## 22.12 force-closed for Artikova Masuda (shift 1) and Raximova Kamola (`startup.close_dec22_two_units`, 2026-12-23)
+
+Both 22.12 days, closed by the platform at 10:00, were reopened on 23 Dec to be
+corrected (transfers №3574, №3565 and others). From about 15:00 Verifix refused
+the platform's reads for the whole plant («Нет прав на действие «Экспорт»» /
+«Список»), so the close answered `verifix_unreachable`, and a reopened day is
+never taken by the automatic close again. The operator: «force close their day».
+Once per unit, on deploy (flags `oneshot:close_dec22_two_units:2` / `:9`): the
+platform's own close, `staff_live._auto_close_one` — the stored read (№2 of
+14:52, №9 of 11:20 on 23 Dec) with the approved documents over it, closer
+«System», the ordinary Jurnal row and notices. A correction made in VERIFIX
+after those reads is not in the closed day. The close rule itself is unchanged.
 
 ## Usmonov Sirojiddin sees «Ta'lim» as the shift managers do (`startup.sirojiddin_education`, 2026-12-23)
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import TableCard, { EmptyRow, Th, nextSort } from "../ui/DataTable";
 import Pagination from "../ui/Pagination";
+import usePaged from "../../hooks/usePaged";
 import Button from "../ui/Button";
 import SearchInput from "../ui/SearchInput";
 import SegmentedToggle from "../ui/SegmentedToggle";
@@ -19,9 +20,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
   const { text, person } = useKaizenNames();
   const phone = useIsMobile();
   const [sort, setSort] = useState(null);
-  const [at, setAt] = useState({ key: resetKey, page: 1 });
-  const page = at.key === resetKey ? at.page : 1;
-  const onSort = (k) => { setSort((s) => nextSort(s, k)); setAt({ key: resetKey, page: 1 }); };
+  const onSort = (k) => setSort((s) => nextSort(s, k));
   const active = status === "active";
 
   const sorted = useMemo(() => {
@@ -39,7 +38,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
     return keyed.map(([, p]) => p);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the namers change with T (the language)
   }, [rows, sort, status, T]);
-  const shown = sorted.slice((page - 1) * PAGE, page * PAGE);
+  const { shown, pager } = usePaged(sorted, `${resetKey}|${sort?.key}|${sort?.dir}`, PAGE);
   const th = { sort, onSort };
   const phaseOf = (p) => `${p.phase}/${p.phases.length} · ${phaseNames(roadOf(p), T)[p.phase - 1]}`;
   const late = (p) => active && p.reasons.some((r) => r.code === "late");
@@ -52,7 +51,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
 
   return (
     <div>
-      <TableCard title={T.listTitle} fixed minWidth={900} maxHeight="none" mobileMaxHeight="none" mobileUntil="xl"
+      <TableCard title={T.listTitle} fixed minWidth={900} mobileUntil="xl"
         right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{rows.length}</span>}
         toolbar={(
           <>
@@ -123,8 +122,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
           ))}
         </tbody>
       </TableCard>
-      <Pagination page={page} pageCount={Math.ceil(sorted.length / PAGE)} total={sorted.length} pageSize={PAGE}
-        onPage={(n) => setAt({ key: resetKey, page: n })} />
+      <Pagination {...pager} />
       <span className="sr-only" aria-live="polite">{fill(T.projects, { n: rows.length })}</span>
     </div>
   );

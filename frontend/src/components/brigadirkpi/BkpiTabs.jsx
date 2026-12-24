@@ -108,7 +108,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
   let card;
   if (view === "cells") {
     card = (
-      <TableCard pageScroll="fit" head={head(cells.length)}
+      <TableCard head={head(cells.length)}
         mobile={cells.length ? cells.map((c) => (
           <MobileRow key={c.key} onClick={() => open(c.brigadir)}
             title={<span className="tabular-nums">{c.code || "—"}</span>} sub={nameOf(c.brigadir)}
@@ -144,7 +144,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
     );
   } else if (view === "leavers") {
     card = (
-      <TableCard pageScroll="fit" head={head(leavers.filter((p) => !isOff(p)).length)}
+      <TableCard head={head(leavers.filter((p) => !isOff(p)).length)}
         mobile={leavers.length ? leavers.map((p) => (
           <MobileRow key={`${p.bkey}-${p.i}`} onClick={() => open(p.bkey)}
             title={<span style={isOff(p) ? { color: "var(--text-3)" } : undefined}>{tl(p.name || "—")}</span>} sub={[p.code, nameOf(p.bkey)].filter(Boolean).join(" · ")}
@@ -179,7 +179,7 @@ export function TurnoverTab({ T, tl, tx, data, rows, all, needle, sort, onSort, 
     );
   } else {
     card = (
-      <TableCard pageScroll="fit" head={head(list.length)}
+      <TableCard head={head(list.length)}
         footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
         mobile={list.length ? list.map((x) => (
           <MobileRow key={x.key} onClick={() => onOpen(x, "turnover")}
@@ -260,7 +260,7 @@ export function OkkTab({ T, tl, tx, data, rows, all, needle, sort, onSort, onOpe
   );
 
   const card = view === "records" ? (
-    <TableCard pageScroll="fit" head={head(records.length)}
+    <TableCard head={head(records.length)}
       mobile={records.length ? records.map((q) => (
         <MobileRow key={`${q.bkey}-${q.id}`} onClick={() => open(q.bkey)}
           title={q.product ? tx(q.product) : (q.ref || "—")}
@@ -296,7 +296,7 @@ export function OkkTab({ T, tl, tx, data, rows, all, needle, sort, onSort, onOpe
       </tbody>
     </TableCard>
   ) : (
-    <TableCard pageScroll="fit" head={head(list.length)}
+    <TableCard head={head(list.length)}
       footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
       mobile={list.length ? list.map((x) => (
         <MobileRow key={x.key} onClick={() => onOpen(x, "okk")}
@@ -384,7 +384,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
   const ink = (c) => (c.audits ? undefined : "var(--text-3)");       // no audit: not counted, not a failure
 
   const card = view === "cells" ? (
-    <TableCard pageScroll="fit" head={head(cells.length)}
+    <TableCard head={head(cells.length)}
       mobile={cells.length ? cells.map((c) => (
         <MobileRow key={`${c.bkey}-${c.key}`} onClick={() => open(c.bkey)}
           title={<span className="tabular-nums">{c.code || "—"}</span>} sub={nameOf(c.bkey)}
@@ -416,7 +416,7 @@ export function KruTab({ T, tl, data, rows, all, needle, sort, onSort, onOpen, o
       </tbody>
     </TableCard>
   ) : (
-    <TableCard pageScroll="fit" head={head(list.length)}
+    <TableCard head={head(list.length)}
       footer={notes.length ? <Notes notes={notes} label={fill(T.notesN, { n: notes.length })} /> : null}
       mobile={list.length ? list.map((x) => (
         <MobileRow key={x.key} onClick={() => onOpen(x, "kru")}

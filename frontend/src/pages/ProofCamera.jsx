@@ -46,9 +46,32 @@ import {
  * the server's time once; everything after that is `performance.now()` on top of
  * it, which no clock change can move. That is also what makes offline shooting
  * honest — see utils/proofQueue.
+ *
+ * The anchor is set WHERE THE SERVER'S ANSWER ARRIVES, never from an answer
+ * read back out of a cache (2026-12-24). It used to be set in an effect on the
+ * query's `data`, and since the device keeps every query's last answer
+ * (utils/offlineCache) a task opened a second time started on YESTERDAY's
+ * session — yesterday's server instant read as «now» until today's answer
+ * landed. A shot taken in that gap claimed a time a day old, the server pulled
+ * it up to the checklist day's first instant, and proofs were stamped
+ * «17:00:00» for a whole night shift. So: the session is never kept on the
+ * device or in memory (`persist: false`, `gcTime: 0`), the shutter stays off
+ * until THIS page has an answer of its own (`synced`), and a counter that
+ * stopped while the device slept is noticed and re-read (`CLOCK_JUMP_MS`).
  */
 
 const CLOCK_RESYNC_MS = 5 * 60 * 1000;
+// The page's two clocks — the phone's wall clock and the monotonic counter the
+// stamp runs on — are compared four times a second. Apart by more than this
+// between two looks, the counter stood still (Android stops it while the
+// device sleeps) or the phone's clock was moved: either way the anchor is no
+// longer the server's time, the shutter goes off and the server is asked again.
+const CLOCK_JUMP_MS = 2000;
+// How often the server is asked again while the page has no trusted clock, and
+// how long one such question may hang — a request that never settles would
+// otherwise hold the shutter off for the life of the page.
+const CLOCK_RETRY_MS = 3000;
+const CLOCK_ASK_TIMEOUT_MS = 8000;
 // How often a queued shot is retried while the page is open. Short enough that
 // a leader who walked back into coverage sees the spinner clear before they
 // have finished reading the roll, long enough that a phone on a dead cell keeps
@@ -487,6 +510,8 @@ export default function ProofCamera() {
   const frameRef = useRef(null);
   const streamRef = useRef(null);
   const offsetRef = useRef(null);          // serverMs − performance.now()
+  const clockEpochRef = useRef(0);         // bumped when the anchor is thrown away
+  const clockAskRef = useRef(false);       // one /time request at a time
 
   // The camera's flight recorder, and what a failure report needs to know
   // about how the failure came about — utils/cameraDiag. Refs, not state:
@@ -545,17 +570,83 @@ export default function ProofCamera() {
   const [confirm, setConfirm] = useState(null);
   const [showRule, setShowRule] = useState(false);
 
+  /* ── the clock: server-anchored, phone-proof ────────────────────────────── */
+  // True once THIS page holds an answer of its own from the server, and false
+  // again whenever the counter under it can no longer be trusted. The shutter
+  // follows it: a shot with no trusted clock is a shot with a wrong stamp.
+  const [synced, setSynced] = useState(false);
+  const syncedRef = useRef(false);
+
+  // The ONE place the clock is set — called where an answer ARRIVES, with the
+  // epoch the request left under. An answer that was already on its way when
+  // the anchor was thrown away says nothing about now and is dropped.
+  const anchor = useCallback((ms, epoch) => {
+    if (epoch !== clockEpochRef.current) return;
+    if (!Number.isFinite(ms) || ms <= 0) return;
+    offsetRef.current = ms - performance.now();
+    syncedRef.current = true;
+    setSynced(true);
+  }, []);
+
+  const serverNow = useCallback(
+    () => (offsetRef.current == null ? Date.now() : offsetRef.current + performance.now()),
+    [],
+  );
+
+  const resync = useCallback(() => {
+    if (clockAskRef.current) return;
+    clockAskRef.current = true;
+    const epoch = clockEpochRef.current;
+    api.get("/api/leader-proof/time", { timeout: CLOCK_ASK_TIMEOUT_MS })
+      .then((r) => anchor(r.data?.ms, epoch))
+      .catch(() => {})
+      .finally(() => { clockAskRef.current = false; });
+  }, [anchor]);
+
+  const distrustClock = useCallback(() => {
+    clockEpochRef.current += 1;
+    clockAskRef.current = false;          // whatever is in flight is void now
+    syncedRef.current = false;
+    setSynced(false);
+  }, []);
+
+  // Did the two clocks keep step since the last look? Asked by the tick four
+  // times a second AND by the shutter itself, so no tap can land between a
+  // device waking and the tick that would have noticed. False = the anchor was
+  // just thrown away and the server asked.
+  const lookRef = useRef(null);
+  const clockHeld = useCallback(() => {
+    const now = { wall: Date.now(), mono: performance.now() };
+    const last = lookRef.current || now;
+    lookRef.current = now;
+    const apart = (now.wall - last.wall) - (now.mono - last.mono);
+    if (Math.abs(apart) <= CLOCK_JUMP_MS || offsetRef.current == null) return true;
+    distrustClock();
+    resync();
+    return false;
+  }, [distrustClock, resync]);
+
   /* ── session: the task's rule, the roll, and the server's clock ─────────── */
+  // Never from the device and never from memory: this answer carries the
+  // server's clock, the roll and whether the day is closed, and yesterday's
+  // copy of any of the three is wrong (see the header). Every mount reads it.
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["proof-session", leaderId, taskId, lateAsked, cellId],
-    queryFn: () => api
-      .get("/api/leader-proof/session",
-        { params: { leader: leaderId, task: taskId, ...(cellId ? { cell: cellId } : {}),
-                    ...(lateAsked ? { late: 1 } : {}) } })
-      .then((r) => r.data),
+    queryFn: () => {
+      const epoch = clockEpochRef.current;
+      return api
+        .get("/api/leader-proof/session",
+          { params: { leader: leaderId, task: taskId, ...(cellId ? { cell: cellId } : {}),
+                      ...(lateAsked ? { late: 1 } : {}) } })
+        .then((r) => { anchor(r.data?.server?.ms, epoch); return r.data; });
+    },
     enabled: !!taskId,
     retry: false,
     refetchOnWindowFocus: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: "always",
+    meta: { persist: false },
   });
 
   const task = data?.task;
@@ -569,33 +660,47 @@ export default function ProofCamera() {
   const complete = photos.length >= need;
   const dayClosed = !!data?.day?.closed;
 
-  /* ── the clock: server-anchored, phone-proof ────────────────────────────── */
-  const serverNow = useCallback(
-    () => (offsetRef.current == null ? Date.now() : offsetRef.current + performance.now()),
-    [],
-  );
-
-  useEffect(() => {
-    if (data?.server?.ms) offsetRef.current = data.server.ms - performance.now();
-  }, [data]);
-
   useEffect(() => {
     // Re-anchor now and then: `performance.now()` is monotonic, but a long
     // suspend can let it drift from wall time by a second or two, and the stamp
     // is a second-precision claim.
-    const id = setInterval(() => {
-      if (!navigator.onLine) return;
-      api.get("/api/leader-proof/time")
-        .then((r) => { offsetRef.current = r.data.ms - performance.now(); })
-        .catch(() => {});
-    }, CLOCK_RESYNC_MS);
+    const id = setInterval(() => { if (navigator.onLine) resync(); }, CLOCK_RESYNC_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [resync]);
 
   useEffect(() => {
-    const id = setInterval(() => setClock(serverNow()), 250);
+    // The tick that draws the clock also WATCHES it. Two looks 250 ms apart
+    // must agree on how much time passed; when the wall clock says an hour and
+    // the counter says a quarter of a second, the device slept under an open
+    // page and every stamp from here on would be an hour behind.
+    const id = setInterval(() => {
+      clockHeld();
+      setClock(serverNow());
+    }, 250);
     return () => clearInterval(id);
-  }, [serverNow]);
+  }, [serverNow, clockHeld]);
+
+  useEffect(() => {
+    // Coming back to the page is the moment a stale clock would be used, so
+    // the server is asked at once rather than at the next five-minute mark.
+    const back = () => { if (document.visibilityState === "visible") resync(); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
+    window.addEventListener("online", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("pageshow", back);
+      window.removeEventListener("online", back);
+    };
+  }, [resync]);
+
+  useEffect(() => {
+    // No trusted clock on a loaded page: keep asking until the server answers.
+    if (synced || !data) return undefined;
+    resync();
+    const id = setInterval(resync, CLOCK_RETRY_MS);
+    return () => clearInterval(id);
+  }, [synced, data, resync]);
 
   /* ── Telegram chrome ────────────────────────────────────────────────────── */
   useEffect(() => {
@@ -1564,6 +1669,9 @@ export default function ProofCamera() {
   const capture = useCallback(() => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return;
+    // The button is off without a trusted clock; this is the same rule for a
+    // tap that was already on its way when the clock was thrown away.
+    if (!syncedRef.current || !clockHeld()) return;
     const ms = serverNow();
     const canvas = document.createElement("canvas");
     canvas.width = v.videoWidth;
@@ -1585,7 +1693,7 @@ export default function ProofCamera() {
       });
       setMode("review");
     }, "image/jpeg", JPEG_Q);
-  }, [serverNow, facing, toast, t]);
+  }, [serverNow, clockHeld, facing, toast, t]);
 
   const discardShot = useCallback(() => {
     if (shot?.url) URL.revokeObjectURL(shot.url);
@@ -1693,7 +1801,9 @@ export default function ProofCamera() {
     window.history.replaceState(null, "", u.toString());
   };
 
-  const late = task.date_check && task.time_check && !inWindow(clock, task.window);
+  // Judged only on a clock this page trusts — a «will be late» warning drawn
+  // off a wrong time is a second wrong time.
+  const late = synced && task.date_check && task.time_check && !inWindow(clock, task.window);
   const stamp = stampText(mode === "review" && shot ? shot.ms : clock);
   const done = complete && !queued.length;
   // The shape of the picture on screen, and the box it gets. ONE geometry for
@@ -1714,12 +1824,13 @@ export default function ProofCamera() {
   // status line.
   const { placeMsg, ownPhone, dayWords, phoneLine } = phoneChrome({
     phone, sTxt, t, role: auth?.role, day: data.day?.date || "",
-    lateMode, late, mode, online, queued: queued.length, task,
+    lateMode, late, mode, online, queued: queued.length, task, synced,
   });
   const errMsg = (err) => placeMsg?.[`${err}Msg`] ?? t(`proof.cam.${err}Msg`);
   // No stream yet (opening, refused, failed): the shutter is drawn OFF — a
   // grey disc, not the gold of a live one (phones; md up dims it as before).
-  const shutterOff = !!camErr || camBusy || !camAR;
+  // …and none without a clock of this page's own: the stamp is the evidence.
+  const shutterOff = !!camErr || camBusy || !camAR || !synced;
 
   return (
     <div className="fixed inset-0 flex flex-col select-none"
@@ -1791,7 +1902,19 @@ export default function ProofCamera() {
               className="absolute inset-0 w-full h-full object-contain" />
           ) : null}
 
-          {mode !== "slot" ? <StampMark text={stamp} boxW={fit.w} boxH={fit.h} /> : null}
+          {/* No live stamp without a trusted clock — a wrong time drawn where
+              the burnt one lands is exactly what a leader would believe. A
+              frozen shot keeps its own: that instant was read while it held. */}
+          {mode === "review" || (mode === "live" && synced)
+            ? <StampMark text={stamp} boxW={fit.w} boxH={fit.h} /> : null}
+          {mode === "live" && !synced && !camBusy && !camErr ? (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 px-3 py-2 text-[12px]"
+              role="status"
+              style={{ background: "rgba(11,13,16,0.72)", color: "rgba(255,255,255,0.85)" }}>
+              <Loader2 size={14} className="animate-spin shrink-0" />
+              <span>{t(online ? "proof.clock.checking" : "proof.clock.offline")}</span>
+            </div>
+          ) : null}
         </div>
 
         {/* Black is the one thing this screen must never mean two things at
@@ -1892,7 +2015,9 @@ export default function ProofCamera() {
           </div>
         ) : null}
         <div className="absolute top-2 left-0 right-0 flex flex-col items-center gap-1.5 px-3 max-md:hidden">
-          {!online ? (
+          {/* «No connection — you can still shoot» is true only on a clock the
+              page trusts; without one the viewfinder says what is missing. */}
+          {!online && synced ? (
             <Banner tone="warn" icon={<WifiOff size={13} />} text={t("proof.offline")} />
           ) : null}
           {/* A late filing says so where the decision is made. It replaces the
@@ -2112,7 +2237,7 @@ export default function ProofCamera() {
  *    matters most for the next shot: a late filing, a shot about to be marked
  *    late, no connection, shots still sending.
  */
-function phoneChrome({ phone, sTxt, t, role, day, lateMode, late, mode, online, queued, task }) {
+function phoneChrome({ phone, sTxt, t, role, day, lateMode, late, mode, online, queued, task, synced }) {
   const place = camPlace();
   const placeMsg = phone && place !== "telegram" ? sTxt.cam[place] : null;
   const ownPhone = phone && role === "leader";
@@ -2124,7 +2249,10 @@ function phoneChrome({ phone, sTxt, t, role, day, lateMode, late, mode, online, 
       text: task?.late_until ? fill(sTxt.camLine.lateUntil, { t: task.late_until }) : sTxt.camLine.late }
     : late && mode === "live" ? { tone: "warn", icon: <Clock size={14} />,
       text: fill(sTxt.camLine.outside, { lo: task.window[0], hi: task.window[1] }) }
-    : !online ? { tone: "warn", icon: <WifiOff size={14} />, text: t("proof.offline") }
+    // «…you can still shoot» only on a trusted clock — else the viewfinder's
+    // own line says what is missing, and two lines must not disagree.
+    : !online && synced ? { tone: "warn", icon: <WifiOff size={14} />, text: t("proof.offline") }
+    : !online ? null
     : queued ? { tone: "info", icon: <Loader2 size={14} className="animate-spin" />,
       text: t("proof.queuedN").replace("{n}", queued) }
     : null;

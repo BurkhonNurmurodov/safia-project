@@ -1,0 +1,1 @@
+import{s as g,u}from"./objectSpread2-CFc_O7Oo.js";var h=u(g(),1);function l(a,e,t=50){const[o,r]=(0,h.useState)({key:e,page:1}),c=Math.max(1,Math.ceil(a.length/t)),n=Math.min(o.key===e?o.page:1,c);return{shown:a.slice((n-1)*t,n*t),pager:{page:n,pageCount:c,total:a.length,pageSize:t,onPage:s=>r({key:e,page:s})}}}export{l as t};

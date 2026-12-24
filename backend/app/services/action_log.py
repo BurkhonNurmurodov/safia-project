@@ -170,6 +170,7 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/admin/special-roles/{}",                   "identity", "identity.special_role_edited"),
     (("DELETE",), "/admin/special-roles/{}",                   "identity", "identity.special_role_deleted"),
     (("POST",),   "/admin/special-roles",                      "identity", "identity.special_role_created"),
+    (("PUT",),    "/admin/special-depts/{}",                   "identity", "identity.special_dept_edited"),
     (("POST",),   "/api/profiles/admin/switch-role",           "identity", "identity.profile_role_switched"),
     (("POST",),   "/api/profiles/admin/unassign",              "identity", "identity.profile_unassigned"),
     (("POST",),   "/api/profiles/admin/photo",                 "identity", "identity.profile_photo_set"),

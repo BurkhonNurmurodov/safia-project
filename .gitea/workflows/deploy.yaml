@@ -12,6 +12,20 @@ on:
         description: "Restart even when the checkout is already up to date (use after editing backend/.env or the unit on the server)"
         type: boolean
         default: false
+      # The service's journal for a window, printed into this run's log
+      # (deploy/journal_window.py). Leave empty for an ordinary run.
+      journal_since:
+        description: "Journal: from this UTC time, YYYY-MM-DD HH:MM (Tashkent - 5 h). Empty = no journal"
+        type: string
+        default: ""
+      journal_until:
+        description: "Journal: until this UTC time, YYYY-MM-DD HH:MM (at most 6 hours after)"
+        type: string
+        default: ""
+      journal_grep:
+        description: "Journal: optional regular expression a line must match"
+        type: string
+        default: ""
 
 jobs:
   deploy:
@@ -96,6 +110,25 @@ jobs:
           cd /var/www/production
           git show "${{ github.sha }}:deploy/diag_frozen_worker.py" > /tmp/safia-frozen.py || true
           timeout 20 backend/.venv/bin/python /tmp/safia-frozen.py || true
+
+      # What the server said about itself — `[SERVER-STALL]`, `[SLOW-REQUEST]`,
+      # tracebacks, the supervisor — is in the journal and nowhere else. This
+      # prints a window of it, ON REQUEST ONLY: a commit that changes
+      # deploy/journal-ask (printed once, by that commit's deploy), or «Run
+      # workflow» with journal_since / journal_until. Read-only, bounded, keys
+      # and query strings cut out, never fails the deploy
+      # (deploy/journal_window.py; docs/server-operations.md, «The journal
+      # through a deploy»). It must stay BEFORE «Deploy»: a new ask is told by
+      # comparing with the checkout, which is still the previous commit here.
+      - name: "Journal: a window of the service's log (on request)"
+        env:
+          JOURNAL_SINCE: ${{ github.event.inputs.journal_since }}
+          JOURNAL_UNTIL: ${{ github.event.inputs.journal_until }}
+          JOURNAL_GREP: ${{ github.event.inputs.journal_grep }}
+        run: |
+          cd /var/www/production
+          git show "${{ github.sha }}:deploy/journal_window.py" > /tmp/safia-journal.py || true
+          timeout 60 backend/.venv/bin/python /tmp/safia-journal.py "${{ github.sha }}" || true
 
       - name: "Snapshot: database sessions before (temporary)"
         run: |

@@ -1630,6 +1630,14 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "ru": ("Напоминание: задача выполнена?", "«{task}»\n\n👤 Спрашивает: {actor_name} · {creator_role_label}\n📅 Срок: {date}\n⏰ Просрочено: {late_label}\n✅ Ответ: откройте задачу и ответьте в комментарии — с фото или файлом"),
         "en": ("Reminder: is this task done?", "“{task}”\n\n👤 Asked by: {actor_name} · {creator_role_label}\n📅 Due: {date}\n⏰ Overdue: {late_label}\n✅ Answer: open the task and reply in its comments, with a photo or file"),
     },
+    # A plan change waits for an answer (services/plan_requests) — sent to ONE
+    # person, whatever admin answers it.
+    "plan_change_asked": {
+        "uz": ("Reja o'zgarishi tasdiq kutmoqda", "«{comment}»\n\n🍰 Mahsulot: {product}\n👤 Brigadir: {supervisor_name}\n📅 Sana: {date}\n📄 SAP reja: {sap}\n📊 Hozirgi reja: {was}\n✏️ Yangi reja: {want}\n🙋 So'radi: {actor_name}"),
+        "uz_cyrl": ("Режа ўзгариши тасдиқ кутмоқда", "«{comment}»\n\n🍰 Маҳсулот: {product}\n👤 Бригадир: {supervisor_name}\n📅 Сана: {date}\n📄 SAP режа: {sap}\n📊 Ҳозирги режа: {was}\n✏️ Янги режа: {want}\n🙋 Сўради: {actor_name}"),
+        "ru": ("Изменение плана ждёт решения", "«{comment}»\n\n🍰 Продукт: {product}\n👤 Бригадир: {supervisor_name}\n📅 Дата: {date}\n📄 План SAP: {sap}\n📊 План сейчас: {was}\n✏️ Новый план: {want}\n🙋 Запросил(а): {actor_name}"),
+        "en": ("A plan change is waiting for approval", "“{comment}”\n\n🍰 Product: {product}\n👤 Supervisor: {supervisor_name}\n📅 Date: {date}\n📄 SAP plan: {sap}\n📊 Plan now: {was}\n✏️ New plan: {want}\n🙋 Asked by: {actor_name}"),
+    },
     "task_status_changed": {
         "uz": ("{actor_name} vazifa holatini o'zgartirdi", "Yangi holat: {status_label}\n{task}\n📝 Izoh: {note}"),
         "uz_cyrl": ("{actor_name} вазифа ҳолатини ўзгартирди", "Янги ҳолат: {status_label}\n{task}\n📝 Изоҳ: {note}"),
@@ -1941,6 +1949,7 @@ _NOTIF_TG_ICON = {
     # manager's «did you do this?» about one.
     "task_from_top": "🚨",
     "task_reminder": "🔔",
+    "plan_change_asked": "📝",
 }
 
 # HTML-formatted Telegram bodies for notifications whose DM should render richer

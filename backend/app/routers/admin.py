@@ -1537,7 +1537,9 @@ def admin_copy_capabilities(
 # Personal grants tab; written with the Personal grants power, and — the
 # 30 Nov rule — only with capabilities the writer holds: creating or editing a
 # role touches each capability it changes, assigning or removing a holder (or
-# deleting the role) touches every capability it carries.
+# deleting the role) touches every capability it carries. A DEPARTMENT of
+# Verifix carries a set of its own (`special_dept_caps`, 2026-12-23), written
+# through `PUT /special-depts/{dept_key}` by the same rule.
 
 class SpecialRoleIn(BaseModel):
     name: str
@@ -1547,6 +1549,10 @@ class SpecialRoleIn(BaseModel):
 class SpecialMemberIn(BaseModel):
     profile_key: str
     until: Optional[str] = None    # "YYYY-MM-DD", the last day it counts; None = no end
+
+
+class SpecialDeptIn(BaseModel):
+    caps: dict[str, str] = {}      # {capability: "own" | "all"} — the department's whole set
 
 
 def _special_caps(raw: dict[str, str]) -> dict[str, str]:
@@ -1636,11 +1642,23 @@ def admin_special_roles(db: Session = Depends(get_db),
         })
     # The ones made from Verifix first, by department; the hand-made after them.
     roles = db.query(SpecialRole).all()
-    roles.sort(key=lambda r: (not r.vfx_key, (r.dept or "\uffff").lower(), r.name.lower()))
+    roles.sort(key=lambda r: (not r.vfx_key, (r.dept or "\uffff").lower(),
+                              special_roles.dept_key(r.vfx_key) or "", r.name.lower()))
+    # What each DEPARTMENT gives everybody in it — one entry per department on
+    # the list (a department nobody stands in keeps its set, unlisted).
+    dept_caps = special_roles.all_dept_caps(db)
+    depts: dict[str, dict] = {}
+    for r in roles:
+        dk = special_roles.dept_key(r.vfx_key)
+        if dk and dk not in depts:
+            depts[dk] = {"key": dk, "name": r.dept,
+                         "caps": {c: s for c, s in dept_caps.get(dk, {}).items() if c in CAPABILITY_KEYS}}
     return {
-        "without": vfx_roles.without_role(db),      # guests Verifix gives no position
-        "roles": [{"id": r.id, "name": r.name, "dept": r.dept, "vfx": bool(r.vfx_key), "caps": caps.get(r.id, {}),
+        "without": vfx_roles.without_role(db),      # guests / cause owners Verifix gives no position
+        "roles": [{"id": r.id, "name": r.name, "dept": r.dept, "vfx": bool(r.vfx_key),
+                   "dept_key": special_roles.dept_key(r.vfx_key), "caps": caps.get(r.id, {}),
                    "members": members.get(r.id, [])} for r in roles],
+        "depts":        list(depts.values()),
         "profiles":     profiles,
         "capabilities": CAPABILITIES,
         "groups":       CAPABILITY_GROUPS,
@@ -1699,6 +1717,47 @@ def admin_edit_special_role(role_id: int, payload: SpecialRoleIn, db: Session = 
         details=[("name", name), ("count", len(new))],
         changes=([("name", before, name)] if before != name else [])
         + [(k, old.get(k), v) for k, v in sorted(changed.items())],
+    )
+    return {"status": "ok"}
+
+
+@router.put("/special-depts/{dept_key}")
+def admin_edit_special_dept(dept_key: str, payload: SpecialDeptIn, db: Session = Depends(get_db),
+                            caller: dict = Depends(require_cap(tab_cap("permissions")))):
+    """REPLACE what a department gives: every profile holding a position in it
+    (the roles made from Verifix whose key opens with it) has these on top of
+    the position's own, from their next request. The 30 Nov rule holds — only
+    capabilities the writer holds are put in or taken out."""
+    from app.models import SpecialDeptCap, SpecialRole, SpecialRoleMember
+    from app.services import special_roles
+    roles = [r for r in db.query(SpecialRole).filter(SpecialRole.vfx_key.isnot(None)).all()
+             if special_roles.dept_key(r.vfx_key) == dept_key]
+    if not dept_key or not roles:
+        raise HTTPException(status_code=404, detail="Department not found")
+    name = roles[0].dept or dept_key
+    new = _special_caps(payload.caps)
+    old = special_roles.dept_caps(db, dept_key)
+    changed = {k: new.get(k) for k in set(old) | set(new) if old.get(k) != new.get(k)}
+    _special_guard(db, caller, changed)
+    for k, v in changed.items():
+        row = db.query(SpecialDeptCap).filter_by(dept_key=dept_key, capability=k).first()
+        if v is None:
+            if row:
+                db.delete(row)
+        elif row:
+            row.scope, row.set_by = v, caller.get("full_name")
+        else:
+            db.add(SpecialDeptCap(dept_key=dept_key, capability=k, scope=v,
+                                  set_by=caller.get("full_name")))
+    people = {k for (k,) in db.query(SpecialRoleMember.profile_key)
+              .filter(SpecialRoleMember.role_id.in_([r.id for r in roles]),
+                      SpecialRoleMember.by_name.is_(False)).all()}
+    db.commit()
+    _menus_follow(changed)
+    action_log.enrich(
+        target_kind="special_dept", target_id=dept_key, target_name=name,
+        details=[("name", name), ("count", len(new)), ("profile", len(people))],
+        changes=[(k, old.get(k), v) for k, v in sorted(changed.items())],
     )
     return {"status": "ok"}
 

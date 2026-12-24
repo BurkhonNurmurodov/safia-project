@@ -77,7 +77,6 @@ export default function TechStandards() {
           <TableCard icon={ThermometerSnowflake} title={T.stdTitle}
             subtitle={manager ? undefined : T.stdOnlyNew} headSize={manager ? "sm" : "lg"}
             right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{standards.length}</span>}
-            maxHeight="60vh"
             toolbar={<>
               <FilterPanel sections={sections} />
               <SearchInput value={search} onChange={setSearch} placeholder={T.camera} className="w-full sm:w-64" />
@@ -109,8 +108,7 @@ export default function TechStandards() {
           </TableCard>
           {missing.length > 0 && (
             <TableCard icon={Snowflake} title={T.stdMissing} subtitle={T.stdMissingHint} headSize="lg"
-              right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{missing.length}</span>}
-              maxHeight="40vh">
+              right={<span className="text-xs tabular-nums" style={{ color: "var(--text-3)" }}>{missing.length}</span>}>
               <tbody>
                 {missing.map((p) => (
                   <tr key={placeKey(p)}>

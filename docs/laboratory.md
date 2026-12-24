@@ -688,6 +688,68 @@ Judge Grading Dashboard) + `components/assessment/` the page, words in
   the request — so the preparation materials reach a candidate through an
   admin, see «Materiallar»), a pass mark.
 
+## «Savollar banki» · «Tarix» — the bank's own history (2026-12-23)
+
+The operator, on a screenshot of the bank: «Savollar bankasi uchun actions
+history kerak». The bank is edited by several admins and nothing on the page
+said who added, reworded, archived or returned a question, or when — only the
+whole-platform «Jurnal» did, among every other action. So the bank has a second
+view, like «Uskunalar» · «Tarix» (`docs/equipment.md`): **nothing new is
+stored — it reads the action register's own rows** (`action_logs`).
+
+- **Where.** On the «Savollar banki» tab a second `SegmentedToggle` «Ro'yxat ·
+  Tarix» sits at the right end of the tabs' row (only on that tab, so the row's
+  height never changes). The view is in the URL — `/assessment?v=history`, and
+  `&q=<question id>` narrows it to one question — so the app bar's back and a
+  shared link both work; a link with `v=history` opens the bank tab whatever tab
+  the reader last had. Picking another tab drops both params. Every bank row has
+  a third button «Tarix» (after edit and archive, so those two stay where they
+  were) that opens the history narrowed to that question.
+- **What a row is.** Vaqt · Kim · Amal · Savol · Nima o'zgardi, newest first,
+  50 a page (`Pagination`), searched on the server (who, the question's text
+  today and its translations, the line the register kept, the old and new
+  wording), a period (`DateRangePicker`, «Barcha vaqt» by default) and a kind
+  filter. Kinds (`assessment_history.KINDS`): `added` · `edited` · `translated`
+  · `moved` · `archived` · `restored` · `deleted`. Archive and restore are ONE
+  register action (`assessment.question_archived`) told apart by its detail
+  `archived` true / false. A row opens a dialog: who, the question as it reads
+  today (a deleted one keeps the line the register kept, marked «o'chirilgan»),
+  every changed field old → new (a long text as «Oldin / Keyin» blocks), and
+  for a bulk add the questions it added, each a button narrowing to it.
+- **The narrowed view** ends with one footer line — «Savol bankka {sana} kuni
+  qo'shilgan · {kim}» — read from the QUESTION's own `created_at` /
+  `created_by`, so a question added before the register kept its id still says
+  when and by whom it came. It is in the `TableCard` `footer`, never above the
+  rows.
+- **What the register records from 23 Dec 2026** (`routers/assessment.py`):
+  an add writes the new ids as the detail `ids` (a tuple — `action_log._plain`
+  keeps a tuple as a JSON list) and, for a single question, `target_id`; add,
+  edit and archive all write `target_name` = the question's first 200
+  characters on one line (`assessment_history.snippet`), which is what a
+  deleted question is still named by. «Jurnal» words the new detail through
+  `logs.f.ids`.
+- **What is left out** (`assessment_history.query`): a refused request, an
+  edit that changed nothing (no `changes` array — a JSONB null is not a SQL
+  NULL, hence `jsonb_typeof`), an add whose every line was a duplicate, and a
+  startup one-shot that did nothing (`_NOTHING`). A row of the system reads
+  «Tizim».
+- **Who.** The bank's managers only — `require_page("assessment")` +
+  `_require_admin` (`page.admin.assessment`), the same rule as the bank's
+  writes. `GET /api/assessment/questions/history` (`date_from`, `date_to`, `q`,
+  `kind`, `qid`, `page`, `size` ≤ 100) → `{rows, total, page, size, question}`;
+  a bad kind or a period that starts after it ends is a 400, never an empty
+  list. `services/assessment_history.py` is the reader,
+  `components/assessment/BankHistory.jsx` the view.
+- **What it cannot show.** An add from before 23 Dec 2026 names how MANY
+  questions it added, not which (the dialog says so; the footer line above
+  still dates each question). The one-shot imports, translations and moves name
+  counts only. A change whose register row was lost (the register is written
+  after the answer, best-effort) is not here. In «Jurnal» a restore still reads
+  as the archive action — the history is where the two are told apart.
+- Tests: `tests/test_assessment_history.py` (the row shapes; with a Postgres,
+  the read — exclusions, kinds, narrowing by id and by `ids`, a deleted
+  question, the period, the search, paging).
+
 ## The exam warnings (2026-12-23)
 
 The operator: «we need to warn these workers about the exam they're gonna take.

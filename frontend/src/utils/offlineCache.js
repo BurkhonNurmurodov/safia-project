@@ -43,7 +43,10 @@
  *     an unconfirmed answer is in play gets ONE retry without those rows
  *     (`dropUnconfirmed`, called by components/ui/ErrorBoundary.jsx).
  *   • Only JSON is stored: a Blob (photos, workbooks) or a function is not,
- *     and a query may opt out with `meta: { persist: false }`; `DENY` lists
+ *     and a query may opt out with `meta: { persist: false }` — one whose
+ *     answer carries a CLOCK or a state that must never be yesterday's does
+ *     (the camera proof's session: restored, it ran the stamp on the previous
+ *     day's server time, 2026-12-24); `DENY` lists
  *     the keys that must never be served from yesterday (the build marker —
  *     a stale one would announce an update that is not there — the exam's
  *     own state, the assistant's polling).

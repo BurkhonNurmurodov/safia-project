@@ -1,6 +1,8 @@
 """A guest's position on Verifix IS their special role, grouped by department
 (`services/vfx_roles.py`, 2026-12-23): made, followed and withdrawn by the
-sync; its capabilities an admin's; a name alone opens nothing."""
+sync; its capabilities an admin's; a name alone opens nothing. A cause owner
+is placed the same way, and a DEPARTMENT gives its own set to everybody
+holding a position in it."""
 from __future__ import annotations
 
 import copy
@@ -132,6 +134,79 @@ class VfxRoles(unittest.TestCase):
             with self.assertRaises(HTTPException) as e:
                 call()
             self.assertEqual(e.exception.status_code, 409)
+
+    def _dept(self, key, caps, limit=None, caller=ADMIN):
+        from app.routers import admin
+        with mock.patch.object(admin, "grantable_caps", return_value=limit):
+            admin.admin_edit_special_dept(key, admin.SpecialDeptIn(caps=caps), db=self.db, caller=caller)
+
+    def test_a_cause_owner_is_placed_like_a_guest(self):
+        from app.capabilities import caps_for_profile
+        from app.models import RoleProfile
+        from app.services import special_roles
+        tied = RoleProfile(role="idle-owner", name="Ravshan Karimov", vfx_employee_id="4")
+        lost = RoleProfile(role="idle-owner", name="Nobody Known")
+        self.db.add_all([tied, lost])
+        self.db.commit()
+        self.org["emps"]["4"] = _emp("4", "KARIMOV RAVSHAN", job="j2", div="d2", unit="d2")
+        got = self._roles()
+        capex = next(r for r in got["roles"] if (r["dept"], r["name"]) == ("Отдел CAPEX", "Ассистент"))
+        self.assertEqual(sorted((m["profile_key"], m["role"]) for m in capex["members"]),
+                         sorted([(self.keys[2], "guest"), (f"idle-owner:{tied.id}", "idle-owner")]))
+        self.assertIn((f"idle-owner:{lost.id}", "idle-owner", "not_found"),
+                      [(w["profile_key"], w["role"], w["why"]) for w in got["without"]])
+        self._edit(capex["id"], {"page.view.cells": "all"})
+        self.assertIn("page.view.cells", caps_for_profile(self.db, f"idle-owner:{tied.id}"))
+        self.assertEqual(special_roles.called(special_roles.names_by_profile(self.db)[f"idle-owner:{tied.id}"]),
+                         ["Ассистент"])
+
+    def test_a_department_gives_everybody_in_it(self):
+        from app.capabilities import caps_for_profile
+        from app.models import RoleProfile
+        from app.services import vfx_roles
+        got = self._roles()
+        self.assertEqual([(d["key"], d["name"], d["caps"]) for d in got["depts"]],
+                         [("d1", "HR департамент", {}), ("d2", "Отдел CAPEX", {})])
+        self.assertEqual({r["dept_key"] for r in got["roles"]}, {"d1", "d2"})
+        self._dept("d1", {"page.view.cells": "all", "page.view.skus": "all"})
+        self.assertEqual(self._roles()["depts"][0]["caps"], {"page.view.cells": "all", "page.view.skus": "all"})
+        self.assertEqual(self.told.call_count, 0)                     # the save's own row is the request's
+        self.assertIn("page.view.cells", caps_for_profile(self.db, self.keys[0]))      # tied, in d1
+        self.assertNotIn("page.view.cells", caps_for_profile(self.db, self.keys[1]))   # a name alone
+        self.assertNotIn("page.view.cells", caps_for_profile(self.db, self.keys[2]))   # another department
+        # tying somebody into the department hands them its set: only by one who holds it
+        pid = int(self.keys[1].split(":")[1])
+        self.db.get(RoleProfile, pid).vfx_employee_id = "2"
+        self.db.commit()
+        from app.routers import verifix_sync as vs
+        with mock.patch.object(vs, "grantable_caps", return_value={"admin.tab.verifixsync": "all"}):
+            with self.assertRaises(HTTPException) as e:
+                vs._tie_within(self.db, {"role": "guest"}, "profile", pid)
+            self.assertEqual(e.exception.status_code, 403)
+        vfx_roles.sync(self.db)
+        self.assertIn("page.view.skus", caps_for_profile(self.db, self.keys[1]))
+        # the position's own and the department's add up, the widest scope winning
+        self._edit(self._roles()["roles"][0]["id"], {"staff.attendance.edit": "own"})
+        self._dept("d1", {"staff.attendance.edit": "all"})
+        self.assertEqual(caps_for_profile(self.db, self.keys[0]), {"staff.attendance.edit": "all"})
+        # a move to another department leaves the set behind, and Jurnal is told
+        self.told.reset_mock()
+        self.org["emps"]["1"].update(div="d2", unit="d2")
+        vfx_roles.sync(self.db)
+        self.assertEqual(caps_for_profile(self.db, self.keys[0]), {})
+        self.assertIn("identity.special_member_removed", [c.args[1] for c in self.told.call_args_list])
+        # it waits for the next person, and is the writer's to give only where they hold it
+        self.org["emps"]["1"].update(div="d1", unit="d1")
+        vfx_roles.sync(self.db)
+        self.assertEqual(caps_for_profile(self.db, self.keys[0]), {"staff.attendance.edit": "all"})
+        for caps, limit in (({"admin.tab.dbdump": "all"}, {"staff.attendance.edit": "all"}),
+                            ({}, {"admin.tab.permissions": "all"})):
+            with self.assertRaises(HTTPException) as e:
+                self._dept("d1", caps, limit=limit, caller={"sub": "5", "role": "shift-manager"})
+            self.assertEqual(e.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as e:
+            self._dept("nowhere", {"page.view.cells": "all"})
+        self.assertEqual(e.exception.status_code, 404)
 
     def test_the_typed_role_steps_back_for_the_position(self):
         from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember

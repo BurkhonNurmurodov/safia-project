@@ -19,6 +19,8 @@ import SearchInput from "../components/ui/SearchInput";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import DateRangePicker, { localISO } from "../components/ui/DateRangePicker";
 import TableCard, { SectionHead, Th } from "../components/ui/DataTable";
+import Pagination from "../components/ui/Pagination";
+import usePaged from "../hooks/usePaged";
 import { SkeletonBlock, SkeletonChart } from "../components/ui/Skeleton";
 import ProfileAvatar from "../components/ui/ProfileAvatar";
 import ContributionHeatmap from "../components/charts/ContributionHeatmap";
@@ -445,6 +447,7 @@ function ActivityView({ by, dateFrom, dateTo, T }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, search, sort, tl, t]);
+  const { shown, pager } = usePaged(rows, [search, sort.key, sort.dir, dateFrom, dateTo].join("|"));
 
   // Two profiles (or two accounts) can carry one name; the picker then says
   // which is which instead of listing the same label twice.
@@ -706,7 +709,7 @@ function ActivityView({ by, dateFrom, dateTo, T }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((u) => {
+            {shown.map((u) => {
               const lead = u.profiles?.[0];
               return (
                 <tr key={u.id}>
@@ -789,6 +792,7 @@ function ActivityView({ by, dateFrom, dateTo, T }) {
             )}
           </tbody>
         </TableCard>
+        <Pagination {...pager} />
 
         {(sessionsNote || hasUnlinked) && (
           <div className="mt-2 px-1 space-y-1">

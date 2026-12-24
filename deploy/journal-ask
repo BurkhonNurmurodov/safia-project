@@ -1,0 +1,19 @@
+# A window of the service's journal, printed ONCE into the job log of the
+# deploy whose commit changes this file (deploy/journal_window.py; the record is
+# docs/server-operations.md, «The journal through a deploy»).
+#
+# Times are UTC (Tashkent − 5 h), «YYYY-MM-DD HH:MM», at most 6 hours apart.
+# grep   — optional regular expression a line's message must match
+# frames — `keep` prints tracebacks whole (their `File …` frames are dropped otherwise)
+# max    — lines printed, 1500 by default, 4000 at most
+#
+# The evening of 23 Dec 2026: nothing answered from 19:20 to 19:48 Tashkent.
+# The first read (14:17 → 14:52, whole) ran out of lines at 14:21:06. This one
+# takes the rest of the window and only the watcher's own lines: every stall,
+# every failed re-read of the test world's ids, and where slow requests waited.
+# ALWAYS give a `grep` — printed whole, the journal's httpx lines carry a bot
+# token in their URL, and the reader's redaction let it through on 24 Dec.
+since: 2026-12-23 14:21
+until: 2026-12-23 14:52
+grep: ^\s+where:|\[SERVER-STALL\]|test world ids could not be read
+max: 4000

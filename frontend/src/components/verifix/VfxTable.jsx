@@ -28,7 +28,7 @@ function compare(a, b) {
 
 export default function VfxTable({
   rows, columns, rowKey, title, icon, right, toolbar, onRowClick, loading = false,
-  empty, defaultSort = null, sortStoreKey, pageSize = 50, maxHeight = "70vh", footer,
+  empty, defaultSort = null, sortStoreKey, pageSize = 50, maxHeight, footer,
 }) {
   const { t } = useLang();
   const persisted = usePersistentState(sortStoreKey || "vfx_tbl_sort_unused", defaultSort);

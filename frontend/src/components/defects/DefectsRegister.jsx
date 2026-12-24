@@ -128,7 +128,7 @@ export default function DefectsRegister({ q, T, t, tl, tx, num, pct, filtered, o
         right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
           {data ? fill(T.rowsN, { n: shown.length.toLocaleString("ru-RU") }) : ""}</span>}
         toolbar={<SearchInput value={search} onChange={setSearch} placeholder={T.regSearch} className="w-full sm:w-80" />}
-        maxHeight="68vh" minWidth={1040} mobile={mobile} mobileUntil="md" mobileMaxHeight="none">
+        minWidth={1040} mobile={mobile} mobileUntil="md" mobileMaxHeight="none">
         <thead>
           <tr>
             <Th label={T.col.date} k="date" sort={sort} onSort={onSort} />

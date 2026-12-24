@@ -1,8 +1,8 @@
 // «Reja o'zgarishi» — what the table cell, the dialogs and the page
 // (/plan-requests) share about one change.
-import { Check, Clock, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Clock, Plus, Undo2, X } from "lucide-react";
 
-export const STATUSES = ["approved", "withdrawn", "asked", "rejected", "cancelled"];
+export const STATUSES = ["asked", "approved", "rejected", "withdrawn", "cancelled"];
 export const INK = {
   asked: "var(--status-warn)", approved: "var(--status-ok)", rejected: "var(--status-bad)",
   cancelled: "var(--text-3)", withdrawn: "var(--text-3)",
@@ -28,6 +28,13 @@ export const pctText = (p) => {
 };
 export const pctInk = (p) => (p == null ? "var(--text-4)" : Math.abs(p) < 1e-9 ? "var(--text-3)"
   : p < 0 ? "var(--status-bad)" : "var(--status-ok)");
+
+// What happened to SAP's plan: "down" · "up" · "added" — SAP had no plan for it,
+// so there is no per cent, and «—» would say nothing.
+export const kindOf = (r) => (!(Number(r.sap_plan) > 0) ? "added"
+  : Number(r.want) < Number(r.sap_plan) ? "down" : "up");
+export const KIND_ICON = { down: ArrowDown, up: ArrowUp, added: Plus };
+export const KIND_INK = { down: "var(--status-bad)", up: "var(--status-ok)", added: "var(--status-ok)" };
 
 // Why the plan was changed: the comment. A change from the morning a reason was
 // still picked from a list keeps that reason in front of it.

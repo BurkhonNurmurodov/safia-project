@@ -44,6 +44,7 @@ from app.translit import transliterate
 from app.permissions import require_page
 from app.services import action_log
 from app.services import assessment as rules
+from app.services import assessment_history as bank_history
 from app.services import people
 
 router = APIRouter(prefix="/api/assessment", tags=["assessment"])
@@ -314,19 +315,26 @@ def add_questions(body: dict = Body(...), db: Session = Depends(get_db), payload
         _refuse(400, "tr_one", "Translations go with one question at a time.")
     have = {_fold(q.text) for q in db.query(AssessmentQuestion).filter(
         AssessmentQuestion.department == dept, AssessmentQuestion.archived_at.is_(None)).all()}
-    added, skipped = 0, 0
+    made, skipped = [], 0
     for ln in lines:
         k = _fold(ln)
         if k in have:
             skipped += 1
             continue
         have.add(k)
-        db.add(AssessmentQuestion(department=dept, qtype=qtype, text=ln, answer=answer,
-                                  text_tr=text_tr, answer_tr=answer_tr, created_by=_who(payload)))
-        added += 1
+        made.append(AssessmentQuestion(department=dept, qtype=qtype, text=ln, answer=answer,
+                                       text_tr=text_tr, answer_tr=answer_tr, created_by=_who(payload)))
+    db.add_all(made)
+    db.flush()      # the ids, read before the commit expires the rows
+    added, ids = len(made), tuple(q.id for q in made)
+    name = bank_history.snippet(made[0].text) if added == 1 else None
     db.commit()
+    # WHICH questions — «Tarix» lists them and finds the add from any of them
+    # (2026-12-23); one question added is the row's target as well.
     action_log.enrich(target_kind="assessment_question",
-                      details=[("department", dept), ("type", qtype), ("added", added), ("skipped", skipped)])
+                      target_id=str(ids[0]) if added == 1 else None, target_name=name,
+                      details=[("department", dept), ("type", qtype), ("added", added), ("skipped", skipped)]
+                              + ([("ids", ids)] if ids else []))
     return {"added": added, "skipped_duplicate": skipped, "pool": rules.pool_status(_active_pool(db))}
 
 
@@ -355,7 +363,8 @@ def edit_question(qid: int, body: dict = Body(...), db: Session = Depends(get_db
     if changes:
         q.updated_at, q.updated_by = _now(), _who(payload)
     db.commit()
-    action_log.enrich(target_kind="assessment_question", target_id=str(q.id), changes=changes)
+    action_log.enrich(target_kind="assessment_question", target_id=str(q.id),
+                      target_name=bank_history.snippet(text), changes=changes)
     return {"ok": True, "pool": rules.pool_status(_active_pool(db))}
 
 
@@ -377,10 +386,33 @@ def archive_question(qid: int, body: dict = Body(...), db: Session = Depends(get
         if _fold(q.text) in same:
             _refuse(409, "duplicate", "The same question is already in the bank.")
         q.archived_at, q.archived_by = None, None
+    name = bank_history.snippet(q.text)
     db.commit()
-    action_log.enrich(target_kind="assessment_question", target_id=str(q.id),
+    action_log.enrich(target_kind="assessment_question", target_id=str(qid), target_name=name,
                       details=[("archived", archived)])
     return {"ok": True, "pool": rules.pool_status(_active_pool(db))}
+
+
+@router.get("/questions/history")
+def questions_history(
+    date_from: Optional[str] = Query(default=None), date_to: Optional[str] = Query(default=None),
+    q: str = Query(default="", max_length=100), kind: str = Query(default=""),
+    qid: Optional[int] = Query(default=None), page: int = Query(default=1, ge=1),
+    size: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db), payload: dict = Depends(PAGE),
+):
+    """«Tarix»: what was done in the bank, newest first, one page — read from
+    the action register (`services/assessment_history.py`). Admins only, like
+    the bank: a row carries questions and their expected answers. `qid`
+    narrows it to one question, sent back as `question`."""
+    _require_admin(db, payload)
+    try:
+        return bank_history.page(db, date_from=date_from, date_to=date_to, q=q, kind=kind,
+                                 qid=qid, page=page, size=size)
+    except ValueError as e:
+        code = str(e)
+        _refuse(400, code, {"bad_kind": "Unknown kind.", "bad_range": "The period starts after it ends."}
+                .get(code, "Invalid date."))
 
 
 # ── sample questions (for trying the page out) ───────────────────────────────

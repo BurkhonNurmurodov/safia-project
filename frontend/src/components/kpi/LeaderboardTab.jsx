@@ -203,7 +203,7 @@ export default function LeaderboardTab({ T, tl, data, rows, prev, sort, onSort, 
         </>
       )}
 
-      <TableCard fixed minWidth={fit.min} scrollRef={scrollRef} pageScroll="fit"
+      <TableCard fixed minWidth={fit.min} scrollRef={scrollRef}
         mobile={shown.length ? shown.map((x) => {
           const isOpen = openKeys.has(x.key);
           return (

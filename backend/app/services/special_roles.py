@@ -20,7 +20,14 @@ counting the next day with nothing run.
 
 Since 2026-12-23 a guest's role is MADE FROM VERIFIX — their position, under
 their department (`services/vfx_roles.py`); only its capabilities are an
-admin's. The rest are made by hand, as before.
+admin's. The rest are made by hand, as before. A cause owner's too, from the
+same day.
+
+A DEPARTMENT carries capabilities of its own (`special_dept_caps`, the same
+day): the operator — «if I give it to the department, every profile in it has
+that access». They reach whoever holds a position in it, on top of the
+position's own, by the same seam (:func:`by_profile`), and — like a position's
+— nobody placed there by a name alone.
 """
 from __future__ import annotations
 
@@ -33,7 +40,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import session_memo
-from app.models import SpecialRole, SpecialRoleCap, SpecialRoleMember
+from app.models import SpecialDeptCap, SpecialRole, SpecialRoleCap, SpecialRoleMember
 
 TZ = ZoneInfo("Asia/Tashkent")
 SCOPES = ("own", "all")
@@ -64,20 +71,33 @@ def by_profile(db: Session):
     one query per request session (it sits on the guards' hot path). READ-ONLY
     mappings, as everything `session_memo` keeps must be."""
     def load():
+        live = (or_(SpecialRoleMember.until.is_(None), SpecialRoleMember.until >= today()),
+                # placed by a name alone — nothing opens until they are tied
+                SpecialRoleMember.by_name.is_(False))
         rows = (
             db.query(SpecialRoleMember.profile_key, SpecialRoleCap.capability,
                      SpecialRoleCap.scope)
             .join(SpecialRoleCap, SpecialRoleCap.role_id == SpecialRoleMember.role_id)
-            .filter(or_(SpecialRoleMember.until.is_(None),
-                        SpecialRoleMember.until >= today()),
-                    # placed by a name alone — nothing opens until they are tied
-                    SpecialRoleMember.by_name.is_(False))
+            .filter(*live)
             .all()
         )
         out: dict[str, dict[str, str]] = {}
         for key, cap, scope in rows:
             row = out.setdefault(key, {})
             row[cap] = widest(row.get(cap), scope if scope in SCOPES else "own")
+        # What a DEPARTMENT gives reaches everybody holding a position in it.
+        depts = all_dept_caps(db)
+        if depts:
+            placed = (
+                db.query(SpecialRoleMember.profile_key, SpecialRole.vfx_key)
+                .join(SpecialRole, SpecialRole.id == SpecialRoleMember.role_id)
+                .filter(SpecialRole.vfx_key.isnot(None), *live)
+                .all()
+            )
+            for key, vfx in placed:
+                for cap, scope in depts.get(dept_key(vfx) or "", {}).items():
+                    row = out.setdefault(key, {})
+                    row[cap] = widest(row.get(cap), scope)
         return MappingProxyType({k: MappingProxyType(v) for k, v in out.items()})
     return session_memo.get(db, ("special_roles.by_profile",), load)
 
@@ -130,6 +150,38 @@ def role_caps(db: Session, role_id: int) -> dict[str, str]:
     return {c: (s if s in SCOPES else "own") for c, s in
             db.query(SpecialRoleCap.capability, SpecialRoleCap.scope)
             .filter(SpecialRoleCap.role_id == role_id).all()}
+
+
+def dept_key(vfx_key: Optional[str]) -> Optional[str]:
+    """The department of a role made from Verifix — the division id in front of
+    its ``vfx_key`` («<division id>:<job id>»); None for a hand-made role and
+    for a position Verifix files under no department."""
+    return (vfx_key or "").partition(":")[0] or None
+
+
+def all_dept_caps(db: Session) -> dict[str, dict[str, str]]:
+    """``{dept_key: {capability: scope}}`` — what each department gives."""
+    out: dict[str, dict[str, str]] = {}
+    for d, cap, scope in db.query(SpecialDeptCap.dept_key, SpecialDeptCap.capability,
+                                  SpecialDeptCap.scope).all():
+        out.setdefault(d, {})[cap] = scope if scope in SCOPES else "own"
+    return out
+
+
+def dept_caps(db: Session, key: Optional[str]) -> dict[str, str]:
+    """What ONE department gives ({} for none)."""
+    if not key:
+        return {}
+    return {c: (s if s in SCOPES else "own") for c, s in
+            db.query(SpecialDeptCap.capability, SpecialDeptCap.scope)
+            .filter(SpecialDeptCap.dept_key == key).all()}
+
+
+def reach_caps(db: Session, role: SpecialRole) -> dict[str, str]:
+    """Everything standing in ``role`` hands a person: its own capabilities and
+    its department's, the widest scope winning — what joining or leaving it
+    changes (`vfx_roles`' journal rows, the tie's 30 Nov check)."""
+    return merge(role_caps(db, role.id), dept_caps(db, dept_key(role.vfx_key)))
 
 
 def name_taken(db: Session, name: str, except_id: Optional[int] = None) -> bool:

@@ -21680,27 +21680,36 @@ def sap_close10_raximova() -> None:
 # Raximova Kamola's 22.12 transfer (7 workers, the whole day, created 23.12 at
 # 10:50) was sent to unit №32 — Artikova Masuda's shift-2 unit; the picker lists
 # her two units under one name. The operator: «change this into 1 shift» — that
-# ONE transfer (№3565, 4 workers, created 09:51, stays on shift 2). The page
-# cannot do it: only a draft is edited, and the sender's day is closed. The
+# ONE transfer first; two hours later «do the second one too» — №3565 (4
+# workers from 11:00, created 09:51), by the same step under its own flag. The
 # receiver is changed in place, the approval stands; Artikova places the seven
 # on her shift-1 «Yacheykalar». Read back through the live engine before the
 # commit; a document or day not as read on 23.12 changes nothing.
 ARTIKOVA_DOC3574_FLAG = "oneshot:artikova_doc3574_to_shift1_dec23"
+ARTIKOVA_DOC3565_FLAG = "oneshot:artikova_doc3565_to_shift1_dec23"
 
 
 def artikova_doc3574_to_shift1() -> None:
+    _artikova_doc_to_shift1(3574, 7, ARTIKOVA_DOC3574_FLAG)
+
+
+def artikova_doc3565_to_shift1() -> None:
+    _artikova_doc_to_shift1(3565, 4, ARTIKOVA_DOC3565_FLAG)
+
+
+def _artikova_doc_to_shift1(doc_id: int, people: int, flag: str) -> None:
     from datetime import date as _date
     from sqlalchemy.orm.attributes import flag_modified
     from app.models import LiveDayClose, LiveDocument, LiveDocumentHistory, Manager
     from app.routers import staff_live
     from app.services import action_log, live_staff, unit_twins
 
-    doc_id, day, sender, old, new = 3574, _date(2026, 12, 22), 9, 32, 2
-    title = "22.12 ko'chirish №3574 — Artikova Masudaning 1-smenasiga"
+    day, sender, old, new = _date(2026, 12, 22), 9, 32, 2
+    title = f"22.12 ko'chirish №{doc_id} — Artikova Masudaning 1-smenasiga"
     db = SessionLocal()
     try:
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": ARTIKOVA_DOC3574_FLAG})
-        if db.query(AppSetting).filter_by(key=ARTIKOVA_DOC3574_FLAG).first():
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+        if db.query(AppSetting).filter_by(key=flag).first():
             db.rollback()
             return
         staff_live._day_lock(db, day)
@@ -21713,19 +21722,28 @@ def artikova_doc3574_to_shift1() -> None:
         why = None
         if (doc is None or doc.doc_type != "people_exchange" or doc.status != "approved"
                 or (doc.day, doc.manager_id) != (day, sender)
-                or pl.get("target_manager_id") != old or len(eids) != 7):
+                or pl.get("target_manager_id") != old or len(eids) != people):
             why = "hujjat 23.12 da o'qilgandek emas"
         elif shifts.get(new) != 1 or shifts.get(old) != 2:
             why = f"bo'limlar kutilgandek emas: {shifts}"
         elif closed:
             why = f"22.12 yopilgan (bo'lim {closed})"
         if why:
-            db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=f"refused: {why}"[:250]))
+            db.add(AppSetting(key=flag, value=f"refused: {why}"[:250]))
             db.commit()
-            print(f"[startup] doc 3574 → shift 1: refused — {why}")
+            print(f"[startup] doc {doc_id} → shift 1: refused — {why}")
             _dm_report("warn", title, status=f"O'zgarmadi: {why}")
             return
 
+        def named(mid) -> set:
+            ctx = staff_live._ctx_for(db, doc)
+            if ctx is None:
+                raise RuntimeError("22.12 ning Verifix o'qishi yo'q")
+            return eids & {str(x["employee_id"]) for x in live_staff.unit_day(ctx, mid)["workers"]}
+
+        # Who the day names on shift 2 now. A worker who gave the sender the
+        # bigger part of the day is named THERE and only their hours follow.
+        there = named(old)
         pl["target_manager_id"] = new
         pl["target_manager_name"] = db.get(Manager, new).name
         doc.payload = pl
@@ -21734,34 +21752,82 @@ def artikova_doc3574_to_shift1() -> None:
                                    detail={"employee_count": len(eids), "target_shift": "2 → 1"}))
         db.flush()
 
-        ctx = staff_live._ctx_for(db, doc)
-        if ctx is None:
-            raise RuntimeError("22.12 ning Verifix o'qishi yo'q")
-
-        def on(mid) -> set:
-            return eids & {str(r["employee_id"]) for r in live_staff.unit_day(ctx, mid)["workers"]}
-
-        if on(new) != eids or on(old):
-            raise RuntimeError(f"1-smenada {len(on(new))}/7, 2-smenada {len(on(old))}")
-        if doc_id in live_staff.broken_moves(ctx, eids):
+        now, left = named(new), named(old)
+        if not there or now != there or left:
+            raise RuntimeError(f"1-smenada {len(now)}/{len(there)}, 2-smenada {len(left)}")
+        if doc_id in live_staff.broken_moves(staff_live._ctx_for(db, doc), eids):
             raise RuntimeError("ko'chirish endi bajarilmaydi")
-        db.add(AppSetting(key=ARTIKOVA_DOC3574_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
         entry = staff_live._log_doc(doc, [("target", "Artikova Masuda · 2-smena", "Artikova Masuda · 1-smena")])
         db.commit()
         action_log.record_system(
             "documents", "lab.live_document_edited",
             reason="Operator, 2026-12-23: this transfer belongs to shift 1, not shift 2", **entry)
-        staff_live._recopy(db, day)          # the sender's day is closed: its copy is checked again
-        print(f"[startup] doc 3574 → shift 1: {len(eids)} workers, unit {old} → {new}")
+        staff_live._recopy(db, day)          # a day closed meanwhile: its copy is checked again
+        print(f"[startup] doc {doc_id} → shift 1: {len(eids)} workers, unit {old} → {new}")
         _dm_report("ok", title, status="Boshqa hujjatlar o'zgarmadi",
                    rows=[("👥", "Xodimlar", f"{len(eids)}"), ("🔁", "Smena", "2 → 1")],
                    notes=[("👉", "Artikova Masuda ularni 1-smena «Yacheykalar»ida joylashtiradi.")])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        print(f"[startup] doc 3574 → shift 1 failed: {exc}")
+        print(f"[startup] doc {doc_id} → shift 1 failed: {exc}")
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 22.12 force-closed for Artikova Masuda (shift 1) and Raximova Kamola (2026-12-23) ──
+# Both days were reopened on 23 Dec to correct them, and from 15:00 Verifix refused
+# the platform's reads («Нет прав на действие «Экспорт»»), so «Kunni yopish» answered
+# `verifix_unreachable`. The operator, their corrections made: «force close their
+# day». The platform's own close (`staff_live._auto_close_one` — the STORED read,
+# the approved documents over it, closer «System») run once for these two
+# unit-days. No rule changes: every other day still waits for a fresh read.
+CLOSE_DEC22_FLAG = "oneshot:close_dec22_two_units:%d"
+CLOSE_DEC22_UNITS = ((2, "Artikova Masuda"), (9, "Raximova Kamola"))
+
+
+def close_dec22_two_units() -> None:
+    from app.models import LiveDayClose, Manager
+    from app.routers import staff_live
+    from app.services.unit_twins import _fold
+
+    day = date(2026, 12, 22)
+    title = "22.12 kunini majburan yopish — Artikova Masuda (1-smena), Raximova Kamola"
+    rows, bad = [], False
+    for mid, name in CLOSE_DEC22_UNITS:
+        flag = CLOSE_DEC22_FLAG % mid
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": flag})
+            if db.query(AppSetting).filter_by(key=flag).first():
+                db.rollback()
+                continue
+            unit = db.get(Manager, mid)
+            if unit is None or unit.shift != 1 or _fold(unit.name) != _fold(name):
+                what = "bo'lim kutilgandek emas — yopilmadi"
+            elif db.query(LiveDayClose).filter_by(manager_id=mid, day=day).first():
+                what = "allaqachon yopilgan"
+            else:
+                # The flag rides in the close's own commit: a day reopened later
+                # is never closed again by the next start.
+                db.add(AppSetting(key=flag, value=datetime.now(timezone.utc).isoformat()))
+                what = "yopildi" if staff_live._auto_close_one(db, mid, day, unit.name) else "yopilmadi"
+            if not db.query(AppSetting).filter_by(key=flag).first():
+                db.add(AppSetting(key=flag, value=what))
+            db.commit()
+            bad = bad or "yopilmadi" in what
+            rows.append(("🔒", name, what))
+            print(f"[startup] close 22.12 unit {mid}: {what}")
+        except Exception as exc:  # noqa: BLE001 — the other unit still gets its turn
+            db.rollback()
+            bad = True
+            rows.append(("⚠️", name, f"xato: {exc}"[:200]))
+            print(f"[startup] close 22.12 unit {mid} failed: {exc}")
+        finally:
+            db.close()
+    if rows:
+        _dm_report("warn" if bad else "ok", title, status="Oxirgi saqlangan Verifix o'qishi bo'yicha", rows=rows)
 
 
 # ── 23 Dec: Usmonov Sirojiddin sees «Ta'lim» as the shift managers do ────────

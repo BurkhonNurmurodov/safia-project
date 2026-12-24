@@ -7,8 +7,8 @@ import { linksOfApp, usesLauncher } from "../utils/apps";
 import { resolveLayout } from "../utils/navLayout";
 
 /**
- * «Ilovalar» for THIS viewer: whether «/» is their launcher (`on` — admins and
- * top-managers, utils/apps.js LAUNCHER_ROLES), which pages they may open
+ * «Ilovalar» for THIS viewer: whether «/» is their launcher (`on` — the roles
+ * of utils/apps.js LAUNCHER_ROLES), which pages they may open
  * (`may`), the launcher's structure (`layout` — the code's own apps, or the
  * ones the operator arranged on the org chart: utils/navLayout.js) and its
  * apps holding at least one page they may open (`apps`, in the layout's order).
@@ -16,7 +16,8 @@ import { resolveLayout } from "../utils/navLayout";
  * `may` is the sidebar's own rule, never a second one: an admin opens
  * everything; anybody else a page link through the page-access matrix (and
  * their grants and denies), an admin-app page through a capability naming it,
- * and never an `adminOnly` link. So a top-manager's launcher shows exactly the
+ * and an `adminOnly` link only where it names their role or a capability of
+ * theirs does. So a top-manager's launcher shows exactly the
  * apps whose pages their sidebar would list — a tile can never open onto
  * «no access».
  */
@@ -35,7 +36,8 @@ export function useLauncher() {
       if (l.page && !l.adminOnly) return canAccessPage(role, l.page, access, capPages, deniedPages);
       return true;
     }
-    if (l.adminOnly) return !!l.cap && capCan(l.cap);
+    // …or a link that names their role («Kutish yechimlari») — the sidebar's rule.
+    if (l.adminOnly) return !!l.roles?.includes(role) || (!!l.cap && capCan(l.cap));
     // An admin-app page (`tab`), in whichever app the layout seats it.
     if (l.tab) return capTabs.includes(l.capKey ?? l.tab);
     return canAccessPage(role, l.page, access, capPages, deniedPages);

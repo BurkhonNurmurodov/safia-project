@@ -1160,3 +1160,53 @@ out») and production stayed on v4.996.1. The pipeline now fetches
 deploy run by hand on the server still uses the checkout's `origin`, so it needs
 port 2222 — or both variables set. **A steady ~2m10s failure is a connection
 that nobody answers, not the code.**
+
+## The journal through a deploy (`deploy/journal_window.py`, 2026-12-24)
+
+**Why.** On 23 Dec 2026 the platform stopped answering from 19:20:35 to
+19:49:20 Tashkent time and came back by itself. The database could say WHEN:
+the action register fell from 130–240 recorded actions per 5 minutes to 2–20,
+about 48 saves failed, nobody signed in for 20 minutes, the bot's updates
+stopped and 742 queued ones arrived at 19:50; the same worker (started
+19:14:45) served before, during and after. It could not say WHY. What the
+server says about itself while it is slow — `[SERVER-STALL]`,
+`[SLOW-REQUEST]`, a traceback, the supervisor's lines — goes to the journal
+and to one bot DM (`services/perf_watch.py`), and the journal is on the
+production box, which no cloud session and no report door reaches.
+
+**What it is.** One step of the deploy job, before «Deploy», runs
+`deploy/journal_window.py`: `journalctl -u safia-production` for a window,
+printed into that run's job log. It prints nothing unless asked, in one of two
+ways:
+
+- **A commit that changes `deploy/journal-ask`** — `since:` / `until:` (UTC,
+  «YYYY-MM-DD HH:MM», Tashkent − 5 h), optional `grep:` (a regular expression
+  on the message), `frames: keep`, `max:`. That commit's own deploy prints the
+  window, once: the step compares the file with the checkout, which is still
+  the previously deployed commit at that point. A later deploy that leaves the
+  file alone prints nothing.
+- **«Run workflow»** (Actions tab, or Gitea's API) with `journal_since` /
+  `journal_until` (+ `journal_grep`). No commit, so no new bundle and no
+  «update» prompt on anybody's tab; the run's «Deploy» step finds nothing to do.
+
+**What is printed.** Read-only and bounded, and it never fails the deploy: at
+most 6 hours, 1500 lines by default and 4000 at most, each cut at 500
+characters. Access-log lines are left out unless they are a 5xx. A traceback
+keeps its message lines and loses its `File …` frames (unless `frames: keep`).
+Query strings and anything shaped like a key (a bot token, `Bearer …`,
+`password=`, any 40-character opaque string) are cut out before printing —
+the job log is read by everybody with the repository. The first two lines say
+how many lines the window held and how many were left out and why; `journalctl`'s
+own complaint (no permission, no entries) is printed as it came.
+
+**Reading it from a cloud session.** The job log comes through Gitea's API
+with the session's git credential: `GET
+/api/v1/repos/Safia-Outsource/production/actions/runs?limit=5`, then
+`…/actions/runs/{id}/jobs`, then `…/actions/jobs/{job_id}/logs`. The lines
+between `journal: safia-production, …` and `journal: end` are the window.
+
+**When to use it.** After the database has given the window (the action
+register in 5-minute buckets beside `bot_updates_seen`, through the report
+door) and the deploy logs around it show no frozen worker and no waiting
+lock — the journal is then the only source left. Ask for the narrow window,
+not the day.

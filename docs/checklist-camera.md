@@ -55,10 +55,63 @@ SERVER's; the phone never authors it.
   timestamp back in the leader's hands.
 - **The clock**: `/api/leader-proof/session` hands the page the server time once;
   the page advances it with `performance.now()` (monotonic — a phone clock edit
-  moves nothing) and re-anchors every 5 min. The claimed instant is clamped
-  server-side to "not in the future" and "not before this checklist day began".
+  moves nothing) and re-anchors every 5 min. A claimed instant in the future,
+  or before this checklist day began, cannot be true and is answered with the
+  server's own receipt time (`leader_proof.settle_clock`, below).
   What the DEVICE thought the time was is stored as `skew_s` and judged by
   nothing.
+  - **The clock is set where the server's answer ARRIVES, never from an answer
+    read out of a cache** (2026-12-24, leaders' report: night-shift proofs
+    stamped «18.12.2026 17:00:00» for a 03:00–05:00 task, and refused by the AI
+    as «Дата не совпадает»). The page set its anchor in an effect on the
+    query's `data`. Since 2026-10-16 the device keeps every query's last answer
+    (`utils/offlineCache`), and since 2026-11-16 those rows outlive a release —
+    so a task opened a second time (the same task, the next shift) started on
+    YESTERDAY's session: yesterday's roll, and yesterday's server instant read
+    as «now». The right answer replaced it a moment later, but the camera opens
+    on the first one, and a shot taken in that gap — a slow plant connection
+    makes it seconds long — claimed a time a day old. The server then pulled
+    the impossible claim up to the checklist day's first instant, which for a
+    night shift is 17:00:00: a time nobody claimed, burnt onto the evidence.
+    Reproduced in headless Chrome before the fix (second open, a 7 s answer:
+    the live stamp and the claimed time 26 h behind). Four rules now hold:
+    - **`anchor` is the ONE place the clock is set**, called in the session's
+      and `/time`'s own fetch — the moment a real answer lands. Never from
+      `data`: `data` may be a remembered answer.
+    - **The session is never kept**: `meta: { persist: false }`, `gcTime: 0`,
+      `refetchOnMount: "always"`. It carries the clock, the roll and «is the
+      day closed», and yesterday's copy of any of them is wrong. Every open
+      shows the spinner until the server has answered — which is what the page
+      did until October.
+    - **No shot without a clock of the page's own** (`synced`): the shutter is
+      off and no live stamp is drawn until this page has an answer, and again
+      whenever the counter under it cannot be trusted. Chrome's monotonic
+      counter does not run while an Android device sleeps (a known property
+      of it — guarded against here, not yet seen in a plant report), so a
+      page left open through a sleep comes back with a clock behind by the
+      sleep, and the five-minute re-anchor is counted on the same stopped
+      timer; the 250 ms tick now
+      compares the wall clock with the counter and, when they come apart by
+      more than `CLOCK_JUMP_MS` (2 s), throws the anchor away, says «Vaqt
+      serverdan tekshirilmoqda…» where the stamp sits, and asks `/time` every
+      `CLOCK_RETRY_MS` until it answers. The wall clock is only the ALARM —
+      it never sets the time. An answer already on its way when the anchor was
+      thrown away is dropped (`clockEpochRef`). Coming back to the page asks
+      `/time` at once as well. With no connection at that moment the page says
+      a connection is needed; a page that never slept still shoots offline.
+    - **`leader_proof.settle_clock` never invents a time.** A claim before the
+      day's floor is stamped with the instant the photo ARRIVED and the action
+      register's row says so («clock: server …»). It was the floor — which also
+      handed a hand-made request the shift's first second, inside any window
+      that opens with the shift. This half protects every page still running
+      the old bundle (the Android app and browser tabs stay open for shifts).
+    `tests/test_proof_clock.py` holds both halves. **Photos already stamped at
+    the floor were not touched**: their rows carry the true arrival time
+    (`received_at`) and a `skew_s` of hours, which is how they are found.
+  - **The appeal page's «Снято в приложении · HH:MM» printed UTC** (the ISO
+    text sliced — «12:00» under a photo stamped «17:00:00»); it reads Tashkent
+    now (`camClock` in `pages/LeaderAppeal.jsx`), like the day report's
+    `clockOf`.
 - **The stamp is drawn on the server** (`services/leader_proof.burn`, Pillow,
   the `downtime_card` font resolver): `Safia · DD.MM.YYYY  HH:MM:SS` Tashkent,
   bottom-left, TWO layers — a heavy outline plus a fill picked from the

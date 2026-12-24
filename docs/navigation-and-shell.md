@@ -69,13 +69,17 @@ whoever manages profiles, else the cell they run.
   `tests/test_search_equipment.py`.
 - Not built: concerns or tasks by text.
 
-## «Ilovalar» — the app launcher (admins 2026-11-02, top-managers 2026-11-04)
+## «Ilovalar» — the app launcher (admins 2026-11-02, top-managers 2026-11-04, shift-managers and brigadirs 2026-12-23)
 
 The operator: «separate IMS into different apps just like Odoo … shown as
 squares and icons». For an ADMIN and (from 2026-11-04, «split into apps also
 for top-management») a TOP-MANAGER, `/` is a grid of app tiles
 (`pages/AppLauncher.jsx`); every other role still gets the overview at `/`,
-untouched.
+untouched. **From 2026-12-23 (v4.1010.0, the operator: «Open this menu for shift
+managers and brigadirs») a SHIFT-MANAGER and a BRIGADIR have it too** — two
+entries in `LAUNCHER_ROLES`, nothing else: they see only the apps holding a
+page they may open, exactly as a top-manager does, and their page access is
+untouched. Leaders keep their own menu.
 
 - **`utils/launcherRoles.js` is THE list of launcher roles** (`LAUNCHER_ROLES`,
   `usesLauncher`) — a leaf, because App.jsx and DocumentTitle ride in the boot
@@ -86,8 +90,10 @@ untouched.
 - **A top-manager sees only the apps holding a page they may open** —
   `hooks/useLauncher.js` `may` is the sidebar's own rule (an admin: all;
   anybody else: a page link through the page-access matrix with its grants and
-  denies, an admin-app page through a capability naming it, never an
-  `adminOnly` link), and `apps` the APPS with at least one such page. The
+  denies, an admin-app page through a capability naming it, an `adminOnly`
+  link only where it names their role — «Kutish yechimlari», which the
+  launcher left out for top-managers until 2026-12-23 — or a capability of
+  theirs does), and `apps` the APPS with at least one such page. The
   tile opens the app's remembered page only if they may open it
   (`appEntry(id, may)`), the sidebar inside lists only their pages
   (`linksOfApp(id, may)`), and an app holding none of them falls back to the
@@ -351,7 +357,7 @@ untouched.
   `sr-only` copy. On a
   phone its height is paid back (smaller top padding, 12px tile padding) so
   the last row still clears the bottom-corner treats.
-- **Not built:** the launcher for shift-managers, supervisors and leaders,
+- **Not built:** the launcher for leaders,
   per-app language packs.
 
 ## The admin app (`/panel/<id>`, from 2026-11-03)

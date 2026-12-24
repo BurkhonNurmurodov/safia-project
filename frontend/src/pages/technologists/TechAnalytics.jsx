@@ -176,8 +176,7 @@ export default function TechAnalytics() {
         <TableCard icon={Repeat2} title={T.aCams}
           right={<span className="text-xs tabular-nums whitespace-nowrap" style={{ color: "var(--text-3)" }}>
             {T.aRepeated}: <b style={{ color: d.repeated_cameras ? HUE.red : "var(--text-1)" }}>{d.repeated_cameras}</b> · {T.aRepeatedSub}
-          </span>}
-          maxHeight="60vh">
+          </span>}>
           <thead>
             <tr>
               <Th label={T.camera} /><Th label={T.aReadings} align="right" /><Th label={T.aIssues} align="right" />

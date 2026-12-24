@@ -1825,69 +1825,188 @@ a day come from the day before (the main batch, ~50 orders, 21:00 … 23:30) to
   `oneshot:sap_close10_raximova_dec23`). Another unit is one more `CLOSES` entry
   — read its release times first.
 
-## «Reja o'zgarishi» — changing a SAP line's plan, and its report (2026-12-23, `services/plan_requests.py`, ADMIN-ONLY)
+## «Reja o'zgarishi» — changing a SAP line's plan, and its report (2026-12-23, `services/plan_requests.py`; brigadirs ask since the evening of 2026-12-23)
 
 The operator: «if the product plan is 1000 but he can make only 100 because of
 lack of materials … low his plan or increase the SAP plan … make it visible for
 admins only». Built that morning as «Reja so'rovi», a request an admin approved,
-whose approval moved BOTH ПЛАН and «SAP reja». The same day they ruled again,
-and this is what stands:
+whose approval moved BOTH ПЛАН and «SAP reja». The same day they ruled again
+twice (for a few hours a change applied with no approval), and this is what
+stands:
 
-- **No approval.** A change applies at once («just by himself»), with a
+- **The old plan counts until an admin approves the new one**; rejected, nothing
+  moves. **Any admin may answer, and only Nozimjon is notified** («all admins but
+  notifications should come only to me not to other admins»). An ask carries a
   comment that says why — required, and all there is: a reason picked from a list
   was dropped the same day («the comments are enough»).
 - **«SAP reja» keeps SAP's own number**; only ПЛАН moves. The difference is
   shown: **«Farq %» = (ПЛАН − SAP reja) ÷ SAP reja**, «—» where SAP has no plan.
 - **Every brigadir's changes are collected into a report**, read by the filters.
-- **Admins only while it is tried** — brigadirs see nothing until the operator
-  opens it.
+- **Open to brigadirs since the evening of 2026-12-23** («open it to
+  supervisors»; it was the admins' alone that day). A brigadir asks on their OWN
+  unit — both of them, for one who runs a unit on each shift — whatever they are
+  granted to read (`plan_requests.ask_units`, THE answer to who may ask), and may
+  drop the request they asked while it waits. **Approving, and taking an APPROVED
+  change back, stay the admins'**: both move the plan. Leaders, shift- and
+  top-managers do not ask, and «Reja o'zgarishlari» stays the admins'. The
+  brigadir reads the answer on the line itself; no message is sent to them.
 
-**Where.** «Zagruzka fayli» · «Pozitsiyalar», for admins: «Farq %» after «SAP
+**Where.** «Zagruzka fayli» · «Pozitsiyalar», for admins, and for a brigadir on a day some
+line of theirs reads its ПЛАН from SAP (`plan_ask` on the dashboard): «Farq %» after «SAP
 reja» and «Reja o'zgarishi» after «Manba» — «O'zgartirish» on a line whose ПЛАН
 is the file's (`sap_locked`: the unit on «ПЛАН из SAP», or the line marked «SAP»
 on a `LOCK_UNITS` unit), «—» on every other line, whose ПЛАН is typed anyway
 (`plan_is_typed`). The dialog takes the new number and the comment, and shows the
-line's history of that day; its newest change can be taken back there. The load,
+line's history of that day. One change of a line waits at a time (`already_asked`):
+it is approved, rejected or cancelled there or on the page below; the newest
+approved one can be taken back. The load,
 «Umumiy trud.» and «Вып %» follow ПЛАН; «Вып % · SAP» and «Ср. загруженность ·
 SAP» count from SAP's own number.
 
 **«Reja o'zgarishlari»** `/plan-requests`, a screen of the «Plan» app (page key
 `plan-requests`, no role opens it), one filter set — period (the plan's day),
-plant, shift, brigadir — over two views:
+plant, shift, brigadir. Rebuilt the same evening («make it more understandable»):
+the first report was one row of totals in minutes per brigadir, and three
+products SAP had no plan for read «0 · 2 029 · +2 029 · — · —» — the change
+itself became the page; the next day the picture was put above it. Three views:
 
-- **«Brigadirlar bo'yicha»** (`plan_requests.report`): products changed, lowered,
-  raised, SAP's plan and the new one in MINUTES (Трудоемкость × quantity ÷ 60 —
-  a kilogram and a piece are never added), the difference, «Farq %» and
-  the newest comments, the biggest cut first, with a total. A line of a day counts ONCE, by
-  its latest change; one taken back, or changed to SAP's own number, is not
-  counted. Only the CHANGED products are weighed, never the brigadir's whole
-  plan. SAP's number is the one at the change (`sap_plan`): a file uploaded
-  later moves «Zagruzka fayli» and not the report. A row opens that brigadir's
-  list.
-- **«Ro'yxat»** (`plan_requests.register`): every change, newest first, with
-  status and search (the comment too), paged on the server.
+- **«Tahlil»** — the page's first view, redrawn on 2026-12-24 («redesign whole
+  page … give the analytics too with whole diagrams»; until then it was
+  «Brigadirlar bo'yicha», a list under a headline, and most of the screen stood
+  empty). **Concept: SAP's plan is the zero line** — every figure is a distance
+  from it, work taken away in red and below / left of the line, work added in
+  green and above / right of it. Top to bottom
+  (`components/production/PlanAnalysis.jsx`, `GET /analysis` →
+  `plan_requests.analysis`):
+  - four tiles — «Ish hajmi farqi» (the net hours, split into taken away and
+    added, SAP's hours → the new ones), the products whose plan changed (lowered
+    · raised · newly added, ONE bar), the period's requests by how they ended
+    (approved · rejected · waiting · dropped = cancelled + withdrawn), and
+    «Javob kutmoqda» — the tab's own number, how long the oldest has waited
+    (`oldest_wait_min`) and the median wait for an answer (`answer_min`); the
+    number opens the waiting list. The waiting figures follow the PLANTS in
+    view only, like the tab's badge — never the period, shift or brigadir;
+  - «Kunlar bo'yicha» — one stacked bar a plan day around the zero line, whose
+    axis tick reads «SAP»; «Ish soati» / «Mahsulot soni» switches hours for a
+    count (a line with no Трудоемкость has no hours). Never fewer than 7 days,
+    weeks past 92 days, months past two years (`bucketTrend`); on «Barcha vaqt»
+    the axis starts at the first changed day and ends today, or at the last
+    changed day when that is ahead;
+  - «Brigadirlar bo'yicha» and «Mahsulotlar bo'yicha» — rankings whose bar is
+    drawn around a centre tick (`RankRow` `diverge`, added for this): taken away
+    to the left, added to the right, both against the list's longest side. A
+    brigadir's row narrows the whole page to them; a product's opens its
+    requests in «Barcha so'rovlar». A product is a SAP code (a name where there
+    is none) across every brigadir, the `TOP` = 8 that moved the most work; with
+    ONE brigadir in view their ranking is not drawn and the products take the row;
+  - «O'zgarishlar» — the list that was the whole view before (`plan_requests.report`,
+    below), now without its headline and per-brigadir hours: the tiles and the
+    ranking say them.
+  Every count there is `report`'s: `analysis` and `report` share `_in_force`.
+  The list: a line per brigadir that folds open into their
+  products: SAP's plan, the new one, the difference, the comment (`items`, at
+  most `ITEMS` = 20; the rest through «Yana N ta»). Every line stands open while
+  the list is 25 products or fewer (`OPEN_UP_TO`). **«Yangi qo'shilgan» = SAP had
+  no plan for it** (`added`, a part of `up`), so there is no per cent. «Ish hajmi»
+  is Трудоемкость × quantity ÷ 60 against SAP's plan, said in hours — a kilogram
+  and a piece are never added. APPROVED changes only; the biggest change of work
+  first. A line of a day counts ONCE, by its latest change; one taken back, or
+  changed to SAP's own number, is not counted. Only the CHANGED products are
+  weighed, never the brigadir's whole plan. SAP's number is the one at the change
+  (`sap_plan`): a file uploaded later moves «Zagruzka fayli» and not the report.
+- **«Barcha so'rovlar»** (`plan_requests.register`): every request, what waits
+  first, then newest, with status and search (the comment too), paged on the
+  server. Who asked and answered, and when, is on the card a row opens.
+- **«Javob kutmoqda · N»**: the same list cut to `asked`, each with «Javob berish».
 
 **How it is stored.** The number in force is `pp_line_daily.plan_approved` (the
 name is from the approvals), never `pp_daily`: a SAP file uploaded later cannot
 undo it. It is read only while the line is SAP-locked — by
 `pp_calc.compute_dashboard` for the page, by `sap_qty.line_row` / `apply_lines`
 for every загрузка reader — so the load follows it for EVERYBODY, not only for
-admins. The record is a row of `pp_plan_requests`: `approved` = applied,
+admins. The record is a row of `pp_plan_requests`: `asked` = waiting, `approved` = in force,
 `withdrawn` = taken back (clears the number; only the line's latest can be),
 `labor_time` = the Трудоемкость at the change, `reason` = «other» (another
 value is from the morning of the list, and is still shown). A closed day takes no change.
 
-**Left from the approvals**: `asked` / `rejected` / `cancelled` rows stay in the
-list; one still waiting can be answered there by `page.admin.plan-requests`
-(`decide`), is never hidden by the period, is counted beside the menu row, and is
-cancelled by a change of its line.
+**The notice** (`plan_requests.notify_asked`, key `plan_change_asked`, category
+«So'rovlar va hujjatlar»): one bell row and one Telegram message to the admin
+profile of `startup.REPORT_CHAT_NOZIMJON`, whoever asked — himself included —
+with the product, brigadir, SAP's plan, the plan now, the new one with its «Farq
+%» and the comment, and a button to `/plan-requests?open=<id>` (`GET /{id}`).
+Nobody is told of the answer. A notice that fails is logged, never the ask's
+failure. Every admin still sees the count of waiting ones beside the menu row
+and on the «Javob kutmoqda» tab; a waiting one is never hidden by the period.
+
+**From the hours without an approval**: rows `approved` with no `decided_at`.
 
 A line renamed, re-coded or moved with its cell takes its changes along
 (`plan_requests.follow`).
 
-**Not built**: no Telegram message is sent to anybody, and nothing is written
-back to SAP. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`) and
+**Not built**: nothing is written back to SAP, and the person who asked is not
+told the answer. **To open it to brigadirs**: widen `GET ""`, `POST ""` (`ADMIN`) and
 `cancel` (`UNDO`) in `routers/plan_requests.py`, and the two columns' `prodAdmin`
 condition in `pages/Production.jsx`.
 
 Tests: `tests/test_plan_requests.py`.
+
+## The admins' «Pozitsiyalar»: nine columns and the product window (2026-12-23, `components/production/PositionModal.jsx`)
+
+The operator, with a screenshot of the «Pozitsiyani tahrirlash» dialog: «there
+are a lot of information here … we have to decrease the number of columns and
+apply them there». The design was drawn first and approved («everything fine»),
+and then: **«can you make this change only for admins»**. So the audience is the
+ADMIN role alone (`adminLayout` in `pages/Production.jsx`) — not a holder of
+`page.admin.production`, and nobody else: a brigadir, a shift manager, a leader
+and the SAP-codes grant keep the wide table, the action strip and the old dialog
+exactly as they were. To open it to another role, widen `adminLayout`; the
+window already takes what may be edited from the page's own rules (`can`).
+
+**The table** (`ADMIN_COLS`): № · Navbat · SAP kod · Nomi · Jamoa · SAP reja ·
+Reja · Fakt · Bajarish %. Navbat, Reja and Fakt are typed in it as before. On
+Reja a lock = the plan is SAP's («Manba»), an amber clock = a plan change waits
+for an answer. Every other column is hidden, not gone — the columns button
+brings it back. An admin starts on the nine ONCE even over a choice saved
+earlier: a saved list without the `nine` stamp is read as none; every save since
+writes it.
+
+**A click on a row opens the window** (the name is a button, for the keyboard) —
+no action strip. Its arrangement is the operator's pick of three drawn on
+2026-12-24 («i like 3 option can you deploy it only for admins»): **the product
+on the left, its day on the right.**
+- Left, a narrow column — «Katalog ma'lumotlari»: name (two rows, one line of
+  text), SAP code, team, group, phase, unit, labour, and from which day a change
+  counts. On a day the catalog cannot be changed they are shut, and the line
+  says from which day it can.
+- Right, on top — **Reja · Fakt · Qoldi** (plan − fact, following the typing;
+  «Rejadan ortiq» once the fact is past the plan), the «SAP · Qo'lda» switch on
+  Reja's own line, SAP's number with the difference under each figure, and
+  «Rejani o'zgartirish» under a locked plan (the same request dialog, on top).
+  Then completion, people, both trudoyomkost, minutes per person, Pareto. **A
+  fact nobody typed reads «Fakt kiritilmagan», never a red 0%** (the table's
+  «Bajarish %» is unchanged).
+- Right, below — «Idishlar»: a tile per container (capacity typed, the count
+  needed worked out while typing — `containerCount`, the table's rule); the ones
+  the product uses are lit, the rest dimmed, the order never moves.
+- Below md the day comes first and the catalog last; the footer keeps two buttons.
+- ‹ 1 / N › walks the rows on screen; archive and delete are under ⋮. **«Saqlash
+  va keyingisi»** saves, opens the next row and puts the cursor in its Fakt. The
+  footer names what a save would write («Fakt: 48 → 31 va yana 1 ta»), with
+  «Qaytarish» to put it back.
+Unsaved typing blocks the ‹ › step, and closing asks first.
+
+**What a save does** (`savePosition`): each changed field goes through the door
+it always had, the day's figures BEFORE the catalog fields, because a new name,
+code, Трудоемкость or team changes the line's identity and the catalog door
+carries typed quantities onto it. When a save does both, the day's writes stay
+off the undo stack (their inverse would name a line that is gone). A refusal
+stops the rest and keeps what was typed.
+
+**The Excel is not cut**: an admin's file carries the hidden columns too
+(`fileCols`; «Faza» only when shown, as before). Found on the way:
+`ABC_EXTRA_MAX` was 30 and the table has 32 columns, so the last one («Sariq
+yashik soni») had been dropped from an admin's file — now 60, held by
+`tests/test_positions_export_cols.py`.
+
+Known cost, said to the operator: filling capacities or phases for many products
+is slower in a window than down a column — show those columns for that job.

@@ -55,7 +55,7 @@ export default function TechArchive() {
   return (
     <Layout title={t("nav.techArchive")}>
       {q.isError ? <LoadFailed onRetry={q.refetch} /> : (
-        <TableCard icon={Archive} title={t("nav.techArchive")} maxHeight="70vh">
+        <TableCard icon={Archive} title={t("nav.techArchive")}>
           <thead>
             <tr>
               <Th label={T.arcMonth} /><Th label={T.arcCount} align="right" /><Th label={T.arcCams} align="right" />

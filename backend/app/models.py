@@ -3895,6 +3895,25 @@ class SpecialRoleMember(Base):
     __table_args__ = (UniqueConstraint("role_id", "profile_key", name="uq_special_role_member"),)
 
 
+class SpecialDeptCap(Base):
+    """One capability a DEPARTMENT gives (2026-12-23): the operator — «if I give
+    it to the department, every profile in it has that access». ``dept_key`` is
+    the Verifix division id, the part of ``special_roles.vfx_key`` before the
+    colon, so everybody whose position stands in that department holds it on
+    top of the position's own (`special_roles.by_profile`). It follows the
+    department through a rename and waits while nobody stands in it."""
+    __tablename__ = "special_dept_caps"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    dept_key   = Column(String, nullable=False, index=True)
+    capability = Column(String, nullable=False)
+    scope      = Column(String, nullable=False, default="own")
+    set_by     = Column(String, nullable=True)                 # display name
+    set_at     = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("dept_key", "capability", name="uq_special_dept_cap"),)
+
+
 class UserCapability(Base):
     """One admin capability granted to ONE Telegram account.
 

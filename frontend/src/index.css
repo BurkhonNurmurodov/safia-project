@@ -219,6 +219,12 @@ body {
 body.sidebar-open { overflow: hidden; }
 
 /* Responsive table wrapper */
+/* A TableCard that scrolls with the page (DataTable.jsx): its sticky cells stick
+   to Layout's <main>, whose padding would otherwise stop them short of the
+   screen edge with rows sliding past beyond them. */
+.tc-page .sticky.top-0 { top: calc(var(--main-pad, 0px) * -1); }
+.tc-page .sticky.bottom-0 { bottom: calc(var(--tg-safe-bottom, 0px) - var(--main-pad, 0px)); }
+
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 /* Hide scrollbar visually but keep scrollable */
