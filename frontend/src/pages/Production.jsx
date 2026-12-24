@@ -5361,9 +5361,9 @@ export default function Production() {
             can={{ plan: dayOpen && !r.sap_locked && !isPlaceholderData, fact: dayOpen && !isPlaceholderData,
                    caps: canEditCaps, catalog: canEditCatalog }}
             sap={{ reached: sapReached, plan: r.sap_plan_qty, fact: r.sap_actual_qty }}
-            source={absentCols.includes("autofill") ? null : sourceToggle(r)}
+            source={absentCols.includes("autofill") ? null : sourceToggle(r, "min-w-0")}
             change={r.sap_locked && r.line_key && (dayOpen || req)
-              ? <PlanRequestButton size="lg" row={r} req={req} onOpen={openReq} ask={t("production.planReq.title")} /> : null}
+              ? <PlanRequestButton row={r} req={req} onOpen={openReq} ask={t("production.planReq.title")} /> : null}
             chip={r.work_center && (
               <span className="inline-flex items-center gap-1">
                 <span className="font-mono text-[11px] px-1.5 py-0.5 rounded" title={wcTitle(r.work_center)}
@@ -5374,7 +5374,8 @@ export default function Production() {
             planTitle={r.plan_approved ? t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))
               : r.sap_locked ? t("production.qty.sapLocked") : undefined}
             dayLabel={ddmmyyyy(date)}
-            catalogNote={catalogEditable || !catalogInfo?.from ? catalogFromHint
+            catalogNote={!catalogInfo?.from ? "" : catalogEditable
+              ? t("production.catalog.fromDay").replace("{d}", ddmmyyyy(catalogInfo.from))
               : t("production.catalog.pastDay").replace("{d}", ddmmyyyy(catalogInfo.from))}
             moveWc={(d, v) => moveWc(r, d, v)}
             wcOptsFor={wcPickOpts}

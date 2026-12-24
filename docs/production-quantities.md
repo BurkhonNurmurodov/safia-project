@@ -1940,18 +1940,29 @@ earlier: a saved list without the `nine` stamp is read as none; every save since
 writes it.
 
 **A click on a row opens the window** (the name is a button, for the keyboard) —
-no action strip:
-- «Reja va fakt» — the plan and the fact against the SAP file's own numbers with
-  the difference, completion, the «SAP · Qo'lda» switch, «Rejani o'zgartirish»
-  (the same request dialog, on top), people, both trudoyomkost, minutes per
-  person, Pareto.
-- «Idishlar» — the ten container columns as five rows: capacity typed, the count
-  needed worked out while typing (`containerCount`, the table's rule).
-- «Katalog ma'lumotlari» — name, SAP code, team, group, phase, unit, labour. On
-  a day the catalog cannot be changed they are shut, and the line says from
-  which day it can.
-- ‹ 1 / N › walks the rows on screen; archive and delete are under ⋮.
-Unsaved typing blocks the step to the next product, and closing asks first.
+no action strip. Its arrangement is the operator's pick of three drawn on
+2026-12-24 («i like 3 option can you deploy it only for admins»): **the product
+on the left, its day on the right.**
+- Left, a narrow column — «Katalog ma'lumotlari»: name (two rows, one line of
+  text), SAP code, team, group, phase, unit, labour, and from which day a change
+  counts. On a day the catalog cannot be changed they are shut, and the line
+  says from which day it can.
+- Right, on top — **Reja · Fakt · Qoldi** (plan − fact, following the typing;
+  «Rejadan ortiq» once the fact is past the plan), the «SAP · Qo'lda» switch on
+  Reja's own line, SAP's number with the difference under each figure, and
+  «Rejani o'zgartirish» under a locked plan (the same request dialog, on top).
+  Then completion, people, both trudoyomkost, minutes per person, Pareto. **A
+  fact nobody typed reads «Fakt kiritilmagan», never a red 0%** (the table's
+  «Bajarish %» is unchanged).
+- Right, below — «Idishlar»: a tile per container (capacity typed, the count
+  needed worked out while typing — `containerCount`, the table's rule); the ones
+  the product uses are lit, the rest dimmed, the order never moves.
+- Below md the day comes first and the catalog last; the footer keeps two buttons.
+- ‹ 1 / N › walks the rows on screen; archive and delete are under ⋮. **«Saqlash
+  va keyingisi»** saves, opens the next row and puts the cursor in its Fakt. The
+  footer names what a save would write («Fakt: 48 → 31 va yana 1 ta»), with
+  «Qaytarish» to put it back.
+Unsaved typing blocks the ‹ › step, and closing asks first.
 
 **What a save does** (`savePosition`): each changed field goes through the door
 it always had, the day's figures BEFORE the catalog fields, because a new name,
