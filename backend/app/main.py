@@ -629,7 +629,7 @@ async def lifespan(app: FastAPI):
     from app.startup import task4_card_list_dec17
     later(task4_card_list_dec17)                # 17 Dec: the same, re-judged on Tasker's own card list (once)
     from app.startup import camera_clock_rejudge_dec24
-    later(camera_clock_rejudge_dec24)           # 24 Dec: 15 camera proofs stamped at the day's first second, re-judged by arrival (once)
+    later(camera_clock_rejudge_dec24)           # 24 Dec: camera proofs stamped at the day's first second, re-judged by arrival (once)
     from app.startup import sap_qty_suvonov_off
     later(sap_qty_suvonov_off)                  # 8 Dec: Suvonov's ПЛАН typed by hand again, from 8 Dec (once)
     from app.startup import sap_qty_suvonov_dec09
@@ -1094,6 +1094,10 @@ async def lifespan(app: FastAPI):
     # (services/med_notice.py, mirrored).
     from app.services.med_notice import register_jobs as register_med_notice_jobs
     run(register_med_notice_jobs)
+    # A profile with no Verifix tie: watched every 5 minutes, deleted after 7
+    # days, the admins warned at 09:00 (services/untied_profiles.py, mirrored).
+    from app.services.untied_profiles import register_jobs as register_untied_profile_jobs
+    run(register_untied_profile_jobs)
     # «Nomzodlarni baholash»: the candidates' exam warnings
     # (services/assessment_notice.py, mirrored).
     from app.services.assessment_notice import register_jobs as register_assessment_notice_jobs
