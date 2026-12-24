@@ -1,60 +1,75 @@
 import { FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
-import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseNames, phaseShare, reasonText, roadOf, stateOf } from "./kaizenUtil";
+import { MedAvatar } from "../../pages/medcheck/medShared";
+import { HEALTH, OUTCOMES, STOPPED, TYPE_COLOR, healthOf, phaseShare, reasonText, stateOf, useKaizenNames } from "./kaizenUtil";
 
-/** A project's state on one line: the colour, then the worst reason (or the
- *  verdict when nothing is wrong), «+1» when there are more. */
-export function StateLine({ p, T }) {
+/** A person of the Kaizen app: soft-tinted initials on their name's own hue —
+ *  the «Tibbiy ko'rik» avatar; the Kaizen app sends names, no photos. */
+export function Face({ who, size = 28, className }) {
+  const { person } = useKaizenNames();
+  return <MedAvatar r={{ name: who?.uz || "" }} name={person(who)} size={size} className={className} />;
+}
+
+/** The kind of a project: its own hue, then its name (`bare`: the hue alone). */
+export function KindMark({ type, T, bare = false }) {
+  const dot = <span aria-hidden={!bare} role={bare ? "img" : undefined} aria-label={bare ? T.type[type] : undefined} title={bare ? T.type[type] : undefined}
+    className="w-2 h-2 rounded-[3px] flex-shrink-0" style={{ background: TYPE_COLOR[type] || FOLD_COLOR }} />;
+  if (bare) return dot;
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full" title={T.type[type]}>
+      {dot}<span className="truncate">{T.type[type] || type}</span>
+    </span>
+  );
+}
+
+/** The phases of one project in its kind's hue: each filled by the share of
+ *  its artifacts accepted, the one it stands on taller, and a phase it left
+ *  with artifacts still owed showing the gap in red. */
+export function PhaseStrip({ p, height = 6, label }) {
+  const hue = TYPE_COLOR[p.type] || FOLD_COLOR;
+  const live = p.status === "active";
+  return (
+    <span className="flex items-center gap-[3px] w-full" role="img" aria-label={label}>
+      {p.phases.map((f) => {
+        const here = live && f.phase === p.phase;
+        const share = phaseShare(p, f);
+        const owed = (f.phase < p.phase || !live) && f.asked > 0 && share < 100;
+        return (
+          <span key={f.phase} className="flex-1 rounded-full overflow-hidden"
+            style={{ height: here ? height + 4 : height, background: owed ? "rgba(239,68,68,0.38)" : "var(--bg-accent)" }}>
+            <span className="block h-full" style={{ width: `${share}%`, background: hue }} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** A project's state on one line. Only an exception carries a colour: a
+ *  project in work says so in plain ink. «+1» when there are more reasons. */
+export function Verdict({ p, T }) {
   let color; let ink; let text;
   if (p.status === "active") {
-    ({ color, ink } = healthOf[p.health] || HEALTH[4]);
+    const h = healthOf[p.health] || HEALTH[2];
+    const loud = p.health === "overdue" || p.health === "needs attention" || p.health === "ready";
+    color = loud ? h.color : null;
+    ink = loud ? h.ink : p.reasons.length ? "var(--text-2)" : "var(--text-3)";
     text = p.reasons.length ? reasonText(p.reasons[0], T) : T.health[p.health] || p.health;
   } else if (p.status === "completed") {
-    ({ color, ink } = OUTCOMES.find((o) => o.key === stateOf(p)));
-    text = p.owes.length ? fill(T.missing, { n: p.owes.length }) : T.outcome[stateOf(p)];
+    const o = OUTCOMES.find((x) => x.key === stateOf(p));
+    color = o.key === "none" ? null : o.color; ink = o.ink;
+    text = p.owes.length ? fill(T.missing, { n: p.owes.length }) : T.outcome[o.key];
   } else {
     color = STOPPED.find((s) => s.key === p.status)?.color || FOLD_COLOR;
     ink = "var(--text-2)"; text = T.status[p.status] || p.status;
   }
-  const more = p.reasons.length - 1;
-  const title = p.reasons.length ? p.reasons.map((r) => reasonText(r, T)).join(" · ") : text;
+  const more = p.status === "active" ? p.reasons.length - 1 : 0;
+  const title = more > 0 ? p.reasons.map((r) => reasonText(r, T)).join(" · ") : text;
   return (
     <span className="flex items-center gap-2 min-w-0" title={title}>
-      <span aria-hidden className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-      <span className="truncate font-medium" style={{ color: ink }}>{text}</span>
+      <span aria-hidden className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color || "transparent" }} />
+      <span className={`truncate ${color ? "font-medium" : ""}`} style={{ color: ink }}>{text}</span>
       {more > 0 && <span className="flex-shrink-0 tabular-nums" style={{ color: "var(--text-3)" }}>+{more}</span>}
-    </span>
-  );
-}
-
-/** The phases of one project: each filled by the share of its artifacts
- *  accepted, the one it stands on ringed, then its number (`bare` leaves it out). */
-export function PhaseTrack({ p, T, bare = false }) {
-  const color = p.status === "active" ? (healthOf[p.health] || HEALTH[4]).color : "#94a3b8";
-  const name = phaseNames(roadOf(p), T)[p.phase - 1];
-  return (
-    <span className="flex items-center gap-2.5" role="img" aria-label={`${p.phase}/${p.phases.length} · ${name}`} title={`${p.phase}. ${name}`}>
-      <span className="flex flex-1 items-center gap-[3px]">
-        {p.phases.map((f) => {
-          const here = f.phase === p.phase;
-          return (
-            <span key={f.phase} className="flex-1 rounded-[3px] overflow-hidden"
-              style={{ height: here ? 12 : 6, background: "var(--bg-accent)", boxShadow: here ? `0 0 0 1.5px ${color}` : undefined }}>
-              <span className="block h-full" style={{ width: `${phaseShare(p, f)}%`, background: "#22c55e" }} />
-            </span>
-          );
-        })}
-      </span>
-      {!bare && <b className="tabular-nums font-semibold" style={{ color: "var(--text-1)" }}>{p.phase}</b>}
-    </span>
-  );
-}
-
-export function TypeMark({ type, T }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full" title={T.type[type]}>
-      <span aria-hidden className="w-2 h-2 rounded-[2px] flex-shrink-0" style={{ background: TYPE_COLOR[type] || FOLD_COLOR }} />
-      <span className="truncate">{T.type[type] || type}</span>
     </span>
   );
 }

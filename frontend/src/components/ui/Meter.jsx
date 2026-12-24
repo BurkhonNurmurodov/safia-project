@@ -141,15 +141,20 @@ export function FigureList({ rows, empty }) {
 // chevron — fixed widths, so every row (each its own grid) and `RankHead`
 // above them line up.
 const TAIL_GRID = "grid-cols-[minmax(0,1fr)_44px_44px_56px_14px] gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_64px_92px_14px] sm:gap-4";
+// …and with `stack`: below sm the name takes a line of its own, the bar, the
+// figure and the tail under it (sm+ is TAIL_GRID's). `RankHead stack` matches.
+const STACK_GRID = "grid-cols-[minmax(0,1fr)_64px_64px_14px] gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_64px_92px_14px] sm:gap-4";
 
-export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false, note, tail }) {
+export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false, note, tail, lead, parts }) {
   const pick = pressed !== undefined;
   // no `onClick` and no `pressed`: a row that only READS — no button, no chevron
   // (what the AI found on «Uskunalar tozaligi» · «Tahlil», which opens nothing)
   const still = !onClick && !pick;
   const Row = still ? "div" : "button";
   // `tail` (a node, the caller's own ink) is a column of its own after the
-  // figure, headed by `RankHead`; `note` a muted line under the name — the
+  // figure, headed by `RankHead`; `lead` a node before the name (a person's
+  // avatar) and `parts` a SplitBar in place of the one-hue bar, `value` its
+  // length («Kaizen loyihalari» · «Tahlil», 2026-12-24); `note` a muted line under the name — the
   // «Tibbiy ko'rik» · «Tahlil» ranking (2026-12-21): «4 yacheyka» under a
   // brigadir, the days without a check in the tail. Without them the row is
   // the one above, unchanged.
@@ -157,14 +162,21 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
     return (
       <li>
         <Row type={still ? undefined : "button"} onClick={onClick} title={title} aria-pressed={pick ? !!pressed : undefined}
-          className={`w-full grid ${TAIL_GRID} items-center px-4 sm:px-5 min-h-[52px] py-2 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
+          className={`w-full grid ${stack ? STACK_GRID : TAIL_GRID} items-center px-4 sm:px-5 min-h-[52px] py-2 max-sm:py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
           style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
-          <span className="flex flex-col gap-0.5 min-w-0">
-            <span className="truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>{label}</span>
-            {note && <span className="truncate text-xs" style={{ color: "var(--text-3)" }}>{note}</span>}
+          <span className={`flex items-center gap-2.5 min-w-0 ${stack ? "max-sm:col-span-4" : ""}`}>
+            {lead}
+            <span className="flex flex-col gap-0.5 min-w-0">
+              <span className="truncate text-sm font-medium" style={{ color: "var(--text-1)" }}>{label}</span>
+              {note && <span className="truncate text-xs" style={{ color: "var(--text-3)" }}>{note}</span>}
+            </span>
           </span>
           <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
-            <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value || 0))}%`, background: color }} />
+            {parts ? (
+              <span className="block h-full" style={{ width: `${Math.max(4, Math.min(100, value || 0))}%` }}><SplitBar parts={parts} height={6} /></span>
+            ) : (
+              <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value || 0))}%`, background: color }} />
+            )}
           </span>
           <span className="text-sm font-semibold tabular-nums text-right whitespace-nowrap" style={{ color: "var(--text-1)" }}>{valueText}</span>
           <span className="text-sm tabular-nums text-right whitespace-nowrap">{tail}</span>
@@ -195,12 +207,12 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
 // The head of a ranking whose rows carry a `tail`: its title (what is ranked,
 // small capitals) over the names, then each column's name over that column —
 // `bar` over the bars, `tail` over the tails. Not an <li>: put it above the <ul>.
-export function RankHead({ title, bar, figure, tail }) {
+export function RankHead({ title, bar, figure, tail, stack = false }) {
   const lbl = "text-[11px] sm:text-xs leading-tight min-w-0";
   return (
-    <div className={`grid ${TAIL_GRID} items-center px-4 sm:px-5 min-h-[48px] py-2`}>
+    <div className={`grid ${stack ? STACK_GRID : TAIL_GRID} items-center px-4 sm:px-5 min-h-[48px] py-2`}>
       <h2 className="m-0 text-xs font-semibold uppercase tracking-[0.07em] truncate" style={{ color: "var(--text-3)" }}>{title}</h2>
-      <span className={`${lbl} max-sm:invisible truncate`} style={{ color: "var(--text-3)" }}>{bar}</span>
+      <span className={`${lbl} ${stack ? "max-sm:hidden" : "max-sm:invisible"} truncate`} style={{ color: "var(--text-3)" }}>{bar}</span>
       <span className={`${lbl} text-right truncate`} style={{ color: "var(--text-3)" }}>{figure}</span>
       <span className={`${lbl} text-right`} style={{ color: "var(--text-3)" }}>{tail}</span>
       <span />

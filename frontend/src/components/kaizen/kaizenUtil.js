@@ -3,19 +3,25 @@ import { useTranslit } from "../../utils/transliterate";
 import { CATEGORY_COLORS, FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
 
-// Orange text that reads on both themes, for its orange mark.
-export const ATTENTION_INK = "color-mix(in srgb, #f97316 65%, var(--text-1))";
-
-// The Kaizen app's own verdicts, worst first: the order the page sorts, stacks
-// and lists them in. The platform's status palette: yellow is «in progress», grey «not started».
+// The Kaizen app's own verdicts, worst first: the order the page sorts and
+// lists them in. Only the exceptions wear a status colour — late red, sent back
+// yellow, ready green; a project simply in work wears none, so a page of
+// healthy projects is not a page of one colour.
 export const HEALTH = [
   { key: "overdue", color: "#ef4444", ink: "var(--status-bad)" },
-  { key: "needs attention", color: "#f97316", ink: ATTENTION_INK },
-  { key: "in work", color: "#eab308", ink: "var(--text-1)" },
+  { key: "needs attention", color: "#eab308", ink: "var(--status-warn)" },
+  { key: "in work", color: "#94a3b8", ink: "var(--text-2)" },
   { key: "ready", color: "#22c55e", ink: "var(--status-ok)" },
-  { key: "not started", color: "#94a3b8", ink: "var(--text-3)" },
+  { key: "not started", color: "#cbd5e1", ink: "var(--text-3)" },
 ];
 export const healthOf = Object.fromEntries(HEALTH.map((h, i) => [h.key, { ...h, rank: i }]));
+/** The projects a manager is needed on: late, or work sent back. */
+export const needsHelp = (p) => p.status === "active" && (p.health === "overdue" || p.health === "needs attention");
+export const lateDays = (p) => p.reasons.find((r) => r.code === "late")?.days ?? 0;
+// Worst first: the verdict, then the days late; closed ones by their last day.
+export const byTrouble = (a, b) => (healthOf[a.health]?.rank ?? 9) - (healthOf[b.health]?.rank ?? 9)
+  || lateDays(b) - lateDays(a) || b.reasons.length - a.reasons.length || b.owes.length - a.owes.length
+  || String(b.inactive_since || "").localeCompare(String(a.inactive_since || ""));
 
 export const STOPPED = [
   { key: "on hold", color: CATEGORY_COLORS[4] },
@@ -25,7 +31,7 @@ export const STOPPED = [
 
 export const OUTCOMES = [
   { key: "full", color: "#22c55e", ink: "var(--status-ok)" },
-  { key: "debt", color: "#f97316", ink: ATTENTION_INK },
+  { key: "debt", color: "#eab308", ink: "var(--status-warn)" },
   { key: "none", color: "#94a3b8", ink: "var(--text-2)" },   // Retail Improvement asks for no artifacts
 ];
 
@@ -46,7 +52,6 @@ export const viewOf = (p) => (p.status === "active" ? "active" : p.status === "c
 /** What the coloured mark of a project says, in the view it is read in. */
 export const stateOf = (p) => (p.status === "active" ? p.health
   : p.status === "completed" ? (p.owes.length ? "debt" : p.type === "retail" ? "none" : "full") : p.status);
-export const inTrouble = (p) => p.reasons.length > 0;
 
 export const day = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "—");
 

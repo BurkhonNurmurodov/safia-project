@@ -181,7 +181,7 @@ export function Th({ label, icon: Icon, k, sort, onSort, align = "left", hint, c
  *   mobileMaxHeight – the phone list's own cap ("none" lets it grow with the
  *               page: a list whose rows open in place must not become a box
  *               scrolled inside the page). Defaults to `maxHeight`.
- *   mobileUntil – "sm" (default), "md" or "lg": the width BELOW which `mobile`
+ *   mobileUntil – "sm" (default), "md", "lg" or "xl": the width BELOW which `mobile`
  *               replaces the table. "md" is the phone line the leader screens
  *               are designed to (2026-11-20) — a 700px phone in landscape gets
  *               the cards too; md+ always shows the table. "lg" for a fixed
@@ -247,8 +247,8 @@ export default function TableCard({
 }) {
   const detached = mobile != null && mobileCards;
   // Whole class names, so Tailwind sees them: where the table shows, where the cards do.
-  const showAt = { md: "hidden md:block", lg: "hidden lg:block" }[mobileUntil] ?? "hidden sm:block";
-  const hideAt = { md: "md:hidden", lg: "lg:hidden" }[mobileUntil] ?? "sm:hidden";
+  const showAt = { md: "hidden md:block", lg: "hidden lg:block", xl: "hidden xl:block" }[mobileUntil] ?? "hidden sm:block";
+  const hideAt = { md: "md:hidden", lg: "lg:hidden", xl: "xl:hidden" }[mobileUntil] ?? "sm:hidden";
   // The visible width of the table, as `--tc-vw` on the card (its scroller is
   // exactly as wide, and the variable is inherited), so an `EmptyRow` centres
   // its message in the part of the table on screen — a colSpan cell is as wide
