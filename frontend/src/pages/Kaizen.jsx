@@ -105,13 +105,15 @@ export default function Kaizen() {
   const scoped = projects.filter(matches);
   const live = scoped.filter((p) => p.status === "active");
   const help = live.filter(needsHelp).sort(byTrouble);
-  const counts = Object.fromEntries(["active", "done", "stopped"].map((s) => [s, scoped.filter((p) => viewOf(p) === s).length]));
 
   const needle = q.trim().toLowerCase();
-  const rows = scoped.filter((p) => viewOf(p) === status
-    && (status !== "active" || ((!f.health || (f.health === "help" ? needsHelp(p) : p.health === f.health)) && (!f.phase || phaseKey(p) === f.phase)))
+  // one rule for the list and for the counts on its status switch
+  const listed = (p, st) => viewOf(p) === st
+    && (st !== "active" || ((!f.health || (f.health === "help" ? needsHelp(p) : p.health === f.health)) && (!f.phase || phaseKey(p) === f.phase)))
     && (!f.owed || p.owes.some((o) => o.name.uz === f.owed))
-    && (!needle || [p.title, p.responsible].some((o) => o && Object.values(o).some((s) => s?.toLowerCase().includes(needle)))));
+    && (!needle || [p.title, p.responsible].some((o) => o && Object.values(o).some((x) => x?.toLowerCase().includes(needle))));
+  const counts = Object.fromEntries(["active", "done", "stopped"].map((st) => [st, scoped.filter((p) => listed(p, st)).length]));
+  const rows = scoped.filter((p) => listed(p, status));
   const filtered = !!(needle || f.health || f.phase || f.owed || MANY.some((k) => f[k].length));
 
   const many = (key, icon, searchable = false) => {
