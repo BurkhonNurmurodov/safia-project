@@ -343,10 +343,12 @@ def post_photo(
     """Stamp one shot with the server's clock and put it on the roll.
 
     `captured_ms` is the page's server-derived instant, not `Date.now()` — see
-    services/leader_proof. It is clamped to "not in the future" and "not before
-    the checklist day began", so a hand-made request cannot back-date a proof
-    into a window that has closed or forward-date one into a window that has not
-    opened yet. `phone_ms` is what the DEVICE thought the time was, recorded as
+    services/leader_proof. A claim ahead of the server's clock, or before the
+    checklist day began, cannot be true and is stamped with the instant the
+    photo ARRIVED instead (`leader_proof.settle_clock`) — so a hand-made request
+    cannot forward-date a proof into a window that has not opened yet, and a
+    page whose clock went wrong cannot put a time nobody claimed on the
+    evidence. `phone_ms` is what the DEVICE thought the time was, recorded as
     a diagnostic and judged by nothing.
 
     `slot` present = retake that slot; absent = the next free one.
@@ -374,12 +376,8 @@ def post_photo(
         raise HTTPException(status_code=400, detail="invalid_image")
 
     now = datetime.now(timezone.utc)
-    captured = datetime.fromtimestamp(max(0, int(captured_ms)) / 1000, timezone.utc)
-    if captured > now:
-        captured = now                      # never ahead of the server's own clock
-    day_floor = _day_floor(db, prof)
-    if day_floor and captured < day_floor:
-        captured = day_floor
+    captured, clock_dropped = leader_proof.settle_clock(
+        captured_ms, now, _day_floor(db, prof))
     skew = None
     if phone_ms:
         skew = int((int(phone_ms) - int(captured_ms)) / 1000)
@@ -408,6 +406,10 @@ def post_photo(
         lines.append(("late", True))
     if row.deferred:
         lines.append(("deferred", True))
+    if clock_dropped:
+        # The page's clock was not believed — the stamp is the server's receipt
+        # time. Said in the register, where an admin reads how a proof was filed.
+        lines.append(("clock", "server (page claimed an impossible time)"))
     action_log.enrich(
         target_kind="photo", target_id=row.id, target_name=prof.name,
         unit_id=prof.manager_id, day=day.date if day else None, details=lines,
@@ -471,9 +473,9 @@ def _day_floor(db: Session, prof: RoleProfile) -> datetime | None:
     """The earliest instant the CURRENT checklist day can contain.
 
     Shift 1's day is the calendar day in Tashkent; shift 2's opens at 17:00 the
-    evening before. Used only to clamp a claimed capture time, so a request that
-    tried to date a photo into a day that is already scored is pulled back into
-    the day it was actually filed against.
+    evening before. Used only to judge a claimed capture time
+    (`leader_proof.settle_clock`): a claim before it cannot belong to the day
+    the photo is filed against, so the server's own receipt time is used.
     """
     from app.services.leader_tasks import effective_date
     shift = leader_proof.leader_shift(db, prof)
@@ -660,12 +662,7 @@ def post_late_photo(
         raise HTTPException(status_code=400, detail="invalid_image")
 
     now = datetime.now(timezone.utc)
-    captured = datetime.fromtimestamp(max(0, int(captured_ms)) / 1000, timezone.utc)
-    if captured > now:
-        captured = now
-    floor = _day_floor(db, prof)
-    if floor and captured < floor:
-        captured = floor
+    captured, _ = leader_proof.settle_clock(captured_ms, now, _day_floor(db, prof))
     skew = int((int(phone_ms) - int(captured_ms)) / 1000) if phone_ms else None
 
     try:

@@ -87,6 +87,15 @@ const pick = (o, lang) => o?.[lang] || o?.ru || o?.en || o?.uz || "";
 // «Surname Given» — what the app header has room for («Akramov Dilshodbek»).
 const twoWords = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).join(" ");
 const hhmm = (ts) => (ts ? String(ts).slice(11, 16) : "");
+// A camera shot's clock travels as a UTC instant; the caption beside the photo
+// must read what the stamp burnt INTO it reads — Tashkent, +05:00, no DST.
+// Sliced as text it printed «12:00» under a photo stamped «17:00:00».
+const camClock = (iso) => {
+  const ms = iso ? new Date(iso).getTime() : NaN;
+  if (Number.isNaN(ms)) return hhmm(iso);
+  const d = new Date(ms + 5 * 3600 * 1000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+};
 const reduceMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -397,7 +406,7 @@ function DisputePhotos({ photos, uid, T, onZoom }) {
     render: ({ big, onReady, onClick }) => (p.kind === "bot"
       ? <BotPhoto id={p.id} uid={uid} T={T} className="" {...photoProps(big)} onReady={onReady} onClick={onClick} />
       : <ReportPhoto src={p.url} uid={uid} T={T} className="" {...photoProps(big)} onReady={onReady} onClick={onClick} />),
-    caption: p.cam ? camCaption(T, hhmm(p.cam?.at)) : uploadCaption(T, ""),
+    caption: p.cam ? camCaption(T, camClock(p.cam?.at)) : uploadCaption(T, ""),
   }));
   return <Gallery items={items} T={T} onZoom={onZoom} />;
 }
@@ -405,7 +414,7 @@ function DisputePhotos({ photos, uid, T, onZoom }) {
 function LatePhotos({ item, T, onZoom }) {
   const items = (item.photos || []).map((p) => {
     const cam = p.source === "camera";
-    const when = cam ? (p.stamp?.slice(-8, -3) || hhmm(p.at)) : hhmm(p.got);
+    const when = cam ? (p.stamp?.slice(-8, -3) || camClock(p.at)) : hhmm(p.got);
     return {
       key: p.id,
       render: ({ big, onReady, onClick }) => (

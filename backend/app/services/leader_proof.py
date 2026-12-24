@@ -11,7 +11,9 @@ Three rules hold the proof together, and each one is load-bearing:
    derives it from the server time it was handed at open, advanced by a
    MONOTONIC counter — never from `Date.now()`. Changing the phone's clock
    mid-shift moves nothing. What the phone's clock *said* arrives separately as
-   `skew_s`, recorded and never judged.
+   `skew_s`, recorded and never judged. A claim the checklist day cannot
+   contain is not a time at all — `settle_clock` stamps such a shot with the
+   instant the server received it, never with an instant nobody claimed.
 2. **Nothing may be uploaded.** A camera task has no file-picker path anywhere:
    the bot refuses a photo sent to the chat for one, and this module is reached
    only by the camera page. The moment an upload is accepted "just this once",
@@ -54,6 +56,43 @@ logger = logging.getLogger(__name__)
 
 # Tashkent has no DST — the same fixed offset the checklist day boundary uses.
 TASHKENT = timezone(timedelta(hours=5))
+
+def settle_clock(claimed_ms: int, now: datetime,
+                 floor: datetime | None) -> tuple[datetime, bool]:
+    """The instant a shot is stamped with, and whether the page's claim was
+    thrown away to get it.
+
+    The page claims a capture time (`captured_ms`, its server-derived clock).
+    Two claims cannot be true and are answered with the server's own clock:
+
+    * one AHEAD of `now` — nothing was photographed in the future;
+    * one BEFORE `floor`, the first instant of the checklist day the shot is
+      filed against — a photo for today's checklist was not taken before
+      today's checklist began. That is a page whose clock is broken, and the
+      only honest time left is the one the server holds itself: the moment the
+      photo ARRIVED (`now`).
+
+    The second case used to be pulled up to `floor` instead. That put an
+    instant NOBODY claimed on the evidence — «17:00:00» on every night-shift
+    proof whose page had started from a stale clock (2026-12-24) — and it was a
+    gift to a hand-made request as well: an impossible claim landed exactly on
+    the shift's first second, inside any window that opens with the shift.
+    `now` gives nothing away: whoever sends a photo now could have taken it now.
+
+    A claim between the two bounds stands as sent — a shot taken with no signal
+    and delivered later is the offline queue working, and is what `deferred`
+    marks.
+    """
+    try:
+        captured = datetime.fromtimestamp(max(0, int(claimed_ms)) / 1000, timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return now, True
+    if captured > now:
+        return now, False
+    if floor and captured < floor:
+        return now, True
+    return captured, False
+
 
 # How many shots a task's roll may hold: the required ones, plus a few angles.
 # Capped twice on purpose — `min_media + EXTRA_SLOTS` is the intent, `HARD_CAP`
