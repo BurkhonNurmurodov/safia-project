@@ -143,6 +143,20 @@ def report(manager_id: List[int] = Query(default=[]), reason: List[str] = Query(
     return _powers(db, payload, out)
 
 
+@router.get("/analysis")
+def analysis(manager_id: List[int] = Query(default=[]), shift: Optional[int] = Query(None),
+             date_from: Optional[str] = Query(None), date_to: Optional[str] = Query(None),
+             factory=Depends(factory_scope.plants_query),
+             payload: dict = Depends(VIEW), db: Session = Depends(get_db)):
+    """«Tahlil»: the changes of the page's filters by day, brigadir and product,
+    and how the requests ended."""
+    out = svc.analysis(
+        db, factory_scope.scoped_manager_ids(db, payload, factory), units=manager_id, shift=shift,
+        since=production._parse_date(date_from) if date_from else None,
+        until=production._parse_date(date_to) if date_to else None)
+    return _powers(db, payload, out)
+
+
 @router.post("")
 def ask(body: AskBody, manager_id: Optional[int] = Query(None),
         payload: dict = Depends(ASK), db: Session = Depends(get_db)):

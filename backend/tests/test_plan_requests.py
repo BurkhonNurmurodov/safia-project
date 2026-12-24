@@ -342,6 +342,59 @@ class Api(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self._report()[0]["new_min"], 100.0)
 
+    # ── the analysis ─────────────────────────────────────────────────────
+    def _analysis(self, **params):
+        r = self.c.get("/api/production/plan-requests/analysis", params=params)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_the_analysis_counts_what_the_report_counts(self):
+        self._change(1500, comment="buyurtma")
+        self._change(100)
+        a = self._analysis()
+        t = a["total"]
+        self.assertEqual((t["lines"], t["down"], t["up"], t["added"], t["no_labor"]), (1, 1, 0, 0, 0))
+        self.assertEqual((t["sap_min"], t["new_min"], t["down_min"], t["up_min"]), (1000.0, 100.0, 900.0, 0.0))
+        self.assertEqual([(d["day"], d["down"], d["down_min"]) for d in a["days"]], [(str(D), 1, 900.0)])
+        self.assertEqual([(u["id"], u["name"], u["lines"], u["down_min"]) for u in a["units"]],
+                         [(1, "Suvonov Elshod", 1, 900.0)])
+        self.assertEqual([(p["name"], p["times"], p["down"], p["new_min"]) for p in a["products"]],
+                         [("Tort", 1, 1, 100.0)])
+        self.assertEqual((a["products_n"], a["can_decide"]), (1, True))
+        # the requests themselves: both were approved, and answered at once
+        self.assertEqual((a["outcome"]["approved"], a["outcome"]["asked"], a["answered"]), (2, 0, 2))
+        self.assertGreaterEqual(a["answer_min"], 0)
+        self.assertEqual((a["oldest_wait"], a["oldest_wait_min"]), (None, None))
+
+    def test_the_analysis_follows_the_filters_and_what_waits(self):
+        self._change(1500)
+        for off in ({"shift": 2}, {"manager_id": 2}, {"date_from": "2027-01-01"},
+                    {"date_to": "2026-01-01"}, {"factory": 999}):
+            a = self._analysis(**off)
+            self.assertEqual((a["total"]["lines"], a["days"], a["units"], a["products"],
+                              a["outcome"]["approved"], a["answer_min"]), (0, [], [], [], 0, None), off)
+        a = self._analysis(shift=1, manager_id=1, date_from=str(D), date_to=str(D))
+        self.assertEqual((a["total"]["up"], a["total"]["up_min"], a["waiting"]), (1, 500.0, 0))
+        self._ask(100)                              # waits: the plan has not moved
+        a = self._analysis()
+        self.assertEqual((a["total"]["lines"], a["outcome"]["asked"], a["waiting"]), (1, 1, 1))
+        self.assertIsNotNone(a["oldest_wait"])
+        self.assertTrue(0 <= a["oldest_wait_min"] < 5)
+        for scope in ({"date_from": "2027-01-01"}, {"shift": 2}):        # as the tab's number
+            self.assertIsNotNone(self._analysis(**scope)["oldest_wait"], scope)
+        self.assertIsNone(self._analysis(factory=999)["oldest_wait"])
+
+    def test_the_analysis_ranks_a_product_once_across_its_days(self):
+        from app.models import PPPlanRequest
+        self._change(100)
+        self.db.query(PPPlanRequest).update({"sap_plan": 0})
+        self.db.commit()
+        a = self._analysis()
+        self.assertEqual((a["total"]["added"], a["total"]["up"], a["total"]["down"]), (1, 1, 0))
+        with mock.patch.object(__import__("app.services.plan_requests", fromlist=["x"]), "TOP", 0):
+            b = self._analysis()
+        self.assertEqual((b["products"], b["products_n"]), ([], 1))
+
     # ── the approval ─────────────────────────────────────────────────────
     def test_the_old_plan_counts_until_it_is_approved(self):
         before = self._load()
@@ -456,6 +509,7 @@ class Guard(unittest.TestCase):
         from app.routers import plan_requests as router
         want = {("GET", ""): router.ASK, ("POST", ""): router.ASK,
                 ("GET", "/{rid}"): router.VIEW, ("GET", "/register"): router.VIEW, ("GET", "/report"): router.VIEW,
+                ("GET", "/analysis"): router.VIEW,
                 ("POST", "/{rid}/decide"): router.JUDGE, ("POST", "/{rid}/cancel"): router.UNDO}
         got = {}
         for route in router.router.routes:

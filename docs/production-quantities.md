@@ -1867,12 +1867,43 @@ SAP» count from SAP's own number.
 `plan-requests`, no role opens it), one filter set — period (the plan's day),
 plant, shift, brigadir. Rebuilt the same evening («make it more understandable»):
 the first report was one row of totals in minutes per brigadir, and three
-products SAP had no plan for read «0 · 2 029 · +2 029 · — · —». **Now the change
-itself is the page.** Three views:
+products SAP had no plan for read «0 · 2 029 · +2 029 · — · —» — the change
+itself became the page; the next day the picture was put above it. Three views:
 
-- **«Brigadirlar bo'yicha»** (`plan_requests.report`): a headline — how many
-  products changed, how many lowered ↓, raised ↑ and newly added +, the workload
-  they add or remove — then a line per brigadir that folds open into their
+- **«Tahlil»** — the page's first view, redrawn on 2026-12-24 («redesign whole
+  page … give the analytics too with whole diagrams»; until then it was
+  «Brigadirlar bo'yicha», a list under a headline, and most of the screen stood
+  empty). **Concept: SAP's plan is the zero line** — every figure is a distance
+  from it, work taken away in red and below / left of the line, work added in
+  green and above / right of it. Top to bottom
+  (`components/production/PlanAnalysis.jsx`, `GET /analysis` →
+  `plan_requests.analysis`):
+  - four tiles — «Ish hajmi farqi» (the net hours, split into taken away and
+    added, SAP's hours → the new ones), the products whose plan changed (lowered
+    · raised · newly added, ONE bar), the period's requests by how they ended
+    (approved · rejected · waiting · dropped = cancelled + withdrawn), and
+    «Javob kutmoqda» — the tab's own number, how long the oldest has waited
+    (`oldest_wait_min`) and the median wait for an answer (`answer_min`); the
+    number opens the waiting list. The waiting figures follow the PLANTS in
+    view only, like the tab's badge — never the period, shift or brigadir;
+  - «Kunlar bo'yicha» — one stacked bar a plan day around the zero line, whose
+    axis tick reads «SAP»; «Ish soati» / «Mahsulot soni» switches hours for a
+    count (a line with no Трудоемкость has no hours). Never fewer than 7 days,
+    weeks past 92 days, months past two years (`bucketTrend`); on «Barcha vaqt»
+    the axis starts at the first changed day and ends today, or at the last
+    changed day when that is ahead;
+  - «Brigadirlar bo'yicha» and «Mahsulotlar bo'yicha» — rankings whose bar is
+    drawn around a centre tick (`RankRow` `diverge`, added for this): taken away
+    to the left, added to the right, both against the list's longest side. A
+    brigadir's row narrows the whole page to them; a product's opens its
+    requests in «Barcha so'rovlar». A product is a SAP code (a name where there
+    is none) across every brigadir, the `TOP` = 8 that moved the most work; with
+    ONE brigadir in view their ranking is not drawn and the products take the row;
+  - «O'zgarishlar» — the list that was the whole view before (`plan_requests.report`,
+    below), now without its headline and per-brigadir hours: the tiles and the
+    ranking say them.
+  Every count there is `report`'s: `analysis` and `report` share `_in_force`.
+  The list: a line per brigadir that folds open into their
   products: SAP's plan, the new one, the difference, the comment (`items`, at
   most `ITEMS` = 20; the rest through «Yana N ta»). Every line stands open while
   the list is 25 products or fewer (`OPEN_UP_TO`). **«Yangi qo'shilgan» = SAP had

@@ -142,7 +142,12 @@ export function FigureList({ rows, empty }) {
 // above them line up.
 const TAIL_GRID = "grid-cols-[minmax(0,1fr)_44px_44px_56px_14px] gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_64px_92px_14px] sm:gap-4";
 
-export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false, note, tail }) {
+// `diverge` ({ left, right, leftColor, rightColor }) draws the bar around a
+// CENTRE tick instead of from the left edge: `left` grows leftward from it,
+// `right` rightward, each in percent of the list's own top — a figure that is
+// a give-and-take around a line (work taken away · work added around SAP's plan
+// on «Reja o'zgarishlari», 2026-12-24). `value` and `color` are then unused.
+export function RankRow({ label, title, value, valueText, sub, color, onClick, pressed, stack = false, note, tail, diverge }) {
   const pick = pressed !== undefined;
   // no `onClick` and no `pressed`: a row that only READS — no button, no chevron
   // (what the AI found on «Uskunalar tozaligi» · «Tahlil», which opens nothing)
@@ -179,9 +184,21 @@ export function RankRow({ label, title, value, valueText, sub, color, onClick, p
         className={`w-full grid ${stack ? "grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 sm:gap-4" : "grid-cols-[minmax(0,1fr)_minmax(56px,30%)_auto] gap-4"} sm:grid-cols-[minmax(0,1fr)_minmax(72px,28%)_172px] items-center px-4 py-2.5 text-left rounded-none outline-none ${still ? "" : "hover:bg-[var(--bg-inner)] focus-visible:bg-[var(--bg-inner)]"}`}
         style={{ borderTop: "1px solid var(--border)", ...(pressed ? { background: "var(--bg-inner)", boxShadow: "inset 3px 0 0 var(--brand)" } : null) }}>
         <span className={`truncate text-sm min-w-0 ${stack ? "max-sm:col-span-2" : ""}`} style={{ color: "var(--text-1)" }}>{label}</span>
-        <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
-          <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
-        </span>
+        {diverge ? (
+          <span aria-hidden className="flex items-center h-3">
+            <span className="flex-1 h-1.5 flex justify-end rounded-l-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
+              {diverge.left > 0 && <span className="h-full rounded-l-full" style={{ width: `${Math.max(3, Math.min(100, diverge.left))}%`, background: diverge.leftColor }} />}
+            </span>
+            <span className="w-[2px] h-3 rounded-sm flex-shrink-0" style={{ background: "var(--text-3)" }} />
+            <span className="flex-1 h-1.5 rounded-r-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
+              {diverge.right > 0 && <span className="block h-full rounded-r-full" style={{ width: `${Math.max(3, Math.min(100, diverge.right))}%`, background: diverge.rightColor }} />}
+            </span>
+          </span>
+        ) : (
+          <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-inner)" }}>
+            <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
+          </span>
+        )}
         <span className="flex items-center justify-end gap-2 whitespace-nowrap">
           <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--text-1)" }}>{valueText}</span>
           {sub && <span className="hidden sm:inline text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>{sub}</span>}

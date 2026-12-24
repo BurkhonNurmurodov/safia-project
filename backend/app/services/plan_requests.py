@@ -447,6 +447,26 @@ def _labor(db: Session, r: PPPlanRequest, kept: dict) -> Optional[float]:
 
 
 ITEMS = 20      # a brigadir's changes sent with the report; the list has them all
+TOP = 8         # the products the analysis ranks
+
+
+def _in_force(db: Session, unit_ids: Optional[list], units, reasons, shift: Optional[int],
+              since: Optional[date], until: Optional[date]):
+    """(the picker's brigadirs, every request of the scope and period — a query —
+    and the changes IN FORCE among them): one line of one day ONCE, by its
+    latest change, and only while that one is approved and differs from SAP's
+    number — one taken back, or put back to SAP's plan, changes nothing."""
+    who, rows = _scope(db, unit_ids, units, shift)
+    if since:
+        rows = rows.filter(PPPlanRequest.date >= since)
+    if until:
+        rows = rows.filter(PPPlanRequest.date <= until)
+    latest = {(r.manager_id, r.date, r.qty_key, r.work_center, r.line_key): r
+              for r in rows.filter(PPPlanRequest.status.in_(APPLIED)).order_by(PPPlanRequest.id)}
+    force = [r for r in latest.values()
+             if r.status == APPROVED and not (reasons and r.reason not in reasons)
+             and abs(float(r.plan_want) - float(r.sap_plan or 0)) >= 1e-6]
+    return who, rows, force
 
 
 def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
@@ -462,21 +482,11 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
     `added` = the ones of `up` SAP had no plan for. `items` = the changes
     themselves, the latest plan day first, at most `ITEMS` a brigadir.
     `comments` = the five newest (a tab from before 4.1014)."""
-    who, rows = _scope(db, unit_ids, units, shift)
-    rows = rows.filter(PPPlanRequest.status.in_(APPLIED))
-    if since:
-        rows = rows.filter(PPPlanRequest.date >= since)
-    if until:
-        rows = rows.filter(PPPlanRequest.date <= until)
-    latest = {(r.manager_id, r.date, r.qty_key, r.work_center, r.line_key): r
-              for r in rows.order_by(PPPlanRequest.id)}
+    who, _rows, force = _in_force(db, unit_ids, units, reasons, shift, since, until)
     kept: dict = {}
     out: dict = {}
-    for r in latest.values():
+    for r in force:
         sap, new = float(r.sap_plan or 0), float(r.plan_want)
-        if (r.status != APPROVED or (reasons and r.reason not in reasons)
-                or abs(new - sap) < 1e-6):
-            continue        # taken back, or the last number IS SAP's: nothing differs
         u = out.setdefault(r.manager_id, {"lines": 0, "down": 0, "up": 0, "added": 0, "no_labor": 0,
                                           "sap_min": 0.0, "new_min": 0.0, "reasons": {},
                                           "comments": [], "items": []})
@@ -500,3 +510,88 @@ def report(db: Session, unit_ids: Optional[list], *, units=(), reasons=(),
                       sorted(u["items"], key=lambda r: (r.date, r.id), reverse=True)[:ITEMS]]
     return {"rows": [{**w, **out[w["id"]]} for w in who if w["id"] in out], "units": who,
             "waiting": waiting_count(db, unit_ids)}
+
+
+_SUMS = ("lines", "down", "up", "added", "no_labor")
+_MINS = ("sap_min", "new_min", "down_min", "up_min")
+
+
+def _zero() -> dict:
+    return {**{k: 0 for k in _SUMS}, **{k: 0.0 for k in _MINS}}
+
+
+def _tally(into: dict, r: PPPlanRequest, labor: Optional[float]) -> None:
+    """Add one change in force to a total: how many plans went down / up, and
+    the MINUTES of work taken away (`down_min`) and added (`up_min`)."""
+    sap, new = float(r.sap_plan or 0), float(r.plan_want)
+    side = "down" if new < sap else "up"
+    into["lines"] += 1
+    into[side] += 1
+    into["added"] += sap <= 0
+    if labor is None:
+        into["no_labor"] += 1
+        return
+    into["sap_min"] += labor * sap / 60.0
+    into["new_min"] += labor * new / 60.0
+    into[f"{side}_min"] += labor * abs(new - sap) / 60.0
+
+
+def analysis(db: Session, unit_ids: Optional[list], *, units=(), shift: Optional[int] = None,
+             since: Optional[date] = None, until: Optional[date] = None) -> dict:
+    """«Tahlil» on `/plan-requests`: how far the plans moved from SAP's, drawn.
+
+    Everything about a CHANGE counts what `report` counts — a line of a day
+    once, by its latest change in force — in the same minutes: `total`, `days`
+    (the plan's day; only days with a change), `units` (a brigadir each) and
+    `products` (a SAP code, or a name where there is none, across every
+    brigadir — the `TOP` that moved the most work, then the most often).
+    `outcome` counts the REQUESTS of the period by how they ended;
+    `answer_min` is the median wait for an answer, `oldest_wait` when the
+    oldest one still waiting was asked and `oldest_wait_min` how long ago that
+    is — of everything `waiting` counts, whatever the period and the picked
+    brigadirs, so the tile and the tab's number speak of the same requests."""
+    who, rows, force = _in_force(db, unit_ids, units, (), shift, since, until)
+    kept: dict = {}
+    total = _zero()
+    days: dict = {}
+    per_unit: dict = {}
+    goods: dict = {}
+    for r in force:
+        labor = _labor(db, r, kept)
+        _tally(total, r, labor)
+        _tally(days.setdefault(r.date, _zero()), r, labor)
+        _tally(per_unit.setdefault(r.manager_id, _zero()), r, labor)
+        g = goods.setdefault(r.sap_code or r.name or r.qty_key, {**_zero(), "days": set()})
+        _tally(g, r, labor)
+        g["days"].add((r.manager_id, r.date))
+        g.update(name=r.name, sap_code=r.sap_code, uom=r.uom)       # as last spelled
+    ranked = sorted(goods.items(), key=lambda kv: (
+        -abs(kv[1]["new_min"] - kv[1]["sap_min"]), -kv[1]["lines"], kv[0]))
+    outcome = {s: 0 for s in (ASKED, APPROVED, REJECTED, CANCELLED, WITHDRAWN)}
+    waits = []
+    for status, asked_at, decided_at in rows.with_entities(
+            PPPlanRequest.status, PPPlanRequest.asked_at, PPPlanRequest.decided_at):
+        outcome[status] = outcome.get(status, 0) + 1
+        if asked_at and decided_at:
+            waits.append(max(0.0, (decided_at - asked_at).total_seconds() / 60.0))
+    waits.sort()
+    mid = len(waits) // 2
+    _who, anytime = _scope(db, unit_ids, (), None)      # as `waiting`: the plants in view
+    oldest = (anytime.filter(PPPlanRequest.status == ASKED)
+              .with_entities(PPPlanRequest.asked_at).order_by(PPPlanRequest.asked_at).first())
+    return {
+        "total": total,
+        "days": [{"day": d.isoformat(), **days[d]} for d in sorted(days)],
+        "units": [{**w, **per_unit[w["id"]]} for w in who if w["id"] in per_unit],
+        "products": [{"key": k, **{f: v for f, v in g.items() if f != "days"}, "times": len(g["days"])}
+                     for k, g in ranked[:TOP]],
+        "products_n": len(goods),
+        "outcome": outcome,
+        "answered": len(waits),
+        "answer_min": (None if not waits else
+                       waits[mid] if len(waits) % 2 else (waits[mid - 1] + waits[mid]) / 2.0),
+        "oldest_wait": _iso(oldest[0]) if oldest else None,
+        "oldest_wait_min": (max(0.0, (datetime.now(timezone.utc) - oldest[0]).total_seconds() / 60.0)
+                            if oldest else None),
+        "waiting": waiting_count(db, unit_ids),
+    }

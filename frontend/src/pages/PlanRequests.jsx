@@ -16,6 +16,7 @@ import { SkeletonBlock } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import ProfileAvatar from "../components/ui/ProfileAvatar";
 import { PlanDiff, PlanRequestAnswer } from "../components/production/PlanRequest";
+import PlanAnalysis from "../components/production/PlanAnalysis";
 import { STATUSES, ICON, INK, KIND_ICON, KIND_INK, day, diffOf, num, pctText, refusal, whyOf } from "../components/production/planRequestUtil";
 import { useFactoryParams } from "../context/FactoryContext";
 import { useLang } from "../context/LangContext";
@@ -27,11 +28,13 @@ import { useOpenParam } from "../hooks/useOpenParam";
 import api from "../utils/api";
 
 // «Reja o'zgarishlari» (/plan-requests, 2026-12-23) — a screen of the «Plan»
-// app: the SAP plans changed on «Zagruzka fayli». Concept: the change itself is
-// the page — a brigadir's line opens into the products (SAP's plan → the new
-// one, the difference, the comment), never into totals nobody can check. Three
-// views over one filter set: by brigadir (changes in force), every request, and
-// the ones waiting for an answer. A row opens its card, where an admin approves
+// app: the SAP plans changed on «Zagruzka fayli». Concept: SAP's plan is the
+// zero line — «Tahlil» draws how far the plans moved from it (tiles, the days,
+// who and what — components/production/PlanAnalysis.jsx) and under the picture
+// stands the change itself: a brigadir's line opens into the products (SAP's
+// plan → the new one, the difference, the comment). Three views over one filter
+// set: that one (changes in force), every request, and the ones waiting for an
+// answer. A row opens its card, where an admin approves
 // or rejects it and an approved one can be taken back. `?open=<id>` (its notice)
 // opens one. Rules: backend services/plan_requests.py,
 // docs/production-quantities.md.
@@ -103,7 +106,7 @@ const SUMS = ["lines", "down", "up", "added", "no_labor", "sap_min", "new_min"];
 // whole list is about a screen long, every line stands open already.
 const OPEN_UP_TO = 25;
 
-function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, onAll }) {
+function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, onAll, plain }) {
   const { t } = useLang();
   const { tx } = useTranslit();
   const [turned, setTurned] = useState({});
@@ -130,15 +133,15 @@ function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, 
   };
   return (
     <TableCard fixed minWidth={widths.reduce((s, w) => s + (w ?? 220), 0)} mobileUntil="md" hover={false}
-      headSize="lg"
-      title={loading ? <SkeletonBlock className="h-4 w-64" />
+      headSize={plain ? "sm" : "lg"}
+      title={plain ? t("production.planReq.an.changes") : loading ? <SkeletonBlock className="h-4 w-64" />
         : groups.length ? t("production.planReq.headline").replace("{n}", num(all.lines)) : undefined}
-      subtitle={groups.length ? <Kinds r={all} className="mt-1" /> : undefined}
-      right={groups.length ? <Work r={all} /> : undefined}
-      footer={groups.length ? (
+      subtitle={!plain && groups.length ? <Kinds r={all} className="mt-1" /> : undefined}
+      right={!plain && groups.length ? <Work r={all} /> : undefined}
+      footer={groups.length && (!plain || all.no_labor > 0) ? (
         <p className="text-xs leading-relaxed" style={{ color: "var(--text-3)" }}>
-          {t("production.planReq.reportNote")}
-          {all.no_labor > 0 && ` ${t("production.planReq.noLabor").replace("{n}", all.no_labor)}`}
+          {!plain && `${t("production.planReq.reportNote")} `}
+          {all.no_labor > 0 && t("production.planReq.noLabor").replace("{n}", all.no_labor)}
         </p>
       ) : undefined}
       mobile={(
@@ -153,7 +156,7 @@ function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, 
               <button type="button" aria-expanded={isOpen(g.id)} onClick={() => turn(g.id)}
                 className="press-none block w-full text-left px-4 py-3" style={{ background: "var(--bg-inner)" }}>
                 <span className="flex items-center gap-2">{head(g)}</span>
-                {!solo && <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 mt-1.5 pl-[23px]"><Kinds r={g} /><Work r={g} label={false} /></span>}
+                {!solo && <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 mt-1.5 pl-[23px]"><Kinds r={g} />{!plain && <Work r={g} label={false} />}</span>}
               </button>
               {isOpen(g.id) && (g.items ?? NO_LIST).map((r) => (
                 <button key={r.id} type="button" onClick={() => onOpen(r)} className="block w-full text-left px-4 py-3 space-y-1"
@@ -200,7 +203,7 @@ function PlanChangeReport({ rows: raw, loading, nothing, nameOf, uomOf, onOpen, 
                 <button type="button" aria-expanded={isOpen(g.id)} onClick={() => turn(g.id)}
                   className="press-none w-full flex items-center gap-2.5 px-3 py-2 text-left outline-none focus-visible:bg-[var(--bg-accent)] hover:bg-[var(--bg-accent)]">
                   {head(g)}
-                  {!solo && <><Kinds r={g} className="ml-2" /><span className="ml-auto"><Work r={g} /></span></>}
+                  {!solo && <><Kinds r={g} className="ml-2" />{!plain && <span className="ml-auto"><Work r={g} /></span>}</>}
                 </button>
               </td>
             </tr>
@@ -306,6 +309,14 @@ export default function PlanRequests() {
     staleTime: 0,          // the device's kept copy may still show an answered one waiting
     refetchInterval: 60_000,
   });
+  const an = useQuery({
+    queryKey: ["plan-requests", "analysis", reportParams],
+    queryFn: () => api.get("/api/production/plan-requests/analysis", { params: reportParams }).then((r) => r.data),
+    enabled: !list,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    refetchInterval: 60_000,
+  });
   // The change a notice points at: its card, over the list it stands in.
   const [openId, openDone] = useOpenParam("open");
   const one = useQuery({
@@ -400,12 +411,17 @@ export default function PlanRequests() {
     return said === key ? r.uom : said;
   };
   const openUnit = (id) => { setBrig([id]); setStatus(["approved"]); setView("all"); };
+  const openProduct = (p) => { setQ(p.sap_code || p.name || ""); setStatus(["approved"]); setView("all"); };
 
   // The product takes what is left (190px at least): whole on a laptop beside the menu.
   const widths = [100, 134, undefined, 80, 100, 138, 180, answering ? 132 : 182];
   const left = widths.reduce((sum, w) => sum + (w ?? 190), 0);
-  const shown = list ? { isError, data, refetch } : rep;
-  const fade = list ? isPlaceholderData : rep.isPlaceholderData;
+  const shown = list ? { isError, data, refetch } : {
+    isError: rep.isError || an.isError, data: rep.data && an.data,
+    refetch: () => { rep.refetch(); an.refetch(); },
+  };
+  const fade = list ? isPlaceholderData : rep.isPlaceholderData || an.isPlaceholderData;
+  const changed = rep.isPending || (rep.data?.rows?.length ?? 0) > 0;
 
   return (
     <Layout title={t("nav.planRequests")}>
@@ -427,8 +443,14 @@ export default function PlanRequests() {
       ) : (
         <div style={{ opacity: fade ? 0.6 : 1, transition: "opacity 150ms" }} aria-busy={fade}>
           {!list ? (
-            <PlanChangeReport rows={rep.data?.rows} loading={rep.isPending} nothing={nothing}
-              nameOf={nameOf} uomOf={uomOf} onOpen={open} onAll={openUnit} />
+            <div className="space-y-4">
+              <PlanAnalysis data={an.data} loading={an.isPending} range={range} today={today} empty={nothing}
+                nameOf={nameOf} onUnit={(id) => setBrig([id])} onProduct={openProduct} onWaiting={() => setView("waiting")} />
+              {changed && (
+                <PlanChangeReport plain rows={rep.data?.rows} loading={rep.isPending} nothing={nothing}
+                  nameOf={nameOf} uomOf={uomOf} onOpen={open} onAll={openUnit} />
+              )}
+            </div>
           ) : (<>
           <TableCard fixed minWidth={left} mobileUntil="md"
             toolbar={(
