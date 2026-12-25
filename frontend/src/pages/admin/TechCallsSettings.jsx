@@ -32,7 +32,7 @@ import { useTechCallsText, fill } from "./techCallsText";
 const QK = ["admin-tech-calls"];
 const input = "w-full h-[38px] px-3 rounded-xl text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
 const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
-const TONE = { ok: "#22c55e", bad: "#ef4444", idle: "#94a3b8" };
+const TONE = { ok: "#22c55e", warn: "#eab308", bad: "#ef4444", idle: "#94a3b8" };
 const PERMS = "calls:create · calls:urgent · calls:photos · calls:read · calls:callback";
 
 function Figure({ label, value, color }) {
@@ -114,6 +114,7 @@ export default function TechCallsSettings() {
   else if (!data.keys?.[data.env]) status = T.st.none;
   else if (!test) status = T.st.never;
   else if (!test.ok) { tone = "bad"; status = fill(T.st.failed, { at: fmtAt(test.at), why: T.e[test.code] || test.message || T.e.other }); }
+  else if (test.closed?.length) { tone = "warn"; status = fill(T.st.closed, { server: serverName(test.env), at: fmtAt(test.at), what: test.closed.join(", ") }); }
   else { tone = "ok"; status = fill(T.st.ok, { server: serverName(test.env), at: fmtAt(test.at) }); }
 
   const onGo = async () => {
@@ -155,7 +156,7 @@ export default function TechCallsSettings() {
             </FormField>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 grid-cols-[minmax(0,1fr)] sm:grid-cols-2">
             <FormField label={T.key} required>
               {/* Plain text on purpose (the Tasker ruling); cleaned on save. */}
               <input value={key} onChange={(e) => setKey(e.target.value)} name={`tech-calls-key-${env}`}
@@ -167,7 +168,7 @@ export default function TechCallsSettings() {
             </FormField>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 grid-cols-[minmax(0,1fr)] sm:grid-cols-2">
             <FormField label={T.callback}>
               <CopyBox text={data.callback_url} label={T.copy} onCopied={() => toast(T.copied, "success", 1500)} />
             </FormField>

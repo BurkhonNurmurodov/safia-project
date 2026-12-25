@@ -371,8 +371,11 @@ def phone_text(raw: str) -> str:
 # ── a call ───────────────────────────────────────────────────────────────────
 
 def refused_code(c: TechCall) -> Optional[str]:
-    """Why the module said no (one of REFUSED), None while it has not."""
+    """Why the module said no (one of REFUSED), None while it has not; «urgent» —
+    the key is good, only urgent calls are not open to it."""
     code = (c.send_error or "").split(":", 1)[0]
+    if c.send_state == "failed" and code == "forbidden" and "calls:urgent" in c.send_error:
+        return "urgent"
     return code if c.send_state == "failed" and code in REFUSED else None
 
 
@@ -785,11 +788,29 @@ def notify_later(call_id: int, events: list[tuple[str, str]]) -> None:
 
 # ── the card's check ─────────────────────────────────────────────────────────
 
+def _closed(env: str, key: str, direction: str) -> list[str]:
+    """The functions not open to our key, of those that can be asked without
+    making a call: an urgent call to a cell that does not exist (404 when open),
+    the status of a call never sent (404 when open)."""
+    probes = {
+        "calls:urgent": ("POST", "/calls/api", {"json": {
+            "external_id": "IMS-CHECK", "cell": "IMS-CHECK", "direction": direction, "shift_number": 1,
+            "problem": "IMS-CHECK", "urgent": True, "requester_name": "IMS", "requester_phone": "+998901234567"}}),
+        "calls:read": ("GET", "/calls/api/IMS-CHECK", {}),
+    }
+    out = []
+    for name, (method, path, kw) in probes.items():
+        r = _call(method, env, path, key=key, **kw)
+        if r.status_code == 403 and name in _message(r):
+            out.append(name)
+    return out
+
+
 def run_test(db: Session) -> dict:
     """The owner's own check, on the chosen server: the public form answers;
     POST /calls/api with our key and an EMPTY body answers 422 (401 = no key,
-    403 = a wrong or switched-off key) — nothing is created; and which of our
-    callable cells the module does not know."""
+    403 = a wrong or switched-off key) — nothing is created; which functions the
+    key lacks (`closed`); and which of our callable cells the module does not know."""
     from app.services import cell_archive
     env = active_env(db)
     res: dict[str, Any] = {"at": _now().astimezone(TZ).isoformat(), "env": env, "ok": False}
@@ -814,6 +835,7 @@ def run_test(db: Session) -> dict:
             res["step"], res["code"], res["message"] = "key", FAIL_CODES.get(r.status_code, "http"), _message(r)
             _save_test(db, res)
             return res
+        res["closed"] = _closed(env, key, (f.get("directions") or [{}])[0].get("code") or "other")
     except CallError as e:
         res["step"], res["code"], res["message"] = "key", e.code, e.message
         _save_test(db, res)

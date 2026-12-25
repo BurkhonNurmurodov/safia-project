@@ -504,7 +504,11 @@ never writes to the requester, so telling the leader is ours.
   callback address and the functions to ask the owner to open (`calls:create ·
   calls:urgent · calls:photos · calls:read · calls:callback`) ready to copy;
   the check reads the public form, sends an EMPTY body with the key (422 =
-  the key works, nothing is created) and lists our cells the module lacks.
+  the key works, nothing is created), asks which functions the key lacks
+  (`_closed`: an urgent call to a cell that does not exist, the status of a call
+  never sent — an amber line names them; photos and callbacks cannot be asked) and
+  lists our cells the module lacks. An urgent call refused for `calls:urgent` says
+  so and goes back into the form as a normal one (25 Dec 2026, the first live try).
   On 22 Dec 2026 the test server knew 352 cells, none with a technologist, and
   lacked 0612, 0820, 1911, 4811, 6611, 6621, 6711, 6831, 8411, 8421 of ours;
   production did not yet answer `POST /calls/api` (405).

@@ -89,7 +89,7 @@ const errText = (T, e, vars = {}) => {
 /** Why the module refused a call, in the reader's words; the field it named, by our label. */
 const whyRefused = (T, c) => {
   if (c.refused === "no_key" || c.refused === "forbidden") return T.why.key;
-  if (c.refused === "not_found") return T.why.not_found;
+  if (c.refused === "not_found" || c.refused === "urgent") return T.why[c.refused];
   const field = /^invalid: (\w+):/.exec(c.send_error || "")?.[1];
   const label = { cell: T.cell, direction: T.direction, shift_number: T.shift, problem: T.problem, product: T.product, requester_phone: T.phone }[field];
   return label ? fill(T.why.invalid, { f: label.toLowerCase() }) : T.refused;
@@ -266,7 +266,7 @@ function CallCard({ call, T, now, manager, bare, maxPhotos, onRetry, retrying, o
   const photos = call.photo_ids || [];
   const by = call.note_by || {};
   // A wrong field is fixed in the form; a key an admin has fixed since is only sent again.
-  const fixable = call.refused === "invalid" || call.refused === "not_found";
+  const fixable = ["invalid", "not_found", "urgent"].includes(call.refused);
   const body = (
     <div className="p-4 sm:p-5 flex flex-col gap-4">
       {!bare && (
@@ -683,7 +683,7 @@ export default function TechCall() {
   const refill = (c) => {
     writeDraft(draftKey(data.me.key), {
       cellId: c.cell_id, direction: c.direction, product: c.product || "", problem: c.problem,
-      phone: c.requester_phone, urgent: c.urgent, open: /requester_phone|shift_number|cell/.test(c.send_error || ""),
+      phone: c.requester_phone, urgent: c.urgent && c.refused !== "urgent", open: /requester_phone|shift_number|cell/.test(c.send_error || ""),
     });
     closeShown();
     setFormNo((n) => n + 1);

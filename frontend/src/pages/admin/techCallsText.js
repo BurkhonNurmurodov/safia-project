@@ -14,6 +14,7 @@ const uz = {
   saveCheck: "Saqlash va tekshirish", check: "Tekshirish", saved: "Saqlandi",
   st: {
     ok: "Ulangan — {server} ({at})",
+    closed: "Ulangan — {server} ({at}), lekin kalitga ochilmagan: {what}",
     none: "Kalit kiritilmagan — modul egasi bergan tk_… kalitni shu yerga qo'ying",
     never: "Kalit saqlangan, lekin hali tekshirilmagan",
     failed: "Tekshiruv o'tmadi ({at}): {why}",
@@ -41,6 +42,7 @@ const uz_cyrl = {
   saveCheck: "Сақлаш ва текшириш", check: "Текшириш", saved: "Сақланди",
   st: {
     ok: "Уланган — {server} ({at})",
+    closed: "Уланган — {server} ({at}), лекин калитга очилмаган: {what}",
     none: "Калит киритилмаган — модул эгаси берган tk_… калитни шу ерга қўйинг",
     never: "Калит сақланган, лекин ҳали текширилмаган",
     failed: "Текширув ўтмади ({at}): {why}",
@@ -68,6 +70,7 @@ const ru = {
   saveCheck: "Сохранить и проверить", check: "Проверить", saved: "Сохранено",
   st: {
     ok: "Подключено — {server} ({at})",
+    closed: "Подключено — {server} ({at}), но ключу не открыто: {what}",
     none: "Ключ не введён — вставьте ключ tk_…, выданный владельцем модуля",
     never: "Ключ сохранён, но ещё не проверен",
     failed: "Проверка не прошла ({at}): {why}",
@@ -95,6 +98,7 @@ const en = {
   saveCheck: "Save and check", check: "Check", saved: "Saved",
   st: {
     ok: "Connected — {server} ({at})",
+    closed: "Connected — {server} ({at}), but not open to the key: {what}",
     none: "No key yet — paste the tk_… key the module's owner issued",
     never: "Key saved, not checked yet",
     failed: "Check failed ({at}): {why}",

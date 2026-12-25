@@ -59,6 +59,8 @@ class TechCalls(unittest.TestCase):
         code = lambda **k: tc.refused_code(TechCall(**k))  # noqa: E731
         self.assertEqual(code(send_state="failed", send_error="invalid: problem: too short"), "invalid")
         self.assertEqual(code(send_state="failed", send_error="no_key"), "no_key")
+        self.assertEqual(code(send_state="failed", send_error="forbidden: This key has no access to calls:urgent"), "urgent")
+        self.assertEqual(code(send_state="failed", send_error="forbidden: Unknown or switched-off X-Api-Key"), "forbidden")
         self.assertIsNone(code(send_state="failed", send_error="timeout: x"))
         self.assertIsNone(code(send_state="pending", send_error="invalid: x"))
 
