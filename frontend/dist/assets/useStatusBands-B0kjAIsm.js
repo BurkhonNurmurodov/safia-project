@@ -1,1 +1,0 @@
-import{t as e}from"./api-CVElPfvJ.js";import{Hn as r}from"./index-qlASeqF3.js";import{a as n,u}from"./statusBands-TIiobS-X.js";function p(){const{data:t}=r({queryKey:["status-bands"],queryFn:()=>e.get("/api/status-bands").then(s=>{var a;return u((a=s.data)===null||a===void 0?void 0:a.bands)}),staleTime:3e5,refetchOnWindowFocus:!1});return t||n}export{p as t};

@@ -245,6 +245,12 @@ daily") **the app downloads every build the site deploys by itself** — see
     another reload (`rebuildOrStop`). The report adds, after a blank line,
     on screen / in the background, the page's path (never its query) and the
     phone's memory — read just after the stop, which itself freed some.
+    Tried the same day on the A16 (Android 17) with a side-by-side copy whose
+    engine was stopped by `web.loadUrl("chrome://kill")` — it reports the very
+    `didCrash=false · priority=2`: on screen, in the background, a link opened
+    while stopped, «try again», back, landscape. A stop in the background may
+    be reported late or not at all: the send can wait until the person
+    returns, and the phone keeps only the newest unsent report.
   - **Repeats are one message** (`routers/boot.py`, every app version): the
     same stage, device line and failure within an hour edit the first message
     with a count, at most every 10 s, and answer 200 so the phone does not
@@ -267,7 +273,7 @@ daily") **the app downloads every build the site deploys by itself** — see
   (platform 36, build-tools 36.0.0) in `~/Library/Android/sdk`, AGP 8.13.2 +
   Gradle 8.14.5, `androidx.activity` 1.13.0 · `core` 1.18.0 (1.19 needs
   compileSdk 37 and AGP 9.1) · `webkit` 1.17.1 (Android 7+, hence minSdk 24).
-  **Raise `versionCode` on every release** (current: 1.8.3, versionCode 17 — built 2026-12-25, NOT published yet and not tried on a phone; published: 1.8.2, versionCode 16, 2026-11-25; 1.8.0 was never published).
+  **Raise `versionCode` on every release** (current: 1.8.3, versionCode 17 — PUBLISHED 2026-12-25 for the APK, NOT uploaded to Google Play yet: Play still has 1.8.2; 1.8.0 was never published).
   Icons: `scripts/render-android-icons.py`, never hand-edited. Nothing here
   touches the deploy: `deploy/deploy.sh` reacts to backend/, bot/ and
   frontend/ only.
