@@ -44,6 +44,8 @@ import AiClearHistory from "../components/leaders/AiClearHistory";
 import { ReportPhoto, BotPhoto } from "../components/leaders/ProofPhoto";
 import { expectedLabel, reportState } from "../components/leaders/verifyState";
 import api from "../utils/api";
+import { taskNo } from "../utils/taskNo";
+import { factoryName } from "../context/FactoryContext";
 import { useAuth } from "../context/AuthContext";
 import { useExam } from "../context/ExamContext";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
@@ -3127,6 +3129,19 @@ export default function Leaders() {
   // bar would read as "the leaders never do this", when in truth they were never
   // asked, and it would take the worst-task card on no evidence.
   const chartTasks = taskStats;
+  // A task is PRINTED by its number (`taskNo`), never its id. Two plants' own
+  // tasks may share one — Almaty's 14 beside Uchtepa's «Nuqsonlar» with every
+  // plant in view — and only then each carries its plant: «T14·A», «T14·U».
+  // The plant rides on the common list (`requirements` → `plants`).
+  const taskPlant = (id) => {
+    const no = Number(taskNo(id));
+    if (!chartTasks.some((t) => String(t.id) !== String(id) && Number(taskNo(t.id)) === no)) return null;
+    return (taskReq?.tasks || []).find((t) => Number(t.id) === Number(id))?.plants?.[0] || null;
+  };
+  const taskCode = (id) => {
+    const p = taskPlant(id);
+    return `T${taskNo(id)}${p?.code ? `·${p.code[0].toUpperCase()}` : ""}`;
+  };
 
   // Trend series — daily points for short windows; aggregates into weekly /
   // monthly buckets as the span grows so the date axis stays readable.
@@ -3675,13 +3690,14 @@ export default function Leaders() {
     // bar — and Apex's own axis chip, which only ever repeats that number, is
     // off: the hover below is where the question is NAMED, and two tooltips
     // saying the same nothing is what sent the reader looking for a name.
-    xaxis: { categories: chartTasks.map((t) => `T${t.id}`), labels: axisLabel, axisBorder: { show: false }, axisTicks: { show: false }, tooltip: { enabled: false } },
+    xaxis: { categories: chartTasks.map((t) => taskCode(t.id)), labels: axisLabel, axisBorder: { show: false }, axisTicks: { show: false }, tooltip: { enabled: false } },
     yaxis: { min: 0, max: 100, tickAmount: 4, labels: axisLabel },
     tooltip: { custom: ({ dataPointIndex }) => {
       const t = chartTasks[dataPointIndex];
       // The task's own name, and the number only for a question nothing on the
       // platform has a name for — an empty title says less than «T4» did.
-      const label = taskName(t.id) || `${T.task} ${t.id}`;
+      const label = [taskName(t.id) || `${T.task} ${taskNo(t.id)}`, factoryName(taskPlant(t.id), lang)]
+        .filter(Boolean).join(" · ");
       if (t.rate == null) return tipHTML(label, T.notAsked, "#94a3b8", true);
       return tipHTML(label, `${t.rate}%`, scoreColor(t.rate), true);
     } },
@@ -4127,10 +4143,10 @@ export default function Leaders() {
             at all. */}
         <StatCard label={T.lowTask} icon={AlertTriangle} loading={showLoading}
           tip={hasData && insights.lowTask
-            ? [`T${insights.lowTask.id}`, taskDetail(insights.lowTask.id, lang).n]
+            ? [taskCode(insights.lowTask.id), taskDetail(insights.lowTask.id, lang).n]
                 .filter(Boolean).join(": ")
             : T.tipLowTask}
-          value={hasData && insights.lowTask ? `T${insights.lowTask.id}` : "—"}
+          value={hasData && insights.lowTask ? taskCode(insights.lowTask.id) : "—"}
           badge={hasData && insights.lowTask ? `${insights.lowTask.val}%` : null}
           badgeColor={hasData && insights.lowTask ? scoreColor(insights.lowTask.val) : "var(--text-4)"} />
 

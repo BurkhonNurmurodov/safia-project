@@ -405,6 +405,7 @@ outside the total».
   «Nuqsonlar» (id 17, printed 14, `taskNo`): the plant label is what tells them
   apart. The same day the tab's cards began printing `taskNo(id)`; until then
   the Uchtepa card read «T17».
-- Still printing the id: the Monitoring chart's axis and its «lowest task»
-  card (`pages/Leaders.jsx`), left alone because both plants' 14 can meet there
-  with no label.
+- The Monitoring chart's axis and its «lowest task» card print the number
+  too (`taskCode` in `pages/Leaders.jsx`, the same day): «T14» alone, and
+  «T14·A» / «T14·U» — the plant's first letter, its name in the hover — only
+  while both plants' 14 are on the chart, which is with every plant in view.
