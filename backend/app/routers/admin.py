@@ -1654,7 +1654,7 @@ def admin_special_roles(db: Session = Depends(get_db),
             depts[dk] = {"key": dk, "name": r.dept,
                          "caps": {c: s for c, s in dept_caps.get(dk, {}).items() if c in CAPABILITY_KEYS}}
     return {
-        "without": vfx_roles.without_role(db),      # guests / cause owners Verifix gives no position
+        "without": vfx_roles.without_role(db),      # the profiles of vfx_roles.ROLES Verifix gives no position
         "roles": [{"id": r.id, "name": r.name, "dept": r.dept, "vfx": bool(r.vfx_key),
                    "dept_key": special_roles.dept_key(r.vfx_key), "caps": caps.get(r.id, {}),
                    "members": members.get(r.id, [])} for r in roles],

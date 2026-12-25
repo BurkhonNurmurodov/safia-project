@@ -377,6 +377,40 @@ collapsed».
 - Frontend only (`pages/admin/SpecialRoles.jsx`); the answer of
   `GET /admin/special-roles` is unchanged.
 
+## Top-managers placed from Verifix (2026-12-25)
+
+The operator, two days after the guests and the cause owners: «Top
+Managementga ham Mexmonlarga qilganingdek Special role berib chiq Verifix
+orqali». `vfx_roles.ROLES` = guest · idle-owner · **top-manager** — one more
+entry, nothing else new.
+
+- A top-manager's Verifix position is their special role under its department,
+  by their tie (`role_profiles.vfx_employee_id`, kept on «Verifix sinxron») or
+  — listed, opening nothing — by name; a top-manager Verifix gives no position
+  stands in the list that closes the tab, with why and their own role in its
+  column.
+- **It only ADDS.** The role is made with no capabilities, so the day it
+  appears nobody's rights move; what an admin ticks on it — or on its
+  DEPARTMENT — comes on top of what the top-manager role opens, by the one seam
+  (`special_roles.by_profile`). A plant lock still holds: for a top-manager
+  pinned to one plant (`role_profiles.factory_id`) a capability at «all» reads
+  as their plant's units (`capabilities._bounded`), whoever gave it.
+- **A department that already gives something gives it to them too**, from the
+  first sync that places them — that is the department rule, and each such
+  arrival is a «Jurnal» row (`identity.special_member_set`).
+- They are CALLED by the position from then on wherever a special role names a
+  profile (header, switcher, profile chip, the Profiles tabs) —
+  `special_roles.called` prints the Verifix position ahead of a hand-made
+  role's name; a hand-made role they hold keeps its capabilities.
+- Nothing is run once: the next sync (10 minutes, or the tab being read)
+  writes them. Tying one is refused to a non-admin who does not hold what the
+  position and its department carry (`verifix_sync._tie_within`), as for the
+  other two.
+- Shift-managers, brigadirs, leaders and admins are NOT in `ROLES` — nobody
+  asked, and a brigadir's or a leader's place is their unit and cells, not a
+  position. `tests/test_vfx_roles.py`
+  (`test_a_top_manager_is_placed_like_a_guest`) pins it.
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «a leader deletes no concern at all» — an identity rule in `routers/concerns.py` `may_delete`; no grant (`page.admin.concerns` included) reopens it. md+ is unchanged.

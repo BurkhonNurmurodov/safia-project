@@ -754,6 +754,8 @@ are read — `services/profile_post.posts`, from the org the sync keeps
 - Cause owners («Kutish mas'ullari») are read the same way since the evening
   of 2026-12-23 (`vfx_roles.ROLES`; `docs/permissions.md`, «A department's own
   permissions, cause owners placed from Verifix, a person's row»).
+- Top-managers are read the same way since 2026-12-25 (`docs/permissions.md`,
+  «Top-managers placed from Verifix»).
 - `tests/test_profile_post.py` pins it.
 
 

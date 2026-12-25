@@ -12,7 +12,8 @@
 // people in it — only its permissions are edited here. The hand-made roles are
 // a group of their own under them (an end date, ⋮, «+ Profil qo'shish»), and
 // the guests Verifix gives no position close the list, each with why. Cause
-// owners («Kutish mas'ullari») are placed the same way since the same day.
+// owners («Kutish mas'ullari») are placed the same way since the same day, and
+// top-managers since 2026-12-25 — the server's `vfx_roles.ROLES` decides who.
 //
 // Every group FOLDS, and stands closed at first (2026-12-25, the operator:
 // «Departments should be collapsable and at first they should be collapsed») —
