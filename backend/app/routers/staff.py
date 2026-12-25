@@ -363,13 +363,13 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "equipment_unclear": {
         "uz": ("Noaniq: {machine}",
-               "🔁 {round}-raund — yaqinroqdan, yorug'da qayta suratga oling\n«{reason}»"),
+               "🔁 {round}-raund — uskuna aniq ko'rinadigan qilib, yorug'da qayta suratga oling\n«{reason}»"),
         "uz_cyrl": ("Ноаниқ: {machine}",
-                    "🔁 {round}-раунд — яқинроқдан, ёруғда қайта суратга олинг\n«{reason}»"),
+                    "🔁 {round}-раунд — ускуна аниқ кўринадиган қилиб, ёруғда қайта суратга олинг\n«{reason}»"),
         "ru": ("Неясно: {machine}",
-               "🔁 Раунд {round} — переснимите ближе и при хорошем свете\n«{reason}»"),
+               "🔁 Раунд {round} — переснимите при хорошем свете, оборудование должно быть чётко видно\n«{reason}»"),
         "en": ("Unclear: {machine}",
-               "🔁 Round {round} — shoot again closer, in good light\n«{reason}»"),
+               "🔁 Round {round} — shoot again in good light, with the equipment clearly seen\n«{reason}»"),
     },
     # 2026-12-16: the photos show ANOTHER machine than its setup photos.
     "equipment_other": {
