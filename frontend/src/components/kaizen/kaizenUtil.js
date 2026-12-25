@@ -50,6 +50,8 @@ export const phaseNames = (road, T) => (road === "retail" ? T.retailPhase : T.ph
 export const phaseShare = (p, f) => (f.asked ? (100 * f.accepted) / f.asked : p.status === "completed" || f.phase < p.phase ? 100 : 0);
 
 export const viewOf = (p) => (p.status === "active" ? "active" : p.status === "completed" ? "done" : "stopped");
+// …and the colour each wears where projects are COUNTED by it (the project status palette).
+export const VIEW = [{ key: "done", color: "#22c55e" }, { key: "active", color: "#eab308" }, { key: "stopped", color: "#94a3b8" }];
 /** What the coloured mark of a project says, in the view it is read in. */
 export const stateOf = (p) => (p.status === "active" ? p.health
   : p.status === "completed" ? (p.owes.length ? "debt" : p.type === "retail" ? "none" : "full") : p.status);

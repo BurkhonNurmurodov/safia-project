@@ -73,7 +73,7 @@ like the design… make your own» — and is gone (`Road.jsx`).
   number («2026 · 1-iteratsiya») — the number restarts every year. The page's
   code for Retail Improvement's own four phases is left standing, unused.
 - **Two views**, `?v=list` (default) · `?v=analysis`, one `FilterPanel` for
-  both (iteration · shift · leader · tracker, then state · phase ·
+  both (iteration · shift · brigadir · leader · tracker, then state · phase ·
   artifact).
 - **«Loyihalar»**: four `StatTile`s — the active projects with their split by
   phase, then overdue · needs attention · ready, each its share of the active
@@ -89,11 +89,42 @@ like the design… make your own» — and is gone (`Road.jsx`).
   searched, sorted by header, 20 a page (`usePaged`), scrolling with the page; a table from xl up, below it a quiet
   three-line row (two to a line on a tablet) — deliberately NOT the board's card,
   so the first rows do not read as the board again.
-- **«Tahlil»** (`Analysis.jsx`), the active projects in scope: which phase they
-  are in (each phase's bar in its own hue), who holds how many (leader ·
-  tracker · shift, the bar split by phase, with how many need help), which
-  artifacts are missing. A row
-  opens the list narrowed to it.
+- **«Tahlil»** (`Analysis.jsx`), EVERY project in scope, iteration by iteration
+  (2026-12-25, the operator's «Build it»; it covered the active ones alone, and
+  the first real read left it one project). **What it can compare is what the
+  Kaizen app tells completed projects apart by**, and on the read of 25 Dec that
+  was who ran them and when, nothing else: of 508 projects 507 were completed,
+  every one in phase 6, none with an artifact accepted or even uploaded (of the
+  10,668 asked over all 508: draft 0 · on review 0 · sent back 0 · accepted 0;
+  each completed project «owes» 19 of its 21), none with a closing date, a task
+  or a tracker. So the
+  history is drawn as size and people, never as outcome — an outcome split or
+  an owed ranking over completed projects is one bar of one colour.
+  - **«Iteratsiyalar»**: a row per iteration, oldest first — its dates, its
+    projects as one bar split completed · in work · stopped (the project status
+    palette, `kaizenUtil.VIEW`), and the leaders who ran them. A row is a PICK
+    (`pressed`): it narrows the page to that iteration and stays standing,
+    because the card is counted over every filter BUT the iteration one
+    (`pool`) — a pick must not empty its own card. On this view the filter
+    panel therefore leaves the iteration section out: a chip appearing above
+    the card would push the pressed row from under the finger.
+  - **«Kim nechta loyiha olib bordi»**: brigadir · leader · shift (a grouping
+    with nobody in it is not offered) against the iterations in scope — a cell
+    the projects they ran in it, tinted by how many, empty where they ran none;
+    a dot on a cell marks a project still in work (yellow) or in need of help
+    (red) — never the whole cell, which read as «all 56 need help». Ranked by
+    the total; twenty rows, then «show all». One iteration in scope: its lone
+    cell is a bar. A row opens the list on the status holding MOST of its
+    projects (`toList(patch, true)`), since a door from completed projects must
+    not land on an empty «Jarayonda».
+  - **The projects in work** keep the three pictures they had — which phase
+    (each phase's bar in its own hue), who holds how many (leader · tracker ·
+    shift, the bar split by phase, with how many need help), which artifacts
+    are missing — under a «Jarayonda · N» caption, once there are TWO of them
+    (one project is not a distribution: it is the yellow sliver and the red dot
+    above). They stand right after the iterations while an iteration runs
+    (`state` ≠ `ended`), last between iterations. A row opens the list narrowed
+    to it.
 - **One project** (`ProjectModal.jsx`): the leader and every reason, the dates,
   each phase with its accepted / asked count and the artifacts it still owes,
   the tasks as one split, the team, and the link into the Kaizen app.

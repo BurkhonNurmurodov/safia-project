@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CalendarRange, Clock, FileWarning, KeyRound, Milestone, RefreshCw, UserCheck, UserCog } from "lucide-react";
+import { Activity, CalendarRange, Clock, FileWarning, KeyRound, Milestone, RefreshCw, UserCheck, UserCog, Users } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
@@ -33,12 +33,13 @@ import { fill, useKaizenText } from "./kaizenPageText";
  * Concept: help first. The page opens on the projects that need a manager,
  * drawn large with their leader's face and the days late; everything that is
  * simply in work is a quiet list under them. The pictures of the whole
- * programme — by phase, by person, by missing artifact — are «Tahlil», each
- * row a door back into the list.
+ * programme are «Tahlil»: every project iteration by iteration and who ran
+ * them, then the ones in work by phase, by person and by missing artifact —
+ * each row a door back into the list, an iteration a pick that narrows the page.
  */
 const VIEWS = ["list", "analysis"];
-const MANY = ["iteration", "shift", "leader", "tracker"];
-const SCOPE = { iteration: [], shift: [], leader: [], tracker: [], health: null, phase: null, owed: null };
+const MANY = ["iteration", "shift", "supervisor", "leader", "tracker"];
+const SCOPE = { iteration: [], shift: [], supervisor: [], leader: [], tracker: [], health: null, phase: null, owed: null };
 const ALL = "__all__";
 
 export default function Kaizen() {
@@ -64,14 +65,20 @@ export default function Kaizen() {
   });
 
   const D = snap.data;
-  const iterations = useMemo(() => Object.fromEntries((D?.iterations || []).map((i) => [`${i.id}`, i])), [D]);
+  const iterList = useMemo(() => [...(D?.iterations || [])].sort((a, b) => String(a.starts_on).localeCompare(String(b.starts_on))), [D]); // oldest first
+  const iterations = useMemo(() => Object.fromEntries(iterList.map((i) => [`${i.id}`, i])), [iterList]);
   const projects = useMemo(() => D?.projects || [], [D]);
   const setView = (v) => setParams((p) => { const n = new URLSearchParams(p); n.set("v", v); return n; }, { replace: true });
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const clearAll = () => { setF(SCOPE); setQ(""); };
-  // A pick made on a tile, the board or «Tahlil» lands in the list of active projects.
-  const toList = (patch) => {
-    setF((s) => ({ ...s, ...patch })); setStatus("active");
+  // A pick made on a tile, the board or «Tahlil» lands in the list of active
+  // projects; a row of «Tahlil»'s grid counts EVERY project, so it lands
+  // (`most`) on the status holding most of them — never on an empty «Jarayonda».
+  const toList = (patch, most = false) => {
+    const next = { ...f, ...patch };
+    const size = (x) => projects.filter((p) => matches(p, next) && viewOf(p) === x).length;
+    const st = most ? ["active", "done", "stopped"].reduce((a, b) => (size(b) > size(a) ? b : a)) : "active";
+    setF(st === "active" ? next : { ...next, health: null, phase: null }); setStatus(st);
     if (view !== "list") setView("list");
     requestAnimationFrame(() => document.getElementById("kz-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
@@ -81,18 +88,19 @@ export default function Kaizen() {
   const iterationName = (id) => { const i = iterations[id]; return i ? fill(T.iterationN, { year: i.starts_on?.slice(0, 4) || "—", n: i.number ?? "—" }) : id; };
   const read = {
     iteration: (p) => (p.iteration_id ? [`${p.iteration_id}`] : []), shift: (p) => (p.shift ? [p.shift] : []),
+    supervisor: (p) => (p.supervisor ? [p.supervisor.uz] : []),
     leader: (p) => peopleOf(p.responsible).map((x) => x.uz), tracker: (p) => p.trackers.map((x) => x.uz),
   };
   const names = useMemo(() => {
     const m = {};
-    for (const p of projects) for (const n of [...peopleOf(p.responsible), ...p.trackers]) if (n) m[n.uz] = n;
+    for (const p of projects) for (const n of [...peopleOf(p.responsible), ...p.trackers, p.supervisor]) if (n) m[n.uz] = n;
     for (const p of projects) for (const o of p.owes) m[`owed:${o.name.uz}`] = o.name;
     return m;
   }, [projects]);
   const shiftName = (k) => fill(T.shiftN, { n: k.replace(/\D/g, "") });
   const labelOf = {
     iteration: iterationName, shift: shiftName,
-    leader: (k) => person(names[k]), tracker: (k) => person(names[k]),
+    supervisor: (k) => person(names[k]), leader: (k) => person(names[k]), tracker: (k) => person(names[k]),
   };
   const phaseLabel = (k) => {
     const [road, n] = k.split(":");
@@ -100,8 +108,9 @@ export default function Kaizen() {
   };
   const healthLabel = (k) => (k === "help" ? T.helpTitle : T.health[k]);
 
-  const matches = (p) => MANY.every((k) => !f[k].length || read[k](p).some((v) => f[k].includes(v)));
-  const scoped = projects.filter(matches);
+  const matches = (p, s = f, skip) => MANY.every((k) => k === skip || !s[k].length || read[k](p).some((v) => s[k].includes(v)));
+  const scoped = projects.filter((p) => matches(p));
+  const pool = projects.filter((p) => matches(p, f, "iteration")); // «Tahlil» compares the iterations whatever one is picked
   const live = scoped.filter((p) => p.status === "active");
   const help = live.filter(needsHelp).sort(byTrouble);
 
@@ -132,7 +141,8 @@ export default function Kaizen() {
   const phaseOpts = [...new Set(live.map(phaseKey))].sort();
   const owedOpts = [...new Set(scoped.flatMap((p) => p.owes.map((o) => o.name.uz)))].sort((a, b) => text(names[`owed:${a}`]).localeCompare(text(names[`owed:${b}`])));
   const sections = [
-    many("iteration", CalendarRange), many("shift", Clock), many("leader", UserCog, true), many("tracker", UserCheck, true),
+    // on «Tahlil» the iterations card IS this filter: a chip appearing above it would push the pressed row from under the finger
+    view !== "analysis" && many("iteration", CalendarRange), many("shift", Clock), many("supervisor", Users, true), many("leader", UserCog, true), many("tracker", UserCheck, true),
     one("health", Activity, ["help", ...HEALTH.map((h) => h.key)], healthLabel),
     one("phase", Milestone, phaseOpts, phaseLabel),
     one("owed", FileWarning, owedOpts, (k) => text(names[`owed:${k}`]), true),
@@ -188,9 +198,11 @@ export default function Kaizen() {
         </div>
 
         {body ?? (view === "analysis" ? (
-          <Analysis live={live} T={T} names={names} shiftName={shiftName}
+          <Analysis scoped={scoped} live={live} pool={pool} iterations={iterList} picked={f.iteration} iterationName={iterationName}
+            T={T} names={names} shiftName={shiftName}
+            onIteration={(id) => set("iteration", f.iteration.includes(id) ? f.iteration.filter((x) => x !== id) : [...f.iteration, id])}
             onPhase={(k) => toList({ phase: k })} onOwed={(k) => toList({ owed: k })}
-            onWho={(by, k) => toList({ [by]: [k] })} />
+            onWho={(by, k) => toList({ [by]: [k] })} onRan={(by, k) => toList({ [by]: [k] }, true)} />
         ) : (
           <>
             <div className="grid grid-cols-3 xl:grid-cols-5 gap-3">
