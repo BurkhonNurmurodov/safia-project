@@ -768,7 +768,7 @@ export default function TechCall() {
                       <DirChip code={c.direction} size={36} />
                       <span className="flex-1 min-w-0">
                         <span className="sr-only">{dirName(c.direction_names)}. </span>
-                        <span className="block text-sm font-medium truncate" style={{ color: "var(--text-1)" }}>{c.problem}</span>
+                        <span className="line-clamp-2 break-words text-sm font-medium" style={{ color: "var(--text-1)" }}>{c.problem}</span>
                         {(c.technologist || data.manager) && (
                           <span className="block text-xs mt-0.5 break-words" style={{ color: "var(--text-2)" }}>
                             {[tl(techName(c.technologist)), data.manager && tl(c.requester_name)].filter(Boolean).join(" · ")}

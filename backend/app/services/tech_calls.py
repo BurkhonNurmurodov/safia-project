@@ -719,8 +719,14 @@ def add_photos(db: Session, c: TechCall, files: list[tuple[str, bytes]]) -> None
     ready = [_part(b, float(f.get("max_photo_mb") or 3)) for _, b in files]
     parts = [("files", (f"photo{i + 1}.{x}", b, t)) for i, (b, x, t) in enumerate(ready)]
     data = _json(_call("POST", c.env, f"/calls/{c.token}/photos", files=parts))
-    _apply(c, data)
+    # The answer carries the whole call: a change it brings first is told here,
+    # and the callback about it, older by then, is dropped like after a poll.
+    events = _apply(c, data)
+    if events:
+        c.event_at = max(c.event_at or _now(), _now())
     db.commit()
+    for e, note in events:
+        _notify(db, c, e, note)
 
 
 def photo(c: TechCall, photo_id: str) -> tuple[bytes, str]:
@@ -751,7 +757,8 @@ def _notify(db: Session, c: TechCall, nkey: str, note: str = "") -> None:
     writes to the requester."""
     try:
         from app.routers.staff import notify_profile
-        t = c.technologist or {}
+        # A reply is its writer's, even when the call has gone to somebody else since.
+        t = (c.note_by if nkey == "tech_call_reply" else c.technologist) or {}
         notify_profile(db, c.profile_key, nkey, {
             "cell": c.cell_code,
             "name": f"{t.get('given_name', '')} {t.get('family_name', '')}".strip(),
