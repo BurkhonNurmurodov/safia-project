@@ -754,5 +754,59 @@ are read — `services/profile_post.posts`, from the org the sync keeps
 - Cause owners («Kutish mas'ullari») are read the same way since the evening
   of 2026-12-23 (`vfx_roles.ROLES`; `docs/permissions.md`, «A department's own
   permissions, cause owners placed from Verifix, a person's row»).
+- Top-managers are read the same way since 2026-12-25 (`docs/permissions.md`,
+  «Top-managers placed from Verifix»).
 - `tests/test_profile_post.py` pins it.
 
+
+## A profile with no Verifix tie is deleted (`services/untied_profiles.py`, 2026-12-24)
+
+The operator (2026-12-24): «Delete automatically the profiles which are not
+connected to Verifix every week. Start watching from today and delete in 7
+days … warn admins everyday at 9:00 about upcoming deletions.» Asked in two
+rounds, the second over the 27 untied rows production held that day — 18 of
+them real: 8 were the test world's own (its brigadir, four leaders,
+shift-manager and the logistics and AXO guests, which the pass never sees)
+and 1 a unit already archived. The first pass stamped exactly those 18:
+
+- **«Connected»** = the row carries `vfx_employee_id` — a unit (`managers`)
+  and every role of `role_profiles` alike. An archived unit is past the rule.
+  A tied profile whose Verifix person was dismissed is still connected: that
+  is the sync's matter («A leader who left is ENDED by Verifix»).
+- **Every role, nobody exempt** — leaders, brigadirs' units, shift- and
+  top-managers, admins, guests, cause owners. Put to him by name: his own admin
+  profile, five top-managers, «Play Reviewer» (the profile Google's reviewers
+  sign in with), the container logistics guests. His answers: «Yes, tie or be
+  deleted», «Delete them too», and no «keep» mark. Tying on «Verifix sinxron»
+  is the only way to stay.
+- **Each profile has 7 days of its own**, from the first pass that sees it
+  untied (checked every 5 minutes) — one made or untied later starts its own
+  count; tied in time, the count is forgotten, and a later untie starts over.
+  The watch is `app_settings` rows «untied_profile:<profile key>» →
+  {"since", "warned"}; no table.
+- **The delete is the panel's button** (`profiles.delete_profile`, split out
+  of the endpoint for this): accounts, browser login, grants and photo go; **a
+  leader's filed days, photos and verdicts are erased with the row** — his
+  answer «Erase the days too», a deliberate exception to the 13 Nov «leavers
+  are ended, never deleted» ruling, which stands for everyone Verifix
+  dismisses. (The four leaders with 47–54 filed days he was asked about turned
+  out to be the test world's; no real untied leader had a filed day that day —
+  the rule is for whoever is untied with history later.) A unit with
+  history **or with leader profiles** is archived (`spare_leaders` — the
+  panel's delete takes a history-less unit's leaders along; the job never
+  does); the last admin is refused as on the panel and named in the message.
+- **Once a day in the 09:00 hour (Tashkent)**: who is due is deleted, then
+  EVERY admin (`_admin_ids`, not the support chat) gets one card — deleted ·
+  archived · not deleted and why · then each coming date with its profiles
+  and the days left — with a button to «Verifix sinxron». Uzbek, like every
+  admin report. Nobody else is messaged; a day with nothing to say is silent.
+  Each deletion is a Jurnal row (`identity.profile_deleted`, source system).
+- **Three guards.** A profile is deleted only after a warning naming it
+  REACHED an admin (`warned`); the tie is read again in the same pass; and
+  more than `CAP` (60) due at once deletes nothing and says so — that is a
+  wiped tie column, not a clean-up.
+- The test plant's profiles are hidden from the pass (`app/test_world.py`,
+  mode `real`), and the test process does not run the job (not in
+  `JOB_ALLOWLIST`).
+- `tests/test_untied_profiles.py` pins the seven days, the re-tie, the
+  unwarned and over-the-cap cases and the archived unit.

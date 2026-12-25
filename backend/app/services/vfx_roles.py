@@ -1,7 +1,10 @@
 """Special roles MADE FROM VERIFIX — a guest's position is their special role,
 its department the group it stands in (2026-12-23). A cause owner's too
 («Kutish mas'ullari», the same day — the operator: «give them special roles
-through Verifix as you did for the guests»): `ROLES` is who it covers.
+through Verifix as you did for the guests») and, from 2026-12-25, a
+top-manager's («Top Managementga ham Mexmonlarga qilganingdek Special role
+berib chiq Verifix orqali»): `ROLES` is who it covers. Whatever the category,
+the role only ADDS to what the profile's own role already opens.
 
 The operator: «Special roles going to have departments as groups. Their
 position from Verifix is going to be their special role name.» So on «Maxsus
@@ -35,7 +38,7 @@ from app.services import profile_post, verifix_org
 log = logging.getLogger(__name__)
 LOCK = 812231223          # one writer at a time across the workers
 # The profile categories whose special role is their Verifix position.
-ROLES = ("guest", "idle-owner")
+ROLES = ("guest", "idle-owner", "top-manager")
 
 
 def role_key(post: dict | None) -> str | None:
@@ -69,7 +72,7 @@ def _wanted(db: Session) -> tuple[dict, list] | None:
 
 
 def without_role(db: Session) -> list[dict]:
-    """The guests and cause owners Verifix gives no position, each with why —
+    """The profiles of `ROLES` Verifix gives no position, each with why —
     listed on the tab."""
     want = _wanted(db)
     return want[1] if want else []

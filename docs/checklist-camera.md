@@ -87,7 +87,9 @@ SERVER's; the phone never authors it.
       off and no live stamp is drawn until this page has an answer, and again
       whenever the counter under it cannot be trusted. Chrome's monotonic
       counter does not run while an Android device sleeps (a known property
-      of it — guarded against here, not yet seen in a plant report), so a
+      of it — and production's rows show a page clock running minutes behind
+      about four times a day since the camera began, «What production held»
+      below), so a
       page left open through a sleep comes back with a clock behind by the
       sleep, and the five-minute re-anchor is counted on the same stopped
       timer; the 250 ms tick now
@@ -108,6 +110,41 @@ SERVER's; the phone never authors it.
     `tests/test_proof_clock.py` holds both halves. **Photos already stamped at
     the floor were not touched**: their rows carry the true arrival time
     (`received_at`) and a `skew_s` of hours, which is how they are found.
+    - **What production held** (one SELECT through the report door,
+      2026-12-24, the evening of the fix — every `leader_task_photos` row
+      whose stamp is ≥ 120 s behind its arrival with `skew_s` ≥ 120; 469 of
+      them). `skew_s` is phone − page AT CAPTURE, so it is how far behind the
+      page's clock ran; an honest offline shot has a gap and a `skew_s` near 0
+      and is not in the list. Two classes:
+      - **Stamped at the day's first second — 36 photos, 35 proofs, 25
+        leaders, 22 checklist days** (17:00:00 × 17, 00:00:00 × 16, Almaty's
+        12:00:00 × 3), of 53,606 camera photos since 16 Oct. The first on
+        25 Oct 2026, nine days after the device began keeping answers; 2 in
+        October, 14 in November, 19 in December. The page clock was about one
+        day behind in 27 of them and 16 hours to 5 days in the rest — the age of
+        the remembered session, which is the cause above read off the rows.
+        Both proofs of the report are there: they arrived at 04:04 and 03:38,
+        inside their 03:00–05:00 windows. Verdicts: 28 of the 35 refused
+        `date_mismatch` (4 of them `not_proven` too), 5 passed, 2 the AI never
+        answered; of the 28, 13 objections were approved, 4 wait with the
+        brigadir and 11 have no objection filed. **The 15 still standing were
+        re-judged by each photo's arrival time on the operator's word, the
+        same day** — `startup.camera_clock_rejudge_dec24`, the record is in
+        `docs/data-fixes.md`: all 15 arrival times were inside their windows,
+        12 tasks count again and 3 keep the AI's `not_proven`; the 13
+        approved, the 5 that passed and the 2 unanswered were left as they
+        were.
+      - **A page clock minutes behind — 433 photos, 386 proofs, 79 leaders**,
+        from 28 Aug 2026 on and half of them before 16 Oct, so NOT the kept
+        answers: a page that slept, or was left and entered again. 286 ran
+        2–10 minutes behind, 135 ran 10–60, 12 more than an hour (all 12 on
+        task 3). There `skew_s` equals the delay to arrival within
+        seconds. It cost one proof: a stamp of 07:57 on a photo shot at 08:01
+        (26 Sep), marked late and refused for its date; 325 of the 386
+        passed. The rules above close it — this class is why the sleep check
+        is not a precaution.
+      No row arrived this way in the seven hours between the deploy and the
+      read; the same SELECT a few days on is the real check.
   - **The appeal page's «Снято в приложении · HH:MM» printed UTC** (the ISO
     text sliced — «12:00» under a photo stamped «17:00:00»); it reads Tashkent
     now (`camClock` in `pages/LeaderAppeal.jsx`), like the day report's

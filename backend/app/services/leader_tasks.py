@@ -957,7 +957,7 @@ def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
                     "task_id": tid,
                     "win": [win[0], win[1]],
                     "shift": shift_of[m.id],
-                    "hours": list(leader_ai.shift_window(shift_of[m.id])),
+                    "hours": list(leader_ai.window_limit(shift_of[m.id])),
                     # Carried so the banner can say whether anybody is being
                     # judged by these hours today — a disabled task's window is
                     # wrong the day it is switched on, not before.
@@ -991,7 +991,7 @@ def config_ownership(defs, managers, leaders, settings: dict, overrides: dict,
                     "task_id": tid,
                     "win": [win[0], win[1]],
                     "shift": shift,
-                    "hours": list(leader_ai.shift_window(shift)),
+                    "hours": list(leader_ai.window_limit(shift)),
                     "enabled": bool(res.get("enabled")),
                 })
 

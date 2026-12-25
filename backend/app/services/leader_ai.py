@@ -426,6 +426,12 @@ NIGHT_CLOCK = {
 # rows are rare (an unmatched supervisor name).
 DEFAULT_WINDOW = SHIFT_WINDOW[1]
 
+# How late a task's OWN window may close where the crew stays past the shift's
+# default one. Shift 1's default stays 07:00–20:00 (what a task with no hours of
+# its own is judged by); its end-of-shift tasks №7, №10 and №13 are filed until
+# 22:00 (Maxmurova's request, 2026-12-24).
+WINDOW_LIMIT = {1: "22:00"}
+
 
 def hhmm(v: str | None) -> str | None:
     """Normalise a stored/typed clock to "HH:MM", or None if it is not one.
@@ -444,6 +450,13 @@ def hhmm(v: str | None) -> str | None:
 
 def shift_window(shift: int | None) -> tuple[str, str]:
     return SHIFT_WINDOW.get(shift or 0, DEFAULT_WINDOW)
+
+
+def window_limit(shift: int | None) -> tuple[str, str]:
+    """The hours a task window on this shift must sit inside: the shift's own
+    window, closing at `WINDOW_LIMIT` where the shift has one."""
+    lo, hi = shift_window(shift)
+    return lo, WINDOW_LIMIT.get(shift, hi)
 
 
 def resolve_window(shift: int | None, *levels) -> tuple[str, str]:
@@ -735,10 +748,11 @@ def window_fits_shift(shift: int | None, win: tuple[str, str]) -> bool:
     hour after it is over.
 
     A window ending exactly ON the shift's close fits: a task may run to the
-    last minute of the shift.
+    last minute of the shift. The close is `window_limit`'s — 22:00 on shift 1,
+    the shift's own everywhere else.
     """
     start, end = window_span(shift, win)
-    return start >= 0 and end <= shift_span_min(shift)
+    return start >= 0 and end <= window_span(shift, window_limit(shift))[1]
 
 
 def date_window(date: str, shift: int | None,
@@ -3395,9 +3409,17 @@ def expected_text(date: str, shift: int | None, win: tuple[str, str] | None,
     return f"{lo} — {hi}"
 
 
-def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
+def sync_date_flags(db: Session, task_ids: list[int] | None = None, *,
+                    review_ids: list[int] | None = None,
+                    commit: bool = True) -> int:
     """Re-derive every written verdict's DATE flags from its stored clocks and
     the window in force now. Returns how many rows changed; commits once.
+
+    `review_ids` narrows the pass to those verdicts and `commit=False` leaves
+    the transaction to the caller — for a repair that corrected a few rows'
+    stored clocks and must land with their re-derived answer or not at all
+    (`services/proof_clock_fix`, 2026-12-24). The rule is this one function
+    either way; nothing about HOW a row is judged changes with them.
 
     The date verdict has exactly EIGHT inputs — the clocks (frozen at review
     time), the report's day, its SHIFT (which decides the date the window's own
@@ -3445,6 +3467,8 @@ def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
                  LeaderAiReview.resolution.is_(None)))
     if task_ids:
         q = q.filter(LeaderAiReview.task_id.in_(task_ids))
+    if review_ids is not None:
+        q = q.filter(LeaderAiReview.id.in_([int(i) for i in review_ids]))
     rows = q.all()
     if not rows:
         return 0
@@ -3510,7 +3534,7 @@ def sync_date_flags(db: Session, task_ids: list[int] | None = None) -> int:
         rev.flags = flags
         rev.status = "flagged" if flags else "ok"
         changed += 1
-    if changed:
+    if changed and commit:
         db.commit()
     return changed
 

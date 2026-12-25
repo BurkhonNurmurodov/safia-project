@@ -1045,7 +1045,7 @@ def put_window(body: WindowIn, db: Session = Depends(get_db),
         manager_ids=body.manager_ids, leader_ids=body.leader_ids)
     if bad:
         shift, lo, hi = bad[0]
-        s_lo, s_hi = leader_ai.shift_window(shift)
+        s_lo, s_hi = leader_ai.window_limit(shift)
         raise HTTPException(
             status_code=400,
             detail=f"window_outside_shift|{shift or '?'}|{lo}-{hi}|{s_lo}-{s_hi}")

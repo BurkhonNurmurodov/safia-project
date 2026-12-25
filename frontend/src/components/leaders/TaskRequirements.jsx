@@ -12,6 +12,7 @@ import { SkeletonBlock } from "../ui/Skeleton";
 import { ExamplePhoto } from "./ProofPhoto";
 import { useLang } from "../../context/LangContext";
 import api from "../../utils/api";
+import { taskNo } from "../../utils/taskNo";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
 
 /**
@@ -201,7 +202,7 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
   // this card change meaning for such a task, and a re-test at each is a
   // re-test one of them would eventually be missing.
   const isAuto = task.proof_kind === "auto";
-  const name = task.names?.[lang] || task.names?.uz || `T${task.id}`;
+  const name = task.names?.[lang] || task.names?.uz || `T${taskNo(task.id)}`;
   const note = task.note?.[lang] || task.note?.uz || "";
   // The instruction, and the only text shown to a leader. The backend falls
   // back to the criteria where no level has written a description, so a task
@@ -242,7 +243,7 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
         {!leaderPhone && (
           <span className="flex-shrink-0 grid place-items-center rounded-lg text-[11px] max-md:text-[12px] font-bold tabular-nums"
             style={{ width: 34, height: 26, background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}>
-            T{task.id}
+            T{taskNo(task.id)}
           </span>
         )}
         <div className="min-w-0 flex-1">
