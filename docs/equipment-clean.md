@@ -436,7 +436,7 @@ rulings, asked one by one the same day:
 | Who sets them | **both** — the «Raund vaqtlari» tab (many machines at once) and the /equipment form |
 | No windows set | the round is **open all day and never late** |
 | Round order | **kept** — round N+1 is not taken before round N is clean, even inside its own window |
-| What passes | **clean on the FIRST try AND sent on time**; an «unclear» first try fails |
+| What passes | **clean on the FIRST try AND sent on time**; an «unclear» first try fails — but a blurred / dark one is a retake, not a try (2026-12-25, the last section) |
 | Telegram | **two reminders**: when a round opens, and 30 minutes before its end if still unsent |
 | The analysis | rate + trend, people ranking (podium + table), the day grid, what the AI found |
 | Who reads it | managers and admins — and **every responsible person their own score and place** |
@@ -1042,8 +1042,26 @@ the round read «clean» on what the two showed.
   it was. **Nothing is re-read**: a round already accepted stays accepted — the
   stored verdict keeps neither the model's raw answer nor `checkable`.
 
-**Its cost, said once**: an «unclear» first sending fails its round like a
-dirty one («Clean on first try, on time»), so a photo wrongly called unseen
-costs a round. How the production model draws the line was NOT measured from
-here — the bench («Uskuna tozaligi — sinov», «Bitta uskuna», two sharp photos
-and a blurred one) is where it is tried.
+**A blurred sending is a request to retake, not a failed try** (the same
+day, the operator: «If image is blurry don't just reject it, ask them to
+retake»). `equipment_clean_rounds.retake` — status «unclear» with flag
+`unreadable` — is skipped by `first_try` like a sending the AI could not read
+at all (`ai_failed`): the round's first try is the RETAKE.
+
+- By status, not the flag alone: dirt seen beside a blurred frame is «dirty»
+  and fails; another machine (`other_machine`) or no equipment (`off_topic`)
+  is still a failed first try.
+- The retake is timed by when IT was sent — a blur does not hold the window
+  (it would buy time to clean), so a retake after the window is `late`.
+- Never retaken, the round is `missed` at its window's (or day's) end —
+  `result_of`'s `tried` is now «a sending carried `ai_failed`», no longer «any
+  sending»; a blur is never a way out of a round.
+- The page and the bot already asked for the retake («Noaniq», the AI's
+  reason naming the photo); their hint no longer says «closer» — a blur is as
+  often too close — but «so that the equipment is clearly seen, in good light».
+- Rounds of a day not yet settled re-score on the next pass; settled days keep
+  their «unclear».
+
+How the production model draws the line was NOT measured from here — the bench
+(«Uskuna tozaligi — sinov», «Bitta uskuna», two sharp photos and a blurred
+one) is where it is tried.
