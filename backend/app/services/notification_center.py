@@ -309,6 +309,8 @@ def link_for(kind: Optional[str], sid: Optional[str]) -> Optional[str]:
         return "/med-check/today"
     if kind == "plan_change":                  # PlanRequests.jsx reads ?open=
         return f"/plan-requests?open={sid}"
+    if kind == "tech_call":                    # TechCall.jsx reads ?open=
+        return f"/tech-call?open={sid}"
     if kind == "exam":
         return "/exam"
     if kind == "equipment_clean":                # «Uskunalar tozaligi»'s round reminders

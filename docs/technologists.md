@@ -444,14 +444,25 @@ never writes to the requester, so telling the leader is ours.
   every caller's calls and may call for any Uchtepa cell with a leader (the
   owner's acceptance checklist is run from our form). A test profile never
   sends (`ValueError("test_world")`).
-- **The form**: the cell (each with the code the module knows it by — or
-  disabled «not in the module»), the shift (the unit's, else the module's
-  current one; editable), the direction (from `GET /calls/form`, cached an
-  hour, each with its own hue on the page), the product (one tap from the
-  cell's products, `GET /calls/cells/{code}`, never cached), the problem, the
-  phone (the last call's, else the Telegram account's; Uzbek only), urgency
-  and up to 5 photos (shrunk to 1600 px JPEG on the phone). The name sent is
-  the profile's. A confirm before sending — the module has no cancel or edit.
+- **The form** (redone 2026-12-25): the cell (a toggle up to 4, else a list;
+  not drawn when there is one; disabled «not in the module»), the direction
+  (from `GET /calls/form`, one TILE each with its own hue — seven long names
+  never fit a `SegmentedToggle`), the problem, the product (the cell's own,
+  `GET /calls/cells/{code}`, never cached) beside the photos, urgency, and ONE
+  ready-filled line «shift · phone» that opens. The shift starts as the
+  module's `current_shift`, so the form's answer is never kept past a clock mark
+  (every 5 min); then the unit's. The phone is the last call's, else the
+  Telegram account's; Uzbek only. Send with something missing goes to that
+  field. The confirm names what is being sent — the module has no cancel or edit.
+- **A draft is kept on the device for 2 hours** (`tech-call.draft.<profile>`):
+  a phone may reload the page on its way back from the camera. The shift and
+  the photos are not in it.
+- **While a call stands on top the form is one button «Yangi chaqiruv»**, and
+  after sending the page goes to the new card (its technologist, or — nobody
+  yet — how many were told, `offered`; 0 = the head technologist picks), with
+  how long the caller has waited. `?open=<id>` (the bot's button, the bell's
+  row — subject `tech_call`) opens that call: its card, or its window when past.
+  The page always asks the server on opening (`staleTime: 0`).
 - **Cell codes**: the module's list drops our leading zero (811 vs 0811).
   `match_code` sends its spelling — exact, else the ONE cell equal without
   leading zeros; none → the cell cannot call (its 404 would only fail later).
@@ -464,7 +475,10 @@ never writes to the requester, so telling the leader is ours.
   half an hour), then failed with a DM; «Qayta yuborish» on the card sends
   again with the same id. A row is written with its next try a minute ahead,
   so a call caught mid-send by a deploy swap is still sent. A refused call
-  (401/403/404/422) shows its refusal, no resend button.
+  says why (`refused` = no_key · forbidden · not_found · invalid, the field
+  named): a wrong field or cell → «Tuzatib yuborish», the form filled again and
+  sent as a NEW call (the refused one steps down to the history); a key problem
+  → «Qayta yuborish», the same call once an admin fixed the key.
 - **Leaders call only through PRODUCTION** (`open_to`): on the owner's test
   server — where no cell has a technologist — only the page's admins call,
   to run the owner's checklist; leaders see «not connected» until the card is
@@ -476,10 +490,13 @@ never writes to the requester, so telling the leader is ours.
   open calls: every minute without a callback secret, every 10 minutes beside
   callbacks, for 14 days. Each change after the first answer DMs the leader and
   rings the bell (`tech_call_assigned` / `_reassigned` / `_started` / `_done`
-  / `_reopened`, `_failed`; category «other»), with the technologist's note.
-- **Photos**: within an hour of the send, up to 5, through our server to
-  `POST /calls/{token}/photos` (JPEG/PNG/WEBP, re-encoded to JPEG ≤ 1600 px by
-  Pillow); shown back through `GET /api/tech-call/{id}/photos/{pid}`.
+  / `_reopened`, `_failed`; category «other»), with the note written WITH that
+  change only; a note alone is `tech_call_reply`. **A change without a note
+  never erases the last one** — it stays under its writer's name and time
+  (`note_by`), also after the call went to somebody else.
+- **Photos**: within an hour of the send, up to the module's `max_photos`,
+  through our server to `POST /calls/{token}/photos` (re-encoded to JPEG ≤ 1600
+  px by Pillow; an iPhone's HEIC, which Pillow cannot open, goes as it is); shown back through `GET /api/tech-call/{id}/photos/{pid}`.
 - **The connection card** «Texnologlar API» `/panel/techcalls` (admin tab
   `techcalls`): the server — test (`dna-api.jtrent77.fyi`) or production
   (`dna.safiacorporate.uz/api/v1/tech`), FIXED addresses — and per server its

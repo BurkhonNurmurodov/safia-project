@@ -7952,7 +7952,9 @@ class TechCall(Base):
     token = Column(String(80), nullable=True)
     status = Column(String(16), nullable=True)              # todo · in_progress · done
     technologist = Column(JSONB, nullable=True)             # {id, given_name, family_name} or null
-    note = Column(Text, nullable=True)
+    offered = Column(Integer, nullable=True)                # nobody has it yet: how many were told
+    note = Column(Text, nullable=True)                      # the technologist's latest words
+    note_by = Column(JSONB, nullable=True)                  # {given_name, family_name, at} — whose, when
     status_url = Column(String(300), nullable=True)
     photo_ids = Column(JSONB, nullable=True)
     started_at = Column(DateTime(timezone=True), nullable=True)

@@ -76,12 +76,12 @@ def page(db: Session = Depends(get_db), payload: dict = Depends(require_page(tc.
     q = db.query(TechCall).filter(TechCall.created_at >= tc._now() - timedelta(days=HISTORY_DAYS))
     if not manager:
         q = q.filter(TechCall.profile_key == me["key"])
-    calls = [tc.out(c) for c in q.order_by(TechCall.id.desc()).limit(100).all()]
+    calls = [{**tc.out(c), "mine": c.profile_key == me["key"]} for c in q.order_by(TechCall.id.desc()).limit(100).all()]
     return {
         "connected": tc.open_to(db, payload), "env": env, "problem": problem, "manager": manager,
         "form": form and {k: form.get(k) for k in
                           ("directions", "shifts", "current_shift", "max_photos", "max_photo_mb")},
-        "cells": cells, "me": {"name": me["name"], "phone": me["phone"]}, "calls": calls,
+        "cells": cells, "me": {"key": me["key"], "phone": me["phone"]}, "calls": calls,
     }
 
 
@@ -171,8 +171,8 @@ def callback(background: BackgroundTasks, body: dict = Body(...), db: Session = 
     if status == 403:
         raise HTTPException(status_code=403, detail="wrong callback secret")
     by_call: dict = {}
-    for cid, e in events:
-        by_call.setdefault(cid, []).append(e)
+    for cid, *e in events:
+        by_call.setdefault(cid, []).append(tuple(e))
     for cid, evs in by_call.items():
         background.add_task(tc.notify_later, cid, evs)
     return {"ok": True}

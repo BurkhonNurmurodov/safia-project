@@ -814,6 +814,12 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
         "ru": ("Вызов открыт снова — {cell}", "Вызов снова в работе.{note}"),
         "en": ("Call reopened — {cell}", "The call is open again.{note}"),
     },
+    "tech_call_reply": {
+        "uz": ("Texnolog javob yozdi — {cell}", "{name}{note}"),
+        "uz_cyrl": ("Технолог жавоб ёзди — {cell}", "{name}{note}"),
+        "ru": ("Ответ технолога — {cell}", "{name}{note}"),
+        "en": ("The technologist replied — {cell}", "{name}{note}"),
+    },
     "tech_call_failed": {
         "uz": ("Chaqiruv yuborilmadi — {cell}",
                "Texnologlar tizimi javob bermadi. Sahifada «Qayta yuborish»ni bosing."),

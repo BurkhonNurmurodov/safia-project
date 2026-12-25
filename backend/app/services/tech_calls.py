@@ -8,7 +8,7 @@ picks the technologist»), tells them in its app and its Telegram bot, and
 reports each change back. Its bot never writes to the requester: telling the
 leader is OURS.
 
-    GET  /calls/form                    directions, shifts, photo limits (public, cached 1 h)
+    GET  /calls/form                    directions, shifts, the shift on now, photo limits (public)
     GET  /calls/cells                   every cell it knows (public)
     GET  /calls/cells/{code}            one cell and its products (public, never cached)
     POST /calls/api                     the call (X-Api-Key, calls:create · calls:urgent)
@@ -269,9 +269,10 @@ def _cached(key: tuple, ttl: float, load):
 
 
 def form(env: str) -> dict:
-    """Directions, shifts, the shift on now and the photo limits — cached an
-    hour (the owner: «Cache it for an hour … don't hard-code the directions»)."""
-    return _cached(("form", env), 3600, lambda: _json(_call("GET", env, "/calls/form")))
+    """Directions, shifts, the shift on now and the photo limits. The answer is
+    never kept past a clock mark (every 5 min): `current_shift` rides in it, and
+    an hour-old one calls a technologist who has already gone home."""
+    return _cached(("form", env), time.time() % 300, lambda: _json(_call("GET", env, "/calls/form")))
 
 
 def their_codes(env: str) -> list[str]:
@@ -369,6 +370,12 @@ def phone_text(raw: str) -> str:
 
 # ── a call ───────────────────────────────────────────────────────────────────
 
+def refused_code(c: TechCall) -> Optional[str]:
+    """Why the module said no (one of REFUSED), None while it has not."""
+    code = (c.send_error or "").split(":", 1)[0]
+    return code if c.send_state == "failed" and code in REFUSED else None
+
+
 def out(c: TechCall) -> dict:
     """A call as the page draws it."""
     return {
@@ -377,10 +384,12 @@ def out(c: TechCall) -> dict:
         "shift_number": c.shift_number, "problem": c.problem, "product": c.product, "urgent": c.urgent,
         "requester_name": c.requester_name, "requester_phone": phone_text(c.requester_phone),
         "send_state": c.send_state, "send_error": c.send_error,
-        "refused": c.send_state == "failed" and (c.send_error or "").startswith(REFUSED),
-        "status": c.status, "technologist": c.technologist, "note": c.note,
+        "refused": refused_code(c),
+        "status": c.status, "technologist": c.technologist, "offered": c.offered,
+        "note": c.note, "note_by": c.note_by,
         "status_url": c.status_url, "photo_ids": c.photo_ids or [],
         "photos_open": bool(c.token) and c.sent_at is not None and _now() - c.sent_at < PHOTO_WINDOW,
+        "photos_until": (c.sent_at + PHOTO_WINDOW).isoformat() if c.sent_at else None,
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "started_at": c.started_at.isoformat() if c.started_at else None,
         "completed_at": c.completed_at.isoformat() if c.completed_at else None,
@@ -510,9 +519,15 @@ def _tech(v) -> Optional[dict]:
     return {"id": str(v["id"]), "given_name": v.get("given_name") or "", "family_name": v.get("family_name") or ""}
 
 
-def _apply(c: TechCall, data: dict) -> list[str]:
+def _apply(c: TechCall, data: dict, *, said_at: Optional[datetime] = None) -> list[tuple[str, str]]:
     """Lay the module's view of the call over the row; return the events it
-    makes (for the leader's DM)."""
+    makes, each with the note written WITH it («» for none) — the leader's DMs.
+
+    A change that carries no note never erases the last one (an assignment
+    always comes without): the note stays under the name of whoever wrote it.
+    `said_at` — a callback's own time: any note in a callback was written with
+    that change, so the same words twice are two replies. A poll repeats the
+    latest note, so there only different words are new."""
     if not isinstance(data, dict):
         return []
     before_status, before_tech = c.status, (c.technologist or {}).get("id")
@@ -523,8 +538,18 @@ def _apply(c: TechCall, data: dict) -> list[str]:
         c.status = status
     if "technologist" in data:
         c.technologist = _tech(data.get("technologist"))
-    if "note" in data:
-        c.note = data.get("note")
+        c.offered = 0 if c.technologist else c.offered
+    if isinstance(data.get("offered"), int):
+        c.offered = data["offered"]
+    after_tech = (c.technologist or {}).get("id")
+    note = str(data.get("note") or "").strip()
+    fresh = note if note and (said_at or note != c.note) else ""
+    if fresh:
+        c.note = fresh
+        # A poll that finds a new person AND new words cannot say whose they are.
+        who = c.technologist if c.technologist and (said_at or after_tech == before_tech) else {}
+        c.note_by = {"given_name": who.get("given_name", ""), "family_name": who.get("family_name", ""),
+                     "at": (said_at or _now()).isoformat()}
     for f in ("started_at", "completed_at"):
         if f in data:
             setattr(c, f, _ts(data.get(f)))
@@ -535,7 +560,6 @@ def _apply(c: TechCall, data: dict) -> list[str]:
     if before_status is None:      # the first answer: the leader is on the page
         return []
     events = []
-    after_tech = (c.technologist or {}).get("id")
     if after_tech and after_tech != before_tech:
         events.append("tech_call_assigned" if not before_tech else "tech_call_reassigned")
     if c.status != before_status:
@@ -545,7 +569,10 @@ def _apply(c: TechCall, data: dict) -> list[str]:
             events.append("tech_call_started")
         elif c.status == "done":
             events.append("tech_call_done")
-    return events
+    if fresh and not events:
+        events.append("tech_call_reply")
+    # The words go with the last change of the batch, once.
+    return [(e, fresh if i == len(events) - 1 else "") for i, e in enumerate(events)]
 
 
 def on_callback(db: Session, given_secret: Optional[str], body: dict) -> tuple[int, list]:
@@ -568,17 +595,17 @@ def on_callback(db: Session, given_secret: Optional[str], body: dict) -> tuple[i
     if c.event_at and at <= c.event_at:
         db.rollback()
         return 200, []
-    events = _apply(c, {k: body[k] for k in ("status", "technologist", "note", "token") if k in body})
+    events = _apply(c, {k: body[k] for k in ("status", "technologist", "note", "token") if k in body}, said_at=at)
     if body.get("status") == "in_progress" and not c.started_at:
         c.started_at = at
     if body.get("status") == "done":
         c.completed_at = at
     c.event_at = at
     db.commit()
-    return 200, [(c.id, e) for e in events]
+    return 200, [(c.id, *e) for e in events]
 
 
-def poll(db: Session, c: TechCall) -> list[str]:
+def poll(db: Session, c: TechCall) -> list[tuple[str, str]]:
     key = api_key(db, c.env)
     if not key:
         return []
@@ -621,8 +648,8 @@ def tick() -> dict:
                 events = poll(db, c)
             except CallError:
                 break
-            for e in events:
-                _notify(db, c, e)
+            for e, note in events:
+                _notify(db, c, e, note)
                 done["events"] += 1
             done["polled"] += 1
     finally:
@@ -654,8 +681,7 @@ def register_jobs() -> None:
 
 def shrink(raw: bytes) -> bytes:
     """Any image Pillow opens → a JPEG, its longest side at most 1600 px. What
-    is not an image (or is HEIC, which needs converting on the phone) is
-    refused here, never sent."""
+    is not an image is refused here, never sent."""
     from PIL import Image, ImageOps
     try:
         im = Image.open(BytesIO(raw))
@@ -668,15 +694,30 @@ def shrink(raw: bytes) -> bytes:
     return buf.getvalue()
 
 
+HEIC = (b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1")
+
+
+def _part(raw: bytes, max_mb: float) -> tuple[bytes, str, str]:
+    """(bytes, extension, type) to send. An iPhone's HEIC — which Pillow cannot
+    open and the phone usually converts first — goes as it is: the module takes it."""
+    if raw[4:8] == b"ftyp" and raw[8:12] in HEIC:
+        if len(raw) > max_mb * 1024 * 1024:
+            raise CallError("too_big")
+        return raw, "heic", "image/heic"
+    return shrink(raw), "jpg", "image/jpeg"
+
+
 def add_photos(db: Session, c: TechCall, files: list[tuple[str, bytes]]) -> None:
     if not c.token or c.send_state != "sent":
         raise CallError("not_sent")
     if not c.sent_at or _now() - c.sent_at >= PHOTO_WINDOW:
         raise CallError("too_late")
-    limit = int(form(c.env).get("max_photos") or 5)
+    f = form(c.env)
+    limit = int(f.get("max_photos") or 5)
     if len(c.photo_ids or []) + len(files) > limit:
         raise CallError("too_many")
-    parts = [("files", (f"photo{i + 1}.jpg", shrink(b), "image/jpeg")) for i, (_, b) in enumerate(files)]
+    ready = [_part(b, float(f.get("max_photo_mb") or 3)) for _, b in files]
+    parts = [("files", (f"photo{i + 1}.{x}", b, t)) for i, (b, x, t) in enumerate(ready)]
     data = _json(_call("POST", c.env, f"/calls/{c.token}/photos", files=parts))
     _apply(c, data)
     db.commit()
@@ -696,16 +737,16 @@ def photo(c: TechCall, photo_id: str) -> tuple[bytes, str]:
 _BTN = {"uz": "Ochish", "uz_cyrl": "Очиш", "ru": "Открыть", "en": "Open"}
 
 
-def _markup(lang: str):
+def _markup(lang: str, call_id: int):
     from telebot import types
     from app.config import settings as cfg
     kb = types.InlineKeyboardMarkup()
     kb.add(types.InlineKeyboardButton(_BTN.get(lang, _BTN["uz"]),
-                                      web_app=types.WebAppInfo(url=f"{cfg.webapp_url.rstrip('/')}/tech-call")))
+                                      web_app=types.WebAppInfo(url=f"{cfg.webapp_url.rstrip('/')}/tech-call?open={call_id}")))
     return kb
 
 
-def _notify(db: Session, c: TechCall, nkey: str) -> None:
+def _notify(db: Session, c: TechCall, nkey: str, note: str = "") -> None:
     """A DM and a bell row to the leader who called — the module's bot never
     writes to the requester."""
     try:
@@ -714,23 +755,23 @@ def _notify(db: Session, c: TechCall, nkey: str) -> None:
         notify_profile(db, c.profile_key, nkey, {
             "cell": c.cell_code,
             "name": f"{t.get('given_name', '')} {t.get('family_name', '')}".strip(),
-            "note": f"\n«{c.note}»" if c.note else "",
-        }, markup_fn=_markup, subject=("page", PAGE))
+            "note": f"\n«{note}»" if note else "",
+        }, markup_fn=lambda lang: _markup(lang, c.id), subject=("tech_call", str(c.id)))
         db.commit()      # notify_profile only adds the bell row; every caller has committed the call first
     except Exception:
         db.rollback()
         log.exception("tech call %s: could not tell the leader (%s)", c.external_id, nkey)
 
 
-def notify_later(call_id: int, events: list[str]) -> None:
+def notify_later(call_id: int, events: list[tuple[str, str]]) -> None:
     """After the callback's 200: one DM per event, on a session of its own."""
     from app.database import SessionLocal
     db = SessionLocal()
     try:
         c = db.get(TechCall, call_id)
         if c:
-            for e in events:
-                _notify(db, c, e)
+            for e, note in events:
+                _notify(db, c, e, note)
     finally:
         db.close()
 
