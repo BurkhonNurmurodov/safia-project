@@ -14,6 +14,11 @@
 // the guests Verifix gives no position close the list, each with why. Cause
 // owners («Kutish mas'ullari») are placed the same way since the same day.
 //
+// Every group FOLDS, and stands closed at first (2026-12-25, the operator:
+// «Departments should be collapsable and at first they should be collapsed») —
+// the tab opens as the list of departments, a row's chevron opens its roles
+// and people. A search opens every group it found something in.
+//
 // A person is drawn as on every other tab of the page — their photo, and the
 // row opens their profile page (the operator, 2026-12-23). A DEPARTMENT carries
 // permissions of its own («Vakolatlar» on its row): whoever holds a position in
@@ -23,9 +28,9 @@
 // rule — a non-admin writes only capabilities they hold (`grantable`, locked
 // rows here). Backend: routers/admin.py «Special roles», services/special_roles.py.
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Lock, Pencil, Plus, ShieldPlus, SquareArrowOutUpRight, Trash2, CalendarClock, UserX, X } from "lucide-react";
+import { Building2, Check, ChevronRight, Lock, Pencil, Plus, ShieldPlus, SquareArrowOutUpRight, Trash2, CalendarClock, UserX, X } from "lucide-react";
 import api from "../../utils/api";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
@@ -152,6 +157,11 @@ function Box({ on }) {
 
 const errText = (e, fallback) => e?.response?.data?.detail || fallback;
 
+// The groups somebody opened, per HISTORY ENTRY: «Ochish» leaves for a profile
+// page, and Back must return to the list as it was left — while a fresh visit
+// to the tab starts with every group closed. Kept in memory only.
+const OPEN_BY_ENTRY = new Map();
+
 export default function SpecialRoles({ focus = null }) {
   const { t, lang } = useLang();
   const { tl, tx } = useTranslit();
@@ -169,6 +179,22 @@ export default function SpecialRoles({ focus = null }) {
   const [removing, setRemoving] = useState(null); // {role, member}
   const [busy, setBusy] = useState(false);
   const [confirmErr, setConfirmErr] = useState(null);
+
+  // Every group starts CLOSED; `open` holds the ones opened by hand.
+  const { key: entry } = useLocation();
+  const [open, setOpen] = useState(() => new Set(OPEN_BY_ENTRY.get(entry)));
+  useEffect(() => { OPEN_BY_ENTRY.set(entry, open); }, [entry, open]);
+  // A search shows what it found: every group with a hit stands open, and one
+  // folded by hand meanwhile (`shut`) is forgotten with the next keystroke.
+  const searching = Boolean(search.trim());
+  const [shut, setShut] = useState(() => new Set());
+  useEffect(() => { setShut((prev) => (prev.size ? new Set() : prev)); }, [search]);
+  const isOpen = (key) => (searching ? !shut.has(key) : open.has(key));
+  const toggle = (key) => (searching ? setShut : setOpen)((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
 
   const roles = data?.roles ?? [];
   const without = data?.without ?? [];
@@ -278,16 +304,23 @@ export default function SpecialRoles({ focus = null }) {
 
   // A group's own row: a department, the hand-made roles, the people with none.
   // A department's carries what it gives everybody in it, and the way to set it.
+  // The row FOLDS its group: its name is the button (a turning chevron,
+  // `aria-expanded`), and a press anywhere else on the row but «Vakolatlar»
+  // does the same. Like SectionHead's fold it never dips — a wash instead.
   const groupRow = (key, Icon, name, n, dept = null) => (
-    <tr key={`group-${key}`} style={{ background: "var(--bg-inner)" }}>
-      <td colSpan={dept ? 3 : 4} className="px-3 py-2">
-        <span className="flex items-center gap-2 min-w-0">
+    <tr key={`group-${key}`} className="cursor-pointer" style={{ background: "var(--bg-inner)" }}
+      onClick={(e) => { if (!e.target.closest("button, a, input")) toggle(key); }}>
+      <td colSpan={dept ? 3 : 4} className="px-1 py-0.5">
+        <button type="button" aria-expanded={isOpen(key)} onClick={() => toggle(key)}
+          className="sec-fold press-none w-full flex items-center gap-2 min-w-0 px-2 py-1.5 text-left">
+          <ChevronRight size={14} className="flex-shrink-0" aria-hidden="true"
+            style={{ color: "var(--text-3)", transform: isOpen(key) ? "rotate(90deg)" : "none", transition: "transform .15s" }} />
           <Icon size={15} className="flex-shrink-0" style={{ color: "var(--text-2)" }} aria-hidden="true" />
           <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }} title={name}>{name}</span>
           <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
             {dept ? `${n} · ${S("perms").replace("{n}", Object.keys(dept.caps).length)}` : n}
           </span>
-        </span>
+        </button>
       </td>
       {dept && (
         <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -308,7 +341,7 @@ export default function SpecialRoles({ focus = null }) {
     return (
       <tr key={`role-${r.id}`}>
         <td colSpan={3} className="px-3 py-2">
-          <span className="flex items-center gap-2 min-w-0 pl-5">
+          <span className="flex items-center gap-2 min-w-0 pl-[42px]">
             <ShieldPlus size={14} className="flex-shrink-0" style={{ color: "var(--brand-text)" }} aria-hidden="true" />
             <span className="truncate text-sm font-semibold" style={{ color: "var(--text-1)" }}>{tx(r.name)}</span>
             <span className="flex-shrink-0 text-[11px] tabular-nums" style={{ color: "var(--text-3)" }}>
@@ -338,7 +371,7 @@ export default function SpecialRoles({ focus = null }) {
 
   const memberRow = (r, m) => (
     <tr key={`m-${r.id}-${m.profile_key}`} {...rowOpens(m.profile_key)}>
-      <td className="px-3 py-2">{person(m, "pl-[42px]", m.ended)}</td>
+      <td className="px-3 py-2">{person(m, "pl-16", m.ended)}</td>
       <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
         {t(ROLE_LABEL_KEYS[m.role] ?? "role.guest")}
       </td>
@@ -414,10 +447,13 @@ export default function SpecialRoles({ focus = null }) {
         ) : null}
       >
         <thead>
+          {/* The name column takes whatever the others leave: with every group
+              closed no row fills the narrow columns, and they would otherwise
+              be re-divided — the header jumping — the moment one opens. */}
           <tr>
-            <Th label={S("colName")} />
-            <Th label={S("colRole")} />
-            <Th label={S("colUntil")} />
+            <Th label={S("colName")} cls="w-full" />
+            <Th label={S("colRole")} cls="sm:min-w-[7rem]" />
+            <Th label={S("colUntil")} cls="sm:min-w-[8rem]" />
             <Th label="" align="right" />
           </tr>
         </thead>
@@ -433,20 +469,20 @@ export default function SpecialRoles({ focus = null }) {
               groupRow(g.key, g.vfx ? Building2 : ShieldPlus, g.vfx ? (tx(g.dept) || S("noDept")) : S("byHand"),
                 new Set(g.roles.flatMap((r) => r.members.map((m) => m.profile_key))).size,
                 (g.deptKey && depts.get(g.deptKey)) || null),
-              ...g.roles.flatMap((r) => [
+              ...(isOpen(g.key) ? g.roles : []).flatMap((r) => [
                 header(r),
                 ...(r.members.length
                   ? r.members.map((m) => memberRow(r, m))
                   : [<tr key={`none-${r.id}`}><td colSpan={4} className="px-3 py-2">
-                      <span className="pl-[42px] text-xs" style={{ color: "var(--text-3)" }}>{S("noMembers")}</span>
+                      <span className="pl-16 text-xs" style={{ color: "var(--text-3)" }}>{S("noMembers")}</span>
                     </td></tr>]),
               ]),
             ]),
             ...(shownWithout.length ? [
               groupRow("without", UserX, S("without"), shownWithout.length),
-              ...shownWithout.map((m) => (
+              ...(isOpen("without") ? shownWithout : []).map((m) => (
                 <tr key={`w-${m.profile_key}`} {...rowOpens(m.profile_key)}>
-                  <td className="px-3 py-2">{person(m, "pl-5")}</td>
+                  <td className="px-3 py-2">{person(m, "pl-[42px]")}</td>
                   <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: "var(--text-2)" }}>
                     {t(ROLE_LABEL_KEYS[m.role] ?? "role.guest")}
                   </td>

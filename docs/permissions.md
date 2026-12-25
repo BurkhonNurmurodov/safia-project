@@ -347,6 +347,36 @@ shipped.
   the role itself, its pages and the categories they answer for stay the cause
   owner's.
 
+## The groups of «Maxsus rollar» fold, closed at first (2026-12-25)
+
+The operator, over a tab that had grown to 34 people under a dozen
+departments: «Departments should be collapsable and at first they should be
+collapsed».
+
+- **Every group row folds its group** — a department, «Qo'lda yaratilgan» and
+  the profiles Verifix gives no position alike: the row's name is a button
+  with a turning chevron (`aria-expanded`), and a press anywhere else on the
+  row does the same — «Vakolatlar» excepted, which still opens the
+  department's permissions without opening the group.
+- **Closed at first**: the tab opens as the list of groups, each with its
+  people count (and a department's permissions count). Nothing is stored — a
+  fresh visit or a reload starts closed again.
+- **Back returns to the list as it was left**: «Ochish» leaves for a profile
+  page, so the opened groups are kept in memory per HISTORY ENTRY
+  (`OPEN_BY_ENTRY`, keyed by the router's `location.key`) — never in
+  localStorage, which would break «closed at first».
+- **A search opens what it found**: with text in the box every group holding a
+  hit stands open (the chip beside a profile's name on the other tabs searches
+  its role here, so it lands on an open group). A group folded by hand during
+  the search is forgotten with the next keystroke; clearing the box returns
+  the groups the person had opened themselves.
+- **The header does not move when a group opens**: with every group closed no
+  row fills the narrow columns, so the name column takes the leftover width
+  (`w-full` on its header) and the other two carry a minimum — otherwise the
+  browser re-divided the columns the moment the first group opened.
+- Frontend only (`pages/admin/SpecialRoles.jsx`); the answer of
+  `GET /admin/special-roles` is unchanged.
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «a leader deletes no concern at all» — an identity rule in `routers/concerns.py` `may_delete`; no grant (`page.admin.concerns` included) reopens it. md+ is unchanged.
