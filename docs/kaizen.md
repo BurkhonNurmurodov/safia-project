@@ -58,11 +58,25 @@ then says since when it is not updated. The host is fixed in code
 its phase, coloured by health) was shown on mock data and rejected — «I didn't
 like the design… make your own» — and is gone (`Road.jsx`).
 
+- **Only the Production Improvement Cycle (2026-12-25).** The operator, the day
+  the page shipped: «We're supposed to take only production projects». ONE
+  rule — `kaizen_app.production()`, `KIND` = `seasonal-production`, with the
+  iterations those projects sit in — cuts the answer before it is kept
+  (`read`) and once more on the way out (`snapshot`, for a copy kept before
+  the ruling), so Kaizen and Retail Improvement projects are neither stored
+  nor shown.
+  With one kind left, a kind says nothing: its mark, column and filter are
+  gone, and **the PHASE is the hue** — six phases, cool to warm
+  (`PHASE_COLOR` in `kaizenUtil.js`: cyan · blue · indigo · purple · fuchsia ·
+  pink, none a verdict's colour), worn by the phase strip, the active tile's
+  split, «Tahlil» and the dialog alike. An iteration is named by its YEAR and
+  number («2026 · 1-iteratsiya») — the number restarts every year. The page's
+  code for Retail Improvement's own four phases is left standing, unused.
 - **Two views**, `?v=list` (default) · `?v=analysis`, one `FilterPanel` for
-  both (kind · iteration · shift · leader · tracker, then state · phase ·
+  both (iteration · shift · leader · tracker, then state · phase ·
   artifact).
 - **«Loyihalar»**: four `StatTile`s — the active projects with their split by
-  kind, then overdue · needs attention · ready, each its share of the active
+  phase, then overdue · needs attention · ready, each its share of the active
   ones as a bar; the last three are pressable filters and never move the page.
   Under them **«Yordam kerak»** (`HelpBoard.jsx`): the projects that are
   overdue or need attention as large cards, worst first, at most six (four
@@ -76,8 +90,9 @@ like the design… make your own» — and is gone (`Road.jsx`).
   three-line row (two to a line on a tablet) — deliberately NOT the board's card,
   so the first rows do not read as the board again.
 - **«Tahlil»** (`Analysis.jsx`), the active projects in scope: which phase they
-  are in (two roads, each bar split by kind), who holds how many (leader ·
-  tracker · shift, with how many need help), which artifacts are missing. A row
+  are in (each phase's bar in its own hue), who holds how many (leader ·
+  tracker · shift, the bar split by phase, with how many need help), which
+  artifacts are missing. A row
   opens the list narrowed to it.
 - **One project** (`ProjectModal.jsx`): the leader and every reason, the dates,
   each phase with its accepted / asked count and the artifacts it still owes,

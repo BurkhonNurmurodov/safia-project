@@ -13,8 +13,10 @@ os.environ.setdefault("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
 from app.services import kaizen_app as ka  # noqa: E402
 from tests import pg_scratch  # noqa: E402
 
-GOOD = {"today": "2026-12-23", "iterations": [],
-        "projects": [{"id": "kaizen-1", "type": "kaizen", "status": "active", "health": "overdue"}]}
+OURS = {"id": "seasonal-7", "type": "seasonal-production", "status": "active", "health": "overdue", "iteration_id": 3}
+GOOD = {"today": "2026-12-23", "iterations": [{"id": 3, "type": "seasonal-production"}, {"id": 4, "type": "retail"}],
+        "projects": [{"id": "kaizen-1", "type": "kaizen", "status": "active", "health": "overdue"}, OURS,
+                     {"id": "retail-2", "type": "retail", "status": "active", "health": "in work", "iteration_id": 4}]}
 
 
 class Server(BaseHTTPRequestHandler):
@@ -70,6 +72,11 @@ class Reading(unittest.TestCase):
         for body in ("<html>", [], {"projects": []}, {"projects": [{"id": 1}], "iterations": []}):
             self.assertEqual(self.code(200, body, {}), "shape")
 
+    def test_only_the_production_cycle_is_served(self):
+        projects, iterations = ka.production(GOOD)
+        self.assertEqual((projects, [i["id"] for i in iterations]), ([OURS], [3]))
+        self.assertEqual(ka.production({}), ([], []))
+
     def test_only_a_local_address_may_stand_in(self):
         with mock.patch.dict(os.environ, {ka.ENV_BASE: "https://elsewhere.example"}):
             self.assertEqual(ka.endpoint(), ka.HOST + ka.PATH)
@@ -86,7 +93,7 @@ class Reading(unittest.TestCase):
             ka.save_key(db, " the-key-1 \n")
             self.assertIsNone(ka.read(db))
             good = ka.snapshot(db)
-            self.assertEqual(good["projects"], GOOD["projects"])
+            self.assertEqual((good["projects"], len(good["iterations"])), ([OURS], 1))
             Server.answer = (500, "", {})
             self.assertEqual(ka.read(db), "unavailable")
             after = ka.snapshot(db)

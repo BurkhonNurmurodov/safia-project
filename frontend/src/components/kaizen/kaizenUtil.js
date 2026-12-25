@@ -35,10 +35,11 @@ export const OUTCOMES = [
   { key: "none", color: "#94a3b8", ink: "var(--text-2)" },   // Retail Improvement asks for no artifacts
 ];
 
-// One hue per kind of project, none of them a status colour.
-export const TYPE_COLOR = {
-  kaizen: CATEGORY_COLORS[5], "seasonal-production": CATEGORY_COLORS[6], retail: CATEGORY_COLORS[7],
-};
+// One hue per PHASE, cool to warm along the road — the page shows one kind of
+// project (the Production Improvement Cycle), so the phase is what tells things
+// apart. None is a verdict's colour: red, yellow and green stay the exceptions'.
+export const PHASE_COLOR = [10, 2, 8, 5, 11, 7].map((i) => CATEGORY_COLORS[i]);
+export const phaseHue = (n) => PHASE_COLOR[n - 1] || FOLD_COLOR;
 
 // Two roads: the six phases, and Retail Improvement's own four. A phase is
 // picked by both, since phase 4 is «Rollout» on one and the last on the other.

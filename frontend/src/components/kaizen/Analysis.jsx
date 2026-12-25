@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { FileWarning, Milestone, Users } from "lucide-react";
 import { SectionHead } from "../ui/DataTable";
-import { RankHead, RankRow, SplitLegend } from "../ui/Meter";
+import { RankHead, RankRow } from "../ui/Meter";
 import SegmentedToggle from "../ui/SegmentedToggle";
 import Button from "../ui/Button";
 import EmptyState from "../ui/EmptyState";
 import { Face } from "./marks";
-import { TYPE_COLOR, needsHelp, phaseKey, phaseNames, useKaizenNames, peopleOf } from "./kaizenUtil";
+import { PHASE_COLOR, needsHelp, phaseHue, phaseKey, phaseNames, useKaizenNames, peopleOf } from "./kaizenUtil";
 import { CATEGORY_COLORS } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
 
-const KINDS = ["kaizen", "seasonal-production", "retail"];
 const TOP = 8;
 const card = { background: "var(--bg-card)", border: "1px solid var(--border)" };
 
@@ -18,10 +17,10 @@ const card = { background: "var(--bg-card)", border: "1px solid var(--border)" }
 const Help = ({ n }) => (n ? <b className="font-semibold" style={{ color: "var(--status-bad)" }}>{n}</b> : <span style={{ color: "var(--text-4)" }}>—</span>);
 
 /**
- * «Tahlil» — the active projects as three pictures, every bar split by the
- * kind of project in its own hue: where they stand phase by phase, who holds
- * how many (and how many of those need help), and which artifacts most of them
- * still owe. A row opens the list narrowed to it.
+ * «Tahlil» — the active projects as three pictures: where they stand phase by
+ * phase, each phase in its own hue; who holds how many, the bar split by those
+ * phases (and how many need help); and which artifacts most of them still owe.
+ * A row opens the list narrowed to it.
  */
 export default function Analysis({ live, T, names, shiftName, onPhase, onWho, onOwed }) {
   const { text, person } = useKaizenNames();
@@ -29,8 +28,7 @@ export default function Analysis({ live, T, names, shiftName, onPhase, onWho, on
   const [all, setAll] = useState(false);
   if (!live.length) return <EmptyState title={T.none} message="" showUploadLink={false} height="h-72" />;
 
-  const kindParts = (list) => KINDS.map((k) => ({ key: k, label: T.type[k], value: list.filter((p) => p.type === k).length, color: TYPE_COLOR[k] }));
-  const legend = kindParts(live).filter((k) => k.value);
+  const phaseParts = (list) => PHASE_COLOR.map((color, i) => ({ key: i, label: T.phase[i], value: list.filter((p) => p.phase === i + 1).length, color }));
 
   // ── where they stand: the six phases, then Retail Improvement's own four ──
   const roads = [["main", 6], ["retail", 4]].map(([road, n]) => ({
@@ -56,13 +54,13 @@ export default function Analysis({ live, T, names, shiftName, onPhase, onWho, on
   return (
     <div className="space-y-4">
       <section className="rounded-2xl overflow-hidden" style={card}>
-        <SectionHead icon={Milestone} color={CATEGORY_COLORS[8]} title={T.an.phases} flush right={<SplitLegend parts={legend} className="justify-end max-sm:hidden" />} />
+        <SectionHead icon={Milestone} color={CATEGORY_COLORS[8]} title={T.an.phases} flush />
         {roads.map(({ road, rows }) => (
           <div key={road}>
             <RankHead stack title={road === "retail" ? T.type.retail : T.an.phase} figure={T.an.projects} tail={T.helpTitle} />
             <ul>
               {rows.map((list, i) => (
-                <RankRow stack key={i} label={`${i + 1}. ${phaseNames(road, T)[i]}`} parts={kindParts(list)} value={(100 * list.length) / topPhase}
+                <RankRow stack key={i} label={`${i + 1}. ${phaseNames(road, T)[i]}`} color={list.length ? phaseHue(i + 1) : "transparent"} value={(100 * list.length) / topPhase}
                   valueText={list.length} tail={<Help n={list.filter(needsHelp).length} />}
                   onClick={list.length ? () => onPhase(`${road}:${i + 1}`) : undefined} />
               ))}
@@ -79,7 +77,7 @@ export default function Analysis({ live, T, names, shiftName, onPhase, onWho, on
           <ul>
             {(all ? people : people.slice(0, TOP)).map(({ k, list, help }) => (
               <RankRow stack key={k} lead={by === "shift" ? undefined : <Face who={names[k]} size={28} />} label={whoName(k)} title={whoName(k)}
-                parts={kindParts(list)} value={(100 * list.length) / topWho} valueText={list.length} tail={<Help n={help} />}
+                parts={phaseParts(list)} value={(100 * list.length) / topWho} valueText={list.length} tail={<Help n={help} />}
                 onClick={() => onWho(by, k)} />
             ))}
           </ul>

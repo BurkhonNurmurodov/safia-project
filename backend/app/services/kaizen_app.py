@@ -5,8 +5,11 @@
 
 The answer is one snapshot: every project of the three kinds with the Kaizen
 app's OWN verdicts (health, reasons, artifacts owed, days behind the plan), and
-the iterations. Nothing is recomputed here. The copy is that answer as it came,
-in one row (``kaizen_app_copy``); a failed read leaves it standing and says why.
+the iterations. Nothing is recomputed here. The platform TAKES the Production
+Improvement Cycle alone (``KIND``, the operator, 2026-12-25): the copy is that
+part of the answer as it came, in one row (``kaizen_app_copy``), and `snapshot`
+cuts once more for a copy kept before the ruling. A failed read leaves the copy
+standing and says why.
 
 The key is stored SEALED in ``app_settings`` and shown to the card's admins
 (the Tasker ruling, 2026-11-12); never logged. The address is FIXED and
@@ -41,6 +44,10 @@ K_KEY = "kaizen_app_key"        # SEALED — web_auth.seal_password
 SCHEDULE_MINUTE = 40
 BOOT_DELAY_S = 100
 STALE_AFTER = timedelta(minutes=70)
+
+# The one kind of project the IMS shows; Kaizen and Retail Improvement stay in
+# the Kaizen app.
+KIND = "seasonal-production"
 
 _STATUS = {401: "unauthorized", 403: "forbidden", 404: "not_found", 429: "rate_limited"}
 _lock = threading.Lock()
@@ -127,6 +134,8 @@ def read(db: Session) -> Optional[str]:
             if key is None:
                 raise KaizenError("no_key")
             body = fetch(key)
+            projects, iterations = production(body)
+            body = {**body, "projects": projects, "iterations": iterations}
         except KaizenError as e:
             error = e.args[0]
         row = _row(db)
@@ -149,12 +158,19 @@ def state(db: Session) -> dict:
             "read_at": iso(row and row.read_at)}
 
 
+def production(body: dict) -> tuple[list, list]:
+    """`KIND`'s projects of an answer, and the iterations they sit in."""
+    projects = [p for p in body.get("projects", []) if p.get("type") == KIND]
+    used = {p.get("iteration_id") for p in projects}
+    return projects, [i for i in body.get("iterations", []) if i.get("id") in used]
+
+
 def snapshot(db: Session) -> dict:
-    """The kept copy: what `/api/kaizen/projects` serves."""
+    """The kept copy, cut to `KIND`: what `/api/kaizen/projects` serves."""
     row = db.get(KaizenAppCopy, 1)
     body = (row.payload if row else None) or {}
-    return {**state(db), "today": body.get("today"),
-            "projects": body.get("projects", []), "iterations": body.get("iterations", [])}
+    projects, iterations = production(body)
+    return {**state(db), "today": body.get("today"), "projects": projects, "iterations": iterations}
 
 
 # ── the clock ─────────────────────────────────────────────────────────────────
