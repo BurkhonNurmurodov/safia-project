@@ -419,7 +419,7 @@ drafts like every field there (the page's one Save):
   Deliberately NOT gated by the switch, because the Almaty unit is OFF yet
   works there: /production, Plan Bajarish, Plan Prognoz and its call DMs, the
   container flow, /live, the leader auto-checks, the ojidaniya pages.
-- **A SERVICE unit leaves those pages too (2026-12-25, v4.1026.0)** — the
+- **A SERVICE unit leaves those pages too (2026-12-25, v4.1027.0)** — the
   operator, about the nine brigadirs the Verifix sync made (supply, staff
   kitchen, Keles cleaning, washing ×2, cold rooms, freezers, «Цех - 3»):
   «Keep them only on KPIs and cells data. Remove them only from workload

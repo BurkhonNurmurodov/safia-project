@@ -7,7 +7,7 @@ import SearchInput from "../ui/SearchInput";
 import SegmentedToggle from "../ui/SegmentedToggle";
 import { PersonLink } from "../people/peopleUtil";
 import useIsMobile from "../../hooks/useIsMobile";
-import { Face, KindMark, PhaseStrip, Verdict } from "./marks";
+import { Face, PhaseStrip, Verdict } from "./marks";
 import { byTrouble, day, healthOf, oneName, phaseNames, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
@@ -27,7 +27,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
     const list = [...rows].sort(byTrouble);
     if (!sort) return list;
     const val = {
-      title: (p) => text(p.title), type: (p) => T.type[p.type], leader: (p) => person(p.responsible),
+      title: (p) => text(p.title), leader: (p) => person(p.responsible),
       phase: (p) => p.phase * 1000 + (p.progress ?? 0), deadline: (p) => p.deadline, closed: (p) => p.inactive_since,
       state: (p) => (active ? healthOf[p.health]?.rank ?? 9 : status === "done" ? p.owes.length : p.status),
     }[sort.key];
@@ -66,13 +66,10 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
               <li key={p.id} className={i % 2 ? "md:border-l md:border-[var(--border)]" : ""}>
                 <button type="button" onClick={() => onOpen(p)} className="press-none flex flex-col gap-1 w-full h-full text-left px-4 py-3 active:bg-[var(--bg-inner)]"
                   style={{ borderTop: "1px solid var(--border)" }}>
-                  <span className="flex items-start gap-2">
-                    <span className="mt-[6px] flex flex-shrink-0"><KindMark type={p.type} T={T} bare /></span>
-                    <span className="min-w-0 flex-1 text-sm font-medium leading-snug line-clamp-2" style={{ color: "var(--text-1)" }}>{text(p.title)}</span>
-                  </span>
-                  <span className="pl-4 block truncate text-xs" style={{ color: "var(--text-3)" }}>{[person(p.responsible), phaseOf(p)].filter(Boolean).join(" · ")}</span>
+                  <span className="text-sm font-medium leading-snug line-clamp-2" style={{ color: "var(--text-1)" }}>{text(p.title)}</span>
+                  <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{[person(p.responsible), phaseOf(p)].filter(Boolean).join(" · ")}</span>
                   <span className="mt-auto pt-0.5 flex items-center justify-between gap-3 text-[13px]">
-                    <span className="min-w-0"><Verdict p={p} T={T} /></span>
+                    <span className="min-w-0"><Verdict p={p} T={T} flush /></span>
                     <span className="flex-shrink-0 text-xs tabular-nums" style={{ color: late(p) ? "var(--status-bad)" : "var(--text-3)" }}>{day(active ? p.deadline : p.inactive_since)}</span>
                   </span>
                 </button>
@@ -83,7 +80,6 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
         <thead>
           <tr>
             <Th label={T.col.project} k="title" {...th} cls="w-[27%]" />
-            <Th label={T.col.type} k="type" {...th} cls="w-[150px] hidden 2xl:table-cell" />
             <Th label={T.col.leader} k="leader" {...th} cls="w-[18%]" />
             <Th label={T.col.phases} k="phase" {...th} cls="w-[22%]" />
             <Th label={T.col.state} k="state" {...th} />
@@ -91,17 +87,13 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
           </tr>
         </thead>
         <tbody>
-          {!shown.length && <EmptyRow colSpan={6}>{empty}</EmptyRow>}
+          {!shown.length && <EmptyRow colSpan={5}>{empty}</EmptyRow>}
           {shown.map((p) => (
             <tr key={p.id} onClick={() => onOpen(p)} className="cursor-pointer h-12">
               <td className="px-3 py-2">
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <span className="2xl:hidden flex flex-shrink-0"><KindMark type={p.type} T={T} bare /></span>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(p); }} title={text(p.title)}
-                    className="press-none block min-w-0 truncate text-left text-[13px] font-medium" style={{ color: "var(--text-1)" }}>{text(p.title)}</button>
-                </span>
+                <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(p); }} title={text(p.title)}
+                  className="press-none block w-full min-w-0 truncate text-left text-[13px] font-medium" style={{ color: "var(--text-1)" }}>{text(p.title)}</button>
               </td>
-              <td className="px-3 py-2 hidden 2xl:table-cell" style={{ color: "var(--text-2)" }}><KindMark type={p.type} T={T} /></td>
               <td className="px-3 py-2">
                 {p.responsible ? (
                   <span className="flex items-center gap-2 min-w-0">

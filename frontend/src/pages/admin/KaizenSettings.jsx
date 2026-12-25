@@ -84,7 +84,7 @@ export default function KaizenSettings() {
             {dirty ? T.saveCheck : T.check}
           </Button>
         </div>
-        {counts.length > 0 && (
+        {counts.length > 1 && (
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums" style={{ color: "var(--text-2)" }}>
             {counts.map(([k, v]) => <span key={k}>{T.types[k] || k}: <b style={{ color: "var(--text-1)" }}>{v}</b></span>)}
           </div>

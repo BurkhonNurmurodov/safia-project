@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CalendarRange, Clock, FileWarning, FolderKanban, KeyRound, Milestone, RefreshCw, UserCheck, UserCog } from "lucide-react";
+import { Activity, CalendarRange, Clock, FileWarning, KeyRound, Milestone, RefreshCw, UserCheck, UserCog } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { FilterPanel, OptsFilter, PickFilter } from "../components/ui/ColumnFilter";
@@ -14,7 +14,7 @@ import HelpBoard from "../components/kaizen/HelpBoard";
 import ProjectList from "../components/kaizen/ProjectList";
 import ProjectModal from "../components/kaizen/ProjectModal";
 import Analysis from "../components/kaizen/Analysis";
-import { HEALTH, TYPE_COLOR, byTrouble, healthOf, lateDays, needsHelp, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
+import { HEALTH, PHASE_COLOR, byTrouble, healthOf, lateDays, needsHelp, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf } from "../components/kaizen/kaizenUtil";
 import StatTile from "../components/ui/StatTile";
 import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
@@ -37,9 +37,8 @@ import { fill, useKaizenText } from "./kaizenPageText";
  * row a door back into the list.
  */
 const VIEWS = ["list", "analysis"];
-const MANY = ["type", "iteration", "shift", "leader", "tracker"];
-const SCOPE = { type: [], iteration: [], shift: [], leader: [], tracker: [], health: null, phase: null, owed: null };
-const KINDS = ["kaizen", "seasonal-production", "retail"];
+const MANY = ["iteration", "shift", "leader", "tracker"];
+const SCOPE = { iteration: [], shift: [], leader: [], tracker: [], health: null, phase: null, owed: null };
 const ALL = "__all__";
 
 export default function Kaizen() {
@@ -79,9 +78,9 @@ export default function Kaizen() {
   const pickStatus = (s) => { setStatus(s); if (s !== "active") setF((x) => ({ ...x, health: null, phase: null })); };
 
   // ── the filters: what each project answers for a section, and its options ──
-  const iterationName = (id) => { const i = iterations[id]; return i ? fill(T.iterationN, { type: T.type[i.type], n: i.number ?? "—" }) : id; };
+  const iterationName = (id) => { const i = iterations[id]; return i ? fill(T.iterationN, { year: i.starts_on?.slice(0, 4) || "—", n: i.number ?? "—" }) : id; };
   const read = {
-    type: (p) => [p.type], iteration: (p) => (p.iteration_id ? [`${p.iteration_id}`] : []), shift: (p) => (p.shift ? [p.shift] : []),
+    iteration: (p) => (p.iteration_id ? [`${p.iteration_id}`] : []), shift: (p) => (p.shift ? [p.shift] : []),
     leader: (p) => peopleOf(p.responsible).map((x) => x.uz), tracker: (p) => p.trackers.map((x) => x.uz),
   };
   const names = useMemo(() => {
@@ -92,7 +91,7 @@ export default function Kaizen() {
   }, [projects]);
   const shiftName = (k) => fill(T.shiftN, { n: k.replace(/\D/g, "") });
   const labelOf = {
-    type: (k) => T.type[k] || k, iteration: iterationName, shift: shiftName,
+    iteration: iterationName, shift: shiftName,
     leader: (k) => person(names[k]), tracker: (k) => person(names[k]),
   };
   const phaseLabel = (k) => {
@@ -133,7 +132,7 @@ export default function Kaizen() {
   const phaseOpts = [...new Set(live.map(phaseKey))].sort();
   const owedOpts = [...new Set(scoped.flatMap((p) => p.owes.map((o) => o.name.uz)))].sort((a, b) => text(names[`owed:${a}`]).localeCompare(text(names[`owed:${b}`])));
   const sections = [
-    many("type", FolderKanban), many("iteration", CalendarRange), many("shift", Clock), many("leader", UserCog, true), many("tracker", UserCheck, true),
+    many("iteration", CalendarRange), many("shift", Clock), many("leader", UserCog, true), many("tracker", UserCheck, true),
     one("health", Activity, ["help", ...HEALTH.map((h) => h.key)], healthLabel),
     one("phase", Milestone, phaseOpts, phaseLabel),
     one("owed", FileWarning, owedOpts, (k) => text(names[`owed:${k}`]), true),
@@ -141,7 +140,7 @@ export default function Kaizen() {
 
   // ── the four figures: all that is in work, then the three a manager acts on ──
   const of = (k) => live.filter((p) => p.health === k);
-  const kinds = KINDS.map((k) => ({ key: k, label: T.type[k], value: live.filter((p) => p.type === k).length, color: TYPE_COLOR[k] })).filter((k) => k.value);
+  const stands = PHASE_COLOR.map((color, i) => ({ key: i, label: T.phase[i], value: live.filter((p) => p.phase === i + 1).length, color })).filter((x) => x.value);
   const longest = Math.max(0, ...of("overdue").map(lateDays));
   const back = of("needs attention");
   const why = (code) => back.filter((p) => p.reasons[0]?.code === code).length; // each project once, by the reason its row prints
@@ -197,7 +196,7 @@ export default function Kaizen() {
             <div className="grid grid-cols-3 xl:grid-cols-5 gap-3">
               <div className="col-span-3 xl:col-span-2 grid">
                 <StatTile label={T.tile.active} value={live.length}>
-                  {kinds.length > 0 && <div className="space-y-2.5 pt-1"><SplitBar parts={kinds} height={8} /><SplitLegend parts={kinds} /></div>}
+                  {stands.length > 0 && <div className="space-y-2.5 pt-1"><SplitBar parts={stands} height={8} /><SplitLegend parts={stands} /></div>}
                 </StatTile>
               </div>
               <StatTile {...tile("overdue", fill(T.tile.longest, { n: longest }))} />

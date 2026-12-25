@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, CornerUpLeft, ListX } from "lucide-react";
 import Button from "../ui/Button";
-import { Face, KindMark, PhaseStrip } from "./marks";
+import { Face, PhaseStrip } from "./marks";
 import { healthOf, lateDays, phaseNames, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
@@ -69,7 +69,7 @@ export default function HelpBoard({ rows, onOpen, onAll, T }) {
                     <Face who={p.responsible} size={36} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium" style={{ color: "var(--text-1)" }}>{person(p.responsible) || "—"}</span>
-                      <span className="block text-xs" style={{ color: "var(--text-3)" }}><KindMark type={p.type} T={T} /></span>
+                      <span className="block truncate text-xs" style={{ color: "var(--text-3)" }}>{p.shift ? fill(T.shiftN, { n: p.shift.replace(/\D/g, "") }) : "\u00A0"}</span>
                     </span>
                   </span>
                   <span className="text-[15px] font-semibold leading-snug min-h-[2.75em]" style={{ color: "var(--text-1)", ...CLAMP2 }} title={text(p.title)}>{text(p.title)}</span>

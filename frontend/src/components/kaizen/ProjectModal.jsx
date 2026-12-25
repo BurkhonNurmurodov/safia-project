@@ -5,7 +5,7 @@ import { Meter, SplitBar, SplitLegend } from "../ui/Meter";
 import { PersonLink } from "../people/peopleUtil";
 import { openExternal } from "../../utils/openLink";
 import { Face, Verdict } from "./marks";
-import { TYPE_COLOR, day, healthOf, oneName, phaseNames, phaseShare, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
+import { day, healthOf, oneName, phaseHue, phaseNames, phaseShare, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
 const cap = "text-xs";
@@ -14,7 +14,6 @@ const cap = "text-xs";
  *  by one with the artifacts each still owes, its tasks and its people. */
 export default function ProjectModal({ p, iteration, onClose, T }) {
   const { text, person } = useKaizenNames();
-  const hue = TYPE_COLOR[p.type];
   const live = p.status === "active";
   const loud = live && (p.health === "overdue" || p.health === "needs attention");
   const names = phaseNames(roadOf(p), T);
@@ -28,10 +27,10 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
   const t = p.tasks;
   const taskParts = t?.total ? [
     { key: "done", label: T.task.done, value: t.done, color: "#22c55e" },
-    { key: "doing", label: T.task.doing, value: t.doing, color: hue },
+    { key: "doing", label: T.task.doing, value: t.doing, color: phaseHue(p.phase) },
     { key: "todo", label: T.task.todo, value: t.total - t.done - t.doing, color: "#94a3b8" },
   ] : null;
-  const subtitle = [iteration || T.type[p.type], p.shift && fill(T.shiftN, { n: p.shift.replace(/\D/g, "") })].filter(Boolean).join(" · ");
+  const subtitle = [iteration, p.shift && fill(T.shiftN, { n: p.shift.replace(/\D/g, "") })].filter(Boolean).join(" · ");
   const h3 = "m-0 mb-2.5 text-xs font-semibold uppercase tracking-[0.07em]";
 
   return (
@@ -82,6 +81,7 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
           {p.phases.map((f, i) => {
             const here = live && f.phase === p.phase;
             const ahead = live && f.phase > p.phase;
+            const hue = phaseHue(f.phase);
             const owes = p.owes.filter((o) => o.phase === f.phase);
             const extra = [f.review && fill(T.review, { n: f.review }), f.rework && fill(T.rework, { n: f.rework })].filter(Boolean).join(" · ");
             return (
