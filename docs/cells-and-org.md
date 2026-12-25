@@ -414,12 +414,33 @@ drafts like every field there (the page's one Save):
   picker and «Tasdiqlash» — a viewer's own unit excepted), «Davomat» and
   «Harakatlar» (`WorkersPage loadOnly`), /downtime, «Kutish yechimlari» and
   /idle-cell (`/api/idle-cell/supervisors` carries `zagruzka_on`; a locked
-  viewer keeps their own). Still listing every unit: the admin
-  Cleanup tab, «Tarkib», and — because the Almaty unit is OFF yet works there —
-  «Zagruzka fayli» (/production) and the container flow. The brigadir board
+  viewer keeps their own). The brigadir board
   (`brigadir_board.board_units`) already listed ON units only.
-  Deliberately NOT gated: /production, Plan Bajarish, Plan Prognoz and its call
-  DMs, /live, the leader auto-checks, the ojidaniya pages.
+  Deliberately NOT gated by the switch, because the Almaty unit is OFF yet
+  works there: /production, Plan Bajarish, Plan Prognoz and its call DMs, the
+  container flow, /live, the leader auto-checks, the ojidaniya pages.
+- **A SERVICE unit leaves those pages too (2026-12-25, v4.1026.0)** — the
+  operator, about the nine brigadirs the Verifix sync made (supply, staff
+  kitchen, Keles cleaning, washing ×2, cold rooms, freezers, «Цех - 3»):
+  «Keep them only on KPIs and cells data. Remove them only from workload
+  related pages.» A service unit is OFF **and** has no production set up
+  (`production._service_unit_ids` = OFF minus `_configured_manager_ids`; the
+  ten OFF units were read on production on 25 Dec, that the nine have no
+  catalog on the copy of 9 Nov — Almaty is OFF but keeps a catalog, and a
+  counted unit with no catalog yet is never hidden). Left out of: Plan Bajarish (the
+  picker and its no-data unit rows — `plan.get_plan_analysis`), Plan Prognoz
+  (the picker — `/api/managers/all` carries `service` — and the call list
+  `_call_rows`; the automatic send never reached them, it asks per shift and
+  they have none), the container split's brigadir list
+  (`GET /api/container-flow/units`) and the setup-times form's picker.
+  /production and the flow's own unit list already offered configured units
+  only; /live lists units with a shift; «Reja o'zgarishlari» lists units with
+  requests. **Still listing them: «Tarkib»** (their people are in its
+  headcount under «Jami» — «Zagruzka» already leaves them out, their cells
+  are not `in_load`; dropping the units would move the «Jami» totals — the
+  operator has not ruled), the «Davomat» upload's move targets, the Cleanup
+  tab and the ojidaniya source tab. KPI pages, /cells, concerns and profiles
+  are untouched.
 - **Every unit that existed on 2026-10-04 is ON; a unit created later starts
   OFF** (the operator: «switch on by default for those who already exist»).
   `startup.add_manager_kind_columns` adds the column DEFAULT TRUE and only then

@@ -209,8 +209,10 @@ export default function Trudoyomkost() {
     queryFn: () => api.get("/api/managers/all").then((r) => r.data),
     staleTime: 300_000,
   });
+  // A service unit (загрузка off, no production — `service` on the list) has
+  // no plan to forecast, so it is not offered.
   const supOptions = useMemo(
-    () => [...allSupervisors]
+    () => allSupervisors.filter((s) => !s.service)
       .sort((a, b) => tl(a.name).localeCompare(tl(b.name)))
       .map((b) => ({ value: String(b.manager_id), label: tl(b.name) })),
     [allSupervisors, lang]); // eslint-disable-line react-hooks/exhaustive-deps

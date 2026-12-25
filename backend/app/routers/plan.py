@@ -55,7 +55,9 @@ def get_plan_analysis(
         q = db.query(Manager).filter(Manager.archived.is_(False))
         if plant is not None:
             q = q.filter(Manager.id.in_(plant))
-        base = q.order_by(Manager.name).all()
+        from app.routers import production      # lazy, as the container flow reads it
+        service = production._service_unit_ids(db)   # no production → no plan to fulfil
+        base = [m for m in q.order_by(Manager.name).all() if m.id not in service]
     cells, leader_names = plan_fulfillment.registry(db, [m.id for m in base])
 
     picked_units = set(manager_id)

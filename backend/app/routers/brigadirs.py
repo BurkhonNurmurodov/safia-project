@@ -279,9 +279,14 @@ def list_all_managers(db: Session = Depends(get_db), payload: dict = Depends(req
     # person who runs a unit on each (two options must not read the same).
     # `name` stays the bare name — pages match rows by it.
     labels = unit_twins.shift_labels(db)
+    # `service`: a unit with the загрузка off and no production at all — a
+    # plan page's picker drops it (`production._service_unit_ids`).
+    from app.routers import production
+    service = production._service_unit_ids(db)
     return [{"manager_id": r.id, "name": r.name, "label": labels.get(r.id, r.name),
              "shift": r.shift,
-             "factory_id": r.factory_id, "zagruzka_on": bool(r.zagruzka_on)}
+             "factory_id": r.factory_id, "zagruzka_on": bool(r.zagruzka_on),
+             "service": r.id in service}
             for r in rows]
 
 

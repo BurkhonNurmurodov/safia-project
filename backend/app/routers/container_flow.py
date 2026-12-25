@@ -468,10 +468,13 @@ def get_logistics(db: Session = Depends(get_db), payload: dict = Depends(PAGE)):
 
 @router.get("/units")
 def get_all_units(db: Session = Depends(get_db), payload: dict = Depends(LOGI)):
-    """Every brigadir a request can be split to — not archived, and not in
-    another plant (`flow.flow_units`)."""
+    """Every brigadir a request can be split to — not archived, not in
+    another plant (`flow.flow_units`), and not a service unit, which has no
+    plan to receive against (`production._service_unit_ids`)."""
+    from app.routers import production
+    service = production._service_unit_ids(db)
     return {"units": [{"id": m.id, "name": m.name, "shift": m.shift, "factory_id": m.factory_id}
-                      for m in flow.flow_units(db).all()]}
+                      for m in flow.flow_units(db).all() if m.id not in service]}
 
 
 # AXO's requests go to EVERY logistics person (2026-11-23, the operator: «send
