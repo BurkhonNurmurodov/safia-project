@@ -236,6 +236,22 @@ daily") **the app downloads every build the site deploys by itself** — see
   version first — and a page update that keeps failing, above. A report
   is saved before it is sent and retried on the next start. Born of 1.0.0,
   which crashed on its first launch with no message at all.
+  - **A stopped page engine is rebuilt only on screen (1.8.3, 2026-12-25).** A
+    Xiaomi short of memory sent a run of identical «page engine stopped»
+    reports within a minute: Android stops the engine (`didCrash=false`), the
+    app rebuilt at once, and the engine was stopped again. Now a screen nobody
+    sees waits and is rebuilt in `onStart`; on screen, the third stop within
+    two minutes shows a «close other apps · try again» screen instead of
+    another reload (`rebuildOrStop`). The report adds, after a blank line,
+    on screen / in the background, the page's path (never its query) and the
+    phone's memory — read just after the stop, which itself freed some.
+  - **Repeats are one message** (`routers/boot.py`, every app version): the
+    same stage, device line and failure within an hour edit the first message
+    with a count, at most every 10 s, and answer 200 so the phone does not
+    resend. The key is the text before the report's SECOND blank line, so
+    anything that changes per stop must stay after it. It knows the phone
+    MODEL, not the phone: two of one model fold together. Every report is in
+    the journal as `[CLIENT-BOOT]`.
 - **The signing key lives on the Mac that builds, never in git** —
   `~/.safia-android/signing/safia-ims-release.jks` + `keystore.properties`.
   The build REFUSES a release without it, and `android/.gitignore` blocks
@@ -251,7 +267,7 @@ daily") **the app downloads every build the site deploys by itself** — see
   (platform 36, build-tools 36.0.0) in `~/Library/Android/sdk`, AGP 8.13.2 +
   Gradle 8.14.5, `androidx.activity` 1.13.0 · `core` 1.18.0 (1.19 needs
   compileSdk 37 and AGP 9.1) · `webkit` 1.17.1 (Android 7+, hence minSdk 24).
-  **Raise `versionCode` on every release** (current: 1.8.1, versionCode 15 — PUBLISHED 2026-11-20; 1.8.0 was never published).
+  **Raise `versionCode` on every release** (current: 1.8.3, versionCode 17 — built 2026-12-25, NOT published yet and not tried on a phone; published: 1.8.2, versionCode 16, 2026-11-25; 1.8.0 was never published).
   Icons: `scripts/render-android-icons.py`, never hand-edited. Nothing here
   touches the deploy: `deploy/deploy.sh` reacts to backend/, bot/ and
   frontend/ only.

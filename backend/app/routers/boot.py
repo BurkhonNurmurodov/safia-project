@@ -18,15 +18,19 @@ Two kinds, one delivery path — never add a third endpoint for a fourth kind:
     (services/stall_report.py + services/perf_watch.py).
 
 Both are throttled and size-capped so neither can be turned into a spam relay,
-and the automatic one is de-duplicated by fingerprint as well: one crash that
-hits forty people on a shift is one message, not forty.
+and the automatic ones are de-duplicated by fingerprint as well: one crash that
+hits forty people on a shift is one message, not forty. The Android app's
+reports come through /api/boot-report by themselves, so they are folded there.
 """
 import hashlib
 import html
 import logging
+import threading
 import time
 from collections import deque
+from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -75,14 +79,81 @@ def _recipients() -> list[int]:
         return []
 
 
+# The Android app reports by itself, and a phone short of memory stops the page
+# engine again and again (25 Dec 2026: a run of identical DMs in one minute).
+# The same failure from the same phone model within an hour is ONE message, its
+# count edited in place. Other stages are a person pressing «Report»: never folded.
+_ANDROID_STAGE = "Android app"
+_BOOT_WINDOW_S = 3600
+_BOOT_EDIT_EVERY_S = 10     # Telegram limits edits; the log keeps every report
+_BOOT_SEEN: dict[tuple, dict] = {}
+_BOOT_LOCK = threading.Lock()
+
+
+def _android_key(body: BootReport) -> Optional[tuple]:
+    """Stage + device + what failed. FailureReport.java writes those as the first
+    two blocks of `details`; a third holds what changes each time (memory, page)."""
+    if not body.stage.startswith(_ANDROID_STAGE):
+        return None
+    return (body.stage, *body.details.split("\n\n")[:2])
+
+
+def _show_repeats(seen: dict) -> None:
+    last = datetime.now(ZoneInfo("Asia/Tashkent")).strftime("%H:%M")
+    text = f"{seen['text']}\n\nRepeated {seen['count']}× on this phone model · last at {last}"
+    for chat_id, message_id in seen["messages"]:
+        try:
+            bot.edit_message_text(text, chat_id=chat_id, message_id=message_id, parse_mode="HTML")
+        except Exception as e:
+            logger.warning("boot-report edit in %s failed: %s", chat_id, e)
+
+
 @router.post("/boot-report")
 def boot_report(body: BootReport):
+    key = _android_key(body)
+    if key is None:
+        _send_boot(body)
+        return {"ok": True}
+    now = time.time()
+    with _BOOT_LOCK:
+        for k in [k for k, v in _BOOT_SEEN.items() if now - v["sent"] >= _BOOT_WINDOW_S]:
+            del _BOOT_SEEN[k]
+        seen = _BOOT_SEEN.get(key)
+        edit = False
+        if seen is None:
+            mine = _BOOT_SEEN[key] = {"sent": now, "count": 0, "edited": 0.0, "text": "", "messages": []}
+        else:
+            seen["count"] += 1
+            edit = bool(seen["messages"]) and now - seen["edited"] >= _BOOT_EDIT_EVERY_S
+            if edit:
+                seen["edited"] = now
+    # Folded before the throttle, so one looping phone cannot use up everybody's
+    # allowance; and answered 200, or the phone would send it again at next start.
+    if seen is not None:
+        logger.warning("[CLIENT-BOOT] repeat %s | %s", seen["count"], body.details)
+        if edit:
+            _show_repeats(seen)
+        return {"ok": True, "repeats": seen["count"]}
+    try:
+        mine["text"], mine["messages"] = _send_boot(body)
+    except Exception:
+        with _BOOT_LOCK:            # nobody was told: the phone's retry must get through
+            _BOOT_SEEN.pop(key, None)
+        raise
+    if mine["count"]:               # repeats that arrived while it was being sent
+        _show_repeats(mine)
+    return {"ok": True}
+
+
+def _send_boot(body: BootReport) -> tuple[str, list[tuple[int, int]]]:
+    """DM one report; the text and the (chat, message) ids it went out as."""
     now = time.time()
     while _RECENT and now - _RECENT[0] > 60:
         _RECENT.popleft()
     if len(_RECENT) >= _MAX_PER_MIN:
         raise HTTPException(status_code=429, detail="Too many reports")
     _RECENT.append(now)
+    logger.warning("[CLIENT-BOOT] %s | %s | %s", body.stage, body.ua, body.details)
 
     # Best-effort attribution — a valid initData names the reporter, but it's
     # never required (the app may have failed before the user ever logged in).
@@ -106,17 +177,17 @@ def boot_report(body: BootReport):
         logger.warning("boot-report: no support chat and no admins to notify")
         raise HTTPException(status_code=503, detail="No support channel configured")
 
-    delivered = 0
+    sent = []
     for chat_id in recipients:
         try:
-            bot.send_message(chat_id, text, parse_mode="HTML")
-            delivered += 1
+            m = bot.send_message(chat_id, text, parse_mode="HTML")
+            sent.append((chat_id, m.message_id))
         except Exception as e:  # a blocked/unstarted chat must not fail the others
             logger.warning("boot-report send to %s failed: %s", chat_id, e)
 
-    if not delivered:
+    if not sent:
         raise HTTPException(status_code=502, detail="Could not deliver report")
-    return {"ok": True, "delivered": delivered}
+    return text, sent
 
 
 # ── Runtime crashes ─────────────────────────────────────────────────────────

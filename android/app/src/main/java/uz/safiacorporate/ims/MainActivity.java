@@ -13,8 +13,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
@@ -29,7 +31,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
@@ -41,6 +46,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.webkit.ServiceWorkerClientCompat;
 import androidx.webkit.ServiceWorkerControllerCompat;
 import androidx.webkit.WebViewCompat;
@@ -48,6 +54,7 @@ import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Locale;
@@ -75,6 +82,12 @@ public class MainActivity extends ComponentActivity {
     /** The site's dark base background, until the page says otherwise. */
     private static final int DARK = 0xFF0F1117;
 
+    /** This many engine stops on screen inside the window and the app stops rebuilding by itself. */
+    private static final int MAX_STOPS = 3;
+    private static final long STOPS_WINDOW_MS = 2 * 60_000;
+    /** When the page engine stopped on screen; static, because every rebuild is a new instance. */
+    private static final ArrayDeque<Long> engineStops = new ArrayDeque<>();
+
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private FrameLayout root;
     private WebView web;
@@ -90,8 +103,10 @@ public class MainActivity extends ComponentActivity {
     private ValueCallback<Uri[]> pendingFiles;
     private PermissionRequest pendingCamera;
     private String themeColor = "";
-    /** The language the person picked on the site, as the page last reported it. */
-    private volatile String siteLang = "uz";
+    /** The page on screen, without its query (which can carry a sign-in code) — for a failure report. */
+    private String page = "";
+    /** The language the person picked on the site, as the page last reported it; static to outlive a rebuild. */
+    private static volatile String siteLang = "uz";
 
     private final ActivityResultLauncher<Intent> filePicker = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -176,9 +191,17 @@ public class MainActivity extends ComponentActivity {
         // A production link tapped in another app (the verified app link). A tap on
         // the launcher icon carries none and leaves the page where it was.
         Uri u = intent.getData();
-        if (web == null || !isOurs(u)) return;
+        if (!isOurs(u)) return;
         if (isSessionLink(u)) openSession(u);
-        else web.loadUrl(u.toString());
+        else if (web != null) web.loadUrl(u.toString());
+        else getIntent().setData(u);  // no web view (its engine stopped): the rebuild opens it
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // The page engine stopped while nobody was looking: rebuild now that somebody is.
+        if (web == null && !isFinishing()) recreate();
     }
 
     @Override
@@ -505,26 +528,67 @@ public class MainActivity extends ComponentActivity {
         @Override
         public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
             back.setEnabled(view.canGoBack());
+            page = Uri.parse(url).getPath();
         }
 
         @TargetApi(Build.VERSION_CODES.O)
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             // The page engine died (out of memory, or a crash). Left alone, it takes
-            // the whole app with it; start the screen over instead.
+            // the whole app with it; start the screen over instead — but only a screen
+            // somebody sees: rebuilt in the background, the engine is stopped again at once.
+            boolean onScreen = getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+            // The server folds repeats on the text before the blank line (routers/boot.py):
+            // whatever changes from one stop to the next goes after it.
             FailureReport.send(MainActivity.this, "page engine stopped",
-                    "didCrash=" + detail.didCrash() + " · priority=" + detail.rendererPriorityAtExit());
+                    "didCrash=" + detail.didCrash() + " · priority=" + detail.rendererPriorityAtExit()
+                            + "\n\n" + (onScreen ? "on screen" : "in the background") + " · page " + page
+                            + "\n" + FailureReport.memory(MainActivity.this));
             if (view == web) {
                 root.removeView(web);
                 web.destroy();
                 web = null;
+                back.setEnabled(false);
                 // A session screen cannot be rebuilt: its session died with the
                 // web view, and its link is spent. It closes instead.
                 if (isSession()) finish();
-                else recreate();
+                else if (onScreen) rebuildOrStop();
+                // Off screen: onStart rebuilds it when the person comes back.
             }
             return true;
         }
+    }
+
+    /** Starts the screen over, unless that keeps failing: then it waits for the person. */
+    private void rebuildOrStop() {
+        long now = SystemClock.elapsedRealtime();
+        while (!engineStops.isEmpty() && now - engineStops.peekFirst() > STOPS_WINDOW_MS) engineStops.removeFirst();
+        engineStops.addLast(now);
+        if (engineStops.size() < MAX_STOPS) {
+            recreate();
+            return;
+        }
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        TextView text = new TextView(this);
+        text.setText(Texts.get(siteLang(), Texts.ENGINE_STOPPED));
+        text.setTextColor(Color.WHITE);
+        text.setTextSize(16);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(0, 0, 0, pad);
+        Button retry = new Button(this);
+        retry.setText(Texts.get(siteLang(), Texts.RETRY));
+        retry.setOnClickListener(v -> recreate());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(text);
+        box.addView(retry, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.setBackgroundColor(DARK);
+        applyBarIcons(false);
+        root.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private final class ChromeClient extends WebChromeClient {
