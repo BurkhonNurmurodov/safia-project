@@ -129,6 +129,23 @@ class Rollout(unittest.TestCase):
         self.assertEqual(self.db.query(m.LeaderTaskRuleChange).filter_by(field="weight").count(), 3)
         self.assertEqual(self.db.query(m.LeaderTaskDef).filter_by(auto_check="defects").count(), 1)
 
+    def test_the_common_list_names_each_plants_own_tasks(self):
+        d14.apply(self.db)
+        got = leader_tasks.requirements_for(self.db, shift=1, day=DAY)
+        own = {t["id"]: [p["code"] for p in t["plants"]] for t in got["tasks"] if t["plants"]}
+        self.assertEqual(own, {17: ["Uchtepa"], 14: ["Almaty"], 15: ["Almaty"], 16: ["Almaty"]})
+        ids = [t["id"] for t in got["tasks"]]
+        self.assertEqual(ids[-4:], [17, 14, 15, 16])          # after the common ones, by plant
+        self.assertEqual(got["total_weight"],
+                         sum(t["weight"] for t in got["tasks"] if not t["plants"]))
+        # a unit's own list is unchanged: its task counts, and carries no plant
+        from app.models import Manager
+        unit = leader_tasks.requirements_for(self.db, manager=self.db.get(Manager, 1), day=DAY)
+        mine = next(t for t in unit["tasks"] if t["id"] == 17)
+        self.assertEqual((mine["plants"], mine["weight"]), ([], 5))
+        self.assertEqual(unit["total_weight"], sum(t["weight"] for t in unit["tasks"]))
+        self.assertNotIn(14, [t["id"] for t in unit["tasks"]])
+
     def test_a_ruling_moves_the_weight_of_its_day(self):
         from app import models as m
         from app.routers import leaders as R

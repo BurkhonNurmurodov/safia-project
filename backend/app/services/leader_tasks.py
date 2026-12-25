@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     LeaderUnitSetting,
-    AppSetting, LeaderTaskConfigAudit, LeaderTaskDef, LeaderTaskEntry,
+    AppSetting, Factory, LeaderTaskConfigAudit, LeaderTaskDef, LeaderTaskEntry,
     LeaderTaskLeaderSetting, LeaderTaskPendingChange,
     LeaderTaskSetting, Manager, RoleProfile,
 )
@@ -1151,6 +1151,36 @@ def effective_leader_config(db: Session, prof, shift: int | None = None,
     return out
 
 
+def own_plants(db: Session, task_ids) -> dict[int, list[dict]]:
+    """The plants a task is switched ON in by a unit's own row or one leader's,
+    as `{task_id: [plant, …]}` in the plants' order — what names a task that is
+    off for the platform («Umumiy standart» on the «Vazifalar» tab)."""
+    ids = list(task_ids)
+    if not ids:
+        return {}
+    pairs = set(
+        db.query(LeaderTaskSetting.task_id, Manager.factory_id)
+        .join(Manager, Manager.id == LeaderTaskSetting.manager_id)
+        .filter(LeaderTaskSetting.task_id.in_(ids), LeaderTaskSetting.enabled.is_(True),
+                Manager.archived.is_(False)).all())
+    pairs |= set(
+        db.query(LeaderTaskLeaderSetting.task_id, Manager.factory_id)
+        .join(RoleProfile, RoleProfile.id == LeaderTaskLeaderSetting.leader_id)
+        .join(Manager, Manager.id == RoleProfile.manager_id)
+        .filter(LeaderTaskLeaderSetting.task_id.in_(ids),
+                LeaderTaskLeaderSetting.enabled.is_(True),
+                RoleProfile.ended_on.is_(None), Manager.archived.is_(False)).all())
+    plants = {f.id: {"id": f.id, "code": f.code,
+                     **{f"name_{l}": getattr(f, f"name_{l}") for l in _LANGS}}
+              for f in db.query(Factory).filter(Factory.archived.is_(False))
+                         .order_by(Factory.sort_order, Factory.id).all()}
+    out: dict[int, list[dict]] = {}
+    for fid in plants:                       # the plants' own order
+        for tid in sorted(t for t, f in pairs if f == fid):
+            out.setdefault(tid, []).append(plants[fid])
+    return out
+
+
 def requirements_for(db: Session, *, prof=None, manager=None,
                      shift: int | None = None, day=_NOW) -> dict:
     """What the /leaders «Vazifalar» tab shows: the ENABLED tasks in force for
@@ -1162,6 +1192,11 @@ def requirements_for(db: Session, *, prof=None, manager=None,
     shown the examples in force for it and not the level above). `shift` decides the window default and the day's filing window;
     a subject with a unit takes the unit's shift, the global catalog the one
     the caller asks for (1 when unstated — the regime the tab was built for).
+
+    The global catalog also lists the tasks that are OFF for the platform and
+    on in some plant (Almaty's own three, Uchtepa's «Nuqsonlar»): each carries
+    its `plants`, comes after the common ones and stays OUT of `total_weight` —
+    the hundred points are the common standard's. No other level carries one.
 
     Returned as plain dicts keyed for the client, names/notes as per-language
     maps so the page picks its own language.
@@ -1274,13 +1309,17 @@ def requirements_for(db: Session, *, prof=None, manager=None,
         leader_id=prof.id if prof is not None else None,
     )
 
+    plants = own_plants(db, [td.id for td in defs
+                             if not (cfg.get(td.id) or {}).get("enabled")]
+                        ) if level == "global" else {}
     tasks = []
     for td in defs:
         c = cfg.get(td.id)
-        if not c or not c["enabled"]:
+        if not c or not (c["enabled"] or plants.get(td.id)):
             continue
         tasks.append({
             "id": td.id,
+            "plants": plants.get(td.id) or [],
             "names": c["names"],
             "note": {l: getattr(td, f"note_{l}") or "" for l in _LANGS},
             # Two texts, two readers: `description` is what this leader is told
@@ -1312,7 +1351,9 @@ def requirements_for(db: Session, *, prof=None, manager=None,
             "proof_kind": c.get("proof_kind") or "screenshot",
             "examples": examples.get(td.id, []),
         })
-    total = sum(t["weight"] for t in tasks)
+    # Stable: the common tasks in catalog order, then each plant's own.
+    tasks.sort(key=lambda t: t["plants"][0]["id"] if t["plants"] else 0)
+    total = sum(t["weight"] for t in tasks if not t["plants"])
 
     # The day's filing window — the deadline a task without one of its own
     # falls back to. Imported lazily: routers.leaders imports this module.

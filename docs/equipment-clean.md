@@ -1008,3 +1008,42 @@ them — only the board's machine dialog showed them.
   ids (`setup`, `setup_dirty` — `equipment_clean_day._items`), and the person
   may read them (`equipment_setup.may_read` — whoever may read the machine's
   day). `pages/equipmentClean/parts.jsx` `Examples`.
+
+## A photo that does not show the equipment is never accepted (2026-12-25)
+
+The operator, with a round whose third frame was a grey blur: «there was some
+blurry images which were accepted. If the equipment is not visible do not
+accept it.»
+
+**Why they passed.** The model was asked ONE `checkable` for the whole
+sending and told to judge the photos together («a part that no photo shows is
+simply not judged»), so two sharp photos carried a third that showed nothing:
+the round read «clean» on what the two showed.
+
+**The rule now** (`services/equipment_clean.py`):
+
+- The model looks at each photo ON ITS OWN and lists, by number, every one the
+  equipment cannot be seen in (`discard`, a schema key between `checkable` and
+  `equipment`) — so blurred, dark or covered that the equipment and its parts
+  cannot be made out, or with no equipment in the frame at all (a stray shot
+  of a wall or the floor among the three). A photo is NOT listed for being a
+  little soft, for showing the whole machine from a distance (the page's own
+  shooting rule asks for exactly that) or for showing one side or one part:
+  the bar is the operator's «not visible», not «not perfect». A sending where
+  nothing is close or lit enough to grade is still the set-level `checkable`.
+- The platform decides: **one listed photo makes the sending `unreadable`**
+  (`verdict`, `clean_discard`) — status «unclear», take the photos again; the
+  page's and the bot's «unclear» words already say so, and the model's reason
+  names the photo first.
+- Dirt seen in the other photos still reads «dirty» (flags `unreadable` +
+  `dirty`), so neither setup set registers a blur as the machine's reference
+  (`setup_ok`), the unclean one included.
+- An answer stored before the question was asked lists none and is judged as
+  it was. **Nothing is re-read**: a round already accepted stays accepted — the
+  stored verdict keeps neither the model's raw answer nor `checkable`.
+
+**Its cost, said once**: an «unclear» first sending fails its round like a
+dirty one («Clean on first try, on time»), so a photo wrongly called unseen
+costs a round. How the production model draws the line was NOT measured from
+here — the bench («Uskuna tozaligi — sinov», «Bitta uskuna», two sharp photos
+and a blurred one) is where it is tried.
