@@ -199,7 +199,7 @@ export default function Kaizen() {
                   {stands.length > 0 && <div className="space-y-2.5 pt-1"><SplitBar parts={stands} height={8} /><SplitLegend parts={stands} /></div>}
                 </StatTile>
               </div>
-              <StatTile {...tile("overdue", fill(T.tile.longest, { n: longest }))} />
+              <StatTile {...tile("overdue", longest > 0 ? fill(T.tile.longest, { n: longest }) : undefined)} />
               <StatTile {...tile("needs attention", [why("rework") && fill(T.tile.sentBack, { n: why("rework") }), why("earlier_phase") && fill(T.tile.earlier, { n: why("earlier_phase") })].filter(Boolean).join(" · "))} />
               <StatTile {...tile("ready")} />
             </div>
