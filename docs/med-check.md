@@ -255,10 +255,10 @@ its days without a check; a row opens the level below it.
 first build: «I want this actual design you showed me in the platform … use
 our data, but I meant the design itself, the template». So the four screens
 (three since «Klinika rejasi» went) follow the canvas artifact's composition with the platform's templates and
-real data: tiles as `MedTile` (a sentence-case label with a status dot, a
+real data: tiles as `MedTile` (since 2026-12-24 the shared `ui/StatTile.jsx` under its old name; a sentence-case label with a status dot, a
 34px figure and its unit, a note; pressable on «Xodimlar», where each filters
 the list; on a phone the compact row of three — number over label), cell codes
-as chips (`CodeChip`), soft-tinted initials (`MedAvatar`'s `fallback`), card
+as chips (`CodeChip`), soft-tinted initials (`MedAvatar`, since 2026-12-24 `ProfileAvatar soft`), card
 heads as `SectionHead flush` (no rule under them), the date line with the gold
 «Qanday hisoblanadi?» above the register's toolbar, and «Tahlil»'s ranking as
 `RankRow` rows with a `note` and a `tail`, headed by `RankHead`. «Bugun» is the

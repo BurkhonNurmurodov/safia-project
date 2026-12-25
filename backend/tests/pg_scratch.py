@@ -26,7 +26,13 @@ class ScratchDB:
         self.name = f"safia_t_{uuid.uuid4().hex[:10]}"
         self._admin = create_engine(server, isolation_level="AUTOCOMMIT")
         with self._admin.connect() as c:
-            c.execute(text(f'CREATE DATABASE "{self.name}"'))
+            try:
+                # Production's lower() folds Cyrillic; a server whose ctype is C
+                # (Homebrew's default) does not, and «Не найдено» never matches.
+                c.execute(text(f'CREATE DATABASE "{self.name}" TEMPLATE template0 '
+                               "ENCODING 'UTF8' LC_CTYPE 'en_US.UTF-8'"))
+            except Exception:  # noqa: BLE001 — a server without that locale
+                c.execute(text(f'CREATE DATABASE "{self.name}"'))
         self.engine = create_engine(server.set(database=self.name))
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)

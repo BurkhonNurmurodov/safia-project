@@ -414,7 +414,7 @@ def standard(db: Session, shift: int) -> dict[int, SimpleNamespace]:
 
 def _clock_in_shift(shift: int, clock: str) -> bool:
     from app.services import leader_ai
-    lo, hi = leader_ai.shift_window(shift)
+    lo, hi = leader_ai.window_limit(shift)
     return lo <= clock <= hi if lo < hi else (clock >= lo or clock <= hi)
 
 

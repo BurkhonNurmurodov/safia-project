@@ -22,7 +22,7 @@ one, and /tasks, /id, /help in the group. Only where things live changed:
   a restart never repeats a message.
 - **When**: a job every minute (one copy, the jobs lock) sends the day's
   messages at the first tick after the send time.
-- **Notion** is read with the platform's ``NOTION_TOKEN`` (the Kaizen page's).
+- **Notion** is read with the platform's ``NOTION_TOKEN``.
 
 Nothing here writes to Notion.
 """
@@ -1100,13 +1100,13 @@ def own_notion_token() -> str:
 
 def notion_token() -> str:
     """The tab's own Notion token when one is saved, else the platform's
-    NOTION_TOKEN (the Kaizen page's). They are two integrations: on 2026-11-02
+    NOTION_TOKEN. They are two integrations: on 2026-11-02
     the platform's could not see the "Production" list and the bot's could."""
     own = own_notion_token()
     if own:
         return own
-    from app.services.notion_kaizen import _token
-    return _token()
+    from app.config import settings
+    return settings.notion_token or os.getenv("NOTION_TOKEN", "")
 
 
 def check_notion_token(token: str) -> None:

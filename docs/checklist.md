@@ -227,6 +227,28 @@ date bound).
   the score after a ruling (`routers/leaders._apply_overlays`) read it; the
   editor on `/panel/ltasks` still changes a weight for every day at once.
 
+## A shift-1 task window may close at 22:00 (`leader_ai.WINDOW_LIMIT`, 2026-12-24)
+
+Maxmurova's request: tasks №7, №10 and №13 «from 20:00 to 22:00». A window
+ending after the shift's close is refused on write (`window_fits_shift`, the
+27 Aug ruling), and shift 1 closes at 20:00, so the config page could not
+store it.
+
+- **`WINDOW_LIMIT = {1: "22:00"}`** is how late a task's OWN window may end;
+  `leader_ai.window_limit(shift)` is the pair every «does it fit» reader
+  measures against — `window_fits_shift`, the refusal's wording, the «Diqqat»
+  banner's hours and a shifted leader's own deadline
+  (`leader_shift._clock_in_shift`). Every other shift's limit is its own window.
+- **Shift 1's DEFAULT window stays 07:00–20:00** (`SHIFT_WINDOW[1]`): a task
+  with no hours of its own is judged exactly as before. Only a window somebody
+  types may now reach 22:00.
+- A shift-1 day is filed until 23:59, so a 22:00 window or deadline is never
+  clamped by `leader_close.closing_time`; the snapshot test
+  (`tests/shift_clock_golden.txt`) moved in seven lines, all shift 1 windows
+  ending 22:00, `fits False → True`.
+- The three tasks' own hours are CONFIG, set on `/panel/ltasks` from a day
+  («Vaqt o'zgarishi qaysi kundan»), never in code.
+
 ## Temporary task hours (`leader_temp_hours`, from 28 Sep 2026)
 
 From **2026-09-28** (the operator's request) a cell whose shift is moved for a

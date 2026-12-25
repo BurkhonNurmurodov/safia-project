@@ -44,6 +44,8 @@ import AiClearHistory from "../components/leaders/AiClearHistory";
 import { ReportPhoto, BotPhoto } from "../components/leaders/ProofPhoto";
 import { expectedLabel, reportState } from "../components/leaders/verifyState";
 import api from "../utils/api";
+import { taskNo } from "../utils/taskNo";
+import { factoryName } from "../context/FactoryContext";
 import { useAuth } from "../context/AuthContext";
 import { useExam } from "../context/ExamContext";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
@@ -3029,6 +3031,23 @@ export default function Leaders() {
     const offPerDay = new Array(winDays).fill(0);
     const offSeen = new Set();
     const slots = new Map();                             // "leader|date" → { i, tasks }
+    // A plant's OWN task (Almaty's three, Uchtepa's «Nuqsonlar» — `plants` on
+    // the common list) is owed by that plant's leaders alone. With every plant
+    // in view the totals above would charge it every OTHER plant's unreported
+    // days — Almaty's bars read 14% for a task its own leaders did. So the
+    // days are also kept per leader, and such a task is settled over its own
+    // people: its plant's roster, plus anybody whose form carried it.
+    const ownPlants = new Map((taskReq?.tasks || []).filter((t) => t.plants?.length)
+      .map((t) => [Number(t.id), new Set(t.plants.map((p) => p.id))]));
+    const plantOf = new Map((data?.roster || []).map((p) => [p.name, p.factory_id]));
+    const daysOf = new Map();                            // leader → days filed or not owed
+    const carriers = new Map();                          // own task → leaders whose form carried it
+    const mark = (L, i) => {
+      if (!ownPlants.size) return;
+      let s = daysOf.get(L);
+      if (!s) daysOf.set(L, (s = new Set()));
+      s.add(i);
+    };
     for (const r of filtered) {
       const L = r.leader;
       if (!L || L === "N/A") continue;
@@ -3041,7 +3060,7 @@ export default function Leaders() {
       // this block happens to count in.
       if (r.excluded) {
         const ok = `${L}|${d}`;
-        if (!offSeen.has(ok)) { offSeen.add(ok); offPerDay[i]++; }
+        if (!offSeen.has(ok)) { offSeen.add(ok); offPerDay[i]++; mark(L, i); }
         continue;
       }
       // Voided by the submission window: no slot, so every question counts this
@@ -3050,11 +3069,15 @@ export default function Leaders() {
       if (r.rejected) continue;
       const k = `${L}|${d}`;
       let s = slots.get(k);
-      if (!s) { slots.set(k, (s = { i, tasks: new Map() })); filedPerDay[i]++; }
+      if (!s) { slots.set(k, (s = { i, tasks: new Map() })); filedPerDay[i]++; mark(L, i); }
       for (const tk of r.tasks || []) {
         const id = Number(tk.id);
         if (!Number.isFinite(id)) continue;
         onForm.add(id);                                  // keeps its axis slot either way
+        if (ownPlants.has(id)) {
+          if (!carriers.has(id)) carriers.set(id, new Set());
+          carriers.get(id).add(L);
+        }
         if (tk.answered === false) continue;
         const a = s.tasks.get(id) || { done: 0, n: 0 };
         a.n++; if (effDone(tk)) a.done++;
@@ -3090,7 +3113,7 @@ export default function Leaders() {
         // with a real slot is a day somebody was measured on, and a pair
         // already in `offSeen` would otherwise be subtracted twice.
         if (slots.has(k) || offSeen.has(k)) continue;
-        offSeen.add(k); offPerDay[i]++;
+        offSeen.add(k); offPerDay[i]++; mark(L, i);
       }
     }
     // suffix[i] = slots filed on day i or later, to turn "days owed from day i"
@@ -3115,18 +3138,41 @@ export default function Leaders() {
     return [...onForm].sort((a, b) => a - b).map((id) => {
       const t = acc.get(id);
       if (!t) return { id, asked: 0, rate: null };       // on the form, answered by nobody
-      const missed = Math.max(
-        0, nL * (winDays - t.first) - suffix[t.first] - offSuffix[t.first]);
+      const own = ownPlants.get(id);
+      let missed = 0;
+      if (own) {
+        for (const L of leaders) {
+          if (!own.has(plantOf.get(L)) && !carriers.get(id)?.has(L)) continue;
+          const seen = daysOf.get(L);
+          for (let i = t.first; i < winDays; i++) if (!seen?.has(i)) missed++;
+        }
+      } else {
+        missed = Math.max(
+          0, nL * (winDays - t.first) - suffix[t.first] - offSuffix[t.first]);
+      }
       const owed = t.asked + missed;
       return { id, asked: t.asked, rate: owed ? Math.round((t.done / owed) * 100) : null };
     });
-  }, [filtered, scoreWin, cutLeaders, startLeaders, foldLeaders]);
+  }, [filtered, scoreWin, cutLeaders, startLeaders, foldLeaders, taskReq, data]);
 
   // Every question on the form keeps its slot on the axis, but one nobody has
   // answered plots as null — an empty space under its label, not a 0% bar. A 0%
   // bar would read as "the leaders never do this", when in truth they were never
   // asked, and it would take the worst-task card on no evidence.
   const chartTasks = taskStats;
+  // A task is PRINTED by its number (`taskNo`), never its id. Two plants' own
+  // tasks may share one — Almaty's 14 beside Uchtepa's «Nuqsonlar» with every
+  // plant in view — and only then each carries its plant: «T14·A», «T14·U».
+  // The plant rides on the common list (`requirements` → `plants`).
+  const taskPlant = (id) => {
+    const no = Number(taskNo(id));
+    if (!chartTasks.some((t) => String(t.id) !== String(id) && Number(taskNo(t.id)) === no)) return null;
+    return (taskReq?.tasks || []).find((t) => Number(t.id) === Number(id))?.plants?.[0] || null;
+  };
+  const taskCode = (id) => {
+    const p = taskPlant(id);
+    return `T${taskNo(id)}${p?.code ? `·${p.code[0].toUpperCase()}` : ""}`;
+  };
 
   // Trend series — daily points for short windows; aggregates into weekly /
   // monthly buckets as the span grows so the date axis stays readable.
@@ -3675,13 +3721,14 @@ export default function Leaders() {
     // bar — and Apex's own axis chip, which only ever repeats that number, is
     // off: the hover below is where the question is NAMED, and two tooltips
     // saying the same nothing is what sent the reader looking for a name.
-    xaxis: { categories: chartTasks.map((t) => `T${t.id}`), labels: axisLabel, axisBorder: { show: false }, axisTicks: { show: false }, tooltip: { enabled: false } },
+    xaxis: { categories: chartTasks.map((t) => taskCode(t.id)), labels: axisLabel, axisBorder: { show: false }, axisTicks: { show: false }, tooltip: { enabled: false } },
     yaxis: { min: 0, max: 100, tickAmount: 4, labels: axisLabel },
     tooltip: { custom: ({ dataPointIndex }) => {
       const t = chartTasks[dataPointIndex];
       // The task's own name, and the number only for a question nothing on the
       // platform has a name for — an empty title says less than «T4» did.
-      const label = taskName(t.id) || `${T.task} ${t.id}`;
+      const label = [taskName(t.id) || `${T.task} ${taskNo(t.id)}`, factoryName(taskPlant(t.id), lang)]
+        .filter(Boolean).join(" · ");
       if (t.rate == null) return tipHTML(label, T.notAsked, "#94a3b8", true);
       return tipHTML(label, `${t.rate}%`, scoreColor(t.rate), true);
     } },
@@ -4127,10 +4174,10 @@ export default function Leaders() {
             at all. */}
         <StatCard label={T.lowTask} icon={AlertTriangle} loading={showLoading}
           tip={hasData && insights.lowTask
-            ? [`T${insights.lowTask.id}`, taskDetail(insights.lowTask.id, lang).n]
+            ? [taskCode(insights.lowTask.id), taskDetail(insights.lowTask.id, lang).n]
                 .filter(Boolean).join(": ")
             : T.tipLowTask}
-          value={hasData && insights.lowTask ? `T${insights.lowTask.id}` : "—"}
+          value={hasData && insights.lowTask ? taskCode(insights.lowTask.id) : "—"}
           badge={hasData && insights.lowTask ? `${insights.lowTask.val}%` : null}
           badgeColor={hasData && insights.lowTask ? scoreColor(insights.lowTask.val) : "var(--text-4)"} />
 

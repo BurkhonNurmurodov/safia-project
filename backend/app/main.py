@@ -630,6 +630,8 @@ async def lifespan(app: FastAPI):
     later(task4_card_list_dec17)                # 17 Dec: the same, re-judged on Tasker's own card list (once)
     from app.startup import camera_clock_rejudge_dec24
     later(camera_clock_rejudge_dec24)           # 24 Dec: camera proofs stamped at the day's first second, re-judged by arrival (once)
+    from app.startup import camera_clock_notify_dec25
+    later(camera_clock_notify_dec25)            # 25 Dec: the leaders whose task counts again are told (once)
     from app.startup import sap_qty_suvonov_off
     later(sap_qty_suvonov_off)                  # 8 Dec: Suvonov's ПЛАН typed by hand again, from 8 Dec (once)
     from app.startup import sap_qty_suvonov_dec09
@@ -1034,6 +1036,10 @@ async def lifespan(app: FastAPI):
     # (mirrored in passenger_wsgi.py).
     from app.services.attest_sync import register_jobs as register_attest_jobs
     run(register_attest_jobs)
+    # The Kaizen app's projects, read hourly at :40 and after boot (mirrored in
+    # passenger_wsgi.py).
+    from app.services.kaizen_app import register_jobs as register_kaizen_app_jobs
+    run(register_kaizen_app_jobs)
     # The Hub task sync: our nightly pull of the Hub's tasks at 03:00
     # (mirrored in passenger_wsgi.py).
     from app.services.hub_engine import register_jobs as register_hub_jobs
@@ -2105,6 +2111,9 @@ app.include_router(hub_tasks_router.router)
 # learn.safiabakery.uz's factory attestation scores and a connection test.
 from app.routers import learn_attest as learn_attest_router  # noqa: E402
 app.include_router(learn_attest_router.router)
+# «Kaizen ilovasi» (/panel/kaizen, docs/kaizen.md): the key to safia-kaizen.uz.
+from app.routers import kaizen_app as kaizen_app_router  # noqa: E402
+app.include_router(kaizen_app_router.router)
 from app.routers import attestation as attestation_router  # noqa: E402
 app.include_router(attestation_router.router)
 # «Texnolog chaqirish» (docs/technologists.md): a leader calls a technologist

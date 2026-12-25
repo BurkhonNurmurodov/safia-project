@@ -24,6 +24,9 @@ final class Texts {
     static final int PUSH_PUBLIC = 13;
     /** The nine notification categories (Push.CATS order), naming the channels. */
     static final int CAT_FIRST = 14;
+    /** The page engine keeps stopping (MainActivity.rebuildOrStop). */
+    static final int ENGINE_STOPPED = 23;
+    static final int RETRY = 24;
 
     private static final String[] UZ = {
             "Yuklab olindi: %s",
@@ -49,6 +52,8 @@ final class Texts {
             "Kutishlar (ojidaniya)",
             "Ta'lim va imtihon",
             "Boshqa xabarlar",
+            "Telefon xotirasi yetmayotgan bo'lishi mumkin: sahifa bir necha marta to'xtab qoldi. Boshqa ilovalarni yoping va qayta urinib ko'ring.",
+            "Qayta urinish",
     };
     private static final String[] UZ_CYRL = {
             "Юклаб олинди: %s",
@@ -74,6 +79,8 @@ final class Texts {
             "Кутишлар (ожидания)",
             "Таълим ва имтиҳон",
             "Бошқа хабарлар",
+            "Телефон хотираси етмаётган бўлиши мумкин: саҳифа бир неча марта тўхтаб қолди. Бошқа иловаларни ёпинг ва қайта уриниб кўринг.",
+            "Қайта уриниш",
     };
     private static final String[] RU = {
             "Загружено: %s",
@@ -99,6 +106,8 @@ final class Texts {
             "Ожидания",
             "Обучение и экзамен",
             "Прочее",
+            "Возможно, телефону не хватает памяти: страница остановилась несколько раз. Закройте другие приложения и попробуйте снова.",
+            "Попробовать снова",
     };
     private static final String[] EN = {
             "Downloaded: %s",
@@ -124,6 +133,8 @@ final class Texts {
             "Waiting time (ojidaniya)",
             "Learning and exams",
             "Other",
+            "The phone may be low on memory: the page stopped several times. Close other apps and try again.",
+            "Try again",
     };
 
     private Texts() {

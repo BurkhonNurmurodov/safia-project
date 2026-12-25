@@ -1,8 +1,8 @@
 """A guest's position on Verifix IS their special role, grouped by department
 (`services/vfx_roles.py`, 2026-12-23): made, followed and withdrawn by the
 sync; its capabilities an admin's; a name alone opens nothing. A cause owner
-is placed the same way, and a DEPARTMENT gives its own set to everybody
-holding a position in it."""
+and a top-manager are placed the same way, and a DEPARTMENT gives its own set
+to everybody holding a position in it."""
 from __future__ import annotations
 
 import copy
@@ -159,6 +159,40 @@ class VfxRoles(unittest.TestCase):
         self.assertIn("page.view.cells", caps_for_profile(self.db, f"idle-owner:{tied.id}"))
         self.assertEqual(special_roles.called(special_roles.names_by_profile(self.db)[f"idle-owner:{tied.id}"]),
                          ["Ассистент"])
+
+    def test_a_top_manager_is_placed_like_a_guest(self):
+        from app.capabilities import caps_for_profile
+        from app.models import RoleProfile
+        from app.services import special_roles, vfx_roles
+        tied = RoleProfile(role="top-manager", name="Ravshan Karimov", vfx_employee_id="4")
+        named = RoleProfile(role="top-manager", name="Dilshod Aliyev")          # by name
+        lost = RoleProfile(role="top-manager", name="Nobody Known")
+        self.db.add_all([tied, named, lost])
+        self.db.commit()
+        tk, nk, lk = (f"top-manager:{p.id}" for p in (tied, named, lost))
+        self.org["jobs"]["j3"] = {"id": "j3", "name": "Директор по производству"}
+        self.org["emps"]["4"] = _emp("4", "KARIMOV RAVSHAN", job="j3", div="d2", unit="d2")
+        self.org["emps"]["5"] = _emp("5", "ALIYEV DILSHOD", job="j3", div="d2", unit="d2")
+        got = self._roles()
+        boss = next(r for r in got["roles"]
+                    if (r["dept"], r["name"]) == ("Отдел CAPEX", "Директор по производству"))
+        self.assertEqual(sorted((m["profile_key"], m["role"], bool(m["by_name"])) for m in boss["members"]),
+                         sorted([(tk, "top-manager", False), (nk, "top-manager", True)]))
+        self.assertIn((lk, "top-manager", "not_found"),
+                      [(w["profile_key"], w["role"], w["why"]) for w in got["without"]])
+        # the role only ADDS to the top-manager's own: a right the role lacks
+        self.assertNotIn("equipment.setup", caps_for_profile(self.db, tk))
+        own = set(caps_for_profile(self.db, tk))
+        self._edit(boss["id"], {"equipment.setup": "all"})
+        self.assertEqual(set(caps_for_profile(self.db, tk)) - own, {"equipment.setup"})
+        self.assertNotIn("equipment.setup", caps_for_profile(self.db, nk))      # a name alone
+        self.assertEqual(special_roles.called(special_roles.names_by_profile(self.db)[tk]),
+                         ["Директор по производству"])
+        # the department's set reaches them too, and the tie's check counts both
+        self._dept("d2", {"page.view.skus": "all"})
+        self.assertEqual(vfx_roles.caps_with_tie(self.db, tied.id),
+                         {"equipment.setup": "all", "page.view.skus": "all"})
+        self.assertEqual(vfx_roles.caps_with_tie(self.db, named.id), {})        # not tied: nothing to hand
 
     def test_a_department_gives_everybody_in_it(self):
         from app.capabilities import caps_for_profile

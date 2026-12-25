@@ -102,6 +102,8 @@ def list_setup_times(
     A row linked to a manager unit speaks that unit's live name/shift; unlinked
     rows keep their stored free-text supervisor name."""
     managers = {m.id: m for m in db.query(Manager).filter(Manager.archived.is_(False)).all()}
+    from app.routers import production
+    service = production._service_unit_ids(db)
     rows = db.query(SetupTime).order_by(SetupTime.id).all()
 
     # The free-text `cell` column holds Verifix cell codes; resolve each against
@@ -145,8 +147,11 @@ def list_setup_times(
 
     return {
         "can_edit": page_admin(db, payload, PAGE),
+        # the form's picker: no service unit (`production._service_unit_ids`) —
+        # `managers` itself still names every stored row
         "supervisors": sorted(
-            ({"id": m.id, "name": m.name, "shift": m.shift} for m in managers.values()),
+            ({"id": m.id, "name": m.name, "shift": m.shift} for m in managers.values()
+             if m.id not in service),
             key=lambda m: m["name"],
         ),
         "cells": cell_opts,

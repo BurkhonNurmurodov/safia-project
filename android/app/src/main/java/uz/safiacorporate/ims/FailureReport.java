@@ -1,5 +1,6 @@
 package uz.safiacorporate.ims;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -91,6 +92,18 @@ final class FailureReport {
         StringWriter w = new StringWriter();
         error.printStackTrace(new PrintWriter(w));
         return w.toString();
+    }
+
+    /** The phone's memory as it is now — read just AFTER the engine stopped, which itself freed some. */
+    static String memory(Context context) {
+        try {
+            ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+            ((ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);
+            return "memory: " + (m.availMem >> 20) + " MB free of " + (m.totalMem >> 20)
+                    + " MB · low=" + m.lowMemory + " (below " + (m.threshold >> 20) + " MB)";
+        } catch (Throwable e) {
+            return "memory: unknown";
+        }
     }
 
     private static void deliver(Context app, String body) {

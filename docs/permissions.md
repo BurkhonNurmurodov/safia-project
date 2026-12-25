@@ -347,6 +347,70 @@ shipped.
   the role itself, its pages and the categories they answer for stay the cause
   owner's.
 
+## The groups of «Maxsus rollar» fold, closed at first (2026-12-25)
+
+The operator, over a tab that had grown to 34 people under a dozen
+departments: «Departments should be collapsable and at first they should be
+collapsed».
+
+- **Every group row folds its group** — a department, «Qo'lda yaratilgan» and
+  the profiles Verifix gives no position alike: the row's name is a button
+  with a turning chevron (`aria-expanded`), and a press anywhere else on the
+  row does the same — «Vakolatlar» excepted, which still opens the
+  department's permissions without opening the group.
+- **Closed at first**: the tab opens as the list of groups, each with its
+  people count (and a department's permissions count). Nothing is stored — a
+  fresh visit or a reload starts closed again.
+- **Back returns to the list as it was left**: «Ochish» leaves for a profile
+  page, so the opened groups are kept in memory per HISTORY ENTRY
+  (`OPEN_BY_ENTRY`, keyed by the router's `location.key`) — never in
+  localStorage, which would break «closed at first».
+- **A search opens what it found**: with text in the box every group holding a
+  hit stands open (the chip beside a profile's name on the other tabs searches
+  its role here, so it lands on an open group). A group folded by hand during
+  the search is forgotten with the next keystroke; clearing the box returns
+  the groups the person had opened themselves.
+- **The header does not move when a group opens**: with every group closed no
+  row fills the narrow columns, so the name column takes the leftover width
+  (`w-full` on its header) and the other two carry a minimum — otherwise the
+  browser re-divided the columns the moment the first group opened.
+- Frontend only (`pages/admin/SpecialRoles.jsx`); the answer of
+  `GET /admin/special-roles` is unchanged.
+
+## Top-managers placed from Verifix (2026-12-25)
+
+The operator, two days after the guests and the cause owners: «Top
+Managementga ham Mexmonlarga qilganingdek Special role berib chiq Verifix
+orqali». `vfx_roles.ROLES` = guest · idle-owner · **top-manager** — one more
+entry, nothing else new.
+
+- A top-manager's Verifix position is their special role under its department,
+  by their tie (`role_profiles.vfx_employee_id`, kept on «Verifix sinxron») or
+  — listed, opening nothing — by name; a top-manager Verifix gives no position
+  stands in the list that closes the tab, with why and their own role in its
+  column.
+- **It only ADDS.** The role is made with no capabilities, so the day it
+  appears nobody's rights move; what an admin ticks on it — or on its
+  DEPARTMENT — comes on top of what the top-manager role opens, by the one seam
+  (`special_roles.by_profile`). A plant lock still holds: for a top-manager
+  pinned to one plant (`role_profiles.factory_id`) a capability at «all» reads
+  as their plant's units (`capabilities._bounded`), whoever gave it.
+- **A department that already gives something gives it to them too**, from the
+  first sync that places them — that is the department rule, and each such
+  arrival is a «Jurnal» row (`identity.special_member_set`).
+- They are CALLED by the position from then on wherever a special role names a
+  profile (header, switcher, profile chip, the Profiles tabs) —
+  `special_roles.called` prints the Verifix position ahead of a hand-made
+  role's name; a hand-made role they hold keeps its capabilities.
+- Nothing is run once: the next sync (10 minutes, or the tab being read)
+  writes them. Tying one is refused to a non-admin who does not hold what the
+  position and its department carry (`verifix_sync._tie_within`), as for the
+  other two.
+- Shift-managers, brigadirs, leaders and admins are NOT in `ROLES` — nobody
+  asked, and a brigadir's or a leader's place is their unit and cells, not a
+  position. `tests/test_vfx_roles.py`
+  (`test_a_top_manager_is_placed_like_a_guest`) pins it.
+
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «a leader deletes no concern at all» — an identity rule in `routers/concerns.py` `may_delete`; no grant (`page.admin.concerns` included) reopens it. md+ is unchanged.

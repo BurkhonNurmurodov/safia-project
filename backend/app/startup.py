@@ -16946,6 +16946,97 @@ def camera_clock_rejudge_dec24() -> None:
                              "rasm ustidagi yozuv o'zgarmadi. Liderlarga xabar yuborilmadi.")])
 
 
+# 25 Dec — the operator, shown what the re-judge above did: «Notify the
+# leaders». One notice per task that COUNTS again (`leader_proof_clock_restored`
+# — the bell row and a Telegram message, in each holder's language), read off
+# the re-judge's own flag row, so it tells exactly the people it changed
+# something for. A proof whose date reason went but which the AI still refuses
+# is not announced as restored, and neither is one that is no longer `ok` by
+# the time this runs. The flag is written FIRST: a message sent twice is worse
+# than one the report below names as not sent. Once.
+CAMERA_CLOCK_NOTIFY_FLAG = "oneshot:camera_clock_notify_dec25"
+CAMERA_CLOCK_NOTICE = "leader_proof_clock_restored"
+
+
+def camera_clock_notify_dec25() -> None:
+    import json
+
+    from app.identity import profile_key
+    from app.models import LeaderAiReview, LeaderTaskDef
+    from app.routers.staff import notify_profile
+    from app.services import leader_auto, leader_tasks, proof_clock_fix as fix
+
+    title = "Kamera soati: vazifasi hisobga qaytgan liderlarga xabar"
+    db = SessionLocal()
+    claimed = False
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                   {"k": CAMERA_CLOCK_NOTIFY_FLAG})
+        if db.query(AppSetting).filter_by(key=CAMERA_CLOCK_NOTIFY_FLAG).first():
+            db.rollback()
+            return
+        src = db.query(AppSetting).filter_by(key=CAMERA_CLOCK_FLAG).first()
+        if src is None:               # the re-judge has not run here — nothing to tell yet
+            db.rollback()
+            return
+        plan, seen, stale = [], set(), 0
+        for r in json.loads(src.value).get("rows") or []:
+            if r.get("state") != fix.CLEARED or not r.get("ref") or r["ref"] in seen:
+                continue
+            seen.add(r["ref"])
+            rev = db.query(LeaderAiReview).filter_by(ref=r["ref"]).first()
+            if rev is None or rev.status != "ok" or rev.resolution == "rejected":
+                stale += 1            # moved since — «counts again» would be untrue
+                continue
+            plan.append({
+                "ref": r["ref"], "leader_id": int(r["leader_id"]), "leader": r.get("leader"),
+                "day": r["day"], "task": int(r["task"]), "time": fix.hm(r["now"]),
+                # named as the leaders' daily checklist notices name it
+                "name": leader_auto._task_name(db.get(LeaderTaskDef, int(r["task"])))})
+        db.add(AppSetting(key=CAMERA_CLOCK_NOTIFY_FLAG, value=json.dumps(
+            {"at": datetime.now(timezone.utc).isoformat(), "to": plan, "stale": stale},
+            ensure_ascii=False)))
+        db.commit()
+        claimed = True
+
+        rows, failed = [], 0
+        for n in plan:
+            who = " ".join(str(n["leader"] or f"#{n['leader_id']}").split()[:2])
+            line = f"{n['day'][8:]}.{n['day'][5:7]} · №{leader_tasks.task_no(n['task'])}"
+            try:
+                got = notify_profile(
+                    db, profile_key("leader", n["leader_id"]), CAMERA_CLOCK_NOTICE,
+                    {"task": n["name"], "date": n["day"], "time": n["time"]},
+                    type="success",
+                    subject=("checklist", f"{n['leader_id']}:{n['day']}:{n['task']}"))
+                db.commit()
+                rows.append(("✅" if got else "🔔", who,
+                             line + ("" if got else " — faqat qo'ng'iroqchada (Telegram yo'q yoki o'chirilgan)")))
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                failed += 1
+                rows.append(("⛔", who, f"{line} — yuborilmadi: {str(exc)[:80]}"))
+        if stale:
+            rows.append(("➖", "Baho o'zgargan — xabar yuborilmadi", f"{stale} ta"))
+        people = len({n["leader_id"] for n in plan})
+        print(f"[startup] {CAMERA_CLOCK_NOTIFY_FLAG}: {len(plan) - failed} notices to {people} leaders, "
+              f"{failed} failed, {stale} stale")
+        _dm_report("warn" if failed else "ok", title,
+                   status=f"{len(plan) - failed} ta xabar · {people} lider",
+                   rows=rows or [("➖", "Hech kim", "hisobga qaytgan vazifa topilmadi")],
+                   notes=[("ℹ️", "Har bir hisobga qaytgan vazifa uchun bitta xabar: qo'ng'iroqchada va "
+                                 "Telegramda, liderning o'z tilida. Sana sababi olib tashlangan, lekin "
+                                 "boshqa sabab bilan rad etilgan vazifalar haqida xabar yuborilmadi.")])
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] {CAMERA_CLOCK_NOTIFY_FLAG} failed: {exc}")
+        # Once the flag is written nothing is sent again — say so, not «retried».
+        _dm_report("fail", title, error=exc,
+                   status="Xabarlar to'liq yuborilmadi — qayta yuborilmaydi" if claimed else None)
+    finally:
+        db.close()
+
+
 # 26 Nov, 23:00 — minutes after the copy above: «remove the plan and odam soni
 # from them» for five supervisors. Takes back ONLY what the 26 → 27 copy wrote
 # for their units: a 27 Nov row the copy's own transaction stamped (its

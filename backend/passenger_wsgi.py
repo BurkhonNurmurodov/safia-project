@@ -570,6 +570,8 @@ try:
     task4_card_list_dec17()                   # 17 Dec: the same, re-judged on Tasker's own card list (once)
     from app.startup import camera_clock_rejudge_dec24
     camera_clock_rejudge_dec24()              # 24 Dec: camera proofs stamped at the day's first second, re-judged by arrival (once)
+    from app.startup import camera_clock_notify_dec25
+    camera_clock_notify_dec25()               # 25 Dec: the leaders whose task counts again are told (once)
     from app.startup import sap_qty_suvonov_off
     sap_qty_suvonov_off()                     # 8 Dec: Suvonov's ПЛАН typed by hand again (once)
     from app.startup import sap_qty_suvonov_dec09
@@ -1197,6 +1199,9 @@ try:
     # «Attestatsiya»: learn's scores, hourly (mirrors main.py).
     from app.services.attest_sync import register_jobs as register_attest_jobs
     register_attest_jobs()
+    # The Kaizen app's projects: hourly at :40 and after boot (mirrors main.py).
+    from app.services.kaizen_app import register_jobs as register_kaizen_app_jobs
+    register_kaizen_app_jobs()
     from app.services.hub_engine import register_jobs as register_hub_jobs
     register_hub_jobs()
     from app.services.verifix_month_kinds import register_jobs as register_vfx_month_jobs

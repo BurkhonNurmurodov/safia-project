@@ -381,3 +381,41 @@ leader files, reads and argues their checklist on the web, one day at a time —
 ## On a phone (2026-11-20)
 
 See `docs/leader-phone.md` — «Bugun» (the Chek-list tab) and «Natijam» (the Monitoring tab) on a LEADER's phone, the URL as the view, the count under the score (C3) and the task sheet opening on its photo action. md+ is unchanged.
+
+## «Vazifalar» with nothing picked lists each plant's own tasks too (2026-12-25)
+
+The operator, on a list that ended at T13: «Why you didn't add T14?» — task 14
+(«Nuqsonlarni kiritish», `docs/defects.md`) was there, but it is switched on per
+Uchtepa brigade and OFF for the platform, and the view an admin opens with no
+brigadir picked («Umumiy standart») listed only what is on for everybody.
+Their choice: «List plant-only tasks with nothing picked, labelled by plant,
+outside the total».
+
+- `leader_tasks.requirements_for`, the GLOBAL level only: a task off for the
+  platform and on in some plant — by a unit's row or one leader's
+  (`own_plants`) — is listed with `plants`, AFTER the common tasks and grouped
+  by plant. `total_weight` is the common tasks' alone, and so is the tab's
+  count. A unit's or a leader's own list is unchanged and carries no plant.
+- The card names the plant beside its title and prints its points without a
+  share of the total — and NO hours: the photo window and the closing hour on
+  that view are the viewed shift's, while the task's real ones are its
+  brigades' (Almaty's own clock, each Uchtepa brigade's check hour). A plant
+  picked in the page's filter keeps only that plant's own tasks (`inFactory`).
+- **Two cards may read «T14» there** — Almaty's own 14 and Uchtepa's
+  «Nuqsonlar» (id 17, printed 14, `taskNo`): the plant label is what tells them
+  apart. The same day the tab's cards began printing `taskNo(id)`; until then
+  the Uchtepa card read «T17».
+- The Monitoring chart's axis and its «lowest task» card print the number
+  too (`taskCode` in `pages/Leaders.jsx`, the same day): «T14» alone, and
+  «T14·A» / «T14·U» — the plant's first letter, its name in the hover — only
+  while both plants' 14 are on the chart, which is with every plant in view.
+- **A plant's own task is owed by that plant's leaders alone** (the same
+  day). The bars charged every task the unreported days of EVERY leader in
+  view, so with all plants on the chart Almaty's three read 14 % for tasks its
+  own leader had done on 5 days of 7 (71 % in her own view). `taskStats` now
+  settles a task that carries `plants` over its own people — the roster's
+  leaders of that plant (`factory_id` on every roster entry of
+  `GET /api/leaders`) plus anybody whose form carried it; the common tasks are
+  counted as before. Within a plant it stays the page's approximation: a
+  leader of a brigade that does not have the task still owes it on a day they
+  reported nothing.

@@ -259,13 +259,28 @@ def _shift_manager_units(payload: dict, db: Session) -> list[int]:
     return shift_scope.unit_ids(db, payload.get("role_id"))
 
 
-def _configured_manager_ids(db: Session) -> set[int]:
+def _configured_manager_ids(db: Session, among=None) -> set[int]:
     """Managers whose ABC production is set up — they have a catalog (pp_products)
     or at least one uploaded daily snapshot (pp_daily). Only these have a
-    meaningful dashboard, so they are the only units offered in the picker."""
-    ids = {m for (m,) in db.query(PPProduct.manager_id).distinct()}
-    ids |= {m for (m,) in db.query(PPDaily.manager_id).distinct()}
+    meaningful dashboard, so they are the only units offered in the picker.
+    `among` (a few unit ids) asks about those units alone."""
+    cat, day = db.query(PPProduct.manager_id), db.query(PPDaily.manager_id)
+    if among is not None:
+        cat = cat.filter(PPProduct.manager_id.in_(among))
+        day = day.filter(PPDaily.manager_id.in_(among))
+    ids = {m for (m,) in cat.distinct()}
+    ids |= {m for (m,) in day.distinct()}
     return ids
+
+
+def _service_unit_ids(db: Session) -> set[int]:
+    """The SERVICE units: загрузка switched off AND no production set up — the
+    Verifix-made supply / kitchen / washing / cold-room brigadirs. They stay on
+    KPIs and cells; a workload page leaves them out (2026-12-25). Almaty is off
+    too but keeps a catalog, so it is not one; both conditions are asked so a
+    counted unit with no catalog yet is never hidden."""
+    off = {m for (m,) in db.query(Manager.id).filter(Manager.zagruzka_on.is_(False))}
+    return off - _configured_manager_ids(db, among=off) if off else set()
 
 
 def _autofill_off_ids(db: Session) -> set[int]:
@@ -6808,7 +6823,8 @@ def _call_rows(db: Session, target: date, capacity_pct: float,
     mq = db.query(Manager).filter(Manager.archived.is_(False))
     if shift is not None:
         mq = mq.filter(Manager.shift == shift)
-    managers = mq.all()
+    service = _service_unit_ids(db)      # no production → no forecast to call on
+    managers = [m for m in mq.all() if m.id not in service]
     ids = [m.id for m in managers]
     # claimed supervisor profiles → a Telegram DM can actually reach someone
     claimed = {

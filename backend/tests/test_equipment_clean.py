@@ -198,6 +198,31 @@ class VerdictTest(unittest.TestCase):
             v = ec.verdict(answer)
             self.assertEqual((v.status, v.flags), ("unclear", ["unreadable"]), answer)
 
+    def test_a_photo_that_does_not_show_the_equipment_is_never_accepted(self):
+        """2026-12-25, the operator on a round passed with a blurred frame among
+        its three: «If the equipment is not visible do not accept it.» One
+        photo listed fails the sending, whatever the others show."""
+        v = ec.verdict(_answer(discard=["3"]), photos=3)
+        self.assertEqual((v.status, v.flags), ("unclear", ["unreadable"]))
+        # dirt seen in the others still reads dirty
+        v = ec.verdict(_answer(level="dirty", discard=["PHOTO TO JUDGE 3/3"]), photos=3)
+        self.assertEqual((v.status, v.flags), ("dirty", ["unreadable", "dirty"]))
+        # neither setup set registers a blur as the machine's reference
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same", discard=["1"]),
+                                                mode="setup", photos=3)))
+        self.assertFalse(ec.setup_ok(ec.verdict(_answer(alike="same", level="dirty", discard=["2/3"]),
+                                                mode="setup", kind="dirty", photos=3), "dirty"))
+        # nothing listed, a number no photo carries, an answer from before the question
+        for answer in (_answer(discard=[]), _answer(discard=["7", "0", "none", None]), _answer()):
+            self.assertEqual(ec.verdict(answer, photos=3).flags, [], answer)
+        self.assertEqual(ec.clean_discard(["3", "3/3", "1", 2, "x"], 3), [1, 2, 3])
+        # asked per photo, and of one photo too
+        self.assertIn("ON ITS OWN", ec.prompt(n_images=3))
+        self.assertIn("«3» for «PHOTO TO JUDGE 3/3»", ec.prompt(n_images=3, machine=3, dirty=3, mode="match"))
+        self.assertIn("«1» for «PHOTO TO JUDGE 1/1»", ec.prompt(n_images=1))
+        self.assertIn("discard", ec.SCHEMA["required"])
+        self.assertIn("discard", ec.MATCH_SCHEMA["required"])
+
     def test_dirt_seen_in_a_poor_photo_still_counts(self):
         v = ec.verdict(_answer(checkable=False, level="dirty"))
         self.assertEqual((v.status, v.flags), ("dirty", ["dirty"]))

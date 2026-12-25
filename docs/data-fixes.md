@@ -1845,6 +1845,20 @@ approved and the fourth, on a `not_proven` proof, stays open with the note.
 Left as they were: 14 photos of the 13 proofs a person had ruled on, the 5
 that passed, the 2 the AI never answered.
 
+**The leaders were told the next day** (`startup.camera_clock_notify_dec25`,
+2026-12-25 — the operator, shown the result: «Notify the leaders»). One notice
+per task that COUNTS again, `leader_proof_clock_restored` (category
+`checklist`, so it obeys each leader's own «Telegram xabarlari» switch): the
+bell row, opening that task on «Bugun», and a Telegram message in the holder's
+language — the task, its day, when the photo really arrived, and that the fault
+was the platform's. It reads the re-judge's own flag row, so it tells exactly
+the people something changed for: the 12 restored tasks, 10 leaders (two of
+them twice). **Not announced**: the 3 proofs still refused `not_proven`, and a
+verdict no longer `ok` by the time it runs. Its flag is written BEFORE the
+first send — a message sent twice is worse than one the admin report names as
+not sent — and brigadirs are not told.
+
 `tests/test_proof_clock_rejudge.py` — inside / outside the window, another
 flag, each kind of row it leaves, both objection outcomes, a second run that
-finds nothing.
+finds nothing. `tests/test_proof_clock_notify.py` — one notice per restored
+task and only those, once, a failed send named.

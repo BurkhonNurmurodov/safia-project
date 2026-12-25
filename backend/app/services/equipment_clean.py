@@ -23,6 +23,11 @@ How a photo is judged, and why it is shaped this way:
   that refuses a cleaned machine over two dots is switched off within a week.
 - **The spot it stands on is graded apart** (`place`) and by default costs
   nothing (`PLACE_COUNTS`): the question asked is the equipment's own state.
+- **A photo that does not show the equipment is never accepted** (2026-12-25,
+  the operator on a round passed with a blurred frame among its three: «If
+  the equipment is not visible do not accept it»). The model names every such
+  photo by its number (`discard`), each looked at ON ITS OWN, and one of them
+  makes the whole sending `unreadable` — a sharp photo never carries a blur.
 - **Nothing here knows who filed the photo or which day it is for.**
 
 Every call runs on the «equipment» row of the admin «AI kalitlari» tab
@@ -96,6 +101,7 @@ SCHEMA = {
     "properties": {
         "about": {"type": "STRING"},
         "checkable": {"type": "BOOLEAN"},
+        "discard": {"type": "ARRAY", "items": {"type": "STRING"}},
         "equipment": {"type": "BOOLEAN"},
         "findings": {"type": "ARRAY", "items": _FINDING},
         "inv": {"type": "ARRAY", "items": {"type": "STRING"}},
@@ -106,7 +112,7 @@ SCHEMA = {
         "reason_uz": {"type": "STRING"},
         "reason_uz_cyrl": {"type": "STRING"},
     },
-    "required": ["about", "checkable", "equipment", "findings", "inv", "level", "place",
+    "required": ["about", "checkable", "discard", "equipment", "findings", "inv", "level", "place",
                  "reason_en", "reason_ru", "reason_uz", "reason_uz_cyrl"],
 }
 
@@ -347,6 +353,12 @@ def prompt(*, n_images: int, name: str = "", note: str = "",
     else:
         alike = other = ""
     ref_word = "MACHINE" if mode in ("match", "setup") and own else "reference"
+    # Asked per photo (2026-12-25): one `checkable` for the whole set let two
+    # sharp photos carry a third that showed nothing.
+    each = ("look at each «PHOTO TO JUDGE» image ON ITS OWN and give the number of every one"
+            if many else "give the number of the photo when it is one")
+    never = (" Another photo never makes up for it: a sharp photo of one side says nothing about "
+             "the side a blurred or stray one was meant to show." if many else "")
     return f"""You inspect photos of production equipment in a bakery and confectionery plant. \
 Your one question: has this equipment been CLEANED — is it free of product residue — or not?
 
@@ -368,6 +380,14 @@ document, a screen, a person, an empty room, food alone{wrong_kind}. When unsure
   checkable — true when the surfaces of the equipment can actually be seen: sharp enough, lit \
 enough, close enough. false when {shots_are} too dark, too blurred, too far away or too \
 covered to tell whether residue is there.
+  discard — {each} in which the equipment CANNOT BE SEEN: so blurred, so dark or so covered \
+that the equipment and its parts cannot be made out, or with no equipment in the frame at all \
+(a wall, the floor, a hand, a blank surface).{never} A photo is NOT listed for being a little \
+soft, for showing the whole machine from a distance, or for showing just one side or one part \
+of it: when you can make out what it shows of the equipment, it stays. The number only \
+(«{n_images}» for «PHOTO TO JUDGE {n_images}/{n_images}»), each photo its own entry; nothing \
+seen in a listed photo goes into your answer. The equipment is seen in every photo — an empty \
+list.
 
 3) RESIDUE. Go over the equipment part by part and list every residue you can SEE.
   part:
@@ -445,7 +465,8 @@ Cyrillic script), reason_ru (Russian), reason_en (English). One or two short pla
 each, no markdown, the same meaning in all four: what residue is seen and where — or that the \
 equipment is clean; for traces, name them. When it cannot be judged, say what is wrong with \
 the photo (too dark, blurred, too far away); when it is not the equipment, say what the photo \
-shows instead.{other}{which} Say nothing about a {ref_word} photo, the background or the \
+shows instead. When a photo is listed in discard, say first which photo it is, what is wrong \
+with it, and that it has to be taken again so that the equipment is seen.{other}{which} Say nothing about a {ref_word} photo, the background or the \
 inventory number."""
 
 
@@ -514,6 +535,19 @@ def clean_inv(raw) -> list[str]:
     return out[:8]
 
 
+def clean_discard(raw, photos: int = 0) -> list[int]:
+    """The photos the model could not see the equipment in, by number, once
+    each. «3», «3/3» and «PHOTO TO JUDGE 3/3» are all photo 3; a number no
+    photo carries («0», a 7th of three) says nothing."""
+    out: list[int] = []
+    for item in raw if isinstance(raw, list) else []:
+        m = re.search(r"\d+", str(item))
+        n = int(m.group()[:3]) if m else 0
+        if n >= 1 and (not photos or n <= photos) and n not in out:
+            out.append(n)
+    return sorted(out)
+
+
 # How much of a number must be read before it speaks for or against an item.
 _INV_MIN = 5
 
@@ -561,7 +595,12 @@ def verdict(out: dict, *, inv_code: str = "", photos: int = 0,
     `mixed`. Either says nothing about dirt — like `off_topic` — and is
     «unclear»: take the photos again. «unsure» never rejects. The setup set of
     a machine NOT clean (`kind` «dirty») that shows no residue at all is
-    `not_dirty` — its dirt is what it is for."""
+    `not_dirty` — its dirt is what it is for.
+
+    A photo the equipment cannot be seen in (`discard`, 2026-12-25) makes the
+    sending `unreadable` whatever the other photos show. Dirt seen in the
+    others still reads «dirty»; an answer stored before the question was
+    asked lists none and is judged as it was."""
     out = out if isinstance(out, dict) else {}
     is_equipment = out.get("equipment") is not False
     checkable = out.get("checkable") is not False
@@ -569,6 +608,7 @@ def verdict(out: dict, *, inv_code: str = "", photos: int = 0,
     place = _one_of(out.get("place"), PLACE_LEVELS, "unseen")
     findings = clean_findings(out.get("findings"))
     alike = _one_of(out.get("alike"), ALIKE, "unsure") if mode in ("match", "setup") else None
+    discard = clean_discard(out.get("discard"), photos)
     other = alike == "different"
 
     flags: list[str] = []
@@ -582,6 +622,11 @@ def verdict(out: dict, *, inv_code: str = "", photos: int = 0,
         if level == "dirty":
             flags.append("dirty")
         elif not checkable or level == "unknown":
+            flags.append("unreadable")
+        if discard:
+            # a photo the equipment is not seen in: the sending is not one to
+            # keep, whatever the others show — beside «dirty» too, so that the
+            # unclean setup set never registers a blur as its reference
             flags.append("unreadable")
         if PLACE_COUNTS and place == "dirty":
             flags.append("dirty_place")

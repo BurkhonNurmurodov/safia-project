@@ -426,6 +426,12 @@ NIGHT_CLOCK = {
 # rows are rare (an unmatched supervisor name).
 DEFAULT_WINDOW = SHIFT_WINDOW[1]
 
+# How late a task's OWN window may close where the crew stays past the shift's
+# default one. Shift 1's default stays 07:00–20:00 (what a task with no hours of
+# its own is judged by); its end-of-shift tasks №7, №10 and №13 are filed until
+# 22:00 (Maxmurova's request, 2026-12-24).
+WINDOW_LIMIT = {1: "22:00"}
+
 
 def hhmm(v: str | None) -> str | None:
     """Normalise a stored/typed clock to "HH:MM", or None if it is not one.
@@ -444,6 +450,13 @@ def hhmm(v: str | None) -> str | None:
 
 def shift_window(shift: int | None) -> tuple[str, str]:
     return SHIFT_WINDOW.get(shift or 0, DEFAULT_WINDOW)
+
+
+def window_limit(shift: int | None) -> tuple[str, str]:
+    """The hours a task window on this shift must sit inside: the shift's own
+    window, closing at `WINDOW_LIMIT` where the shift has one."""
+    lo, hi = shift_window(shift)
+    return lo, WINDOW_LIMIT.get(shift, hi)
 
 
 def resolve_window(shift: int | None, *levels) -> tuple[str, str]:
@@ -735,10 +748,11 @@ def window_fits_shift(shift: int | None, win: tuple[str, str]) -> bool:
     hour after it is over.
 
     A window ending exactly ON the shift's close fits: a task may run to the
-    last minute of the shift.
+    last minute of the shift. The close is `window_limit`'s — 22:00 on shift 1,
+    the shift's own everywhere else.
     """
     start, end = window_span(shift, win)
-    return start >= 0 and end <= shift_span_min(shift)
+    return start >= 0 and end <= window_span(shift, window_limit(shift))[1]
 
 
 def date_window(date: str, shift: int | None,

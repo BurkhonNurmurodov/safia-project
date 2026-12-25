@@ -363,13 +363,13 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "equipment_unclear": {
         "uz": ("Noaniq: {machine}",
-               "🔁 {round}-raund — yaqinroqdan, yorug'da qayta suratga oling\n«{reason}»"),
+               "🔁 {round}-raund — uskuna aniq ko'rinadigan qilib, yorug'da qayta suratga oling\n«{reason}»"),
         "uz_cyrl": ("Ноаниқ: {machine}",
-                    "🔁 {round}-раунд — яқинроқдан, ёруғда қайта суратга олинг\n«{reason}»"),
+                    "🔁 {round}-раунд — ускуна аниқ кўринадиган қилиб, ёруғда қайта суратга олинг\n«{reason}»"),
         "ru": ("Неясно: {machine}",
-               "🔁 Раунд {round} — переснимите ближе и при хорошем свете\n«{reason}»"),
+               "🔁 Раунд {round} — переснимите при хорошем свете, оборудование должно быть чётко видно\n«{reason}»"),
         "en": ("Unclear: {machine}",
-               "🔁 Round {round} — shoot again closer, in good light\n«{reason}»"),
+               "🔁 Round {round} — shoot again in good light, with the equipment clearly seen\n«{reason}»"),
     },
     # 2026-12-16: the photos show ANOTHER machine than its setup photos.
     "equipment_other": {
@@ -1435,6 +1435,20 @@ _NOTIF_STRINGS: dict[str, dict[str, tuple[str, str]]] = {
                "📋 {task}\n🕐 {time} · {date}\n{facts}\n«График работы» заполнен полностью после проверки — результат проверки сам по себе не меняется."),
         "en": ("List filled after the check",
                "📋 {task}\n🕐 {time} · {date}\n{facts}\nThe work schedule was fully filled after the check — the verdict does not change by itself."),
+    },
+    # A camera proof refused for its date because the camera PAGE showed an old
+    # time (docs/checklist-camera.md «The clock»), counted again once its real
+    # arrival time was judged — one notice per restored task, sent once by
+    # `startup.camera_clock_notify_dec25`. `{time}` is when the photo arrived.
+    "leader_proof_clock_restored": {
+        "uz": ("Vazifa hisobga qaytarildi",
+               "✅ {task}\n📅 {date}\nRasm sana bo'yicha rad etilgan edi: kamera sahifasi eski vaqtni ko'rsatgan. Rasm aslida {time} da kelgan — vazifa bajarilgan deb hisoblanadi.\nXato platformada edi, sizda emas."),
+        "uz_cyrl": ("Вазифа ҳисобга қайтарилди",
+                    "✅ {task}\n📅 {date}\nРасм сана бўйича рад этилган эди: камера саҳифаси эски вақтни кўрсатган. Расм аслида {time} да келган — вазифа бажарилган деб ҳисобланади.\nХато платформада эди, сизда эмас."),
+        "ru": ("Задача снова засчитана",
+               "✅ {task}\n📅 {date}\nФото было отклонено по дате: страница камеры показывала старое время. На самом деле фото пришло {time} — задача засчитана как выполненная.\nОшибка была на стороне платформы, не вашей."),
+        "en": ("Task counted again",
+               "✅ {task}\n📅 {date}\nThe photo was refused for its date: the camera page showed an old time. The photo really arrived at {time} — the task counts as done.\nThe fault was the platform's, not yours."),
     },
     "leader_dispute_approved": {
         "uz": ("Norozilik qabul qilindi", "Sana: {date} | Vazifa: {task} | Hal qildi: {by} | Vazifa yana bajarilgan deb hisoblanadi.\nIzoh: {note}"),

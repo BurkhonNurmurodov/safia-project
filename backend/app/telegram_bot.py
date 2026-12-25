@@ -4424,7 +4424,7 @@ def _lt_callback(call: types.CallbackQuery):
 
         def tname(tid_):
             entry = cfg.get(tid_)
-            return config_name(entry, lang) if entry else f"T{tid_}"
+            return config_name(entry, lang) if entry else f"T{leader_tasks.task_no(tid_)}"
 
         if action == "prof":
             _lt_clear(tid)
@@ -5090,7 +5090,7 @@ def _lt_photo(message: types.Message):
         prof = db.query(RoleProfile).filter_by(id=pid).first()
         cfg = effective_leader_config(db, prof, _lt_shift(db, prof)) if prof else {}
         entry = cfg.get(task_id)
-        tname = config_name(entry, lang) if entry else f"T{task_id}"
+        tname = config_name(entry, lang) if entry else f"T{leader_tasks.task_no(task_id)}"
         kb = types.InlineKeyboardMarkup(row_width=1)
         if k >= need:
             kb.add(_lt_btn(_lt(lang, "btn_save"), f"lt:save:{_lt_ref(pid, cid)}:{task_id}"))
@@ -5160,7 +5160,7 @@ def _lt_reason(message: types.Message):
         # date and a task on one side of a floor renders as a bare «T7».
         cfg = effective_leader_config(db, prof, _lt_shift(db, prof)) if prof else {}
         entry = cfg.get(task_id)
-        tname = config_name(entry, lang) if entry else f"T{task_id}"
+        tname = config_name(entry, lang) if entry else f"T{leader_tasks.task_no(task_id)}"
         # Per spec: the prompt is DELETED and a fresh save/reset message is sent
         # so it lands below the leader's answer.
         try:

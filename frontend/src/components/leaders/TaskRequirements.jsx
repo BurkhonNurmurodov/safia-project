@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ListChecks, User, Users, Layers, Camera, Clock, AlarmClock, Scale, Info,
-  Image as ImageIcon, RefreshCw, CalendarCheck, Cog,
+  Image as ImageIcon, RefreshCw, CalendarCheck, Cog, Factory,
 } from "lucide-react";
 import Button from "../ui/Button";
 import EmptyState from "../ui/EmptyState";
@@ -12,6 +12,8 @@ import { SkeletonBlock } from "../ui/Skeleton";
 import { ExamplePhoto } from "./ProofPhoto";
 import { useLang } from "../../context/LangContext";
 import api from "../../utils/api";
+import { taskNo } from "../../utils/taskNo";
+import { factoryName, inFactory, useFactory } from "../../context/FactoryContext";
 import useLeaderPhone from "../../hooks/useLeaderPhone";
 
 /**
@@ -201,8 +203,10 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
   // this card change meaning for such a task, and a re-test at each is a
   // re-test one of them would eventually be missing.
   const isAuto = task.proof_kind === "auto";
-  const name = task.names?.[lang] || task.names?.uz || `T${task.id}`;
+  const name = task.names?.[lang] || task.names?.uz || `T${taskNo(task.id)}`;
   const note = task.note?.[lang] || task.note?.uz || "";
+  // A plant's OWN task on the common list: named by its plant, in no total.
+  const plant = (task.plants || []).map((p) => factoryName(p, lang)).join(" · ");
   // The instruction, and the only text shown to a leader. The backend falls
   // back to the criteria where no level has written a description, so a task
   // whose description nobody has authored still reads as something rather than
@@ -242,7 +246,7 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
         {!leaderPhone && (
           <span className="flex-shrink-0 grid place-items-center rounded-lg text-[11px] max-md:text-[12px] font-bold tabular-nums"
             style={{ width: 34, height: 26, background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}>
-            T{task.id}
+            T{taskNo(task.id)}
           </span>
         )}
         <div className="min-w-0 flex-1">
@@ -267,6 +271,7 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
             </span>
           </div>
         </div>
+        {plant && <span className="flex-shrink-0"><Fact icon={Factory}>{plant}</Fact></span>}
       </header>
 
       {/* WHERE this task is answered. Stated first, and as a sentence
@@ -316,20 +321,23 @@ function TaskCard({ task, lang, T, total, shift, filingFrom, filingTo, filingOve
 
       <div className="flex flex-wrap gap-1.5">
         <Fact icon={Scale}>
-          {total !== 100 ? fill(T.ptsShare, { n: task.weight, p: share }) : fill(T.pts, { n: task.weight })}
+          {total !== 100 && !plant ? fill(T.ptsShare, { n: task.weight, p: share }) : fill(T.pts, { n: task.weight })}
         </Fact>
-        <Fact icon={timeOn ? Clock : CalendarCheck}>
+        {/* A plant's own task on the common list prints no hours: its window and
+            closing hour are its brigades' (Almaty's own clock, each Uchtepa
+            brigade's check hour), not the viewed shift's. */}
+        {!plant && <Fact icon={timeOn ? Clock : CalendarCheck}>
           {!dayOn && timeOn ? fill(T.timeOnly, { from: wFrom || "—", to: (wTo || "—") + morning(wTo) })
             : timeOn ? fill(T.photoWin, { from: wFrom || "—", to: (wTo || "—") + morning(wTo) })
             : dateOn ? T.dayOnly : T.noDate}
-        </Fact>
+        </Fact>}
         {/* In per-task mode the hour is not advice — it is when the task
             submits itself, and it already folds the whole chain (an explicit
             deadline, else the end of this task's own range, else the day's).
             So it REPLACES both informational readings rather than sitting
             beside them: two clocks on one card is how a leader picks the wrong
             one. */}
-        {autoAt
+        {plant ? null : autoAt
           ? <Fact icon={AlarmClock} tone="accent">{fill(T.autoClose, { t: autoAt + morning(autoAt) })}</Fact>
           : dueOwn
             ? <Fact icon={AlarmClock} tone="accent">{fill(T.due, { t: dueOwn + morning(dueOwn) })}</Fact>
@@ -389,7 +397,11 @@ export default function TaskRequirements({
     queryFn: () => api.get("/api/leader-tasks/requirements", { params }).then((r) => r.data),
   });
 
-  const tasks = data?.tasks || [];
+  // «Umumiy standart» also lists each plant's OWN tasks (`plants`), after the
+  // common ones and outside the total; a picked plant keeps only its own.
+  const { factory } = useFactory();
+  const tasks = useMemo(() => (data?.tasks || []).filter((t) => !t.plants?.length
+    || t.plants.some((p) => inFactory(factory, p.id))), [data, factory]);
   const total = data?.total_weight ?? 0;
 
   useEffect(() => {
@@ -428,7 +440,7 @@ export default function TaskRequirements({
           right={data ? (
             <span className="text-[11px] max-md:text-[12px] font-semibold px-2 py-0.5 rounded-md tabular-nums"
               style={{ background: "var(--bg-inner)", border: "1px solid var(--border-md)", color: "var(--text-2)" }}>
-              {fill(T.countN, { n: tasks.length })}
+              {fill(T.countN, { n: tasks.filter((t) => !t.plants?.length).length })}
             </span>
           ) : null} />
         <div className="p-3.5 space-y-3">

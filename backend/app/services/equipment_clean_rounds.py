@@ -12,7 +12,12 @@ a sending answers it, its window passes, or the day ends.
   round PASSES when its first try is clean and was sent inside the window.
   The first try is the first sending the AI answered — a sending the AI could
   not read at all (`ai_failed`) is never held against anyone, the next one is
-  the first. An «unclear» first try fails like a dirty one (the operator).
+  the first. An «unclear» first try fails like a dirty one (the operator) —
+  **except a sending the equipment could not be SEEN in** (blurred, dark:
+  `unreadable`, no dirt seen — 2026-12-25, the operator: «don't just reject
+  it, ask them to retake»): that one is not a try either (:func:`retake`),
+  and the retake is the first, timed by when IT was sent. Never retaken, the
+  round is `missed` at its window's end.
   `late` = the first try came after the window; `missed` = nothing by the
   window's end, or by the day's end where no window is set. A machine with no
   windows is never late, and is left out of the on-time figure.
@@ -50,11 +55,24 @@ KEEP_DAYS = 2                         # days behind today the pass still settles
 
 
 # ── the result of one round ──────────────────────────────────────────────────
+def _flags(c) -> list:
+    return (c.verdict or {}).get("flags") or []
+
+
+def retake(c) -> bool:
+    """A sending the equipment could not be SEEN in — blurred, dark — and no
+    dirt was: the person is asked to take it again, and it is not a try. By
+    STATUS, not the flag alone: dirt seen beside a blurred frame is «dirty»,
+    and another machine or no equipment at all is still a failed try."""
+    return c.status == "unclear" and "unreadable" in _flags(c)
+
+
 def first_try(checks: list[EquipmentCheck]) -> Optional[EquipmentCheck]:
     """The round's first sending the AI answered or still reads — a sending it
-    could not read at all is skipped (the person was asked to send again)."""
+    could not read at all, or could not see the equipment in, is skipped (the
+    person was asked to send again)."""
     for c in checks:
-        if "ai_failed" in ((c.verdict or {}).get("flags") or []):
+        if "ai_failed" in _flags(c) or retake(c):
             continue
         return c
     return None
@@ -62,8 +80,10 @@ def first_try(checks: list[EquipmentCheck]) -> Optional[EquipmentCheck]:
 
 def result_of(first: Optional[EquipmentCheck], due: Optional[datetime], now: datetime,
               closed: bool, tried: bool) -> Optional[str]:
-    """pass · dirty · unclear · late · missed — None while undecided (and for a
-    round whose every sending the AI could not read: nobody's fault)."""
+    """pass · dirty · unclear · late · missed — None while undecided, and for a
+    round with no try and a sending the AI could not read at all (`tried`:
+    nobody's fault). A round whose only sendings were blurred is `missed` once
+    its window or day ends — a blur must never be a way out of a round."""
     if first is None:
         if tried:
             return None
@@ -134,7 +154,8 @@ def settle_day(db: Session, day: date, shift: int, now: datetime, ctx: dict) -> 
         _set(row, first_check_id=first.id if first else None,
              first_status=first.status if first else None,
              sent_at=first.created_at if first else None,
-             result=result_of(first, row.due_at, now, closed, bool(cs)),
+             result=result_of(first, row.due_at, now, closed,
+                              any("ai_failed" in _flags(c) for c in cs)),
              settled=closed)
     db.commit()
 

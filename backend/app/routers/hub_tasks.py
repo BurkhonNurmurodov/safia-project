@@ -102,8 +102,7 @@ def mark_seen(db: Session, task_id: int, me: Optional[str], n: int) -> None:
 
 @router.get("")
 def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
-    # Only his tasks: the Hub sends every task, the rest stay stored, unlisted (docs/hub-sync.md)
-    rows = [r for r in db.query(HubTask).order_by(HubTask.id.desc()) if hub_local.shared_with_hub(r.fields)]
+    rows = db.query(HubTask).order_by(HubTask.id.desc()).all()
     ids = [r.id for r in rows]
     sync = _sync(db, ids)
     comments = dict(db.query(HubComment.task_id, func.count(HubComment.id))
@@ -160,7 +159,7 @@ def _detail(db: Session, row: HubTask, payload: dict) -> dict:
 @router.get("/{task_id}")
 def get_task(task_id: int, db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
     row = db.get(HubTask, task_id)
-    if row is None or not hub_local.shared_with_hub(row.fields):
+    if row is None:
         raise HTTPException(status_code=404, detail="not_found")
     return _detail(db, row, payload)
 

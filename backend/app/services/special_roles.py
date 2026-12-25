@@ -21,7 +21,7 @@ counting the next day with nothing run.
 Since 2026-12-23 a guest's role is MADE FROM VERIFIX — their position, under
 their department (`services/vfx_roles.py`); only its capabilities are an
 admin's. The rest are made by hand, as before. A cause owner's too, from the
-same day.
+same day, and a top-manager's from 2026-12-25 (`vfx_roles.ROLES`).
 
 A DEPARTMENT carries capabilities of its own (`special_dept_caps`, the same
 day): the operator — «if I give it to the department, every profile in it has

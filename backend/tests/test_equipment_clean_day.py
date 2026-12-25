@@ -96,6 +96,19 @@ class Windows(unittest.TestCase):
         self.assertIsNone(result_of(None, None, now, False, False))     # no window: open all day
         self.assertEqual(result_of(None, None, now, True, False), "missed")
         self.assertIsNone(result_of(None, None, now, True, True))       # only the AI failed
+        # 2026-12-25 — a blurred sending is a request to retake, not a try
+        blur = C(id=5, status="unclear", verdict={"flags": ["unreadable"]}, created_at=due - timedelta(minutes=8))
+        self.assertIs(first_try([blur, clean]), clean)
+        self.assertEqual(result_of(first_try([blur, clean]), due, now, False, False), "pass")
+        self.assertEqual(result_of(first_try([blur, late]), due, now, False, False), "late")
+        self.assertIsNone(first_try([blur]))                            # never retaken: missed, not a way out
+        self.assertEqual(result_of(None, due, now, False, False), "missed")
+        # dirt seen beside a blurred frame, another machine, no equipment: still a try
+        for flags, status in ((["unreadable", "dirty"], "dirty"), (["other_machine"], "unclear"),
+                              (["off_topic"], "unclear")):
+            bad = C(id=6, status=status, verdict={"flags": flags}, created_at=due - timedelta(minutes=7))
+            self.assertIs(first_try([bad, clean]), bad)
+            self.assertEqual(result_of(bad, due, now, False, False), status)
 
     def test_each_round_reads_as_the_clock_stands(self):
         """«Nazorat»'s rounds board (2026-12-16): an answered round keeps its
