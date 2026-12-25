@@ -1072,6 +1072,9 @@ def _leaders_feed(db: Session, payload: dict, sees_all: bool, *,
             "id": p.id,
             "name": p.name,
             "manager_id": p.manager_id,
+            # The leader's plant: Monitoring owes a plant's OWN task only to
+            # that plant's leaders (`taskStats`).
+            "factory_id": unit.factory_id,
             "supervisor": sup_display.get(p.manager_id) or unit.name,
             "shift": unit.shift,
             # Only for a leader who MOVED: the unit they counted in over time

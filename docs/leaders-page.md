@@ -409,3 +409,13 @@ outside the total».
   too (`taskCode` in `pages/Leaders.jsx`, the same day): «T14» alone, and
   «T14·A» / «T14·U» — the plant's first letter, its name in the hover — only
   while both plants' 14 are on the chart, which is with every plant in view.
+- **A plant's own task is owed by that plant's leaders alone** (the same
+  day). The bars charged every task the unreported days of EVERY leader in
+  view, so with all plants on the chart Almaty's three read 14 % for tasks its
+  own leader had done on 5 days of 7 (71 % in her own view). `taskStats` now
+  settles a task that carries `plants` over its own people — the roster's
+  leaders of that plant (`factory_id` on every roster entry of
+  `GET /api/leaders`) plus anybody whose form carried it; the common tasks are
+  counted as before. Within a plant it stays the page's approximation: a
+  leader of a brigade that does not have the task still owes it on a day they
+  reported nothing.

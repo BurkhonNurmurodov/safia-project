@@ -3031,6 +3031,23 @@ export default function Leaders() {
     const offPerDay = new Array(winDays).fill(0);
     const offSeen = new Set();
     const slots = new Map();                             // "leader|date" → { i, tasks }
+    // A plant's OWN task (Almaty's three, Uchtepa's «Nuqsonlar» — `plants` on
+    // the common list) is owed by that plant's leaders alone. With every plant
+    // in view the totals above would charge it every OTHER plant's unreported
+    // days — Almaty's bars read 14% for a task its own leaders did. So the
+    // days are also kept per leader, and such a task is settled over its own
+    // people: its plant's roster, plus anybody whose form carried it.
+    const ownPlants = new Map((taskReq?.tasks || []).filter((t) => t.plants?.length)
+      .map((t) => [Number(t.id), new Set(t.plants.map((p) => p.id))]));
+    const plantOf = new Map((data?.roster || []).map((p) => [p.name, p.factory_id]));
+    const daysOf = new Map();                            // leader → days filed or not owed
+    const carriers = new Map();                          // own task → leaders whose form carried it
+    const mark = (L, i) => {
+      if (!ownPlants.size) return;
+      let s = daysOf.get(L);
+      if (!s) daysOf.set(L, (s = new Set()));
+      s.add(i);
+    };
     for (const r of filtered) {
       const L = r.leader;
       if (!L || L === "N/A") continue;
@@ -3043,7 +3060,7 @@ export default function Leaders() {
       // this block happens to count in.
       if (r.excluded) {
         const ok = `${L}|${d}`;
-        if (!offSeen.has(ok)) { offSeen.add(ok); offPerDay[i]++; }
+        if (!offSeen.has(ok)) { offSeen.add(ok); offPerDay[i]++; mark(L, i); }
         continue;
       }
       // Voided by the submission window: no slot, so every question counts this
@@ -3052,11 +3069,15 @@ export default function Leaders() {
       if (r.rejected) continue;
       const k = `${L}|${d}`;
       let s = slots.get(k);
-      if (!s) { slots.set(k, (s = { i, tasks: new Map() })); filedPerDay[i]++; }
+      if (!s) { slots.set(k, (s = { i, tasks: new Map() })); filedPerDay[i]++; mark(L, i); }
       for (const tk of r.tasks || []) {
         const id = Number(tk.id);
         if (!Number.isFinite(id)) continue;
         onForm.add(id);                                  // keeps its axis slot either way
+        if (ownPlants.has(id)) {
+          if (!carriers.has(id)) carriers.set(id, new Set());
+          carriers.get(id).add(L);
+        }
         if (tk.answered === false) continue;
         const a = s.tasks.get(id) || { done: 0, n: 0 };
         a.n++; if (effDone(tk)) a.done++;
@@ -3092,7 +3113,7 @@ export default function Leaders() {
         // with a real slot is a day somebody was measured on, and a pair
         // already in `offSeen` would otherwise be subtracted twice.
         if (slots.has(k) || offSeen.has(k)) continue;
-        offSeen.add(k); offPerDay[i]++;
+        offSeen.add(k); offPerDay[i]++; mark(L, i);
       }
     }
     // suffix[i] = slots filed on day i or later, to turn "days owed from day i"
@@ -3117,12 +3138,22 @@ export default function Leaders() {
     return [...onForm].sort((a, b) => a - b).map((id) => {
       const t = acc.get(id);
       if (!t) return { id, asked: 0, rate: null };       // on the form, answered by nobody
-      const missed = Math.max(
-        0, nL * (winDays - t.first) - suffix[t.first] - offSuffix[t.first]);
+      const own = ownPlants.get(id);
+      let missed = 0;
+      if (own) {
+        for (const L of leaders) {
+          if (!own.has(plantOf.get(L)) && !carriers.get(id)?.has(L)) continue;
+          const seen = daysOf.get(L);
+          for (let i = t.first; i < winDays; i++) if (!seen?.has(i)) missed++;
+        }
+      } else {
+        missed = Math.max(
+          0, nL * (winDays - t.first) - suffix[t.first] - offSuffix[t.first]);
+      }
       const owed = t.asked + missed;
       return { id, asked: t.asked, rate: owed ? Math.round((t.done / owed) * 100) : null };
     });
-  }, [filtered, scoreWin, cutLeaders, startLeaders, foldLeaders]);
+  }, [filtered, scoreWin, cutLeaders, startLeaders, foldLeaders, taskReq, data]);
 
   // Every question on the form keeps its slot on the axis, but one nobody has
   // answered plots as null — an empty space under its label, not a 0% bar. A 0%
