@@ -143,7 +143,8 @@ function useDirName() {
 
 function DirIcon({ code, size = 18 }) {
   const { hue, Icon } = dirOf(code);
-  return <Icon size={size} className="flex-shrink-0" style={{ color: hue }} aria-hidden />;
+  // Under 360 px the icon gives its room to the name: «Просроченный» must not break.
+  return <Icon size={size} className="flex-shrink-0 max-[359px]:hidden" style={{ color: hue }} aria-hidden />;
 }
 
 function DirChip({ code, size = 32 }) {
