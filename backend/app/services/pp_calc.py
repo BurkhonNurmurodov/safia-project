@@ -709,6 +709,7 @@ def step_mult(day, sku, wc) -> float:
 # SAP fakt too; here what SAP delivered stays as delivered.
 STEP_PLAN_MULT: dict[tuple[str, str], float] = {
     ("S00001822", "A2701"): 1.25,
+    ("S00002203", "A2701"): 1.25,   # the same day, the same unit
 }
 STEP_PLAN_MULT_FROM = date(2026, 12, 26)
 
