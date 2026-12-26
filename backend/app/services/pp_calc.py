@@ -484,6 +484,11 @@ STEP_DATE_TEAMS: dict[str, date] = {
 # Another product is one more entry.
 OWN_STEP_PAIRS: dict[tuple[str, str], tuple[date, tuple[str, ...]]] = {
     ("F00002329", "A2751"): (date(2026, 12, 14), ("0040", "0060")),
+    # Торт Апельсинка at A2701 (2026-12-26, the operator, Sultonova Umida's
+    # unit): order 1881065's 0020 «Заливка глазурь» is 29.16 KG (29 160 Г), its
+    # 0040 «Оформ декор» 324 ШТ — the pair read their sum, 353.16, two units
+    # added. «Make for this in kg not pieces, for this SAP code and phase».
+    ("F00002961", "A2701"): (date(2026, 12, 26), ("0020", "0040")),
 }
 
 
@@ -804,6 +809,24 @@ def step_grams(day, sku, wc) -> float:
     return 1000 if (_key(sku), _key(wc)) in STEP_GRAMS else 1
 
 
+# A STEP COUNTED IN KG WHOSE «SAP fakt» ARRIVES IN PIECES (2026-12-26, the
+# operator). «Поставлено» is the ORDER's, in the order's unit: Торт Апельсинка
+# F00002961 is ordered in ШТ, so its 0020 line at A2701 — plan 29.16 kg — read
+# «SAP fakt» 39, cakes. The step takes 90 g a cake (4 860 Г / 54 ШТ, 29 160 /
+# 324), so 39 reads 3.51. (SKU, team, step) → (first day, kg a piece); SAP fakt
+# alone, at the page — the plan is already kg (`pp_parser.GRAM_TO_KG`).
+STEP_FAKT_KG: dict[tuple[str, str, str], tuple[date, float]] = {
+    ("F00002961", "A2701", "0020"): (date(2026, 12, 26), 0.09),
+}
+
+
+def step_fakt_kg(day, sku, wc, op) -> float:
+    """What a line of (`sku`, `wc`) pinned to step `op` multiplies its SAP FAKT
+    alone by on `day` — 1 for every line `STEP_FAKT_KG` does not name."""
+    d, e = _as_day(day), STEP_FAKT_KG.get((_key(sku), _key(wc), norm_op(op) or ""))
+    return e[1] if d is not None and e is not None and d >= e[0] else 1
+
+
 def step_pieces(day, sku, wc) -> float:
     """Pieces per kg a line of (`sku`, `wc`) reads its SAP figures in on `day`
     — 1 for every pair `STEP_PIECES` does not name."""
@@ -848,6 +871,9 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     more = step_plan_mult(day, sku, wc)
     if more != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) * more, 3)}
+    kg = step_fakt_kg(day, sku, wc, op)
+    if kg != 1 and q:
+        q = {**q, "sap_actual": round(_f(q.get("sap_actual")) * kg, 3)}
     if q and (_key(sku), _key(wc)) in STEP_MULT_UP and step_mult(day, sku, wc) != 1:
         q = {**q, "sap_plan": as_batches(q.get("sap_plan"), 1),
              "sap_actual": as_batches(q.get("sap_actual"), 1)}

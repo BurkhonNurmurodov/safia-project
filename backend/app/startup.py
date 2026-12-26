@@ -21136,6 +21136,56 @@ def f2329_a2751_own_steps() -> None:
         db.close()
 
 
+# ── 26 Dec: F00002961 at A2701 — each line reads its own phase ──────────────
+# `pp_calc.OWN_STEP_PAIRS`: Торт Апельсинка's 0020 (kg) and 0040 (ШТ) apart,
+# not their sum. 26.12 on, already ingested, is re-joined once so its rows carry
+# the per-step figures — as `f2329_a2751_own_steps`.
+F2961_OWN_STEP_FLAG = "oneshot:f00002961_a2701_own_steps_dec26"
+
+
+def f2961_a2701_own_steps() -> None:
+    from datetime import date as _date
+    from app.models import PPDaily
+    from app.routers.production import _rejoin_lines
+    from app.services.pp_calc import line_sap
+
+    title = "SAP reja · F00002961 / A2701 — 0020 kg'da, 26 dekabrdan"
+    day, sku, wc = _date(2026, 12, 26), "F00002961", "A2701"
+    db = SessionLocal()
+
+    def read():
+        db.flush()
+        out = {}
+        for r in db.query(PPDaily).filter(PPDaily.date >= day, PPDaily.sap_code == sku,
+                                          PPDaily.work_center == wc).all():
+            q = line_sap({"sap_plan": float(r.plan_qty or 0), "by_op": r.sap_by_op},
+                         "0020", sku, wc, r.date)
+            out[(r.manager_id, r.date)] = f"{q['sap_plan']:g}"
+        return out
+
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": F2961_OWN_STEP_FLAG})
+        if db.query(AppSetting).filter_by(key=F2961_OWN_STEP_FLAG).first():
+            db.rollback()
+            return
+        before = read()
+        for mid in sorted({m for m, _d in before if m is not None}):
+            _rejoin_lines(db, mid, {(sku, wc)}, since=day, commit=False, force=True)
+        after = read()
+        db.add(AppSetting(key=F2961_OWN_STEP_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        rows = [("📄", f"{d:%d.%m} · 0020", f"{before.get((m, d), '—')} → {v}")
+                for (m, d), v in sorted(after.items())]
+        print(f"[startup] F00002961 A2701 own steps: {rows}")
+        _dm_report("ok", title, status="0020 — kg, 0040 — dona (yig'indi emas)", rows=rows)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] F00002961 A2701 own steps failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── 18 Dec: Artikova Masuda's night cell 2812 → her shift-2 unit (A1280) ────
 # The operator, 2026-12-18, on why her shift-1 row stays red on /zagruzka after
 # the 17 Dec split: «yes move it too please i mean davomat». The split moved
