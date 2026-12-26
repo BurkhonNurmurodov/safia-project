@@ -1950,23 +1950,34 @@ condition in `pages/Production.jsx`.
 
 Tests: `tests/test_plan_requests.py`.
 
-## The admins' «Pozitsiyalar»: nine columns and the product window (2026-12-23, `components/production/PositionModal.jsx`)
+## «Pozitsiyalar»: nine columns and the product window — admins from 2026-12-23, everybody from 26 December 2026, 15:00 (`components/production/PositionModal.jsx`)
 
 The operator, with a screenshot of the «Pozitsiyani tahrirlash» dialog: «there
 are a lot of information here … we have to decrease the number of columns and
 apply them there». The design was drawn first and approved («everything fine»),
-and then: **«can you make this change only for admins»**. So the audience is the
-ADMIN role alone (`adminLayout` in `pages/Production.jsx`) — not a holder of
-`page.admin.production`, and nobody else: a brigadir, a shift manager, a leader
-and the SAP-codes grant keep the wide table, the action strip and the old dialog
-exactly as they were. To open it to another role, widen `adminLayout`; the
-window already takes what may be edited from the page's own rules (`can`).
+and then: «can you make this change only for admins». The admins had it alone
+until the operator said on 2026-12-26 **«can you make it visible for all around
+15:00-16:00»**: every role has it from `NINE_FROM` (26.12.2026 15:00 Tashkent,
+`pages/Production.jsx`; `nineLayout` is the one flag). `hooks/useOpenFrom.js`
+opens it on a page already on screen too, by the device's clock — never while a
+field has the cursor or a dialog stands. The wide table, the action strip and the
+old edit dialog behind the flag are what stood before it, unused since.
+
+**It is a layout, not a power.** In the window each viewer writes what they wrote
+in the table: ПЛАН and ФАКТ everybody (the day open, the plan not SAP's); the
+UNIT a brigadir too, through its own door (`catalog/uom`); the SAP CODE alone the
+SAP-codes grant (`…/sap-code`); the capacities the container audience; the rest
+of the catalog, archive and delete the admins. What a role is not shown in the
+table is not in the window either: the containers, the unit (leaders, shift- and
+top-managers), SAP's figures, and «Rejani o'zgartirish» with its clock
+(`planAsk`). On a leader's phone the positions stay cards with their own Reja and
+Fakt; the product's NAME on the card opens the window.
 
 **The table** (`ADMIN_COLS`): № · Navbat · SAP kod · Nomi · Jamoa · SAP reja ·
 Reja · Fakt · Bajarish %. Navbat, Reja and Fakt are typed in it as before. On
 Reja a lock = the plan is SAP's («Manba»), an amber clock = a plan change waits
 for an answer. Every other column is hidden, not gone — the columns button
-brings it back. An admin starts on the nine ONCE even over a choice saved
+brings it back. Everybody starts on the nine ONCE even over a choice saved
 earlier: a saved list without the `nine` stamp is read as none; every save since
 writes it.
 
@@ -1980,7 +1991,8 @@ on the left, its day on the right.**
   says from which day it can.
 - Right, on top — **Reja · Fakt · Qoldi** (plan − fact, following the typing;
   «Rejadan ortiq» once the fact is past the plan), the «SAP · Qo'lda» switch on
-  Reja's own line, SAP's number with the difference under each figure, and
+  Reja's own line, SAP's number with the difference (SAP − ours, the table's sign)
+  under each figure, and
   «Rejani o'zgartirish» under a locked plan (the same request dialog, on top).
   Then completion, people, both trudoyomkost, minutes per person, Pareto. **A
   fact nobody typed reads «Fakt kiritilmagan», never a red 0%** (the table's
@@ -2002,7 +2014,7 @@ carries typed quantities onto it. When a save does both, the day's writes stay
 off the undo stack (their inverse would name a line that is gone). A refusal
 stops the rest and keeps what was typed.
 
-**The Excel is not cut**: an admin's file carries the hidden columns too
+**The Excel is not cut**: the file carries the hidden columns too
 (`fileCols`; «Faza» only when shown, as before). Found on the way:
 `ABC_EXTRA_MAX` was 30 and the table has 32 columns, so the last one («Sariq
 yashik soni») had been dropped from an admin's file — now 60, held by

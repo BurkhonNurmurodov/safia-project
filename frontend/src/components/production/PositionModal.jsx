@@ -1,5 +1,5 @@
-// The product window of «Zagruzka fayli» · «Pozitsiyalar» (2026-12-23, ADMINS
-// ONLY for now): everything about ONE line, so the table keeps the nine columns
+// The product window of «Zagruzka fayli» · «Pozitsiyalar» (2026-12-23; the
+// admins' first, every role's from 26 December 2026): everything about ONE line, so the table keeps the nine columns
 // a day is typed and read by. The PRODUCT stands on the left (the catalog, a
 // narrow column), its DAY on the right: ПЛАН − ФАКТ = what is left, each with
 // SAP's own number under it, the workload, and a tile per container (capacity
@@ -94,7 +94,11 @@ function DayCol({ label, aside, children, below, className = "" }) {
  * row / seed      the live row, and its fields as this form shows them
  * containers      [{ key: "cap_yellow", label }]
  * countOf(plan, capacity) → containers needed; fmt(value, decimals)
- * can             { plan, fact, caps, catalog } — what this viewer may write
+ * can             { plan, fact, caps, catalog, sap, uom } — what this viewer may
+ *                 write; `sap` the SAP code and `uom` the unit are given to
+ *                 people who hold nothing else of the catalog
+ * showUom         false hides the unit from a role that is not shown it
+ *                 (containers: [] does the same for the containers)
  * sap             { reached, plan, fact } — the file's numbers for this line
  * source, change  nodes: the «SAP · Qo'lda» switch and the plan-change button
  * chip, dayLabel, catalogNote, planTitle
@@ -108,7 +112,7 @@ function DayCol({ label, aside, children, below, className = "" }) {
  */
 export default function PositionModal({
   row, seed, containers, countOf, fmt, can, sap, source, change, chip, dayLabel, catalogNote, planTitle,
-  moveWc, wcOptsFor, groupOptsFor, uomOpts, uomLabel, at, count, onStep, onSave, onArchive, onDelete, onClose,
+  moveWc, wcOptsFor, groupOptsFor, uomOpts, uomLabel, showUom = true, at, count, onStep, onSave, onArchive, onDelete, onClose,
 }) {
   const { t } = useLang();
   const [edits, setEdits] = useState({});
@@ -126,7 +130,8 @@ export default function PositionModal({
 
   // Typing on a field the server has just closed (the plan switched to SAP) is
   // dropped: it can no longer be saved.
-  const may = (k) => (k === "plan" ? can.plan : k === "fact" ? can.fact : k.startsWith("cap_") ? can.caps : can.catalog);
+  const may = (k) => (k === "plan" ? can.plan : k === "fact" ? can.fact : k.startsWith("cap_") ? can.caps
+    : k === "sap_code" ? can.sap : k === "uom" ? can.uom : can.catalog);
   const d = { ...seed, ...Object.fromEntries(Object.entries(edits).filter(([k]) => may(k))) };
   const same = (k) => (isNum(k) ? read(d[k]) === read(seed[k]) : asText(d[k]).trim() === asText(seed[k]).trim());
   const changed = Object.keys(edits).filter((k) => k in seed && may(k) && !same(k));
@@ -187,7 +192,7 @@ export default function PositionModal({
   const unitTotal = row.pareto > 0 && row.total_labor ? row.total_labor / row.pareto : null;
   const whole = unitTotal == null ? null : unitTotal - (row.total_labor ?? 0) + (total ?? 0);
   const share = whole > 0 && total != null ? total / whole : null;
-  const unit = d.uom ? uomLabel(d.uom) : "";
+  const unit = showUom && d.uom ? uomLabel(d.uom) : "";
   const min = t("production.pos.min");
   const work = [
     [t("production.pos.people"), row.people, 1, ""],
@@ -197,12 +202,13 @@ export default function PositionModal({
     [t("production.col.pareto"), share == null ? null : share * 100, 1, "%"],
   ];
 
-  // SAP's own number under ours, with the difference when there is one; a blank
+  // SAP's own number under ours, with the difference when there is one — SAP −
+  // ours, the sign the table and the phone cards print (`sapGap`); a blank
   // side counts as 0 (the table's rule), and a fact not typed yet is no
   // difference — it is not there to compare.
   const sapLine = (own, file, typed = true) => {
     if (!sap.reached || !row.sap_code || (own == null && file == null)) return null;
-    const gap = Math.round(((own ?? 0) - (file ?? 0)) * 1000) / 1000;
+    const gap = Math.round(((file ?? 0) - (own ?? 0)) * 1000) / 1000;
     if (own != null && file != null && gap === 0) return <div>{t("production.pos.same")}</div>;
     return (
       <div>
@@ -232,7 +238,7 @@ export default function PositionModal({
   const shown = (k) => (edits[k] == null || !may(k) ? comma(seed[k]) : edits[k]);
 
   const text = (k, extra = {}) => (
-    <input value={isNum(k) ? shown(k) : d[k]} disabled={!can.catalog || saving} aria-invalid={badKey(k) || undefined}
+    <input value={isNum(k) ? shown(k) : d[k]} disabled={!may(k) || saving} aria-invalid={badKey(k) || undefined}
       onChange={(e) => set(k)(e.target.value)} className={inputCls} style={box(badKey(k), CARD)} {...extra} />
   );
   const letters = groupOptsFor(d.work_center);
@@ -339,11 +345,13 @@ export default function PositionModal({
                 }))]} />
             </Field>
             <Field label={t("production.col.op")}>{text("op", { "aria-label": t("production.col.op") })}</Field>
-            <Field label={t("production.col.uom")}>
-              <StyledSelect value={d.uom} onChange={set("uom")} disabled={!can.catalog || saving}
-                triggerClassName={pickCls}
-                ariaLabel={t("production.uom.label")} options={uomOpts} />
-            </Field>
+            {showUom && (
+              <Field label={t("production.col.uom")}>
+                <StyledSelect value={d.uom} onChange={set("uom")} disabled={!can.uom || saving}
+                  triggerClassName={pickCls}
+                  ariaLabel={t("production.uom.label")} options={uomOpts} />
+              </Field>
+            )}
             <div className="col-span-2">
               <Field label={t("production.pos.laborPer").replace("{u}", unit || t("production.pos.unit"))}>
                 {text("labor_time", { inputMode: "decimal", "aria-label": t("production.col.laborHint") })}
@@ -402,6 +410,7 @@ export default function PositionModal({
             </dl>
           </section>
 
+          {containers.length > 0 && (
           <section className="mt-4 pt-4" style={{ borderTop: "1px solid var(--border)" }}>
             <PartHead title={t("production.pos.boxes")}
               note={t("production.pos.perBox").replace("{u}", unit || t("production.pos.unit"))} />
@@ -431,6 +440,7 @@ export default function PositionModal({
               })}
             </div>
           </section>
+          )}
         </div>
       </div>
 

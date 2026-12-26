@@ -27,6 +27,7 @@ import CountStepper from "../components/ui/CountStepper";
 import { useToast } from "../components/ui/Toast";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
+import { useOpenFrom } from "../hooks/useOpenFrom";
 import { useCapabilities, CAP } from "../hooks/useCapabilities";
 import { usePageAccess } from "../hooks/usePageAccess";
 import { canAccessPage } from "../config/pages";
@@ -236,15 +237,18 @@ const LOCKED_COLS = new Set(["name"]);
 // «Guruh»: only an admin sets a line's group, and the Команда chip already
 // carries the letter beside the code for everybody else.
 const defaultHidden = (isAdmin) => (isAdmin ? ["op"] : ["op", "wc_group"]);
-// The ADMIN's table (2026-12-23, the operator: fewer columns, the rest of a
-// product in its window — «can you make this change only for admins»): the nine
-// columns a day is typed and read by, in this order. Everything else is in
+// The nine columns a day is typed and read by, in this order (2026-12-23, the
+// operator: fewer columns, the rest of a product in its window) — the admins'
+// first, everybody's from `NINE_FROM`. Everything else is in
 // `PositionModal`, which a click on the row opens, and one press away in the
-// picker. `ADMIN_ORDER` seats the hidden ones where COLS has them.
-const ADMIN_COLS = ["seq", "priority", "sap_code", "name", "wc", "sap_plan", "plan", "fact", "vyp"];
-const ADMIN_ORDER = COLS.map((c) => c.key).filter((k) => k !== "sap_plan" && k !== "vyp")
+// picker. `NINE_ORDER` seats the hidden ones where COLS has them.
+const NINE_COLS = ["seq", "priority", "sap_code", "name", "wc", "sap_plan", "plan", "fact", "vyp"];
+const NINE_ORDER = COLS.map((c) => c.key).filter((k) => k !== "sap_plan" && k !== "vyp")
   .flatMap((k) => (k === "plan" ? ["sap_plan", "plan"] : k === "fact" ? ["fact", "vyp"] : [k]));
-const ADMIN_HIDDEN = ADMIN_ORDER.filter((k) => !ADMIN_COLS.includes(k));
+const NINE_HIDDEN = NINE_ORDER.filter((k) => !NINE_COLS.includes(k));
+// When that table and the window open to EVERY role — 26 December 2026, 15:00
+// Tashkent (the operator: «can you make it visible for all around 15:00-16:00»).
+const NINE_FROM = Date.parse("2026-12-26T15:00:00+05:00");
 // The group column exists only for a unit that HAS groups — on every other unit
 // it would be a column of «—» and a picker row that toggles nothing, and a unit
 // nobody has grouped must read exactly as it did before groups existed.
@@ -1565,10 +1569,11 @@ export default function Production() {
   // An admin's powers on this page — an admin, or a holder of
   // `page.admin.production` (capabilities.page_admin).
   const prodAdmin = auth?.role === "admin" || adminOn("production");
-  // The nine-column table and the product window (2026-12-23) are shown to
-  // ADMINS alone, the operator's ruling — an audience, not a power: a holder of
-  // `page.admin.production` may do all the same things in the table as it was.
-  const adminLayout = auth?.role === "admin";
+  // The nine-column table and the product window: the admins' since 2026-12-23,
+  // everybody's from `NINE_FROM`. A layout, not a power — what each viewer may
+  // write in the window is their own `can…` below.
+  const nineOpen = useOpenFrom(NINE_FROM);
+  const nineLayout = nineOpen || auth?.role === "admin";
   // Subscribes this page to the admin's bands (see the import's note).
   useStatusBands();
   const { t, lang } = useLang();
@@ -1621,7 +1626,7 @@ export default function Production() {
 
   // Catalog row selection → action bar → edit (admin only). Selecting a row opens
   // an action strip below it; «Tahrirlash» opens the edit modal.
-  const [posId, setPosId] = useState(null);        // line open in the product window (admins)
+  const [posId, setPosId] = useState(null);        // line open in the product window
   const [catSel, setCatSel] = useState(null);      // selected PPProduct id, or null
   const [editRow, setEditRow] = useState(null);    // row being edited in the modal, or null
   const [createOpen, setCreateOpen] = useState(false); // "new position" modal open?
@@ -1963,9 +1968,9 @@ export default function Production() {
     // longer exist, seat new ones where COLS puts them, never let a locked one
     // hide.
     const saved = colsLocal ?? savedCols;
-    // A choice an admin saved before the nine-column table has no `nine` stamp
+    // A choice saved before the nine-column table has no `nine` stamp
     // and says nothing about it: they start on the nine once, whatever it hid.
-    if (adminLayout && !saved?.nine) return { order: ADMIN_ORDER, hidden: ADMIN_HIDDEN };
+    if (nineLayout && !saved?.nine) return { order: NINE_ORDER, hidden: NINE_HIDDEN };
     const keys = COLS.map((c) => c.key);
     const savedOrder = Array.isArray(saved?.order) ? saved.order.filter((k) => keys.includes(k)) : [];
     // A column added to COLS lands where COLS puts it — straight after the
@@ -2004,7 +2009,7 @@ export default function Production() {
       return { order, hidden: hidden.filter((k) => k !== "autofill") };
     }
     return { order, hidden };
-  }, [colsLocal, savedCols, isAdmin, adminLayout]);
+  }, [colsLocal, savedCols, isAdmin, nineLayout]);
   const saveCols = useMutation({
     mutationFn: (value) => api.put(`/api/ui-prefs/${COL_PREF_KEY}`, { value }),
   });
@@ -2045,7 +2050,7 @@ export default function Production() {
       next = { order, hidden };
     }
     next = { ...next, manba: 1 };   // a choice made after «Manba» opened to all
-    if (adminLayout) next.nine = 1; // …and on the nine-column table
+    if (nineLayout) next.nine = 1; // …and on the nine-column table
     setColsLocal(next);
     qc.setQueryData(["ui-pref", COL_PREF_KEY], next);
     saveCols.mutate(next);
@@ -2055,13 +2060,13 @@ export default function Production() {
     return colCfg.order.map((k) => COLS.find((c) => c.key === k))
       .filter((c) => c && !hiddenSet.has(c.key) && !absentCols.includes(c.key));
   }, [colCfg, absentCols]);
-  // What the Excel carries: the table's columns — and for an admin the hidden
+  // What the Excel carries: the table's columns — and on the nine-column table the hidden
   // ones too («Faza» aside, hidden before as well), so moving a column into the
   // product window took nothing out of the file.
-  const fileCols = useMemo(() => (!adminLayout ? visibleCols
+  const fileCols = useMemo(() => (!nineLayout ? visibleCols
     : colCfg.order.map((k) => COLS.find((c) => c.key === k))
       .filter((c) => c && !absentCols.includes(c.key) && (c.key !== "op" || !colCfg.hidden.includes("op")))),
-  [adminLayout, visibleCols, colCfg, absentCols]);
+  [nineLayout, visibleCols, colCfg, absentCols]);
   // Every colSpan on this table counts the pick column too, or the skeleton, the
   // empty row and the action strip each stop one cell short of the header.
   const colCount = visibleCols.length + (canPickRows ? 1 : 0);
@@ -3092,7 +3097,7 @@ export default function Production() {
       case "name":
         return (
           <td key={key} className="px-3 py-2 text-left max-w-[220px]">
-            {adminLayout && r.id != null
+            {nineLayout && r.id != null
               // The row's click by keyboard: the name is the button.
               ? <button type="button" className="press-none block max-w-[200px] truncate font-medium text-left" title={r.name}
                   aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setPosId(r.id); }}>{r.name || "—"}</button>
@@ -3234,10 +3239,10 @@ export default function Production() {
               : typedOnly ? (r.plan_overridden ? undefined : t("production.qty.notTyped"))
               : r.sap_filled === false ? t("production.autofill.cellHint")
               : r.plan_shared ? t("production.qty.shared").replace("{n}", r.group_size) : undefined}
-            // Without its own columns the admin's table says both on the number:
+            // Without their own columns the nine-column table says both on the number:
             // a lock = the plan is SAP's, a clock = a change waits for an answer.
-            mark={!adminLayout ? null
-              : reqShown(r)?.status === "asked"
+            mark={!nineLayout ? null
+              : planAsk && reqShown(r)?.status === "asked"
                 ? <Clock size={11} className="inline ml-1 align-[-1px]" style={{ color: "var(--status-warn)" }}
                     role="img" aria-label={t("production.planReq.st.asked")} />
               : r.sap_locked
@@ -3447,7 +3452,7 @@ export default function Production() {
   // action strip. A second click on the same row collapses it (like the other
   // reveal-action tables).
   const selectRow = (r) => {
-    if (adminLayout) { if (r.id != null) setPosId(r.id); return; }
+    if (nineLayout) { if (r.id != null) setPosId(r.id); return; }
     if (!canSelectRows || r.id == null) return;
     setCatSel((id) => (id === r.id ? null : r.id));
   };
@@ -3619,7 +3624,7 @@ export default function Production() {
     else done();
   };
 
-  // The product window (`PositionModal`, admins): every changed field through
+  // The product window (`PositionModal`): every changed field through
   // the door it always had, one at a time — the day's figures FIRST, because a
   // new name, code, Трудоемкость or Команда changes the line's identity and the
   // catalog door carries what is already typed onto it. In that case the day's
@@ -3644,8 +3649,14 @@ export default function Production() {
     for (const c of CONTAINERS) {
       if (ok && changed.includes(c.field)) ok = await saveCapacity(r, c.field, `cap_${c.id}`)(d[c.field]);
     }
+    // A brigadir's one catalog field has a door of its own; the admin's carries
+    // it with the rest of the line.
+    if (ok && changed.includes("uom") && !canEditCatalog) {
+      ok = await quiet(() => uomCatalog.mutateAsync({ ids: [r.id], uom: d.uom }));
+    }
     if (ok) {
       const body = catalogBody(r, d);
+      if (!canEditCatalog) delete body.uom;
       if (Object.keys(body).length) ok = await quiet(() => catalog.mutateAsync({ id: r.id, body }));
     }
     // The window reads the row again before it lets go of what was typed.
@@ -3996,9 +4007,19 @@ export default function Production() {
                 </span>
               )}
             </div>
-            <div className="text-sm font-medium leading-snug line-clamp-2" style={{ color: "var(--text-1)" }}>
-              {nm}
-            </div>
+            {/* …and the name opens the product's window, like a table row. */}
+            {nineLayout && r.id != null ? (
+              <button type="button" aria-haspopup="dialog" onClick={() => setPosId(r.id)}
+                className="press-none w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-sm font-medium leading-snug"
+                style={{ color: "var(--text-1)" }}>
+                <span className="line-clamp-2 min-w-0">{nm}</span>
+                <ChevronRight size={18} aria-hidden="true" className="flex-shrink-0" style={{ color: "var(--text-3)" }} />
+              </button>
+            ) : (
+              <div className="text-sm font-medium leading-snug line-clamp-2" style={{ color: "var(--text-1)" }}>
+                {nm}
+              </div>
+            )}
             <div className="mt-2 grid grid-cols-3 gap-2 items-end">
               <QtyField label={F.plan} decimals={NUM_DEC.plan} value={shownQty(r, "plan")} readOnly={!dayOpen || r.sap_locked}
                 aria={fillF(F.editQty, { what: F.plan, name: nm })} onSave={saveOverride(r, "plan")} />
@@ -4856,8 +4877,8 @@ export default function Production() {
                 // Delete. Read off one, their checkbox could never show as
                 // ticked — `picked` was false whatever the selection held.
                 const pickable = canPickRows && r.id != null;
-                const selectable = (canSelectRows || adminLayout) && r.id != null;
-                const selected = selectable && !adminLayout && catSel === r.id;
+                const selectable = (canSelectRows || nineLayout) && r.id != null;
+                const selected = selectable && !nineLayout && catSel === r.id;
                 const picked = pickable && pickSet.has(r.id);
                 return (
                   <Fragment key={r.id ?? `${r.sap_code}-${r.work_center}-${i}`}>
@@ -5347,7 +5368,7 @@ export default function Production() {
         </Modal>
       )}
 
-      {/* everything about one product (admins) — what the nine-column table left out */}
+      {/* everything about one product — what the nine-column table left out */}
       {posRow && (() => {
         const r = posRow, at = viewRows.indexOf(r);
         const g = r.wc_group ? groupOf[gKey(r.work_center, r.wc_group)] : null;
@@ -5356,13 +5377,15 @@ export default function Production() {
         const label = `${r.sap_code || ""}${r.name ? (r.sap_code ? " — " : "") + r.name : ""}`;
         return (
           <PositionModal row={r} seed={posSeed(r)} fmt={fmt}
-            containers={CONTAINERS.map((c) => ({ key: c.field, label: t(`production.cont.${c.id}`) }))}
+            containers={!containerRole ? []
+              : CONTAINERS.map((c) => ({ key: c.field, label: t(`production.cont.${c.id}`) }))}
             countOf={(plan, cap) => containerCount({ plan_qty: plan, cap }, "cap")}
             can={{ plan: dayOpen && !r.sap_locked && !isPlaceholderData, fact: dayOpen && !isPlaceholderData,
-                   caps: canEditCaps, catalog: canEditCatalog }}
+                   caps: canEditCaps, catalog: canEditCatalog,
+                   sap: canEditCatalog || canEditSap, uom: canEditCatalog || canEditUom }}
             sap={{ reached: sapReached, plan: r.sap_plan_qty, fact: r.sap_actual_qty }}
             source={absentCols.includes("autofill") ? null : sourceToggle(r, "min-w-0")}
-            change={r.sap_locked && r.line_key && (dayOpen || req)
+            change={planAsk && r.sap_locked && r.line_key && (dayOpen || req)
               ? <PlanRequestButton row={r} req={req} onOpen={openReq} ask={t("production.planReq.title")} /> : null}
             chip={r.work_center && (
               <span className="inline-flex items-center gap-1">
@@ -5374,12 +5397,15 @@ export default function Production() {
             planTitle={r.plan_approved ? t("production.planReq.changed").replace("{sap}", fmt(r.sap_plan_file, 2))
               : r.sap_locked ? t("production.qty.sapLocked") : undefined}
             dayLabel={ddmmyyyy(date)}
-            catalogNote={!catalogInfo?.from ? "" : catalogEditable
+            // …said only to somebody who may change one of the line's fields
+            catalogNote={!catalogInfo?.from
+              || !(canEditCatalogRole || canEditUomRole || containerRole || sapGrant) ? "" : catalogEditable
               ? t("production.catalog.fromDay").replace("{d}", ddmmyyyy(catalogInfo.from))
               : t("production.catalog.pastDay").replace("{d}", ddmmyyyy(catalogInfo.from))}
             moveWc={(d, v) => moveWc(r, d, v)}
             wcOptsFor={wcPickOpts}
             groupOptsFor={(wc) => groupOptsFor(wc, sameWc(wc, r.work_center) ? [r.wc_group] : [])}
+            showUom={!absentCols.includes("uom")}
             uomOpts={[{ value: "", label: t("production.uom.none") }, ...uomOpts.map((u) => ({ value: u, label: uomLabel(t, u) }))]}
             uomLabel={(u) => uomLabel(t, u)}
             at={at} count={viewRows.length}
