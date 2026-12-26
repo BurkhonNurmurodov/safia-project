@@ -14537,6 +14537,74 @@ def f2592_a28910_own_date() -> None:
         db.close()
 
 
+# ── F00001612 / F00001614 at A2701 on their own SAP date (2026-12-26) ───────
+# `pp_calc.STEP_DATE_PAIRS`: Sultonova Umida's two chocolates count at A2701 on
+# the date SAP gives their step there, not on their order's finish day. 25.12
+# on is restated once for every unit whose catalog holds a pair — as
+# `f2592_a28910_own_date`, except that only the days the re-join will really
+# write again are zeroed (a `sap_freeze` day, or one with no stored фаза, keeps
+# its figures), and the DM says each day before → after.
+A2701_PAIRS_FLAG = "oneshot:f1612_f1614_a2701_own_date_dec25"
+
+
+def f1612_f1614_a2701_own_date() -> None:
+    from datetime import date as _date
+    from app.models import Manager, PPDaily, PPUpload
+    from app.routers.production import _rejoin_lines, _sap_pairs
+    from app.services import pp_catalog, sap_freeze
+
+    title = "SAP reja · F00001612 va F00001614 A2701 — SAP'dagi o'z sanasida, 25 dekabrdan"
+    since, wc, skus = _date(2026, 12, 25), "A2701", ("F00001612", "F00001614")
+    db = SessionLocal()
+
+    def read(mid):
+        return db.query(PPDaily).filter(
+            PPDaily.manager_id == mid, PPDaily.date >= since,
+            PPDaily.sap_code.in_(skus), PPDaily.work_center == wc).all()
+
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": A2701_PAIRS_FLAG})
+        if db.query(AppSetting).filter_by(key=A2701_PAIRS_FLAG).first():
+            db.rollback()
+            return
+        stored = {d for (d,) in db.query(PPUpload.date).filter(
+            PPUpload.file_type == "faza", PPUpload.date >= since).distinct().all()}
+        lines = []
+        for m in db.query(Manager).order_by(Manager.id).all():
+            pairs = {p for d in stored for p in _sap_pairs(pp_catalog.at(db, m.id, d).lines)
+                     if p[0].strip().upper() in skus and p[1].strip().upper() == wc}
+            if not pairs:
+                continue
+            rows = read(m.id)
+            before = {(r.sap_code, r.date): float(r.plan_qty or 0) for r in rows}
+            for r in rows:
+                if r.date in stored and not sap_freeze.frozen(db, m.id, r.date):
+                    r.plan_qty = 0
+                    r.actual_qty = 0
+                    r.sap_by_op = None
+            db.flush()
+            _rejoin_lines(db, m.id, pairs, since=since, commit=False, force=True)
+            db.flush()
+            rows = read(m.id)
+            after = {(r.sap_code, r.date): float(r.plan_qty or 0) for r in rows}
+            for r in rows:
+                if _sap_row_empty(r):
+                    db.delete(r)
+            for k in sorted(set(before) | set(after)):
+                lines.append(("📄", f"{m.name} · {k[0]} · {k[1]:%d.%m}",
+                              f"{before.get(k, 0):g} → {after.get(k, 0):g}"))
+        db.add(AppSetting(key=A2701_PAIRS_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        print(f"[startup] F00001612/F00001614 A2701 own date: {lines}")
+        _dm_report("ok", title, status="Faqat shu ikki mahsulotning SAP rejasi", rows=lines)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] F00001612/F00001614 A2701 own date failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()
+
+
 # ── A28910's steps on their own SAP date (2026-12-15) ───────────────────────
 # `pp_calc.STEP_DATE_TEAMS`: Abdukarimov Sanjar's A28910 — Пирог творог вишня
 # F00002591 read 1 120 on 15.12 (400 of the day's step + 720 of an order

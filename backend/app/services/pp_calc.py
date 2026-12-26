@@ -438,6 +438,13 @@ STEP_DATE_PAIRS: dict[tuple[str, str], date] = {
     # order finishing 12.12, whose A28910 step was the day before. «should be
     # 480 not 320».
     ("F00002592", "A28910"): date(2026, 12, 12),
+    # Two chocolates at A2701 (2026-12-26, the operator, Sultonova Umida's
+    # unit): order 1880551 (200) has its 0020 there on 25.12 and is packed at
+    # A1871 on 26.12, its finish — so F00001612 read 200 on 26.12, a day it had
+    # no plan. «Should show only that day's plan, if that was 25 then show it
+    # in 25». Only these two; the team's other products keep the finish day.
+    ("F00001612", "A2701"): date(2026, 12, 25),
+    ("F00001614", "A2701"): date(2026, 12, 25),
     # (F00000561 at A0081 stood here for an hour on 2026-12-12 — the whole team
     # moved to `OWN_DATE_TEAMS` the same afternoon, which counts the order once.)
 }

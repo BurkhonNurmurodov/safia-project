@@ -1437,6 +1437,8 @@ async def lifespan(app: FastAPI):
     later(sap_order_wc_raximova)                      # 21 Dec: orders 1875492/1875493 at B8613 (Raximova Kamola, once)
     from app.startup import a28910_own_date
     later(a28910_own_date)                            # 15 Dec: every A28910 step on its own SAP date (once)
+    from app.startup import f1612_f1614_a2701_own_date
+    later(f1612_f1614_a2701_own_date)                 # 26 Dec: two chocolates at A2701 on their own SAP date (once)
     from app.startup import f2329_a2751_own_steps
     later(f2329_a2751_own_steps)                      # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     from app.startup import artikova_night_cell_to_shift2
