@@ -710,6 +710,9 @@ def step_mult(day, sku, wc) -> float:
 STEP_PLAN_MULT: dict[tuple[str, str], float] = {
     ("S00001822", "A2701"): 1.25,
     ("S00002203", "A2701"): 1.25,   # the same day, the same unit
+    ("S00001396", "A2701"): 1.25,   # …and these three
+    ("S00001740", "A2701"): 1.25,
+    ("S00001660", "A2701"): 1.25,
 }
 STEP_PLAN_MULT_FROM = date(2026, 12, 26)
 
