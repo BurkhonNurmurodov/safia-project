@@ -15,7 +15,7 @@ export const HEALTH = [
   { key: "not started", color: "#cbd5e1", ink: "var(--text-3)" },
 ];
 export const healthOf = Object.fromEntries(HEALTH.map((h, i) => [h.key, { ...h, rank: i }]));
-/** The projects a manager is needed on: late, or work sent back. */
+/** The projects a manager is needed on: late, or work sent back — the Kaizen app's own two verdicts. */
 export const needsHelp = (p) => p.status === "active" && (p.health === "overdue" || p.health === "needs attention");
 export const lateDays = (p) => p.reasons.find((r) => r.code === "late")?.days ?? 0;
 // Worst first: the verdict, then the days late; closed ones by their last day.
@@ -57,6 +57,45 @@ export const stateOf = (p) => (p.status === "active" ? p.health
   : p.status === "completed" ? (p.owes.length ? "debt" : p.type === "retail" ? "none" : "full") : p.status);
 
 export const day = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "—");
+/** Whole days from one ISO date to another (b − a). */
+export const daysTo = (a, b) => Math.round((Date.parse(`${b.slice(0, 10)}T00:00:00Z`) - Date.parse(`${a.slice(0, 10)}T00:00:00Z`)) / 86400000);
+/** A project's number in the Kaizen app («seasonal-418» → 418). */
+export const numberOf = (p) => Number(String(p.id).replace(/^\D+/, "")) || 0;
+/** The share of the road an active project has walked, % — the Kaizen app's own
+ *  figure. A value between 0 and 1 is a share written as a fraction, never «half
+ *  a percent». */
+export const progressOf = (p) => {
+  const v = Number(p.progress) || 0;
+  return Math.max(0, Math.min(100, v > 0 && v < 1 ? v * 100 : v));
+};
+/** The day an active project is judged by: a cycle's project has no written
+ *  deadline, so the Kaizen app sends the end of its phase clock. */
+export const dueOf = (p) => p.deadline || p.phase_due || null;
+/** n of total as a whole percent: «all» and «none» only when they are so. */
+export const shareOf = (n, total) => (!total || !n ? 0 : n >= total ? 100 : Math.max(1, Math.min(99, Math.round((100 * n) / total))));
+/** The projects' mean progress, whole percent — null where none of them carries
+ *  the figure (no project, or an answer without it): «0%» would be a reading. */
+export const avgProgress = (list) => {
+  const had = list.filter((p) => Number.isFinite(Number(p.progress ?? NaN)));
+  return had.length ? Math.round(had.reduce((s, p) => s + progressOf(p), 0) / had.length) : null;
+};
+
+// ── an iteration of the cycle ──
+/** Where an iteration stands on the day the copy was read: by its own dates,
+ *  the Kaizen app's «ended» believed first. */
+export const iterationState = (i, today) => (i.state === "ended" || (i.ends_on && today && i.ends_on < today) ? "ended"
+  : i.starts_on && today && i.starts_on > today ? "upcoming" : "running");
+export const ITERATION_INK = { ended: "var(--text-3)", running: "var(--status-ok)", upcoming: "var(--text-3)" };
+export const ITERATION_DOT = { ended: "#94a3b8", running: "#22c55e", upcoming: "transparent" };
+export const yearOf = (i) => String(i.starts_on || "").slice(0, 4) || "—";
+/** «01» — an iteration's number inside its year, as the Kaizen app prints it. */
+export const twoDigits = (n) => (n == null ? "—" : String(n).padStart(2, "0"));
+/** «Aprel – Iyun»: the months an iteration runs from and to (`t` = the platform's `cal.mN`). */
+export const periodOf = (i, t) => {
+  const m = (iso) => (iso ? t(`cal.m${Number(iso.slice(5, 7)) - 1}`) : null);
+  const [a, b] = [m(i.starts_on), m(i.ends_on)];
+  return a && b && a !== b ? `${a} – ${b}` : a || b || "";
+};
 
 /** Titles and names arrive in the Kaizen app's three spellings; English reads
  *  the Latin one, a person's name in its English form. */

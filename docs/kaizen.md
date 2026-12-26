@@ -53,88 +53,151 @@ then says since when it is not updated. The host is fixed in code
   phase or was completed as a history, and money saved.
 
 **The page** (`pages/Kaizen.jsx`, `components/kaizen/`, words in
-`pages/kaizenPageText.js`) — «help first», the operator's second verdict
-(2026-12-24). The first design («the road»: every active project a square on
-its phase, coloured by health) was shown on mock data and rejected — «I didn't
-like the design… make your own» — and is gone (`Road.jsx`).
+`pages/kaizenPageText.js`) is recorded in the next section: since 2026-12-26
+it follows the Kaizen app's own two pages. What stood before it:
 
-- **Only the Production Improvement Cycle (2026-12-25).** The operator, the day
-  the page shipped: «We're supposed to take only production projects». ONE
-  rule — `kaizen_app.production()`, `KIND` = `seasonal-production`, with the
-  iterations those projects sit in — cuts the answer before it is kept
-  (`read`) and once more on the way out (`snapshot`, for a copy kept before
-  the ruling), so Kaizen and Retail Improvement projects are neither stored
-  nor shown.
+- «The road» (every active project a square on its phase, coloured by health)
+  was shown on mock data and rejected — «I didn't like the design… make your
+  own» — and is gone (`Road.jsx`).
+- «Help first» (2026-12-24 → 12-26): two views `?v=list` · `?v=analysis` —
+  four tiles, «Yordam kerak» as large cards (`HelpBoard.jsx`), one list, and
+  «Tahlil» (`Analysis.jsx`) on a tab of its own. Both files are gone; an old
+  `?v=list` / `?v=analysis` link opens the panel.
+- **Only the Production Improvement Cycle (2026-12-25), and this stands.** The
+  operator, the day the page shipped: «We're supposed to take only production
+  projects». ONE rule — `kaizen_app.production()`, `KIND` =
+  `seasonal-production`, with the iterations those projects sit in — cuts the
+  answer before it is kept (`read`) and once more on the way out (`snapshot`,
+  for a copy kept before the ruling), so Kaizen and Retail Improvement projects
+  are neither stored nor shown. Asked again on 26 Dec whether the panel should
+  count every kind, as the Kaizen app's own panel does, the operator answered
+  «Faqat ishlab chiqarish».
   With one kind left, a kind says nothing: its mark, column and filter are
   gone, and **the PHASE is the hue** — six phases, cool to warm
   (`PHASE_COLOR` in `kaizenUtil.js`: cyan · blue · indigo · purple · fuchsia ·
-  pink, none a verdict's colour), worn by the phase strip, the active tile's
-  split, «Tahlil» and the dialog alike. An iteration is named by its YEAR and
-  number («2026 · 1-iteratsiya») — the number restarts every year. The page's
-  code for Retail Improvement's own four phases is left standing, unused.
-- **Two views**, `?v=list` (default) · `?v=analysis`, one `FilterPanel` for
-  both (iteration · shift · brigadir · leader · tracker, then state · phase ·
-  artifact).
-- **«Loyihalar»**: four `StatTile`s — the active projects with their split by
-  phase, then overdue · needs attention · ready, each its share of the active
-  ones as a bar; the last three are pressable filters and never move the page.
-  Under them **«Yordam kerak»** (`HelpBoard.jsx`): the projects that are
-  overdue or need attention as large cards, worst first, at most six (four
-  below xl, three on a phone) — the leader's face, the title, the days late as
-  the card's figure (or the reason, where it is not late), the phase strip and
-  how many artifacts are missing. It follows the scope filters only, so a
-  pressed tile leaves it standing. Then **the list** (`ProjectList.jsx`):
-  every project of the status picked (in work · completed · stopped — the
-  counts on the switch follow the same filters as the rows), trouble first,
-  searched, sorted by header, 20 a page (`usePaged`), scrolling with the page; a table from xl up, below it a quiet
-  three-line row (two to a line on a tablet) — deliberately NOT the board's card,
-  so the first rows do not read as the board again.
-- **«Tahlil»** (`Analysis.jsx`), EVERY project in scope, iteration by iteration
-  (2026-12-25, the operator's «Build it»; it covered the active ones alone, and
-  the first real read left it one project). **What it can compare is what the
-  Kaizen app tells completed projects apart by**, and on the read of 25 Dec that
-  was who ran them and when, nothing else: of 508 projects 507 were completed,
-  every one in phase 6, none with an artifact accepted or even uploaded (of the
-  10,668 asked over all 508: draft 0 · on review 0 · sent back 0 · accepted 0;
-  each completed project «owes» 19 of its 21), none with a closing date, a task
-  or a tracker. So the
-  history is drawn as size and people, never as outcome — an outcome split or
-  an owed ranking over completed projects is one bar of one colour.
-  - **«Iteratsiyalar»**: a row per iteration, oldest first — its dates, its
-    projects as one bar split completed · in work · stopped (the project status
-    palette, `kaizenUtil.VIEW`), and the leaders who ran them. A row is a PICK
-    (`pressed`): it narrows the page to that iteration and stays standing,
-    because the card is counted over every filter BUT the iteration one
-    (`pool`) — a pick must not empty its own card. On this view the filter
-    panel therefore leaves the iteration section out: a chip appearing above
-    the card would push the pressed row from under the finger.
-  - **«Kim nechta loyiha olib bordi»**: brigadir · leader · shift (a grouping
-    with nobody in it is not offered) against the iterations in scope — a cell
-    the projects they ran in it, tinted by how many, empty where they ran none;
-    a dot on a cell marks a project still in work (yellow) or in need of help
-    (red) — never the whole cell, which read as «all 56 need help». Ranked by
-    the total; twenty rows, then «show all». One iteration in scope: its lone
-    cell is a bar. A row opens the list on the status holding MOST of its
-    projects (`toList(patch, true)`), since a door from completed projects must
-    not land on an empty «Jarayonda».
-  - **The projects in work** keep the three pictures they had — which phase
-    (each phase's bar in its own hue), who holds how many (leader · tracker ·
-    shift, the bar split by phase, with how many need help), which artifacts
-    are missing — under a «Jarayonda · N» caption, once there are TWO of them
-    (one project is not a distribution: it is the yellow sliver and the red dot
-    above). They stand right after the iterations while an iteration runs
-    (`state` ≠ `ended`), last between iterations. A row opens the list narrowed
-    to it.
-- **One project** (`ProjectModal.jsx`): the leader and every reason, the dates,
-  each phase with its accepted / asked count and the artifacts it still owes,
-  the tasks as one split, the team, and the link into the Kaizen app.
-- **Colour.** A project's KIND is its identity hue everywhere (Kaizen purple,
-  production teal, Retail pink — `TYPE_COLOR`): its phase strip, its dot, its
-  bar segment. A STATUS colour appears only where somebody must act: overdue
-  red, needs attention yellow, ready green. «In work» and «not started» are
-  plain ink — 34 of 55 projects painted yellow made a yellow page.
+  pink, none a verdict's colour), worn by the phase strip, the split of the
+  active projects and the dialog alike. The page's code for Retail
+  Improvement's own four phases is left standing, unused.
+
+## The page follows the Kaizen app's two pages (2026-12-26)
+
+The operator (in Uzbek): the page draws from that program, which has two page
+structures — «Boshqaruv paneli» and «Ishlab chiqarishni yaxshilash sikli» —
+«va bizda ham shunday bo'lishi kerak». Asked what becomes of «Loyihalar» and
+«Tahlil»: both are replaced, and «Tahlil»'s two cards that compare — the
+iterations, and who ran how many — move onto the panel.
+
+**Two views**, a `SegmentedToggle asTabs`: `?v=panel` (the default, the
+parameter left out) · `?v=cycle`. Inside the cycle `?it=` says how deep:
+nothing = the iterations, `<iteration id>` = that iteration's projects, `all` =
+every project in one list.
+
+- **«Boshqaruv paneli»** (`Dashboard.jsx`) — the Kaizen app's panel in its
+  order, counted over the cycle's projects.
+  - The lead tile: the projects in work, of how many in all, their mean
+    progress (the endpoint's `progress`, see below) and their split by phase;
+    «Muddati o'tgan: n» under it when any is.
+  - Four tiles beside it: «Diqqat talab qiladi» (overdue or sent back — the two
+    verdicts `needsHelp` reads), «7 kun ichida tugaydi», «Yakunlangan
+    loyihalar» with its share of all (`shareOf` — 507 of 508 is 99 %, never
+    100), «To'xtatib turilgan» with the cancelled / no longer relevant beside
+    it. They are figures, not filters: the doors are in the cards below.
+  - «Diqqat talab qiladi»: the six worst first (`byTrouble`), each a row opening
+    the project window; «Hammasini ko'rsatish (n)» opens every project narrowed
+    to those two verdicts.
+  - «Faol loyihalar holati»: the Kaizen app's verdict over the projects in
+    work, one bar with each share. «Vazifalar»: the tasks inside those projects
+    — done · doing · not started, and how many are late.
+  - «Iteratsiyalar bo'yicha loyihalar»: a row per iteration (its months under
+    its number, the running one dotted), its projects as one bar split
+    completed · in work · stopped, and the leaders who ran them. A row opens
+    that iteration in the cycle.
+  - «Yaqinlashayotgan»: the active projects whose clock ends within 14 days,
+    nearest first, seven shown and the rest unfolding in place.
+  - «Kim nechta loyiha olib bordi»: brigadir · leader · shift against the
+    iterations — unchanged from «Tahlil» (a cell the projects they ran, tinted
+    by how many; a dot for one in work, yellow, or in need of help, red — named
+    under the grid; twenty rows, then «show all»). A row opens every project
+    narrowed to that person or shift.
+  - From xl up the cards stand in two stacks (who needs somebody and the cycle
+    on the left, the readings of the projects in work on the right), so a long
+    list on one side opens no gap on the other; below it one column in reading
+    order. The grid keeps the name on a line of its own below lg — beside the
+    sidebar a 768 px tablet leaves the card 464 px.
+- **«Ishlab chiqarishni yaxshilash sikli»** (`Cycle.jsx`) — the Kaizen app's
+  own steps: years (newest first) → iterations → the projects.
+  - `IterationIndex`: an iteration is a card — «Iteratsiya 01», its months
+    («Aprel – Iyun», the platform's month names), how many projects, their
+    status split, its dates and whether it ended, runs or is ahead
+    (`iterationState`: the app's `state`, else its dates against today). The
+    number restarts every year, so a table names an iteration «2026 · 1».
+    «Barcha loyihalar» opens every project at once.
+  - `IterationHead` over a list: the iteration's name and dates, the projects
+    with their status split, and beside it the projects in work (mean progress,
+    phase split) — or, in an iteration with none in work, its completed ones
+    split by outcome (`OUTCOMES`: everything accepted · closed with artifacts
+    missing). «0 in work, 0 %» over an ended iteration said nothing.
+  - **The list** (`ProjectList.jsx`), the app's table in its column order:
+    № · project · [iteration, only in «all»] · brigadir · leader · shift ·
+    phase · deadline · state. All · in work · completed · stopped on a switch
+    whose counts follow the same filters as the rows; searched; sorted by header
+    (`nextSort`); 20 a page, scrolling with the page; a card per project below
+    xl. In work first by trouble, then the closed ones newest first.
+  - The filters (`FilterPanel`) appear on a list only — shift · brigadir ·
+    leader · tracker, then the app's verdict (several) · phase · missing
+    artifact. The panel's doors set them, so what a door narrowed to is a chip
+    the reader can take off.
+  - The back is the app bar's (`BackButton`, to the iterations on a cold open).
+- **One project** (`ProjectModal.jsx`, unchanged): the leader and every reason,
+  the dates, each phase with its accepted / asked count and the artifacts it
+  still owes, the tasks as one split, the team, and the link into the Kaizen
+  app.
+
+**What the Kaizen app's pages show and ours do not**
+
+- Its panel counts all three kinds of project; ours the cycle's alone (the
+  ruling above).
+- «So'nggi faollik», «Sizning ishingiz», the trackers' meetings and sessions,
+  tasks that belong to no project, «Ro'yxatga oldi» — the endpoint sends none
+  of them.
+- The list's «Smena menejeri» column: at 1440 beside the sidebar it left the
+  project's name ~200 px. The shift is in the list, the manager in the project
+  window.
+- Nothing is written from here: creating a project, opening an iteration for 24
+  hours and deleting stay the Kaizen app's.
+
+**Rules**
+
+- **Colour.** A project's PHASE is its hue. A status colour appears only where
+  somebody must act: overdue red, needs attention yellow, ready green. «In
+  work» and «not started» are plain ink — 34 of 55 projects painted yellow made
+  a yellow page.
+- **`progress` is read defensively.** The endpoint's record does not say its
+  scale and no live answer could be read while this was built (26 Dec): a value
+  strictly between 0 and 1 is taken as a fraction, anything else as a percent
+  clamped to 0–100 (`progressOf`), and where no project carries the figure the
+  «O'rtacha bajarilish» line is not drawn at all (`avgProgress` → null) — a
+  «0 %» would be a reading. Check it against the Kaizen app's own panel on the
+  first live look.
+- **History is size and people, never outcome** — unchanged since 25 Dec: of
+  508 projects 507 were completed, every one in phase 6, none with an artifact
+  accepted or even uploaded (of the 10,668 asked: draft 0 · on review 0 · sent
+  back 0 · accepted 0; each completed project «owes» 19 of its 21), none with a
+  closing date, a task or a tracker. So on that data an ended iteration's
+  outcome split is one bar of one colour, «Vazifalar» says there are none, and
+  the panel's weight is on the one project in work.
 - **Two leaders in one field** (Retail writes names by hand, «A, B»): each is
   counted and filtered as a person of their own (`kaizenUtil.peopleOf`, every
-  spelling split alike); a card draws the first one's face beside both names.
-- The page was judged on 72 demo projects of a local Kaizen app, never on the
-  live ones.
+  spelling split alike); a row draws the first one's face beside both names.
+- A door from the panel PUSHES history (the app bar's back returns to the
+  panel); a tab press replaces it. A view opened by a press starts at its top;
+  the back returns to where its view was left — the row that was pressed
+  (`spots`, restored on a `POP`). `<main>`, the page's one scroller, is what is
+  scrolled, nothing else.
+- The narrowest table is 976 px (1280 beside the pinned sidebar): an
+  iteration's list fits it whole (`minWidth` 960); «Barcha loyihalar», one
+  column wider, scrolls sideways there.
+- Judged on sample data shaped like the 25 Dec read (five ended iterations, 508
+  projects, one in work) and on a busy one (a running iteration, 38 in work),
+  at 1440 · 1280 · 768 · 375, both themes, uz · ru · en — never on the live
+  projects.
