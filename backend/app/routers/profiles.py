@@ -1251,6 +1251,9 @@ def admin_list_cells(db: Session = Depends(get_db),
             from sqlalchemy import or_ as _or
             cond = _or(cond, Cell.id.in_(joining))
         cell_rows = db.query(Cell).filter(cond).order_by(Cell.verifix_code).all()
+    # «Bugun»: does the cell work today — a product of it has a ПЛАН.
+    from app.services import cell_status
+    today = cell_status.of_cells(db, cell_rows)
     waiting = cell_links.pending(db, [c.id for c in cell_rows])
     modes = cell_links.manager_mode(db, [c.id for c in cell_rows])
     pick_all = _may_pick_all(db, caller)
@@ -1299,6 +1302,8 @@ def admin_list_cells(db: Session = Depends(get_db),
             "one_process": bool(c.one_process),
             "kpi": c.kpi is not False,
             "bolim_id": c.bolim_id,
+            # {working, planned, day}; None for an archived cell.
+            "today": today.get(c.id),
             "archived_at": c.archived_at.isoformat() if c.archived_at else None,
             "archived_by": c.archived_by,
             # The Verifix live sync (2026-10-12): tied to a Verifix subdivision,
@@ -1448,6 +1453,7 @@ _CELLS_XLSX_T = {
         "without_leader": "Lidersiz", "coverage": "Qamrov", "total": "JAMI",
         "load": "Zagruzka", "load_on": "Hisoblanadi", "load_off": "Hisoblanmaydi",
         "proc": "Jarayonlar", "proc_one": "Bitta jarayon", "proc_many": "Ko'p jarayon",
+        "today": "Bugun", "work_on": "Ishlayapti", "work_off": "Reja yo'q",
     },
     "uz_cyrl": {
         "sheet": "Ячейкалар", "sum_sheet": "Умумий",
@@ -1461,6 +1467,7 @@ _CELLS_XLSX_T = {
         "without_leader": "Лидерсиз", "coverage": "Қамров", "total": "ЖАМИ",
         "load": "Загрузка", "load_on": "Ҳисобланади", "load_off": "Ҳисобланмайди",
         "proc": "Жараёнлар", "proc_one": "Битта жараён", "proc_many": "Кўп жараён",
+        "today": "Бугун", "work_on": "Ишлаяпти", "work_off": "Режа йўқ",
     },
     "ru": {
         "sheet": "Ячейки", "sum_sheet": "Сводка",
@@ -1474,6 +1481,7 @@ _CELLS_XLSX_T = {
         "without_leader": "Без лидера", "coverage": "Покрытие", "total": "ИТОГО",
         "load": "Загрузка", "load_on": "Считается", "load_off": "Не считается",
         "proc": "Процессы", "proc_one": "Один процесс", "proc_many": "Несколько процессов",
+        "today": "Сегодня", "work_on": "Работает", "work_off": "Нет плана",
     },
     "en": {
         "sheet": "Cells", "sum_sheet": "Summary",
@@ -1487,6 +1495,7 @@ _CELLS_XLSX_T = {
         "without_leader": "No leader", "coverage": "Coverage", "total": "TOTAL",
         "load": "Load", "load_on": "Counted", "load_off": "Not counted",
         "proc": "Processes", "proc_one": "One process", "proc_many": "Several processes",
+        "today": "Today", "work_on": "Working", "work_off": "No plan",
     },
 }
 
@@ -1515,6 +1524,9 @@ class CellsExportRow(BaseModel):
     in_load:      Optional[bool] = None
     # «Jarayonlar»: True = one process. None = a bundle from before the column.
     one_process:  Optional[bool] = None
+    # «Bugun»: a product has a ПЛАН today. None = an archived cell, or a bundle
+    # from before the column — printed «—».
+    working:      Optional[bool] = None
 
 
 class CellsExportBody(BaseModel):
@@ -1578,7 +1590,7 @@ def admin_export_cells(request: Request, body: CellsExportBody, db: Session = De
     # The screen's order: the code and its name, then brigadir, who RUNS the
     # cell and who OWNS it.
     headers = [L["num"], L["verifix"], L["workshop"], L["sap"], L["group"], L["brigadir"],
-               L["leader"], L["owner"], L["load"], L["proc"]]
+               L["leader"], L["owner"], L["load"], L["proc"], L["today"]]
     ncols = len(headers)
     last_col = get_column_letter(ncols)
 
@@ -1613,6 +1625,7 @@ def admin_export_cells(request: Request, body: CellsExportBody, db: Session = De
         ws.cell(y, 9, "—" if r.in_load is None else L["load_on" if r.in_load else "load_off"])
         ws.cell(y, 10, "—" if r.one_process is None
                 else L["proc_one" if r.one_process else "proc_many"])
+        ws.cell(y, 11, "—" if r.working is None else L["work_on" if r.working else "work_off"])
         for i in range(1, ncols + 1):
             c = ws.cell(y, i)
             c.border = grid
@@ -1642,8 +1655,11 @@ def admin_export_cells(request: Request, body: CellsExportBody, db: Session = De
         ws.cell(y, 10).alignment = center
         if r.one_process is None:
             ws.cell(y, 10).font = muted
+        ws.cell(y, 11).alignment = center
+        if not r.working:
+            ws.cell(y, 11).font = muted
 
-    for col, width in zip("ABCDEFGHIJ", (5, 14, 34, 13, 9, 30, 34, 34, 16, 20)):
+    for col, width in zip("ABCDEFGHIJK", (5, 14, 34, 13, 9, 30, 34, 34, 16, 20, 14)):
         ws.column_dimensions[col].width = width
     if rows:
         ws.auto_filter.ref = f"A{HEAD_ROW}:{last_col}{HEAD_ROW + len(rows)}"
@@ -2114,7 +2130,7 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
     eff_start, eff_end, hours_source = cell_hours.resolve(
         c.shift_start, c.shift_end, mgr.shift if mgr else None,
         cell_hours.defaults(db))
-    from app.services import pp_calc, pp_catalog, tech_cells, verifix_sync
+    from app.services import cell_status, pp_calc, pp_catalog, tech_cells, verifix_sync
 
     # The SKUs the cell makes NOW — its unit's current catalog at its work
     # centre and letter, the rows «Zagruzka fayli» → «Pozitsiyalar» lists.
@@ -2191,6 +2207,9 @@ def cell_details(cid: int, caller: dict = Depends(_caller),
             "production": prod,
         },
         "skus": skus,
+        # Whether the cell works today — a product of it has a ПЛАН
+        # (services/cell_status.py); None for an archived cell.
+        "today": cell_status.of_cells(db, [c]).get(c.id),
         # The technologists answering for the cell (services/tech_cells.py,
         # 2026-12-04) — name, shifts, phone; kept on /technologists/cells.
         "technologists": _tech_faces(db, tech_cells.of_cell(db, c.id)),

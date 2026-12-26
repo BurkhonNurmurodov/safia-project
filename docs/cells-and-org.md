@@ -148,6 +148,29 @@ what moved is what a reader sees first.
   Biriktirilmagan» tile, a cell out of it none. The record is
   `docs/technologists.md`, «Texnologlar biriktiruvi».
 
+## «Ishlayapti» — does a cell work today (`services/cell_status.py`, 2026-12-26)
+
+The operator, on a cell's page: «build every team kinda status — if in a
+product have plan then it has to show the status working for every team
+yacheyka».
+
+- **Rule**: a cell is «Ishlayapti» when at least ONE of its products (a catalog
+  line it makes) has a ПЛАН above 0 today; otherwise «Reja yo'q». A typed 0 is
+  no plan, and a ФАКТ alone is not one. People, the clock and ojidaniya decide
+  nothing: a cell with a plan reads «Ishlayapti» all day.
+- It says «Reja yo'q», never «ishlamayapti»: a cell with no SAP code (the 00xx
+  washing cells) has no products, so its people may be at work without a plan.
+- The ПЛАН is «Zagruzka fayli»'s, typed or SAP, read by `defects.cells_lines` —
+  a lettered cell answers for its own letter's lines and the unlettered ones.
+- **Today** is the plant's production day, 08:00 → 08:00, one date for every
+  cell (`cell_status.today`): at 02:00 a night cell still reads the evening its
+  shift started on.
+- Shown as a pill beside the code on `/cells/:id` (how many products have a
+  plan on hover), as the sortable «Bugun» column of `/cells`, on its phone
+  cards and in its workbook (`components/CellTodayMark.jsx`). An archived cell
+  has none. Computed on every read, nothing is stored; served as `today`
+  `{working, planned, day}` by both cell endpoints.
+
 ## A leader's cell may stand in ANOTHER unit (`cells_unit_for_leader`)
 
 From **2026-09-26** (the operator's ruling) a leader can be COUNTED under one

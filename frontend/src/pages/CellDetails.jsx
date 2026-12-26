@@ -13,6 +13,7 @@ import Button from "../components/ui/Button";
 import ErrorScreen from "../components/ui/ErrorScreen";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import CellFormModal from "../components/CellFormModal";
+import CellTodayMark from "../components/CellTodayMark";
 import { CellManagerDialog, PendingChip, ManualMark } from "../components/CellManagerPicker";
 import PersonTile from "../components/people/PersonTile";
 import { useCanOpen } from "../components/people/peopleUtil";
@@ -34,7 +35,8 @@ import api from "../utils/api";
  *
  * Redesigned 2026-12-01 around one question — who answers for this cell:
  *   • the hero is the code (with its SAP code and group letter when it has
- *     them), one line of where and when it works (shift · hours · plant), and
+ *     them, and «Ishlayapti» / «Reja yo'q» — a product of it has a ПЛАН
+ *     today), one line of where and when it works (shift · hours · plant), and
  *     the PEOPLE as tiles — brigadir, «Boshqaruvchi», «Egasi» — each named,
  *     coloured by their own avatar hue, pressable into their «Xodim kartasi».
  *     «Egasi» shares the «Boshqaruvchi»'s tile when it is the same profile
@@ -686,6 +688,7 @@ export default function CellDetails() {
                   {/* The work-centre group letter, right after the code it
                       qualifies (services/wc_group.py) — none for a lone cell. */}
                   {c.sap_code && <GroupBadge group={c.wc_group} title={wcGroupLabel(c.sap_code, c.wc_group)} />}
+                  <CellTodayMark today={data.today} pill />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px]" style={{ color: "var(--text-2)" }}>
                   {facts}

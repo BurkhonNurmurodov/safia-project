@@ -21,6 +21,7 @@ import KPICard from "../components/ui/KPICard";
 import { Meter, SplitBar, SplitLegend } from "../components/ui/Meter";
 import CellLink from "../components/ui/CellLink";
 import CellFormModal from "../components/CellFormModal";
+import CellTodayMark from "../components/CellTodayMark";
 import BolimsModal from "../components/BolimsModal";
 import { bolimLine } from "../utils/bolim";
 import { CellManagerDialog, PendingChip, ManualMark } from "../components/CellManagerPicker";
@@ -101,6 +102,9 @@ import { exportXlsx } from "../utils/exportXlsx";
  * (no edit grant, `can_pick_manager` on the payload) gets ONE row action on
  * their own unit's cells, «Boshqaruvchi», opening the picker dialog — nothing
  * else of the cell is theirs to edit. «Egasi» is Verifix's, read-only.
+ *
+ * «Bugun» (2026-12-26): does the cell work today — «Ishlayapti» when a
+ * product of it has a ПЛАН, else «Reja yo'q» (backend services/cell_status).
  *
  * The NAME (2026-10-19, the operator: «show the cell names on cells page»):
  * this register prints the cell's name beside its code — «Sex nomi», in the
@@ -330,6 +334,7 @@ function CellCard({ c, name, tl, t, menu, onOpen, issue }) {
             </span>
           )}
           {c.sap_code && <GroupMark c={c} issue={issue} t={t} placeholder={false} />}
+          <CellTodayMark today={c.today} pill />
           <ArchivedChip c={c} t={t} />
         </div>
         {menu && <div className="flex-shrink-0 -mr-1 -mt-1">{menu}</div>}
@@ -595,6 +600,7 @@ export default function Cells() {
         case "supervisor": return tl(c.supervisor) || "";
         case "leader":     return tl(c.leader) || "";
         case "owner":      return tl(c.owner) || "";
+        case "today":      return c.today?.working ? "0" : c.today ? "1" : "2";
         case "in_load":    return c.in_load ? "0" : "1";
         case "one_process": return c.one_process ? "0" : "1";
         default:           return c.verifix_code || "";
@@ -628,6 +634,7 @@ export default function Cells() {
             owner: c.owner ? tl(c.owner) : "",
             in_load: !!c.in_load,
             one_process: !!c.one_process,
+            working: c.today ? !!c.today.working : null,
           })),
         },
         fallbackName: "cells_register.xlsx",
@@ -636,7 +643,7 @@ export default function Cells() {
     onError: (e) => toast.error(e?.response?.data?.detail || t("admin.profiles.error")),
   });
 
-  const colSpan = showActions ? 9 : 8;
+  const colSpan = showActions ? 10 : 9;
 
   const brigadirOpts = [
     { value: "", label: t("admin.profiles.cellFilterAllBrigadirs") },
@@ -939,11 +946,12 @@ export default function Cells() {
                 words do not. SAP code and its group letter are one column —
                 «A2894 · A» is how the platform names them everywhere. */}
             <Th label={t("admin.profiles.colVerifixCode")} k="verifix_code" sort={sort} onSort={onSort} cls="w-[10%]" />
-            <Th label={t("admin.profiles.colWorkshop")} k="name" sort={sort} onSort={onSort} cls="w-[15%]" />
-            <Th label={t("admin.profiles.colSapCode")} k="sap_code" sort={sort.key === "wc_group" ? { ...sort, key: "sap_code" } : sort} onSort={onSort} cls="w-[11%]" />
-            <Th label={t("admin.profiles.colSupervisor")} k="supervisor" sort={sort} onSort={onSort} cls="w-[13%]" />
-            <Th label={t("admin.profiles.colCellManager")} k="leader" sort={sort} onSort={onSort} cls="w-[14%]" />
-            <Th label={t("admin.profiles.colCellOwner")} k="owner" sort={sort} onSort={onSort} cls="w-[12%]" />
+            <Th label={t("cellStatus.today")} k="today" sort={sort} onSort={onSort} cls="w-[11%]" />
+            <Th label={t("admin.profiles.colWorkshop")} k="name" sort={sort} onSort={onSort} cls="w-[12%]" />
+            <Th label={t("admin.profiles.colSapCode")} k="sap_code" sort={sort.key === "wc_group" ? { ...sort, key: "sap_code" } : sort} onSort={onSort} cls="w-[10%]" />
+            <Th label={t("admin.profiles.colSupervisor")} k="supervisor" sort={sort} onSort={onSort} cls="w-[12%]" />
+            <Th label={t("admin.profiles.colCellManager")} k="leader" sort={sort} onSort={onSort} cls="w-[12%]" />
+            <Th label={t("admin.profiles.colCellOwner")} k="owner" sort={sort} onSort={onSort} cls="w-[10%]" />
             <Th label={t("admin.profiles.colZagruzka")} k="in_load" sort={sort} onSort={onSort} cls="w-[9%]" />
             <Th label={t("cellPage.oneProcess")} k="one_process" sort={sort} onSort={onSort} cls="w-[10%]" />
             {/* The ⋮ column: a 56px slot, its name for screen readers only. */}
@@ -973,6 +981,9 @@ export default function Cells() {
                   <CellLink id={c.id}>{c.verifix_code}</CellLink>
                   <ArchivedChip c={c} t={t} />
                 </span>
+              </td>
+              <td className="px-3 py-2 whitespace-nowrap">
+                <CellTodayMark today={c.today} />
               </td>
               <td className="px-3 py-2">
                 <NameCell name={shownName(c)} />
