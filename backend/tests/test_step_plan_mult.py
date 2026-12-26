@@ -1,5 +1,4 @@
-"""Sultonova Umida's A2701: S00001822, S00002203, S00001396, S00001740
-and S00001660 «SAP reja» +25 % from 2026-12-26, SAP fakt
+"""Sultonova Umida's A2701: S00001822 and eight more «SAP reja» +25 % from 2026-12-26, SAP fakt
 as delivered (`pp_calc.STEP_PLAN_MULT`)."""
 import unittest
 from datetime import date
@@ -18,7 +17,8 @@ def sap(sku="S00001822", wc="A2701", day=D, op=None, q=Q):
 class PlanRaised(unittest.TestCase):
     def test_plan_is_raised_and_fakt_is_not(self):
         self.assertEqual(sap(), (125, 40))
-        for sku in ("S00002203", "S00001396", "S00001740", "S00001660"):
+        for sku in ("S00002203", "S00001396", "S00001740", "S00001660",
+                    "S00001415", "S00001935", "S00001401", "S00001403"):
             self.assertEqual(sap(sku=sku), (125, 40))
             self.assertEqual(sap(sku=sku, wc="A2702"), (100, 40))
         self.assertEqual(sap(day=date(2027, 3, 1)), (125, 40))
