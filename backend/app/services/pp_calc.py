@@ -689,6 +689,26 @@ def step_mult(day, sku, wc) -> float:
     return STEP_MULT.get(k) or 1
 
 
+# A pair whose SAP PLAN alone is RAISED (2026-12-26, the operator, on Sultonova
+# Umida's team A2701: S00001822 «increase the plan for 25% … always»). (SKU,
+# team) → factor on the plan: every line of the pair reads its «SAP reja» times
+# it (`line_sap`, exact, not rounded), from `STEP_PLAN_MULT_FROM`, at the page —
+# nothing stored changes. NOT `STEP_MULT`: that converts a unit, so it moves
+# SAP fakt too; here what SAP delivered stays as delivered.
+STEP_PLAN_MULT: dict[tuple[str, str], float] = {
+    ("S00001822", "A2701"): 1.25,
+}
+STEP_PLAN_MULT_FROM = date(2026, 12, 26)
+
+
+def step_plan_mult(day, sku, wc) -> float:
+    """What a line of (`sku`, `wc`) multiplies its SAP PLAN alone by on `day`."""
+    d = _as_day(day)
+    if d is None or d < STEP_PLAN_MULT_FROM:
+        return 1
+    return STEP_PLAN_MULT.get((_key(sku), _key(wc))) or 1
+
+
 # A PAIR'S SAP FIGURES DIVIDED, whatever its step (2026-12-16, the operator, on
 # Maksumov Sanjar's team B2881): «Sanjar Trudoyom kost kg.xlsx» gives each of
 # the team's products a number in its column I — «divide the sap plan to the
@@ -807,7 +827,7 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     step's numbers. A pair stored before the split (no `by_op`) reads as it did.
     A step `STEP_SHARE` names reads its figures divided by its number, a pair
     `STEP_PIECES` names them in pieces, a pair `STEP_BATCH` names them in
-    whole qozon."""
+    whole qozon, a pair `STEP_PLAN_MULT` names its plan alone raised."""
     by_op = q.get("by_op") if q else None
     o = norm_op(op)
     if by_op and o and o in by_op:
@@ -818,6 +838,9 @@ def line_sap(q: dict, op, sku=None, wc=None, day=None) -> dict:
     if n != 1 and q:
         q = {**q, "sap_plan": round(_f(q.get("sap_plan")) / n, 3),
              "sap_actual": round(_f(q.get("sap_actual")) / n, 3)}
+    more = step_plan_mult(day, sku, wc)
+    if more != 1 and q:
+        q = {**q, "sap_plan": round(_f(q.get("sap_plan")) * more, 3)}
     if q and (_key(sku), _key(wc)) in STEP_MULT_UP and step_mult(day, sku, wc) != 1:
         q = {**q, "sap_plan": as_batches(q.get("sap_plan"), 1),
              "sap_actual": as_batches(q.get("sap_actual"), 1)}
