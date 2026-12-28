@@ -26,7 +26,7 @@ storage, `routers/defects.py` decides who may see and change what.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Iterable, Optional
 
 from sqlalchemy.exc import IntegrityError
@@ -77,10 +77,86 @@ def decimals(uom: Optional[str]) -> int:
     return 1 if uom in DECIMAL_UOMS else 0
 
 
-def name_key(name: str) -> str:
-    """One spelling per defect: the Latin form, folded — «Катта размер» and
-    «katta razmer» are one defect in the shared list."""
-    return " ".join(transliterate_text(str(name or ""), "uz").lower().replace("ʻ", "'").split())
+# ── the shared list's standard (2026-12-28, docs/defects.md) ─────────────────
+_APOSTROPHES = "ʻʼ’‘`´′"
+NAME_MAX = 120
+
+
+def standard_name(name, case: bool = True) -> str:
+    """The form a defect is STORED in — Uzbek Latin, one kind of apostrophe,
+    single spaces, a capital first letter and (`case`, a name typed on the
+    floor) the rest small: «PAST BULGAN» and «соч чиккан» join the list as
+    «Past bulgan» and «Soch chikkan». An admin's correction keeps its own
+    capitals (`case=False`)."""
+    s = transliterate_text(" ".join(str(name or "").split()), "uz")
+    for ch in _APOSTROPHES:
+        s = s.replace(ch, "'")
+    if case:
+        s = s.lower()
+    return s[:1].upper() + s[1:]
+
+
+def name_key(name) -> str:
+    """One defect per spelling: the standard form folded further — case, every
+    apostrophe, and the letters a Russian keyboard cannot tell apart (қ typed
+    as к, ҳ as х: q = k, x = h). «Кизариб кетган», «Qizarib ketgan» and
+    «qizarib  ketgan» are one defect in the shared list."""
+    s = standard_name(name).lower().replace("'", "")
+    return " ".join(s.replace("kh", "h").replace("x", "h").replace("q", "k").split())
+
+
+# «Brak yo'q» is not a defect (the operator, 2026-12-28): within a week of the
+# checklist task the floor had typed «0», «brak yuq», «брак йук» … into the
+# shared list — six spellings on 1,133 of 1,573 lines — to have a row to put a
+# 0 in. Words are compared in :func:`name_key`'s fold.
+_DEFECT_WORDS = ("brak", "nukson", "defekt", "defect", "kamchilik", "muammo", "hato", "zamechani")
+_NOT = frozenset({"yok", "yuk", "yo", "net", "netu", "no", "none", "nol", "zero", "bez", "emas", "hech",
+                  "ne", "bylo", "nebylo", "nichego", "pusto", "na", "otsutstvuyet", "otsutstvuet",
+                  "bolmadi", "bulmadi", "bolmagan", "bulmagan", "chikmadi", "chikmagan",
+                  "mavjud", "aniklanmadi", "topilmadi"})
+_FILL = frozenset({"narsa", "nima", "bugun", "umuman", "hozir", "bor", "ta", "dona", "edi", "kanday",
+                   "chikdi", "boldi", "buldi"})
+_FINE = frozenset({"yahshi", "toza", "normal", "norma", "norm", "normalno", "ok", "okay", "good", "zor",
+                   "zur", "alo", "joyida", "hammasi", "hamma", "barchasi", "vse", "vsyo", "horosho",
+                   "otlichno", "chisto", "sifatli", "standart"})
+
+
+def _near(word: str, target: str) -> bool:
+    """`word` is `target` give or take one letter («bbrak», «rak», «brk»)."""
+    if word == target:
+        return True
+    a, b = (word, target) if len(word) <= len(target) else (target, word)
+    if len(b) - len(a) > 1:
+        return False
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i + 1:] == b[i + 1:] if len(a) == len(b) else a[i:] == b[i + 1:]
+
+
+def _defect_word(w: str) -> bool:
+    return _near(w, "brak") or any(w.startswith(x) for x in _DEFECT_WORDS)
+
+
+def none_name(name) -> bool:
+    """Does `name` say «there is no defect» instead of naming one — «0», «-»,
+    «brak yuq», «брак йук», «нет брака», «yo'q», «hammasi yaxshi», the bare
+    word «brak»? Such a name never joins the shared list. A defect that happens
+    to hold a «no» is still a defect: «Kremi yo'q», «бисквит йук», «Toza emas»."""
+    words = ["".join(ch for ch in w if ch.isalnum()) for w in name_key(name).split()]
+    words = [w for w in words if w]
+    if not any(ch.isalpha() for w in words for ch in w):
+        return True                                  # «0», «-», «...», nothing
+    fill = lambda w: w in _FILL or len(w) == 1       # noqa: E731 — «yo q», «n/a»: a lone letter says nothing
+    rest = [w for w in words if not w.isdigit()]
+    if all(fill(w) for w in rest):
+        return True                                  # «0 ta», «bugun», «n/a»
+    if all(w in _FINE or fill(w) for w in rest) and any(w in _FINE for w in rest):
+        return True                                  # «hammasi yaxshi», «toza»
+    if all(w in _NOT or fill(w) for w in rest) and any(w != "emas" and w in _NOT for w in rest):
+        return True                                  # «yo'q», «нет», «hech narsa yo'q»
+    said = [w for w in rest if _defect_word(w)]
+    return bool(said) and all(w in _NOT or fill(w) for w in rest if w not in said)
 
 
 # ── the cell's lines and their quantities ────────────────────────────────────
@@ -404,15 +480,17 @@ def overview(db: Session, cells: list, lo: date, hi: date, today_of: dict,
 def find_or_create_name(db: Session, name: str, by_key: Optional[str],
                         by_name: Optional[str]) -> DefectName:
     """The defect called `name` in the shared list, created with the next code
-    (D01, D02, …) when nobody has it yet."""
+    (D01, D02, …) and in the list's standard form (:func:`standard_name`) when
+    nobody has it yet. A name merged into another is never the answer; one
+    taken out of the list is — the caller refuses it."""
     want = name_key(name)
-    for n in db.query(DefectName).all():
+    for n in db.query(DefectName).filter(DefectName.merged_into.is_(None)).order_by(DefectName.id).all():
         if name_key(n.name) == want:
             return n
     for _ in range(3):
         top = max((int(c[1:]) for (c,) in db.query(DefectName.code).all()
                    if c[1:].isdigit()), default=0)
-        row = DefectName(code=f"D{top + 1:02d}", name=" ".join(name.split()),
+        row = DefectName(code=f"D{top + 1:02d}", name=standard_name(name)[:NAME_MAX],
                          created_by_key=by_key, created_by_name=by_name)
         try:
             with db.begin_nested():
@@ -422,6 +500,112 @@ def find_or_create_name(db: Session, name: str, by_key: Optional[str],
         except IntegrityError:   # another session took that code a moment ago
             continue
     raise RuntimeError("could not give the defect a code")
+
+
+def _union(spans_: list[tuple]) -> list[tuple]:
+    """Runs of days ``(from, to)`` — `to` exclusive, None = still standing —
+    joined wherever they touch or overlap."""
+    out: list[list] = []
+    for lo, hi in sorted(spans_, key=lambda x: x[0]):
+        if out and (out[-1][1] is None or lo <= out[-1][1]):
+            if out[-1][1] is not None and (hi is None or hi > out[-1][1]):
+                out[-1][1] = hi
+        else:
+            out.append([lo, hi])
+    return [tuple(x) for x in out]
+
+
+def live(db: Session, defect_id) -> Optional[DefectName]:
+    """The defect `defect_id` IS now — itself, or the entry it was merged into.
+    A sheet opened before a merge still names the old id; what it writes
+    belongs to the one defect the two became."""
+    n = db.query(DefectName).filter(DefectName.id == defect_id).first()
+    seen: set = set()
+    while n is not None and n.merged_into and n.id not in seen:
+        seen.add(n.id)
+        n = db.query(DefectName).filter(DefectName.id == n.merged_into).first()
+    return n
+
+
+def merge(db: Session, sources: Iterable[DefectName], into: DefectName) -> dict:
+    """Make `sources` ONE defect with `into` — the same defect under several
+    spellings. On every line their runs of days become `into`'s (joined where
+    they touch) and their numbers are added onto its own, day by day; the
+    sources then hold nothing, leave the list and point at `into`
+    (`merged_into`). Nothing a day carried is lost: a line's brak reads the
+    same before and after. Flushes, never commits."""
+    src = [n for n in sources if n.id != into.id]
+    if not src:
+        return {"names": 0, "rows": 0, "counts": 0}
+    ids = [n.id for n in src]
+    line = lambda r: (r.cell_id, r.qty_key, r.work_center, r.line_key)      # noqa: E731
+    moved_rows = moved_counts = 0
+
+    by_line: dict = {}
+    for r in db.query(DefectRow).filter(DefectRow.defect_id.in_(ids + [into.id])).all():
+        by_line.setdefault(line(r), []).append(r)
+    for rows in by_line.values():
+        if not any(r.defect_id != into.id for r in rows):
+            continue
+        rows.sort(key=lambda r: (r.defect_id != into.id, r.from_date, r.id))
+        pos = max(r.pos or 0 for r in rows if r.defect_id == rows[0].defect_id)
+        runs = _union([(r.from_date, r.to_date) for r in rows])
+        moved_rows += sum(1 for r in rows if r.defect_id != into.id)
+        for r, (lo, hi) in zip(rows, runs):
+            r.defect_id, r.from_date, r.to_date, r.pos = into.id, lo, hi, pos
+        for r in rows[len(runs):]:
+            db.delete(r)
+
+    by_day: dict = {}
+    for c in db.query(DefectCount).filter(DefectCount.defect_id.in_(ids + [into.id])).all():
+        by_day.setdefault((line(c), c.date), []).append(c)
+    for cs in by_day.values():
+        if not any(c.defect_id != into.id for c in cs):
+            continue
+        moved_counts += sum(1 for c in cs if c.defect_id != into.id)
+        # the number's author is whoever typed the most of it
+        lead = max(cs, key=lambda c: (float(c.value), c.updated_at or datetime.min.replace(tzinfo=timezone.utc)))
+        keep = next((c for c in cs if c.defect_id == into.id), cs[0])
+        total = sum(float(c.value) for c in cs)
+        by = (lead.by_key, lead.by_name)
+        for c in cs:
+            if c is not keep:
+                db.delete(c)
+        db.flush()                       # the unique key (line, defect, day) is free again
+        keep.defect_id, keep.value = into.id, total
+        keep.by_key, keep.by_name = by
+    now = datetime.now(timezone.utc)
+    for n in src:
+        n.merged_into, n.retired_at = into.id, n.retired_at or now
+    db.flush()
+    return {"names": len(src), "rows": moved_rows, "counts": moved_counts}
+
+
+def retire(db: Session, name: DefectName, end: date) -> int:
+    """Take `name` out of the shared list: nobody adds it to a line again, and
+    on every line it stands on its run ends before `end` — or after the last
+    day that holds a number for it, whichever is later, so no typed day is
+    left standing on nothing. Past days keep reading. → the lines it ended on.
+    Flushes, never commits."""
+    last: dict = {}
+    for c in db.query(DefectCount.cell_id, DefectCount.qty_key, DefectCount.work_center,
+                      DefectCount.line_key, DefectCount.date).filter(
+            DefectCount.defect_id == name.id, DefectCount.date >= end).all():
+        k = (c.cell_id, c.qty_key, c.work_center, c.line_key)
+        last[k] = max(last.get(k, c.date), c.date)
+    ended = set()
+    for r in db.query(DefectRow).filter(DefectRow.defect_id == name.id).all():
+        k = (r.cell_id, r.qty_key, r.work_center, r.line_key)
+        stop = max(end, last[k] + timedelta(days=1)) if k in last else end
+        if r.from_date >= stop:
+            db.delete(r)                 # it never stood a day it may keep
+            ended.add(k)
+        elif r.to_date is None or r.to_date > stop:
+            r.to_date = stop
+            ended.add(k)
+    name.retired_at = name.retired_at or datetime.now(timezone.utc)
+    db.flush()
+    return len(ended)
 
 
 # ── a catalog edit moves the line: its defects go with it ────────────────────

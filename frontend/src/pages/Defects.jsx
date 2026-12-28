@@ -617,6 +617,9 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
   };
 
   const standing = new Set(rows.filter((r) => r.standing).map((r) => r.defect_id));
+  // A name taken out of the shared list («brak yo'q» is not a defect): its row
+  // still shows the days it stood, and the note under the sheet says why.
+  const closedRow = rows.find((r) => r.retired && !r.standing);
   const pickable = (namesQ.data || []).filter((n) => !standing.has(n.id))
     .map((n) => ({ value: n.id, label: `${n.code} · ${tx(n.name)}` }));
   const known = new Set((namesQ.data || []).map((n) => tx(n.name).toLowerCase()));
@@ -684,7 +687,8 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
                 style={{ background: "var(--bg-inner)" }}>
                 <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-md shrink-0"
                   style={{ color: hue, background: `${hue}1f` }}>{r.code}</span>
-                <span className="flex-1 min-w-0 truncate text-sm font-medium">{tx(r.name)}</span>
+                <span className="flex-1 min-w-0 truncate text-sm font-medium"
+                  style={r.retired ? { color: "var(--text-3)" } : undefined}>{tx(r.name)}</span>
                 <div className="w-24 shrink-0">
                   {on ? (
                     <QtyField value={r.values[phoneDay.date] ?? null} decimals={dec} readOnly={!phoneDay.editable}
@@ -727,14 +731,22 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
         fixed minWidth={canMenu ? 760 : 716} maxHeight="none" scrollRef={scrollRef} hover={false}
         mobile={mobile} mobileUntil="md" mobileMaxHeight="none"
         footer={data.can_edit && isThisWeek ? (
-          <StyledSelect
-            value={null} placeholder={T.add} options={pickable}
-            searchable searchPlaceholder={T.search} creatable
-            createLabel={(qq) => (qq && !known.has(qq.toLowerCase()) ? fill(T.addNew, { q: qq }) : null)}
-            onCreate={(qq) => qq && add({ name: qq })}
-            onChange={(v) => v && add({ defect_id: v })}
-            className="w-full sm:w-72" ariaLabel={T.add}
-          />
+          <>
+            <StyledSelect
+              value={null} placeholder={T.add} options={pickable}
+              searchable searchPlaceholder={T.search} creatable
+              createLabel={(qq) => (qq && !known.has(qq.toLowerCase()) ? fill(T.addNew, { q: qq }) : null)}
+              onCreate={(qq) => qq && add({ name: qq })}
+              onChange={(v) => v && add({ defect_id: v })}
+              className="w-full sm:w-72" ariaLabel={T.add}
+            />
+            {/* Under the rows, never above them: why a «brak yo'q» row no longer takes a number. */}
+            {closedRow && (
+              <p className="flex-1 basis-64 text-xs sm:pl-2" style={{ color: "var(--text-2)" }}>
+                {fill(T.retiredNote, { name: tx(closedRow.name) })}
+              </p>
+            )}
+          </>
         ) : null}
       >
         <thead>
@@ -756,11 +768,12 @@ function WeekSheet({ T, t, tx, num, pct, q, qKey, cellId, skuId, isThisWeek, ref
             const items = menuItems(r);
             return (
               <tr key={r.defect_id}>
-                <td className="px-3 py-2" style={STICKY} title={`${r.code} ${tx(r.name)}`}>
+                <td className="px-3 py-2" style={STICKY}
+                  title={`${r.code} ${tx(r.name)}${r.retired ? ` · ${T.retiredRow}` : ""}`}>
                   <span className="flex items-center gap-2 min-w-0">
                     <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-md shrink-0"
                       style={{ color: hue, background: `${hue}1f` }}>{r.code}</span>
-                    <span className="truncate font-medium">{tx(r.name)}</span>
+                    <span className="truncate font-medium" style={r.retired ? { color: "var(--text-3)" } : undefined}>{tx(r.name)}</span>
                   </span>
                 </td>
                 {days.map((d) => {

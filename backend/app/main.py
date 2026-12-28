@@ -330,6 +330,9 @@ async def lifespan(app: FastAPI):
     run(add_hub_comment_edits)
     from app.startup import add_hub_task_hub_number
     run(add_hub_task_hub_number)
+    # 28 Dec: «Nuqsonlar» — a name out of the shared list / merged into another
+    from app.startup import add_defect_name_retired
+    run(add_defect_name_retired)
     # 23 Dec: special roles made from Verifix — columns every guard's read selects
     from app.startup import add_special_role_verifix_columns
     run(add_special_role_verifix_columns)
@@ -1369,6 +1372,11 @@ async def lifespan(app: FastAPI):
     # Uchtepa's 14th task «Nuqsonlar» from 23 Dec 2026, once (flag) — delete with
     # `startup.register_leader_auto_defects` and services/leader_auto_defects.py.
     later(register_leader_auto_defects)
+    # ⚠ TEMPORARY (28.12.2026): «Nuqsonlar» — «brak yo'q» out of the shared list,
+    # duplicates merged, one spelling; once (flag). Delete with
+    # `startup.register_defects_standard` and services/defects_standard.py.
+    from app.startup import register_defects_standard
+    later(register_defects_standard)
     # ⚠ TEMPORARY one-shot (2026-09-18) — publish the new leader INSTRUCTIONS
     # early so leaders can read them and prepare. Descriptions only: nothing
     # they are scored by changes until the two passes above fire on the 19th.

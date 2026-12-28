@@ -218,7 +218,7 @@ def _row_out(names: dict, defect_id: int, rows, cnt: dict, days, today) -> dict:
                 values[d.isoformat()] = v
     standing = any(defects.stands(r, today) or r.from_date > today for r in own)
     return {"defect_id": defect_id, "code": n.code if n else "", "name": n.name if n else "",
-            "values": values, "live": live,
+            "retired": bool(n and n.retired_at), "values": values, "live": live,
             "total": round(sum(values.values()), 1) if live else None,
             "standing": standing, "has_today": (defect_id, today) in cnt}
 
@@ -398,9 +398,11 @@ def get_overview(date_from: Optional[str] = None, date_to: Optional[str] = None,
 
 @router.get("/names")
 def list_names(db: Session = Depends(get_db), payload: dict = Depends(require_page(PAGE))):
-    """The shared list every cell picks its defects from."""
+    """The shared list every cell picks its defects from — without the names
+    taken out of it (a «none» name, a duplicate merged into another)."""
     return [{"id": n.id, "code": n.code, "name": n.name}
-            for n in db.query(DefectName).order_by(DefectName.code).all()]
+            for n in db.query(DefectName).filter(DefectName.retired_at.is_(None))
+            .order_by(DefectName.id).all()]
 
 
 # ── writing ──────────────────────────────────────────────────────────────────
@@ -427,8 +429,10 @@ def put_count(body: CountIn, db: Session = Depends(get_db),
     rec = defects.cell_lines(db, c, [d]).get(ident)
     if not rec or not defects.worked(rec, d):
         _refuse(409, "no_plan")
+    n = defects.live(db, body.defect_id)             # a sheet opened before a merge names the old id
+    did = n.id if n else body.defect_id
     if not any(defects.stands(r, d) for r in defects.spans(db, c.id, ident)
-               if r.defect_id == body.defect_id):
+               if r.defect_id == did):
         _refuse(409, "not_standing")
     v = body.value
     if v is not None:
@@ -440,7 +444,7 @@ def put_count(body: CountIn, db: Session = Depends(get_db),
     row = (db.query(DefectCount)
            .filter(DefectCount.cell_id == c.id, DefectCount.qty_key == ident[0],
                    DefectCount.work_center == ident[1], DefectCount.line_key == ident[2],
-                   DefectCount.defect_id == body.defect_id, DefectCount.date == d).first())
+                   DefectCount.defect_id == did, DefectCount.date == d).first())
     before = float(row.value) if row else None
     if v is None:
         if row:
@@ -449,11 +453,11 @@ def put_count(body: CountIn, db: Session = Depends(get_db),
         by_key, by_name = _actor(db, payload)
         if row is None:
             row = DefectCount(cell_id=c.id, qty_key=ident[0], work_center=ident[1],
-                              line_key=ident[2], defect_id=body.defect_id, date=d)
+                              line_key=ident[2], defect_id=did, date=d)
             db.add(row)
         row.value, row.by_key, row.by_name = v, by_key, by_name
     db.commit()
-    name = db.query(DefectName.name).filter(DefectName.id == body.defect_id).scalar()
+    name = db.query(DefectName.name).filter(DefectName.id == did).scalar()
     action_log.enrich(target_kind="cell", target_id=c.id, target_name=c.verifix_code,
                       unit_id=c.manager_id, day=d,
                       details=[("cell", c.verifix_code), ("sku", rec["name"]), ("defect", name)],
@@ -473,19 +477,24 @@ def add_row(body: RowIn, db: Session = Depends(get_db),
             payload: dict = Depends(require_page(PAGE))):
     """Add a defect to the cell's SKU from the cell's today on — an existing
     one from the shared list (`defect_id`) or a new name, which joins the list
-    with the next code."""
+    with the next code, in the list's standard spelling. A name that says
+    «there is no defect» is refused: «brak yo'q» is not a defect (2026-12-28)."""
     x = _cell(db, payload, body.cell_id, edit=True)
     ident, c, today = _sku(body.sku), x["c"], x["today"]
     by_key, by_name = _actor(db, payload)
     if body.defect_id:
-        n = db.query(DefectName).filter(DefectName.id == body.defect_id).first()
+        n = defects.live(db, body.defect_id)
         if n is None:
             _refuse(404, "no_defect")
     else:
         text = " ".join(str(body.name or "").split())
-        if not text or len(text) > 120:
+        if not text or len(defects.standard_name(text)) > defects.NAME_MAX:
             _refuse(400, "bad_name")
+        if defects.none_name(text):
+            _refuse(400, "not_a_defect")
         n = defects.find_or_create_name(db, text, by_key, by_name)
+    if n.retired_at is not None:
+        _refuse(409, "retired", defect_code=n.code, name=n.name)
     rows = defects.spans(db, c.id, ident)
     if any(r.defect_id == n.id and (defects.stands(r, today) or r.from_date > today) for r in rows):
         _refuse(409, "already", defect_code=n.code, name=n.name)
@@ -513,16 +522,18 @@ def remove_row(body: RemoveIn, db: Session = Depends(get_db),
     still holds a number for it (the operator: clear it first)."""
     x = _cell(db, payload, body.cell_id, edit=True)
     ident, c, today = _sku(body.sku), x["c"], x["today"]
+    n = defects.live(db, body.defect_id)
+    did = n.id if n else body.defect_id
     has_today = (db.query(DefectCount.id)
                  .filter(DefectCount.cell_id == c.id, DefectCount.qty_key == ident[0],
                          DefectCount.work_center == ident[1], DefectCount.line_key == ident[2],
-                         DefectCount.defect_id == body.defect_id,
+                         DefectCount.defect_id == did,
                          DefectCount.date >= today).first())
     if has_today:
         _refuse(409, "has_today")
     hit = False
     for r in defects.spans(db, c.id, ident):
-        if r.defect_id != body.defect_id:
+        if r.defect_id != did:
             continue
         if r.from_date >= today:
             db.delete(r)          # it never stood a day that has passed
@@ -533,7 +544,7 @@ def remove_row(body: RemoveIn, db: Session = Depends(get_db),
     if not hit:
         _refuse(404, "not_standing")
     db.commit()
-    name = db.query(DefectName.name).filter(DefectName.id == body.defect_id).scalar()
+    name = db.query(DefectName.name).filter(DefectName.id == did).scalar()
     action_log.enrich(target_kind="cell", target_id=c.id, target_name=c.verifix_code,
                       unit_id=c.manager_id, day=today,
                       details=[("cell", c.verifix_code), ("defect", name)])
@@ -571,17 +582,21 @@ class NameIn(BaseModel):
 def rename(defect_id: int, body: NameIn, db: Session = Depends(get_db),
            payload: dict = Depends(require_page(PAGE))):
     """Correct a defect's spelling in the shared list — admins only; it reads
-    everywhere, past days included (the same defect, better spelled)."""
+    everywhere, past days included (the same defect, better spelled). Stored in
+    the list's script and apostrophe, with the admin's own capitals."""
     if not page_admin(db, payload, PAGE):
         _refuse(403, "admin_only")
     n = db.query(DefectName).filter(DefectName.id == defect_id).first()
     if n is None:
         _refuse(404, "no_defect")
-    text = " ".join(str(body.name or "").split())
-    if not text or len(text) > 120:
+    text = defects.standard_name(body.name, case=False)
+    if not text or len(text) > defects.NAME_MAX:
         _refuse(400, "bad_name")
+    if defects.none_name(text):
+        _refuse(400, "not_a_defect")
     want = defects.name_key(text)
-    clash = next((o for o in db.query(DefectName).filter(DefectName.id != n.id).all()
+    clash = next((o for o in db.query(DefectName).filter(
+                      DefectName.id != n.id, DefectName.merged_into.is_(None)).all()
                   if defects.name_key(o.name) == want), None)
     if clash:
         _refuse(409, "name_taken", defect_code=clash.code, name=clash.name)

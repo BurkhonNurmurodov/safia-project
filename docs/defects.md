@@ -30,7 +30,9 @@ The operator's rulings, asked one by one on 2026-11-30:
   (`defect_names`): pick a name or type a new one, which joins the list with the
   next code — **D01, D02, … given automatically, never changed**. One defect
   per spelling: «Катта размер» and «katta razmer» are the same
-  (`defects.name_key`, the Latin form folded).
+  (`defects.name_key`, the Latin form folded). **Since 2026-12-28 a new name is
+  stored in the list's standard spelling and a name that says «no brak» is
+  refused** — «Real defects only, and a standard list» below.
 - **A row stands from the cell's today on** (`defect_rows`, `from_date` …
   `to_date` exclusive) — adding never touches a past day, and removing ends the
   row before today. **Removal is refused while today holds a number** (clear it
@@ -38,7 +40,8 @@ The operator's rulings, asked one by one on 2026-11-30:
   series in the charts, a gap where it was off. Days a row did not stand are
   hatched, not typeable; a past week shows the rows that stood in it.
 - **Only admins correct a name** (`page.admin.defects`), and the correction
-  reads everywhere, past days included — the same defect, better spelled. The
+  reads everywhere, past days included — the same defect, better spelled (kept
+  in Latin with one apostrophe since 2026-12-28, the admin's capitals as typed). The
   row order is DRAGGED (leader, brigadir, admin — the «Tartib» dialog,
   `SortableList`) and applies to every week.
 - **Who fills** — numbers AND rows: the cell's leader, the unit's brigadir, an
@@ -137,6 +140,113 @@ How it is built:
 - Two known limits: a leader can type 0 where there was brak (the check knows
   only that a number was typed), and a brigadir who closes the day before the
   shift's end locks the page for its leaders.
+- A third was found on 28 December and closed: a leader could add «brak yo'q»
+  as the defect and type 0 under it — the next section.
+
+## Real defects only, and a standard list (2026-12-28)
+
+Five days after task №14 began the operator sent the list's end — «brak yuq»,
+«брак йук», «brak yo`q» typed as DEFECTS — with «the leader made this task a
+joke». Read on production it was not one leader. Of 47 names, six said «none»:
+D10 «0», D15 «Bbrak yuq», D16 «Rak yuq», D23 «brak yuq», D24 «брак йук»,
+D26 «brak yo`q» (typed by four people, 23–25 Dec). They were the ONLY defect on 1,133
+of the 1,573 lines carrying one (72 %), stood in 89 of 99 cells, and held 3,265
+of 4,732 typed numbers (69 %) — D10 alone on 975 lines of 73 cells. The rule
+«every SKU wants a defect line with a typed number» had been met with a line
+that names nothing.
+
+The operator's ruling, asked what a leader with no brak should do — one
+built-in «Brak yo'q» answer, or real defects only: **«Real defects only but do
+not deduct their scores for this. We'll inform them not to do this again. Also
+standardize the defect categories.»**
+
+- **«Brak yo'q» is not a defect.** A new name that says «none» is refused when
+  a row is added and when an admin renames (`defects.none_name`, code
+  `not_a_defect`): nothing but digits and marks, a defect word (brak · nuqson ·
+  defekt · kamchilik, one mistyped letter allowed) with nothing beside it but
+  «yo'q / net / bo'lmadi / chiqmadi …», or only «toza / yaxshi / normal …». A
+  missing PART stays a defect — «Kremi yo'q», «Biskvit yo'q», «Toza emas».
+  The six names and some fifty other ways to write «none» are a test
+  (`DefectNamesTest`). It is a reading of words, not a proof: a new way to say
+  «none» that it does not know gets through and is closed by adding the word.
+- **What was already typed stays, and nobody's score moves.** The six became
+  ONE entry, **D10 «Nuqson turi yozilmagan»**, taken out of the list
+  (`defect_names.retired_at`): it is offered to nobody, and its rows stop
+  standing from **29 December** (`defects_standard.NONE_END`) — the checklist
+  day 28 December, its night shift included, is answered as it was typed. NO
+  day lost its number (two typed on one line and day under two of the six
+  became one, their sum), and `defects.progress` reads a day answered by any
+  stored number, so every past day's task №14 reads exactly as before.
+- **From 29 December a line whose only row was «none» has no row**: the leader
+  adds a real defect to that SKU once (it then stands on the following days)
+  and types 0 where there was none. The strip over the sheet says so
+  (`zeroHint`), the first week names the closed row under the table
+  (`retiredNote` — below the list, so nothing moves under a tap), and a retired
+  entry cannot be added back (`retired`).
+- **A number above 0 typed under «none» is real brak whose defect nobody
+  named** — 64 numbers, 1,154.2 units. They stay on «Ro'yxat» and «Tahlil»
+  under that one entry, never dropped: an unidentified record keeps a row of
+  its own.
+- **One defect, one entry** (`defects.merge`): names equal in the list's fold
+  became the entry with the lower code — D29 «Qizarib ketgan» into D19 — and
+  three rewordings one leader typed of one thing (`defects_standard.SAME`):
+  D32 and D33 into D31 «Ostatkada», D47 into D45. On a line holding both, the
+  runs of days are joined (`defects._union`) and a day's numbers ADDED onto one
+  row, the author the larger one's. A merged name keeps its row in
+  `defect_names` with `merged_into` — its code is never reused and never listed.
+- **One spelling** (`defects.standard_name`): Uzbek Latin, sentence case, one
+  apostrophe («'», whatever was typed — ʻ ʼ ’ ‘ \`), single spaces, at most 120
+  characters — applied to every new name, and to the 23 existing ones that
+  differed («QIYSHIQ YOPILGAN» → «Qiyshiq yopilgan»). Twelve were put right by hand
+  where a transliteration cannot (`defects_standard.SPELLING`: к typed for қ —
+  «соч чиккан» → «Soch chiqqan», «бисквит йук» → «Biskvit yo'q», «meyordan
+  ortiq» → «Me'yordan ortiq»). `defects.name_key` now also folds k / q, x / h
+  and apostrophes, so «чиккан» and «chiqqan» can never again be two entries.
+  The list after the pass: 37 real names and the retired D10.
+
+Left as typed, for the operator's ruling — none of these is certain enough to
+decide without asking:
+
+- names that may not be defects at all: D31 «Ostatkada», D45 «Qaymoq prixodi
+  kamaytirilgan», D37 «Biskvit yo'q» (216 numbers typed);
+- pairs that may be one defect: D35 «Me'yordan ortiq vaznda» / D41 «Me'yordan
+  ortiq», D39 «Suyuq bo'lgan» / D40 «Krem suyuq», D05 «Nostandart ezilgan» /
+  D27 «Nostandart»;
+- whether leaders keep adding names (the 30 Nov ruling, unchanged) or only the
+  holders of «Nuqsonlar — admin» do; a screen to merge or retire a name (it is
+  `defects.merge` / `defects.retire` behind a one-shot today); and task №14's
+  own description on the checklist, not reworded.
+
+How it is built:
+
+- `services/defects.py` keeps the rules — `none_name`, `standard_name`,
+  `name_key`, `merge`, `retire` (a row ends at the cutoff, or the day after its
+  last number where a number was typed past it, so no number is left on a day
+  its row does not stand). `find_or_create_name` matches only names that were
+  not merged away; `GET /names` lists only those not retired; a week's row says
+  `retired`. **A sheet opened before a merge still names the old id** — typing,
+  adding and removing read it through `defects.live`, so its number lands on
+  the one defect the two became instead of being refused.
+- The pass is `services/defects_standard.py` (`apply`, then `sweep` for a
+  request that was on its way), run once by `startup.register_defects_standard`
+  — a `later` step, flag `defects_standard_2026_12_28_v1`, one transaction
+  behind an advisory lock (two workers booting together run it once), an
+  action-register row `defects.list_standardised` and a DM of what it did to
+  Burkhon alone; a failure rolls back, says so and is retried at the next boot.
+  **Both are temporary — delete the module, the step and its calls in both
+  entrypoints once the flag is set.** `add_defect_name_retired` (the two
+  columns) stays.
+- Rehearsed before it shipped on a database holding production's 47 names,
+  and again at production's size (1,600 lines over 99 cells, 5,600 numbers,
+  68 % under the six, rows removed and added back, two «none» names on one
+  line): the six → D10, four merges, 23 respellings, in under a second; the
+  same line-days answered, the same brak on each, no number on a day its row
+  does not stand, a second run a no-op
+  (`test_the_list_is_standardised_and_no_score_moves`).
+- Known limits: a leader can still type 0 under a real defect that did happen
+  (the old limit, unchanged — the platform cannot see the product); the first
+  day costs each leader one added defect per SKU; and a past week still shows
+  the closed entry on the days it stood, by design.
 
 ## «Kiritish» · «Ro'yxat» · «Tahlil» — the page in three tabs (2026-12-02)
 

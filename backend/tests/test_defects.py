@@ -273,12 +273,229 @@ class DefectsTest(unittest.TestCase):
         sku = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"][0]["id"]
         a = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=sku, name="Катта разер"))["defect"]
         self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=sku, name="Кичик размер"))
-        self.assertEqual(self.call(R.rename, a["id"], R.NameIn(name="Катта размер"))["name"],
-                         "Катта размер")
+        # stored in the list's script, with the admin's own capitals
+        self.assertEqual(self.call(R.rename, a["id"], R.NameIn(name="Катта  размер PVX"))["name"],
+                         "Katta razmer PVX")
         self.assertEqual(self.detail(R.rename, a["id"], R.NameIn(name="kichik razmer")), "name_taken")
+        self.assertEqual(self.detail(R.rename, a["id"], R.NameIn(name="Brak yo'q")), "not_a_defect")
         leader = {"role": "leader", "sub": "9", "full_name": "L", "role_id": 1}
         with self.assertRaises(Exception):
             R.rename(a["id"], R.NameIn(name="X"), db=self.db, payload=leader)
+
+    def test_brak_yoq_is_not_a_defect_and_names_are_standard(self):
+        """2026-12-28: a name that says «none» never joins the list; a real one
+        joins it in the standard spelling, one entry per spelling."""
+        R = self.R
+        sku = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"][0]["id"]
+        add = lambda name: R.RowIn(cell_id=self.cell.id, sku=sku, name=name)        # noqa: E731
+        for junk in ("0", "brak yuq", "брак йук", "brak yo`q", "Bbrak yuq", "нет брака", "-"):
+            self.assertEqual(self.detail(R.add_row, add(junk)), "not_a_defect", junk)
+        self.assertEqual(self.call(R.list_names), [])
+        past = self.call(R.add_row, add("PAST  BULGAN"))["defect"]
+        self.assertEqual((past["code"], past["name"]), ("D01", "Past bulgan"))
+        red = self.call(R.add_row, add("Кизариб кетган"))["defect"]
+        self.assertEqual(red["name"], "Kizarib ketgan")
+        # қ typed as к, another script, another case: the same defect
+        self.assertEqual(self.detail(R.add_row, add("QIZARIB KETGAN")), "already")
+        self.assertEqual(self.call(R.add_row, add("Kremi yo'q"))["defect"]["name"], "Kremi yo'q")
+
+    def test_the_list_is_standardised_and_no_score_moves(self):
+        """The one-shot of 2026-12-28: every «none» name becomes ONE entry out
+        of the list, its rows end before `NONE_END`, no number is removed — so
+        a past day's task №14 reads answered exactly as before — duplicates
+        become one entry, and every name takes the standard spelling."""
+        from app.models import DefectCount, DefectName, DefectRow
+        from app.services import defects as S, defects_standard as X
+        R = self.R
+        skus = {s["name"]: s["id"] for s in self.call(R.list_skus, cell=self.cell.id, day=None)["skus"]}
+        dona, kg = S.parse_sku(skus["Эклер"]), S.parse_sku(skus["Хамир"])
+        y = D - timedelta(days=1)
+        names = {}
+        for code, name in (("D01", "Katta razmer"), ("D02", "0"), ("D03", "Bbrak yuq"),
+                           ("D04", "брак йук"), ("D05", "Кизариб кетган"), ("D06", "Qizarib ketgan"),
+                           ("D07", "PAST BULGAN"), ("D08", "Остаткада"), ("D09", "Остаткада бор")):
+            names[code] = DefectName(code=code, name=name)
+            self.db.add(names[code])
+        self.db.flush()
+        i = {c: n.id for c, n in names.items()}
+
+        def row(ident, code, lo, hi=None, pos=0):
+            self.db.add(DefectRow(cell_id=self.cell.id, qty_key=ident[0], work_center=ident[1],
+                                  line_key=ident[2], defect_id=i[code], from_date=lo, to_date=hi, pos=pos))
+
+        def num(ident, code, day, v):
+            self.db.add(DefectCount(cell_id=self.cell.id, qty_key=ident[0], work_center=ident[1],
+                                    line_key=ident[2], defect_id=i[code], date=day, value=v, by_name=code))
+
+        # Эклер: two «none» rows and nothing real; one holds real brak
+        row(dona, "D02", y); row(dona, "D03", D, pos=1)
+        num(dona, "D02", y, 0); num(dona, "D02", D, 0); num(dona, "D03", D, 4)
+        # Хамир: a «none» row beside a real one, and one defect under two spellings
+        row(kg, "D04", y); row(kg, "D01", y, pos=1); row(kg, "D05", y, pos=2); row(kg, "D06", D, pos=3)
+        row(kg, "D09", D, pos=4)
+        num(kg, "D04", D, 0); num(kg, "D05", D, 1.5); num(kg, "D06", D, 0.5)
+        self.db.commit()
+
+        done = lambda d: {s["name"]: s["filled"] for s in S.progress(self.db, [self.cell], d)[self.cell.id]}  # noqa: E731
+        brak = lambda sku: self.call(R.get_week, cell=self.cell.id, sku=sku, day=None)["figures"]["days"][D.isoformat()]["brak"]  # noqa: E731
+        before = (done(y), done(D), brak(skus["Эклер"]), brak(skus["Хамир"]))
+        self.assertEqual(before, ({"Эклер": True, "Хамир": False}, {"Эклер": True, "Хамир": True}, 4, 2))
+
+        with mock.patch.object(X, "NONE_END", D + timedelta(days=1)):
+            out = X.apply(self.db)
+            self.db.commit()
+            # nobody's answer and no brak moved
+            self.assertEqual((done(y), done(D), brak(skus["Эклер"]), brak(skus["Хамир"])), before)
+            self.assertEqual(out["none"], ["D02 «0»", "D03 «Bbrak yuq»", "D04 «брак йук»"])
+            self.assertEqual((out["unnamed"], out["none_lines"], out["none_counts"], out["none_brak"]),
+                             ("D02", 2, 3, 1))
+            self.assertEqual(out["merged"], [("D06 «Qizarib ketgan»", "D05 «Кизариб кетган»"),
+                                             ("D09 «Остаткада бор»", "D08 «Остаткада»")])
+            self.assertEqual({c: b for c, _a, b in out["renamed"]},
+                             {"D05": "Qizarib ketgan", "D07": "Past bo'lgan", "D08": "Ostatkada"})
+            # a second pass finds nothing left
+            again = X.apply(self.db)
+            self.assertEqual((again["none"], again["merged"], again["renamed"]), ([], [], []))
+            self.assertEqual(X.sweep(self.db), 0)
+
+        # the list: real defects only, one entry each
+        self.assertEqual([(n["code"], n["name"]) for n in self.call(R.list_names)],
+                         [("D01", "Katta razmer"), ("D05", "Qizarib ketgan"),
+                          ("D07", "Past bo'lgan"), ("D08", "Ostatkada")])
+        gone = self.db.query(DefectName).filter(DefectName.code == "D02").one()
+        self.assertEqual((gone.name, gone.merged_into), (X.UNNAMED, None))
+        self.assertEqual({n.code: n.merged_into for n in self.db.query(DefectName)
+                          .filter(DefectName.merged_into.isnot(None))},
+                         {"D03": i["D02"], "D04": i["D02"], "D06": i["D05"], "D09": i["D08"]})
+        # every «none» row ended before NONE_END; the numbers were added up, not dropped
+        self.assertEqual({(r.from_date, r.to_date) for r in self.db.query(DefectRow)
+                          .filter(DefectRow.defect_id == i["D02"])}, {(y, D + timedelta(days=1))})
+        self.assertEqual(S.counts(self.db, self.cell.id, dona, y, D), {(i["D02"], y): 0.0, (i["D02"], D): 4.0})
+        self.assertEqual(S.counts(self.db, self.cell.id, kg, y, D), {(i["D02"], D): 0.0, (i["D05"], D): 2.0})
+        self.assertEqual([(r.from_date, r.to_date) for r in S.spans(self.db, self.cell.id, kg)
+                          if r.defect_id == i["D05"]], [(y, None)])
+        # the real brak typed under «none» is still on the register, under the one entry
+        ov = S.overview(self.db, [self.cell], y, D, {self.cell.id: D}, None)
+        self.assertEqual(sorted((x.defect_id, float(x.value)) for x in ov["counts"]),
+                         [(i["D02"], 4.0), (i["D05"], 2.0)])
+
+        # nobody adds it again, by its id or by a new spelling
+        self.assertEqual(self.detail(R.add_row, R.RowIn(cell_id=self.cell.id, sku=skus["Эклер"],
+                                                        defect_id=i["D02"])), "retired")
+        self.assertEqual(self.detail(R.add_row, R.RowIn(cell_id=self.cell.id, sku=skus["Эклер"],
+                                                        name="brak yoq")), "not_a_defect")
+        # a sheet opened before the pass still names the old ids: what it types lands on the one defect
+        self.call(R.put_count, R.CountIn(cell_id=self.cell.id, sku=skus["Хамир"], defect_id=i["D06"],
+                                         date=D.isoformat(), value=3))
+        self.call(R.put_count, R.CountIn(cell_id=self.cell.id, sku=skus["Эклер"], defect_id=i["D03"],
+                                         date=D.isoformat(), value=0))
+        self.assertEqual(S.counts(self.db, self.cell.id, kg, D, D)[(i["D05"], D)], 3.0)
+        self.assertEqual(S.counts(self.db, self.cell.id, dona, D, D), {(i["D02"], D): 0.0})
+        self.assertEqual(self.db.query(DefectCount).filter(
+            DefectCount.defect_id.in_([i["D03"], i["D04"], i["D06"], i["D09"]])).count(), 0)
+        # the next day: the row shows the days it stood, takes no number, and the SKU is owed a real defect
+        self.now = D + timedelta(days=1)
+        from app.models import PPLineDaily
+        for ident in (dona, kg):
+            self.db.add(PPLineDaily(manager_id=1, date=self.now, qty_key=ident[0], work_center=ident[1],
+                                    line_key=ident[2], plan_override=10, actual_override=10))
+        self.db.commit()
+        w = self.call(R.get_week, cell=self.cell.id, sku=skus["Эклер"], day=D.isoformat())
+        self.assertEqual([(r["code"], r["retired"], r["standing"], r["live"]) for r in w["rows"]],
+                         [("D02", True, False, [D.isoformat()])])      # the week starts on D
+        self.assertEqual(self.detail(R.put_count, R.CountIn(
+            cell_id=self.cell.id, sku=skus["Эклер"], defect_id=i["D02"],
+            date=self.now.isoformat(), value=0)), "not_standing")
+        self.assertEqual(done(self.now), {"Эклер": False, "Хамир": False})
+        real = self.call(R.add_row, R.RowIn(cell_id=self.cell.id, sku=skus["Эклер"], defect_id=i["D01"]))
+        self.call(R.put_count, R.CountIn(cell_id=self.cell.id, sku=skus["Эклер"],
+                                         defect_id=real["defect"]["id"], date=self.now.isoformat(), value=0))
+        self.assertEqual(done(self.now)["Эклер"], True)
+
+    def test_a_number_typed_after_the_cutoff_keeps_its_day(self):
+        """A «none» row that already holds a number on or after the cutoff
+        (the pass ran late) stands through that day — no typed day is orphaned."""
+        from app.models import DefectCount, DefectName, DefectRow
+        from app.services import defects as S, defects_standard as X
+        R = self.R
+        sku = self.call(R.list_skus, cell=self.cell.id, day=None)["skus"][0]["id"]
+        ident = S.parse_sku(sku)
+        n = DefectName(code="D01", name="brak yuq")
+        self.db.add(n)
+        self.db.flush()
+        y = D - timedelta(days=1)
+        self.db.add(DefectRow(cell_id=self.cell.id, qty_key=ident[0], work_center=ident[1],
+                              line_key=ident[2], defect_id=n.id, from_date=y))
+        self.db.add(DefectCount(cell_id=self.cell.id, qty_key=ident[0], work_center=ident[1],
+                                line_key=ident[2], defect_id=n.id, date=D, value=0))
+        self.db.commit()
+        with mock.patch.object(X, "NONE_END", D):           # the cutoff is already today
+            X.apply(self.db)
+            self.db.commit()
+        self.assertEqual([(r.from_date, r.to_date) for r in S.spans(self.db, self.cell.id, ident)],
+                         [(y, D + timedelta(days=1))])
+        self.assertTrue(S.progress(self.db, [self.cell], D)[self.cell.id][0]["filled"])
+
+
+class DefectNamesTest(unittest.TestCase):
+    """The shared list's rules need no database."""
+
+    # production's list on 2026-12-28, as the floor typed it
+    LIST = ("Katta razmer", "Cheti singan", "Yorilgan", "соч чиккан", "nostandart ezilgan",
+            "yerga tushgan", "Korj shishib ketgan", "лист кири чиккан", "Sami itil brak", "0",
+            "PAST BULGAN", "QIYSHIQ YOPILGAN", "PISHMAGAN", "Kuyib ketgan", "Bbrak yuq", "Rak yuq",
+            "Ganaj oqib ketgan", "Guli kotta siqilgan", "Кизариб кетган", "Теги тешилган",
+            "Tagi yorilgan", "Qolibga yopishib qolgan", "brak yuq", "брак йук", "yog'ga tushgan",
+            "brak yo`q", "НОСТАНДАРТ", "Olchani danagi bor", "Qizarib ketgan", "BISKVIT QOTIB QOLGAN",
+            "Остаткада", "Остаткада бор болган", "Остаткада бор", "krem aralashib ketgan",
+            "meyordan ortiq vaznda", "Karamel oqqan", "бисквит йук", "krem chirigan", "suyuq bolgan",
+            "krem suyuq", "meyordan ortiq", "Xamirda erimagan margarini bor",
+            "Kroshkasi yaxshi sepilmagan", "Lenta yaxshi kesilmagan", "Каймок приход камайтирилган",
+            "MUSS SUYUQ CHIQGAN", "Каймокни приходи камайтилган")
+
+    def test_which_names_say_none(self):
+        from app.services import defects as S
+        self.assertEqual([n for n in self.LIST if S.none_name(n)],
+                         ["0", "Bbrak yuq", "Rak yuq", "brak yuq", "брак йук", "brak yo`q"])
+        for junk in ("-", "...", "", "Brak yo'q", "нет брака", "без брака", "брака нет", "nuqson yo'q",
+                     "yo'q", "йўқ", "нет", "hech narsa", "hammasi yaxshi", "toza", "brak", "Nuqson",
+                     "brak bo'lmadi", "brak chiqmadi", "0 brak", "Brak 0 ta", "BRAK YOQ",
+                     "defekt yo'q", "brak mavjud emas", "Nuqson aniqlanmadi",
+                     # the wider sweep of 2026-12-28: Russian forms, «fine», a lone filler
+                     "нет дефектов", "без дефектов", "брака не было", "браков нет", "muammo yo'q",
+                     "xato yo'q", "braksiz", "nuqsonsiz", "brak yo'q edi", "ноль", "zero", "пусто",
+                     "брак отсутствует", "нормально", "всё хорошо", "все ок", "зур", "аъло",
+                     "hech qanday nuqson yo'q", "нет замечаний", "hammasi yaxshi chiqdi",
+                     "brak yo q", "brakyoq", "бракйук", "ничего нет", "n/a", "0 ta", "0 dona", "bugun"):
+            self.assertTrue(S.none_name(junk), junk)
+        # a defect that holds a «no» is still a defect
+        for real in ("Kremi yo'q", "Toza emas", "Shakli yaxshi emas", "Rangi yo'q", "Qopqog'i yo'q",
+                     "Brak yorlig'i yo'q", "0,5 kg kam", "Nuqson turi yozilmagan", "Boshqa",
+                     "Yog' bor", "Teshik bor", "Yorliq xato", "Xato yorliq", "Brak qadoq", "Standart emas",
+                     "Normal emas", "Yaxshi pishmagan", "Нет начинки", "Без крема", "Пустой внутри",
+                     "A sort emas", "Bo'sh qadoq", "Hech narsa yozilmagan yorliq"):
+            self.assertFalse(S.none_name(real), real)
+
+    def test_the_standard_form_and_the_key(self):
+        from app.services import defects as S
+        self.assertEqual(S.standard_name("  PAST   BULGAN "), "Past bulgan")
+        self.assertEqual(S.standard_name("соч чиккан"), "Soch chikkan")
+        self.assertEqual(S.standard_name("yog`ga  tushgan"), "Yog'ga tushgan")
+        self.assertEqual(S.standard_name("pVX qoldig‘i", case=False), "PVX qoldig'i")
+        self.assertEqual(S.standard_name(None), "")
+        same = [S.name_key(x) for x in ("Кизариб кетган", "Qizarib ketgan", "qizarib  KETGAN")]
+        self.assertEqual(len(set(same)), 1)
+        self.assertEqual(S.name_key("yo`q"), S.name_key("yo'q"))
+        self.assertNotEqual(S.name_key("Krem suyuq"), S.name_key("Suyuq bo'lgan"))
+        # production's list holds exactly one pair under two spellings
+        keys = [S.name_key(n) for n in self.LIST if not S.none_name(n)]
+        self.assertEqual(len(keys) - len(set(keys)), 1)
+
+    def test_runs_of_days_join_where_they_touch(self):
+        from app.services import defects as S
+        d = lambda n: date(2026, 12, n)                                           # noqa: E731
+        self.assertEqual(S._union([(d(5), d(7)), (d(1), d(3)), (d(3), d(4)), (d(6), None), (d(9), d(12))]),
+                         [(d(1), d(4)), (d(5), None)])
 
 
 if __name__ == "__main__":

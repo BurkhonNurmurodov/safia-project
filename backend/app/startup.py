@@ -11091,6 +11091,89 @@ def register_leader_auto_defects() -> None:
         db.close()
 
 
+# ── «Nuqsonlar»: real defects only, and a standard list (2026-12-28) ─────────
+#
+# TEMPORARY. `services/defects_standard.py` is the pass; the rules it applies
+# (`defects.none_name`, `standard_name`, `name_key`) are the feature and STAY.
+
+DEFECTS_STANDARD_FLAG = "defects_standard_2026_12_28_v1"
+
+
+def register_defects_standard() -> None:
+    """Once, after the boot that brings it: «brak yo'q» leaves the shared list
+    (its rows stop standing from 29 December, no stored number removed),
+    duplicates become one entry, every name takes the standard spelling — and
+    the operator is told what moved. A failure rolls the whole pass back and
+    the next boot tries again."""
+    import html
+    from app.models import DefectName
+    from app.services import action_log, defects_standard as std
+    from app.telegram_bot import bot
+    esc = lambda v: html.escape(str(v), quote=False)        # noqa: E731
+
+    def dm(msg: str) -> None:
+        try:
+            bot.send_message(REPORT_CHAT_BURKHON, msg, parse_mode="HTML")
+        except Exception as exc:
+            print(f"[startup] defects standard report not delivered: {exc}")
+
+    db = SessionLocal()
+    try:
+        # one process at a time: two workers booting together must not both run the pass
+        if not db.execute(text("SELECT pg_try_advisory_xact_lock(hashtext(:k))"),
+                          {"k": DEFECTS_STANDARD_FLAG}).scalar():
+            return
+        if db.query(AppSetting).filter_by(key=DEFECTS_STANDARD_FLAG).first():
+            return
+        if not db.query(DefectName.id).first():
+            return                                  # an empty database: nothing to standardise
+        out = std.apply(db)
+        db.add(AppSetting(key=DEFECTS_STANDARD_FLAG,
+                          value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        try:                                        # a request that was already on its way
+            out["late"] = std.sweep(db)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            out["late"] = 0
+            print(f"[startup] defects standard sweep skipped: {exc}")
+        action_log.record_system(
+            "shopfloor", "defects.list_standardised", db=db,
+            details=[("retired", ", ".join(out["none"]) or "—"), ("lines", out["none_lines"]),
+                     ("merged", len(out["merged"])), ("renamed", len(out["renamed"]))])
+        db.commit()
+        print(f"[startup] defects standard applied: {out}")
+        lines = ["🧹 <b>«Nuqsonlar» — ro'yxat standartlashtirildi</b>"]
+        if out["none"]:
+            lines += [
+                "", "<b>«Brak yo'q» endi nuqson emas</b> — ro'yxatdan chiqarildi:",
+                esc(", ".join(out["none"])),
+                f"Hammasi bitta yozuvga yig'ildi: {esc(out['unnamed'])} «{esc(std.UNNAMED)}».",
+                f"{out['none_lines']} ta SKU qatorida {std.NONE_END.strftime('%d.%m.%Y')} dan turmaydi; "
+                "28-dekabr smenasi (tungi ham) yozilganidek qoladi.",
+                f"Saqlangan raqamlar: {out['none_counts']} ta (o'chirilmadi — №14 bo'yicha hech kimning "
+                f"bali o'zgarmaydi), shundan {out['none_brak']} tasi 0 dan katta — nomi yozilmagan brak.",
+            ]
+        if out["merged"]:
+            lines += ["", "<b>Birlashtirildi</b> (bitta nuqson — bitta yozuv):"]
+            lines += [esc(f"{a} → {b}") for a, b in out["merged"]]
+        if out["renamed"]:
+            lines += ["", f"<b>Yozilishi to'g'rilandi</b> — {len(out['renamed'])} ta:"]
+            lines += [esc(f"{c}: {a} → {b}") for c, a, b in out["renamed"][:40]]
+        if out.get("late"):
+            lines += ["", f"O'tkazish vaqtida kelgan yana {out['late']} ta yozuv ko'chirildi."]
+        dm("\n".join(lines)[:3900])
+    except Exception as exc:
+        print(f"[startup] defects standard FAILED: {exc}")
+        db.rollback()
+        dm("\U0001F6D1 <b>«Nuqsonlar» ro'yxati standartlashtirilmadi</b>\n"
+           "Hech narsa o'zgarmadi; keyingi qayta ishga tushishda takrorlanadi.\n"
+           f"<pre>{esc(str(exc)[:600])}</pre>")
+    finally:
+        db.close()
+
+
 def seed_ai_features() -> None:
     """From 2026-10-19 every feature that calls an AI is told on the admin
     «AI kalitlari» tab which key and model it runs on (services/ai_features).
@@ -16236,6 +16319,22 @@ def add_hub_comment_added_at() -> None:
     except Exception as exc:
         db.rollback()
         print(f"[startup] hub_comments.added_at migration skipped: {exc}")
+    finally:
+        db.close()
+
+
+def add_defect_name_retired() -> None:
+    """2026-12-28: ``defect_names.retired_at`` / ``merged_into`` — a name taken
+    out of «Nuqsonlar»' shared list, and the entry a duplicate was merged into
+    (docs/defects.md). On the ORM model, so it runs before any request."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE defect_names ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ"))
+        db.execute(text("ALTER TABLE defect_names ADD COLUMN IF NOT EXISTS merged_into INTEGER"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] defect_names.retired_at migration skipped: {exc}")
     finally:
         db.close()
 

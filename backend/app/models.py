@@ -7137,7 +7137,12 @@ class AuditFine(Base):
 class DefectName(Base):
     """One defect in the SHARED list every cell picks from. `code` (D01, D02…)
     is given on creation and never changes; an admin may correct `name`, and
-    the correction reads everywhere, past days included (same defect)."""
+    the correction reads everywhere, past days included (same defect).
+
+    `retired_at` takes a name OUT of the list (2026-12-28): nobody can add it
+    to a line again, while the days it stood keep reading. `merged_into` names
+    the defect a duplicate's rows and counts were moved onto — such a name
+    holds nothing any more and is never matched by a typed spelling."""
     __tablename__ = "defect_names"
 
     id = Column(Integer, primary_key=True)
@@ -7146,6 +7151,8 @@ class DefectName(Base):
     created_by_key = Column(String(64), nullable=True)
     created_by_name = Column(String(200), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    retired_at = Column(DateTime(timezone=True), nullable=True)
+    merged_into = Column(Integer, nullable=True)
 
 
 class DefectRow(Base):

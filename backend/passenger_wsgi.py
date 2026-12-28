@@ -297,6 +297,8 @@ try:
     add_hub_comment_edits()
     from app.startup import add_hub_task_hub_number
     add_hub_task_hub_number()
+    from app.startup import add_defect_name_retired
+    add_defect_name_retired()
     from app.startup import add_special_role_verifix_columns
     add_special_role_verifix_columns()
     from app.startup import add_equipment_responsible_column
@@ -1057,6 +1059,9 @@ try:
     # ⚠ TEMPORARY (03.12.2026): task #4 becomes the Tasker КРУ check — see main.py.
     register_leader_auto_t4()
     register_leader_auto_defects()
+    # ⚠ TEMPORARY (28.12.2026): «Nuqsonlar» — the shared list standardised — see main.py.
+    from app.startup import register_defects_standard
+    register_defects_standard()
     # ⚠ TEMPORARY one-shot (2026-09-18) — publish the new leader INSTRUCTIONS
     # early so leaders can read them and prepare. Descriptions only: nothing
     # they are scored by changes until the two passes above fire on the 19th.
