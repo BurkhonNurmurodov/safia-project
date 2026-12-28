@@ -19,11 +19,10 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { CircleCheck, CircleDashed, CircleX, Clock, Loader2, ShieldCheck } from "lucide-react";
+import { CircleCheck, Clock, ShieldCheck } from "lucide-react";
 import KPICard from "../../components/ui/KPICard";
 import { Meter } from "../../components/ui/Meter";
 import Modal from "../../components/ui/Modal";
-import Button from "../../components/ui/Button";
 import SegmentedToggle from "../../components/ui/SegmentedToggle";
 import TableCard, { Th, EmptyRow } from "../../components/ui/DataTable";
 import SearchInput from "../../components/ui/SearchInput";
@@ -39,32 +38,13 @@ import { useTranslit } from "../../utils/transliterate";
 import { latinFold } from "../../utils/latinCode";
 import api from "../../utils/api";
 import { fill } from "./ecText";
-import { ServerPhotos } from "./parts";
-import { ShotForm } from "./MyMachines";
-import { dayTime, useWhere, verdictWords } from "./ecUtil";
+import { dayTime, useWhere } from "./ecUtil";
+import { KEY, KINDS, STATE, isSet, reading, setOf, stateOf } from "./setupState";
+import { SetPanel, SetTag } from "./SetupSet";
 
-const KEY = ["equipment-clean-setup"];
 const NONE = "none";
 const PAGE = 50;
 const unitOf = (r) => (r.unit == null ? NONE : String(r.unit));
-const KINDS = ["clean", "dirty"];
-const setOf = (r, k) => r.sets?.[k] || {};
-// where one set stands: the attempt being read or refused after the one in
-// force speaks first
-const stateOf = (set) => {
-  if (set?.last?.status === "pending") return "pending";
-  if (set?.now) return "ok";
-  return set?.last?.status === "rejected" ? "rejected" : "none";
-};
-const STATE = {
-  none:     { ink: "var(--text-3)",     Icon: CircleDashed },
-  pending:  { ink: "var(--kpi-blue)",   Icon: Loader2, spin: true },
-  rejected: { ink: "var(--status-bad)", Icon: CircleX },
-  ok:       { ink: "var(--status-ok)",  Icon: CircleCheck },
-};
-// set up = both sets in force
-const isSet = (r) => KINDS.every((k) => setOf(r, k).now);
-const reading = (r) => KINDS.some((k) => setOf(r, k).last?.status === "pending");
 // the list's order: what still needs a specialist first (a machine ranks by
 // its worse set) — and among those, the machines somebody is already named to
 // (their person waits on them)
@@ -288,18 +268,6 @@ export default function Setup({ T, lead, toast }) {
   );
 }
 
-// One set's state, as a coloured word with its glyph.
-function SetTag({ state, S }) {
-  const s = STATE[state];
-  const { Icon } = s;
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium" style={{ color: s.ink }}>
-      <Icon size={14} className={`flex-shrink-0 ${s.spin ? "animate-spin" : ""}`} aria-hidden />
-      {S.setState[state]}
-    </span>
-  );
-}
-
 // ── one machine: its two sets, each with its photos, last attempt, camera ────
 function SetupDialog({ row, photos, T, toast, onClose, onSent }) {
   const where = useWhere();
@@ -341,90 +309,3 @@ function SetupDialog({ row, photos, T, toast, onClose, onSent }) {
   );
 }
 
-function SetPanel({ row, kind, name, photos, T, toast, onSent }) {
-  const { t, lang } = useLang();
-  const { tl } = useTranslit();
-  const S = T.st;
-  const set = setOf(row, kind);
-  const state = stateOf(set);
-  const [again, setAgain] = useState(false);
-  const now = set.now;
-  const last = set.last;
-  const showForm = state !== "pending" && (!now || again);
-
-  return (
-    <div className="space-y-4">
-      {now && (
-        <section>
-          <div className="pb-2 flex items-center justify-between gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{S.photos}</span>
-            <span className="text-xs" style={{ color: "var(--text-3)" }}>
-              {fill(S.byAt, { name: tl(now.by || ""), t: dayTime(now.judged_at || now.at, t) }).replace(/^ · /, "")}
-            </span>
-          </div>
-          <ServerPhotos ids={now.photos} T={T} setup />
-        </section>
-      )}
-
-      {last && (last.status === "pending" || last.status === "rejected") && (
-        <Attempt setup={last} kind={kind} T={T} lang={lang} />
-      )}
-
-      {showForm ? (
-        <section>
-          {now && <div className="pb-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-3)" }}>{S.replace}</div>}
-          <p className="text-[13px] leading-snug" style={{ color: "var(--text-2)" }}>{S.rule[kind]}</p>
-          {now && <p className="mt-1 text-xs" style={{ color: "var(--text-3)" }}>{S.replaceNote}</p>}
-          <ShotForm item={{ ...row, status: "todo", key: `setup:${row.id}:${kind}` }} name={name} photos={photos} T={T}
-            url={`/api/equipment-clean/${row.id}/setup`} fields={{ kind }} upload
-            toast={toast} onSent={() => { setAgain(false); onSent(); }} />
-        </section>
-      ) : now && state !== "pending" && (
-        <Button variant="secondary" size="lg" className="w-full" onClick={() => setAgain(true)}>{S.replace}</Button>
-      )}
-    </div>
-  );
-}
-
-// The attempt being read, or the one the AI refused — and why.
-function Attempt({ setup, kind, T, lang }) {
-  const S = T.st;
-  if (setup.status === "pending") {
-    return (
-      <div className="flex items-center gap-3">
-        <div className="flex-1 min-w-0 flex items-start gap-2 text-[13px] leading-snug" style={{ color: "var(--kpi-blue)" }} role="status">
-          <Loader2 size={16} className="animate-spin flex-shrink-0 mt-px" aria-hidden />
-          <span>{setup.waiting ? T.waitingAi : S.checking}</span>
-        </div>
-        <div className="w-[132px] flex-shrink-0"><ServerPhotos ids={setup.photos} T={T} small setup /></div>
-      </div>
-    );
-  }
-  const { reason, findings, failed } = verdictWords(setup, T, lang);
-  const flags = setup.verdict?.flags || [];
-  const hint = failed ? T.aiFailed
-    : flags.includes("mixed") ? S.hint.mixed
-      : flags.includes("off_topic") ? S.hint.off_topic
-        : flags.includes("not_dirty") ? S.hint.not_dirty
-          : kind === "clean" && (flags.includes("dirty") || flags.includes("dirty_place")) ? S.hint.dirty
-            : T.unclearHint;
-  return (
-    <div className="rounded-xl p-3" style={{ background: "color-mix(in srgb, #ef4444 9%, transparent)", border: "1px solid color-mix(in srgb, #ef4444 28%, transparent)" }}>
-      <div className="flex items-start justify-between gap-3">
-        <span className="pt-0.5 text-[13px] font-medium" style={{ color: "var(--status-bad)" }}>
-          {S.last} · {S.setState.rejected}
-        </span>
-        {setup.photos?.length > 0 && (
-          <div className="w-[120px] flex-shrink-0"><ServerPhotos ids={setup.photos} T={T} small setup /></div>
-        )}
-      </div>
-      {reason && <p className="mt-2 text-[13px] leading-snug" style={{ color: "var(--text-1)" }}>{reason}</p>}
-      {findings.length > 0 && kind === "clean" && (
-        <ul className="mt-1.5 space-y-0.5 text-xs" style={{ color: "var(--text-2)" }}>
-          {findings.map((f, i) => <li key={i} className="flex gap-1.5"><span aria-hidden>–</span><span>{f}</span></li>)}
-        </ul>
-      )}
-      <p className="mt-2 text-xs font-medium" style={{ color: "var(--status-bad)" }}>{hint}</p>
-    </div>
-  );
-}

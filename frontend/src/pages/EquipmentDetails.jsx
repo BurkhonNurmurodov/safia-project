@@ -14,19 +14,30 @@
 // leaving the form. An Automation Specialist's edit opens the round times
 // alone; a NEW machine is this window with no row behind it.
 //
+// Three TABS since the same day (the operator: «History and Accepted Photos
+// should be also visible and editable in there. Make it tabs»): «Ma'lumotlar»
+// is everything above; «Tarix» is what was changed on this machine
+// (EquipmentMachineHistory — a record, read); «Qabul qilingan rasmlar» is its
+// two setup sets, replaced where they stand (EquipmentPhotos — for whoever sets
+// machines up). The strip sits under the title and never scrolls; the body is
+// ONE height on every tab, so a switch moves nothing; ‹ › keep the tab. A NEW
+// machine has no tabs.
+//
 // Every field is shown whatever the columns picker hides, each as the table
 // prints it. Only what the user CHANGED is held (`draft`, tied to its machine),
 // over the live row — so a refetch underneath never undoes typing. Leaving with
-// a draft asks first; ‹ › and the ⋮ wait for it to be saved or cancelled.
-import { useEffect, useMemo, useRef, useState } from "react";
+// a draft asks first; ‹ ›, the tabs and the ⋮ wait for it to be saved or cancelled.
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Camera, Clock, History, Pencil, Save, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Pencil, Save, Trash2 } from "lucide-react";
 import Modal from "../components/ui/Modal";
 import Button from "../components/ui/Button";
 import ActionMenu from "../components/ui/ActionMenu";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import FormField from "../components/ui/FormField";
 import StyledSelect from "../components/ui/StyledSelect";
+import SegmentedToggle from "../components/ui/SegmentedToggle";
+import { SkeletonBlock } from "../components/ui/Skeleton";
 import CellLink from "../components/ui/CellLink";
 import ProfileAvatar from "../components/ui/ProfileAvatar";
 import { PersonLink } from "../components/people/peopleUtil";
@@ -34,10 +45,15 @@ import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import { nameCase } from "../utils/personName";
 import api from "../utils/api";
+import { lazyWithReload } from "../utils/lazyPage";
 import { fill } from "./equipmentText";
 import { EMPTY, FIELD_KEYS, GRADES, CODE_SPLIT } from "./equipmentFields";
 import { RoundTimesFields } from "./equipmentClean/RoundTimes";
 import { joinTimes, splitTimes } from "./equipmentClean/roundWindows";
+import EquipmentMachineHistory from "./EquipmentMachineHistory";
+
+// the photos tab brings the camera and the photo tiles: its own chunk, fetched when first opened
+const EquipmentPhotos = lazyWithReload(() => import("./EquipmentPhotos"));
 
 const muted = { color: "var(--text-3)" };
 const faint = { color: "var(--text-4)" };
@@ -91,16 +107,17 @@ function Person({ name, shown, profileKey, photoVer, employeeId, code, note }) {
  * vers           profile photo versions, by profile key
  * roundDefaults  { "1": "08:10-08:20, …", "2": … } — the windows a machine with none follows
  * timesOnly      the viewer changes round times and nothing else
- * canSetup       the viewer takes a machine's setup photos
+ * canSetup       the viewer takes a machine's setup photos — the «Qabul qilingan rasmlar» tab is theirs
+ * toast          (message, tone) — the photo form's notices
  * cells          every active cell's code — the «Mas'ul yacheyka» picker
  * typedDepts     the typed departments — suggestions for a row with no bo'lim
  * at, count, onStep(±1)   the place among the rows the table lists
  * onSave(body, { next }) → Promise<{ ok, times?: { shift, code } }> — never rejects
- * onHistory, onSetup, onDelete, onClose
+ * onDelete, onClose
  */
 export default function EquipmentDetails({
   row, initial, editing, onEditing, T, ET, dept, brigadirs = [], leaders = [], vers, roundDefaults, timesOnly, canSetup,
-  cells = [], typedDepts = [], at, count, onStep, onSave, onHistory, onSetup, onDelete, onClose,
+  cells = [], typedDepts = [], at, count, onStep, onSave, onDelete, onClose, toast,
 }) {
   const { t } = useLang();
   const { tl } = useTranslit();
@@ -163,11 +180,31 @@ export default function EquipmentDetails({
     if (res?.ok) reset();
     else if (res?.times) setTimesErr(res.times);
   };
+  // ── the tabs: «Ma'lumotlar» · «Tarix» · «Qabul qilingan rasmlar» ──
+  const [tab, setTab] = useState("details");
+  const view = isNew || (tab === "photos" && !canSetup) ? "details" : tab;
+  // The photos panel stays mounted behind the other tabs once it was opened on
+  // THIS machine — frames already taken survive a look at «Tarix» — and is a
+  // new panel for every machine, so no frame ever follows ‹ › to another one.
+  const [photosOf, setPhotosOf] = useState(null);
+  if (view === "photos" && photosOf !== rid) setPhotosOf(rid);
+  const go = (v) => {
+    if (v === view || busy) return;
+    // the form's buttons live on «Ma'lumotlar»: a draft is saved or cancelled before leaving it
+    if (dirty) { setNote(t("production.pos.saveFirst")); return; }
+    setTimesErr(null);
+    setNote("");
+    setTab(v);
+  };
+  // every tab opens at its top: the body is one scroller, whatever it shows
+  const rootRef = useRef(null);
+  useLayoutEffect(() => { const box = rootRef.current?.parentElement; if (box) box.scrollTop = 0; }, [view]);
+
   const close = () => { if (busy) return; if (dirty) setAsking(true); else onClose(); };
   // «Bekor qilish» is asked for by name: it drops the draft and hands the mode
   // back — the page closes a window that was opened as a form.
   const cancel = () => { reset(); onEditing(false); };
-  // ‹ ›, «Tarix» and the setup photos leave this machine: a draft is saved or cancelled first.
+  // ‹ › leave this machine: a draft is saved or cancelled first.
   const settled = (go) => () => { if (dirty) setNote(t("production.pos.saveFirst")); else { setTimesErr(null); go(); } };
 
   // The footer's buttons change with the mode, so focus follows: into the first
@@ -310,18 +347,29 @@ export default function EquipmentDetails({
                 icon={<ChevronRight size={16} />} onClick={settled(() => onStep(1))} />
             </span>
           )}
-          <ActionMenu label={fill(T.actions, { name })} zIndex={90} items={[
-            { key: "history", label: T.history, icon: History, onSelect: settled(onHistory) },
-            canSetup && { key: "setup", label: ET.st.photos, icon: Camera, onSelect: settled(onSetup) },
-            !timesOnly && { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: onDelete },
-          ]} />
+          {/* «Tarix» and the photos are tabs; what is left is the one action that removes the machine */}
+          {!timesOnly && (
+            <ActionMenu label={fill(T.actions, { name })} zIndex={90} items={[
+              { key: "del", label: T.del, icon: Trash2, tone: "danger", onSelect: onDelete },
+            ]} />
+          )}
         </>
       )}
-      bodyClassName="flex flex-col"
+      subHeader={isNew ? null : (
+        <SegmentedToggle asTabs value={view} onChange={go} ariaLabel={T.tabsLabel}
+          options={[["details", T.tabInfo], ["history", T.history], canSetup && ["photos", ET.st.photos]].filter(Boolean)} />
+      )}
+      // ONE height on every tab and in both modes — a switch, «Tahrirlash» or a
+      // short history never moves the strip or the footer under the pointer. A
+      // phone's sheet stands at its full height; a short screen shrinks the body.
+      bodyClassName="flex flex-col md:h-[640px] max-md:h-[100dvh]"
       footer={(
         <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0">
           {said && <p role="alert" className="min-w-0 text-[13px] max-md:w-full md:flex-1" style={{ color: note ? "var(--status-warn)" : "var(--status-bad)" }}>{said}</p>}
-          {!editing ? (
+          {view !== "details" ? (
+            // «Tarix» is read and a photo set is sent by its own form: nothing here to save
+            <Button variant="secondary" size="lg" className={footBtn} onClick={close}>{T.hClose}</Button>
+          ) : !editing ? (
             <>
               <Button variant="secondary" size="lg" className={footBtn} onClick={close}>{T.hClose}</Button>
               <Button ref={editRef} size="lg" className={footBtn} onClick={() => onEditing(true)}
@@ -342,7 +390,8 @@ export default function EquipmentDetails({
         </div>
       )}
     >
-      <div className="grid flex-1 md:grid-cols-[256px_minmax(0,1fr)]">
+      <div ref={rootRef} className={view === "details" ? "grid flex-1 md:grid-cols-[256px_minmax(0,1fr)]" : "hidden"}
+        role={isNew ? undefined : "tabpanel"} aria-label={isNew ? undefined : T.tabInfo}>
         <section className="min-w-0 px-5 py-5 border-b md:border-b-0 md:border-r"
           style={{ background: "var(--bg-inner)", borderColor: "var(--border)" }}>
           <h3 className="text-sm font-semibold mb-3" style={{ color: "var(--text-1)" }}>{T.dInfo}</h3>
@@ -428,6 +477,19 @@ export default function EquipmentDetails({
           </section>
         </div>
       </div>
+
+      {view === "history" && (
+        <div role="tabpanel" aria-label={T.history} className="min-w-0 px-5 md:px-6 py-5">
+          <EquipmentMachineHistory id={r.id} T={T} />
+        </div>
+      )}
+      {!isNew && canSetup && photosOf === rid && (
+        <div role="tabpanel" aria-label={ET.st.photos} hidden={view !== "photos"} className="min-w-0 px-5 md:px-6 py-5">
+          <Suspense fallback={<SkeletonBlock className="h-56 w-full rounded-xl" />}>
+            <EquipmentPhotos key={rid} id={r.id} active={view === "photos"} T={T} ET={ET} toast={toast} />
+          </Suspense>
+        </div>
+      )}
 
       {/* ✕, Escape, the backdrop and «Yopish» all come here; the question is the dialogs' own */}
       <ConfirmDialog open={asking} title={t("ui.modal.discardTitle")} message={t("ui.modal.discardMsg")}

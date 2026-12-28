@@ -48,7 +48,9 @@
 // where they stand, a row's ⋮ «Tahrirlash» and «Uskuna qo'shish» open it as a
 // form at once — and then a save or a cancel closes it, as the old dialog did.
 // A name is the row's button for the keyboard, and a drag that selected text
-// (an INV code being copied) opens nothing.
+// (an INV code being copied) opens nothing. The window has three tabs — the
+// machine, its own history, its accepted setup photos (the same day; the row's
+// ⋮ «Tarix» and «Namuna rasmlari» still lead where they did).
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet, History } from "lucide-react";
@@ -569,10 +571,8 @@ export default function Equipment() {
           vers={photoVers} roundDefaults={listQ.data?.round_defaults} timesOnly={timesOnly} canSetup={canSetup}
           cells={listQ.data?.cells} typedDepts={typedDepts}
           at={detailAt} count={shown.length} onStep={stepDetail} onSave={saveDetail}
-          onHistory={() => { const id = detailRow.id; closeDetail(); setView("history", id); }}
-          onSetup={() => navigate(`/equipment-clean?tab=setup&m=${detailRow.id}`)}
           onDelete={() => { drop.reset(); setGone(detailRow); }}
-          onClose={closeDetail} />
+          onClose={closeDetail} toast={toast.show} />
       )}
 
       {gone && (

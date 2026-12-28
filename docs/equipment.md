@@ -458,7 +458,7 @@ is currently with Zagruzka file katalog table».
   - **A draft is never lost silently.** Only what was changed is held
     (`draft`, tied to its machine), over the live row. ✕, Escape, the backdrop
     and Telegram's Back ask «Saqlamasdan yopilsinmi?» (the dialogs' own
-    question); ‹ ›, «Tarix» and the setup photos say «Avval o'zgarishni
+    question); ‹ › and the window's other tabs say «Avval o'zgarishni
     saqlang» and wait; «Bekor qilish» is asked for by name and drops it.
   - **A refused save keeps everything typed**: a shift's round times are said
     under THAT shift's fields (half-filled ones before anything is sent, the
@@ -471,12 +471,63 @@ is currently with Zagruzka file katalog table».
     let go (whole, never merged — `_out` carries every cell-link key, and a
     merge would keep the old cell's people under a new code); the refetch
     follows.
-  - Its ⋮ carries the row's other actions — «Tarix» (closes the window, opens
-    the machine's history), the setup photos, «O'chirish» (not for a times-only
-    viewer; a deletion closes the window with its row, form or not).
+  - Its ⋮ keeps ONE action, «O'chirish» (not drawn for a times-only viewer; a
+    deletion closes the window with its row, form or not). «Tarix» and the
+    setup photos, which stood there for the first hours, are TABS — below.
   - The stored fields' list is `pages/equipmentFields.js` (`EMPTY`,
     `FIELD_KEYS`, `GRADES`, `CODE_SPLIT`) — the page and the window share it;
     widen it together with `routers/equipment.EquipmentIn`.
+- **Three tabs — «Ma'lumotlar» · «Tarix» · «Qabul qilingan rasmlar»** (the
+  operator, the same day, on the window's ⋮: «History and Accepted Photos
+  should be also visible and editable in there. Make it tabs, details, history,
+  accepted photos»). A `SegmentedToggle asTabs` in a strip under the title that
+  never scrolls (`Modal`'s `subHeader`, added for it). A NEW machine has no
+  tabs.
+  - **«Ma'lumotlar»** is everything above — reading, and the form.
+  - **«Tarix»** (`pages/EquipmentMachineHistory.jsx`): what was changed on THIS
+    machine, newest first — the page's own history endpoint narrowed by `eid`,
+    nothing new on the server. One machine has few entries, so each shows every
+    change in full (`field: old → new`, the page's «Tarix» view cuts them to a
+    line); 50 a page (`Pagination`), another machine starting at its first.
+    **It is a record — read, never edited**: the operator's «editable» is the
+    photos. It is read again every time the tab opens (the action register is
+    written through a queue; a change saved a moment ago may land a beat
+    late), and ‹ › never show the last machine's rows as the next one's. How a
+    row is read (`readChanges`, the kind chips, the actor) is ONE file,
+    `pages/equipmentHistoryRead.js`, shared with the page's view. What the
+    history cannot show is unchanged — the section «Tarix» above.
+  - **«Qabul qilingan rasmlar»** (`pages/EquipmentPhotos.jsx`, its own chunk):
+    the machine's two setup sets as «Uskunalar tozaligi» · «Sozlash» keeps
+    them — the same answer under the same query key (`GET
+    /api/equipment-clean/setup`, `setupState.KEY`) and the same body
+    (`equipmentClean/SetupSet.jsx` `SetPanel`, moved out of `Setup.jsx` so both
+    draw one). The window is wide, so the two sets stand SIDE BY SIDE, each
+    headed by where it stands (olinmagan · tekshirilmoqda · rad etildi · qabul
+    qilindi), instead of behind a second toggle. **A set is replaced there**:
+    «Rasmlarni almashtirish» opens the three-frame form in place (camera, or
+    photos from the device), the AI reads it, the answer is read again every
+    4 s while it does, and the new set takes the old one's place once
+    accepted — every rule is «Sozlash»'s (`docs/equipment-clean.md`). A set
+    still cannot be REMOVED, only replaced.
+    - **Whose it is**: whoever sets machines up (`equipment.setup`, admins) —
+      the people the ⋮ item was drawn for; for everybody else the tab is not
+      drawn and the setup answer is never asked for. A machine outside a
+      plant-bound specialist's reach is not in their answer and says so.
+    - **Frames are one machine's**: the panel is keyed by the machine, so a
+      frame taken on one never follows ‹ › to another; and it stays mounted
+      behind the other tabs once opened, so a look at «Tarix» loses none
+      (as «Sozlash» keeps both sets mounted). Hidden, it reads nothing.
+  - **One height on every tab and in both modes** (`md:h-[640px]`, a phone's
+    sheet at its full height; a short screen shrinks the body, which scrolls):
+    a switch, «Tahrirlash» or a three-line history moves neither the strip nor
+    the footer under the pointer. Every tab opens at its top.
+  - **Footer**: «Tarix» and the photos have «Yopish» alone — one is read, the
+    other is sent by its own form. **A draft holds the tabs** as it holds ‹ ›
+    (the form's buttons live on «Ma'lumotlar»); a form with nothing changed
+    lets them through and is still a form on the way back. ‹ › keep the tab.
+  - **The row's ⋮ in the table is unchanged**: «Tarix» still opens the page's
+    history view narrowed to the machine, «Namuna rasmlari» still opens
+    «Sozlash» on it.
 - **‹ › walk the rows the table LISTS** — the search's and the filters' rows in
   the sort's order, across the pages, not the 50 on screen; the table's page
   follows, and closing leaves the table on the page the machine stands on NOW
@@ -496,7 +547,16 @@ is currently with Zagruzka file katalog table».
   `POST` / `PUT`. Its words are `d*` keys in `pages/equipmentText.js` (four
   languages); «Saqlash va keyingisi» and «Avval o'zgarishni saqlang» are the
   product window's own (`production.pos.saveNext` / `saveFirst`).
-- Checked in headless Chrome on sample rows (75 checks: read → form → save
+- Checked in headless Chrome on sample rows (135 checks, 60 of them the tabs' —
+  each tab at 1440, 1024 and 375 px with the strip and footer unmoved, a set
+  replaced from device photos and accepted, the camera opened over the window
+  and closed by Escape and its ✕ with the window standing, frames kept across
+  a look at «Tarix» and gone on ‹ ›, a draft holding the tabs, a viewer
+  without the setup grant, a times-only viewer, a new machine. NOT checked for
+  the tabs: production data, a real camera (headless Chrome has none — the
+  camera's «cannot open» state is what was seen), and «Sozlash» itself after
+  its panel moved files — that move is the same lines, compared by diff, never
+  opened in a browser. The first 75: read → form → save
   with a slow refetch, refusals, save-and-next under a sort, a cell changed
   and cleared, the ⋮ and «add» doors, the times-only viewer, 1024 px, a 375 px
   phone) — not on the production register.

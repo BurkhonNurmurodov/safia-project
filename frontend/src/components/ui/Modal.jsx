@@ -47,6 +47,10 @@ const iconEl = (icon, size) =>
  *                 below md (`max-md:hidden`) itself — md+ is unchanged.
  *   headerRight – controls of the whole dialog, left of the ✕ at every width
  *                 (the product window's ‹ 1 / N › and its ⋮).
+ *   subHeader   – a strip under the title that never scrolls with the body — a
+ *                 dialog's own view tabs (the machine's window on «Uskunalar»:
+ *                 a `SegmentedToggle asTabs`). The rule under the header moves
+ *                 below it, so title and tabs read as one head.
  *
  * On a phone (below md, 2026-11-20) the same card is a BOTTOM SHEET: it rises
  * from the screen's bottom edge (thumb reach), full width, rounded on top, and
@@ -88,6 +92,7 @@ export default function Modal({
   dirty,
   phoneMenu = null,
   headerRight = null,
+  subHeader = null,
   children,
 }) {
   const lang = useLang();
@@ -229,7 +234,7 @@ export default function Modal({
               {title != null && (
                 <div
                   className="flex items-center justify-between gap-3 px-5 py-4 flex-shrink-0"
-                  style={{ borderBottom: "1px solid var(--border)" }}
+                  style={subHeader ? undefined : { borderBottom: "1px solid var(--border)" }}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {iconEl(icon, 16)}
@@ -267,6 +272,13 @@ export default function Modal({
                       )}
                     </div>
                   )}
+                </div>
+              )}
+
+              {subHeader && (
+                <div className={`px-5 pb-3 flex-shrink-0 min-w-0 ${title != null ? "" : "pt-3"}`}
+                  style={{ borderBottom: "1px solid var(--border)" }}>
+                  {subHeader}
                 </div>
               )}
 

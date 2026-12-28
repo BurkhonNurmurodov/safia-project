@@ -42,6 +42,7 @@ const uz = {
   hSystem: "Tizim", hGone: "o'chirilgan", hEmpty: "Hali o'zgarish yo'q", hOnlyThis: "Faqat shu uskuna", hClose: "Yopish",
   dInfo: "Uskuna ma'lumotlari", dOwners: "Kim javob beradi", dFromCell: "Brigadir va lider yacheykadan olinadi ({code}) — bugun kim boshqarsa, o'sha.",
   dNoPerson: "Biriktirilmagan", dPrev: "Oldingi uskuna", dNext: "Keyingi uskuna",
+  tabInfo: "Ma'lumotlar", tabsLabel: "Oyna bo'limlari", pNoReach: "Bu uskuna siz sozlaydigan uskunalar qatoriga kirmaydi.",
 };
 
 const uz_cyrl = {
@@ -80,6 +81,7 @@ const uz_cyrl = {
   hSystem: "Тизим", hGone: "ўчирилган", hEmpty: "Ҳали ўзгариш йўқ", hOnlyThis: "Фақат шу ускуна", hClose: "Ёпиш",
   dInfo: "Ускуна маълумотлари", dOwners: "Ким жавоб беради", dFromCell: "Бригадир ва лидер ячейкадан олинади ({code}) — бугун ким бошқарса, ўша.",
   dNoPerson: "Бириктирилмаган", dPrev: "Олдинги ускуна", dNext: "Кейинги ускуна",
+  tabInfo: "Маълумотлар", tabsLabel: "Ойна бўлимлари", pNoReach: "Бу ускуна сиз созлайдиган ускуналар қаторига кирмайди.",
 };
 
 const ru = {
@@ -118,6 +120,7 @@ const ru = {
   hSystem: "Система", hGone: "удалено", hEmpty: "Изменений пока нет", hOnlyThis: "Только это оборудование", hClose: "Закрыть",
   dInfo: "Данные оборудования", dOwners: "Кто отвечает", dFromCell: "Бригадир и лидер берутся из ячейки ({code}) — те, кто руководит сегодня.",
   dNoPerson: "Не назначен", dPrev: "Предыдущее оборудование", dNext: "Следующее оборудование",
+  tabInfo: "Сведения", tabsLabel: "Разделы окна", pNoReach: "Это оборудование не входит в число тех, что настраиваете вы.",
 };
 
 const en = {
@@ -156,6 +159,7 @@ const en = {
   hSystem: "System", hGone: "deleted", hEmpty: "No changes yet", hOnlyThis: "Only this machine", hClose: "Close",
   dInfo: "Equipment details", dOwners: "Who answers for it", dFromCell: "The brigadir and the leader come from the cell ({code}) — whoever runs it today.",
   dNoPerson: "Nobody assigned", dPrev: "Previous machine", dNext: "Next machine",
+  tabInfo: "Details", tabsLabel: "Window sections", pNoReach: "This machine is not among the machines you set up.",
 };
 
 export const TXT = { uz, uz_cyrl, ru, en };

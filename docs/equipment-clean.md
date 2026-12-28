@@ -1009,6 +1009,20 @@ them — only the board's machine dialog showed them.
   may read them (`equipment_setup.may_read` — whoever may read the machine's
   day). `pages/equipmentClean/parts.jsx` `Examples`.
 
+### The sets in the machine's window on «Uskunalar» (2026-12-28)
+
+The operator, on the window a row of /equipment opens: «History and Accepted
+Photos should be also visible and editable in there». So a machine's two sets
+are also a TAB of that window («Qabul qilingan rasmlar»,
+`pages/EquipmentPhotos.jsx`): the same answer (`GET /api/equipment-clean/setup`
+under `setupState.KEY`, so both readers share one cache), the same body and
+form (`SetPanel`, now in `equipmentClean/SetupSet.jsx`; the states in
+`setupState.js`), side by side instead of toggled. Nothing changed on the
+server or in who may: the tab is drawn for `equipment.setup` and the admins,
+and a set is replaced by sending a new one, never removed. «Sozlash» itself and
+the DMs' `?tab=setup&m=<id>` are as they were. Record: `docs/equipment.md`,
+«The machine's window».
+
 ## A photo that does not show the equipment is never accepted (2026-12-25)
 
 The operator, with a round whose third frame was a grey blur: «there was some

@@ -10,7 +10,7 @@
 // a chip; a deleted machine keeps its history by the name the rows kept.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { History, Hammer, Plus, Pencil, Trash2, Tag, AlertTriangle, RotateCw } from "lucide-react";
+import { History, Hammer, Pencil, Tag, AlertTriangle, RotateCw } from "lucide-react";
 import TableCard, { Th } from "../components/ui/DataTable";
 import Pagination from "../components/ui/Pagination";
 import SearchInput from "../components/ui/SearchInput";
@@ -25,40 +25,11 @@ import { useLang } from "../context/LangContext";
 import { useTranslit } from "../utils/transliterate";
 import api from "../utils/api";
 import { fill } from "./equipmentText";
+import { KINDS, KIND_ICON, KIND_LABEL, WHEN, isSystem, readChanges, roleOf as roleIn } from "./equipmentHistoryRead";
 
 const PAGE_SIZE = 50;
 const NUM = new Intl.NumberFormat("ru-RU");
-const WHEN = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const todayTk = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
-const KINDS = ["created", "updated", "deleted"];
-const KIND_ICON = { created: Plus, updated: Pencil, deleted: Trash2 };
-const KIND_LABEL = { created: "hCreated", updated: "hUpdated", deleted: "hDeleted" };
-// A stored field → the register table's own column label (the T key).
-const FIELD_LABEL = {
-  name_real: "colReal", name_doc: "colDoc", serial: "colSerial", status: "colStatus", inv_code: "colInv",
-  department: "colDept", brigadir: "colBrig", leader: "colLeader", cell_code: "colCell",
-  responsible: "colResp1", responsible_id: "colResp1", responsible2: "colResp2", responsible2_id: "colResp2",
-  times1: "hTimes1", times2: "hTimes2",
-};
-const PERSON = new Set(["responsible", "responsible2", "brigadir", "leader"]);
-const IDS = { responsible_id: "responsible", responsible2_id: "responsible2" };
-
-// The row's changes as the reader reads them: a person's id beside their name
-// is said once (by the name); an id alone is said by the directory's name.
-function readChanges(changes, names, T, tl, tx) {
-  const fields = new Set(changes.map((c) => c.f));
-  const val = (f, v) => {
-    if (v == null || String(v).trim() === "") return "—";
-    if (IDS[f]) return names?.[v] ? tl(names[v]) : `#${v}`;
-    if (f === "status") return String(v).toUpperCase();
-    if (PERSON.has(f)) return tl(String(v));
-    return tx(String(v));
-  };
-  return changes
-    .filter((c) => !(IDS[c.f] && fields.has(IDS[c.f])))
-    .map((c) => ({ label: T[FIELD_LABEL[c.f]] || c.f, old: val(c.f, c.old), new: val(c.f, c.new) }));
-}
-
 export default function EquipmentHistory({ T, machine, onMachine }) {
   const { t } = useLang();
   const { tl, tx } = useTranslit();
@@ -88,9 +59,7 @@ export default function EquipmentHistory({ T, machine, onMachine }) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const mName = data?.machine ? tx(data.machine.name) : machine ? `#${machine}` : "";
 
-  // a job (the one-shot fills) writes the actor "system" — said in the reader's words, no avatar
-  const isSystem = (r) => !r.actor || r.actor === "system" || r.actor_role === "system";
-  const roleOf = (r) => { if (isSystem(r)) return ""; const k = `roles.${r.actor_role}`; const s = r.actor_role ? t(k) : ""; return s && s !== k ? s : ""; };
+  const roleOf = (r) => roleIn(r, t);
   const who = (r) => (isSystem(r) ? T.hSystem : tl(r.actor));
   const machineOf = (r) => tx(r.machine_now || r.machine || (r.machine_id ? `#${r.machine_id}` : "—"));
   const summary = (r) => (r.kind === "updated"
