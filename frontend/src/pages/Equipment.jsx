@@ -5,7 +5,7 @@
 // filter, sorting and paging all run on the rows the server returned (a few
 // hundred). Columns are shown / hidden / reordered with `ColumnsPicker`, saved
 // per profile (/api/ui-prefs/equipment_cols). «Mas'ul shaxs» is PICKED from the
-// Verifix directory (`ResponsibleField`), never typed. A row whose «Mas'ul
+// Verifix directory (`ResponsibleField` in `EquipmentDetails`), never typed. A row whose «Mas'ul
 // yacheyka» names a platform cell is LINKED (2026-12-02): its brigadir and
 // leader are that cell's today, as the server reads them (`cells`,
 // `cell_brigadir`, `cell_leader`), and the typed ones step aside. Both columns
@@ -43,9 +43,12 @@
 // A click on a row opens the machine's WINDOW (2026-12-28, `EquipmentDetails`
 // — the product window of «Zagruzka fayli», for a machine): every field
 // whatever the columns picker hides, its cell's people, each shift's person
-// and round windows, ‹ n / N › over the rows listed. It reads; «Tahrirlash»
-// opens the ONE form over it. A name is the row's button for the keyboard,
-// and a drag that selected text (an INV code being copied) opens nothing.
+// and round windows, ‹ n / N › over the rows listed. It is also the ONE form
+// (the same day, «Edit in place»): «Tahrirlash» turns its values into fields
+// where they stand, a row's ⋮ «Tahrirlash» and «Uskuna qo'shish» open it as a
+// form at once — and then a save or a cancel closes it, as the old dialog did.
+// A name is the row's button for the keyboard, and a drag that selected text
+// (an INV code being copied) opens nothing.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet, History } from "lucide-react";
@@ -61,10 +64,7 @@ import { FilterPanel, PickFilter } from "../components/ui/ColumnFilter";
 import ActionMenu from "../components/ui/ActionMenu";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import EmptyState from "../components/ui/EmptyState";
-import FormField from "../components/ui/FormField";
-import Modal from "../components/ui/Modal";
 import Button from "../components/ui/Button";
-import StyledSelect from "../components/ui/StyledSelect";
 import ColumnsPicker from "../components/ui/ColumnsPicker";
 import { PersonLink } from "../components/people/peopleUtil";
 import ProfileAvatar, { usePhotoVersions } from "../components/ui/ProfileAvatar";
@@ -83,8 +83,7 @@ import { exportXlsx } from "../utils/exportXlsx";
 import { useET, fill } from "./equipmentText";
 import SegmentedToggle from "../components/ui/SegmentedToggle";
 import { useEcT } from "./equipmentClean/ecText";
-import { RoundTimesFields } from "./equipmentClean/RoundTimes";
-import { joinTimes, splitTimes } from "./equipmentClean/roundWindows";
+import { FIELD_KEYS, GRADES, CODE_SPLIT } from "./equipmentFields";
 
 const PAGE_SIZE = 50;
 const NUM = new Intl.NumberFormat("ru-RU");
@@ -92,10 +91,6 @@ const NUM = new Intl.NumberFormat("ru-RU");
 const STAMP = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 // a column's alignment in the Excel file — the screen's own
 const EXPORT_ALIGN = { no: "right", status: "center" };
-// «Mas'ul shaxs» is the 1-smena person; the 2-smena one and each shift's
-// round windows came with «Uskunalar tozaligi»'s shifts (2026-12-09).
-const EMPTY = { name_real: "", name_doc: "", serial: "", status: "", inv_code: "", department: "", brigadir: "", leader: "", cell_code: "", responsible: "", responsible_id: "", responsible2: "", responsible2_id: "", times1: "", times2: "" };
-const FIELD_KEYS = Object.keys(EMPTY);
 // What the search box reads — never a Verifix id or a clock.
 const SEARCH_KEYS = FIELD_KEYS.filter((k) => !["responsible_id", "responsible2_id", "times1", "times2"].includes(k));
 // The table's columns in their default order (the ⋮ is always last and not
@@ -105,12 +100,6 @@ const COL_KEYS = ["no", "name_real", "name_doc", "serial", "status", "inv_code",
 const LOCKED = new Set(["name_doc"]);
 const COL_LABEL = { no: "colNo", name_real: "colReal", name_doc: "colDoc", serial: "colSerial", status: "colStatus", inv_code: "colInv", department: "colDept", brigadir: "colBrig", leader: "colLeader", cell_code: "colCell", responsible: "colResp1", responsible2: "colResp2" };
 const COL_PREF_KEY = "equipment_cols";
-const MORE = "__more__";       // the «more matches» line of the person picker
-const TYPED = "__typed__";     // a «Mas'ul shaxs» typed by hand before the picker
-const workPlace = (w) => [w?.job, w?.code || w?.unit].filter(Boolean).join(" · ");
-const GRADES = ["a", "b", "c"];
-const inputCls = "w-full rounded-xl px-3 py-2 text-sm outline-none";
-const inputStyle = { background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-1)" };
 
 const fold = (s) => String(s ?? "").toLowerCase();
 const nameOf = (r) => r.name_real || r.name_doc || `#${r.id}`;
@@ -123,7 +112,6 @@ const shownOf = (r, k) => (isLinked(r) ? (k === "brigadir" ? r.cell_brigadir : r
 const peopleOf = (r, k) => (isLinked(r)
   ? (k === "brigadir" ? r.cell_brigadirs : r.cell_leaders) || []
   : String(r[k] || "").split(",").map((n) => n.trim()).filter(Boolean).map((name) => ({ name, key: null })));
-const CODE_SPLIT = /[\s,;/]+/;
 
 // The register's gaps — the two gap cards and the «Kamchilik» filter read
 // these, so a card's number and the rows it opens are one predicate.
@@ -362,67 +350,77 @@ export default function Equipment() {
     onError: () => toast.error(T.excelFail),
   });
 
-  // ── add / edit / delete ────────────────────────────────────────────────────
-  const [form, setForm] = useState(null);   // {id|null, ...fields}
-  const [gone, setGone] = useState(null);   // the row asked to be deleted
-  const [detail, setDetail] = useState(null);   // the id of the machine whose window is open
+  // ── the machine's window: read, add, edit, delete (`EquipmentDetails`) ────
+  // Held by id, so a save under it shows at once and a deleted row closes it.
+  const [detail, setDetail] = useState(null);     // a machine's id · "new" · null
+  // Is the window a form: false · "window" (turned on inside it — a save or a
+  // cancel goes back to reading) · "direct" (opened as a form — they close it).
+  const [editing, setEditing] = useState(false);
+  const [gone, setGone] = useState(null);         // the row asked to be deleted
   const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); qc.invalidateQueries({ queryKey: ["search-index"] }); toast.success(msg); };
 
-  // a shift's windows half filled never leaves the form; the server judges the rest
-  const [timesErr, setTimesErr] = useState(null);   // { shift, code }
-  const [timesShift, setTimesShift] = useState(1);
-  const save = useMutation({
-    mutationFn: (f) => {
-      const body = Object.fromEntries(FIELD_KEYS.map((k) => [k, f[k]]));   // never the form's own `_live`
-      for (const s of [1, 2]) {
-        const v = joinTimes(f[`_t${s}`] || splitTimes(f[`times${s}`]));
-        if (v == null) return Promise.reject({ times: { shift: s, code: "times_count" } });
-        body[`times${s}`] = v;
-      }
-      return f.id ? api.put(`/api/admin/equipment/${f.id}`, body) : api.post("/api/admin/equipment", body);
-    },
-    onSuccess: (_, v) => { setForm(null); setTimesErr(null); after(v.id ? T.saved : T.created); },
-    onError: (e) => {
-      const raw = e?.times || e?.response?.data?.detail_raw;
-      if (raw && typeof raw === "object" && String(raw.code || "").startsWith("times_")) setTimesErr({ shift: raw.shift || 1, code: raw.code });
-      else toast.error(T.failed);
-    },
-  });
-  const drop = useMutation({
-    mutationFn: (r) => api.delete(`/api/admin/equipment/${r.id}`),
-    onSuccess: (_, r) => { setGone(null); setDetail((id) => (id === r.id ? null : id)); after(T.deleted); },
-  });
-
-  const openNew = () => { setTimesErr(null); setTimesShift(1); setForm({ id: null, ...EMPTY, department: dept.startsWith("t:") ? dept.slice(2) : "" }); };
-  const openEdit = (r) => { setTimesErr(null); setTimesShift(1); setForm({
-    id: r.id, ...Object.fromEntries(FIELD_KEYS.map((k) => [k, r[k] ?? ""])),
-    _live: isLinked(r) ? {
-      cell: r.cell_code, brigadir: r.cell_brigadir || "", leader: r.cell_leader || "",
-      department: r.cell_bolims?.length ? deptLabel(r) : "",   // the bo'lim; none → the typed field stays editable
-    } : null,
-  }); };
-  // The linked cell's names stand in the form while its «Mas'ul yacheyka» is unchanged.
-  const live = form?._live && form.cell_code === form._live.cell ? form._live : null;
-  const nameMissing = form && !form.name_real.trim() && !form.name_doc.trim();
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  // ── the machine's window: a row click opens it (`EquipmentDetails`) ───────
-  // Held by id, so a save under it shows at once and a deleted row closes it.
-  const detailRow = detail == null ? null : rows.find((r) => r.id === detail) ?? null;
+  const detailRow = detail == null || detail === "new" ? null : rows.find((r) => r.id === detail) ?? null;
   const detailAt = detailRow ? shown.indexOf(detailRow) : -1;
   const showDetail = (r) => {
     // a drag that selected text — an INV code or a serial being copied — is not a press
     if (window.getSelection?.()?.toString()) return;
     setDetail(r.id);
+    setEditing(false);
   };
-  // ‹ › walk the rows the table lists, across its pages; the table follows, so
-  // closing the window leaves the reader on the machine they stopped at.
+  const openNew = () => { setDetail("new"); setEditing("direct"); };
+  const openEdit = (r) => { setDetail(r.id); setEditing("direct"); };
+  // The table is left on the machine the reader stopped at — where it stands
+  // NOW, since a save may have moved it in the sort.
+  const closeDetail = () => {
+    if (detailAt >= 0) setPage(Math.floor(detailAt / PAGE_SIZE) + 1);
+    setDetail(null);
+    setEditing(false);
+  };
+  // ‹ › walk the rows the table lists, across its pages; the table follows.
   const stepDetail = (by) => {
     const next = shown[detailAt + by];
     if (!next) return;
     setDetail(next.id);
     setPage(Math.floor((detailAt + by) / PAGE_SIZE) + 1);
   };
+  // what a new machine starts with: the department the table is filtered to
+  const newSeed = useMemo(() => ({ department: dept.startsWith("t:") ? dept.slice(2) : "" }), [dept]);
+
+  const save = useMutation({
+    mutationFn: ({ id, body }) => (id ? api.put(`/api/admin/equipment/${id}`, body) : api.post("/api/admin/equipment", body)).then((res) => res.data),
+  });
+  // The window's save. It never rejects: a refusal is an answer the window
+  // shows (a shift's round times on that shift, else a toast), typing kept.
+  const saveDetail = async (body, { next } = {}) => {
+    const id = detailRow?.id ?? null;
+    // the machine AFTER this one as the list stands now — a save can move this one in the sort
+    const nextRow = next && id != null ? shown[detailAt + 1] : null;
+    let out;
+    try {
+      out = await save.mutateAsync({ id, body });
+    } catch (e) {
+      const raw = e?.response?.data?.detail_raw;
+      if (raw && typeof raw === "object" && String(raw.code || "").startsWith("times_")) return { ok: false, times: { shift: raw.shift || 1, code: raw.code } };
+      toast.error(T.failed);
+      return { ok: false };
+    }
+    // The saved row stands in the list before the window lets its draft go, so
+    // no field shows its old value for the length of a refetch. The answer IS a
+    // list row (`_out`, its cell link included), so it replaces the old one whole
+    // — a merge would keep the old cell's people under a new code.
+    if (id != null && out?.id === id) {
+      qc.setQueryData(["equipment"], (old) => (old?.rows ? { ...old, rows: old.rows.map((r) => (r.id === id ? out : r)) } : old));
+    }
+    after(id != null ? T.saved : T.created);
+    if (nextRow) { setDetail(nextRow.id); setPage(Math.floor((detailAt + 1) / PAGE_SIZE) + 1); }
+    else if (id == null || editing === "direct") closeDetail();
+    else setEditing(false);
+    return { ok: true };
+  };
+  const drop = useMutation({
+    mutationFn: (r) => api.delete(`/api/admin/equipment/${r.id}`),
+    onSuccess: (_, r) => { setGone(null); setDetail((id) => (id === r.id ? null : id)); setEditing(false); after(T.deleted); },
+  });
 
   const dash = <span style={{ color: "var(--text-4)" }}>—</span>;
   // The row's click for the keyboard: ONE of its names is a button — the Doc
@@ -563,93 +561,18 @@ export default function Equipment() {
         </>
       )}
 
-      {detailRow && view === "list" && (
-        <EquipmentDetails row={detailRow} T={T} ET={ET} dept={deptLabel(detailRow)}
-          brigadirs={peopleOf(detailRow, "brigadir")} leaders={peopleOf(detailRow, "leader")} vers={photoVers}
-          roundDefaults={listQ.data?.round_defaults} timesOnly={timesOnly} canSetup={canSetup}
-          at={detailAt} count={shown.length} onStep={stepDetail}
-          onEdit={() => openEdit(detailRow)}
-          onHistory={() => { setDetail(null); setView("history", detailRow.id); }}
+      {(detailRow || detail === "new") && view === "list" && (
+        <EquipmentDetails row={detailRow} initial={newSeed} editing={!!editing}
+          onEditing={(on) => (on ? setEditing("window") : editing === "direct" ? closeDetail() : setEditing(false))}
+          T={T} ET={ET} dept={detailRow ? deptLabel(detailRow) : ""}
+          brigadirs={detailRow ? peopleOf(detailRow, "brigadir") : undefined} leaders={detailRow ? peopleOf(detailRow, "leader") : undefined}
+          vers={photoVers} roundDefaults={listQ.data?.round_defaults} timesOnly={timesOnly} canSetup={canSetup}
+          cells={listQ.data?.cells} typedDepts={typedDepts}
+          at={detailAt} count={shown.length} onStep={stepDetail} onSave={saveDetail}
+          onHistory={() => { const id = detailRow.id; closeDetail(); setView("history", id); }}
           onSetup={() => navigate(`/equipment-clean?tab=setup&m=${detailRow.id}`)}
           onDelete={() => { drop.reset(); setGone(detailRow); }}
-          onClose={() => setDetail(null)} />
-      )}
-
-      {form && (
-        <Modal
-          zIndex={60}   // over the machine's window, which «Tahrirlash» opens it from
-          onClose={() => setForm(null)}
-          title={timesOnly ? T.colTimes : form.id ? T.editTitle : T.newTitle}
-          subtitle={timesOnly ? tx(nameOf(form)) : undefined}
-          icon={timesOnly ? <Clock size={18} /> : <Hammer size={18} />}
-          maxWidth="max-w-2xl"
-          footer={<>
-            <Button variant="secondary" onClick={() => setForm(null)}>{T.cancel}</Button>
-            <Button onClick={() => save.mutate(form)} loading={save.isPending} disabled={nameMissing}>{T.save}</Button>
-          </>}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {!timesOnly && <>
-            <FormField label={T.colReal} required error={nameMissing ? T.nameReq : null}>
-              <input className={inputCls} style={inputStyle} value={form.name_real} onChange={set("name_real")} maxLength={200} />
-            </FormField>
-            <FormField label={T.colDoc} required>
-              <input className={inputCls} style={inputStyle} value={form.name_doc} onChange={set("name_doc")} maxLength={200} />
-            </FormField>
-            <FormField label={T.colSerial}>
-              <input className={inputCls} style={inputStyle} value={form.serial} onChange={set("serial")} maxLength={100} />
-            </FormField>
-            <FormField label={T.colStatus}>
-              <StyledSelect value={form.status} onChange={(v) => setForm((f) => ({ ...f, status: v }))}
-                options={[{ value: "", label: "—" }, ...GRADES.map((g) => ({ value: g, label: g.toUpperCase() }))]} />
-            </FormField>
-            <FormField label={T.colInv}>
-              <input className={inputCls} style={inputStyle} value={form.inv_code} onChange={set("inv_code")} maxLength={50} />
-            </FormField>
-            <FormField label={T.colDept} hint={live?.department ? fill(T.fromCell, { code: live.cell }) : null}>
-              <input className={inputCls} style={live?.department ? { ...inputStyle, color: "var(--text-3)" } : inputStyle}
-                value={live?.department || form.department} onChange={set("department")} maxLength={120} list="equipment-depts"
-                disabled={!!live?.department} />
-              <datalist id="equipment-depts">{typedDepts.map((d) => <option key={d} value={d} />)}</datalist>
-            </FormField>
-            <FormField label={T.colBrig} hint={live ? fill(T.fromCell, { code: live.cell }) : null}>
-              <input className={inputCls} style={live ? { ...inputStyle, color: "var(--text-3)" } : inputStyle} maxLength={120}
-                value={live ? tl(live.brigadir) : form.brigadir} onChange={set("brigadir")} disabled={!!live} />
-            </FormField>
-            <FormField label={T.colLeader} hint={live ? fill(T.fromCell, { code: live.cell }) : null}>
-              <input className={inputCls} style={live ? { ...inputStyle, color: "var(--text-3)" } : inputStyle} maxLength={120}
-                value={live ? tl(live.leader) : form.leader} onChange={set("leader")} disabled={!!live} />
-            </FormField>
-            <FormField label={T.colCell}>
-              {/* Picked, never typed; two codes = 1-smena, then 2-smena. A stored code no active cell has stays pickable so an edit keeps it. */}
-              <StyledSelect multiple hideSelectAll searchable placeholder="—"
-                value={form.cell_code.split(CODE_SPLIT).filter(Boolean)}
-                onChange={(v) => setForm((f) => ({ ...f, cell_code: v.join(", ") }))}
-                countLabel={() => form.cell_code}
-                options={[...new Set([...form.cell_code.split(CODE_SPLIT).filter(Boolean), ...(listQ.data?.cells || [])])]
-                  .map((c) => ({ value: c, label: c }))} />
-            </FormField>
-            <ResponsibleField T={T} label={T.colResp1} id={form.responsible_id} name={form.responsible}
-              onPick={(p) => setForm((f) => ({ ...f, ...p }))} />
-            <ResponsibleField T={T} label={T.colResp2} keys={["responsible2_id", "responsible2"]}
-              id={form.responsible2_id} name={form.responsible2}
-              onPick={(p) => setForm((f) => ({ ...f, ...p }))} />
-            </>}
-            <div className="sm:col-span-2">
-              <FormField label={T.colTimes}
-                error={timesErr ? fill(T.timesErr, { s: timesErr.shift, e: ET.tm.err[timesErr.code] || ET.tm.err.other }) : null}>
-                <SegmentedToggle fill value={timesShift} onChange={setTimesShift}
-                  options={[[1, ET.tm.s1], [2, ET.tm.s2]]} />
-                <div className="mt-2.5">
-                  <RoundTimesFields T={ET} idPrefix={`eq-t${timesShift}`}
-                    inherit={listQ.data?.round_defaults?.[timesShift] || ""}
-                    value={form[`_t${timesShift}`] || splitTimes(form[`times${timesShift}`])}
-                    onChange={(v) => { setTimesErr(null); setForm((f) => ({ ...f, [`_t${timesShift}`]: v })); }} />
-                </div>
-              </FormField>
-            </div>
-          </div>
-        </Modal>
+          onClose={closeDetail} />
       )}
 
       {gone && (
@@ -787,75 +710,5 @@ function People({ list, code, vers, tl, dash }) {
         );
       })}
     </span>
-  );
-}
-
-/** «Mas'ul shaxs» — one of the plant's CURRENT workers, picked from the Verifix
- *  directory with a server-side search (the /assessment candidate picker's
- *  pattern), never typed. A name typed by hand before the picker stays as an
- *  option of its own until somebody is picked over it; «—» clears the field. */
-function ResponsibleField({ T, id, name, onPick, label, keys = ["responsible_id", "responsible"] }) {
-  const [idKey, nameKey] = keys;
-  const { tl } = useTranslit();
-  const [query, setQuery] = useState("");
-  const [dq, setDq] = useState("");            // the query, once typing pauses
-  const [picked, setPicked] = useState(id ? { employee_id: id, name } : null);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDq(query.trim()), 250);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  const search = useQuery({
-    queryKey: ["equipment-people", dq],
-    queryFn: () => api.get("/api/admin/equipment/people", { params: { q: dq } }).then((r) => r.data),
-    placeholderData: keepPreviousData,
-  });
-  const typed = query.trim().length >= 2;
-  const rows = useMemo(() => (typed ? search.data?.rows || [] : []), [typed, search.data]);
-  const dir = search.data?.directory;
-  const handTyped = !id && name ? name : "";
-
-  const options = useMemo(() => {
-    const opts = [];
-    if (!typed && (id || handTyped)) opts.push({ value: "", label: "—", title: T.respNone });
-    if (handTyped) opts.push({ value: TYPED, label: tl(handTyped), short: tl(handTyped), title: T.respTyped });
-    const list = picked && id && !rows.some((w) => w.employee_id === picked.employee_id) ? [picked, ...rows] : rows;
-    for (const w of list) {
-      const place = workPlace(w);
-      opts.push({
-        value: w.employee_id,
-        title: [tl(w.name), place].filter(Boolean).join(" · "),
-        short: tl(w.name),
-        label: (
-          <>
-            <span className="block truncate">{tl(w.name)}</span>
-            {place && <span className="block truncate text-[11px]" style={{ color: "var(--text-3)" }}>{place}</span>}
-          </>
-        ),
-      });
-    }
-    if (typed && search.data?.more) opts.push({ value: MORE, label: T.respMore, title: T.respMore, disabled: true });
-    return opts;
-  }, [rows, picked, id, handTyped, typed, search.data, tl, T]);
-
-  const searchEmpty = dir && dir.count === 0 ? T.respDirEmpty
-    : !typed ? T.respTypeMore
-    : search.isFetching || dq !== query.trim() ? T.respSearching
-    : T.respNotFound;
-
-  const hint = handTyped ? T.respTypedHint : (picked && id && workPlace(picked)) || null;
-
-  return (
-    <FormField label={label || T.colResp} hint={hint}>
-      <StyledSelect value={id || (handTyped ? TYPED : null)} ariaLabel={label || T.colResp}
-        onChange={(v) => {
-          if (v === "") { setPicked(null); onPick({ [idKey]: "", [nameKey]: "" }); return; }
-          const w = rows.find((r) => r.employee_id === v);
-          if (w) { setPicked(w); onPick({ [idKey]: w.employee_id, [nameKey]: w.name }); }
-        }}
-        options={options} placeholder={T.respPick}
-        searchable onQuery={setQuery} searchPlaceholder={T.respSearch} searchEmpty={searchEmpty} />
-    </FormField>
   );
 }

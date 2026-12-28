@@ -416,26 +416,73 @@ is currently with Zagruzka file katalog table».
     row), «Mas'ul brigadir» and «Mas'ul lider» — every person on a line of
     their own, avatar and WHOLE name (the table shortens them for room), each a
     `PersonLink`; a linked row says under them that the two are the cell's
-    today. Then «Uskunalar tozaligi»: one tile per shift — its «Mas'ul shaxs»
-    (a picked person's shouted directory name read in title case, `nameCase`;
-    a name typed before the picker marked «Qo'lda yozilgan»; nobody →
-    «Biriktirilmagan») and its three round windows in order, the machine's own
-    or the default ones under a «Standart» mark.
+    today. Then «Uskunalar tozaligi»: one tile per shift, one under the other —
+    its «Mas'ul shaxs» on the left (a picked person's shouted directory name
+    read in title case, `nameCase`; a name typed before the picker marked
+    «Qo'lda yozilgan»; nobody → «Biriktirilmagan») and its three round windows
+    in order on the right, the machine's own or the default ones under a
+    «Standart» mark. (The first hours of the window had the two tiles side by
+    side; they stack since «Edit in place», so a shift's six clock fields have
+    room where its reading list stood. Below md a tile has no frame — a rule
+    parts the shifts — for the same reason.)
 - **Every field is shown whatever the columns picker hides**, each as its
   column prints it (`deptLabel`, `peopleOf` — the linked cell's first).
-- **It READS; changing is still the ONE form.** The footer's main button —
-  «Tahrirlash», or «Raund vaqtlari» for an Automation Specialist — opens the
-  page's form OVER the window (`zIndex` 60); a save shows in the window at
-  once, because the window holds the machine's id and reads the live row.
-  Nothing is typed in it, so closing never asks. Its ⋮ carries the row's other
-  actions — «Tarix» (closes the window, opens the machine's history), the
-  setup photos, «O'chirish» (not for a times-only viewer; a deletion closes
-  the window with its row).
+- **It is also THE form — «Edit in place»** (the operator's answer, the same
+  day, to «should the window's fields be editable in place like the product
+  window»). The dialog the page had for adding and changing a machine is GONE;
+  the window is the one place a machine is added or changed.
+  - **Reading first.** A row click opens it reading: footer «Yopish» ·
+    «Tahrirlash» («Raund vaqtlari» for an Automation Specialist). That button
+    turns every value into its field WHERE IT STANDS — the names (three rows
+    each, one line of text), serial, INV code, the condition picker, the
+    department; «Mas'ul yacheyka» as the picker of active cells; each shift's
+    «Mas'ul shaxs» as the Verifix picker (`ResponsibleField`, moved here from
+    the page) and its six clock fields (`RoundTimesFields`). What cannot be
+    typed stays as it reads: a linked cell's brigadir, leader and bo'lim, while
+    «Mas'ul yacheyka» stands as stored — change the cell and the typed fields
+    come back, as in the old dialog. An Automation Specialist's form opens the
+    round times ALONE (the server keeps every other field anyway).
+  - **Footer of the form**: «Bekor qilish» · «Saqlash va keyingisi» (md and up,
+    where there is a next machine) · «Saqlash». Both saves are shut until
+    something really changed — a value typed and put back is no change — and
+    while both names are empty (the rule stands under «Real» as a hint from the
+    start and turns red, so naming the machine moves nothing).
+  - **«Saqlash»** goes back to reading with the new values; **«Saqlash va
+    keyingisi»** opens the machine that WAS next in the list when the button
+    was pressed (the save itself may move this one in the sort) and stays a
+    form, so a run of machines is edited without leaving it.
+  - **Opened AS a form** — a row's ⋮ «Tahrirlash» / «Raund vaqtlari», and
+    «Uskuna qo'shish» (a NEW machine is the window with no row behind it: no
+    stepper, no ⋮) — it CLOSES on a save or a cancel, as the old dialog did
+    (`editing` on the page: `"direct"` against `"window"`).
+  - **A draft is never lost silently.** Only what was changed is held
+    (`draft`, tied to its machine), over the live row. ✕, Escape, the backdrop
+    and Telegram's Back ask «Saqlamasdan yopilsinmi?» (the dialogs' own
+    question); ‹ ›, «Tarix» and the setup photos say «Avval o'zgarishni
+    saqlang» and wait; «Bekor qilish» is asked for by name and drops it.
+  - **A refused save keeps everything typed**: a shift's round times are said
+    under THAT shift's fields (half-filled ones before anything is sent, the
+    server's `times_*` after) AND in the footer («2-smena: …», `T.timesErr`) —
+    shift 2 is below the fold on a laptop and both are on a phone, and a Save
+    that changes nothing on screen reads as broken; anything else is a toast.
+    `onSave` never rejects, so the buttons cannot stay spinning.
+  - **No old value flashes after a save**: the row the server answers with
+    REPLACES the list's row in the `["equipment"]` cache before the draft is
+    let go (whole, never merged — `_out` carries every cell-link key, and a
+    merge would keep the old cell's people under a new code); the refetch
+    follows.
+  - Its ⋮ carries the row's other actions — «Tarix» (closes the window, opens
+    the machine's history), the setup photos, «O'chirish» (not for a times-only
+    viewer; a deletion closes the window with its row, form or not).
+  - The stored fields' list is `pages/equipmentFields.js` (`EMPTY`,
+    `FIELD_KEYS`, `GRADES`, `CODE_SPLIT`) — the page and the window share it;
+    widen it together with `routers/equipment.EquipmentIn`.
 - **‹ › walk the rows the table LISTS** — the search's and the filters' rows in
   the sort's order, across the pages, not the 50 on screen; the table's page
-  follows, so closing leaves the reader on the machine they stopped at. A
-  machine the filters no longer list (it was just edited) keeps its window and
-  loses the stepper.
+  follows, and closing leaves the table on the page the machine stands on NOW
+  (a save may have moved it in the sort). They work in the form too, once
+  nothing is unsaved. A machine the filters no longer list (it was just edited)
+  keeps its window and loses the stepper.
 - **What does NOT open it**: a person's name, a cell code and the ⋮ keep their
   own action; a drag that selected text — an INV code or a serial being
   copied — is not a press.
@@ -445,5 +492,11 @@ is currently with Zagruzka file katalog table».
 - **Not changed**: the header search still opens a machine as `?m=<id>` (the
   table narrowed to that row), and the window is not in the URL.
 - Nothing changed on the server: the window is drawn from the rows
-  `GET /api/admin/equipment` already serves. Its words are `d*` keys in
-  `pages/equipmentText.js` (four languages).
+  `GET /api/admin/equipment` already serves and saves through the same
+  `POST` / `PUT`. Its words are `d*` keys in `pages/equipmentText.js` (four
+  languages); «Saqlash va keyingisi» and «Avval o'zgarishni saqlang» are the
+  product window's own (`production.pos.saveNext` / `saveFirst`).
+- Checked in headless Chrome on sample rows (75 checks: read → form → save
+  with a slow refetch, refusals, save-and-next under a sort, a cell changed
+  and cleared, the ⋮ and «add» doors, the times-only viewer, 1024 px, a 375 px
+  phone) — not on the production register.
