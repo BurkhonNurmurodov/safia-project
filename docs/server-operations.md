@@ -1041,7 +1041,25 @@ questions: `action_logs` per `ip` in 10-minute buckets, and
   a script with a bad key — would not show there, and neither would a sign-in
   to another site on the same server; neither is shown, both are open;
 - **what it still takes** is `deploy/OFFICE-BLOCK-IT.md`, run by someone with
-  root — it now carries this second window to look at in the server's logs.
+  root — it now carries this second window to look at in the server's logs;
+- **«if it checks login attempts that's definitely our code»** (the operator,
+  the same day) — checked again, and the app's process cannot be what answers
+  with that page: its words are in no file that runs (backend, bot, the built
+  bundle); the process registers no middleware that refuses by address (the
+  speed limit is still unregistered, and its page was in three languages and
+  spoke of requests); it builds HTML in three places, none of them this; and
+  its sign-in limits are a device blocked at 15 wrong passwords and the sign-in
+  form paused 5 minutes after 30 refusals from an address — nothing for an
+  hour, nothing in place of the site. What IS right in it: the page is made by
+  a program from a reason and a duration (heading, sentence, the wait as the
+  tab's title), so something that knows what a failed sign-in is stands on that
+  server. Two candidates, neither shown: another program's own sign-in guard
+  (the office uses the other Safia sites, the plant does not), or a rule that
+  counts THIS app's refused answers. **The test needs no root**: from a blocked
+  computer `curl -sI https://production.safiacorporate.uz/` — the app stamps
+  every answer with `Content-Security-Policy`, `Permissions-Policy` and
+  `Referrer-Policy: strict-origin-when-cross-origin`; a block page without them
+  is not the app's. It is in the handover.
 
 The operator, after the 4 Dec attack on the sign-in (ExpressVPN addresses
 pressing «Forgot password» and guessing passwords for a day): «the simple

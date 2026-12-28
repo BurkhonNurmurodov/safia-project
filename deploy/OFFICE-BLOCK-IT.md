@@ -34,13 +34,40 @@ branch and not in any library it uses. A Mac pointed straight at this server
 on this machine served it, in front of the app: nginx, a module or rule inside
 it, or a ban tool beside it.
 
+The page is MADE by a program, it is not a stock error page: a heading, the same
+sentence with the wait added, and the wait once more as the tab's title
+(«Повторите через 1 час»). So something builds it from a reason and a duration,
+and that something knows what a failed sign-in is. It is in Russian only; the
+app's own pages come in its four languages.
+
 **Why it matters.** The office's 12 people share one address, and so do the
 plant's ~120. Anything that bans an address bans all of them at once. The app
 has its own sign-in protection, which never needs a whole address shut out:
 
-- 5 wrong passwords lock that one account for 15 minutes;
-- 30 wrong sign-ins from one address in 5 minutes pause sign-ins from that
-  address for those 5 minutes. A correct sign-in is never counted.
+- wrong passwords are counted per DEVICE: the admins are told at 5, and that one
+  device is blocked at 15;
+- 30 refused sign-ins from one address in 5 minutes pause the sign-in form for
+  that address for those 5 minutes. A correct sign-in is never counted.
+
+Neither lasts an hour, and neither replaces the site with a page.
+
+## If the page is showing right now: whose page is it (no root needed)
+
+From any computer that gets the page:
+
+```bash
+curl -sI https://production.safiacorporate.uz/
+```
+
+```bash
+curl -s https://production.safiacorporate.uz/ | head -40
+```
+
+Every answer the app gives carries `Content-Security-Policy`,
+`Permissions-Policy` and `Referrer-Policy: strict-origin-when-cross-origin`
+(nginx adds a second `Referrer-Policy: no-referrer` of its own). A block page
+without those three did not come from the app. Please send both outputs to
+Burkhon: the headers say who answered, the source says what wrote the page.
 
 ## Step 1: find it (read-only)
 
