@@ -3362,7 +3362,8 @@ def _sap_scope_of(cat) -> tuple:
 def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
                  products, own_wcs: set, catalog_skus: set,
                  exclude: set = frozenset(), drop_k3: bool = False,
-                 shift=None, closes: Optional[int] = None) -> list[tuple]:
+                 shift=None, closes: Optional[int] = None,
+                 day: Optional[date] = None) -> list[tuple]:
     """Фаза operations cut to one unit and joined to their SKU, ready for
     `pp_calc.faza_quantities`.
 
@@ -3394,10 +3395,13 @@ def _scoped_faza(faza_ops: list[dict], order_sku: dict, order_deliv: dict,
 
     `closes` (an hour) leaves out every order released on the due day from that
     hour on, at all the unit's teams (`sap_shift.late_orders`; 2026-12-23,
-    Raximova Kamola's plan closes at 10:00)."""
+    Raximova Kamola's plan closes at 10:00).
+
+    `day` is the day being filled — a product whose orders count at another
+    team from a day on (`sap_order_wc.SKU_WC`) needs it."""
     if not products:
         return []
-    faza_ops = sap_order_wc.apply(faza_ops)       # an order pinned to a team
+    faza_ops = sap_order_wc.apply(faza_ops, order_sku, day)   # an order / product pinned to a team
     by_batch = (sap_shift.order_shifts([op for op in faza_ops if op["wc"] in shift.shared])
                 if shift is not None else {})   # the shared teams' own releases
     plain = ({(order_sku.get(op["order"]), op["wc"]) for op in faza_ops
@@ -3521,7 +3525,8 @@ def _ingest_for_manager(db, manager_id: int, day: date, mode: str, *,
                                            products, own_wcs, catalog_skus, exclude,
                                            sap_k3.applies(db, manager_id, day),
                                            sap_shift.unit_shift(db, manager_id, day),
-                                           sap_shift.closes_at(db, manager_id, day)), day)
+                                           sap_shift.closes_at(db, manager_id, day),
+                                           day=day), day)
 
     updated = 0
     if faza_agg and not pp_sap_counts(day):
@@ -3974,7 +3979,7 @@ def _rejoin_lines(db, manager_id: int, pairs: set, since: Optional[date] = None,
             faza_ops, order_sku, order_deliv, products, own_wcs, catalog_skus,
             _moved_out_exclude(db, manager_id, day, products),
             sap_k3.applies(db, manager_id, day), scope,
-            sap_shift.closes_at(db, manager_id, day)), day)
+            sap_shift.closes_at(db, manager_id, day), day=day), day)
         n = 0
         if zero_missing and scope is not None:
             for row in db.query(PPDaily).filter(

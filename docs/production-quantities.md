@@ -1794,6 +1794,12 @@ B8613 (Raximova «SAP reja» 4000 · 4000) and no longer at B1864 (Kamolova 8000
 DM'd before → after). Another day's orders are one more entry each — the file
 gives no rule that tells her orders from Kamolova's, so it is named per order.
 
+**…and a PRODUCT counted at another team (2026-12-28, `sap_order_wc.SKU_WC`).**
+(SKU, the file's team) → (the team it counts at, from which day): every order of
+the five macarons F00001238 … F00001242 at A1281 counts at Murodali Ochilov's
+A1233 from 28.12 — he took them from Artikova Masuda, and SAP still files them
+under A1281 (docs/data-fixes.md). An order named in `ORDER_WC` wins.
+
 ### …and her 22.12: five products' «SAP reja» set by hand, the day FROZEN (2026-12-23)
 
 The operator, on Raximova Kamola's 22.12: S00000169 «should be 2700 not 6800»,

@@ -22200,3 +22200,133 @@ def sirojiddin_education() -> None:
         _dm_report("fail", title, error=exc)
     finally:
         db.close()
+
+
+# ── 28 Dec: five macarons, Artikova Masuda's A1281 → Murodali Ochilov's A1233 ─
+# The operator, 2026-12-28: «move some products for Ochilov Murodali from
+# Artikova Masuda from A1281 to A1233» — F00001238 … F00001242, her shift-1
+# unit №2 to his №14 (read off production first). Each line is copied to A1233
+# field for field, last in his list, and ARCHIVED on №2, both catalogs cut at
+# ONE day (`pp_catalog.align`), so the days before keep the lines on her page.
+# What was typed for them from that day on goes along, and so does the «Manba»
+# mark. SAP files the orders under A1281 only: `sap_order_wc.SKU_WC` counts them
+# at A1233 from the same day, and the days already uploaded are re-joined here.
+# Her shift-2 unit №32 (A1280) and his own A1235 lines of these codes stay.
+MACARONS_FLAG = "oneshot:macarons_a1281_to_a1233_dec28"
+MACARONS = ("F00001238", "F00001239", "F00001240", "F00001241", "F00001242")
+
+
+def macarons_a1281_to_a1233() -> None:
+    from sqlalchemy import func
+    from app.models import PPDaily, PPLineDaily, PPProduct
+    from app.routers.production import _rejoin_lines
+    from app.services import action_log, pp_catalog, sap_k3, sap_qty
+    from app.services.pp_calc import line_keys
+
+    src, dst, wc1, wc2 = 2, 14, "A1281", "A1233"
+    by = "system · A1281 → A1233"
+    title = "5 ta makarons · A1281 (Artikova Masuda) → A1233 (Murodali Ochilov)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": MACARONS_FLAG})
+        if db.query(AppSetting).filter_by(key=MACARONS_FLAG).first():
+            db.rollback()
+            return
+
+        pp_catalog.lock(db, [src, dst])
+        pp_catalog.lock(db, [src, dst], ns=pp_catalog.NS_QTY)
+
+        def lines(mid, wc):
+            return (db.query(PPProduct)
+                    .filter(PPProduct.manager_id == mid, PPProduct.active.is_(True),
+                            PPProduct.work_center == wc, PPProduct.sap_code.in_(MACARONS))
+                    .order_by(PPProduct.sort_order, PPProduct.id).all())
+
+        old = lines(src, wc1)
+        why = None
+        if not (sap_k3.named(db, src, ("Artikova Masuda",))
+                and sap_k3.named(db, dst, ("Murodali Ochilov",))):
+            why = "№2 / №14 bo'limlari kutilgan brigadirlarniki emas"
+        elif sorted(p.sap_code for p in old) != sorted(MACARONS):
+            why = f"A1281 da topildi: {', '.join(p.sap_code for p in old) or '—'}"
+        elif lines(dst, wc2):
+            why = "A1233 da bu mahsulotlar allaqachon bor"
+        if why:
+            db.rollback()
+            db.add(AppSetting(key=MACARONS_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] macarons A1281 → A1233: nothing done — {why}")
+            _dm_report("warn", title + " — ko'chirilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+            return
+
+        eff = pp_catalog.align(db, [src, dst], max(
+            pp_catalog.unit_effective_day(db, u) for u in (src, dst)), "A1281 → A1233 (one-shot)")
+        keys1 = line_keys(db.query(PPProduct).filter(PPProduct.manager_id == src).all())
+        top = db.query(func.max(PPProduct.sort_order)).filter(
+            PPProduct.manager_id == dst).scalar() or 0
+        fields = ("sap_code", "name", "op", "labor_time", "auto_fill", "uom",
+                  "cap_yellow", "cap_round", "cap_grey", "cap_bucket", "cap_box")
+        now = datetime.now(timezone.utc)
+        pairs = []
+        for i, p in enumerate(old, start=1):
+            q = PPProduct(manager_id=dst, work_center=wc2, sort_order=top + i, active=True,
+                          **{f: getattr(p, f) for f in fields})
+            db.add(q)
+            pairs.append((p, q))
+            p.active = False
+            p.archived_at, p.archived_by, p.archived_from = now, by, eff
+        db.flush()
+        keys2 = line_keys(db.query(PPProduct).filter(PPProduct.manager_id == dst).all())
+
+        carried = 0
+        marks = sap_qty.lines_on_day(sap_qty.line_eras(db), src, eff)
+        for p, q in pairs:
+            k1, k2 = keys1[p.id], keys2[q.id]
+            for r in db.query(PPLineDaily).filter(
+                    PPLineDaily.manager_id == src, PPLineDaily.date >= eff,
+                    PPLineDaily.qty_key == p.sap_code, PPLineDaily.work_center == wc1,
+                    PPLineDaily.line_key == k1).all():
+                r.manager_id, r.work_center, r.line_key = dst, wc2, k2
+                carried += 1
+            if (p.sap_code, wc1, k1) in marks:
+                sap_qty.set_line(db, dst, wc2, p.sap_code, k2, True, eff)
+                db.flush()
+
+        # SAP's figures: off A1281, onto A1233, from the same day
+        for r in db.query(PPDaily).filter(
+                PPDaily.manager_id == src, PPDaily.date >= eff,
+                PPDaily.work_center == wc1, PPDaily.sap_code.in_(MACARONS)).all():
+            r.plan_qty, r.actual_qty, r.sap_by_op = 0, 0, None
+            if _sap_row_empty(r):
+                db.delete(r)
+        db.flush()
+        _rejoin_lines(db, dst, {(s, wc2) for s in MACARONS}, since=eff, commit=False, force=True)
+        db.flush()
+        sap = [f"{r.date:%d.%m} · {r.sap_code}: {float(r.plan_qty or 0):g}"
+               for r in db.query(PPDaily).filter(
+                   PPDaily.manager_id == dst, PPDaily.date >= eff, PPDaily.work_center == wc2,
+                   PPDaily.sap_code.in_(MACARONS)).order_by(PPDaily.date, PPDaily.sap_code).all()]
+        db.add(AppSetting(key=MACARONS_FLAG, value=f"from {eff} · {now.isoformat()}"))
+        db.commit()
+        sap_qty.forget_caches()
+        action_log.record_system(
+            "catalog", "catalog.copy_team",
+            target_kind="catalog", target_id=f"{dst}:{wc2}:{len(old)}",
+            target_name=f"{len(old)} × {wc1} → {wc2}", unit_id=dst,
+            details=[("rows", len(old)), ("from_unit", src), ("from", eff.isoformat()),
+                     ("typed_carried", carried)],
+            reason="Operator, 2026-12-28: five macarons from Artikova Masuda to Ochilov Murodali")
+        print(f"[startup] macarons A1281 → A1233 from {eff}: {len(old)} lines, "
+              f"{carried} typed rows, SAP {sap}")
+        _dm_report("ok", title, status=f"{eff:%d.%m.%Y} dan · oldingi kunlar o'zgarmadi",
+                   rows=[("📦", "Mahsulotlar", [f"{p.sap_code} · {p.name}" for p in old]),
+                         ("📄", "SAP reja A1233 da", sap or ["hali yo'q"]),
+                         ("✍️", "Qo'lda kiritilgani ko'chdi", [str(carried)])],
+                   open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] macarons A1281 → A1233 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

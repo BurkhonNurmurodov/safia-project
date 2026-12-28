@@ -1109,6 +1109,8 @@ try:
     a28910_own_date()                         # 15 Dec: every A28910 step on its own SAP date (once)
     from app.startup import f1612_f1614_a2701_own_date
     f1612_f1614_a2701_own_date()              # 26 Dec: two chocolates at A2701 on their own SAP date (once)
+    from app.startup import macarons_a1281_to_a1233
+    macarons_a1281_to_a1233()                 # 28 Dec: five macarons, Artikova Masuda A1281 → Murodali Ochilov A1233 (once)
     from app.startup import f2329_a2751_own_steps
     f2329_a2751_own_steps()                   # 18 Dec: F00002329's A2751 lines read each their own phase (once)
     from app.startup import f2961_a2701_own_steps

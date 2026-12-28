@@ -1862,3 +1862,26 @@ not sent — and brigadirs are not told.
 flag, each kind of row it leaves, both objection outcomes, a second run that
 finds nothing. `tests/test_proof_clock_notify.py` — one notice per restored
 task and only those, once, a failed send named.
+
+## Five macarons, Artikova Masuda's A1281 → Murodali Ochilov's A1233 (`startup.macarons_a1281_to_a1233`, 2026-12-28)
+
+The operator: «move some products for Ochilov Murodali from Artikova Masuda
+from A1281 to A1233», with a picture of the five: F00001238 Ванильный ·
+F00001239 фистяшковый · F00001240 шоколадный · F00001241 экзот · F00001242
+ягодный. Once, on deploy (flag `oneshot:macarons_a1281_to_a1233_dec28`):
+
+- Each line is copied to A1233 on his unit (№14) field for field — code, name,
+  Faza 0020, 10.9 s, unit, container capacities — last in his list, and
+  ARCHIVED on her shift-1 unit (№2). Both catalogs are cut at one day
+  (`pp_catalog.align`), 28.12, so 27.12 and before stay on her page.
+- Anything typed for them from that day on goes along, and so does the «Manba»
+  mark «SAP» — a label on his unit, where ПЛАН is typed.
+- **SAP goes on filing their orders under A1281**, so from 28.12
+  `sap_order_wc.SKU_WC` counts them at A1233 («An order counted at another
+  team», docs/production-quantities.md); the days already uploaded are re-joined.
+- Left alone: her shift-2 unit's copies at A1280 (№32), and his own A1235 lines
+  of the same five codes (7 s, «… шт»).
+- **To bring a line back to A1281**, restore it from the archive AND take its
+  entry out of `SKU_WC`, or it reads «SAP reja» 0 there.
+- It refuses, changing nothing, unless all five stand live at A1281 and none at
+  A1233. Tests: `tests/test_macarons_a1233.py`.
