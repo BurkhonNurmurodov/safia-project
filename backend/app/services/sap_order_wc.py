@@ -15,7 +15,7 @@ still lists the file as it came. Another order is one more entry.
 `SKU_WC` is the same for a PRODUCT, from a day on: every order of the SKU at
 one team counts at another (2026-12-28 — the five macarons moved from Artikova
 Masuda's A1281 to Murodali Ochilov's A1233, `startup.macarons_a1281_to_a1233`;
-SAP goes on filing them under A1281). An order named in `ORDER_WC` wins.
+and `…_dec27`, his from 27.12; SAP goes on filing them under A1281). An order named in `ORDER_WC` wins.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ ORDER_WC: dict[str, str] = {
 
 # (SKU, the file's team) → (the team it counts at, the first day it does)
 SKU_WC: dict[tuple[str, str], tuple[str, date]] = {
-    (sku, "A1281"): ("A1233", date(2026, 12, 28))
+    (sku, "A1281"): ("A1233", date(2026, 12, 27))
     for sku in ("F00001238",    # Макаронс Ванильный
                 "F00001239",    # Макаронс фистяшковый
                 "F00001240",    # Макаронс шоколадный

@@ -22330,3 +22330,127 @@ def macarons_a1281_to_a1233() -> None:
         _dm_report("fail", title + " — xato", error=exc)
     finally:
         db.close()
+
+
+# …and their 27.12 (the operator, the same day: «can you do the 27.12 too»). A
+# day already past, so the KEPT catalogs are rewritten for that one day: each
+# unit's version is cut at 27.12 (`split_at`), the five leave №2's A1281 there
+# and stand on №14's A1233; 26.12 and before are untouched. SAP's figures are
+# re-joined at A1233 (`SKU_WC` counts from 27.12). ПЛАН on №2 WAS «SAP reja»
+# (`sap_qty.LOCK_UNITS`) and is typed on №14, so the same numbers are written as
+# his ПЛАН — else the day would lose them; ФАКТ goes along only if typed.
+MACARONS_DEC27_FLAG = "oneshot:macarons_a1281_to_a1233_day_dec27"
+
+
+def macarons_a1233_dec27() -> None:
+    from datetime import date as _date, timedelta
+    from app.models import PPDaily, PPLineDaily, PPProduct
+    from app.routers.production import _rejoin_lines
+    from app.services import action_log, pp_catalog, sap_qty
+    from app.services.pp_calc import line_keys
+
+    src, dst, wc1, wc2, day = 2, 14, "A1281", "A1233", _date(2026, 12, 27)
+    title = "5 ta makarons · 27.12 ham A1233 da (Murodali Ochilov)"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": MACARONS_DEC27_FLAG})
+        if db.query(AppSetting).filter_by(key=MACARONS_DEC27_FLAG).first():
+            db.rollback()
+            return
+        pp_catalog.lock(db, [src, dst])
+        pp_catalog.lock(db, [src, dst], ns=pp_catalog.NS_QTY)
+
+        def five(lines, wc):
+            return [p for p in lines if p.active and p.work_center == wc and p.sap_code in MACARONS]
+
+        def refuse(why: str) -> None:
+            db.rollback()
+            db.add(AppSetting(key=MACARONS_DEC27_FLAG, value=f"refused: {why}"[:250]))
+            db.commit()
+            print(f"[startup] macarons 27.12: nothing done — {why}")
+            _dm_report("warn", title + " — ko'chirilmadi", rows=[("⚠️", "Sabab", [why])],
+                       open=_REPORT_PRODUCTION)
+
+        new = five(db.query(PPProduct).filter(PPProduct.manager_id == dst).all(), wc2)
+        cats = {u: pp_catalog.at(db, u, day) for u in (src, dst)}
+        gone = five(cats[src].lines, wc1)
+        if any(c.valid_to is None for c in cats.values()):
+            return refuse("27.12 katalogi hali saqlanmagan")
+        if sorted(p.sap_code for p in new) != sorted(MACARONS):
+            return refuse("A1233 da beshta mahsulot yo'q")
+        if sorted(p.sap_code for p in gone) != sorted(MACARONS) or five(cats[dst].lines, wc2):
+            return refuse("27.12 da mahsulotlar kutilgan joyda emas")
+
+        ids = {p.id for p in gone}
+        rows = {}
+        for u in (src, dst):
+            pp_catalog.split_at(db, u, day)
+            pp_catalog.split_at(db, u, day + timedelta(days=1))
+            got = pp_catalog.versions_between(db, u, day, day)
+            if len(got) != 1 or (got[0].valid_from, got[0].valid_to) != (day, day):
+                raise RuntimeError(f"unit {u}: no version exactly {day}")
+            rows[u] = got[0]
+        pp_catalog.rewrite_version(
+            db, rows[src],
+            [{**d, "active": False} if d.get("id") in ids else d for d in rows[src].lines],
+            rows[src].work_centers)
+        pp_catalog.rewrite_version(
+            db, rows[dst],
+            [*rows[dst].lines, *({f: getattr(p, f) for f in pp_catalog.LINE_FIELDS} for p in new)],
+            rows[dst].work_centers)
+        db.flush()
+        key1 = {p.sap_code: line_keys(cats[src].lines)[p.id] for p in gone}
+        keys = line_keys(pp_catalog.at(db, dst, day).lines)
+        key2 = {p.sap_code: keys[p.id] for p in new}
+
+        def snap(mid, wc):
+            return db.query(PPDaily).filter(
+                PPDaily.manager_id == mid, PPDaily.date == day, PPDaily.work_center == wc,
+                PPDaily.sap_code.in_(MACARONS)).all()
+
+        was = {r.sap_code: float(r.plan_qty or 0) for r in snap(src, wc1)}
+        for r in snap(src, wc1):
+            r.plan_qty, r.actual_qty, r.sap_by_op = 0, 0, None
+            if _sap_row_empty(r):
+                db.delete(r)
+        db.flush()
+        _rejoin_lines(db, dst, {(s, wc2) for s in MACARONS}, since=day, commit=False, force=True)
+        db.flush()
+        sap = {r.sap_code: float(r.plan_qty or 0) for r in snap(dst, wc2)}
+
+        for s in MACARONS:
+            r = db.query(PPLineDaily).filter_by(
+                manager_id=src, date=day, qty_key=s, work_center=wc1, line_key=key1[s]).first()
+            if r is None:
+                r = PPLineDaily(date=day, qty_key=s)
+                db.add(r)
+            r.manager_id, r.work_center, r.line_key = dst, wc2, key2[s]
+            # ПЛАН as №2's page showed it: an approved change, else SAP's number
+            r.plan_override = r.plan_approved if r.plan_approved is not None else was.get(s, 0)
+            # the «SAP» mark from 27.12: the era opened at 28.12 re-opened a day earlier
+            if (s, wc2, key2[s]) in sap_qty.lines_on_day(
+                    sap_qty.line_eras(db), dst, day + timedelta(days=1)):
+                sap_qty.set_line(db, dst, wc2, s, key2[s], False, day + timedelta(days=1))
+                db.flush()
+                sap_qty.set_line(db, dst, wc2, s, key2[s], True, day)
+            db.flush()
+        db.add(AppSetting(key=MACARONS_DEC27_FLAG, value=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        sap_qty.forget_caches()
+        action_log.record_system(
+            "catalog", "catalog.copy_team",
+            target_kind="catalog", target_id=f"{dst}:{wc2}:{day}",
+            target_name=f"{len(new)} × {wc1} → {wc2} · {day:%d.%m}", unit_id=dst,
+            details=[("rows", len(new)), ("from_unit", src), ("date", day.isoformat())],
+            reason="Operator, 2026-12-28: the five macarons' 27.12 too")
+        print(f"[startup] macarons 27.12 → A1233: SAP {was} -> {sap}")
+        _dm_report("ok", title, status="26.12 va undan oldingi kunlar o'zgarmadi",
+                   rows=[("📄", "REJA / SAP reja", [
+                       f"{p.sap_code} · {p.name}: {was.get(p.sap_code, 0):g} → {sap.get(p.sap_code, 0):g}"
+                       for p in new])], open=_REPORT_PRODUCTION)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        print(f"[startup] macarons 27.12 failed: {exc}")
+        _dm_report("fail", title + " — xato", error=exc)
+    finally:
+        db.close()

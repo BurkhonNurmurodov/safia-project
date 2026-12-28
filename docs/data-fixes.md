@@ -1876,7 +1876,7 @@ F00001239 фистяшковый · F00001240 шоколадный · F00001241 
   (`pp_catalog.align`), 28.12, so 27.12 and before stay on her page.
 - Anything typed for them from that day on goes along, and so does the «Manba»
   mark «SAP» — a label on his unit, where ПЛАН is typed.
-- **SAP goes on filing their orders under A1281**, so from 28.12
+- **SAP goes on filing their orders under A1281**, so from 27.12
   `sap_order_wc.SKU_WC` counts them at A1233 («An order counted at another
   team», docs/production-quantities.md); the days already uploaded are re-joined.
 - Left alone: her shift-2 unit's copies at A1280 (№32), and his own A1235 lines
@@ -1885,3 +1885,13 @@ F00001239 фистяшковый · F00001240 шоколадный · F00001241 
   entry out of `SKU_WC`, or it reads «SAP reja» 0 there.
 - It refuses, changing nothing, unless all five stand live at A1281 and none at
   A1233. Tests: `tests/test_macarons_a1233.py`.
+
+**…and their 27.12** (the same day: «can you do the 27.12 too» —
+`startup.macarons_a1233_dec27`, flag `oneshot:macarons_a1281_to_a1233_day_dec27`).
+That day was already kept, so both units' versions are cut to a 27.12 of its own
+(`pp_catalog.split_at`) and rewritten: the five off her A1281, on his A1233;
+26.12 and before unchanged. Her ПЛАН for them WAS «SAP reja» (a locked unit);
+his is typed, so the same numbers (243 · 315 · 391 · 192 · 300) are written as
+his ПЛАН, or the day would lose them. ФАКТ was not typed on either side. The
+загрузка of both units' 27.12 follows. Three «Nuqsonlar» zeros her leader
+entered at cell 2811 for that day stay stored there.
