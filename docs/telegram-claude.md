@@ -7,7 +7,7 @@ The IMS is a **connector between a person's own Telegram account and Claude**
 Telegram account in on the IMS — a «userbot»: the IMS holds a Telegram
 session for that account, like one more logged-in device — and adds the IMS
 to Claude as a custom connector. Claude then reads, and if allowed acts in,
-that account through 19 tools. Nothing happens unless the person asks Claude.
+that account through 20 tools. Nothing happens unless the person asks Claude.
 
 **The operator's rulings (2026-12-18)**, asked one by one before building:
 
@@ -59,11 +59,12 @@ that account through 19 tools. Nothing happens unless the person asks Claude.
   sealed), entered on the page's «Telegram API» card by the page's admins
   (`page.admin.telegram-claude`). The hash is never shown back. Until it is
   entered nobody can connect.
-- **`services/tg_tools.py` — the 19 tools**: `telegram_whoami`,
+- **`services/tg_tools.py` — the 20 tools**: `telegram_whoami`,
   `telegram_list_chats`, `telegram_read_messages`,
   `telegram_search_messages`, `telegram_get_chat_info`,
   `telegram_list_members`, `telegram_find`, `telegram_download_media` (an
-  image ≤ 5 MB is shown to Claude, text ≤ 300 KB read, else a blob ≤ 10 MB);
+  image ≤ 5 MB is shown to Claude, text ≤ 300 KB read, else a blob ≤ 10 MB),
+  `telegram_transcribe_voice` (a voice message as text — below);
   write: `telegram_send_message`, `telegram_forward_messages`,
   `telegram_mark_read`, `telegram_send_file` (base64, text, or an https URL
   the IMS fetches — public addresses only, ≤ 20 MB, every redirect
@@ -82,6 +83,35 @@ that account through 19 tools. Nothing happens unless the person asks Claude.
   `archived` is given. Read-only, no new tool (still 19). A draft exists only
   once Telegram has synced it — a phone that died seconds after the last
   keystroke may still hold those words alone.
+- **A voice message is read as TEXT (2026-12-28)** — a colleague answered
+  Claude with a 31-second voice message, and Claude cannot hear a file: the
+  bytes `telegram_download_media` brought were a blob it could do nothing
+  with. The operator: «I have telegram premium which allows to turn the
+  voice message to text inside the telegram itself». So the text is
+  TELEGRAM'S OWN transcription (`messages.transcribeAudio`, `transcribe` in
+  `tg_tools.py`) — nothing is sent to an AI of ours, no speech model runs on
+  the server, and the text is never logged (`tgc_log` names the tool and the
+  chat, as for every call).
+  - **`telegram_transcribe_voice`** (read-only, the 20th tool): a voice
+    message or a round video → `{chat, message, transcript}`. Anything else
+    is refused before Telegram is asked (`is_speech`).
+  - **An OPENED voice message carries its text too** — `telegram_download_media`
+    adds `transcript` beside the file when the account has Premium, because
+    opening is all Claude can do with a recording. An account WITHOUT
+    Premium has a few free tries a week: opening spends none (the answer
+    says how to spend one), the tool spends one when asked and reports
+    `free_tries_left`. A refusal there never costs the file.
+  - **A beginning is never passed off as the whole message.** Telegram
+    answers a longer recording `pending` and finishes it through an update,
+    and this client receives none (`receive_updates=False`), so the same
+    request is asked again — 1 · 2 · 2 · 3 · 3 · 4 · 5 s, 20 s in all
+    (`VOICE_WAITS`; 8 s when opening, `VOICE_WAITS_OPENING`, inside the 50 s
+    a call has). Still unfinished, what there is comes back with
+    `pending: true` and a note to ask again; a refusal while waiting keeps
+    what was already written.
+  - Telegram's refusals are worded: no Premium and no tries left, «could not
+    transcribe», not a voice message. Telethon 1.46 has no class for the
+    last two — they are read off the error's code.
 - **`services/tg_mcp.py` — the MCP server** (Streamable HTTP, stateless,
   JSON answers, no SSE): `initialize`, `ping`, `tools/list`, `tools/call`,
   empty resources / prompts. Its `instructions` tell Claude it acts as the
@@ -204,6 +234,10 @@ deploy closes it; only the person does.
   the log were tested (`tests/test_tg_claude.py`); the sign-in and every
   tool against a real account were not, and the first real sign-in is the
   first test.
+- **Re-asking a `pending` transcription was written from Telegram's
+  documented behaviour, not seen**: the tests fake Telegram, so the first
+  real voice message is its test. If Telegram does not finish an asked-again
+  recording, the answer still says `pending` — it never invents an ending.
 - **Claude's servers call the MCP endpoint** from Anthropic's addresses; a
   bot-protection layer in front of the site that challenges non-browser
   clients would break the connector — exempt `/api/mcp/` and

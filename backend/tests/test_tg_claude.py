@@ -111,6 +111,189 @@ class Drafts(unittest.TestCase):
         self.assertEqual(client.folders[-1], False)
 
 
+class Voice(unittest.TestCase):
+    """A voice message is read as TEXT — Telegram's own transcription, asked again while it is still
+    being written, and never a beginning passed off as the whole message."""
+
+    @staticmethod
+    def _message(mid=7, voice=True, round_video=False, size=162112):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        speech = voice or round_video
+        return SimpleNamespace(
+            id=mid, date=datetime(2026, 12, 28, 5, 56, tzinfo=timezone.utc), out=False, sender=None, sender_id=55,
+            message="", reply_to_msg_id=None, fwd_from=None, edit_date=None, action=None,
+            media=object(), photo=None, voice=object() if voice else None,
+            video_note=object() if round_video else None, video=None, audio=None, sticker=None, gif=None,
+            document=object(), poll=None, geo=None, contact=None, web_preview=None,
+            file=SimpleNamespace(name=None, mime_type="audio/ogg" if speech else "application/pdf",
+                                 size=size, duration=31))
+
+    @staticmethod
+    def _client(answers, message=None, premium=True):
+        """A Telegram that answers the transcription request with `answers` in turn (the last one
+        repeats); an exception among them is raised instead."""
+        from types import SimpleNamespace
+
+        from telethon.tl import functions, types
+
+        class Client:
+            asked = 0
+            downloads = 0
+
+            async def get_entity(self, ref):
+                return types.User(id=55, first_name="Nozim")
+
+            async def get_input_entity(self, ent):
+                return types.InputPeerUser(55, 0)
+
+            async def get_me(self):
+                return SimpleNamespace(premium=premium)
+
+            async def get_messages(self, ent, ids=None):
+                return message
+
+            async def download_media(self, m, file=None):
+                self.downloads += 1
+                return b"OggS" + bytes(60)
+
+            async def __call__(self, req):
+                assert isinstance(req, functions.messages.TranscribeAudioRequest), req
+                assert req.msg_id == message.id
+                self.asked += 1
+                a = answers[min(self.asked, len(answers)) - 1]
+                if isinstance(a, Exception):
+                    raise a
+                text, pending = a[0], a[1]
+                return types.messages.TranscribedAudio(
+                    transcription_id=1, text=text, pending=pending or None,
+                    trial_remains_num=a[2] if len(a) > 2 else None)
+
+        return Client()
+
+    def test_a_recording_still_being_written_is_asked_again_until_whole(self):
+        import asyncio
+
+        from app.services.tg_tools import transcribe
+        m = self._message()
+        client = self._client([("Salom", True), ("Salom, dizayn", True), ("Salom, dizayn zo'r chiqibdi", False)], m)
+        out = asyncio.run(transcribe(client, object(), m, waits=(0, 0, 0)))
+        self.assertEqual(out, {"text": "Salom, dizayn zo'r chiqibdi"})
+        self.assertEqual(client.asked, 3)
+
+    def test_a_beginning_is_never_passed_off_as_the_whole_message(self):
+        import asyncio
+
+        from app.services.tg_tools import transcribe
+        m = self._message()
+        client = self._client([("Salom", True)], m)
+        out = asyncio.run(transcribe(client, object(), m, waits=(0, 0)))
+        self.assertEqual(out["text"], "Salom")
+        self.assertTrue(out["pending"])
+        self.assertIn("Ask again", out["note"])
+        self.assertEqual(client.asked, 3)
+
+    def test_a_refusal_while_waiting_keeps_what_was_written(self):
+        import asyncio
+
+        from telethon import errors as E
+
+        from app.services.tg_tools import transcribe
+        m = self._message()
+        client = self._client([("Salom", True), E.FloodWaitError(request=None, capture=30)], m)
+        out = asyncio.run(transcribe(client, object(), m, waits=(0, 0)))
+        self.assertEqual((out["text"], out["pending"]), ("Salom", True))
+
+    def test_silence_and_the_free_tries_are_said(self):
+        import asyncio
+
+        from app.services.tg_tools import transcribe
+        m = self._message()
+        out = asyncio.run(transcribe(self._client([("", False, 1)], m), object(), m, waits=()))
+        self.assertEqual(out["text"], "")
+        self.assertIn("no words", out["note"])
+        self.assertEqual(out["free_tries_left"], 1)
+
+    def test_telegrams_refusals_are_worded(self):
+        import asyncio
+
+        from telethon import errors as E
+
+        from app.services.tg_tools import transcribe
+        from app.services.tg_userbot import TgcError
+        m = self._message()
+        for exc, code, word in (
+                (E.PremiumAccountRequiredError(request=None), "telegram", "Premium"),
+                (E.BadRequestError(request=None, message="TRANSCRIPTION_FAILED", code=400), "telegram", "could not"),
+                (E.BadRequestError(request=None, message="MSG_VOICE_MISSING", code=400), "bad_args", "voice")):
+            with self.assertRaises(TgcError) as cm:
+                asyncio.run(transcribe(self._client([exc], m), object(), m, waits=()))
+            self.assertEqual(cm.exception.code, code, exc)
+            self.assertIn(word, cm.exception.message, exc)
+        with self.assertRaises(E.FloodWaitError):            # the userbot's own mapping words the rest
+            asyncio.run(transcribe(self._client([E.FloodWaitError(request=None, capture=40)], m), object(), m,
+                                   waits=()))
+
+    def test_the_tool_reads_a_voice_message_and_a_round_video_and_nothing_else(self):
+        import asyncio
+
+        from app.services.tg_tools import BY_NAME, t_transcribe
+        from app.services.tg_userbot import TgcError
+        self.assertFalse(BY_NAME["telegram_transcribe_voice"].write)
+        for m in (self._message(voice=True), self._message(voice=False, round_video=True)):
+            client = self._client([("Bugun kelaman", False)], m)
+            out = asyncio.run(t_transcribe(client, {"chat": 55, "message_id": 7}, {"excluded": set()}))
+            self.assertEqual(out["transcript"], {"text": "Bugun kelaman"})
+            self.assertEqual(out["message"]["id"], 7)
+            self.assertEqual(out["chat"]["id"], 55)
+        pdf = self._message(voice=False)
+        client = self._client([("x", False)], pdf)
+        with self.assertRaises(TgcError) as cm:
+            asyncio.run(t_transcribe(client, {"chat": 55, "message_id": 7}, {"excluded": set()}))
+        self.assertEqual(cm.exception.code, "bad_args")
+        self.assertEqual(client.asked, 0)
+        with self.assertRaises(TgcError) as cm:
+            asyncio.run(t_transcribe(self._client([], None), {"chat": 55, "message_id": 7}, {"excluded": set()}))
+        self.assertEqual(cm.exception.code, "not_found")
+        with self.assertRaises(TgcError) as cm:              # an excluded chat is refused before Telegram is asked
+            asyncio.run(t_transcribe(self._client([("x", False)], self._message()),
+                                     {"chat": 55, "message_id": 7}, {"excluded": {55}}))
+        self.assertEqual(cm.exception.code, "excluded")
+
+    def test_an_opened_voice_message_comes_with_its_text_for_a_premium_account_only(self):
+        import asyncio
+        import json
+
+        from telethon import errors as E
+
+        from app.services.tg_tools import t_download
+        args, ctx = {"chat": 55, "message_id": 7}, {"excluded": set()}
+        m = self._message()
+        client = self._client([("Dizayn zo'r", False)], m)
+        meta = json.loads(asyncio.run(t_download(client, dict(args), ctx)).content[0]["text"])
+        self.assertEqual(meta["transcript"], {"text": "Dizayn zo'r"})
+        self.assertEqual(client.downloads, 1)
+        # without Premium the weekly tries are left alone, and the answer says how to spend one
+        client = self._client([("Dizayn zo'r", False)], m, premium=False)
+        res = asyncio.run(t_download(client, dict(args), ctx))
+        meta = json.loads(res.content[0]["text"])
+        self.assertEqual(client.asked, 0)
+        self.assertIn("telegram_transcribe_voice", meta["transcript"]["note"])
+        self.assertEqual(res.content[1]["type"], "resource")
+        # a refusal never costs the file
+        for exc in (E.PremiumAccountRequiredError(request=None), E.FloodWaitError(request=None, capture=40)):
+            client = self._client([exc], m)
+            res = asyncio.run(t_download(client, dict(args), ctx))
+            self.assertIn("note", json.loads(res.content[0]["text"])["transcript"], exc)
+            self.assertEqual(client.downloads, 1, exc)
+        # a file that is not speech is opened as before
+        pdf = self._message(voice=False)
+        client = self._client([("x", False)], pdf)
+        meta = json.loads(asyncio.run(t_download(client, dict(args), ctx)).content[0]["text"])
+        self.assertNotIn("transcript", meta)
+        self.assertEqual(client.asked, 0)
+
+
 class Phones(unittest.TestCase):
     def test_masked_and_normalised(self):
         from app.services.tg_userbot import TgcError, mask_phone, norm_phone
@@ -164,7 +347,7 @@ class McpProtocol(unittest.TestCase):
         from app.services import tg_mcp
         from app.services.tg_tools import BY_NAME
         tools = {t["name"]: t for t in tg_mcp.tools_list()}
-        self.assertEqual(len(tools), 19)
+        self.assertEqual(len(tools), 20)
         for name, tool in BY_NAME.items():
             ann = tools[name]["annotations"]
             self.assertEqual(ann["readOnlyHint"], not tool.write, name)
