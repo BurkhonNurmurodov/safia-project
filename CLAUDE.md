@@ -266,7 +266,8 @@ manual step, no SSH.
   `tests/test_no_address_shut_out.py` fails the commit gate on a middleware that
   counts an address and on a throttle that counts a sign-in that opens. The
   server-level block that did it is not in this repo:
-  `deploy/OFFICE-BLOCK-IT.md` is the root handover to find and exempt it.
+  `deploy/OFFICE-BLOCK-IT.md` is the root handover to find and exempt it —
+  still not run when the office was shut out again on 2026-12-28.
 - Run a deploy by hand with `bash /var/www/production/deploy/deploy.sh`, or
   force a restart with `FORCE_RESTART=1 bash …` (also available as
   "Run workflow" in the Actions tab).

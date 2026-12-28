@@ -1016,6 +1016,33 @@ again». So:
   Cloudflare visitor address (`real_ip_header`), so a ban tool reading its
   access log would see Cloudflare's addresses.
 
+**It came back on 28 Dec 2026, the office again, and the cause is still not
+found.** The operator, about 12:20 Tashkent time, with a screen of the same
+page: «Everyone got this». What the database could say (two report-door
+questions: `action_logs` per `ip` in 10-minute buckets, and
+`user_activity.last_seen` of the profiles that had used the office's address):
+- **only the office was shut out.** Its address's last recorded request is
+  11:36:11 and at 12:39 none had come through since. A tab of a profile that
+  works from the office pinged last at 11:41:09; a profile seen at BOTH sites
+  that day pinged until 12:00:54 — so the block began between 11:36 and 12:01,
+  most likely about 11:41 (a ping carries no address, so no closer). The
+  plant's address (`213.230.120.137`) never stopped: 33–92 recorded actions per
+  10 minutes from 6–15 people through 12:27. From outside, through Cloudflare,
+  production answered normally all along (`/health` ok, the worker started
+  11:27);
+- **the app saw nothing that could be called «too many failed sign-ins».** In
+  the six hours before, from the office's address: four sign-ins that OPENED
+  (09:28, 10:43, 10:46, 11:29), one «view as» (10:43), one 401 on a language
+  change (10:43) and no refused sign-in at all. The plant had three refused
+  sign-ins that morning (08:23, 10:17, 11:22 — one device with 11 wrong
+  passwords in all) and was not blocked. So whatever bans does not follow the
+  app's refused sign-ins as the app records them. The register holds only
+  requests that change something, so a run of refused GETs — a signed-out tab,
+  a script with a bad key — would not show there, and neither would a sign-in
+  to another site on the same server; neither is shown, both are open;
+- **what it still takes** is `deploy/OFFICE-BLOCK-IT.md`, run by someone with
+  root — it now carries this second window to look at in the server's logs.
+
 The operator, after the 4 Dec attack on the sign-in (ExpressVPN addresses
 pressing «Forgot password» and guessing passwords for a day): «the simple
 difference between a real user and a bot that tries everything is the speed —

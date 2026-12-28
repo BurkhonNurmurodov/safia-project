@@ -1,7 +1,21 @@
-# The office was shut out for an hour on 7 Dec 2026: find what did it
+# The office was shut out for an hour on 7 Dec 2026, and again on 28 Dec: find what did it
 
 **Server:** 185.74.5.198 · **Needs:** root · **Time needed:** about 10 minutes ·
 **Step 1 changes nothing.**
+
+## It happened again on 28 December 2026
+
+The same page, the same address (`87.192.241.88`), the office only. The app's
+last request from that address is at **11:36:11 Tashkent time (06:36:11 UTC)**,
+and at 12:39 none had come through since. The ban began between 11:36 and
+12:01, most likely about 11:41. The plant's address (`213.230.120.137`) worked
+the whole time.
+
+The app's own record does not explain it: in the six hours before, that address
+made four sign-ins, all of which opened, and not one refused sign-in. So the
+thing to read is what THIS server answered that address between 11:36 and 12:01
+on 28 Dec, and which rule or tool counted it — the commands in step 1 find
+both. If the logs are kept in UTC, the same window is 06:36–07:01.
 
 ## What happened
 
