@@ -40,6 +40,8 @@ const uz = {
   hCreatedMsg: "Uskuna ro'yxatga qo'shildi.", hDeletedMsg: "Uskuna ro'yxatdan o'chirildi.",
   hTimes1: "Raund vaqtlari · 1-smena", hTimes2: "Raund vaqtlari · 2-smena",
   hSystem: "Tizim", hGone: "o'chirilgan", hEmpty: "Hali o'zgarish yo'q", hOnlyThis: "Faqat shu uskuna", hClose: "Yopish",
+  dInfo: "Uskuna ma'lumotlari", dOwners: "Kim javob beradi", dFromCell: "Brigadir va lider yacheykadan olinadi ({code}) — bugun kim boshqarsa, o'sha.",
+  dNoPerson: "Biriktirilmagan", dPrev: "Oldingi uskuna", dNext: "Keyingi uskuna",
 };
 
 const uz_cyrl = {
@@ -76,6 +78,8 @@ const uz_cyrl = {
   hCreatedMsg: "Ускуна рўйхатга қўшилди.", hDeletedMsg: "Ускуна рўйхатдан ўчирилди.",
   hTimes1: "Раунд вақтлари · 1-смена", hTimes2: "Раунд вақтлари · 2-смена",
   hSystem: "Тизим", hGone: "ўчирилган", hEmpty: "Ҳали ўзгариш йўқ", hOnlyThis: "Фақат шу ускуна", hClose: "Ёпиш",
+  dInfo: "Ускуна маълумотлари", dOwners: "Ким жавоб беради", dFromCell: "Бригадир ва лидер ячейкадан олинади ({code}) — бугун ким бошқарса, ўша.",
+  dNoPerson: "Бириктирилмаган", dPrev: "Олдинги ускуна", dNext: "Кейинги ускуна",
 };
 
 const ru = {
@@ -112,6 +116,8 @@ const ru = {
   hCreatedMsg: "Оборудование добавлено в список.", hDeletedMsg: "Оборудование удалено из списка.",
   hTimes1: "Время раундов · 1-я смена", hTimes2: "Время раундов · 2-я смена",
   hSystem: "Система", hGone: "удалено", hEmpty: "Изменений пока нет", hOnlyThis: "Только это оборудование", hClose: "Закрыть",
+  dInfo: "Данные оборудования", dOwners: "Кто отвечает", dFromCell: "Бригадир и лидер берутся из ячейки ({code}) — те, кто руководит сегодня.",
+  dNoPerson: "Не назначен", dPrev: "Предыдущее оборудование", dNext: "Следующее оборудование",
 };
 
 const en = {
@@ -148,6 +154,8 @@ const en = {
   hCreatedMsg: "The machine was added to the register.", hDeletedMsg: "The machine was removed from the register.",
   hTimes1: "Round times · shift 1", hTimes2: "Round times · shift 2",
   hSystem: "System", hGone: "deleted", hEmpty: "No changes yet", hOnlyThis: "Only this machine", hClose: "Close",
+  dInfo: "Equipment details", dOwners: "Who answers for it", dFromCell: "The brigadir and the leader come from the cell ({code}) — whoever runs it today.",
+  dNoPerson: "Nobody assigned", dPrev: "Previous machine", dNext: "Next machine",
 };
 
 export const TXT = { uz, uz_cyrl, ru, en };

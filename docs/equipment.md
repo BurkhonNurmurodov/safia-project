@@ -396,3 +396,54 @@ reads). Opening one lets go of the search and filters left from before, so the
 machine is never hidden by them; clearing the filters clears it too. An id the
 register no longer holds shows «#id» and «nothing found». The record of the
 search itself: `docs/navigation-and-shell.md` «Qidiruv».
+
+## The machine's window — a row click (2026-12-28)
+
+The operator, on the product window of «Zagruzka fayli» beside this table: «When
+I click the row of Equipments table, it should open the popup of details like it
+is currently with Zagruzka file katalog table».
+
+- **A click anywhere on a row opens the machine's window**
+  (`pages/EquipmentDetails.jsx`, drawn by `pages/Equipment.jsx`) — the product
+  window's anatomy (`PositionModal`: `max-w-4xl`, a narrow tinted column on the
+  left, ‹ n / N › and a ⋮ in the header, a bottom sheet on a phone), with a
+  machine's content. It is a component of its own; `PositionModal` is not shared.
+  - **Header**: the name (Real, else Doc), «INV …», the condition letter and —
+    from md up — the department.
+  - **Left, «Uskuna ma'lumotlari»**: both names, serial, INV code, condition,
+    department.
+  - **Right**: «Mas'ul yacheyka» (the codes, each a `CellLink` on a linked
+    row), «Mas'ul brigadir» and «Mas'ul lider» — every person on a line of
+    their own, avatar and WHOLE name (the table shortens them for room), each a
+    `PersonLink`; a linked row says under them that the two are the cell's
+    today. Then «Uskunalar tozaligi»: one tile per shift — its «Mas'ul shaxs»
+    (a picked person's shouted directory name read in title case, `nameCase`;
+    a name typed before the picker marked «Qo'lda yozilgan»; nobody →
+    «Biriktirilmagan») and its three round windows in order, the machine's own
+    or the default ones under a «Standart» mark.
+- **Every field is shown whatever the columns picker hides**, each as its
+  column prints it (`deptLabel`, `peopleOf` — the linked cell's first).
+- **It READS; changing is still the ONE form.** The footer's main button —
+  «Tahrirlash», or «Raund vaqtlari» for an Automation Specialist — opens the
+  page's form OVER the window (`zIndex` 60); a save shows in the window at
+  once, because the window holds the machine's id and reads the live row.
+  Nothing is typed in it, so closing never asks. Its ⋮ carries the row's other
+  actions — «Tarix» (closes the window, opens the machine's history), the
+  setup photos, «O'chirish» (not for a times-only viewer; a deletion closes
+  the window with its row).
+- **‹ › walk the rows the table LISTS** — the search's and the filters' rows in
+  the sort's order, across the pages, not the 50 on screen; the table's page
+  follows, so closing leaves the reader on the machine they stopped at. A
+  machine the filters no longer list (it was just edited) keeps its window and
+  loses the stepper.
+- **What does NOT open it**: a person's name, a cell code and the ⋮ keep their
+  own action; a drag that selected text — an INV code or a serial being
+  copied — is not a press.
+- **By keyboard**: ONE name per row is a button (`aria-haspopup="dialog"`) —
+  the Doc name (the locked column), or the Real name where the row has no Doc
+  name and that column is shown. Closing returns focus to it.
+- **Not changed**: the header search still opens a machine as `?m=<id>` (the
+  table narrowed to that row), and the window is not in the URL.
+- Nothing changed on the server: the window is drawn from the rows
+  `GET /api/admin/equipment` already serves. Its words are `d*` keys in
+  `pages/equipmentText.js` (four languages).

@@ -39,11 +39,19 @@
 // one machine — a row's ⋮ «Tarix» opens it there). On «Ro'yxat» the same `m`
 // narrows the table to that one machine — where the header search opens a
 // machine (2026-12-23): a chip that clears it, the other filters let go.
+//
+// A click on a row opens the machine's WINDOW (2026-12-28, `EquipmentDetails`
+// — the product window of «Zagruzka fayli», for a machine): every field
+// whatever the columns picker hides, its cell's people, each shift's person
+// and round windows, ‹ n / N › over the rows listed. It reads; «Tahrirlash»
+// opens the ONE form over it. A name is the row's button for the keyboard,
+// and a drag that selected text (an INV code being copied) opens nothing.
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Plus, Pencil, Trash2, AlertTriangle, RotateCw, Building2, Gauge, Boxes, UserX, ScanBarcode, ListX, Camera, Clock, FileSpreadsheet, History } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import EquipmentHistory from "./EquipmentHistory";
+import EquipmentDetails from "./EquipmentDetails";
 import { CAP, useCapabilities } from "../hooks/useCapabilities";
 import Layout from "../components/layout/Layout";
 import TableCard, { Th } from "../components/ui/DataTable";
@@ -357,6 +365,7 @@ export default function Equipment() {
   // ── add / edit / delete ────────────────────────────────────────────────────
   const [form, setForm] = useState(null);   // {id|null, ...fields}
   const [gone, setGone] = useState(null);   // the row asked to be deleted
+  const [detail, setDetail] = useState(null);   // the id of the machine whose window is open
   const after = (msg) => { qc.invalidateQueries({ queryKey: ["equipment"] }); qc.invalidateQueries({ queryKey: ["search-index"] }); toast.success(msg); };
 
   // a shift's windows half filled never leaves the form; the server judges the rest
@@ -381,7 +390,7 @@ export default function Equipment() {
   });
   const drop = useMutation({
     mutationFn: (r) => api.delete(`/api/admin/equipment/${r.id}`),
-    onSuccess: () => { setGone(null); after(T.deleted); },
+    onSuccess: (_, r) => { setGone(null); setDetail((id) => (id === r.id ? null : id)); after(T.deleted); },
   });
 
   const openNew = () => { setTimesErr(null); setTimesShift(1); setForm({ id: null, ...EMPTY, department: dept.startsWith("t:") ? dept.slice(2) : "" }); };
@@ -397,7 +406,33 @@ export default function Equipment() {
   const nameMissing = form && !form.name_real.trim() && !form.name_doc.trim();
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  // ── the machine's window: a row click opens it (`EquipmentDetails`) ───────
+  // Held by id, so a save under it shows at once and a deleted row closes it.
+  const detailRow = detail == null ? null : rows.find((r) => r.id === detail) ?? null;
+  const detailAt = detailRow ? shown.indexOf(detailRow) : -1;
+  const showDetail = (r) => {
+    // a drag that selected text — an INV code or a serial being copied — is not a press
+    if (window.getSelection?.()?.toString()) return;
+    setDetail(r.id);
+  };
+  // ‹ › walk the rows the table lists, across its pages; the table follows, so
+  // closing the window leaves the reader on the machine they stopped at.
+  const stepDetail = (by) => {
+    const next = shown[detailAt + by];
+    if (!next) return;
+    setDetail(next.id);
+    setPage(Math.floor((detailAt + by) / PAGE_SIZE) + 1);
+  };
+
   const dash = <span style={{ color: "var(--text-4)" }}>—</span>;
+  // The row's click for the keyboard: ONE of its names is a button — the Doc
+  // name (the locked column), or the Real one where the row has no Doc name.
+  const doorKey = (r) => (r.name_doc || !r.name_real || !visible.includes("name_real") ? "name_doc" : "name_real");
+  const door = (r, v, w) => (
+    <button type="button" className="press-none block truncate text-left" style={{ maxWidth: w }}
+      title={v && v.length > 28 ? v : undefined} aria-haspopup="dialog" aria-label={v ? undefined : nameOf(r)}
+      onClick={(e) => { e.stopPropagation(); setDetail(r.id); }}>{v || dash}</button>
+  );
   const txt = (v, w = 220) => (v
     ? <span className="block truncate" style={{ maxWidth: w }} title={v.length > 28 ? v : undefined}>{v}</span>
     : dash);
@@ -406,8 +441,8 @@ export default function Equipment() {
   const cell = (k, r, i) => {
     switch (k) {
       case "no": return <td key={k} className="px-3 py-2 tabular-nums text-right w-12" style={{ color: "var(--text-3)" }}>{(at - 1) * PAGE_SIZE + i + 1}</td>;
-      case "name_real": return <td key={k} className="px-3 py-2 font-medium">{txt(r.name_real, 240)}</td>;
-      case "name_doc": return <td key={k} className="px-3 py-2">{txt(r.name_doc, 240)}</td>;
+      case "name_real": return <td key={k} className="px-3 py-2 font-medium">{doorKey(r) === k ? door(r, r.name_real, 240) : txt(r.name_real, 240)}</td>;
+      case "name_doc": return <td key={k} className="px-3 py-2">{doorKey(r) === k ? door(r, r.name_doc, 240) : txt(r.name_doc, 240)}</td>;
       case "serial": return <td key={k} className="px-3 py-2 tabular-nums">{txt(r.serial, 160)}</td>;
       case "status": return (
         <td key={k} className="px-3 py-2">
@@ -461,7 +496,7 @@ export default function Equipment() {
     </td></tr>;
   } else {
     tbody = pageRows.map((r, i) => (
-      <tr key={r.id}>
+      <tr key={r.id} onClick={() => showDetail(r)} style={{ cursor: "pointer" }}>
         {visible.map((k) => cell(k, r, i))}
         <td className="px-1 py-1 w-12">
           <ActionMenu label={fill(T.actions, { name: nameOf(r) })} items={[
@@ -528,8 +563,21 @@ export default function Equipment() {
         </>
       )}
 
+      {detailRow && view === "list" && (
+        <EquipmentDetails row={detailRow} T={T} ET={ET} dept={deptLabel(detailRow)}
+          brigadirs={peopleOf(detailRow, "brigadir")} leaders={peopleOf(detailRow, "leader")} vers={photoVers}
+          roundDefaults={listQ.data?.round_defaults} timesOnly={timesOnly} canSetup={canSetup}
+          at={detailAt} count={shown.length} onStep={stepDetail}
+          onEdit={() => openEdit(detailRow)}
+          onHistory={() => { setDetail(null); setView("history", detailRow.id); }}
+          onSetup={() => navigate(`/equipment-clean?tab=setup&m=${detailRow.id}`)}
+          onDelete={() => { drop.reset(); setGone(detailRow); }}
+          onClose={() => setDetail(null)} />
+      )}
+
       {form && (
         <Modal
+          zIndex={60}   // over the machine's window, which «Tahrirlash» opens it from
           onClose={() => setForm(null)}
           title={timesOnly ? T.colTimes : form.id ? T.editTitle : T.newTitle}
           subtitle={timesOnly ? tx(nameOf(form)) : undefined}
