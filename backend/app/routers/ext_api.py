@@ -1,8 +1,9 @@
 """The external read API (`/api/ext/v1`, 2026-11-11) — another system asks for
 the cells, a day's plan and SKUs per cell, a day's clock-in/out per cell, and
-(2026-11-27) the «Uskunalar» equipment register.
+(2026-11-27) the «Uskunalar» equipment register, and (2026-12-28) every team
+with its Verifix name, its IMS name and whether it works today.
 
-Read-only, four GETs, no session: the caller presents a personal TOKEN
+Read-only, five GETs, no session: the caller presents a personal TOKEN
 (``Authorization: Bearer`` or ``X-Api-Key``) its owner made on the «API» page
 (services/api_tokens.py) — kept as a digest, named, expiring, and dead the
 moment its owner loses the page.
@@ -25,11 +26,11 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import ApiToken, Attendance, Equipment, Manager
+from app.models import ApiToken, Attendance, Cell, Equipment, Manager
 from app.routers import equipment as equipment_register
 from app.routers.ovens import _ip, _refuse
-from app.services import (api_tokens, cell_lookup, equipment_cells, live_day, live_staff, ops_door, pp_containers,
-                          verifix_live, wc_group, zagruzka_source)
+from app.services import (api_tokens, cell_lookup, cell_status, equipment_cells, live_day, live_staff, ops_door,
+                          pp_containers, verifix_live, wc_group, zagruzka_source)
 from app.services.cell_lookup import norm_code
 
 log = logging.getLogger(__name__)
@@ -131,6 +132,33 @@ def cells(date: Optional[str] = Query(None), db: Session = Depends(get_db)):  # 
         "brigadir": units[mid].name if mid in units else None,
         "shift": units[mid].shift if mid in units else None,
     } for c, mid, leader in _cells(db, day, None)]}
+
+
+@router.get("/teams")
+def teams(db: Session = Depends(get_db)):
+    """Every team (a cell of the register, with or without a SAP code, the
+    closed ones too): the name Verifix gives it, the name the IMS keeps, and
+    whether it works TODAY — `cell_status`, the «Ishlayapti» of the /cells
+    pages, so the door and the page never disagree. No `date`: a name and a
+    status are only known as they stand now."""
+    rows = db.query(Cell).order_by(Cell.verifix_code).all()
+    units = {m.id: m for m in db.query(Manager).all()}
+    today = cell_status.of_cells(db, rows)
+    out = []
+    for c in rows:
+        unit = units.get(c.manager_id)
+        tied = (c.vfx_meta or {}) if c.vfx_division_id else {}
+        out.append({
+            "code": c.verifix_code,
+            "verifix_name": tied.get("name") or None,
+            "ims_name": (c.name_workshop_ru or c.name_workshop_uz or c.name_workshop_uz_cyrl
+                         or c.name_workshop_en or None),
+            "brigadir": unit.name if unit else None,
+            "shift": unit.shift if unit else None,
+            "working": bool((today.get(c.id) or {}).get("working")),
+            "closed": c.archived_at is not None,
+        })
+    return {"date": cell_status.today().isoformat(), "teams": out}
 
 
 @router.get("/production")

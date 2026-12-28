@@ -95,7 +95,8 @@ class ApiAccessFlow(unittest.TestCase):
             # a tab from before 1 Dec still sends APIs: every endpoint of them joins
             r.put_access(r.AccessIn(profiles=[self.tm_key], tabs=["production"], mode="add"),
                          payload=self.admin, db=db)
-            self.assertEqual(at.endpoints_for_key(db, self.tm_key), ("cells", "production", "attendance", "equipment"))
+            self.assertEqual(at.endpoints_for_key(db, self.tm_key),
+                             ("cells", "teams", "production", "attendance", "equipment"))
             r.remove_access(self.tm_key, payload=self.admin, db=db)
             self.assertFalse(at.owner_ok(db, row))
 

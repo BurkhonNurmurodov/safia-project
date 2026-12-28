@@ -4,7 +4,7 @@ ONE document: `manual(lang)` hands `assistant_documents` its blocks, which
 lays them out as the PDF or the Markdown file the «API» page offers
 (routers/api_tokens.py). The structure (endpoints, field names, types, the
 example) is written once here; only the words are per language. A field
-added to /cells · /production · /attendance gets a row in `_FIELDS` and a line
+added to /cells · /teams · /production · /attendance gets a row in `_FIELDS` and a line
 in each `_S` in the SAME change (tests/test_ext_api.py fails otherwise); the
 equipment register's rows follow its columns by themselves (`_rows`).
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 BASE_URL = "https://production.safiacorporate.uz/api/ext/v1"
 EXAMPLE = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/production?date=2026-11-09&cell=9422"'
 EXAMPLE_EQUIPMENT = f'curl -H "Authorization: Bearer sfx_..."\n  "{BASE_URL}/equipment"'
-# The «API» page's tabs, one manual each: /cells · /production · /attendance, and /equipment.
+# The «API» page's tabs, one manual each: /cells · /teams · /production · /attendance, and /equipment.
 from app.routers import ext_api
 from app.services.api_tokens import APIS
 
@@ -24,6 +24,10 @@ _FIELDS = {
     "cells": [("code", "string", "f_code"), ("sap_code", "string", "f_sap"),
               ("group", "string | null", "f_group"), ("leader", "string | null", "f_leader"),
               ("brigadir", "string | null", "f_brigadir"), ("shift", "1 | 2 | null", "f_shift")],
+    "teams": [("code", "string", "f_code"), ("verifix_name", "string | null", "f_team_vfx"),
+              ("ims_name", "string | null", "f_team_ims"), ("brigadir", "string | null", "f_team_brig"),
+              ("shift", "1 | 2 | null", "f_shift"), ("working", "boolean", "f_team_work"),
+              ("closed", "boolean", "f_team_closed")],
     "production": [("code, sap_code, group", "", "f_same"),
                    ("plan_minutes", "number | null", "f_plan_min"),
                    ("fact_minutes", "number | null", "f_fact_min"),
@@ -64,10 +68,10 @@ def _rows(key: str) -> list[tuple[str, str, str]]:
 _S = {
     "en": {
         "title": "Safia IMS — external API manual",
-        "subtitle": "Read-only access to cells, plans, SKUs, attendance and equipment",
+        "subtitle": "Read-only access to cells, teams, plans, SKUs, attendance and equipment",
         "h_what": "What it is",
-        "what": "Four read-only requests return the production cells, each cell's plan and SKUs "
-                "for a date, the workers' clock-in and clock-out times for a date, and the "
+        "what": "Five read-only requests return the production cells, every team with its names and "
+                "whether it works today, each cell's plan and SKUs for a date, the workers' clock-in and clock-out times for a date, and the "
                 "equipment register. Nothing can "
                 "be changed through this API. Answers are JSON.",
         "h_token": "Getting a token",
@@ -80,10 +84,11 @@ _S = {
         "header": "Send the token with every request in the header «Authorization: Bearer <token>». Example:",
         "h_params": "Parameters",
         "cols_p": ["Parameter", "Value", "Meaning"],
-        "p_date": "The day. Left out = today (Tashkent time). A night shift belongs to the day it started.",
-        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells.",
+        "p_date": "The day. Not accepted by /teams. Left out = today (Tashkent time). A night shift belongs to the day it started.",
+        "p_cell": "One cell's Verifix code. Left out = every cell. Not accepted by /cells and /teams.",
         "cols_f": ["Field", "Type", "Meaning"],
         "cells": "The cells standing on that day that carry a SAP code.",
+        "teams": "Every team (cell) of the platform today, the closed ones too, with its name in Verifix and in the IMS and whether it works. It takes no parameters. Today runs from 08:00 to 08:00.",
         "production": "Each cell's plan for the day and its SKUs. Only SKUs with a plan or a fact that day are listed.",
         "sku_cap": "Each entry of «skus»",
         "attendance": "Each cell's workers and their clock times. Times look like 2026-11-09T07:53+05:00.",
@@ -93,6 +98,11 @@ _S = {
         "f_leader": "The cell's leader on that day.",
         "f_brigadir": "The brigadir whose unit the cell stands in on that day.",
         "f_shift": "The unit's shift.",
+        "f_team_vfx": "The team's name exactly as Verifix writes it, usually with the code in front. null = not linked to a Verifix subdivision.",
+        "f_team_ims": "The team's name in the IMS, in Russian (another language when there is no Russian one). The IMS takes it from Verifix without the code, so the two are usually alike. null = no name.",
+        "f_team_brig": "The brigadir whose unit the team stands in; null = none.",
+        "f_team_work": "true = at least one of the team's products has a plan above 0 today, as «Ishlayapti» on the «Yacheykalar» page. false = no plan today: people may still be at work, for example in a washing team with no SAP code.",
+        "f_team_closed": "true = the team is archived in the IMS; it is never working.",
         "f_same": "As in /cells.",
         "f_plan_min": "The cell's planned work for the day, in minutes. null = no plan reaches the cell (not zero).",
         "f_fact_min": "The work done, in minutes.",
@@ -137,10 +147,10 @@ _S = {
         "f_eq_times1": "Shift 1's three cleanliness-photo rounds as time windows, «08:00-10:00, 12:00-14:00, 16:00-18:00»; null when the machine has none of its own and follows the default windows.",
         "f_eq_times2": "The same for shift 2.",
         "f_eq_any": "A column of the «Uskunalar» register, as the page shows it; blank = null.",
-        "subtitle_production": "Read-only access to cells, plans, SKUs and attendance",
+        "subtitle_production": "Read-only access to cells, teams, plans, SKUs and attendance",
         "subtitle_equipment": "Read-only access to the «Uskunalar» equipment register",
-        "what_production": "Three read-only requests return the production cells, each cell's plan and SKUs "
-                           "for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
+        "what_production": "Four read-only requests return the production cells, every team with its names and "
+                           "whether it works today, each cell's plan and SKUs for a date, and the workers' clock-in and clock-out times for a date. Nothing can "
                            "be changed through this API. Answers are JSON.",
         "what_equipment": "One read-only request returns the «Uskunalar» equipment register as it is kept on "
                           "that page. Nothing can be changed through this API. Answers are JSON.",
@@ -160,10 +170,10 @@ _S = {
     },
     "ru": {
         "title": "Safia IMS — руководство по внешнему API",
-        "subtitle": "Доступ только для чтения: ячейки, планы, SKU, посещаемость и оборудование",
+        "subtitle": "Доступ только для чтения: ячейки, команды, планы, SKU, посещаемость и оборудование",
         "h_what": "Что это",
-        "what": "Четыре запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
-                "ячейки на дату, время прихода и ухода сотрудников на дату и реестр оборудования. "
+        "what": "Пять запросов только для чтения возвращают производственные ячейки, все команды с их "
+                "названиями и тем, работают ли они сегодня, план и SKU каждой ячейки на дату, время прихода и ухода сотрудников на дату и реестр оборудования. "
                 "Через этот API ничего "
                 "нельзя изменить. Ответы приходят в формате JSON.",
         "h_token": "Как получить токен",
@@ -176,10 +186,11 @@ _S = {
         "header": "Передавайте токен в каждом запросе в заголовке «Authorization: Bearer <токен>». Пример:",
         "h_params": "Параметры",
         "cols_p": ["Параметр", "Значение", "Смысл"],
-        "p_date": "День. Не указан = сегодня (время Ташкента). Ночная смена относится ко дню, в который она началась.",
-        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. В /cells не принимается.",
+        "p_date": "День. В /teams не принимается. Не указан = сегодня (время Ташкента). Ночная смена относится ко дню, в который она началась.",
+        "p_cell": "Код Verifix одной ячейки. Не указан = все ячейки. В /cells и /teams не принимается.",
         "cols_f": ["Поле", "Тип", "Смысл"],
         "cells": "Ячейки, действующие в этот день и имеющие код SAP.",
+        "teams": "Все команды (ячейки) платформы на сегодня, включая закрытые: название в Verifix, название в IMS и работает ли команда. Параметров не принимает. Сегодня — это с 08:00 до 08:00.",
         "production": "План каждой ячейки на день и её SKU. В списке только SKU, у которых в этот день есть план или факт.",
         "sku_cap": "Каждый элемент «skus»",
         "attendance": "Сотрудники каждой ячейки и время их отметок. Время выглядит так: 2026-11-09T07:53+05:00.",
@@ -189,6 +200,11 @@ _S = {
         "f_leader": "Лидер ячейки в этот день.",
         "f_brigadir": "Бригадир, в чьём подразделении ячейка стоит в этот день.",
         "f_shift": "Смена подразделения.",
+        "f_team_vfx": "Название команды точно как в Verifix, обычно с кодом впереди. null = не связана с подразделением Verifix.",
+        "f_team_ims": "Название команды в IMS, на русском (на другом языке, если русского нет). IMS берёт его из Verifix без кода, поэтому обычно они похожи. null = названия нет.",
+        "f_team_brig": "Бригадир, в чьём подразделении стоит команда; null = нет.",
+        "f_team_work": "true = хотя бы у одного продукта команды сегодня есть план больше 0, как «Ishlayapti» на странице «Yacheykalar». false = плана на сегодня нет: люди при этом могут работать, например в моечной команде без кода SAP.",
+        "f_team_closed": "true = команда в архиве IMS; она никогда не работает.",
         "f_same": "Как в /cells.",
         "f_plan_min": "Плановая работа ячейки на день, в минутах. null = план до ячейки не доходит (это не ноль).",
         "f_fact_min": "Выполненная работа, в минутах.",
@@ -233,10 +249,10 @@ _S = {
         "f_eq_times1": "Три раунда фото чистоты 1-й смены — окна времени, «08:00-10:00, 12:00-14:00, 16:00-18:00»; null, если своих нет и действуют стандартные окна.",
         "f_eq_times2": "То же для 2-й смены.",
         "f_eq_any": "Колонка реестра «Uskunalar», как на странице; пусто = null.",
-        "subtitle_production": "Доступ только для чтения: ячейки, планы, SKU и посещаемость",
+        "subtitle_production": "Доступ только для чтения: ячейки, команды, планы, SKU и посещаемость",
         "subtitle_equipment": "Доступ только для чтения: реестр оборудования «Uskunalar»",
-        "what_production": "Три запроса только для чтения возвращают производственные ячейки, план и SKU каждой "
-                           "ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
+        "what_production": "Четыре запроса только для чтения возвращают производственные ячейки, все команды с их "
+                           "названиями и тем, работают ли они сегодня, план и SKU каждой ячейки на дату и время прихода и ухода сотрудников на дату. Через этот API ничего "
                            "нельзя изменить. Ответы приходят в формате JSON.",
         "what_equipment": "Один запрос только для чтения возвращает реестр оборудования «Uskunalar» в том виде, "
                           "в каком он ведётся на этой странице. Через этот API ничего нельзя изменить. Ответы "
@@ -257,9 +273,10 @@ _S = {
     },
     "uz": {
         "title": "Safia IMS — tashqi API qo'llanmasi",
-        "subtitle": "Faqat o'qish uchun: yacheykalar, rejalar, SKU, davomat va uskunalar",
+        "subtitle": "Faqat o'qish uchun: yacheykalar, jamoalar, rejalar, SKU, davomat va uskunalar",
         "h_what": "Bu nima",
-        "what": "Faqat o'qish uchun to'rtta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+        "what": "Faqat o'qish uchun beshta so'rov ishlab chiqarish yacheykalarini, barcha jamoalarni "
+                "nomlari va bugun ishlayotgani bilan, har bir yacheykaning "
                 "sana bo'yicha rejasi va SKU ro'yxatini, xodimlarning sana bo'yicha kelish va "
                 "ketish vaqtlarini hamda uskunalar reyestrini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                 "Javoblar JSON formatida keladi.",
@@ -273,10 +290,11 @@ _S = {
         "header": "Tokenni har bir so'rovda «Authorization: Bearer <token>» sarlavhasida yuboring. Misol:",
         "h_params": "Parametrlar",
         "cols_p": ["Parametr", "Qiymat", "Ma'nosi"],
-        "p_date": "Kun. Ko'rsatilmasa = bugun (Toshkent vaqti). Tungi smena o'zi boshlangan kunga tegishli.",
-        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells uni qabul qilmaydi.",
+        "p_date": "Kun. /teams uni qabul qilmaydi. Ko'rsatilmasa = bugun (Toshkent vaqti). Tungi smena o'zi boshlangan kunga tegishli.",
+        "p_cell": "Bitta yacheykaning Verifix kodi. Ko'rsatilmasa = barcha yacheykalar. /cells va /teams uni qabul qilmaydi.",
         "cols_f": ["Maydon", "Turi", "Ma'nosi"],
         "cells": "Shu kuni amalda bo'lgan va SAP kodi bor yacheykalar.",
+        "teams": "Platformadagi barcha jamoalar (yacheykalar) bugungi holatda, yopilganlari ham: Verifixdagi nomi, IMSdagi nomi va ishlayotgani. Parametr qabul qilmaydi. Bugun — 08:00 dan 08:00 gacha.",
         "production": "Har bir yacheykaning shu kungi rejasi va SKU ro'yxati. Ro'yxatda faqat shu kuni rejasi yoki fakti bor SKU bo'ladi.",
         "sku_cap": "«skus» ning har bir elementi",
         "attendance": "Har bir yacheykaning xodimlari va ularning vaqtlari. Vaqt shunday ko'rinadi: 2026-11-09T07:53+05:00.",
@@ -286,6 +304,11 @@ _S = {
         "f_leader": "Yacheykaning shu kungi lideri.",
         "f_brigadir": "Yacheyka shu kuni kimning bo'linmasida turgan bo'lsa, o'sha brigadir.",
         "f_shift": "Bo'linmaning smenasi.",
+        "f_team_vfx": "Jamoaning nomi, Verifixda qanday yozilgan bo'lsa shunday, odatda oldida kodi bilan. null = Verifix bo'linmasiga bog'lanmagan.",
+        "f_team_ims": "Jamoaning IMSdagi nomi, rus tilida (ruschasi bo'lmasa boshqa tilda). IMS uni Verifixdan kodsiz oladi, shuning uchun ikkalasi odatda o'xshash. null = nomi yo'q.",
+        "f_team_brig": "Jamoa kimning bo'linmasida tursa, o'sha brigadir; null = yo'q.",
+        "f_team_work": "true = jamoaning kamida bitta mahsulotida bugun 0 dan katta reja bor, «Yacheykalar» sahifasidagi «Ishlayapti» kabi. false = bugun reja yo'q: odamlar baribir ishda bo'lishi mumkin, masalan SAP kodi yo'q yuvish jamoasida.",
+        "f_team_closed": "true = jamoa IMSda arxivlangan; u hech qachon ishlayotgan bo'lmaydi.",
         "f_same": "/cells dagi kabi.",
         "f_plan_min": "Yacheykaning shu kungi rejadagi ishi, daqiqalarda. null = yacheykaga reja yetib kelmagan (bu nol emas).",
         "f_fact_min": "Bajarilgan ish, daqiqalarda.",
@@ -330,9 +353,10 @@ _S = {
         "f_eq_times1": "1-smenaning tozalik rasmlari uchun uchta raundi — vaqt oraliqlari, «08:00-10:00, 12:00-14:00, 16:00-18:00»; uskunaning o'z vaqti bo'lmasa null — standart vaqt amal qiladi.",
         "f_eq_times2": "2-smena uchun xuddi shunday.",
         "f_eq_any": "«Uskunalar» reyestridagi ustun, sahifadagidek; bo'sh bo'lsa null.",
-        "subtitle_production": "Faqat o'qish uchun: yacheykalar, rejalar, SKU va davomat",
+        "subtitle_production": "Faqat o'qish uchun: yacheykalar, jamoalar, rejalar, SKU va davomat",
         "subtitle_equipment": "Faqat o'qish uchun: «Uskunalar» uskunalar reyestri",
-        "what_production": "Faqat o'qish uchun uchta so'rov ishlab chiqarish yacheykalarini, har bir yacheykaning "
+        "what_production": "Faqat o'qish uchun to'rtta so'rov ishlab chiqarish yacheykalarini, barcha jamoalarni "
+                           "nomlari va bugun ishlayotgani bilan, har bir yacheykaning "
                            "sana bo'yicha rejasi va SKU ro'yxatini hamda xodimlarning sana bo'yicha kelish va "
                            "ketish vaqtlarini qaytaradi. Bu API orqali hech narsani o'zgartirib bo'lmaydi. "
                            "Javoblar JSON formatida keladi.",
@@ -355,9 +379,10 @@ _S = {
     },
     "uz_cyrl": {
         "title": "Safia IMS — ташқи API қўлланмаси",
-        "subtitle": "Фақат ўқиш учун: ячейкалар, режалар, SKU, давомат ва ускуналар",
+        "subtitle": "Фақат ўқиш учун: ячейкалар, жамоалар, режалар, SKU, давомат ва ускуналар",
         "h_what": "Бу нима",
-        "what": "Фақат ўқиш учун тўртта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+        "what": "Фақат ўқиш учун бешта сўров ишлаб чиқариш ячейкаларини, барча жамоаларни номлари "
+                "ва бугун ишлаётгани билан, ҳар бир ячейканинг сана "
                 "бўйича режаси ва SKU рўйхатини, ходимларнинг сана бўйича келиш ва кетиш "
                 "вақтларини ҳамда ускуналар реестрини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                 "Жавоблар JSON форматида келади.",
@@ -371,10 +396,11 @@ _S = {
         "header": "Токенни ҳар бир сўровда «Authorization: Bearer <токен>» сарлавҳасида юборинг. Мисол:",
         "h_params": "Параметрлар",
         "cols_p": ["Параметр", "Қиймат", "Маъноси"],
-        "p_date": "Кун. Кўрсатилмаса = бугун (Тошкент вақти). Тунги смена ўзи бошланган кунга тегишли.",
-        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells уни қабул қилмайди.",
+        "p_date": "Кун. /teams уни қабул қилмайди. Кўрсатилмаса = бугун (Тошкент вақти). Тунги смена ўзи бошланган кунга тегишли.",
+        "p_cell": "Битта ячейканинг Verifix коди. Кўрсатилмаса = барча ячейкалар. /cells ва /teams уни қабул қилмайди.",
         "cols_f": ["Майдон", "Тури", "Маъноси"],
         "cells": "Шу куни амалда бўлган ва SAP коди бор ячейкалар.",
+        "teams": "Платформадаги барча жамоалар (ячейкалар) бугунги ҳолатда, ёпилганлари ҳам: Verifixдаги номи, IMSдаги номи ва ишлаётгани. Параметр қабул қилмайди. Бугун — 08:00 дан 08:00 гача.",
         "production": "Ҳар бир ячейканинг шу кунги режаси ва SKU рўйхати. Рўйхатда фақат шу куни режаси ёки факти бор SKU бўлади.",
         "sku_cap": "«skus» нинг ҳар бир элементи",
         "attendance": "Ҳар бир ячейканинг ходимлари ва уларнинг вақтлари. Вақт шундай кўринади: 2026-11-09T07:53+05:00.",
@@ -384,6 +410,11 @@ _S = {
         "f_leader": "Ячейканинг шу кунги лидери.",
         "f_brigadir": "Ячейка шу куни кимнинг бўлинмасида турган бўлса, ўша бригадир.",
         "f_shift": "Бўлинманинг сменаси.",
+        "f_team_vfx": "Жамоанинг номи, Verifixда қандай ёзилган бўлса шундай, одатда олдида коди билан. null = Verifix бўлинмасига боғланмаган.",
+        "f_team_ims": "Жамоанинг IMSдаги номи, рус тилида (русчаси бўлмаса бошқа тилда). IMS уни Verifixдан кодсиз олади, шунинг учун иккаласи одатда ўхшаш. null = номи йўқ.",
+        "f_team_brig": "Жамоа кимнинг бўлинмасида турса, ўша бригадир; null = йўқ.",
+        "f_team_work": "true = жамоанинг камида битта маҳсулотида бугун 0 дан катта режа бор, «Yacheykalar» саҳифасидаги «Ishlayapti» каби. false = бугун режа йўқ: одамлар барибир ишда бўлиши мумкин, масалан SAP коди йўқ ювиш жамоасида.",
+        "f_team_closed": "true = жамоа IMSда архивланган; у ҳеч қачон ишлаётган бўлмайди.",
         "f_same": "/cells даги каби.",
         "f_plan_min": "Ячейканинг шу кунги режадаги иши, дақиқаларда. null = ячейкага режа етиб келмаган (бу ноль эмас).",
         "f_fact_min": "Бажарилган иш, дақиқаларда.",
@@ -428,9 +459,10 @@ _S = {
         "f_eq_times1": "1-сменанинг тозалик расмлари учун учта раунди — вақт оралиқлари, «08:00-10:00, 12:00-14:00, 16:00-18:00»; ускунанинг ўз вақти бўлмаса null — стандарт вақт амал қилади.",
         "f_eq_times2": "2-смена учун худди шундай.",
         "f_eq_any": "«Uskunalar» реестридаги устун, саҳифадагидек; бўш бўлса null.",
-        "subtitle_production": "Фақат ўқиш учун: ячейкалар, режалар, SKU ва давомат",
+        "subtitle_production": "Фақат ўқиш учун: ячейкалар, жамоалар, режалар, SKU ва давомат",
         "subtitle_equipment": "Фақат ўқиш учун: «Uskunalar» ускуналар реестри",
-        "what_production": "Фақат ўқиш учун учта сўров ишлаб чиқариш ячейкаларини, ҳар бир ячейканинг сана "
+        "what_production": "Фақат ўқиш учун тўртта сўров ишлаб чиқариш ячейкаларини, барча жамоаларни номлари "
+                           "ва бугун ишлаётгани билан, ҳар бир ячейканинг сана "
                            "бўйича режаси ва SKU рўйхатини ҳамда ходимларнинг сана бўйича келиш ва кетиш "
                            "вақтларини қайтаради. Бу API орқали ҳеч нарсани ўзгартириб бўлмайди. "
                            "Жавоблар JSON форматида келади.",
@@ -486,6 +518,7 @@ def manual(lang: str, part: str | None = None) -> dict:
             h(s["h_params"]),
             {"type": "table", "columns": s["cols_p"], "rows": [[n, ex, s[k]] for n, ex, k in _PARAMS]},
             h("GET /cells"), {"type": "paragraph", "text": s["cells"]}, fields("cells"),
+            h("GET /teams"), {"type": "paragraph", "text": s["teams"]}, fields("teams"),
             h("GET /production"), {"type": "paragraph", "text": s["production"]},
             fields("production"), fields("sku", s["sku_cap"]),
             h("GET /attendance"), {"type": "paragraph", "text": s["attendance"]}, fields("attendance"),
@@ -505,7 +538,7 @@ def manual(lang: str, part: str | None = None) -> dict:
 # Shared by the manual and the page's reference.
 _PARAMS = [("date", "YYYY-MM-DD", "p_date"), ("cell", "9422", "p_cell")]
 # endpoint → [(caption key or "", _FIELDS section)]: what each endpoint returns
-_GROUPS = {"cells": [("", "cells")], "production": [("", "production"), ("sku_cap", "sku")],
+_GROUPS = {"cells": [("", "cells")], "teams": [("", "teams")], "production": [("", "production"), ("sku_cap", "sku")],
            "attendance": [("", "attendance")], "equipment": [("", "equipment")]}
 
 

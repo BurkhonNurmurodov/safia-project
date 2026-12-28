@@ -72,11 +72,11 @@ class ExtApiTest(unittest.TestCase):
             for part in (None, *m.PARTS):
                 self.assertEqual(len(m.manual(lang, part)["blocks"]), len(m.manual("en", part)["blocks"]))
         self.assertEqual(m.manual("xx")["lang"], "ru")
-        # each tab's manual names its own endpoints only; the whole one names all four
+        # each tab's manual names its own endpoints only; the whole one names all five
         heads = lambda part: [b["text"] for b in m.manual("en", part)["blocks"] if b["type"] == "heading" and b["text"].startswith("GET ")]
         self.assertEqual(heads("equipment"), ["GET /equipment"])
         self.assertNotIn("GET /equipment", heads("production"))
-        self.assertEqual(len(heads(None)), 4)
+        self.assertEqual(len(heads(None)), 5)
 
     def test_stored_clock(self):
         d = date(2026, 11, 7)
@@ -149,6 +149,32 @@ class ExtApiTest(unittest.TestCase):
         for lang in m.LANGS:
             self.assertEqual([k for k in pp_containers.keys() if k not in m._S[lang]["f_sku_cont"]], [], lang)
 
+    def test_teams_names_and_status(self):
+        from unittest import mock
+        from app.models import Cell, Manager
+        from app.services import ext_api_manual as m
+        cell = lambda i, code, **k: SimpleNamespace(**{
+            "id": i, "verifix_code": code, "manager_id": 5, "vfx_division_id": "77", "vfx_meta": {"name": f"{code} Горячий пирож"},
+            "name_workshop_ru": "Горячий пирож", "name_workshop_uz": None, "name_workshop_uz_cyrl": None,
+            "name_workshop_en": None, "archived_at": None, **k})
+        rows = [cell(1, "0811"), cell(2, "0812", name_workshop_ru=None, name_workshop_uz="Issiq"),
+                cell(3, "0813", vfx_division_id=None, manager_id=None, name_workshop_ru=None),
+                cell(4, "0814", archived_at=datetime(2026, 11, 1))]
+        units = [SimpleNamespace(id=5, name="Aripova", shift=2)]
+        found = {Cell: rows, Manager: units}
+        q = lambda model: SimpleNamespace(all=lambda: found[model], order_by=lambda *a: SimpleNamespace(all=lambda: found[model]))
+        with mock.patch.object(ext_api.cell_status, "of_cells", return_value={
+                1: {"working": True, "planned": 2, "day": "x"}, 2: {"working": False, "planned": 0, "day": "x"},
+                3: {"working": False, "planned": 0, "day": "x"}}):
+            out = ext_api.teams(db=SimpleNamespace(query=q))["teams"]
+        self.assertEqual(list(out[0]), [f for f, _t, _k in m._rows("teams")])
+        self.assertEqual(out[0], {"code": "0811", "verifix_name": "0811 Горячий пирож", "ims_name": "Горячий пирож",
+                                  "brigadir": "Aripova", "shift": 2, "working": True, "closed": False})
+        self.assertEqual((out[1]["ims_name"], out[1]["working"]), ("Issiq", False))
+        # an untied cell's last-seen Verifix name is not its name any more
+        self.assertEqual((out[2]["verifix_name"], out[2]["ims_name"], out[2]["brigadir"]), (None, None, None))
+        self.assertEqual((out[3]["working"], out[3]["closed"]), (False, True))
+
     def test_the_page_reference_covers_every_endpoint_of_its_api(self):
         from app.services import api_tokens, ext_api_manual as m
         for lang in ("uz", "uz_cyrl", "ru", "en"):
@@ -160,7 +186,7 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual([f["name"] for f in eq["endpoints"][0]["groups"][0]["fields"]], list(ext_api.EQUIPMENT_FIELDS))
         self.assertEqual((eq["params"], [e["status"] for e in eq["errors"]]), ([], ["401", "403", "429"]))
         takes = {e["path"]: e["params"] for e in m.reference("en", "production")["endpoints"]}
-        self.assertEqual(takes, {"cells": ["date"], "production": ["date", "cell"], "attendance": ["date", "cell"]})
+        self.assertEqual(takes, {"cells": ["date"], "teams": [], "production": ["date", "cell"], "attendance": ["date", "cell"]})
         self.assertEqual(eq["endpoints"][0]["params"], [])
 
     def test_every_ext_route_is_in_the_registry(self):
@@ -178,6 +204,7 @@ class ExtApiTest(unittest.TestCase):
         with mock.patch.object(at, "_legacy_tabs", return_value=tuple(at.APIS)):   # an owner's
             self.assertTrue(at.reaches(None, legacy, "production"))
             self.assertFalse(at.reaches(None, legacy, "equipment"))
+            self.assertFalse(at.reaches(None, legacy, "teams"))      # added later: never by itself
         with mock.patch.object(at, "_legacy_tabs", return_value=()):               # anyone else's
             self.assertFalse(at.reaches(None, legacy, "production"))
         row = SimpleNamespace(owner_key="top-manager:5", endpoints=["cells", "attendance", "equipment"])
@@ -190,7 +217,7 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(at.clean_endpoints(["equipment", "cells", "x"], ["cells", "production"]), ["cells"])
         # a «Profillar» row from before 1 Dec (granted per API) reads every endpoint of its APIs
         self.assertEqual(at.row_endpoints(SimpleNamespace(endpoints=None, tabs=["equipment", "production"])),
-                         ["cells", "production", "attendance", "equipment"])
+                         ["cells", "teams", "production", "attendance", "equipment"])
         self.assertEqual(at.row_endpoints(SimpleNamespace(endpoints=["equipment", "cells", "gone"], tabs=[])),
                          ["cells", "equipment"])
         self.assertEqual(at.apis_of(["equipment", "cells"]), ("production", "equipment"))

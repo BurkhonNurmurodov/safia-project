@@ -13,7 +13,7 @@ export const API_META = {
   equipment:  { color: CATEGORY_COLORS[4], icon: Wrench,  label: "apiAccess.tabEquipment",  title: "apiAccess.eqApi" },
 };
 export const EP_DESC = {
-  cells: "apiAccess.epCells", production: "apiAccess.epProduction",
+  cells: "apiAccess.epCells", teams: "apiAccess.epTeams", production: "apiAccess.epProduction",
   attendance: "apiAccess.epAttendance", equipment: "apiAccess.epEquipment",
 };
 export const metaOf = (key) => API_META[key] || { color: CATEGORY_COLORS[8], label: key, title: key };

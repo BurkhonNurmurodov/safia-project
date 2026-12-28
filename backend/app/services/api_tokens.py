@@ -41,12 +41,13 @@ _SEEN_EVERY = timedelta(minutes=1)
 # (`ext_api_manual.PARTS`) and a set of /api/ext/v1 endpoints. A new endpoint
 # is one entry here (a test holds every ext route to it).
 APIS: dict[str, tuple[str, ...]] = {
-    "production": ("cells", "production", "attendance"),
+    "production": ("cells", "teams", "production", "attendance"),
     "equipment": ("equipment",),
 }
 ENDPOINT_API = {e: api for api, eps in APIS.items() for e in eps}
 # A token made before endpoints were chosen (v4.460–4.684) reads these.
-LEGACY_ENDPOINTS = APIS["production"]
+# Spelled out: an endpoint added later never reaches such a token by itself.
+LEGACY_ENDPOINTS = ("cells", "production", "attendance")
 
 
 def _now() -> datetime:

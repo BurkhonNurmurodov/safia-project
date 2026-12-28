@@ -64,6 +64,30 @@ workers' clock-in/out for a date — «the date also could be today».
   `clock_out: null` = still inside or no check-out. `live_read_at` is the
   oldest live read answered from. Passport / PINFL never leave.
 
+## Every team: its names, and whether it works (`GET /teams`, 2026-12-28)
+
+The operator: «I need API for the team with Verifix name and IMS name and is
+it working or not». A team is a CELL (the word on «Ishlayapti» and «Bo'limlar»).
+
+- **`GET /teams`** → `{date, teams: [{code, verifix_name, ims_name, brigadir,
+  shift, working, closed}]}`, every cell of the register by code — one with no
+  SAP code and an archived one too, which `/cells` leaves out. No parameters:
+  a name and a status are only known as they stand now.
+- **`verifix_name`** is the subdivision's name as Verifix writes it («0811
+  Горячий пирож», `cells.vfx_meta.name`), `null` for a cell not tied to one;
+  **`ims_name`** is the register's name (RU, else uz · uz_cyrl · en). The live
+  sync keeps the RU name on Verifix's without the code, so the two usually
+  differ by the code alone. This door is an exception to «A cell is its CODE»
+  (`docs/cells-and-org.md`): both names were asked for.
+- **`working` is «Ishlayapti»** — `cell_status.of_cells`, the /cells pages' own
+  answer: a product of the cell has a ПЛАН above 0 today; `date` is that day
+  (08:00 → 08:00). `false` is «Reja yo'q», not «nobody is there»: a washing
+  cell with no SAP code is always `false`. **`closed`** = archived in the IMS,
+  never working.
+- It is an endpoint of the «production» API, granted on «Profillar» like any
+  other; nobody who had the API gained it, and a token from before endpoints
+  were chosen does not read it (`LEGACY_ENDPOINTS` is spelled out now).
+
 ## The equipment register on the API (`GET /equipment`, 2026-11-27)
 
 The operator: «We need to make an API for this table» — the «Uskunalar»
@@ -108,7 +132,7 @@ endpoint should be in sync with the structure itself.» Two halves:
 - **`/equipment` follows by itself** — its columns are the register's form
   (above). A rename or removal there renames or removes the field for every
   system reading it, with no warning: that is the asked-for behaviour.
-- **`/cells` · `/production` · `/attendance` follow by RULE** — they are
+- **`/cells` · `/teams` · `/production` · `/attendance` follow by RULE** — they are
   assembled from several sources (the cells of the day, the «Zagruzka fayli»
   rows, the closed day or the live Verifix read), so no one table can be
   mirrored, and copying their internals out wholesale would push internal ids
