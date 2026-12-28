@@ -17,7 +17,7 @@ DECIDED = ("done", "revision", "rejected")      # a move to one carries a decisi
 CLOSED = ("done", "rejected")                   # leaving one clears the decision
 EDITABLE = (
     "title", "description", "department", "owner", "coowners", "reviewer", "due",
-    "priority", "standard", "recurrence", "help",
+    "priority", "standard", "recurrence", "help", "country",
     "haccp.participants", "haccp.reviewers", "haccp.result",
     "haccp.correctiveMeasures", "haccp.urgent",
 )
@@ -34,7 +34,9 @@ MIMES = (
 )
 MAX_FILE = 20 * 1024 * 1024
 FUTURE = timedelta(minutes=5)
+COUNTRIES = ("UZ", "KZ")
 RESULT_PREFIX = "Результат: "
+# `country` (change 5.1) has none on purpose: until the Hub sends it, a task's is unknown, not UZ.
 DEFAULTS = {
     "description": "", "department": None, "owner": None, "coowners": [], "reviewer": None,
     "due": None, "priority": "normal", "standard": "", "recurrence": "none", "help": "",
@@ -165,6 +167,8 @@ def clean_field(key: str, v):
         return _choice(v, key, ("none", "daily", "weekly", "monthly"), "none")
     if key == "help":
         return _text(v, key, 2000)
+    if key == "country":
+        return _choice(v.upper() if isinstance(v, str) else v, key, COUNTRIES, "UZ")
     if key in ("haccp.result", "haccp.correctiveMeasures"):
         return _text(v, key, 20000)
     if key in ("haccp.urgent", "archived"):

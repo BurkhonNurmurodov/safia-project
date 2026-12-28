@@ -125,6 +125,30 @@ class Sender(unittest.TestCase):
             self.assertEqual(db.get(HubTask, tid).hub_id, "H1")
         self.assertEqual(self.outbox(), [("task.created", "sent"), ("task.updated", "sent")])
 
+    def test_country_waits_for_a_hub_on_5_1_and_its_number_is_kept(self):
+        from app.models import HubOutbox, HubTask
+        from app.services import hub_local
+        tid = self.new_task()
+        with self.pg.Session() as db:                         # an older Hub is never shown the new key
+            made = db.query(HubOutbox).one().event["data"]["task"]
+        self.assertNotIn("country", made)
+        self.assertNotIn("country", made["fieldUpdatedAt"])
+        self.run_with([ok("H1")])
+        with self.assertRaisesRegex(hub_local.Refused, "country_off"):
+            self.local(hub_local.update, tid, {"country": "KZ"})
+        self.local(hub_local.update, tid, {"priority": "high"})
+        self.run_with([(200, {"ok": True, "localId": "H1", "number": "КР-048-1A2B", "duplicate": False}, None, "")])
+        with self.pg.Session() as db:
+            row = db.get(HubTask, tid)
+            self.assertEqual((row.number, row.hub_number), (f"IMS-{tid}", "КР-048-1A2B"))
+        self.local(hub_local.update, tid, {"country": "KZ"})
+        self.local(hub_local.create, {"title": "Второй", "country": "KZ", **FORM})
+        with self.pg.Session() as db:
+            upd, made = [o.event["data"] for o in db.query(HubOutbox).order_by(HubOutbox.id)][-2:]
+        self.assertEqual(upd, {"changes": {"country": "KZ"}})
+        self.assertEqual(made["task"]["country"], "KZ")
+        self.assertIn("country", made["task"]["fieldUpdatedAt"])
+
     def test_order_holds_while_the_head_waits(self):
         from app.services import hub_local
         tid = self.new_task()

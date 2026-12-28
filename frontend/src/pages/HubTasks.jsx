@@ -24,7 +24,7 @@ import {
   useHubTasksText, errText, useFmt, STATUS_COLOR, DUE_BUCKETS, DUE_COLOR, DUE_INK, dueBucket, tashkentToday, threadKinds, threadChangeNote,
 } from "./hubTasksText";
 import CommentsModal, { CommentsButton } from "../components/ui/CommentsModal";
-import { HubTaskForm, PriorityFlag, StatusChip, SyncChip } from "./hubTasksShared";
+import { CountryTag, HubTaskForm, PriorityFlag, StatusChip, SyncChip } from "./hubTasksShared";
 
 const PAGE_SIZE = 200;
 const STATUSES = ["new", "progress", "review", "revision", "done", "rejected"];
@@ -98,7 +98,7 @@ export default function HubTasks() {
     const needle = q.trim().toLowerCase();
     return inView.filter((t) => (!owner || t.owner === owner) && (!dept || t.department === dept)
       && (!origin || t.origin === origin)
-      && (!needle || `${t.number} ${t.title} ${t.owner || ""} ${coowners(t)} ${t.department || ""}`.toLowerCase().includes(needle)));
+      && (!needle || `${t.number} ${t.hub_number || ""} ${t.title} ${t.owner || ""} ${coowners(t)} ${t.department || ""}`.toLowerCase().includes(needle)));
   }, [inView, q, owner, dept, origin]);
   const bucketOf = useMemo(() => new Map(base.map((t) => [t.id, dueBucket(t, today)])), [base, today]);
   const okStatus = (t) => !status || t.status === status;
@@ -178,6 +178,7 @@ export default function HubTasks() {
   const title = (t, cls) => (
     <span className={`flex items-center gap-1.5 min-w-0 ${cls}`}>
       <PriorityFlag T={T} priority={t.priority} />
+      <CountryTag T={T} country={t.country} />
       <span className="truncate">{t.title}</span>
     </span>
   );
@@ -272,7 +273,7 @@ export default function HubTasks() {
                   className="cursor-pointer outline-none focus-visible:bg-[var(--bg-inner)]">
                   {COLS.map(([k]) => (
                     <td key={k} className={`px-3 truncate ${k === "comments" ? "py-1.5" : "py-2.5"} ${colCls(k)}`}
-                      title={k === "title" ? t.title : k === "owner" ? t.owner || undefined
+                      title={k === "title" ? t.title : k === "number" ? t.hub_number || undefined : k === "owner" ? t.owner || undefined
                         : k === "coowners" ? (t.coowners || []).join("\n") || undefined : undefined}>
                       {cell(t, k)}
                     </td>
@@ -297,7 +298,7 @@ export default function HubTasks() {
           onClose={() => { setThread(null); qc.invalidateQueries({ queryKey: ["hub-tasks"] }); }} />
       )}
       {creating && (
-        <HubTaskForm T={T} task={null} onClose={() => setCreating(false)}
+        <HubTaskForm T={T} task={null} takesCountry={listQ.data?.takes_country} onClose={() => setCreating(false)}
           onSave={(body) => create.mutate(body)} saving={create.isPending} />
       )}
       {toast.node}

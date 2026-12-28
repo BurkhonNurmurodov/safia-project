@@ -115,7 +115,7 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
     for r in rows:
         f = r.fields
         out.append({
-            "id": r.id, "number": r.number, "kind": r.kind, "origin": r.origin,
+            "id": r.id, "number": r.number, "hub_number": r.hub_number, "country": f.get("country"), "kind": r.kind, "origin": r.origin,
             "title": f.get("title"), "status": f.get("status"), "priority": f.get("priority"),
             "department": (f.get("department") or {}).get("name"), "owner": (f.get("owner") or {}).get("name"),
             "coowners": [p["name"] for p in (f.get("coowners") or []) if (p or {}).get("name")],
@@ -125,7 +125,7 @@ def list_tasks(db: Session = Depends(get_db), payload: dict = Depends(require_pa
             "files": files.get(r.id, 0),
             "sync": _sync_of(r, sync.get(r.id)),
         })
-    return {"tasks": out, "is_admin": page_admin(db, payload, PAGE)}
+    return {"tasks": out, "is_admin": page_admin(db, payload, PAGE), "takes_country": hub_sender.takes_country(db)}
 
 
 @router.get("/directory")
@@ -152,6 +152,7 @@ def _detail(db: Session, row: HubTask, payload: dict) -> dict:
                      for f in task["files"]]
     return {"task": task, "history": hist, "uploading": uploading,
             "sync": _sync_of(row, _sync(db, [row.id]).get(row.id)), "origin": row.origin,
+            "hub_number": row.hub_number, "takes_country": hub_sender.takes_country(db),
             "is_admin": page_admin(db, payload, PAGE),
             "editable": not row.deleted_in and not row.hub_refused_at}
 
@@ -230,6 +231,7 @@ class TaskIn(BaseModel):
     standard: Optional[str] = Field(default=None, max_length=300)
     recurrence: Optional[str] = None
     help: Optional[str] = Field(default=None, max_length=2000)
+    country: Optional[str] = None
 
 
 def _values(body: TaskIn) -> dict:

@@ -65,6 +65,22 @@ class Engine(unittest.TestCase):
             st, full = hub_engine.get_one(db, local, "partner")
         self.assertEqual((st, full["title"], full["ids"]), (200, "Новое", {"hub": "h1", "partner": local}))
 
+    def test_country_is_listed_only_once_known(self):
+        from app.services import hub_engine
+        local = self.recv(event("task.created", {"task": task()}))[1]["localId"]
+
+        def read():
+            with self.pg.Session() as db:
+                return (hub_engine.get_one(db, local, "partner")[1],
+                        hub_engine.list_page(db, None, 200)["tasks"][0]["fieldUpdatedAt"])
+        full, fat = read()
+        self.assertNotIn("country", full)                    # the Hub has not sent it: not claimed as UZ
+        self.assertNotIn("country", fat)
+        self.assertEqual(self.recv(event("task.updated", {"changes": {"country": "kz"}}))[0], 200)
+        full, fat = read()
+        self.assertEqual((full["country"], fat["country"]), ("KZ", T1))
+        self.assertEqual(self.recv(event("task.updated", {"changes": {"country": "RU"}}))[0], 400)
+
     def test_unknown_and_deleted(self):
         st, out = self.recv(event("comment.added", {"comment": {
             "id": str(uuid.uuid4()), "author": {"name": "X"}, "text": "hi", "at": T0}}, hub="nobody"))

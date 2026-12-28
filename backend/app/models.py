@@ -7422,6 +7422,7 @@ class HubTask(Base):
     id = Column(Integer, primary_key=True)             # ids.partner = str(id)
     hub_id = Column(String(100), nullable=True, unique=True)
     number = Column(String(100), nullable=True)
+    hub_number = Column(String(100), nullable=True)    # the Hub's own number of a task made here
     kind = Column(String(8), nullable=False, default="task", server_default="task")
     origin = Column(String(8), nullable=False)         # the app it was created in
     created_wire = Column(String(40), nullable=False)  # createdAt as received

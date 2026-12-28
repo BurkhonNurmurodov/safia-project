@@ -109,6 +109,12 @@ def _save(db: Session, row: HubTask, fields: dict, fat: dict, delta: rules.Delta
             # shortcut: our own copies of files come with the sending half; then delete f.local_path here.
 
 
+def learn_number(row: HubTask | None, number) -> None:
+    """The Hub's own number of a task made HERE (change 5.1); `number` stays ours."""
+    if row is not None and row.origin == "partner" and isinstance(number, str) and 0 < len(number) <= 100:
+        row.hub_number = number
+
+
 def _new_task(db: Session, task: dict, ids: dict, origin: str, now: datetime, strict: bool,
               removed_ids=()):
     """A task the Hub has and we do not: (row, delta). Invalid on a breach of
@@ -244,6 +250,8 @@ def full_task(db: Session, row: HubTask) -> dict:
     for k in ("title", "description", "department", "owner", "coowners", "reviewer", "due", "priority",
               "standard", "recurrence", "help", "status", "decision", "archived", "recurrenceOf"):
         task[k] = f.get(k)
+    if "country" in f:
+        task["country"] = f["country"]
     if row.kind == "haccp":
         task["haccp"] = {k: f.get(f"haccp.{k}") for k in rules.HACCP_KEYS + ("round",)}
         task["haccp"]["decisions"] = decisions
@@ -436,6 +444,7 @@ def _repair(summary: dict, fetch) -> str | None:
             row, delta = _new_task(db, task, ids, "hub", now, strict=False, removed_ids=removed)
             fields, fat, done = row.fields, row.fat, "created"
         else:
+            learn_number(row, task.get("number"))
             fields, fat = dict(row.fields), dict(row.fat)
             delta = rules.merge_full(fields, fat, task, _known(db, row.id), now, strict=False,
                                      removed_ids=removed)

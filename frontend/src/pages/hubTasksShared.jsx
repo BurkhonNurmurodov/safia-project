@@ -41,6 +41,17 @@ export function PriorityFlag({ T, priority }) {
   );
 }
 
+// Marked only on a Kazakhstan task: nearly every task is Uzbekistan's.
+export function CountryTag({ T, country }) {
+  if (country !== "KZ") return null;
+  return (
+    <span className="flex-shrink-0 rounded px-1 text-[11px] font-semibold" title={T.country.KZ}
+      style={{ background: "var(--bg-inner)", border: "1px solid var(--border)", color: "var(--text-2)" }}>
+      {T.country.KZ.split(" ")[0]}
+    </span>
+  );
+}
+
 const SYNC = {
   synced: { Icon: CheckCircle2, color: "#22c55e" },
   sending: { Icon: Loader2, color: "#eab308", spin: true },
@@ -71,11 +82,12 @@ function toForm(task) {
     department: t.department?.name || "", owner: t.owner?.name || "", reviewer: t.reviewer?.name || "",
     coowners: (t.coowners || []).map((p) => p.name),
     due: t.due || "", priority: t.priority || "normal", recurrence: t.recurrence || "none",
+    country: t.country || (task ? "" : "UZ"),   // blank = the Hub has not told us yet
   };
 }
 
 // The form as the API takes it: a person is {name} or null, a blank date null.
-function toBody(f) {
+function toBody(f, withCountry) {
   const b = {};
   for (const k of TEXT_KEYS) b[k] = f[k].trim();
   for (const k of PEOPLE_KEYS) b[k] = f[k] ? { name: f[k] } : null;
@@ -83,6 +95,7 @@ function toBody(f) {
   b.due = f.due || null;
   b.priority = f.priority;
   b.recurrence = f.recurrence;
+  if (withCountry && f.country) b.country = f.country;
   return b;
 }
 
@@ -96,8 +109,9 @@ const isHubPerson = (name) =>
 const sharedWithHub = (b) => [b.owner?.name, ...b.coowners.map((p) => p.name)].some(isHubPerson);
 
 /** Create (`task` null) or edit a task. `onSave(body)` gets only what changed
- *  on an edit, the whole form on a create; it returns a promise. */
-export function HubTaskForm({ T, task, onClose, onSave, saving }) {
+ *  on an edit, the whole form on a create; it returns a promise. The country is
+ *  asked only once the Hub takes it (`hub_sender.takes_country`). */
+export function HubTaskForm({ T, task, takesCountry, onClose, onSave, saving }) {
   const [f, setF] = useState(() => toForm(task));
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const dirQ = useQuery({
@@ -129,8 +143,8 @@ export function HubTaskForm({ T, task, onClose, onSave, saving }) {
   };
   const dirHint = dir && !dir.ok ? T.dirOff : null;
 
-  const body = toBody(f);
-  const before = task ? toBody(initial) : null;
+  const body = toBody(f, takesCountry);
+  const before = task ? toBody(initial, takesCountry) : null;
   const changes = task
     ? Object.fromEntries(Object.keys(body).filter((k) => !same(body[k], before[k])).map((k) => [k, body[k]]))
     : body;
@@ -205,6 +219,12 @@ export function HubTaskForm({ T, task, onClose, onSave, saving }) {
           <StyledSelect value={f.recurrence} onChange={set("recurrence")}
             options={["none", "daily", "weekly", "monthly"].map((r) => ({ value: r, label: T.recurrence[r] }))} />
         </FormField>
+        {takesCountry && (
+          <FormField label={T.fCountry}>
+            <StyledSelect value={f.country} onChange={set("country")} placeholder={T.pick}
+              options={["UZ", "KZ"].map((c) => ({ value: c, label: T.country[c] }))} />
+          </FormField>
+        )}
         <div className="sm:col-span-2">
           <FormField label={T.fHelp}>
             <textarea className={`${inputCls} min-h-[64px]`} style={inputStyle} value={f.help} maxLength={2000}

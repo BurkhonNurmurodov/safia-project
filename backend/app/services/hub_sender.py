@@ -79,6 +79,12 @@ def _conn(db) -> tuple[str | None, str | None]:
     return base, key
 
 
+def takes_country(db) -> bool:
+    """Is the Hub on change 5.1? Its event answers carry `number` from then on.
+    Before it, a `country` could be refused — and a refused `task.created` blocks its task."""
+    return bool(_state(db).get("takes_country"))
+
+
 def _heads(db, now: datetime) -> list[int]:
     """The oldest pending item of each task that may go now."""
     heads = (db.query(HubOutbox.id, HubOutbox.task_id, HubOutbox.next_at)
@@ -230,6 +236,7 @@ def _learn_hub_id(db, task_id: int, hub_id: str, force: bool = False) -> None:
 
 def _sent(oid: int, kind: str, body: dict) -> str:
     now = datetime.now(timezone.utc)
+    learnt = {}
     with SessionLocal() as db:
         o = db.get(HubOutbox, oid)
         o.state, o.sent_at, o.last_status, o.last_error = "sent", now, 200, None
@@ -239,7 +246,10 @@ def _sent(oid: int, kind: str, body: dict) -> str:
                 db.add(HubFile(id=meta["id"], task_id=o.task_id, meta=meta, local_path=o.file_path))
         else:
             _learn_hub_id(db, o.task_id, body["localId"])
-        _set_state(db, unauthorized_alerted=False, last_ok=rules.wire(now))
+            hub_engine.learn_number(db.get(HubTask, o.task_id), body.get("number"))
+            if body.get("number"):
+                learnt = {"takes_country": True}
+        _set_state(db, unauthorized_alerted=False, last_ok=rules.wire(now), **learnt)
         db.commit()
     return "sent"
 
@@ -324,6 +334,7 @@ def _replay(client, base, key, oid: int) -> str:
                 ids["hub"] = body["localId"]
                 with SessionLocal() as db:
                     _learn_hub_id(db, task_id, body["localId"], force=True)
+                    hub_engine.learn_number(db.get(HubTask, task_id), body.get("number"))
                     db.commit()
             continue
         if status in (400, 413) and code in ("invalid_event", "too_large"):

@@ -222,7 +222,8 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   is CREATED here. Already as the Hub asks: `task.partner` = our
   `str(id)` (never re-spelled — it would orphan every synced task), the Hub's
   id learned from `localId`, a retry resends the same `eventId`, files go
-  after the task. The Hub's «Страна» is not in the contract.
+  after the task. The Hub's «Страна» is `country` since
+  change 5.1 (the section below).
 - **People are picked from the Hub's own `/directory`**
   (`hub_sync.hub_directory`, kept 10 minutes, the last good copy kept when the
   Hub fails) and stored in the HUB's spelling — that is how the Hub matches a
@@ -274,3 +275,28 @@ sender next?»). Contract v5, «Delivery», «Failed events», «Files».
   «either app may close it»): its status moves like any task's — done, revision,
   rejected included — even before every reviewer has decided; the Hub closes
   it too. Only the fields and the reviewers' decisions stay read-only.
+
+## The Hub task sync — change 5.1, the country and the Hub's number (2026-12-28)
+
+The Hub team's change, word for word in `docs/plan-hub-sync-5.1.md`. Additive.
+
+- **`country`** (`UZ` · `KZ`, read without regard to case, anything else `400`)
+  is one more editable field of the rule book (`hub_rules.EDITABLE`): events,
+  the pull, our Task and TaskSummary, latest change wins, the Hub on a tie.
+- **A task whose country the Hub has not sent has NONE** — the page prints «—»
+  and our Task leaves the key out. It is never defaulted to Uzbekistan: until
+  the Hub team switches sending on, a Kazakhstan task arrives without it. The
+  first 03:00 pull after that switch fills every task by itself.
+- **The IMS offers and sends `country` only to a Hub already on 5.1**
+  (`hub_sender.takes_country`): an older one could answer `400`, and a refused
+  `task.created` blocks its task. It is learned by itself, once — from the
+  first `POST /events` answer that carries `number` — so the field «Davlat»
+  joins the task form after the first change sent following the Hub's deploy.
+- **`hub_tasks.hub_number`** — the Hub's own `КР-…` of a task made HERE, from
+  every event answer and from the pull (`hub_engine.learn_number`); `number`
+  stays `IMS-<id>`. Shown beside it on the task's page, on hover in the list,
+  and found by the list's search. A task made in the Hub already has its number.
+- On the list only a Kazakhstan task is marked («KZ» before the title, like the
+  priority flag); the task's page names either country.
+- **Step 3 of the rollout is a person's**: tell the Hub team the IMS is ready,
+  and they switch on sending `country`.

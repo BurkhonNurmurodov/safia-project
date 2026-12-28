@@ -73,6 +73,24 @@ class Updated(unittest.TestCase):
                 R.check_event(ev("task.updated", {"changes": changes}))
 
 
+class Country(unittest.TestCase):
+    """Change 5.1: the task's country."""
+
+    def test_read_without_case_and_only_two(self):
+        for raw, kept in (("KZ", "KZ"), ("kz", "KZ"), ("uz", "UZ"), (None, "UZ")):
+            self.assertEqual(R.clean_field("country", raw), kept)
+        for bad in ("RU", "", 1, ["KZ"]):
+            with self.subTest(bad=bad), self.assertRaises(R.Invalid):
+                R.check_event(ev("task.updated", {"changes": {"country": bad}}))
+
+    def test_hub_wins_the_same_second(self):
+        fields, fat = {"country": "UZ"}, {"country": T1}
+        apply(fields, fat, ev("task.updated", {"changes": {"country": "KZ"}}, origin="partner"))
+        self.assertEqual(fields["country"], "UZ")
+        apply(fields, fat, ev("task.updated", {"changes": {"country": "KZ"}}))
+        self.assertEqual((fields["country"], fat["country"]), ("KZ", T1))
+
+
 class Status(unittest.TestCase):
     def test_decision_required_and_must_match(self):
         with self.assertRaises(R.Invalid):

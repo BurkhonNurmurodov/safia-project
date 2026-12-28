@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.identity import viewer_profile_key
 from app.models import HubComment, HubCommentRead, HubFile, HubHistory, HubMarker, HubOutbox, HubTask
-from app.services import hub_engine
+from app.services import hub_engine, hub_sender
 from app.services import hub_rules as rules
 from app.services.hub_sync import TITLES
 
@@ -130,10 +130,16 @@ def _required(fields: dict, keys) -> None:
             raise Refused("required")
 
 
+def _country_ok(db: Session, values: dict) -> None:
+    if "country" in values and not hub_sender.takes_country(db):
+        raise Refused("country_off")
+
+
 # ── the changes ───────────────────────────────────────────────────────────────
 
 def create(db: Session, payload: dict, values: dict) -> HubTask:
     """A new task made in the IMS: saved, then sent as `task.created`."""
+    _country_ok(db, values)
     who = actor(db, payload)
     at = stamp({}, ())
     fields, fat = {}, {}
@@ -151,7 +157,7 @@ def create(db: Session, payload: dict, values: dict) -> HubTask:
         raise Refused("not_shared")
     fields["status"], fields["archived"] = "new", False
     fields = rules.with_defaults(fields, "task")
-    fat = {k: at for k in rules.FAT_KEYS if not k.startswith("haccp.")}
+    fat = {k: at for k in rules.FAT_KEYS if k in fields}
     row = HubTask(hub_id=None, kind="task", origin="partner", created_wire=at, fields=fields, fat=fat)
     db.add(row)
     db.flush()
@@ -168,6 +174,7 @@ def create(db: Session, payload: dict, values: dict) -> HubTask:
 
 
 def update(db: Session, payload: dict, task_id: int, changes: dict) -> HubTask:
+    _country_ok(db, changes)
     row = _row(db, task_id)
     who = actor(db, payload)
     clean = {}

@@ -328,6 +328,8 @@ async def lifespan(app: FastAPI):
     run(add_hub_comment_added_at)
     from app.startup import add_hub_comment_edits
     run(add_hub_comment_edits)
+    from app.startup import add_hub_task_hub_number
+    run(add_hub_task_hub_number)
     # 23 Dec: special roles made from Verifix — columns every guard's read selects
     from app.startup import add_special_role_verifix_columns
     run(add_special_role_verifix_columns)

@@ -16240,6 +16240,20 @@ def add_hub_comment_added_at() -> None:
         db.close()
 
 
+def add_hub_task_hub_number() -> None:
+    """2026-12-28: ``hub_tasks.hub_number`` — the Hub's own number of a task
+    made in the IMS (change 5.1). On the ORM model, so it runs before any request."""
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE hub_tasks ADD COLUMN IF NOT EXISTS hub_number VARCHAR(100)"))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[startup] hub_tasks.hub_number migration skipped: {exc}")
+    finally:
+        db.close()
+
+
 def add_hub_comment_edits() -> None:
     """2026-12-22: ``hub_comments.edited_at`` / ``deleted_at`` — a person edits
     or deletes their own comment on «Hub vazifalari». On the ORM model, so it

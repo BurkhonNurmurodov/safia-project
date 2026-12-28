@@ -201,7 +201,7 @@ export default function HubTaskDetail() {
           ) : (
             <>
               <div className="flex items-center justify-between gap-3 text-xs" style={{ color: "var(--text-3)" }}>
-                <span className="tabular-nums">{task.number} · {T.origin[d.origin]}{task.kind === "haccp" ? ` · ${T.haccp}` : ""}</span>
+                <span className="tabular-nums">{task.number}{d.hub_number ? ` · ${d.hub_number}` : ""} · {T.origin[d.origin]}{task.kind === "haccp" ? ` · ${T.haccp}` : ""}</span>
                 <SyncChip T={T} sync={d.sync} />
               </div>
               <h2 className="text-lg font-semibold mt-1.5 break-words" style={{ color: "var(--text-1)" }}>{task.title}</h2>
@@ -254,6 +254,7 @@ export default function HubTaskDetail() {
                   <Fact label={T.fReviewer}>{task.reviewer?.name}</Fact>
                   <Fact label={T.fStandard}>{task.standard}</Fact>
                   <Fact label={T.fRecurrence}>{T.recurrence[task.recurrence]}</Fact>
+                  <Fact label={T.fCountry}>{T.country[task.country]}</Fact>
                   <Fact label={T.fHelp} wide>{task.help}</Fact>
                   {task.decision && (
                     <Fact label={T.decision} wide>
@@ -367,7 +368,7 @@ export default function HubTaskDetail() {
       </div>
 
       {editing && task && (
-        <HubTaskForm T={T} task={task} onClose={() => setEditing(false)}
+        <HubTaskForm T={T} task={task} takesCountry={d.takes_country} onClose={() => setEditing(false)}
           onSave={(body) => edit.mutate(body)} saving={edit.isPending} />
       )}
 
