@@ -6,12 +6,19 @@
 // typed, the count the plan needs worked out). On a phone the day comes first.
 // The operator picked this arrangement of three on 2026-12-24.
 //
+// «Today first» (`fresh`, 2026-12-28 — the admins' alone for now) reads the same
+// window calmer: the catalog is a SUMMARY until «Tahrirlash» opens its fields
+// (the capacities with them), the SAP switch sits under the plan it answers
+// for, the containers the plan needs are one sentence, a figure that cannot be
+// typed is plain text instead of an empty box, a closed day with nothing on the
+// line says so in words, and «Saqlash va keyingisi» is the main button.
+//
 // It holds no rule of its own: what may be typed, what a save writes and which
 // SAP switch or plan change is offered are the table's, handed in as props.
 // Only what the user CHANGED is held here (`edits`), over the live row — so a
 // refetch underneath never undoes typing, and a saved field reads the row again.
 import { useEffect, useRef, useState } from "react";
-import { Archive, ChevronLeft, ChevronRight, Lock, Save, Trash2 } from "lucide-react";
+import { Archive, Check, ChevronLeft, ChevronRight, Lock, Pencil, Save, Trash2 } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import Field from "../ui/FormField";
@@ -59,11 +66,14 @@ function PartHead({ title, note }) {
 
 // One of the two typed figures of the day; read-only with a lock where the plan
 // is SAP's.
-function BigQty({ value, unit, onChange, readOnly, lock, bad, aria, title, inputRef }) {
+function BigQty({ value, unit, onChange, readOnly, lock, bad, aria, title, inputRef, plain }) {
   return (
-    <label className="flex items-center gap-2 h-12 px-3 rounded-xl focus-within:!border-[var(--brand)]"
+    <label className={`flex items-center gap-2 h-12 rounded-xl focus-within:!border-[var(--brand)] ${readOnly && plain ? "" : "px-3"}`}
       title={title}
-      style={{ ...box(bad), ...(readOnly ? { background: "transparent", borderStyle: "dashed" } : null) }}>
+      style={{ ...box(bad), ...(!readOnly ? null : plain
+        // «today first»: a figure nobody can type here is read, not boxed
+        ? { background: "transparent", borderColor: "transparent", color: value === "" ? "var(--text-4)" : "var(--text-1)" }
+        : { background: "transparent", borderStyle: "dashed" }) }}>
       {readOnly
         ? <span className="flex-1 min-w-0 truncate text-[22px] font-semibold tabular-nums">{value === "" ? "—" : value}</span>
         : <input ref={inputRef} value={value} inputMode="decimal" placeholder="—" aria-label={aria} aria-invalid={bad || undefined}
@@ -113,9 +123,11 @@ function DayCol({ label, aside, children, below, className = "" }) {
 export default function PositionModal({
   row, seed, containers, countOf, fmt, can, sap, source, change, chip, dayLabel, catalogNote, planTitle,
   moveWc, wcOptsFor, groupOptsFor, uomOpts, uomLabel, showUom = true, at, count, onStep, onSave, onArchive, onDelete, onClose,
+  fresh = false, closed = false,
 }) {
   const { t } = useLang();
   const [edits, setEdits] = useState({});
+  const [editing, setEditing] = useState(false);   // «today first»: the catalog's fields are open
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState("");
@@ -155,6 +167,7 @@ export default function PositionModal({
   const step = (by) => {
     if (dirty) { setNote(t("production.pos.saveFirst")); return; }
     setEdits({});   // a value typed and put back is no change — it stays behind
+    setEditing(false);
     onStep(by);
   };
   const save = async () => {
@@ -168,9 +181,14 @@ export default function PositionModal({
     return ok;
   };
   const hasNext = at >= 0 && at < count - 1;
+  const [nexting, setNexting] = useState(false);
   const saveNext = async () => {
-    if (!(await save())) return;
+    setNexting(true);
+    const ok = await save();
+    setNexting(false);
+    if (!ok) return;
     toFact.current = true;
+    setEditing(false);
     onStep(1);
   };
 
@@ -194,7 +212,13 @@ export default function PositionModal({
   const share = whole > 0 && total != null ? total / whole : null;
   const unit = showUom && d.uom ? uomLabel(d.uom) : "";
   const min = t("production.pos.min");
-  const work = [
+  // «today first» names each figure in full and drops the per-person one.
+  const work = fresh ? [
+    [t("production.pos.f.people"), row.people, 1, ""],
+    [t("production.pos.f.planned"), total, 1, min],
+    [t("production.pos.f.done"), actual, 1, min],
+    [t("production.pos.f.share"), share == null ? null : share * 100, 1, "%"],
+  ] : [
     [t("production.pos.people"), row.people, 1, ""],
     [t("production.col.totalLabor"), total, 1, min],
     [t("production.col.actualLabor"), actual, 1, min],
@@ -244,6 +268,23 @@ export default function PositionModal({
   const letters = groupOptsFor(d.work_center);
   const muted = { color: "var(--text-3)" };
 
+  // ── «today first» ──
+  // The catalog reads as a summary until its fields are asked for; a field
+  // holding something that cannot be saved keeps them open.
+  const canCat = can.catalog || can.sap || can.uom || can.caps;
+  const catKeys = changed.filter((k) => k !== "plan" && k !== "fact");
+  const catOpen = !fresh || editing || catKeys.some(badKey);
+  const perUnit = unit || t("production.pos.unit");
+  const caps = containers.map((c) => ({ ...c, cap: read(d[c.key]) })).filter((c) => c.cap > 0);
+  // A closed day with nothing on the line — no plan, no fact, no number of SAP's.
+  const emptyClosed = fresh && closed && plan == null && fact == null && sap.plan == null && sap.fact == null;
+  const catLine = (label, value) => (
+    <div className="flex items-baseline justify-between gap-3 min-w-0">
+      <dt className="flex-shrink-0" style={muted}>{label}</dt>
+      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]" style={{ color: "var(--text-1)" }}>{value}</dd>
+    </div>
+  );
+
   return (
     <Modal
       onClose={close}
@@ -257,6 +298,12 @@ export default function PositionModal({
           {row.op && <span className="max-md:hidden">{t("production.col.op")} {row.op}</span>}
           {chip}
           <span className="tabular-nums">{dayLabel}</span>
+          {fresh && closed && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium"
+              style={{ background: "var(--bg-inner)", color: "var(--text-2)", border: "1px solid var(--border)" }}>
+              <Lock size={11} aria-hidden="true" />{t("production.pos.closedDay")}
+            </span>
+          )}
         </span>
       )}
       headerRight={(
@@ -281,10 +328,15 @@ export default function PositionModal({
       bodyClassName="flex flex-col"
       footer={(
         <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0">
+          {/* «today first»: a closed day with nothing on the line says why Save is shut */}
+          {emptyClosed && !note && !dirty && (
+            <p className="min-w-0 text-[13px] max-md:w-full md:flex-1" style={muted}>{t("production.pos.nothingToSave")}</p>
+          )}
           {(note || dirty) && (
             <div className="flex items-center gap-3 min-w-0 text-[13px] max-md:w-full max-md:justify-between md:flex-1">
               {note ? <p role="alert" style={{ color: "var(--status-warn)" }}>{note}</p> : (
                 <p className="min-w-0 truncate tabular-nums" title={changeText} style={{ color: "var(--text-2)" }}>
+                  {fresh && <span style={muted}>{t("production.pos.willSave")}: </span>}
                   {changeText}{changed.length > 1 ? ` ${t("production.pos.more").replace("{n}", changed.length - 1)}` : ""}
                 </p>
               )}
@@ -296,19 +348,46 @@ export default function PositionModal({
           {/* below md two buttons fit: with something to save, closing is the ✕'s */}
           <Button variant="secondary" size="lg" className={`max-md:flex-1 max-md:min-h-[44px] ${dirty && hasNext ? "max-md:hidden" : ""}`}
             disabled={saving} onClick={close}>{t("production.planReq.close")}</Button>
-          {hasNext && (
+          {hasNext && !fresh && (
             <Button variant="secondary" size="lg" className={`max-md:flex-auto max-md:!px-2.5 max-md:min-h-[44px] whitespace-nowrap ${dirty ? "" : "max-md:hidden"}`}
               disabled={!dirty || bad || saving} onClick={saveNext}>{t("production.pos.saveNext")}</Button>
           )}
-          <Button size="lg" className="max-md:flex-auto max-md:!px-2.5 max-md:min-h-[44px]" icon={<Save size={14} />} loading={saving}
-            disabled={!dirty || bad} onClick={save}>{t("production.save")}</Button>
+          {/* «today first»: with a next line, saving and moving on is the main
+              button — a list of facts is typed in one run; Save alone stays beside it */}
+          <Button size="lg" variant={fresh && hasNext ? "secondary" : undefined}
+            className="max-md:flex-auto max-md:!px-2.5 max-md:min-h-[44px]"
+            icon={fresh && hasNext ? undefined : <Save size={14} />} loading={fresh ? saving && !nexting : saving}
+            disabled={!dirty || bad || (fresh && saving && nexting)} onClick={save}>{t("production.save")}</Button>
+          {hasNext && fresh && (
+            <Button size="lg" className={`max-md:flex-auto max-md:!px-2.5 max-md:min-h-[44px] whitespace-nowrap ${dirty ? "" : "max-md:hidden"}`}
+              icon={<Save size={14} />} loading={saving && nexting}
+              disabled={!dirty || bad || (saving && !nexting)} onClick={saveNext}>{t("production.pos.saveNext")}</Button>
+          )}
         </div>
       )}
     >
       <div className="grid flex-1 md:grid-cols-[256px_minmax(0,1fr)]">
         <section className="min-w-0 px-5 py-5 border-t md:border-t-0 md:border-r max-md:order-2"
           style={{ background: "var(--bg-inner)", borderColor: "var(--border)" }}>
-          <PartHead title={t("production.pos.catalog")} />
+          <PartHead title={t("production.pos.catalog")} note={fresh && canCat && !catKeys.some(badKey) && (
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditing((v) => !v)}
+              icon={editing ? <Check size={12} /> : <Pencil size={12} />}>
+              {t(editing ? "production.pos.editDone" : "production.pos.edit")}
+            </Button>
+          )} />
+          {!catOpen ? (
+            <dl className="space-y-2.5 text-[13px]">
+              {catLine(t("production.col.wc"), d.work_center
+                ? <span className="inline-flex items-center gap-1.5"><span className="font-mono">{d.work_center}</span>{d.wc_group && <GroupBadge group={d.wc_group} />}</span>
+                : "—")}
+              {catLine(t("production.col.op"), asText(d.op).trim() || "—")}
+              {showUom && catLine(t("production.col.uom"), d.uom ? uomLabel(d.uom) : "—")}
+              {catLine(t("production.pos.laborPer").replace("{u}", perUnit), labor == null ? "—" : fmt(labor, 2))}
+              {containers.length > 0 && (caps.length === 0
+                ? catLine(t("production.pos.boxes"), "—")
+                : caps.map((c) => <div key={c.key}>{catLine(c.label, `${fmt(c.cap, 2)}${unit ? ` ${unit}` : ""}`)}</div>))}
+            </dl>
+          ) : (
           <div className="grid grid-cols-2 gap-x-2.5 gap-y-3">
             <div className="col-span-2">
               <Field label={t("production.col.name")}>
@@ -357,23 +436,60 @@ export default function PositionModal({
                 {text("labor_time", { inputMode: "decimal", "aria-label": t("production.col.laborHint") })}
               </Field>
             </div>
+            {/* «today first»: a container's capacity is the catalog's, so it is
+                typed here — the day's column only says how many the plan needs */}
+            {fresh && containers.length > 0 && (
+              <div className="col-span-2 pt-3 space-y-2" style={{ borderTop: "1px solid var(--border)" }}>
+                <p className="text-xs" style={muted}>{t("production.pos.boxes")} · {t("production.pos.perBox").replace("{u}", perUnit)}</p>
+                {containers.map((c) => (
+                  <label key={c.key} className="flex items-center gap-2.5">
+                    <span className="flex-1 min-w-0 text-[13px] leading-tight [overflow-wrap:anywhere]" style={{ color: "var(--text-2)" }}>{c.label}</span>
+                    <input value={shown(c.key)} inputMode="decimal" placeholder="—" disabled={!can.caps || saving}
+                      aria-label={`${c.label} — ${t("production.pos.boxCap")}`} aria-invalid={badKey(c.key) || undefined}
+                      onChange={(e) => set(c.key)(e.target.value)}
+                      className={`${inputCls} !w-24 text-right tabular-nums`} style={box(badKey(c.key), CARD)} />
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
+          )}
           {catalogNote && <p className="mt-3.5 text-xs leading-relaxed" style={muted}>{catalogNote}</p>}
         </section>
 
         <div className="min-w-0 px-5 md:px-6 pt-4 pb-5">
+          {emptyClosed ? (
+          // «today first»: nothing was recorded and nothing can be — one
+          // sentence instead of three empty boxes and a row of dashes
+          <section aria-label={t("production.pos.day")} className="max-w-md py-4 md:py-8">
+            <h3 className="text-base font-semibold leading-snug" style={{ color: "var(--text-1)" }}>
+              {t("production.pos.emptyDay.title").replace("{d}", dayLabel)}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>{t("production.pos.emptyDay.text")}</p>
+            {row.people != null && row.work_center && (
+              <p className="mt-2 text-sm leading-relaxed" style={muted}>
+                {t("production.pos.emptyDay.people").replace("{n}", fmt(row.people, 1)).replace("{wc}", row.work_center)}
+              </p>
+            )}
+          </section>
+          ) : (<>
           <section aria-label={t("production.pos.day")}>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-3.5 gap-y-3">
-              <DayCol label={t("production.pos.plan")} aside={source} below={(planBelow || change) && <>{planBelow}{change}</>}>
+              {/* «today first»: the switch stands UNDER the plan it answers for */}
+              <DayCol label={t("production.pos.plan")} aside={fresh ? null : source}
+                below={(planBelow || change || (fresh && source)) && <>{planBelow}{fresh && source && <div>{source}</div>}{change}</>}>
                 <BigQty value={can.plan ? shown("plan") : plan == null ? "" : fmt(plan, 2)} unit={unit} readOnly={!can.plan || saving}
+                  plain={fresh && !can.plan}
                   lock={row.sap_locked} title={planTitle} bad={badKey("plan")} aria={t("production.pos.plan")} onChange={set("plan")} />
               </DayCol>
               <DayCol label={t("production.pos.fact")} below={sapLine(fact, sap.fact, false)}>
                 <BigQty inputRef={factRef} value={can.fact ? shown("fact") : fact == null ? "" : fmt(fact, 2)} unit={unit}
+                  plain={fresh && !can.fact}
                   readOnly={!can.fact || saving} bad={badKey("fact")} aria={t("production.pos.fact")} onChange={set("fact")} />
               </DayCol>
               <DayCol label={t(left < 0 ? "production.pos.over" : "production.pos.left")}
-                below={left === 0 && plan > 0 ? t("production.pos.met") : null}
+                below={left === 0 && plan > 0 ? t("production.pos.met")
+                  : fresh && plan != null ? t("production.pos.ofPlan").replace("{n}", fmt(plan, 2)) : null}
                 className="max-md:col-span-2 max-md:flex max-md:items-baseline max-md:gap-3">
                 <div className="md:h-12 md:pt-2.5 flex items-baseline gap-1.5 whitespace-nowrap" aria-live="polite">
                   <span className="text-[30px] leading-none font-semibold tracking-tight tabular-nums"
@@ -397,11 +513,12 @@ export default function PositionModal({
               )}
             </div>
 
-            <dl className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 mt-4 pt-4" style={{ borderTop: "1px solid var(--border)" }}>
+            <dl className={`grid ${fresh ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3 sm:grid-cols-5"} gap-2.5 mt-4 pt-4`} style={{ borderTop: "1px solid var(--border)" }}>
               {work.map(([label, v, dec, u]) => (
-                <div key={label} className="min-w-0">
+                // «today first»: a full label on two lines must not push its figure below the others
+                <div key={label} className={`min-w-0 ${fresh ? "flex flex-col" : ""}`}>
                   <dt className="text-xs" style={muted}>{label}</dt>
-                  <dd className="mt-0.5 text-[15px] font-semibold tabular-nums whitespace-nowrap"
+                  <dd className={`${fresh ? "mt-auto pt-0.5" : "mt-0.5"} text-[15px] font-semibold tabular-nums whitespace-nowrap`}
                     style={v == null ? { color: "var(--text-4)" } : undefined}>
                     {fmt(v, dec)}{v != null && u && <span className="text-xs font-normal" style={muted}> {u}</span>}
                   </dd>
@@ -410,7 +527,23 @@ export default function PositionModal({
             </dl>
           </section>
 
-          {containers.length > 0 && (
+          {/* «today first»: what the plan needs, as one sentence */}
+          {fresh && containers.length > 0 && (
+            <p className="mt-4 pt-4 text-[13px] leading-relaxed" style={{ borderTop: "1px solid var(--border)", color: "var(--text-2)" }}>
+              <span style={muted}>{t("production.pos.boxesFor")}: </span>
+              {caps.length === 0 ? <span style={muted}>{t("production.pos.boxesNone")}</span>
+                : plan == null ? <span style={muted}>—</span>
+                : caps.map((c, i) => (
+                  <span key={c.key}>
+                    {i > 0 && <span style={muted}> · </span>}
+                    <b className="tabular-nums" style={{ color: "var(--text-1)" }}>{fmt(countOf(plan, c.cap), 0)} {t("production.pos.pcs")}</b>
+                    {" "}{c.label}
+                    <span style={muted}> ({t("production.pos.boxEach").replace("{n}", fmt(c.cap, 2)).replace("{u}", perUnit)})</span>
+                  </span>
+                ))}
+            </p>
+          )}
+          {!fresh && containers.length > 0 && (
           <section className="mt-4 pt-4" style={{ borderTop: "1px solid var(--border)" }}>
             <PartHead title={t("production.pos.boxes")}
               note={t("production.pos.perBox").replace("{u}", unit || t("production.pos.unit"))} />
@@ -441,6 +574,7 @@ export default function PositionModal({
             </div>
           </section>
           )}
+          </>)}
         </div>
       </div>
 

@@ -42,7 +42,7 @@ import { useFactory, inFactory } from "../context/FactoryContext";
 import { useFactorySection } from "../components/ui/FactorySelect";
 import { useTranslit } from "../utils/transliterate";
 import { CATEGORY_COLORS } from "../utils/chartPalette";
-import { GREEN, AMBER, RED, vypColor, vypTone, loadColor } from "../utils/statusBands";
+import { GREEN, AMBER, RED, vypColor, vypTone, loadColor, loadTone } from "../utils/statusBands";
 // The bands these colours are judged by are an admin setting now, edited on
 // «Smena hisoboti». This page paints them, so it subscribes: the helpers above
 // answer from module state, and without the subscription this page would go on
@@ -54,6 +54,7 @@ import { cellLabel } from "../utils/cellName";
 import StaffingProofModal from "../components/production/StaffingProofModal";
 import HourlyContainers from "../components/production/HourlyContainers";
 import PositionModal from "../components/production/PositionModal";
+import DayTiles from "../components/production/DayTiles";
 import { PlanRequestButton, PlanRequestCell, PlanRequestModal } from "../components/production/PlanRequest";
 import { diffOf, pctInk, pctText, refusal } from "../components/production/planRequestUtil";
 import PriorityOrderModal, { teamKeyOf } from "../components/production/PriorityOrderModal";
@@ -121,6 +122,8 @@ const XL_WARN = "#a16207";
 // A «SAP» column number that differs from the row's ПЛАН/ФАКТ (light --status-bad).
 const XL_BAD = "#b91c1c";
 const XL_DASH = { t: "—", m: true };
+// No remembered rows — one shared empty set, so «nothing kept» is one identity.
+const NO_IDS = new Set();
 const ddmmyyyy = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y}`; };
 // The page scope's shift filter — the platform runs two shifts and
 // `Manager.shift` holds nothing else, so the control offers the same three
@@ -1574,6 +1577,13 @@ export default function Production() {
   // write in the window is their own `can…` below.
   const nineOpen = useOpenFrom(NINE_FROM);
   const nineLayout = nineOpen || auth?.role === "admin";
+  // «Today first» (2026-12-28) — the ADMINS' alone for now: the day in four
+  // tiles, the teams as a strip that filters, the positions cut to the day's
+  // own lines behind one switch, the toolbar's actions in one ⋮, and the
+  // product window read as a summary first. A layout, like the nine columns:
+  // it decides what is drawn, never what anybody may write. Every other role
+  // keeps the page exactly as it was.
+  const dayFirst = auth?.role === "admin";
   // Subscribes this page to the admin's bands (see the import's note).
   useStatusBands();
   const { t, lang } = useLang();
@@ -1617,6 +1627,11 @@ export default function Production() {
   // table controls: free-text search (Сап код + Наименование), Команда multi-select, sort
   const [search, setSearch] = usePersistentState("production_search", "");
   const [wcSel, setWcSel] = usePersistentState("production_wc_filter", []); // [] = all teams
+  // «Today first»: which lines the positions table lists — the day's own
+  // (planned, or with something recorded), the planned ones still without a
+  // fact, or the whole catalog. Kept per device like the other table controls.
+  const [posScopeSaved, setPosScope] = usePersistentState("production_pos_scope", "today"); // today | report | all
+  const posTop = useRef(null);   // the positions card's top — where «show these lines» lands
   const [sort, setSort] = usePersistentState("production_sort", { key: null, dir: "asc" }); // 3-state cycle: asc → desc → off
   const [exporting, setExporting] = useState(false);
   const [staffingSaved, setStaffingSaved] = useState(false); // «Saqlandi» flash on the people tab
@@ -2751,11 +2766,11 @@ export default function Production() {
   // decimal point (the catalog form's own convention), and a line carrying no
   // labor time (has_labor false) can never be a numeric match — nothing is
   // "0 minutes" here, it is simply unset.
-  const viewRows = useMemo(() => {
+  const baseRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const qNum = q === "" ? NaN : Number(q.replace(",", "."));
     const laborQ = Number.isFinite(qNum) ? qNum : null;
-    let out = rows.filter((r) =>
+    return rows.filter((r) =>
       (!q
         || String(r.sap_code).toLowerCase().includes(q)
         || String(r.name ?? "").toLowerCase().includes(q)
@@ -2763,6 +2778,48 @@ export default function Production() {
             && Math.abs(Number(r.labor_time) - laborQ) < 1e-9)) &&
       (!wcSel.length || inWcSel(r))
     );
+  }, [rows, search, wcSel]);
+  // «Today first» — the three lists the positions table offers (`posScope`).
+  // A line is the DAY's when it is planned or anything stands on it: a plan or
+  // a fact as the row shows them (`shownQty` — a typed 0 is an answer), or a
+  // number of SAP's. It still owes a FACT while it is planned and none is
+  // typed. The whole catalog is the third list, and the only one everybody
+  // outside this layout has.
+  const qtyOf = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+  const isPlanned = (r) => (qtyOf(shownQty(r, "plan")) ?? 0) > 0;
+  const inToday = (r) => isPlanned(r) || qtyOf(shownQty(r, "actual")) != null
+    || (qtyOf(r.sap_plan_qty) ?? 0) > 0 || (qtyOf(r.sap_actual_qty) ?? 0) > 0;
+  const owesFact = (r) => isPlanned(r) && qtyOf(shownQty(r, "actual")) == null;
+  const posScope = !dayFirst ? "all" : ["report", "all"].includes(posScopeSaved) ? posScopeSaved : "today";
+  const scopeTest = posScope === "today" ? inToday : posScope === "report" ? owesFact : null;
+  // …counted over what the search and the Команда filter leave, so a number on
+  // the switch is the number of rows a press on it lists.
+  const scopeCount = useMemo(() => ({
+    today: baseRows.filter(inToday).length, report: baseRows.filter(owesFact).length, all: baseRows.length,
+  }), [baseRows, typedOnly]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // The unit's own two counts, whatever is filtered: the fourth tile's.
+  const factDebt = useMemo(() => ({
+    count: rows.filter(owesFact).length, of: rows.filter(isPlanned).length,
+  }), [rows, typedOnly]);       // eslint-disable-line react-hooks/exhaustive-deps
+  // A line STAYS in the list it was read in: a fact typed under «no fact»
+  // would otherwise pull its own row out from under the cursor, and «Saqlash
+  // va keyingisi» would lose its place. What a list has shown is remembered
+  // until the list, the day or the unit changes — keyed by the DATA's own day,
+  // since the rows on screen are the previous day's while the next one loads.
+  // Kept as state adjusted while rendering (React's own pattern for «what the
+  // last render showed»): the guard below is false again on the very next pass.
+  const [kept, setKept] = useState({ key: "", ids: NO_IDS });
+  const scopeKey = `${posScope}|${data?.date ?? ""}|${data?.manager_id ?? ""}`;
+  const scopeIds = useMemo(
+    () => (scopeTest ? rows.filter((r) => r.id != null && scopeTest(r)).map((r) => r.id) : []),
+    [rows, scopeKey, typedOnly],   // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const keptIds = kept.key === scopeKey ? kept.ids : NO_IDS;
+  if (scopeTest ? (kept.key !== scopeKey || scopeIds.some((id) => !keptIds.has(id))) : kept.key !== "") {
+    setKept(scopeTest ? { key: scopeKey, ids: new Set([...keptIds, ...scopeIds]) } : { key: "", ids: NO_IDS });
+  }
+  const viewRows = useMemo(() => {
+    let out = scopeTest ? baseRows.filter((r) => scopeTest(r) || keptIds.has(r.id)) : baseRows;
     if (sort.key) {
       const dir = sort.dir === "asc" ? 1 : -1;
       out = [...out].sort((a, b) => {
@@ -2777,7 +2834,7 @@ export default function Production() {
       });
     }
     return out;
-  }, [rows, search, wcSel, sort, typedOnly]);
+  }, [baseRows, scopeKey, keptIds, sort, typedOnly]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // «№» inside a Команда (2026-11-12, the operator: «by choosing a team it
   // should start from 1 for every team»). Each line's place among its OWN
@@ -3206,7 +3263,14 @@ export default function Production() {
         // the centre, a fraction of a person (integers print unchanged).
         return <td key={key} className="px-3 py-2 text-center tabular-nums">{fmt(r.people, NUM_DEC.people)}</td>;
       case "vyp":
-        return <td key={key} className="px-3 py-2 text-center"><VypCell value={vyp} /></td>;
+        // «Today first»: a fact nobody has typed is not a red 0% — the window
+        // and a leader's card already say so in words; the table says «—».
+        return (
+          <td key={key} className="px-3 py-2 text-center"
+            title={dayFirst && vyp != null && shownQty(r, "actual") == null ? t("production.pos.noFact") : undefined}>
+            <VypCell value={dayFirst && shownQty(r, "actual") == null ? null : vyp} />
+          </td>
+        );
       // QtyCell IS the <td> — the spreadsheet editor fills the cell, so the cell
       // has to be what owns it (padding box, borders and all).
       // A row the upload does not fill says so ON the cell: the number stands
@@ -4076,6 +4140,79 @@ export default function Production() {
       })}
     </ul>
   );
+  // «Today first»: a team as a small TILE that filters the positions table —
+  // its load, its bar, its people against the staffing list. A pressed tile is
+  // the Команда filter's own pick (`wcSel`), so the filter's chip and the tile
+  // say one thing; pressed again, the pick is gone. A filter never navigates,
+  // so the code is a plain chip here (the cell's page stays one press away in
+  // the two other views). An ORPHAN letter has nothing to filter and stays a
+  // still tile. The people keep the page's vocabulary: gold = typed, muted
+  // with a «*» = not typed. The pencil is the staffing dialog's, as before.
+  const teamTile = ({ w, g }) => {
+    const key = g ? gKey(w.work_center, g.group) : w.work_center;
+    const hue = wcColor(w.work_center);
+    const title = g ? groupTitle(t, g, tl) : wcTitle(w.work_center);
+    const chip = (
+      <span className="flex items-center gap-1.5 min-w-0">
+        <span className="font-mono text-[13px] font-bold px-1.5 py-0.5 rounded-md" title={title}
+          style={{ background: hexToRgba(hue, 0.16), color: hue, border: `1px solid ${hexToRgba(hue, 0.3)}` }}>{w.work_center}</span>
+        {g && <GroupBadge group={g.group} tone={g.orphan ? "warn" : "neutral"} title={title} />}
+      </span>
+    );
+    if (g?.orphan) {
+      return (
+        <div key={key} className="rounded-xl p-2.5" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
+          {chip}
+          <span className="block mt-2 text-xs truncate" title={t("production.group.orphan")}
+            style={{ color: "var(--text-3)" }}>{t("production.group.orphan")}</span>
+        </div>
+      );
+    }
+    const load = g ? g.load : w.load;
+    const people = g ? g.people : w.people;
+    const typed = g ? !!g.people_overridden : typedCentre(w);
+    const on = wcSel.includes(key);
+    const tone = loadTone(load);
+    return (
+      <div key={key} className="relative rounded-xl"
+        style={{ background: on ? "var(--bg-accent)" : "var(--bg-inner)", border: `1px solid ${on ? "var(--brand)" : "var(--border)"}` }}>
+        <button type="button" aria-pressed={on} title={t("production.day.teamPick")}
+          onClick={() => setWcSel(on ? wcSel.filter((k) => k !== key) : [key])}
+          className="block w-full text-left rounded-xl p-2.5">
+          <span className="flex items-center justify-between gap-2 mb-2">
+            {chip}
+            <span className="text-sm font-bold tabular-nums" style={{ color: tone ? `var(--status-${tone})` : "var(--text-3)" }}>{pct(load)}</span>
+          </span>
+          <Bar value={load} color={loadColor(load)} height={5} track="var(--bg-card)" />
+          <span className="block mt-2 pr-7 text-xs tabular-nums truncate" style={{ color: "var(--text-3)" }}
+            title={`${t("production.oSoni")} / ${t("production.shtatka")} · ${laborHoursText(g ? g.total_labor : w.total_labor, people, t, fmt)}`}>
+            <b style={{ color: typed ? "var(--brand-text)" : "var(--text-3)" }}>
+              {fmt(people, g ? 1 : 0)}{!typed && people != null && <sup>*</sup>}
+            </b>
+            {" / "}{fmt(w.shtatka, 0)} {t("production.day.persons")}
+          </span>
+        </button>
+        {canEditStaffing && (
+          <Button variant="ghost" size="sm" icon={<Pencil size={13} />} onClick={() => startWcEdit(w)}
+            title={t("production.editManually")} aria-label={`${t("production.editManually")}: ${w.work_center}`}
+            className="!absolute right-1 bottom-1 !px-1.5" />
+        )}
+      </div>
+    );
+  };
+  // The fourth tile: cut the table to the planned lines with no fact — over
+  // the whole unit, so a search or a Команда pick that would hide some of the
+  // lines the tile counted is dropped — and bring the table up. Pressed again,
+  // the day's own lines come back.
+  const showFactDebt = () => {
+    const on = posScope === "report" && !wcSel.length && !search.trim();
+    setPosScope(on ? "today" : "report");
+    if (on) return;
+    setWcSel([]);
+    setSearch("");
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    posTop.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  };
   // The positions toolbar's secondary actions on a PHONE: one ⋮ instead of a
   // second and third row of buttons, and the Excel export quiet in it instead
   // of a big green button (green is a status colour) — md+ keeps its buttons.
@@ -4296,7 +4433,13 @@ export default function Production() {
 
       {/* KPI row — the five tiles everybody has always had, unchanged. Below
           md a two-column grid, completion across the top: five tiles one per
-          row were a screen and a half for five numbers on a narrow phone. */}
+          row were a screen and a half for five numbers on a narrow phone.
+          «Today first» (the admins' for now) says the same day in four. */}
+      {dayFirst ? (
+        <DayTiles loading={loading} totals={totals} sap={showSapKpi} star={peopleUntyped > 0}
+          noFact={factDebt} noFactOn={posScope === "report" && !wcSel.length && !search.trim()}
+          onNoFact={showFactDebt} fmt={fmt} pct={pct} />
+      ) : (
       <div className="flex flex-wrap gap-3 mb-4 max-md:grid max-md:grid-cols-2">
         {loading ? Array.from({ length: 5 }).map((_, i) => (
           <div key={`kpi-sk-${i}`} className={`rounded-2xl px-4 py-3.5 flex-1 min-w-[150px] max-md:min-w-0${i ? "" : " max-md:col-span-2"}`}
@@ -4332,6 +4475,7 @@ export default function Production() {
           </>)}
         </>)}
       </div>
+      )}
 
       {/* The two SAP twins on a line of their own (admins and shift managers).
           A grid of five equal tracks, the width the row above gives each
@@ -4341,7 +4485,7 @@ export default function Production() {
           at which the row above stops wrapping (5 × 150px + gaps); below it
           this row wraps exactly as that one does. Measured on the column's own
           width (@container), not the screen. */}
-      {showSapKpi && (
+      {showSapKpi && !dayFirst && (
         <div className="@container mb-4">
           <div className="flex flex-wrap gap-3 @min-[50rem]:grid @min-[50rem]:grid-cols-5">
             {loading ? [0, 1].map((i) => (
@@ -4432,7 +4576,9 @@ export default function Production() {
       <div className="rounded-2xl overflow-hidden mb-4" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
         <SectionHead icon={Users} title={t("production.teams")} right={
           <span className="flex items-center gap-3">
-            <span className="text-[11px] hidden sm:inline" style={{ color: "var(--text-4)" }}>{loading ? "" : `${teamCards.filter(({ g }) => !g?.orphan).length} ${t("production.unitsCount")}`}</span>
+            {dayFirst && teamsView === "load"
+              ? <span className="text-xs hidden md:inline" style={{ color: "var(--text-3)" }}>{t("production.day.teamsHint")}</span>
+              : <span className="text-[11px] hidden sm:inline" style={{ color: "var(--text-4)" }}>{loading ? "" : `${teamCards.filter(({ g }) => !g?.orphan).length} ${t("production.unitsCount")}`}</span>}
             <SegmentedToggle size={phone ? "lg" : "sm"} value={teamsView} onChange={setTeamsView}
               options={[["load", t("production.teams.load")], ["containers", t("production.teams.containers")],
                 ...(showHourly ? [["hourly", t("production.teams.hourly")]] : [])]} />
@@ -4459,7 +4605,9 @@ export default function Production() {
               }} />
           </div>
         ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-3">
+        <div className={dayFirst && teamsView === "load"
+          ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 p-3"
+          : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-3"}>
           {loading && Array.from({ length: 6 }).map((_, i) => (
             <div key={`wc-sk-${i}`} className="rounded-xl p-3" style={{ background: "var(--bg-inner)", border: "1px solid var(--border)" }}>
               <div className="flex items-center justify-between mb-2">
@@ -4505,7 +4653,8 @@ export default function Production() {
               )}
             </div>
           ))}
-          {!loading && teamsView === "load" && teamCards.map(({ w, g }) => {
+          {!loading && teamsView === "load" && dayFirst && teamCards.map(teamTile)}
+          {!loading && teamsView === "load" && !dayFirst && teamCards.map(({ w, g }) => {
             if (g) {
               // One group of a work centre typed per group: its own load, its own
               // people (a typed pin gold, an untyped share muted and starred) and
@@ -4695,10 +4844,17 @@ export default function Production() {
       </div>
 
       {/* main table */}
+      {dayFirst && <div ref={posTop} className="scroll-mt-3" />}
       <TableCard
         className="mb-4"
         icon={Boxes}
         title={t("production.positions")}
+        // «Today first»: what the switch left out is said UNDER the list.
+        footer={dayFirst && !loading && scopeTest && baseRows.length > viewRows.length ? (
+          <p className="text-xs" style={{ color: "var(--text-3)" }}>
+            {t("production.day.foot").replace("{n}", String(baseRows.length - viewRows.length))}
+          </p>
+        ) : undefined}
         mobile={posCards}
         mobileUntil="md"
         mobileMaxHeight="none"
@@ -4707,6 +4863,8 @@ export default function Production() {
             <span className="text-[11px] max-md:text-xs tabular-nums whitespace-nowrap max-md:text-[var(--text-3)]" style={phone ? undefined : { color: "var(--text-4)" }}>
               {loading ? "" : viewRows.length === rows.length ? `${rows.length} SKU` : `${viewRows.length} / ${rows.length}`}
             </span>
+            {/* «Today first» keeps the export in the toolbar's ⋮ */}
+            {!dayFirst && (
             <Button
               size="lg"
               variant="success"
@@ -4719,10 +4877,26 @@ export default function Production() {
             >
               {t("production.exportExcel")}
             </Button>
+            )}
           </div>
         }
         toolbar={!loading && (
           <>
+            {/* «Today first»: the day's lines · those still without a fact ·
+                the whole catalog. Each count keeps its width, so a fact typed
+                under it moves nothing on the bar. */}
+            {dayFirst && (
+              <SegmentedToggle value={posScope} onChange={setPosScope} fill={phone} className="max-md:w-full"
+                options={["today", "report", "all"].map((k) => ({
+                  value: k, title: t(`production.day.scope.${k}Hint`),
+                  label: (
+                    <>
+                      {t(`production.day.scope.${k}`)}
+                      <span className="inline-block min-w-[2ch] ml-1.5 tabular-nums font-normal opacity-80">{scopeCount[k]}</span>
+                    </>
+                  ),
+                }))} />
+            )}
             <SearchInput
               value={search}
               onChange={setSearch}
@@ -4746,7 +4920,7 @@ export default function Production() {
                 className="!w-[38px] !h-[38px] !border-[var(--border)] !bg-[var(--bg-inner)]"
               />
             )}
-            {canAddLine && (
+            {canAddLine && !dayFirst && (
               <Button
                 size="lg"
                 className="flex-1 sm:flex-none whitespace-nowrap max-md:hidden"
@@ -4759,7 +4933,7 @@ export default function Production() {
             {/* «Kechagi tartib»: copies the last earlier day's «Navbat» onto
                 today, on a press only. Asks first when today already has an
                 order, because the copy replaces it. */}
-            {dayOpen && rows.length > 0 && (
+            {dayOpen && rows.length > 0 && !dayFirst && (
               <Button
                 size="lg"
                 variant="secondary"
@@ -4770,7 +4944,7 @@ export default function Production() {
                 {t("production.priority.order")}
               </Button>
             )}
-            {dayOpen && rows.length > 0 && (
+            {dayOpen && rows.length > 0 && !dayFirst && (
               <Button
                 size="lg"
                 variant="secondary"
@@ -4788,7 +4962,7 @@ export default function Production() {
               </Button>
             )}
             {/* «Reja o'zgarishlari» — every unit's changes and the report. */}
-            {reqPage && (
+            {reqPage && !dayFirst && (
               <Button
                 size="lg"
                 variant="secondary"
@@ -4826,6 +5000,15 @@ export default function Production() {
               hidden={colCfg.hidden}
               onChange={onColsChange}
             />
+            {/* «Today first»: the toolbar's actions are ONE ⋮ at every width —
+                add, order, yesterday's order, plan changes, Excel. */}
+            {dayFirst && !phone && (
+              <ActionMenu
+                items={posMenu}
+                label={`${F.actions}: ${t("production.positions")}`}
+                className="!w-[38px] !h-[38px] !border-[var(--border)] !bg-[var(--bg-inner)]"
+              />
+            )}
           </>
         )}
       >
@@ -4865,7 +5048,16 @@ export default function Production() {
               ))}
               {!loading && viewRows.length === 0 && (
                 <tr><td colSpan={colCount} className="px-3 py-8 text-center" style={{ color: "var(--text-4)" }}>
-                  {rows.length === 0 ? t("production.noDataForDate") : t("production.noMatch")}
+                  {rows.length === 0 ? t("production.noDataForDate")
+                    // the switch is what emptied the list: say so, and offer the way out
+                    : scopeTest && baseRows.length > 0 ? (
+                      <span className="inline-flex flex-wrap items-center justify-center gap-3" style={{ color: "var(--text-3)" }}>
+                        {t(`production.day.empty.${posScope}`)}
+                        <Button variant="secondary" onClick={() => setPosScope(posScope === "report" ? "today" : "all")}>
+                          {t(`production.day.scope.${posScope === "report" ? "today" : "all"}`)}
+                        </Button>
+                      </span>
+                    ) : t("production.noMatch")}
                 </td></tr>
               )}
               {!loading && viewRows.map((r, i) => {
@@ -5376,7 +5568,7 @@ export default function Production() {
         const req = reqShown(r);
         const label = `${r.sap_code || ""}${r.name ? (r.sap_code ? " — " : "") + r.name : ""}`;
         return (
-          <PositionModal row={r} seed={posSeed(r)} fmt={fmt}
+          <PositionModal row={r} seed={posSeed(r)} fmt={fmt} fresh={dayFirst} closed={!dayOpen}
             containers={!containerRole ? []
               : CONTAINERS.map((c) => ({ key: c.field, label: t(`production.cont.${c.id}`) }))}
             countOf={(plan, cap) => containerCount({ plan_qty: plan, cap }, "cap")}

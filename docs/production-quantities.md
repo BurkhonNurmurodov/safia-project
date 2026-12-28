@@ -2028,3 +2028,86 @@ yashik soni») had been dropped from an admin's file — now 60, held by
 
 Known cost, said to the operator: filling capacities or phases for many products
 is slower in a window than down a column — show those columns for that job.
+
+## «Today first» — the admins' layout of «Zagruzka fayli», 2026-12-28 (`dayFirst`)
+
+The page was reported as «too complex to use», its table as holding «too much
+data». The operator had the answer drawn first (a design canvas, shown to
+Nozimjon on 24 December), then on 28 December: «Apply the new UI only for
+admins for now.» So this is a LAYOUT behind one flag, `dayFirst` in
+`pages/Production.jsx` — `auth?.role === "admin"`, nothing else. Like the nine
+columns it decides what is drawn and never what anybody may write; every other
+role's page and product window are exactly what they were. Opening it to more
+roles is that one line (the nine columns went the same way: admins first, then
+a date — `NINE_FROM`).
+
+What an admin sees instead:
+
+- **Four tiles for the seven** (`components/production/DayTiles.jsx`, built on
+  `StatTile` + `Meter`). «Bajarish» with the minutes done / planned under it,
+  «O'rtacha yuklanish», «Ishdagi odamlar» against the staffing list
+  (`totals.total_shtatka`, with the places not filled), and «Fakt
+  kiritilmagan» — the planned lines nobody typed a fact for, of the planned
+  ones. SAP's own completion and load are a line under the tile they are read
+  against (only where the file gave one) — the two SAP twins have no row of
+  their own. A day with no planned minutes reads «—» for completion, not the
+  engine's 0 ÷ 0 painted red. The «*» for an untyped headcount and its
+  sentence under the row are unchanged. Below 2xl a tile's unit is the
+  figure's second line, in all four, so the bars stay on one line.
+- **The fourth tile is a way in.** A press cuts the table to those lines over
+  the WHOLE unit — the search and the Команда pick are dropped, since they
+  could hide lines the tile counted — and brings the table up (`showFactDebt`);
+  pressed again, the day's lines come back.
+- **«Jamoalar» · «Yuklama» is a strip of small tiles** (`teamTile`): code,
+  load, bar, people / staffing. A tile is a FILTER — pressed, it is the Команда
+  filter's own pick (`wcSel`), so the filter's chip and the tile say one thing.
+  A filter never navigates, so the code is a plain chip there (the cell's page
+  stays linked in «Konteynerlar» and «Soatlik»); an orphan letter is a still
+  tile; the pencil still opens the staffing dialog. Typed people stay gold, an
+  untyped figure muted with «*».
+- **The positions table lists the day, not the catalog** — a switch «Shu kun ·
+  Faktsiz · Hammasi» (`posScope`, kept per device as `production_pos_scope`,
+  «Shu kun» first). A line is the DAY's when it is planned or anything stands
+  on it: a plan or a fact as the row shows them (`shownQty`, a typed 0 is an
+  answer) or a number of SAP's (`inToday`); it owes a fact while it is planned
+  and none is typed (`owesFact`). Each count on the switch is what a press
+  lists (after the search and the Команда filter), in a fixed width. What the
+  switch leaves out is said UNDER the list («Katalogning yana N ta qatori
+  «Hammasi» ostida»), and a list the switch emptied says so with the button
+  out.
+- **A line stays in the list it was read in.** A fact typed under «Faktsiz»
+  would pull its own row out from under the cursor and «Saqlash va keyingisi»
+  would lose its place, so what a list has shown is remembered (`kept`, state
+  adjusted while rendering) until the list, the day or the unit changes; the
+  count on the switch still falls at once. Keyed by the DATA's day, not the
+  picked one — the rows on screen are the previous day's while the next loads.
+- **One ⋮ for the toolbar's actions at every width** — «Qo'shish», «Navbatni
+  tartiblash», «Kechagi tartib», «Reja o'zgarishlari», Excel (`posMenu`, the
+  menu a phone already had). The green Excel button is gone for admins: green
+  is a status colour. **The Excel is still the table on screen** — under «Shu
+  kun» it holds the day's lines; «Hammasi» gives the whole form.
+- **«Bajarish %» of a line with no fact typed is «—»**, not a red 0% — what the
+  product window and a leader's card already said.
+- **The product window, read calmer** (`PositionModal` `fresh`, `closed`): the
+  catalog is a SUMMARY (team, phase, unit, labor time, the capacities in use)
+  until «Tahrirlash» opens the fields, and a container's capacity is typed
+  there, with the catalog it belongs to; the day's column says how many
+  containers the plan needs in one sentence. The «SAP · Qo'lda» switch stands
+  UNDER the plan. A figure that cannot be typed is plain text, never an empty
+  dashed box. The four figures carry their full names («Jamoadagi odamlar»,
+  «Rejadagi mehnat», «Bajarilgan mehnat», «Kun mehnatidagi ulushi»). A closed
+  day wears a «Kun yopilgan» chip, and a line with no plan, no fact and no
+  number of SAP's on it says so in one sentence, with «Saqlanadigan narsa
+  yo'q» beside the buttons. With a next line, «Saqlash va keyingisi» is the
+  main button and «Saqlash» stays beside it. What a save writes, and in what
+  order, is `savePosition`'s — untouched.
+
+Not built: the position CARDS on a phone for anybody but a leader. The canvas
+drew them for a brigadir; admins keep the table on a phone (row selection, bulk
+edit, the columns), as `docs/leader-phone.md` records.
+
+Checked in a browser on the local stack (laptop 1280 / 1440 / 1600, a phone,
+both themes, uz · ru · en): the fourth tile's cut, a fact typed under
+«Faktsiz» keeping its row while the count falls and the cursor landing in the
+next line's ФАКТ, a team tile filtering and lifting, the ⋮, the window's
+summary / fields and a closed day's sentence.
