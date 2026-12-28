@@ -201,3 +201,71 @@ every project in one list.
   projects, one in work) and on a busy one (a running iteration, 38 in work),
   at 1440 · 1280 · 768 · 375, both themes, uz · ru · en — never on the live
   projects.
+
+## The people of a project are tied to Verifix and to their profile (2026-12-28)
+
+The operator: «On Kaizen projects, connect people to their profile and
+verifix.» Until then a person of a project was a name with initials, and the
+name opened «Xodim kartasi»'s name search.
+
+- **What the Kaizen app sends is a NAME** — `{uz, uz_cyr, ru}` on `responsible`,
+  `co_leader`, `orderer`, `supervisor`, `shift_manager` and each of `trackers`;
+  no employee id, no photo. So the tie is made here, in
+  `services/kaizen_people.py`:
+  **name ──fold──▶ ONE Verifix employee ──`vfx_employee_id`──▶ their profile.**
+- **A name ties only when it is exactly ONE employee.** The name is folded with
+  `kelish.worker_key` (script, apostrophes, «o'g'li / qizi», KH · X · H — the
+  platform's one identity for a written name) and looked up in the whole Verifix
+  directory (`people.directory`, every status: a 2024 project names people who
+  have left since). A name written without a patronymic (two words) ties by
+  surname + first name, again only when ONE employee carries them. Two
+  employees under one name tie to NOBODY — the working one is never preferred,
+  that would be a guess (`match` → `exact` · `short` · `namesakes` · `unknown`).
+- **The profile is found through Verifix, never by name**: the standing
+  profiles holding that Verifix id (`equipment_clean_day.profiles_by_vid` —
+  role profiles that have not ended, units not archived). Somebody holding
+  several (a leader who also runs a unit) is drawn with the one that has a
+  photo, then the one whose role matches the field they are most named in
+  (`pick_profile`).
+- **A tie by hand wins** — `kaizen_person_ties` (`KaizenPersonTie`, keyed by the
+  folded name), for a spelling Verifix does not keep and for namesakes. Set and
+  undone on the card (below); the register row is `org.kaizen_person_tied`.
+- **On the page** (`/kaizen`): `GET /api/kaizen/projects` carries `people` —
+  `{name as sent: {id, photo, profile, ver}}`, the TIED people alone
+  (`for_page`, kept 5 minutes per copy). `KaizenPeople` (context) + `useTie`
+  hand it to the two marks every screen draws a person with: **`Face`** — the
+  tied profile's photo, else the Verifix face, else the initials as before;
+  **`Who`** — the name opens `/people/<Verifix id>` straight, an untied name
+  still opens the name search. A viewer who may not open `people` reads inert
+  text (`PersonLink`'s own rule). Two leaders written in one field: the face is
+  the first one's, the joined line still opens the name search.
+- **The Verifix face has a door of its own**, `GET /api/kaizen/photo/{id}`
+  (page key `kaizen`): it serves only ids the page ties (`face_ids`), so it is
+  not a way to anybody else's photo — the «Tibbiy ko'rik» precedent.
+- **The card** `/panel/kaizen` gained «Odamlar: Verifix va profil»
+  (`pages/admin/KaizenPeople.jsx`, `GET /api/admin/kaizen-app/people`): how
+  many named people are tied to Verifix and a profile · to Verifix only · to
+  nothing, and EVERY one who is not fully tied, listed — no match, namesakes,
+  tied by hand, tied with no profile (somebody who leads a project and holds no
+  role on the platform, or has left). An untied row has a picker searching
+  Verifix by name (`…/people/search`, two letters, people who left included);
+  a hand tie has «Uzish». `PUT …/people/tie` `{name, employee_id | null}`
+  refuses a name no project carries (`not_named`) and an id Verifix does not
+  have (`no_employee`). A tie never moves its row: the list is ordered by what
+  needs a hand first, then by name, and a hand-tied row stays in the first part.
+- **Counting is unchanged**: people are still counted, filtered and ranked by
+  the name the Kaizen app sends (`peopleOf`). The tie adds a face and a door,
+  it merges no two spellings and is not written back to the Kaizen app.
+- **Measured on production, 28 Dec** (one report-door read): the 508 projects
+  name 118 people. 116 tie by the whole name, 1 by surname + first name, 1 is
+  in no Verifix record and waits on the card. Of the 117 tied, 113 hold a
+  standing profile; the other 4 are three workers who lead a project without a
+  role on the platform and one brigadir who has left. The candidates of that
+  check were cut by the first letters of surname and first name, so a namesake
+  the cut missed would show as one more «namesakes» row on the card, not as a
+  wrong face.
+- A tie made on the card reaches the page at once in the process that took it
+  and within 5 minutes in any other (`forget`, `TTL_S`).
+- Judged on a local copy shaped like that read (90 projects, 99 people, a
+  planted namesake), light and dark, uz · ru · en, 1440 and 390 — Verifix faces
+  could not be drawn there (no Verifix), profile photos were.

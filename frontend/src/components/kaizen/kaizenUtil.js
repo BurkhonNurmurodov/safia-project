@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { useLang } from "../../context/LangContext";
 import { useTranslit } from "../../utils/transliterate";
 import { CATEGORY_COLORS, FOLD_COLOR } from "../../utils/chartPalette";
@@ -119,5 +120,17 @@ export const peopleOf = (o) => {
   if (n < 2 || cut.some(([, a]) => a.length !== n)) return [o];
   return Array.from({ length: n }, (_, i) => Object.fromEntries(cut.map(([k, a]) => [k, a[i]])));
 };
+
+/** Who each named person IS on the platform — the answer's `people`
+ *  (services/kaizen_people.py): {name as the Kaizen app spells it: {id — their
+ *  Verifix employee id, photo — Verifix holds a face, profile — their profile
+ *  key, ver — that profile's photo version}}. Only the TIED people are in it:
+ *  anybody else is drawn as before, initials and a name that opens the search. */
+export const KaizenPeople = createContext({});
+/** The tie of the ONE person an object names — nothing for a line of several. */
+export function useTie(o) {
+  const people = useContext(KaizenPeople);
+  return o?.uz && !o.uz.includes(",") ? people[o.uz.trim()] : undefined;
+}
 
 export const reasonText = (r, T) => fill(T.reason[r.code] ?? r.code, { n: r.days });

@@ -14,7 +14,7 @@ import Dashboard from "../components/kaizen/Dashboard";
 import { IterationHead, IterationIndex } from "../components/kaizen/Cycle";
 import ProjectList from "../components/kaizen/ProjectList";
 import ProjectModal from "../components/kaizen/ProjectModal";
-import { HEALTH, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf, yearOf } from "../components/kaizen/kaizenUtil";
+import { HEALTH, KaizenPeople, peopleOf, phaseKey, phaseNames, useKaizenNames, viewOf, yearOf } from "../components/kaizen/kaizenUtil";
 import useIsMobile from "../hooks/useIsMobile";
 import { useAuth } from "../context/AuthContext";
 import { fmtAt } from "./admin/VerifixParity";
@@ -40,6 +40,7 @@ const VIEWS = ["panel", "cycle"];
 const MANY = ["shift", "supervisor", "leader", "tracker"];
 const SCOPE = { shift: [], supervisor: [], leader: [], tracker: [], health: [], phase: null, owed: null };
 const HELP = ["overdue", "needs attention"];
+const NOBODY = {};
 const ALL = "__all__";
 // the filters, the search and the status switch belong to the list they were set on
 const fresh = (at) => ({ at, f: SCOPE, q: "", status: "all" });
@@ -183,6 +184,8 @@ export default function Kaizen() {
   }
 
   return (
+    // who each named person is on the platform — their Verifix id, face and profile
+    <KaizenPeople.Provider value={D?.people || NOBODY}>
     <Layout title={T.title}>
       {/* drilled into an iteration: the app bar's back returns to where the reader came from, a cold open to the iterations */}
       {it && <BackButton to="/kaizen?v=cycle" />}
@@ -220,5 +223,6 @@ export default function Kaizen() {
       {open && <ProjectModal p={open} iteration={open.iteration_id ? iterationName(`${open.iteration_id}`) : null} onClose={() => setOpen(null)} T={T} />}
       {toastNode}
     </Layout>
+    </KaizenPeople.Provider>
   );
 }

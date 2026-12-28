@@ -1860,6 +1860,21 @@ class KaizenAppCopy(Base):
     error    = Column(String, nullable=True)                    # the last try's failure code
 
 
+class KaizenPersonTie(Base):
+    """A person of the Kaizen app tied to their Verifix record BY HAND, on the
+    «Kaizen ilovasi» card (services/kaizen_people.py, docs/kaizen.md): the
+    Kaizen app sends a name and no id, so a name Verifix spells differently —
+    or shares between two people — is settled here once. Keyed by the folded
+    name (`kelish.worker_key`); it wins over the automatic match."""
+    __tablename__ = "kaizen_person_ties"
+
+    name_key    = Column(String(240), primary_key=True)
+    name        = Column(String(240), nullable=False)           # as the Kaizen app spells it
+    employee_id = Column(String(32), nullable=False)            # Verifix employee id
+    set_by_name = Column(String(200), nullable=True)
+    set_at      = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class QualityComplaint(Base):
     """One non-conformance / complaint from the quality register (tab «для
     свода» of the QA workbook). Wipe-and-reload on every admin refresh, like

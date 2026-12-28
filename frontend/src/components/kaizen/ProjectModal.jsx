@@ -2,10 +2,9 @@ import { ExternalLink } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import { Meter, SplitBar, SplitLegend } from "../ui/Meter";
-import { PersonLink } from "../people/peopleUtil";
 import { openExternal } from "../../utils/openLink";
-import { Face, Verdict } from "./marks";
-import { day, healthOf, oneName, phaseHue, phaseNames, phaseShare, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
+import { Face, Verdict, Who } from "./marks";
+import { day, healthOf, phaseHue, phaseNames, phaseShare, reasonText, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
 const cap = "text-xs";
@@ -13,7 +12,7 @@ const cap = "text-xs";
 /** One project: who leads it and what is wrong, its dates, then its phases one
  *  by one with the artifacts each still owes, its tasks and its people. */
 export default function ProjectModal({ p, iteration, onClose, T }) {
-  const { text, person } = useKaizenNames();
+  const { text } = useKaizenNames();
   const live = p.status === "active";
   const loud = live && (p.health === "overdue" || p.health === "needs attention");
   const names = phaseNames(roadOf(p), T);
@@ -49,7 +48,7 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
             <Face who={p.responsible} size={44} />
             <div className="min-w-0">
               <div className="text-[15px] font-semibold truncate" style={{ color: "var(--text-1)" }}>
-                <PersonLink name={oneName(p.responsible)}>{person(p.responsible)}</PersonLink>
+                <Who who={p.responsible} />
               </div>
               <div className={cap} style={{ color: "var(--text-3)" }}>{T.people.responsible}</div>
             </div>
@@ -137,7 +136,7 @@ export default function ProjectModal({ p, iteration, onClose, T }) {
               <li key={i} className="flex items-center gap-2.5 min-w-0">
                 <Face who={who} size={32} />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm" style={{ color: "var(--text-1)" }}><PersonLink name={oneName(who)}>{person(who)}</PersonLink></span>
+                  <span className="block truncate text-sm" style={{ color: "var(--text-1)" }}><Who who={who} /></span>
                   <span className={`block ${cap}`} style={{ color: "var(--text-3)" }}>{role}</span>
                 </span>
               </li>

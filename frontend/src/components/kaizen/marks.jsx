@@ -1,14 +1,29 @@
 import { FOLD_COLOR } from "../../utils/chartPalette";
 import { fill } from "../../pages/kaizenPageText";
 import ProfileAvatar from "../ui/ProfileAvatar";
-import { HEALTH, OUTCOMES, STOPPED, healthOf, phaseHue, phaseShare, reasonText, stateOf, useKaizenNames, peopleOf } from "./kaizenUtil";
+import { PersonLink } from "../people/peopleUtil";
+import { HEALTH, OUTCOMES, STOPPED, healthOf, oneName, phaseHue, phaseShare, reasonText, stateOf, useKaizenNames, useTie, peopleOf } from "./kaizenUtil";
 
-/** A person of the Kaizen app: soft-tinted initials on their name's own hue —
- *  the «Tibbiy ko'rik» avatar; the Kaizen app sends names, no photos. */
+/** A person of the Kaizen app. The app sends a name and no photo, so the face
+ *  is the platform's: the photo of the profile the person is tied to, else
+ *  their Verifix face, else soft-tinted initials on the name's own hue (the
+ *  «Tibbiy ko'rik» avatar) — which is also how somebody tied to nothing reads. */
 export function Face({ who, size = 28, className }) {
   const { person } = useKaizenNames();
   const one = peopleOf(who)[0]; // two leaders: the first one's face, both names beside it
-  return <ProfileAvatar soft name={person(one)} colorKey={one?.uz || ""} size={size} className={className} />;
+  const tie = useTie(one);
+  const face = tie?.profile && tie.ver ? { profileKey: tie.profile, photoVer: tie.ver }
+    : tie?.photo ? { photoUrl: `/api/kaizen/photo/${encodeURIComponent(tie.id)}?size=${size > 48 ? 192 : 96}` } : null;
+  return <ProfileAvatar soft name={person(one)} colorKey={one?.uz || ""} size={size} className={className} {...face} />;
+}
+
+/** A person's name as the way to their «Xodim kartasi»: straight to the card
+ *  of the Verifix person they are tied to; a name tied to nobody opens the
+ *  name search, as every name here did before. */
+export function Who({ who, className, title }) {
+  const { person } = useKaizenNames();
+  const tie = useTie(who);
+  return <PersonLink employeeId={tie?.id} name={oneName(who)} className={className} title={title}>{person(who)}</PersonLink>;
 }
 
 /** The phases of one project, each in its own hue: filled by the share of

@@ -5,10 +5,9 @@ import usePaged from "../../hooks/usePaged";
 import Button from "../ui/Button";
 import SearchInput from "../ui/SearchInput";
 import SegmentedToggle from "../ui/SegmentedToggle";
-import { PersonLink } from "../people/peopleUtil";
 import useIsMobile from "../../hooks/useIsMobile";
-import { Face, PhaseStrip, Verdict } from "./marks";
-import { byTrouble, day, dueOf, healthOf, numberOf, oneName, phaseNames, roadOf, useKaizenNames } from "./kaizenUtil";
+import { Face, PhaseStrip, Verdict, Who } from "./marks";
+import { byTrouble, day, dueOf, healthOf, numberOf, phaseNames, roadOf, useKaizenNames } from "./kaizenUtil";
 import { fill } from "../../pages/kaizenPageText";
 
 const PAGE = 20;
@@ -60,7 +59,7 @@ export default function ProjectList({ rows, status, onStatus, counts, q, onQ, re
       {filtered && <Button size="md" variant="secondary" onClick={onClear}>{T.clear}</Button>}
     </div>
   );
-  const who = (o) => (o ? <PersonLink name={oneName(o)} className="block max-w-full min-w-0 truncate" title={person(o)}>{person(o)}</PersonLink> : <span style={{ color: "var(--text-4)" }}>—</span>);
+  const who = (o) => (o ? <Who who={o} className="block max-w-full min-w-0 truncate" title={person(o)} /> : <span style={{ color: "var(--text-4)" }}>—</span>);
 
   return (
     <div>

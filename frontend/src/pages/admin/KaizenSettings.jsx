@@ -12,6 +12,7 @@ import { useToast } from "../../components/ui/Toast";
 import { fmtAt } from "./VerifixParity";
 import { fill } from "./attestText";
 import { useKaizenAdminText } from "./kaizenText";
+import KaizenPeople, { PEOPLE_QK } from "./KaizenPeople";
 
 /**
  * «Kaizen ilovasi» — the key to safia-kaizen.uz's projects
@@ -44,7 +45,8 @@ export default function KaizenSettings() {
       }
       return (await api.post(`${URL}/read`)).data;
     },
-    onSuccess: (res) => qc.setQueryData(QK, res),
+    // a new copy may name new people: «Odamlar» is counted again
+    onSuccess: (res) => { qc.setQueryData(QK, res); qc.invalidateQueries({ queryKey: PEOPLE_QK }); },
     onError: (e) => toast(String(e?.response?.data?.detail || e?.message || e), "error"),
   });
 
@@ -60,6 +62,7 @@ export default function KaizenSettings() {
     : ["#22c55e", fill(T.ok, { n, at: fmtAt(data.read_at) })];
 
   return (
+    <div className="space-y-4">
     <section className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
       <SectionHead icon={KeyRound} title={T.title} />
       <div className="p-4 sm:p-5 space-y-4">
@@ -92,5 +95,8 @@ export default function KaizenSettings() {
       </div>
       {toastNode}
     </section>
+    {/* who the projects name, tied to Verifix and to their profiles — once a copy is kept */}
+    {data.read_at && <KaizenPeople T={T} />}
+    </div>
   );
 }

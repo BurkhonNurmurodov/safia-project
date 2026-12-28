@@ -616,6 +616,9 @@ _R: list[tuple[Optional[tuple[str, ...]], str, str, str]] = [
     (("PUT",),    "/api/admin/ai/features/{}",                 "config", "config.ai_feature_set"),
     (("PUT",),    "/api/admin/verifix",                        "config", "config.verifix_saved"),
     (("PUT",),    "/api/admin/tasker/cells",                   "config", "config.tasker_cells_set"),
+    # «Kaizen ilovasi» → «Odamlar»: a person the Kaizen app names tied to
+    # their Verifix record by hand, or that tie taken away (kaizen_people.tie).
+    (("PUT",),    "/api/admin/kaizen-app/people/tie",          "org", "org.kaizen_person_tied"),
     # The «Hub» card (routers/hub_sync.py): key B's LENGTH reaches the row, never the key.
     (("PUT",),    "/api/admin/hub",                            "config", "config.hub_saved"),
     (("POST",),   "/api/admin/hub/key",                        "config", "config.hub_key_rotated"),
