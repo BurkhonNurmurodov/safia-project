@@ -19,6 +19,7 @@ link, or «me» for Saved Messages. Message texts are never logged.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import ipaddress
@@ -636,6 +637,8 @@ async def t_download(client, args, ctx):
     mime = (f.mime_type if f else None) or ("image/jpeg" if m.photo else "application/octet-stream")
     name = (f.name if f else None) or (f"photo_{mid}.jpg" if m.photo else f"file_{mid}")
     meta = {"chat": describe(ent), "message_id": mid, "file_name": name, "mime": mime, "size": size}
+    if is_speech(m):
+        meta["transcript"] = await _transcript_on_opening(client, ent, m)
     if size > MAX_DOWNLOAD:
         meta["note"] = f"The file is {size} bytes, over the {MAX_DOWNLOAD} byte limit; not downloaded."
         return meta
@@ -652,6 +655,96 @@ async def t_download(client, args, ctx):
     uri = f"telegram://{meta['chat']['id']}/{mid}/{name}"
     return Result(head + [{"type": "resource", "resource": {
         "uri": uri, "mimeType": mime, "blob": base64.b64encode(data).decode()}}])
+
+
+# voice → text -----------------------------------------------------------------
+
+VOICE_WAITS = (1, 2, 2, 3, 3, 4, 5)        # s between asks while Telegram still writes — 20 s in all
+VOICE_WAITS_OPENING = VOICE_WAITS[:4]      # 8 s: what an opened file can spare beside its own download
+NOT_SPEECH = "This message is not a voice message or a round video — Telegram transcribes only those."
+
+
+def is_speech(m) -> bool:
+    """Telegram transcribes voice messages and round videos, nothing else."""
+    return bool(m.voice or m.video_note)
+
+
+async def transcribe(client, ent, m, waits=VOICE_WAITS) -> dict:
+    """What a voice message SAYS, as text — Telegram's own transcription, the
+    Premium feature of the account (an account without it has a few free
+    tries a week). Claude cannot hear a file, so this is the one way it reads
+    what was said (2026-12-28).
+
+    This client receives no updates, and Telegram finishes a longer recording
+    after its first answer: while the answer is `pending` the same request is
+    asked again, and when the waits run out what there is comes back MARKED
+    pending — a beginning is never passed off as the whole message."""
+    from telethon import errors as E
+    from telethon.tl import functions
+    peer = await client.get_input_entity(ent)
+
+    async def ask():
+        return await client(functions.messages.TranscribeAudioRequest(peer=peer, msg_id=m.id))
+
+    try:
+        res = await ask()
+    except E.PremiumAccountRequiredError:
+        raise TgcError("telegram", "Telegram transcribes voice messages for Premium accounts, and this "
+                       "account's free tries are used up for now.")
+    except E.RPCError as exc:
+        code = (getattr(exc, "message", "") or str(exc)).upper()
+        if "TRANSCRIPTION_FAILED" in code:
+            raise TgcError("telegram", "Telegram could not transcribe this message.")
+        if "MSG_VOICE_MISSING" in code:
+            raise _bad(NOT_SPEECH)
+        raise
+    for wait in waits:
+        if not res.pending:
+            break
+        await asyncio.sleep(wait)
+        try:
+            res = await ask()
+        except E.RPCError:
+            break                          # what Telegram already wrote is kept, still marked pending
+    text = (res.text or "").strip()
+    out: dict = {"text": text}
+    if res.pending:
+        out["pending"] = True
+        out["note"] = ("Telegram is still writing this transcription — the text here is only its beginning. "
+                       "Ask again in a few seconds for the whole of it.")
+    elif not text:
+        out["note"] = "Telegram heard no words in this recording."
+    if res.trial_remains_num is not None:
+        out["free_tries_left"] = res.trial_remains_num
+    return out
+
+
+async def _transcript_on_opening(client, ent, m) -> dict:
+    """What an OPENED voice message says. Opening is all Claude can do with a
+    recording and it cannot hear one, so a Premium account's file comes with
+    its text. An account without Premium keeps its few weekly tries — the
+    answer says how to spend one — and a refusal never costs the file."""
+    try:
+        me = await client.get_me()
+        if not getattr(me, "premium", False):
+            return {"note": "Not transcribed: this account has no Telegram Premium. "
+                            "telegram_transcribe_voice spends one of its few free tries a week."}
+        return await transcribe(client, ent, m, VOICE_WAITS_OPENING)
+    except TgcError as exc:
+        return {"note": exc.message}
+    except Exception:
+        return {"note": "Telegram did not transcribe it this time; telegram_transcribe_voice asks again."}
+
+
+async def t_transcribe(client, args, ctx):
+    ent = await resolve(client, args.get("chat"), ctx["excluded"])
+    mid = a_int(args, "message_id", required=True, lo=1)
+    m = await client.get_messages(ent, ids=mid)
+    if m is None:
+        raise TgcError("not_found", f"Message {mid} was not found in this chat.")
+    if not is_speech(m):
+        raise _bad(NOT_SPEECH)
+    return {"chat": describe(ent), "message": msg_out(m), "transcript": await transcribe(client, ent, m)}
 
 
 # write tools ------------------------------------------------------------------
@@ -979,8 +1072,14 @@ TOOLS: list[Tool] = [
                  ["query"]), t_find),
     Tool("telegram_download_media", "Open a photo or file",
          "Bring a message's photo or file into the conversation: images are shown, text files read; other "
-         "files (up to 10 MB) come as an attachment.",
+         "files (up to 10 MB) come as an attachment. A voice message or round video also comes with what it "
+         "says as text when the account has Telegram Premium.",
          _schema({"chat": CHAT_PROP, "message_id": {"type": "integer"}}, ["chat", "message_id"]), t_download),
+    Tool("telegram_transcribe_voice", "Read a voice message as text",
+         "What a voice message or round video SAYS, as text — Telegram's own transcription (a Telegram Premium "
+         "feature; an account without it has a few free tries a week). A long recording can come back marked "
+         "pending: ask again in a few seconds.",
+         _schema({"chat": CHAT_PROP, "message_id": {"type": "integer"}}, ["chat", "message_id"]), t_transcribe),
     # ── sending & replying ──
     Tool("telegram_send_message", "Send a message",
          "Send a text message (or a reply) to a chat as the account's owner. Needs «Allow sending & "
